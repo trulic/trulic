@@ -123,7 +123,7 @@ public readonly struct ParseResult<T> : IEquatable<ParseResult<T>>, IFormattable
     /// <inheritdoc cref="ToString()"/>
     public string ToString(string? format, IFormatProvider? formatProvider) =>
         IsSuccess
-            ? $"Success({InvariantFormat.FormatValue(_value, formatProvider)})"
+            ? $"Success({InvariantFormat.FormatValue(_value, format, formatProvider)})"
             : $"Errors([{string.Join(", ", Errors)}])";
 
     internal static ParseResult<T> CreateSuccess(T value) => new(value, null);

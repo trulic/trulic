@@ -93,20 +93,23 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
 
     /// <inheritdoc cref="ToString()"/>
     public string ToString(string? format, IFormatProvider? formatProvider) =>
-        $"{{{string.Join(", ", Items.Select(kvp => $"{InvariantFormat.FormatValue(kvp.Key, formatProvider)}: {InvariantFormat.FormatValue(kvp.Value, formatProvider)}"))}}}";
+        $"{{{string.Join(", ", Items.Select(kvp => $"{InvariantFormat.FormatValue(kvp.Key, format, formatProvider)}: {InvariantFormat.FormatValue(kvp.Value, format, formatProvider)}"))}}}";
 
     internal static TrulicMap<TKey, TValue> CreateEmpty() => new(EmptyItems);
-    [System.Diagnostics.CodeAnalysis.SuppressMessage(
-        "Usage", "CA2208:Instantiate argument exceptions correctly",
-        Justification = "The offending null is the value component of an entry tuple; 'value' is the conceptual parameter name a caller of Of/Set recognizes, kept consistent with Set(key, value).")]
     internal static TrulicMap<TKey, TValue> CreateFrom((TKey, TValue)[] entries)
     {
         var builder = ImmutableSortedDictionary.CreateBuilder<TKey, TValue>(KeyComparer);
-        foreach (var (key, value) in entries)
+        for (var i = 0; i < entries.Length; i++)
         {
+            var (key, value) = entries[i];
             // No-null value policy (#511): same rationale as Set — a null value
-            // would be permanently unreadable through Get.
-            if (value is null) throw new ArgumentNullException(nameof(value));
+            // would be permanently unreadable through Get. ArgumentException
+            // naming the real parameter plus the offending index, matching the
+            // ParseResult/ValidationResult null-entry pattern.
+            if (value is null)
+                throw new ArgumentException(
+                    $"Entry at index {i} has a null value; TrulicMap values must be non-null.",
+                    nameof(entries));
             builder[key] = value;
         }
         return new(builder.ToImmutable());

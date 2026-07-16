@@ -71,4 +71,17 @@ public class RuntimeCultureFormattingTests
         // only the default ToString() forces invariant.
         Assert.Equal("[1,5, 2,5]",
             ((IFormattable)TrulicList.Of(1.5m, 2.5m)).ToString(null, CultureInfo.GetCultureInfo("sv-SE")));
+
+    [Fact]
+    public void IFormattable_HonorsFormatString()
+    {
+        // The format argument is threaded through to wrapped values, honoring
+        // the full IFormattable contract (format AND provider).
+        Assert.Equal("Some(1.500)",
+            ((IFormattable)Option.Some(1.5m)).ToString("F3", CultureInfo.InvariantCulture));
+        Assert.Equal("[1.50, 2.50]",
+            ((IFormattable)TrulicList.Of(1.5m, 2.5m)).ToString("F2", CultureInfo.InvariantCulture));
+        Assert.Equal("Ok(1.50)",
+            ((IFormattable)Result.Ok<decimal, string>(1.5m)).ToString("F2", CultureInfo.InvariantCulture));
+    }
 }

@@ -193,11 +193,12 @@ public class TrulicMapTests
     }
 
     [Fact]
-    public void Of_NullValue_Throws()
+    public void Of_NullValue_Throws_NamingEntriesAndIndex()
     {
-        var ex = Assert.Throws<ArgumentNullException>(
+        var ex = Assert.Throws<ArgumentException>(
             () => TrulicMap.Of(("a", "x"), ("b", (string?)null!)));
-        Assert.Equal("value", ex.ParamName);
+        Assert.Equal("entries", ex.ParamName);
+        Assert.Contains("index 1", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

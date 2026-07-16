@@ -78,8 +78,8 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable
     /// <inheritdoc cref="ToString()"/>
     public string ToString(string? format, IFormatProvider? formatProvider) =>
         _isOk
-            ? $"Ok({InvariantFormat.FormatValue(_value, formatProvider)})"
-            : $"Error({InvariantFormat.FormatValue(_error, formatProvider)})";
+            ? $"Ok({InvariantFormat.FormatValue(_value, format, formatProvider)})"
+            : $"Error({InvariantFormat.FormatValue(_error, format, formatProvider)})";
 
     internal static Result<T, E> CreateOk(T value) => new(value);
     internal static Result<T, E> CreateError(E error) => new(error, false);

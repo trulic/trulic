@@ -87,7 +87,7 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
 
     /// <inheritdoc cref="ToString()"/>
     public string ToString(string? format, IFormatProvider? formatProvider) =>
-        $"[{string.Join(", ", Items.Select(item => InvariantFormat.FormatValue(item, formatProvider)))}]";
+        $"[{string.Join(", ", Items.Select(item => InvariantFormat.FormatValue(item, format, formatProvider)))}]";
 
     public static implicit operator TrulicList<T>(ImmutableList<T> list) => new(list);
 
