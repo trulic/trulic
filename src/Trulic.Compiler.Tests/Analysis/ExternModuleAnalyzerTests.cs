@@ -38,6 +38,51 @@ public class ExternModuleAnalyzerTests
     }
 
     [Fact]
+    public void ExternWithCheckClause_AndBareReturn_IsRejected_WithTRULIC2061()
+    {
+        // A check clause rejects into the extern's declared error type; with a
+        // bare return the effective error is the synthetic ExternFault, which
+        // has no user variants — the guard could never construct its rejection.
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            error HashError {
+              WeakSalt(ActualLength: Int32, MinimumLength: Int32)
+            }
+
+            public extern Derive(password: String, salt: Bytes): String
+              check salt.length >= 8 rejects HashError.WeakSalt(salt.length, 8)
+              verify "vector" {
+                ("pw", Bytes.FromString("saltsalt")) == "x"
+              }
+            """);
+        var diag = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ExternCheckRequiresResultReturn);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("Derive", diag.Message);
+        Assert.Contains("Result", diag.Message);
+        Assert.True(diag.Location.Line > 0);
+    }
+
+    [Fact]
+    public void ExternWithCheckClause_AndResultReturn_IsAccepted()
+    {
+        var diagnostics = AnalyzeSource("""
+            extern module Standard.Sample impl "Sample.impl.cs"
+
+            error HashError {
+              WeakSalt(ActualLength: Int32, MinimumLength: Int32)
+            }
+
+            public extern Derive(password: String, salt: Bytes): Result<String, HashError>
+              check salt.length >= 8 rejects HashError.WeakSalt(salt.length, 8)
+              verify "vector" {
+                ("pw", Bytes.FromString("saltsalt")) == "x"
+              }
+            """);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ExternCheckRequiresResultReturn);
+    }
+
+    [Fact]
     public void ExternWithVerifyOrConjecture_IsAccepted_NoProofDiagnostic()
     {
         var diagnostics = AnalyzeSource("""
