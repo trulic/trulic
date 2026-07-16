@@ -210,8 +210,9 @@ public static class ExpressionEmitter
     /// Per-emit counter giving each <c>.head()</c>/<c>.firstOrNone()</c> lowering
     /// a unique <c>__seqN</c> pattern variable. Two such calls in one statement
     /// previously shared the fixed name <c>__seq</c> and collided (CS0128, #465).
-    /// Monotonic across the whole emit — never reset — so the names are unique
-    /// even across nested bodies; determinism comes from stable AST order.
+    /// Monotonic within one emit so the names stay unique across nested bodies;
+    /// reset at each emit entry (CSharpEmitter / ManifestEmitter) so output is
+    /// deterministic regardless of what ran earlier on the thread.
     /// </summary>
     [System.ThreadStatic]
     private static int _seqTempCounter;

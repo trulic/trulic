@@ -1002,8 +1002,11 @@ internal static class UfcsRewriter
             return pattern;
         if (pattern is IdentifierExpr id && id.Name != "_" && variants.Contains(id.Name))
             return new QualifiedIdentifierExpr([unionName, "Variants", id.Name], id.Location);
+        // Only rewrite when the qualifier names the subject's own union — a
+        // pattern naming some other type is a semantic error that must surface
+        // as such, not be silently re-rooted under the wrong Variants holder.
         if (pattern is QualifiedIdentifierExpr { Parts.Count: 2 } qid
-            && !qid.Parts.Contains("Variants")
+            && qid.Parts[0] == unionName
             && variants.Contains(qid.Parts[1]))
             return new QualifiedIdentifierExpr([qid.Parts[0], "Variants", qid.Parts[1]], qid.Location);
         return pattern;
