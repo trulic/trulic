@@ -2151,6 +2151,64 @@ public class TaintAnalyzerTests
     }
 
     [Fact]
+    public void MatchBinding_NestedPatternDestructuring_CarriesTaint_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(email: @PII String): Publick
+            {
+              return match Some(Some(email)) {
+                Some(Some(x)) => Publick { Value: x }
+                _ => Publick { Value: "" }
+              };
+            }
+            """);
+        // Pattern binding recurses: a variable nested two Some levels deep
+        // still carries the subject's taint.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
+    public void MatchBinding_VariantWithNestedOptionPayload_CarriesFieldTaint_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            union Wrapped {
+              Data(@PII Value: Option<String>)
+            }
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(w: Wrapped): Publick
+            {
+              return match w {
+                Wrapped.Data(Some(v)) => Publick { Value: v }
+                _ => Publick { Value: "" }
+              };
+            }
+            """);
+        // A pattern nested inside a variant payload still binds with the
+        // payload field's declared taint.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
     public void MatchBinding_CatchAllBinding_CarriesSubjectTaint_Produces_TRULIC2023()
     {
         var diags = AnalyzeModule("""
