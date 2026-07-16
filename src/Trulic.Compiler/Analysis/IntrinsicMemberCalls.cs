@@ -23,4 +23,10 @@ public static class IntrinsicMemberCalls
 
     /// <summary>Returns true if <paramref name="name"/> is a reserved intrinsic member-call name.</summary>
     public static bool IsReserved(string name) => Names.Contains(name);
+
+    /// <summary>
+    /// All intrinsic member-call names, exposed as "did you mean?" candidates
+    /// for the unknown-member-call diagnostic (#391).
+    /// </summary>
+    public static IReadOnlyCollection<string> All => Names;
 }

@@ -70,9 +70,15 @@ public sealed class TypeChecker
         var resolved = _symbols.ResolveType(typeRef.Name, includeErrorTypes);
         if (resolved is null && !_typeParamsInScope.Contains(typeRef.Name))
         {
+            // #391: offer a Damerau-Levenshtein "did you mean?" over every
+            // resolvable type name, so a typo'd type is a one-edit fix.
+            var suggestion = Syntax.Parsing.Suggestions.ClosestKeyword(
+                typeRef.Name, _symbols.TypeNameCandidates(includeErrorTypes));
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UndefinedType,
-                $"Type '{typeRef.Name}' is not defined",
+                suggestion is null
+                    ? $"Type '{typeRef.Name}' is not defined"
+                    : $"Type '{typeRef.Name}' is not defined; did you mean '{suggestion}'?",
                 DiagnosticSeverity.Error,
                 typeRef.Location));
         }

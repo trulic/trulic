@@ -1125,6 +1125,50 @@ public class TypeCheckerTests
     }
 
     // =========================================================================
+    // #391 — "did you mean?" suggestions on TRULIC2001
+    // =========================================================================
+
+    [Fact]
+    public void UndefinedType_CloseToDeclaredType_SuggestsIt()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Suggest
+            shape Order { Total: Decimal }
+            pure Use(o: Ordr): Decimal {
+              return 0.0;
+            }
+            """);
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+        Assert.Contains("'Ordr'", error.Message);
+        Assert.Contains("did you mean 'Order'?", error.Message);
+        Assert.Equal(3, error.Location.Line);
+    }
+
+    [Fact]
+    public void UndefinedType_CloseToBuiltIn_SuggestsIt()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Suggest
+            shape Holder { Amount: Decimel }
+            """);
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+        Assert.Contains("'Decimel'", error.Message);
+        Assert.Contains("did you mean 'Decimal'?", error.Message);
+    }
+
+    [Fact]
+    public void UndefinedType_NoCloseName_NoSuggestion()
+    {
+        var diagnostics = CheckParsed("""
+            module Test.Suggest
+            shape Holder { Value: Zzzzqqqq }
+            """);
+        var error = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+        Assert.Contains("'Zzzzqqqq'", error.Message);
+        Assert.DoesNotContain("did you mean", error.Message);
+    }
+
+    // =========================================================================
     // #463 — with-expression field validation in nested positions
     // =========================================================================
 

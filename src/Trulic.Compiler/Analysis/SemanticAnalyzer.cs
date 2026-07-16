@@ -159,6 +159,15 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, checker.Check(module));
         }
 
+        // Phase 3.5: undefined function/value references (#391, TRULIC2002).
+        // Runs on the original AST — the user's surface syntax — because UFCS
+        // lowering rewrites member calls into static calls and would shift
+        // diagnostics off the names the author actually wrote.
+        foreach (var module in modules)
+        {
+            AddModuleDiagnostics(module.Name, UndefinedReferenceAnalyzer.Analyze(module, tables[module.Name]));
+        }
+
         // Phase 4: contract validation
         foreach (var module in rewrittenModules)
         {
