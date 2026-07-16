@@ -51,6 +51,22 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
+    public void ListRepeat_EmitsTrulicListRepeat()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(n: Integer): List<Decimal>
+            {
+              return List.Repeat(1.0, n);
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("TrulicList.Repeat(1.0m, n)", code);
+    }
+
+    [Fact]
     public void StringLiteral_EmitsQuotedString()
     {
         var source = """
