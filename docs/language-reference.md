@@ -1421,6 +1421,8 @@ Trulic supports both **LINQ-style** (Fluent C#) and **Functional-style** naming 
 | Sorting        | `.OrderBy(x => ...)`   | `.sort(x => ...)`                   |
 | First Item     | `.FirstOrNone()`       | `.head()`                           |
 
+**Count-driven construction**: `List.Repeat(item, count)` builds a list of `count` copies of `item` (empty for a non-positive count) — the bounded companion to the `[...]` literal when the length is a runtime value, e.g. equal allocation weights. `List.Repeat(item, 0)` also serves as the typed empty seed for a `.fold`, since a bare `[]` cannot infer its element type.
+
 ## 3.13 Iteration (Bounded)
 
 Trulic supports bounded iteration over collections using a `foreach` loop to align with C# familiarity. Unbounded `while` loops are intentionally disallowed to preserve predictability and ensure all iteration is tied to a known collection size.

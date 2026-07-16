@@ -99,4 +99,20 @@ public static class TrulicList
 {
     public static TrulicList<T> Empty<T>() => TrulicList<T>.CreateEmpty();
     public static TrulicList<T> Of<T>(params T[] items) => TrulicList<T>.CreateFrom(items);
+
+    /// <summary>
+    /// Builds a list containing <paramref name="item"/> repeated
+    /// <paramref name="count"/> times; a non-positive count yields the empty
+    /// list. Backs the `List.Repeat(item, count)` intrinsic — the bounded,
+    /// total companion to the `[...]` literal for count-driven construction.
+    /// </summary>
+    public static TrulicList<T> Repeat<T>(T item, long count)
+    {
+        if (count <= 0)
+            return TrulicList<T>.CreateEmpty();
+        var items = new T[checked((int)count)];
+        for (var i = 0; i < items.Length; i++)
+            items[i] = item;
+        return TrulicList<T>.CreateFrom(items);
+    }
 }

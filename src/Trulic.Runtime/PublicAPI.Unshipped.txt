@@ -108,3 +108,4 @@ Trulic.Runtime.TrulicRounding.HalfUp = 0 -> Trulic.Runtime.TrulicRounding
 Trulic.Runtime.TrulicRounding.Truncate = 3 -> Trulic.Runtime.TrulicRounding
 static Trulic.Runtime.TrulicMath.Round(decimal value, int decimals, Trulic.Runtime.TrulicRounding mode) -> decimal
 static Trulic.Runtime.TrulicMath.RoundToIncrement(decimal value, decimal increment, Trulic.Runtime.TrulicRounding mode) -> decimal
+static Trulic.Runtime.TrulicList.Repeat<T>(T item, long count) -> Trulic.Runtime.TrulicList<T>
