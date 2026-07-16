@@ -17,6 +17,7 @@ rationale {
 
 tag Public
 tag PII propagates blocks [Logging]
+tag Secret propagates blocks [Logging]
 
 tag Owner {
   Team: String
@@ -67,14 +68,28 @@ error OrderError {
 // -----------------------------------------------------------------------------
 
 /// A line item in a cart.
+@Owner(Team: "Checkout")
 shape LineItem {
   /// Stock keeping unit
   Sku: String
   Quantity: Quantity
+  /// Reservation token — never rendered in docs.
+  @Secret
+  ReservationToken: String
 
   example Standard {
     Sku: "WIDGET-001"
     Quantity: 2
+    ReservationToken: "rt-secret-001"
+  }
+}
+
+/// Satisfies Billable through a field alias.
+shape Invoice : Billable {
+  GrandTotal: Money
+
+  implement Billable {
+    Total = GrandTotal
   }
 }
 
@@ -89,6 +104,8 @@ entity Order : Billable {
   Items: List<LineItem>
 
   transitions on Status {
+    using [Moment]
+
     Confirm() {
       Draft => Confirmed
     }
@@ -98,6 +115,10 @@ entity Order : Billable {
 
     forbidden {
       Paid => Draft because "Payment cannot be undone"
+    }
+
+    verify "lifecycle" {
+      Confirm(Order.Draft) is { Status: OrderStatus.Confirmed }
     }
   }
 

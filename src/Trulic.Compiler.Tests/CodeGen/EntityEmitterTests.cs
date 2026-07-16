@@ -366,4 +366,33 @@ public class EntityEmitterTests
         Assert.Contains("decimal IBillable.Total => OrderTotal;", code);
         Assert.Contains("string IBillable.Country => ShipCountry;", code);
     }
+
+    [Fact]
+    public void ExampleDescription_WithXmlSignificantChars_IsEscapedInDocComment()
+    {
+        // #503 (related sites): example names/descriptions flow into an XML
+        // <summary>; XML-significant characters must be escaped or the
+        // generated doc comment is malformed.
+        var module = TrulicParser.Parse("""
+            module Test.E
+            entity Account {
+              Id: Uuid
+
+              example Standard {
+                Id: "11111111-1111-1111-1111-111111111111"
+              }
+            }
+            """);
+        var decl = module.Declarations.OfType<EntityDecl>().First();
+        decl = decl with
+        {
+            Examples = [decl.Examples[0] with { Description = "a < b & c" }],
+        };
+
+        var code = EntityEmitter.Emit(decl, ["Id"]);
+
+        Assert.Contains(
+            "/// <summary>Example: Standard - a &lt; b &amp; c</summary>",
+            code);
+    }
 }

@@ -151,4 +151,38 @@ public class TraitEmitterTests
         Assert.Contains("DateOnly BirthDate { get; }", code);
         Assert.Contains("TimeOnly StartTime { get; }", code);
     }
+
+    // =========================================================================
+    // #466 — trait and trait-field doc comments must be XML-escaped, or a doc
+    // containing `<`, `>`, or `&` produces malformed generated XML docs
+    // (CS1570 in consuming projects, broken IntelliSense).
+    // =========================================================================
+
+    [Fact]
+    public void TraitAndFieldDocs_WithXmlSignificantChars_AreEscaped()
+    {
+        var code = EmitTrait("""
+            module Test.T
+            /// Applies when Total < 100 & Fee > 0
+            trait Discountable {
+              /// List<Charge> to discount
+              Charges: String
+            }
+            """);
+
+        // Full-output pin so a mutation anywhere in the doc-comment emission
+        // fails the test, not just the escaped fragment.
+        Assert.Equal(
+            "/// <summary>\n" +
+            "/// Applies when Total &lt; 100 &amp; Fee &gt; 0\n" +
+            "/// </summary>\n" +
+            "public interface IDiscountable\n" +
+            "{\n" +
+            "    /// <summary>\n" +
+            "    /// List&lt;Charge&gt; to discount\n" +
+            "    /// </summary>\n" +
+            "    string Charges { get; }\n" +
+            "}\n",
+            code.ReplaceLineEndings("\n"));
+    }
 }

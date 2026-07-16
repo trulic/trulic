@@ -289,4 +289,39 @@ public class ShapeEmitterTests
         Assert.Contains("<c>Standard</c>", code);
         Assert.DoesNotContain("<para><strong>Constraints:</strong></para>", code);
     }
+
+    // =========================================================================
+    // #503 (related sites) — example names/descriptions flow into an XML
+    // <summary>; XML-significant characters must be escaped or the generated
+    // doc comment is malformed.
+    // =========================================================================
+
+    [Fact]
+    public void ExampleDescription_WithXmlSignificantChars_IsEscapedInDocComment()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.S
+            shape Product {
+              Name: String
+
+              example Standard {
+                Name: "Widget"
+              }
+            }
+            """);
+        var decl = module.Declarations.OfType<ShapeDecl>().First();
+        // The parser doesn't populate example descriptions yet, so inject one
+        // through the record to exercise the escape path.
+        decl = decl with
+        {
+            Examples = [decl.Examples[0] with { Description = "cheap & cheerful <sample>" }],
+        };
+
+        var code = ShapeEmitter.Emit(decl);
+
+        Assert.Contains(
+            "/// <summary>Example: Standard - cheap &amp; cheerful &lt;sample&gt;</summary>",
+            code);
+        Assert.DoesNotContain("<sample>", code);
+    }
 }

@@ -409,4 +409,108 @@ public class MermaidEmitterTests
         Assert.Contains("state Active", result.Diagram);
         Assert.Contains("state Archived", result.Diagram);
     }
+
+    // =========================================================================
+    // #503 — forbidden `because` labels are user-authored text interpolated
+    // into an edge inside a ```mermaid fence: newlines and backticks must be
+    // neutralized or the label breaks the diagram and injects page markdown
+    // into committed docs/generated/**.
+    // =========================================================================
+
+    [Fact]
+    public void ForbiddenBecause_WithNewlinesAndFence_IsSanitizedToSingleLine()
+    {
+        var (shape, union) = ParseShapeAndUnion("""
+            module Test.Mermaid
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+                forbidden {
+                  Active => Draft because "bad\n```\n# Injected heading `x`"
+                }
+              }
+            }
+            """);
+        var result = MermaidEmitter.Emit(shape, union);
+
+        // Full-diagram pin: the injected newlines collapse to spaces and every
+        // backtick becomes a prime, so neither the edge nor the enclosing
+        // markdown fence can be broken by the label text.
+        Assert.Equal(
+            "stateDiagram-v2\n" +
+            "    state Draft\n" +
+            "    state Active\n" +
+            "    Draft --> Active : Activate\n" +
+            "    Active --> Draft : [forbidden] bad ''' # Injected heading 'x'\n" +
+            "    linkStyle 1 stroke:red,stroke-dasharray: 5 5\n",
+            result.Diagram.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void ForbiddenBecause_ControlCharacters_CollapseToSpaces()
+    {
+        var (shape, union) = ParseShapeAndUnion("""
+            module Test.Mermaid
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+                forbidden {
+                  Active => Draft because "a\r\nb\tc"
+                }
+              }
+            }
+            """);
+        var result = MermaidEmitter.Emit(shape, union);
+
+        // CR dropped outright (so CRLF yields one space, not two), LF and TAB
+        // become single spaces.
+        Assert.Contains(": [forbidden] a b c\n",
+            result.Diagram.ReplaceLineEndings("\n"));
+    }
+
+    [Fact]
+    public void ForbiddenBecause_PlainText_IsUnchanged()
+    {
+        var (shape, union) = ParseShapeAndUnion("""
+            module Test.Mermaid
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+                forbidden {
+                  Active => Draft because "Payment cannot be undone"
+                }
+              }
+            }
+            """);
+        var result = MermaidEmitter.Emit(shape, union);
+
+        Assert.Contains(": [forbidden] Payment cannot be undone", result.Diagram);
+    }
 }

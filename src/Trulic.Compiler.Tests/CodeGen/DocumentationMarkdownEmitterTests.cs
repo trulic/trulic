@@ -759,4 +759,41 @@ public class DocumentationMarkdownEmitterTests
         DocumentationMarkdownEmitter.Emit(module, config: null, out var diagnostics);
         Assert.Empty(diagnostics);
     }
+
+    [Fact]
+    public void ForbiddenBecause_WithFencePayload_CannotEscapeMermaidBlock()
+    {
+        // #503: a `because` string carrying a closing fence plus markdown must
+        // not break out of the mermaid block in the rendered page. After
+        // sanitization the whole page contains exactly one opening mermaid
+        // fence and its matching closer — the label's newlines/backticks are
+        // neutralized before interpolation.
+        var md = EmitMarkdown("""
+            module Test.Injection
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Order {
+              Status: Status
+              transitions on Status {
+                Activate() {
+                  Draft => Active
+                }
+                forbidden {
+                  Active => Draft because "x\n```\n# Injected heading\nSome injected body"
+                }
+              }
+            }
+            """);
+
+        // The sanitized label sits on one line inside the diagram.
+        Assert.Contains(": [forbidden] x ''' # Injected heading Some injected body", md);
+        // No stray fence: exactly one ``` pair for the single mermaid block.
+        Assert.Equal(2, md.Split("```", StringSplitOptions.None).Length - 1);
+        // The heading never lands at line start, so it cannot render as markdown.
+        Assert.DoesNotContain("\n# Injected heading", md);
+    }
 }
