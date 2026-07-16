@@ -5,6 +5,7 @@ using Spectre.Console.Cli;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
+using CliPolicyFunctions = Trulic.Cli.CliPolicy.CliPolicyFunctions;
 using VerificationPolicyFunctions = Trulic.Verification.VerificationPolicy.VerificationPolicyFunctions;
 
 namespace Trulic.Cli.Commands;
@@ -225,30 +226,24 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
     /// <see langword="true"/> and sets <paramref name="error"/> when the
     /// selection is unusable: an unknown format, or <c>--logger-file</c> given
     /// with no <c>--logger</c> (which would otherwise be silently dropped).
+    /// The accept/reject decision lives in the dogfooded CliPolicy.trulic
+    /// (LoggerSelection); this method only translates vocabulary.
     /// </summary>
     private static bool ValidateLoggerOptions(Settings settings, out string error)
     {
-        if (settings.Logger is null)
+        var decision = CliPolicyFunctions.LoggerSelection(
+            CliPolicyAdapter.ToLoggerFormat(settings.Logger),
+            hasLoggerFile: settings.LoggerFile is not null);
+
+        error = decision switch
         {
-            if (settings.LoggerFile is not null)
-            {
-                error = "--logger-file requires --logger; pass --logger trx or --logger junit to choose a format.";
-                return true;
-            }
-
-            error = "";
-            return false;
-        }
-
-        var format = settings.Logger.ToLowerInvariant();
-        if (format is not ("trx" or "junit"))
-        {
-            error = $"Unknown --logger format '{settings.Logger}'. Valid: trx, junit.";
-            return true;
-        }
-
-        error = "";
-        return false;
+            Trulic.Cli.CliPolicy.LoggerDecision.Variants.RejectUnknownFormat =>
+                $"Unknown --logger format '{settings.Logger}'. Valid: trx, junit.",
+            Trulic.Cli.CliPolicy.LoggerDecision.Variants.RejectFileWithoutFormat =>
+                "--logger-file requires --logger; pass --logger trx or --logger junit to choose a format.",
+            _ => "",
+        };
+        return error.Length > 0;
     }
 
     private static void WriteLoggerOutput(Settings settings, VerifyRun run)

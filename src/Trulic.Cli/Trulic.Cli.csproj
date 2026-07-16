@@ -21,8 +21,21 @@
     <InternalsVisibleTo Include="Trulic.Cli.Tests" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
+    <!-- OutputItemType=Analyzer on the two ordinary references additionally
+         loads their assemblies into the compiler's analyzer context, where
+         the source generator (which bundles them when packaged) needs them. -->
+    <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" OutputItemType="Analyzer" />
+    <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="..\Trulic.Lsp\Trulic.Lsp.csproj" />
     <ProjectReference Include="..\Trulic.Verification\Trulic.Verification.csproj" />
+    <!-- Dogfooding: the CLI's pure command-surface decisions are written in
+         Trulic (CliPolicy.trulic) and compiled into this assembly by the
+         same source generator every adopter uses. -->
+    <ProjectReference Include="..\Trulic.SourceGenerator\Trulic.SourceGenerator.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="CliPolicy.trulic" />
   </ItemGroup>
 </Project>

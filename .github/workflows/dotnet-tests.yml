@@ -52,6 +52,7 @@ jobs:
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input examples --check
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input stdlib --check
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input src/Trulic.Verification --check
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input src/Trulic.Cli --check
 
       - name: Unit Tests
         run: |
@@ -79,7 +80,9 @@ jobs:
         # the same gate as the C# suites below. Generated C# is excluded from
         # IL coverage ([ExcludeFromCodeCoverage]); this report is the signal
         # that replaces it.
-        run: dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Verification --coverage coverage/trulic.xml
+        run: |
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Verification --coverage coverage/trulic.xml
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Cli --coverage coverage/trulic-cli.xml
 
       - name: CLI Tests
         # Not coverage-collected: instrumenting the CLI would pull every
