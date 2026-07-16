@@ -227,6 +227,52 @@ public extern Sha512(data: Bytes): Bytes
     }
 
     [Fact]
+    public void ExternFunction_WithCheckClauses_CapturesChecksAndVerifies()
+    {
+        var module = Parse(@"
+extern module Test.Externs impl ""Test.impl.cs""
+
+error HashError {
+  WeakSalt(ActualLength: Int32, MinimumLength: Int32)
+}
+
+public extern Derive(password: String, salt: Bytes): Result<String, HashError>
+  check salt.length >= 8 rejects HashError.WeakSalt(salt.length, 8)
+  verify ""floor boundary"" {
+    (""pw"", Bytes.FromString(""saltsalt"")) == ""x""
+  }
+");
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Derive");
+        Assert.Equal(FunctionKind.Extern, fn.Kind);
+        var check = Assert.Single(fn.Checks);
+        Assert.NotNull(check.Condition);
+        Assert.NotNull(check.RejectsExpr);
+        Assert.Single(fn.VerifyBlocks);
+    }
+
+    [Fact]
+    public void ExternFunction_CheckAfterVerify_StillParses()
+    {
+        // Clause order is free on externs, matching pure/contextual functions.
+        var module = Parse(@"
+extern module Test.Externs impl ""Test.impl.cs""
+
+error HashError {
+  WeakSalt(ActualLength: Int32, MinimumLength: Int32)
+}
+
+public extern Derive(password: String, salt: Bytes): Result<String, HashError>
+  verify ""floor boundary"" {
+    (""pw"", Bytes.FromString(""saltsalt"")) == ""x""
+  }
+  check salt.length >= 8 rejects HashError.WeakSalt(salt.length, 8)
+");
+        var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Derive");
+        Assert.Single(fn.Checks);
+        Assert.Single(fn.VerifyBlocks);
+    }
+
+    [Fact]
     public void ExternFunction_WithProofBlock_ParsesForSemanticRejection()
     {
         // The parser accepts proof on an extern uniformly; the analyser rejects
@@ -1797,7 +1843,7 @@ pure Greet(user: User): String
     public void ErrorAndShapeAndFunction_WithRejects_Parses()
     {
         var module = Parse("""
-            module Standard.Money
+            module Test.Money
             rationale {
               Currency-safe monetary operations.
             }
@@ -1817,7 +1863,7 @@ pure Greet(user: User): String
               };
             }
             """);
-        Assert.Equal("Standard.Money", module.Name);
+        Assert.Equal("Test.Money", module.Name);
         Assert.Equal(3, module.Declarations.Count);
     }
 

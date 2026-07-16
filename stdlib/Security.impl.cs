@@ -12,6 +12,7 @@
 
 using System;
 using System.Security.Cryptography;
+using Trulic.Runtime;
 
 namespace Standard.Security;
 
@@ -27,10 +28,17 @@ public static partial class SecurityFunctions
     private static partial byte[] HmacSha512__Impl(byte[] key, byte[] data) =>
         HMACSHA512.HashData(key, data);
 
-    private static partial string Pbkdf2__Impl(string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm) =>
-        Convert.ToBase64String(Pbkdf2Bytes__Impl(password, salt, iterations, hashAlgorithm));
+    // The parameter floors (salt length, iteration minimum) are enforced by
+    // the generated wrapper's check guards before these bodies run; the
+    // Result form exists so those guards have SecurityError to reject into.
+    // The impls themselves are total over the guarded domain.
+    private static partial Result<string, SecurityError> Pbkdf2__Impl(string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm) =>
+        Result.Ok<string, SecurityError>(Convert.ToBase64String(DeriveKey(password, salt, iterations, hashAlgorithm)));
 
-    private static partial byte[] Pbkdf2Bytes__Impl(string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm) =>
+    private static partial Result<byte[], SecurityError> Pbkdf2Bytes__Impl(string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm) =>
+        Result.Ok<byte[], SecurityError>(DeriveKey(password, salt, iterations, hashAlgorithm));
+
+    private static byte[] DeriveKey(string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm) =>
         Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashName(hashAlgorithm), KeyLength(hashAlgorithm));
 
     private static partial bool VerifyPbkdf2Bytes__Impl(byte[] storedHash, string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm)

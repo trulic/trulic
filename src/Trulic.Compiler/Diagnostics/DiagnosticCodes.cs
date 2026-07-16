@@ -414,6 +414,17 @@ public static class DiagnosticCodes
     /// </summary>
     public const string DuplicateModule = "TRULIC2060";
 
+    /// <summary>
+    /// An extern function carries <c>check ... rejects ...</c> clauses but does
+    /// not declare a <c>Result&lt;T, E&gt;</c> return type. A check guard runs
+    /// in the generated wrapper and constructs a variant of the extern's
+    /// declared error type <c>E</c>; with a bare return the effective error is
+    /// the synthetic <c>ExternFault</c>, which has no user variants, so the
+    /// rejection could never be constructed. Declare the extern as
+    /// <c>Result&lt;T, E&gt;</c> with the error type the checks reject into.
+    /// </summary>
+    public const string ExternCheckRequiresResultReturn = "TRULIC2064";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
