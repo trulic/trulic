@@ -423,7 +423,7 @@ public static class DiagnosticCodes
     /// rejection could never be constructed. Declare the extern as
     /// <c>Result&lt;T, E&gt;</c> with the error type the checks reject into.
     /// </summary>
-    public const string ExternCheckRequiresResultReturn = "TRULIC2061";
+    public const string ExternCheckRequiresResultReturn = "TRULIC2064";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

@@ -29,7 +29,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Check clauses on extern functions** (#436). An extern may declare
   `check ... rejects ...` preconditions; the generated wrapper runs the
   guards before the host implementation. Requires the `Result<T, E>` return
-  form — a checked bare-return extern is rejected with `TRULIC2061`.
+  form — a checked bare-return extern is rejected with `TRULIC2064`.
   `Standard.Security` uses this to enforce PBKDF2 parameter floors:
   salt >= 8 bytes (`SecurityError.WeakSalt`) and iterations >= 100 000
   (`SecurityError.WeakIterations`), with known-answer vectors recomputed at

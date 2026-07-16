@@ -38,7 +38,7 @@ public class ExternModuleAnalyzerTests
     }
 
     [Fact]
-    public void ExternWithCheckClause_AndBareReturn_IsRejected_WithTRULIC2061()
+    public void ExternWithCheckClause_AndBareReturn_IsRejected_WithTRULIC2064()
     {
         // A check clause rejects into the extern's declared error type; with a
         // bare return the effective error is the synthetic ExternFault, which

@@ -56,7 +56,7 @@ public static class ExternModuleAnalyzer
                         // variant of the extern's declared error type; without
                         // a Result<T, E> return the effective error is the
                         // synthetic ExternFault and the rejection could never
-                        // be constructed (TRULIC2061).
+                        // be constructed (TRULIC2064).
                         if (fn.Checks.Count > 0
                             && fn.ReturnType is not { Name: "Result", TypeArgs.Count: 2 })
                         {

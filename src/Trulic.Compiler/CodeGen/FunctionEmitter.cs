@@ -132,7 +132,7 @@ public static class FunctionEmitter
             var resolvedErrorType = CommonEmitter.ResolveType(errorType, context);
             // Precondition guards (check ... rejects ...) run before the
             // try/catch so a rejected input never reaches the host impl.
-            // Only the Result<T, E> form can carry checks (TRULIC2061).
+            // Only the Result<T, E> form can carry checks (TRULIC2064).
             foreach (var check in decl.Checks)
             {
                 var condition = ExpressionEmitter.Emit(check.Condition);
