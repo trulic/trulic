@@ -130,6 +130,18 @@ public static class FunctionEmitter
         {
             var successType = CommonEmitter.ResolveType(ExternContracts.GetSuccessType(decl), context);
             var resolvedErrorType = CommonEmitter.ResolveType(errorType, context);
+            // Precondition guards (check ... rejects ...) run before the
+            // try/catch so a rejected input never reaches the host impl.
+            // Only the Result<T, E> form can carry checks (TRULIC2061).
+            foreach (var check in decl.Checks)
+            {
+                var condition = ExpressionEmitter.Emit(check.Condition);
+                var rejectExpr = ExpressionEmitter.EmitResultError(check.RejectsExpr, successType, resolvedErrorType);
+                sb.AppendLine($"{indent}if (!({condition}))");
+                sb.AppendLine($"{indent}{{");
+                sb.AppendLine($"{indent}    return {rejectExpr};");
+                sb.AppendLine($"{indent}}}");
+            }
             sb.AppendLine($"{indent}try");
             sb.AppendLine($"{indent}{{");
             sb.AppendLine($"{indent}    return {implName}({args});");
