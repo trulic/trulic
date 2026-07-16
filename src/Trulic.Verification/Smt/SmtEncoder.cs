@@ -177,14 +177,6 @@ internal sealed class SmtEncoder : IDisposable
             assumptions.Add(w);
         }
 
-        // #499 — assume the enclosing function's `check … rejects`
-        // preconditions. The function only returns for inputs satisfying every
-        // check, so a claim over its output is only about that sub-domain;
-        // without these the encoder quantifies over rejected inputs and reports
-        // impossible counter-examples. The refusal predicate has already walked
-        // these conditions, so a refusing construct never reaches here.
-        AssumeChecks(_function.Checks, env, assumptions);
-
         // #458(b) — assume the refined-alias `check` constraints carried by
         // each forall binding / parameter type. `type Quantity: Integer check
         // value > 0` restricts `q: Quantity` to positive integers; the encoder
@@ -322,6 +314,18 @@ internal sealed class SmtEncoder : IDisposable
             callEnv.Bind(_function.Params[i].Name, inputExpr);
         }
 
+        // #499 — assume the enclosing function's `check … rejects`
+        // preconditions for THIS row's inputs. The function only returns for
+        // arguments satisfying every check, so the row's claim is only about
+        // that sub-domain. The checks are encoded in callEnv — parameter
+        // names bound to the row's tuple expressions — so a transformed input
+        // like `(n + 10)` constrains `n + 10`, not the raw binding: assuming
+        // over the binding would shrink the domain and could falsely verify.
+        // The refusal predicate has already walked these conditions, so a
+        // refusing construct never reaches here.
+        var rowPreconditions = new List<BoolExpr>();
+        AssumeChecks(_function.Checks, callEnv, rowPreconditions);
+
         var lhsValue = EncodeFunctionBody(_function, callEnv);
         var expectation = assertion.Expected;
 
@@ -339,7 +343,13 @@ internal sealed class SmtEncoder : IDisposable
 
         var rhsValue = Encode(expectation.EqualityValue, env);
 
-        return BuildComparison(lhsValue, rhsValue, expectation.ComparisonOp);
+        var comparison = BuildComparison(lhsValue, rhsValue, expectation.ComparisonOp);
+        return rowPreconditions.Count switch
+        {
+            0 => comparison,
+            1 => _ctx.MkImplies(rowPreconditions[0], comparison),
+            _ => _ctx.MkImplies(_ctx.MkAnd(rowPreconditions.ToArray()), comparison),
+        };
     }
 
     private BoolExpr BuildComparison(Expr lhs, Expr rhs, string op)

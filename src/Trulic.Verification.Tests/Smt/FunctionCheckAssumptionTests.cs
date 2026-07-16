@@ -78,6 +78,33 @@ pure Decrement(n: Integer): Integer
     }
 
     [Fact]
+    public void Proof_CheckAppliesToTupleInputs_NotBindings()
+    {
+        // The assertion invokes Decrement with the transformed input `n + 10`,
+        // so the precondition constrains `n + 10 >= 10` (i.e. n >= 0) — NOT
+        // the binding `n >= 10`. Decrement(n + 10) = n + 5, and n = 0 is an
+        // accepted input yielding 5 < 15: a genuine counter-example. Assuming
+        // the check over the raw binding would shrink the domain to n >= 10
+        // and falsely verify the claim.
+        var r = Discharge(@"
+module T
+
+error RangeError { TooSmall }
+
+pure Decrement(n: Integer): Integer
+  rejects RangeError
+  check n >= 10 rejects RangeError.TooSmall
+  proof ""shifted domain"" forall (n) where n >= 0 {
+    (n + 10) >= 15
+  }
+{
+  return n - 5;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
+    }
+
+    [Fact]
     public void Proof_AssumesInlinedCalleeCheck()
     {
         // `Outer` has no precondition of its own, but its body delegates to
