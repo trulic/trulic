@@ -278,7 +278,7 @@ public class DocumentationJsonEmitterTests
     {
         var json = EmitJson("module Test.Empty");
         var doc = ParseJson(json);
-        Assert.Equal("0.11", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.12", doc.RootElement.GetProperty("version").GetString());
         Assert.True(doc.RootElement.TryGetProperty("modules", out var modules));
         Assert.Equal(1, modules.GetArrayLength());
         Assert.Equal("Test.Empty", modules[0].GetProperty("name").GetString());
@@ -765,7 +765,7 @@ public class DocumentationJsonEmitterTests
 
         var doc = ParseJson(json);
         Assert.False(doc.RootElement.TryGetProperty("generatedAt", out _));
-        Assert.Equal("0.11", doc.RootElement.GetProperty("version").GetString());
+        Assert.Equal("0.12", doc.RootElement.GetProperty("version").GetString());
     }
 
     [Fact]

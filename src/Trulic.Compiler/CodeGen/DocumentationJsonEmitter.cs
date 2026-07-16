@@ -14,7 +14,7 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class DocumentationJsonEmitter
 {
-    internal const string ArtifactVersion = "0.11";
+    internal const string ArtifactVersion = "0.12";
 
     private static readonly JsonWriterOptions WriterOptions = new()
     {
@@ -74,9 +74,14 @@ public static class DocumentationJsonEmitter
                 .ToList();
             var transitionUnions = TransitionRejections.CollectQualifiedUnions(modules);
 
+            // #406 / ADR-0017: tag names whose sample values and verify literals
+            // are always redacted from the artifact, collected across the whole
+            // module graph so an imported `@Secret` still redacts.
+            var redactingTagNames = DocRedaction.CollectRedactingTagNames(modules);
+
             w.WriteStartArray("modules");
             foreach (var module in modules)
-                WriteModule(w, module, externTaint, config, allFunctions, transitionUnions, verificationStatus);
+                WriteModule(w, module, externTaint, config, allFunctions, transitionUnions, redactingTagNames, verificationStatus);
             w.WriteEndArray();
 
             WriteReferenceIndex(w, modules);
@@ -209,6 +214,7 @@ public static class DocumentationJsonEmitter
         Config.TrulicProjectConfig? config,
         IReadOnlyList<FunctionDecl> allFunctions,
         HashSet<(string Module, string Union)> transitionUnions,
+        IReadOnlyCollection<string> redactingTagNames,
         IReadOnlyDictionary<string, string>? verificationStatus = null)
     {
         w.WriteStartObject();
@@ -284,21 +290,21 @@ public static class DocumentationJsonEmitter
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         w.WriteStartArray("shapes");
         foreach (var s in shapes)
-            WriteShape(w, s);
+            WriteShape(w, s, redactingTagNames);
         w.WriteEndArray();
 
         // Entities
         var entities = module.Declarations.OfType<EntityDecl>().ToList();
         w.WriteStartArray("entities");
         foreach (var e in entities)
-            WriteEntity(w, e);
+            WriteEntity(w, e, redactingTagNames);
         w.WriteEndArray();
 
         // Functions
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
         w.WriteStartArray("functions");
         foreach (var f in functions)
-            WriteFunction(w, f, externTaint.ReachesExtern(module.Name + "." + f.Name), module.Name, verificationStatus);
+            WriteFunction(w, f, externTaint.ReachesExtern(module.Name + "." + f.Name), module.Name, redactingTagNames, verificationStatus);
         w.WriteEndArray();
 
         // Projections (read-side state computed from event streams)
@@ -467,7 +473,10 @@ public static class DocumentationJsonEmitter
     /// Each assignment becomes a <c>{ path, value }</c> pair using the shared
     /// expression formatter.
     /// </summary>
-    private static void WriteExample(Utf8JsonWriter w, ExampleBlock ex)
+    private static void WriteExample(
+        Utf8JsonWriter w, ExampleBlock ex,
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyCollection<string> redactingTagNames)
     {
         w.WriteStartObject();
         w.WriteString("name", ex.Name);
@@ -480,12 +489,33 @@ public static class DocumentationJsonEmitter
             {
                 w.WriteStartObject();
                 w.WriteString("path", string.Join(".", a.Path));
-                w.WriteString("value", TrulicExpressionFormatter.Format(a.Value));
+                // #406 / ADR-0017: a value bound to a `@Secret` (blocks-bearing)
+                // field is dropped and flagged `redacted` rather than serialized —
+                // the placeholder value never lands in the committed artifact.
+                if (IsRedactedAssignment(a, fields, redactingTagNames))
+                    w.WriteBoolean("redacted", true);
+                else
+                    w.WriteString("value", TrulicExpressionFormatter.Format(a.Value));
                 w.WriteEndObject();
             }
             w.WriteEndArray();
         }
         w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// True when an example assignment targets a top-level field carrying a
+    /// redacting tag (<c>@Secret</c> / any <c>blocks [...]</c> tag). Nested
+    /// paths (<c>a.b</c>) are matched on their first segment, the declared field.
+    /// </summary>
+    private static bool IsRedactedAssignment(
+        FieldAssignment assignment,
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyCollection<string> redactingTagNames)
+    {
+        if (assignment.Path.Count == 0) return false;
+        var field = fields.FirstOrDefault(f => f.Name == assignment.Path[0]);
+        return field is not null && DocRedaction.ShouldRedact(field.Tags, redactingTagNames);
     }
 
     private static void WriteTag(Utf8JsonWriter w, TagDecl tag)
@@ -594,7 +624,8 @@ public static class DocumentationJsonEmitter
         w.WriteEndObject();
     }
 
-    private static void WriteShape(Utf8JsonWriter w, ShapeDecl shape)
+    private static void WriteShape(
+        Utf8JsonWriter w, ShapeDecl shape, IReadOnlyCollection<string> redactingTagNames)
     {
         w.WriteStartObject();
         w.WriteString("name", shape.Name);
@@ -607,6 +638,10 @@ public static class DocumentationJsonEmitter
                 w.WriteStringValue(t.Format());
             w.WriteEndArray();
         }
+
+        // Shape-level tag applications (#408): a governance owner such as
+        // `@DataOwner(Team: "…")` is otherwise invisible in docs.
+        WriteTypeLevelTags(w, shape.Tags);
 
         // Fields
         w.WriteStartArray("fields");
@@ -621,10 +656,14 @@ public static class DocumentationJsonEmitter
         if (shape.Checks.Count > 0)
             WriteChecksArray(w, shape.Checks);
 
+        // `implement` blocks (#408): the trait-field alias mapping that shows
+        // how the shape satisfies a trait's contract.
+        WriteImplementBlocks(w, shape.ImplementBlocks);
+
         // Examples
         w.WriteStartArray("examples");
         foreach (var ex in shape.Examples)
-            WriteExample(w, ex);
+            WriteExample(w, ex, shape.Fields, redactingTagNames);
         w.WriteEndArray();
 
         // Transition graph
@@ -636,7 +675,8 @@ public static class DocumentationJsonEmitter
         w.WriteEndObject();
     }
 
-    private static void WriteEntity(Utf8JsonWriter w, EntityDecl entity)
+    private static void WriteEntity(
+        Utf8JsonWriter w, EntityDecl entity, IReadOnlyCollection<string> redactingTagNames)
     {
         w.WriteStartObject();
         w.WriteString("name", entity.Name);
@@ -649,6 +689,9 @@ public static class DocumentationJsonEmitter
                 w.WriteStringValue(t.Format());
             w.WriteEndArray();
         }
+
+        // Entity-level tag applications (#408).
+        WriteTypeLevelTags(w, entity.Tags);
 
         // Identity fields — delegate to the shared analyzer helper (single source of truth)
         var identityFields = EntityIdentityAnalyzer.ResolveForCodeGen(entity);
@@ -669,10 +712,13 @@ public static class DocumentationJsonEmitter
         if (entity.Checks.Count > 0)
             WriteChecksArray(w, entity.Checks);
 
+        // `implement` blocks (#408).
+        WriteImplementBlocks(w, entity.ImplementBlocks);
+
         // Examples
         w.WriteStartArray("examples");
         foreach (var ex in entity.Examples)
-            WriteExample(w, ex);
+            WriteExample(w, ex, entity.Fields, redactingTagNames);
         w.WriteEndArray();
 
         // Transition graph
@@ -682,6 +728,49 @@ public static class DocumentationJsonEmitter
             w.WriteNull("transitionGraph");
 
         w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// Writes a shape/entity-level <c>tags</c> array (#408). Each entry is the
+    /// full rendered application (e.g. <c>@DataOwner(Team: "Compliance")</c>) so
+    /// the governance owner and its arguments are visible, unlike field-level
+    /// tags which surface as bare names. Omitted when the type carries no tags.
+    /// </summary>
+    private static void WriteTypeLevelTags(Utf8JsonWriter w, IReadOnlyList<TagApplication> tags)
+    {
+        if (tags.Count == 0) return;
+        w.WriteStartArray("tags");
+        foreach (var t in tags)
+            w.WriteStringValue(TrulicExpressionFormatter.FormatTag(t));
+        w.WriteEndArray();
+    }
+
+    /// <summary>
+    /// Writes the <c>implementBlocks</c> array (#408): the trait-field alias
+    /// mappings (<c>implement Trait { Field = Source.Path }</c>) that document
+    /// how a shape/entity satisfies a trait's contract. Omitted when there are
+    /// none.
+    /// </summary>
+    private static void WriteImplementBlocks(Utf8JsonWriter w, IReadOnlyList<ImplementBlock> blocks)
+    {
+        if (blocks.Count == 0) return;
+        w.WriteStartArray("implementBlocks");
+        foreach (var block in blocks)
+        {
+            w.WriteStartObject();
+            w.WriteString("trait", block.TraitName);
+            w.WriteStartArray("mappings");
+            foreach (var m in block.Mappings)
+            {
+                w.WriteStartObject();
+                w.WriteString("traitField", m.TraitField);
+                w.WriteString("source", string.Join(".", m.SourcePath));
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+            w.WriteEndObject();
+        }
+        w.WriteEndArray();
     }
 
     /// <summary>
@@ -701,6 +790,17 @@ public static class DocumentationJsonEmitter
     private static void WriteTransitionGraph(Utf8JsonWriter w, TransitionsBlock transitions)
     {
         w.WriteStartObject("transitionGraph");
+
+        // Capabilities required by the transitions block (#504): a
+        // `transitions on Status using [Moment] { … }` clause is otherwise
+        // absent from the artifact. Emitted only when the block declares any.
+        if (transitions.Capabilities.Count > 0)
+        {
+            w.WriteStartArray("capabilities");
+            foreach (var cap in transitions.Capabilities)
+                w.WriteStringValue(cap);
+            w.WriteEndArray();
+        }
 
         // Transitions
         w.WriteStartArray("transitions");
@@ -749,15 +849,48 @@ public static class DocumentationJsonEmitter
         }
         w.WriteEndArray();
 
+        // Transition-level verify blocks (#504): `transitions { … verify "…" { … } }`
+        // generate real verify entries, but a shape verified exclusively through
+        // transition verifies previously documented zero verified behavior.
+        // Emitted only when the block declares any so existing artifacts without
+        // transition verifies stay byte-identical.
+        if (transitions.VerifyBlocks.Count > 0)
+        {
+            w.WriteStartArray("verifications");
+            foreach (var v in transitions.VerifyBlocks)
+            {
+                w.WriteStartObject();
+                w.WriteString("name", v.Name);
+                w.WriteStartArray("assertions");
+                foreach (var a in v.Assertions)
+                    WriteVerifyAssertion(w, a);
+                w.WriteEndArray();
+                if (v.Fulfills.Count > 0)
+                {
+                    w.WriteStartArray("fulfills");
+                    foreach (var fulfill in v.Fulfills)
+                        w.WriteStringValue(fulfill);
+                    w.WriteEndArray();
+                }
+                w.WriteEndObject();
+            }
+            w.WriteEndArray();
+        }
+
         w.WriteEndObject();
     }
 
     private static void WriteFunction(
         Utf8JsonWriter w, FunctionDecl func, bool reachesExtern,
-        string moduleName = "",
+        string moduleName,
+        IReadOnlyCollection<string> redactingTagNames,
         IReadOnlyDictionary<string, string>? verificationStatus = null)
     {
         var targetFunction = moduleName.Length == 0 ? func.Name : moduleName + "." + func.Name;
+        // #406 / ADR-0017: a verify literal supplied for a `@Secret` (blocks-bearing)
+        // parameter is redacted. Inputs are positional, so a parameter's redaction
+        // maps to the input at the same index.
+        var redactedInputIndexes = ComputeRedactedInputIndexes(func.Params, redactingTagNames);
         w.WriteStartObject();
         w.WriteString("name", func.Name);
         WriteDoc(w, func.Doc);
@@ -853,7 +986,7 @@ public static class DocumentationJsonEmitter
             WriteStatus(w, verificationStatus, targetFunction, DocVerificationStatus.Verify, v.Location);
             w.WriteStartArray("assertions");
             foreach (var a in v.Assertions)
-                WriteVerifyAssertion(w, a);
+                WriteVerifyAssertion(w, a, redactedInputIndexes);
             w.WriteEndArray();
             if (v.Fulfills.Count > 0)
             {
@@ -874,7 +1007,8 @@ public static class DocumentationJsonEmitter
             w.WriteStartArray("proofs");
             foreach (var p in func.ProofBlocks)
                 WritePropertyBlock(w, p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills,
-                    StatusFor(verificationStatus, targetFunction, DocVerificationStatus.Proof, p.Location));
+                    StatusFor(verificationStatus, targetFunction, DocVerificationStatus.Proof, p.Location),
+                    redactedInputIndexes);
             w.WriteEndArray();
         }
         if (func.ConjectureBlocks.Count > 0)
@@ -882,11 +1016,28 @@ public static class DocumentationJsonEmitter
             w.WriteStartArray("conjectures");
             foreach (var c in func.ConjectureBlocks)
                 WritePropertyBlock(w, c.Name, c.Bindings, c.Where, c.Assertions, c.Fulfills,
-                    StatusFor(verificationStatus, targetFunction, DocVerificationStatus.Conjecture, c.Location));
+                    StatusFor(verificationStatus, targetFunction, DocVerificationStatus.Conjecture, c.Location),
+                    redactedInputIndexes);
             w.WriteEndArray();
         }
 
         w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// The set of positional verify/proof input indexes that must be redacted
+    /// because the parameter at that position carries a redacting tag
+    /// (<c>@Secret</c> / any <c>blocks [...]</c> tag). Returns <c>null</c> when
+    /// no parameter is tagged, so the common case allocates nothing.
+    /// </summary>
+    private static HashSet<int>? ComputeRedactedInputIndexes(
+        IReadOnlyList<ParamDecl> parameters, IReadOnlyCollection<string> redactingTagNames)
+    {
+        HashSet<int>? indexes = null;
+        for (var i = 0; i < parameters.Count; i++)
+            if (DocRedaction.ShouldRedact(parameters[i].Tags, redactingTagNames))
+                (indexes ??= new HashSet<int>()).Add(i);
+        return indexes;
     }
 
     /// <summary>
@@ -904,7 +1055,8 @@ public static class DocumentationJsonEmitter
         AstNode? whereClause,
         IReadOnlyList<VerifyAssertion> assertions,
         IReadOnlyList<string> fulfills,
-        string? status = null)
+        string? status = null,
+        IReadOnlyCollection<int>? redactedInputIndexes = null)
     {
         w.WriteStartObject();
         w.WriteString("name", name);
@@ -927,7 +1079,7 @@ public static class DocumentationJsonEmitter
 
         w.WriteStartArray("assertions");
         foreach (var a in assertions)
-            WriteVerifyAssertion(w, a);
+            WriteVerifyAssertion(w, a, redactedInputIndexes);
         w.WriteEndArray();
 
         if (fulfills.Count > 0)
@@ -975,13 +1127,23 @@ public static class DocumentationJsonEmitter
     /// set). Inputs are formatted via <see cref="TrulicExpressionFormatter"/>
     /// so the emitted JSON is a faithful transcription of the source.
     /// </summary>
-    private static void WriteVerifyAssertion(Utf8JsonWriter w, VerifyAssertion assertion)
+    private static void WriteVerifyAssertion(
+        Utf8JsonWriter w, VerifyAssertion assertion,
+        IReadOnlyCollection<int>? redactedInputIndexes = null)
     {
         w.WriteStartObject();
 
         w.WriteStartArray("inputs");
-        foreach (var input in assertion.Inputs)
-            w.WriteStringValue(TrulicExpressionFormatter.Format(input));
+        for (var i = 0; i < assertion.Inputs.Count; i++)
+        {
+            // #406 / ADR-0017: a literal supplied for a `@Secret` parameter is
+            // replaced with the redaction placeholder — the value never lands
+            // in the artifact.
+            if (redactedInputIndexes is not null && redactedInputIndexes.Contains(i))
+                w.WriteStringValue(DocRedaction.Placeholder);
+            else
+                w.WriteStringValue(TrulicExpressionFormatter.Format(assertion.Inputs[i]));
+        }
         w.WriteEndArray();
 
         w.WriteStartObject("expected");
