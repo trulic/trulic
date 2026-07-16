@@ -27,6 +27,21 @@ internal sealed class SmtExprEncoder
     private readonly Dictionary<(Sort Sort, string Member), FuncDecl> _projections = new();
     private readonly Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? _fallback;
 
+    // Universally-true facts about projections encoded as uninterpreted
+    // functions — specifically `length >= 0` (and collection-size
+    // non-negativity) for a built-in `.length` / `.count` / `.size` projection
+    // that fell back to the name heuristic (#500). Without them the solver
+    // treats `Content.length` as a free integer and can satisfy `== -1`,
+    // reporting an uninhabited type as inhabited. Callers assert these
+    // alongside the formula they build. De-duplicated by rendered term so a
+    // projection encoded twice contributes one axiom.
+    private readonly List<BoolExpr> _domainAxioms = new();
+    private readonly HashSet<string> _domainAxiomSeen = new(StringComparer.Ordinal);
+
+    /// <summary>Domain axioms accumulated while encoding (#500). Empty until a
+    /// non-negative built-in projection is encoded.</summary>
+    public IReadOnlyList<BoolExpr> DomainAxioms => _domainAxioms;
+
     // Resolves (declaring-type name, member name) → the member's declared
     // base-type name, so a projection's range sort is driven by the field's
     // actual type instead of a field-name guess (#364). Null → no type
@@ -215,7 +230,7 @@ internal sealed class SmtExprEncoder
         // Picking the sort by field name instead let a `Decimal` field whose
         // name wasn't in the allow-list be reasoned about as an unbounded
         // integer, which could discharge a proof that is false over the reals.
-        Sort rangeSort = ResolveProjectionRange(obj.Sort, memberName);
+        var (rangeSort, nonNegative) = ResolveProjectionRange(obj.Sort, memberName);
 
         var key = (obj.Sort, memberName);
         if (!_projections.TryGetValue(key, out var func))
@@ -223,30 +238,48 @@ internal sealed class SmtExprEncoder
             func = _ctx.MkFuncDecl($"Field_{memberName}", obj.Sort, rangeSort);
             _projections[key] = func;
         }
-        return _ctx.MkApp(func, obj);
+        var app = _ctx.MkApp(func, obj);
+
+        // A built-in size projection is non-negative by construction; record
+        // `app >= 0` so callers can constrain the otherwise-free integer (#500).
+        if (nonNegative && app is ArithExpr sizeApp && _domainAxiomSeen.Add(app.ToString()))
+        {
+            _domainAxioms.Add(_ctx.MkGe(sizeApp, _ctx.MkInt(0)));
+        }
+        return app;
     }
 
-    private Sort ResolveProjectionRange(Sort objSort, string memberName)
+    // Member names whose built-in projection denotes a length / cardinality and
+    // is therefore never negative. Matched only on the heuristic-fallback path,
+    // so a user-declared shape field that happens to share one of these names
+    // (resolved to its declared type) is unaffected.
+    private static bool IsSizeProjection(string memberName) =>
+        memberName is "length" or "Length" or "count" or "Count" or "size" or "Size";
+
+    private (Sort Sort, bool NonNegative) ResolveProjectionRange(Sort objSort, string memberName)
     {
         // Prefer the declared field type. The object's Z3 sort is the
         // uninterpreted sort named after its Trulic type, so its name is the
         // declaring type; SmtTypeMapping maps the field's base type to the
-        // matching Z3 sort (Integer→Int, Decimal/Money→Real, …).
+        // matching Z3 sort (Integer→Int, Decimal/Money→Real, …). A resolved
+        // field carries no domain axiom — a user field named `Count: Integer`
+        // is an ordinary integer and may legitimately be negative.
         if (_memberType is not null)
         {
             var declaringType = objSort.Name.ToString();
             var fieldBaseType = _memberType(declaringType, memberName);
             if (fieldBaseType is not null)
-                return SmtTypeMapping.SortFor(_ctx, fieldBaseType);
+                return (SmtTypeMapping.SortFor(_ctx, fieldBaseType), NonNegative: false);
         }
 
         // No type context: fall back to the name heuristic. Members named like
         // value projections are Real; everything else stays Integer to keep
-        // the direct-encoder corpus (module VCs) stable.
+        // the direct-encoder corpus (module VCs) stable. A built-in size
+        // projection carries a non-negativity axiom (#500).
         return memberName switch
         {
-            "Total" or "Amount" or "Value" => _ctx.RealSort,
-            _ => _ctx.IntSort,
+            "Total" or "Amount" or "Value" => (_ctx.RealSort, NonNegative: false),
+            _ => (_ctx.IntSort, IsSizeProjection(memberName)),
         };
     }
 

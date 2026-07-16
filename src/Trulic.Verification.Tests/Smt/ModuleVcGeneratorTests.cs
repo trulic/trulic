@@ -747,7 +747,9 @@ pure Q(n: Integer): Integer {
     {
         // The parameter is typed `PositiveInt`, an alias for Integer. The
         // under-guards VC must accept it under the Int sort gate; the prior
-        // code compared the literal alias name and silently skipped.
+        // code compared the literal alias name and silently skipped. The gap
+        // sits at n == 5, a value the alias admits — inputs the alias
+        // excludes (n <= 0) no longer count as uncovered (#458b).
         var output = Run(@"
 module Test.Match
 
@@ -755,14 +757,14 @@ type PositiveInt: Integer check value > 0 rejects Inv(Integer)
 
 pure Sgn(n: PositiveInt): Integer {
   return match n {
-    n when n > 0 => 1,
-    n when n < 0 => -1,
+    n when n > 5 => 1,
+    n when n < 5 => -1,
   };
 }
 ");
         var matchVc = output.Results.SingleOrDefault(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
         Assert.NotNull(matchVc);
-        // The match has uncovered input n == 0 under those guards; Failed
+        // The match has uncovered input n == 5 under those guards; Failed
         // is the SAT outcome the VC reports honestly.
         Assert.Equal(VerificationState.Failed, matchVc!.State);
         Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
