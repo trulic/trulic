@@ -789,4 +789,102 @@ public class ContractValidatorTests
             d.Code == DiagnosticCodes.MissingHappyPathVerification &&
             d.Message.Contains("Submitted"));
     }
+
+    // =========================================================================
+    // used-variant detection — check clauses. A `check ... rejects V`
+    // produces V through the emitted guard, so V is not a dead contract
+    // member (TRULIC3003) but still owes a rejection verify row (TRULIC3002).
+    // =========================================================================
+
+    private IReadOnlyList<Diagnostic> ValidateSource(string source)
+    {
+        var module = Trulic.Compiler.Syntax.TrulicParser.Parse(source);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var validator = new ContractValidator(symbols);
+        return validator.Validate(module);
+    }
+
+    [Fact]
+    public void CheckClauseVariant_IsUsed_NotDead_ButStillRequiresRejectionVerification()
+    {
+        var diagnostics = ValidateSource("""
+            module Test.Checks
+
+            error GuardError {
+              TooSmall(Value: Integer)
+            }
+
+            pure Guarded(n: Integer): Integer
+              rejects GuardError
+              check n >= 10 rejects GuardError.TooSmall(n)
+              verify "happy only" {
+                (10) == 10
+              }
+            {
+              return n;
+            }
+            """);
+
+        // The check clause produces the variant, so it is not dead — but it
+        // still needs a rejection verify row.
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.DeadContractMember);
+        Assert.Contains(diagnostics, d =>
+            d.Code == DiagnosticCodes.MissingRejectionVerification && d.Message.Contains("TooSmall"));
+    }
+
+    [Fact]
+    public void CheckClauseVariant_WithRejectionRow_ReportsNothing()
+    {
+        var diagnostics = ValidateSource("""
+            module Test.Checks
+
+            error GuardError {
+              TooSmall(Value: Integer)
+            }
+
+            pure Guarded(n: Integer): Integer
+              rejects GuardError
+              check n >= 10 rejects GuardError.TooSmall(n)
+              verify "both paths" {
+                (10) == 10
+                (3) rejects GuardError.TooSmall(3)
+              }
+            {
+              return n;
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.DeadContractMember);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
+    }
+
+    [Fact]
+    public void BodyOnlyDeadVariant_StillWarns_WhenSiblingComesFromCheck()
+    {
+        var diagnostics = ValidateSource("""
+            module Test.Checks
+
+            error GuardError {
+              TooSmall(Value: Integer)
+              Unused(Value: Integer)
+            }
+
+            pure Guarded(n: Integer): Integer
+              rejects GuardError
+              check n >= 10 rejects GuardError.TooSmall(n)
+              verify "both paths" {
+                (10) == 10
+                (3) rejects GuardError.TooSmall(3)
+              }
+            {
+              return n;
+            }
+            """);
+
+        // Counting check-produced variants must not blanket-suppress the
+        // dead-member analysis for the rest of the union.
+        Assert.Contains(diagnostics, d =>
+            d.Code == DiagnosticCodes.DeadContractMember && d.Message.Contains("Unused"));
+    }
 }
