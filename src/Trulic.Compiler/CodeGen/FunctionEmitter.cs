@@ -22,7 +22,13 @@ public static class FunctionEmitter
         var returnType = BuildReturnType(decl, inferredEmits, context, out var emitsType);
         var paramStr = string.Join(", ", BuildParameterList(decl, context));
 
-        sb.Append(CommonEmitter.EmitFunctionXmlDoc(decl.Doc, decl.VerifyBlocks, indent: "    "));
+        // Only contextual functions receive injected capability parameters
+        // (#414), so only they get the `<param>` docs for them (#418).
+        var capabilityDocs = decl.Kind == FunctionKind.Contextual
+            ? decl.Capabilities
+            : Array.Empty<string>();
+        sb.Append(CommonEmitter.EmitFunctionXmlDoc(
+            decl.Doc, decl.VerifyBlocks, indent: "    ", capabilities: capabilityDocs));
 
         // Extern functions emit a wrapper plus a renamed partial
         // implementation so no exception can escape the boundary.
