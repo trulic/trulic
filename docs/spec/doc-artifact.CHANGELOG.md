@@ -14,7 +14,32 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.11 — 2026-06 (current)
+## 0.12 — 2026-07 (current)
+
+### 2026-07 — Transition verifies, shape/entity tags, implement blocks, `@Secret` redaction (#504, #408, #406)
+
+- `transitionGraph` gains two optional properties (#504): `capabilities` — the
+  transitions block's `using [...]` clause — and `verifications` — its
+  transition-level `verify` blocks (same shape as function verifications,
+  minus per-claim status). Previously a shape verified exclusively through
+  transition verifies documented zero verified behavior. Both are omitted when
+  absent, so artifacts without them round-trip identically.
+- `shape` and `entity` objects gain an optional `tags` array (#408): type-level
+  tag applications rendered in full (e.g. `@DataOwner(Team: "Compliance")`) so
+  governance owners are visible. Omitted when the type carries none.
+- `shape` and `entity` objects gain an optional `implementBlocks` array (#408):
+  the trait-field alias mappings (`implement Trait { Field = Source.Path }`)
+  documenting how the type satisfies a trait contract. Omitted when absent.
+- Example assignments are now `exampleAssignment` (ADR-0017, #406): either the
+  existing `{ path, value }` pair or `{ path, redacted: true }` when the target
+  field carries `@Secret` or any `blocks [...]`-bearing tag. The value is
+  withheld — never serialized — and the assignment is flagged rather than
+  omitted so consumers can tell "redacted" from "absent". Verify/proof/
+  conjecture `inputs` bound to a redacting-tagged parameter render as
+  `[redacted]`. This redaction is always on and non-configurable; `@PII`
+  renders as-is.
+
+## 0.11 — 2026-06
 
 ### 2026-06 — Injected error variants surfaced in the error surface (#380)
 

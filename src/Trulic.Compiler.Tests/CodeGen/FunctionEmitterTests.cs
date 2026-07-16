@@ -730,4 +730,52 @@ public class FunctionEmitterTests
         Assert.DoesNotContain("return throw", code);
         Assert.Contains("throw new InvalidOperationException", code);
     }
+
+    // =========================================================================
+    // #418 — injected capability parameters get XML <param> docs so IDE hover
+    // explains what `moment`/`causeId`/`seed` are and how they're supplied.
+    // =========================================================================
+
+    [Fact]
+    public void ContextualFunction_EmitsParamDocs_ForEveryCapability()
+    {
+        var code = EmitFunction("""
+            module Test.F
+
+            contextual Stamp(value: Integer): Integer
+              using [Moment, CauseId, Seed]
+            {
+              return value;
+            }
+            """);
+
+        Assert.Contains("/// <param name=\"moment\">Ambient <c>Moment</c> capability: "
+            + "the frozen UTC instant for this operation. Injected by the runtime; "
+            + "host callers may pass an explicit value, and when omitted it defaults "
+            + "to <c>DateTimeOffset.UtcNow</c> at call time.</param>", code);
+        Assert.Contains("/// <param name=\"causeId\">Ambient <c>CauseId</c> capability: "
+            + "the correlation id linking any emitted events back to their cause. "
+            + "Injected by the runtime; host callers may pass an explicit value, and "
+            + "when omitted a fresh <c>Guid</c> is generated.</param>", code);
+        Assert.Contains("/// <param name=\"seed\">Ambient <c>Seed</c> capability: "
+            + "the deterministic seed for reproducible sampling. Injected by the "
+            + "runtime; host callers may pass an explicit value, and when omitted it "
+            + "defaults to <c>0</c>.</param>", code);
+        // Exactly one <param> per capability — no docs for user parameters here.
+        Assert.Equal(3, code.Split("<param name=", StringSplitOptions.None).Length - 1);
+    }
+
+    [Fact]
+    public void PureFunction_EmitsNoCapabilityParamDocs()
+    {
+        var code = EmitFunction("""
+            module Test.F
+
+            pure Add(a: Integer, b: Integer): Integer {
+              return a + b;
+            }
+            """);
+
+        Assert.DoesNotContain("<param", code);
+    }
 }

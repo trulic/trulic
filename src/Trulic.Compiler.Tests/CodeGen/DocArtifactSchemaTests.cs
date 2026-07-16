@@ -250,6 +250,100 @@ public class DocArtifactSchemaTests
     }
 
     [Fact]
+    public void TransitionVerifies_TagsAndImplementBlocks_Redaction_ConformToSchema()
+    {
+        // #504 / #408 / #406: transition-level verify blocks and the
+        // transitions block's `using [...]` clause, shape/entity-level tags,
+        // `implement` blocks, and the `{ path, redacted: true }` example
+        // assignment form are all new artifact surfaces. The schema sets
+        // additionalProperties: false, so a missing schema entry for any of
+        // them rejects the artifact outright.
+        var module = TrulicParser.Parse("""
+            module Test.DocSurfaceSchema
+
+            tag Secret propagates blocks [Logging]
+            tag DataOwner {
+              Team: String
+            }
+
+            trait Billable {
+              Total: Decimal
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            @DataOwner(Team: "Compliance")
+            shape Credentials {
+              Owner: String
+              @Secret
+              ApiKey: String
+
+              example Standard {
+                Owner: "alice"
+                ApiKey: "sk-super-secret"
+              }
+            }
+
+            @DataOwner(Team: "Billing")
+            entity Job : Billable {
+              Id: Uuid
+              Status: Status
+              GrandTotal: Decimal
+
+              implement Billable {
+                Total = GrandTotal
+              }
+
+              transitions on Status {
+                using [Moment]
+
+                Activate() {
+                  Draft => Active
+                }
+
+                verify "activation" {
+                  Activate(Job.Fresh) is { Status: Status.Active }
+                }
+              }
+
+              example Fresh {
+                Id: "11111111-1111-1111-1111-111111111111"
+                Status: Status.Draft
+                GrandTotal: 10.00
+              }
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var json = DocumentationJsonEmitter.Emit([module], result);
+
+        AssertConformsToSchema(json);
+    }
+
+    [Fact]
+    public void ExampleAssignment_AcceptsValueOrRedacted_RejectsMixed()
+    {
+        // `exampleAssignment` is strictly either the `{ path, value }` pair or
+        // the `{ path, redacted: true }` redaction marker (#406 / ADR-0017).
+        // Each oneOf branch forbids the other's keys, so a mixed object or a
+        // `redacted: false` never validates.
+        var schema = LoadSchema();
+        SchemaRegistry.Global.Register(schema);
+        var item = JsonSchema.FromText(
+            "{\"$ref\": \"https://trulic.dev/spec/doc-artifact.schema.json#/$defs/exampleAssignment\"}");
+
+        Assert.True(item.Evaluate(JsonNode.Parse("{\"path\":\"Owner\",\"value\":\"\\\"alice\\\"\"}")).IsValid);
+        Assert.True(item.Evaluate(JsonNode.Parse("{\"path\":\"ApiKey\",\"redacted\":true}")).IsValid);
+
+        Assert.False(item.Evaluate(JsonNode.Parse("{\"path\":\"ApiKey\",\"value\":\"x\",\"redacted\":true}")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("{\"path\":\"ApiKey\",\"redacted\":false}")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("{\"path\":\"ApiKey\"}")).IsValid);
+        Assert.False(item.Evaluate(JsonNode.Parse("{}")).IsValid);
+    }
+
+    [Fact]
     public void SchemaVersion_MatchesEmitterVersion()
     {
         // Force a test failure when the version constant in the emitter is
@@ -262,6 +356,6 @@ public class DocArtifactSchemaTests
         var version = parsed.RootElement
             .GetProperty("properties")
             .GetProperty("version");
-        Assert.Equal("0.11", version.GetProperty("const").GetString());
+        Assert.Equal("0.12", version.GetProperty("const").GetString());
     }
 }

@@ -1,5 +1,5 @@
 {
-  "version": "0.11",
+  "version": "0.12",
   "modules": [
     {
       "name": "Test.FullCoverage",
@@ -13,6 +13,13 @@
         },
         {
           "name": "PII",
+          "propagates": true,
+          "blocks": [
+            "Logging"
+          ]
+        },
+        {
+          "name": "Secret",
           "propagates": true,
           "blocks": [
             "Logging"
@@ -167,6 +174,9 @@
         {
           "name": "LineItem",
           "docs": "A line item in a cart.",
+          "tags": [
+            "@Owner(Team: \"Checkout\")"
+          ],
           "fields": [
             {
               "name": "Sku",
@@ -176,6 +186,14 @@
             {
               "name": "Quantity",
               "type": "Quantity"
+            },
+            {
+              "name": "ReservationToken",
+              "type": "String",
+              "docs": "Reservation token — never rendered in docs.",
+              "tags": [
+                "Secret"
+              ]
             }
           ],
           "examples": [
@@ -189,10 +207,40 @@
                 {
                   "path": "Quantity",
                   "value": "2"
+                },
+                {
+                  "path": "ReservationToken",
+                  "redacted": true
                 }
               ]
             }
           ],
+          "transitionGraph": null
+        },
+        {
+          "name": "Invoice",
+          "docs": "Satisfies Billable through a field alias.",
+          "traits": [
+            "Billable"
+          ],
+          "fields": [
+            {
+              "name": "GrandTotal",
+              "type": "Money"
+            }
+          ],
+          "implementBlocks": [
+            {
+              "trait": "Billable",
+              "mappings": [
+                {
+                  "traitField": "Total",
+                  "source": "GrandTotal"
+                }
+              ]
+            }
+          ],
+          "examples": [],
           "transitionGraph": null
         },
         {
@@ -258,6 +306,9 @@
             }
           ],
           "transitionGraph": {
+            "capabilities": [
+              "Moment"
+            ],
             "transitions": [
               {
                 "from": "Draft",
@@ -275,6 +326,27 @@
                 "from": "Paid",
                 "to": "Draft",
                 "reason": "Payment cannot be undone"
+              }
+            ],
+            "verifications": [
+              {
+                "name": "lifecycle",
+                "assertions": [
+                  {
+                    "inputs": [
+                      "Confirm(Order.Draft)"
+                    ],
+                    "expected": {
+                      "kind": "pattern",
+                      "fields": [
+                        {
+                          "path": "Status",
+                          "value": "OrderStatus.Confirmed"
+                        }
+                      ]
+                    }
+                  }
+                ]
               }
             ]
           }
@@ -361,7 +433,7 @@
               "assertions": [
                 {
                   "inputs": [
-                    "\"alice@example.com\""
+                    "[redacted]"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -442,7 +514,13 @@
           "blocks": []
         }
       ],
-      "appliedTo": [],
+      "appliedTo": [
+        {
+          "module": "Test.FullCoverage",
+          "target": "shape",
+          "owner": "LineItem"
+        }
+      ],
       "propagatesThrough": []
     },
     {
@@ -494,6 +572,27 @@
           "module": "Test.FullCoverage",
           "target": "return",
           "owner": "AnonymizeEmail"
+        }
+      ],
+      "propagatesThrough": []
+    },
+    {
+      "name": "Secret",
+      "declaredIn": [
+        {
+          "module": "Test.FullCoverage",
+          "propagates": true,
+          "blocks": [
+            "Logging"
+          ]
+        }
+      ],
+      "appliedTo": [
+        {
+          "module": "Test.FullCoverage",
+          "target": "field",
+          "owner": "LineItem",
+          "field": "ReservationToken"
         }
       ],
       "propagatesThrough": []

@@ -24,6 +24,8 @@
 
 ### `User`
 
+**Tags:** `@DataOwner(Team: "Compliance", Contact: "dpo@example.com")`
+
 | Field | Type | Tags | Description |
 |-------|------|------|-------------|
 | `Id` | `Uuid` | — | — |
@@ -37,7 +39,7 @@
 Id: "11111111-1111-1111-1111-111111111111"
 Email: "alice@example.com"
 FullName: "Alice Smith"
-PasswordHash: "hash-123"
+PasswordHash: [redacted]
 ```
 
 ### `PublicProfile`

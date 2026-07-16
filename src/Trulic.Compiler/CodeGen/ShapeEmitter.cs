@@ -122,7 +122,13 @@ public static class ShapeEmitter
     private static void EmitExample(StringBuilder sb, string shapeName, ExampleBlock example,
         IReadOnlyList<FieldDecl> fields)
     {
-        sb.AppendLine($"    /// <summary>Example: {example.Name}{(example.Description is not null ? $" - {example.Description}" : "")}</summary>");
+        // Name/description flow into an XML `<summary>`; route both through the
+        // XML-escape helper (#503) so a `<`, `>`, or `&` cannot produce malformed
+        // generated doc comments.
+        var exampleDesc = example.Description is not null
+            ? $" - {CommonEmitter.EscapeXmlText(example.Description)}"
+            : "";
+        sb.AppendLine($"    /// <summary>Example: {CommonEmitter.EscapeXmlText(example.Name)}{exampleDesc}</summary>");
         sb.AppendLine($"    public static readonly {shapeName} {example.Name} = new(");
 
         var assignments = example.Assignments.Select(a =>

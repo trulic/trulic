@@ -150,6 +150,8 @@ Audit: Audit.Initial
 
 **State transitions:**
 
+**Uses capabilities:** `Moment`
+
 ```mermaid
 stateDiagram-v2
     state Draft
@@ -168,6 +170,14 @@ stateDiagram-v2
     linkStyle 6 stroke:red,stroke-dasharray: 5 5
     linkStyle 7 stroke:red,stroke-dasharray: 5 5
 ```
+
+**Verified transitions:**
+
+- **lifecycle transitions**
+  - `Pay(Order.Confirmed, 20.00)` is { Status: OrderStatus.Paid }
+  - `Pay(Order.Confirmed, 19.99)` rejects OrderError.InvalidPayment
+  - `Ship(Order.Paid)` is { Status: OrderStatus.Shipped }
+  - `Cancel(Order.Draft, "customer request")` is { Status: OrderStatus.Cancelled("customer request") }
 
 ## Functions
 

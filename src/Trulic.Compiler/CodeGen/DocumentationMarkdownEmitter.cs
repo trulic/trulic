@@ -209,6 +209,10 @@ public static class DocumentationMarkdownEmitter
         // Markdown error surface matches the JSON artifact; fall back to this
         // module alone when the caller renders a single module.
         var visibleModules = allModules ?? [module];
+        // #406 / ADR-0017: tag names whose sample values and verify literals are
+        // always redacted, collected over the visible module set so an imported
+        // `@Secret` still redacts.
+        var redactingTagNames = DocRedaction.CollectRedactingTagNames(visibleModules);
         var sb = new StringBuilder();
         var header = module.IsExtern ? "# Extern module: " : "# Module: ";
         sb.Append(header).Append(module.Name).Append("\n\n");
@@ -262,15 +266,15 @@ public static class DocumentationMarkdownEmitter
 
         var shapes = module.Declarations.OfType<ShapeDecl>().ToList();
         if (shapes.Count > 0)
-            WriteShapesSection(sb, shapes, unions, diagnostics, config);
+            WriteShapesSection(sb, shapes, unions, diagnostics, config, redactingTagNames);
 
         var entities = module.Declarations.OfType<EntityDecl>().ToList();
         if (entities.Count > 0)
-            WriteEntitiesSection(sb, entities, unions, diagnostics, config);
+            WriteEntitiesSection(sb, entities, unions, diagnostics, config, redactingTagNames);
 
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
         if (functions.Count > 0)
-            WriteFunctionsSection(sb, functions, module.Name, externTaint, config, diagnostics, verificationStatus);
+            WriteFunctionsSection(sb, functions, module.Name, externTaint, config, diagnostics, redactingTagNames, verificationStatus);
 
         var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
         if (projections.Count > 0)
@@ -386,33 +390,36 @@ public static class DocumentationMarkdownEmitter
         }
     }
 
-    private static void WriteShapesSection(StringBuilder sb, List<ShapeDecl> shapes, List<UnionDecl> unionsInModule, List<Diagnostic> diagnostics, TrulicProjectConfig config)
+    private static void WriteShapesSection(StringBuilder sb, List<ShapeDecl> shapes, List<UnionDecl> unionsInModule, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames)
     {
         sb.Append("## Shapes\n\n");
         foreach (var s in shapes)
         {
             sb.Append("### `").Append(s.Name).Append("`\n\n");
             WriteDoc(sb, s.Doc);
+            WriteTypeLevelTags(sb, s.Tags);
             if (s.TraitImpls.Count > 0)
                 sb.Append("**Implements:** ").Append(string.Join(", ", s.TraitImpls.Select(t => $"`{t.Format()}`"))).Append("\n\n");
             if (s.Fields.Count > 0)
                 WriteFieldsTable(sb, s.Fields);
             if (s.Checks.Count > 0)
                 WriteInvariantsSection(sb, s.Checks, config);
+            WriteImplementBlocks(sb, s.ImplementBlocks);
             if (s.Examples.Count > 0)
-                WriteExamplesSection(sb, s.Examples);
+                WriteExamplesSection(sb, s.Examples, s.Fields, redactingTagNames);
             if (s.Transitions is not null)
                 WriteTransitionDiagram(sb, s.Transitions, s.Fields, unionsInModule, diagnostics);
         }
     }
 
-    private static void WriteEntitiesSection(StringBuilder sb, List<EntityDecl> entities, List<UnionDecl> unionsInModule, List<Diagnostic> diagnostics, TrulicProjectConfig config)
+    private static void WriteEntitiesSection(StringBuilder sb, List<EntityDecl> entities, List<UnionDecl> unionsInModule, List<Diagnostic> diagnostics, TrulicProjectConfig config, IReadOnlyCollection<string> redactingTagNames)
     {
         sb.Append("## Entities\n\n");
         foreach (var e in entities)
         {
             sb.Append("### `").Append(e.Name).Append("`\n\n");
             WriteDoc(sb, e.Doc);
+            WriteTypeLevelTags(sb, e.Tags);
             if (e.TraitImpls.Count > 0)
                 sb.Append("**Implements:** ").Append(string.Join(", ", e.TraitImpls.Select(t => $"`{t.Format()}`"))).Append("\n\n");
 
@@ -424,11 +431,43 @@ public static class DocumentationMarkdownEmitter
                 WriteFieldsTable(sb, e.Fields);
             if (e.Checks.Count > 0)
                 WriteInvariantsSection(sb, e.Checks, config);
+            WriteImplementBlocks(sb, e.ImplementBlocks);
             if (e.Examples.Count > 0)
-                WriteExamplesSection(sb, e.Examples);
+                WriteExamplesSection(sb, e.Examples, e.Fields, redactingTagNames);
             if (e.Transitions is not null)
                 WriteTransitionDiagram(sb, e.Transitions, e.Fields, unionsInModule, diagnostics);
         }
+    }
+
+    /// <summary>
+    /// Renders shape/entity-level tag applications (#408) as a
+    /// <c>**Tags:**</c> line — e.g. <c>`@DataOwner(Team: "Compliance")`</c> —
+    /// so a type's governance owner is visible in docs. Nothing is written when
+    /// the type carries no tags.
+    /// </summary>
+    private static void WriteTypeLevelTags(StringBuilder sb, IReadOnlyList<TagApplication> tags)
+    {
+        if (tags.Count == 0) return;
+        sb.Append("**Tags:** ")
+          .Append(string.Join(" ", tags.Select(t => $"`{TrulicExpressionFormatter.FormatTag(t)}`")))
+          .Append("\n\n");
+    }
+
+    /// <summary>
+    /// Renders <c>implement</c> blocks (#408) as a <c>**Trait mappings:**</c>
+    /// bullet list, one bullet per aliased field: <c>`Trait.Field` ← `Source.Path`</c>.
+    /// Documents how the shape/entity satisfies a trait contract when field
+    /// names differ. Nothing is written when there are no implement blocks.
+    /// </summary>
+    private static void WriteImplementBlocks(StringBuilder sb, IReadOnlyList<ImplementBlock> blocks)
+    {
+        if (blocks.Count == 0) return;
+        sb.Append("**Trait mappings:**\n\n");
+        foreach (var block in blocks)
+            foreach (var m in block.Mappings)
+                sb.Append("- `").Append(block.TraitName).Append('.').Append(m.TraitField)
+                  .Append("` ← `").Append(string.Join(".", m.SourcePath)).Append("`\n");
+        sb.Append('\n');
     }
 
     /// <summary>
@@ -454,11 +493,15 @@ public static class DocumentationMarkdownEmitter
             ? string.Empty
             : string.Concat(tags.Select(t => TrulicExpressionFormatter.FormatTag(t) + " "));
 
-    private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyDictionary<string, string>? verificationStatus = null)
+    private static void WriteFunctionsSection(StringBuilder sb, List<FunctionDecl> functions, string moduleName, ExternTaintAnalyzer? externTaint, TrulicProjectConfig config, List<Diagnostic> diagnostics, IReadOnlyCollection<string> redactingTagNames, IReadOnlyDictionary<string, string>? verificationStatus = null)
     {
         sb.Append("## Functions\n\n");
         foreach (var f in functions)
         {
+            // #406 / ADR-0017: verify/proof/conjecture literals supplied for a
+            // `@Secret` (blocks-bearing) parameter are redacted; inputs are
+            // positional, so a parameter's redaction maps to its index.
+            var redactedInputIndexes = ComputeRedactedInputIndexes(f.Params, redactingTagNames);
             // Signatures render tag annotations exactly as written in source:
             // `name: @Tag Type` for parameters, `): @Tag Type` for the return.
             var paramList = string.Join(", ", f.Params.Select(p => $"{p.Name}: {FormatTagPrefix(p.Tags)}{p.Type.Format()}"));
@@ -527,7 +570,7 @@ public static class DocumentationMarkdownEmitter
                     sb.Append('\n');
                     foreach (var assertion in v.Assertions)
                     {
-                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
+                        sb.Append("  - ").Append(FormatVerifyAssertion(assertion, redactedInputIndexes)).Append('\n');
                     }
                 }
                 sb.Append('\n');
@@ -536,12 +579,12 @@ public static class DocumentationMarkdownEmitter
             if (f.ProofBlocks.Count > 0)
                 WritePropertyBlockSection(sb, "Proofs", f.ProofBlocks
                     .Select(p => new PropertyBlockView(p.Name, p.Bindings, p.Where, p.Assertions, p.Fulfills, p.Location)),
-                    config, diagnostics, verificationStatus, targetFunction, DocVerificationStatus.Proof);
+                    config, diagnostics, verificationStatus, targetFunction, DocVerificationStatus.Proof, redactedInputIndexes);
 
             if (f.ConjectureBlocks.Count > 0)
                 WritePropertyBlockSection(sb, "Conjectures", f.ConjectureBlocks
                     .Select(c => new PropertyBlockView(c.Name, c.Bindings, c.Where, c.Assertions, c.Fulfills, c.Location)),
-                    config, diagnostics, verificationStatus, targetFunction, DocVerificationStatus.Conjecture);
+                    config, diagnostics, verificationStatus, targetFunction, DocVerificationStatus.Conjecture, redactedInputIndexes);
         }
     }
 
@@ -575,7 +618,8 @@ public static class DocumentationMarkdownEmitter
         List<Diagnostic> diagnostics,
         IReadOnlyDictionary<string, string>? verificationStatus = null,
         string? targetFunction = null,
-        string? claimKind = null)
+        string? claimKind = null,
+        IReadOnlyCollection<int>? redactedInputIndexes = null)
     {
         sb.Append("**").Append(heading).Append(":**\n\n");
         foreach (var block in blocks)
@@ -596,7 +640,7 @@ public static class DocumentationMarkdownEmitter
             }
             sb.Append('\n');
             foreach (var assertion in block.Assertions)
-                sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
+                sb.Append("  - ").Append(FormatVerifyAssertion(assertion, redactedInputIndexes)).Append('\n');
         }
         sb.Append('\n');
     }
@@ -778,8 +822,14 @@ public static class DocumentationMarkdownEmitter
     /// (with an optional description). Examples that carry field assignments
     /// render them as a fenced <c>trulic</c> block; examples without any
     /// assignments emit only the header line (no placeholder is inserted).
+    /// A value assigned to a field carrying a redacting tag (<c>@Secret</c> /
+    /// any <c>blocks [...]</c> tag) renders as the redaction placeholder
+    /// (#406 / ADR-0017) — always, with no opt-out.
     /// </summary>
-    private static void WriteExamplesSection(StringBuilder sb, IReadOnlyList<ExampleBlock> examples)
+    private static void WriteExamplesSection(
+        StringBuilder sb, IReadOnlyList<ExampleBlock> examples,
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyCollection<string> redactingTagNames)
     {
         foreach (var ex in examples)
         {
@@ -794,9 +844,15 @@ public static class DocumentationMarkdownEmitter
             sb.Append("```trulic\n");
             foreach (var a in ex.Assignments)
             {
+                var field = a.Path.Count > 0
+                    ? fields.FirstOrDefault(f => f.Name == a.Path[0])
+                    : null;
+                var value = field is not null && DocRedaction.ShouldRedact(field.Tags, redactingTagNames)
+                    ? DocRedaction.Placeholder
+                    : TrulicExpressionFormatter.Format(a.Value);
                 sb.Append(string.Join(".", a.Path))
                   .Append(": ")
-                  .Append(TrulicExpressionFormatter.Format(a.Value))
+                  .Append(value)
                   .Append('\n');
             }
             sb.Append("```\n\n");
@@ -837,11 +893,39 @@ public static class DocumentationMarkdownEmitter
             return;
 
         sb.Append("**State transitions:**\n\n");
+
+        // #504: the `using [...]` capability clause on the transitions block —
+        // otherwise the docs hide that state changes require e.g. `Moment`.
+        if (transitions.Capabilities.Count > 0)
+            sb.Append("**Uses capabilities:** ")
+              .Append(string.Join(", ", transitions.Capabilities.Select(c => $"`{c}`")))
+              .Append("\n\n");
+
         sb.Append("```mermaid\n").Append(mermaid);
         // Guaranteed non-whitespace by the IsNullOrWhiteSpace check above; just
         // ensure the closing fence sits on its own line.
         if (mermaid[mermaid.Length - 1] != '\n') sb.Append('\n');
         sb.Append("```\n\n");
+
+        // #504: transition-level verify blocks generate real verify entries; a
+        // shape whose rules are verified exclusively through them previously
+        // documented zero verified behavior. Rendered in the same shape as the
+        // function-level "Verified behaviors" list.
+        if (transitions.VerifyBlocks.Count > 0)
+        {
+            sb.Append("**Verified transitions:**\n\n");
+            foreach (var v in transitions.VerifyBlocks)
+            {
+                sb.Append("- **").Append(v.Name).Append("**");
+                if (v.Fulfills.Count > 0)
+                    sb.Append(" — fulfills ")
+                      .Append(string.Join(", ", v.Fulfills.Select(f => $"`{f}`")));
+                sb.Append('\n');
+                foreach (var assertion in v.Assertions)
+                    sb.Append("  - ").Append(FormatVerifyAssertion(assertion)).Append('\n');
+            }
+            sb.Append('\n');
+        }
     }
 
     /// <summary>
@@ -884,13 +968,35 @@ public static class DocumentationMarkdownEmitter
     /// bullet body. The expectation rendering comes from the shared
     /// <see cref="VerifyExpectationFormatter"/>; this method adds the
     /// Markdown-specific escaping (backtick-wrapping inputs, escaping `|`
-    /// so table cells survive).
+    /// so table cells survive). An input at a redacted index (#406 /
+    /// ADR-0017 — the parameter carries <c>@Secret</c> or another
+    /// <c>blocks [...]</c> tag) renders as the redaction placeholder.
     /// </summary>
-    private static string FormatVerifyAssertion(VerifyAssertion assertion)
+    private static string FormatVerifyAssertion(
+        VerifyAssertion assertion,
+        IReadOnlyCollection<int>? redactedInputIndexes = null)
     {
-        var inputs = string.Join(", ", assertion.Inputs.Select(TrulicExpressionFormatter.Format));
+        var inputs = string.Join(", ", assertion.Inputs.Select((input, i) =>
+            redactedInputIndexes is not null && redactedInputIndexes.Contains(i)
+                ? DocRedaction.Placeholder
+                : TrulicExpressionFormatter.Format(input)));
         var inputBlock = assertion.Inputs.Count == 1 ? inputs : $"({inputs})";
         var expected = VerifyExpectationFormatter.Format(assertion.Expected);
         return $"`{EscapeCell(inputBlock)}` {EscapeCell(expected)}";
+    }
+
+    /// <summary>
+    /// The set of positional verify/proof input indexes to redact because the
+    /// parameter at that position carries a redacting tag. <c>null</c> when no
+    /// parameter is tagged, so the common case allocates nothing.
+    /// </summary>
+    private static HashSet<int>? ComputeRedactedInputIndexes(
+        IReadOnlyList<ParamDecl> parameters, IReadOnlyCollection<string> redactingTagNames)
+    {
+        HashSet<int>? indexes = null;
+        for (var i = 0; i < parameters.Count; i++)
+            if (DocRedaction.ShouldRedact(parameters[i].Tags, redactingTagNames))
+                (indexes ??= new HashSet<int>()).Add(i);
+        return indexes;
     }
 }

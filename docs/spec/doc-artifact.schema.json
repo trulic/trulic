@@ -2,15 +2,15 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://trulic.dev/spec/doc-artifact.schema.json",
   "title": "Trulic Documentation Artifact",
-  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.11; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
+  "description": "Schema for the JSON artifact emitted by `trulic compile docs`. Frozen at version 0.12; downstream tools can rely on the shape described here. Any change MUST bump the top-level `version` field and add an entry to the accompanying CHANGELOG.",
   "type": "object",
   "required": ["version", "modules", "referenceIndex", "requirements", "tagGovernance"],
   "additionalProperties": false,
   "properties": {
     "version": {
       "type": "string",
-      "const": "0.11",
-      "description": "Artifact schema version. Pinned to `0.11` so this schema refuses to validate future shapes that haven't been reflected here yet."
+      "const": "0.12",
+      "description": "Artifact schema version. Pinned to `0.12` so this schema refuses to validate future shapes that haven't been reflected here yet."
     },
     "generatedAt": {
       "type": "string",
@@ -152,8 +152,10 @@
         "name": { "type": "string" },
         "docs": { "type": "string" },
         "traits": { "type": "array", "items": { "type": "string" }, "description": "Implemented trait references (may include generic arguments)." },
+        "tags": { "type": "array", "items": { "type": "string" }, "description": "Shape-level tag applications rendered in full (e.g. `@DataOwner(Team: \"Compliance\")`) so governance owners and their arguments are visible. Omitted when the shape carries none." },
         "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
         "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
+        "implementBlocks": { "type": "array", "items": { "$ref": "#/$defs/implementBlock" }, "description": "`implement` blocks: trait-field alias mappings documenting how the shape satisfies a trait contract when field names differ. Omitted when there are none." },
         "examples": { "type": "array", "items": { "$ref": "#/$defs/example" } },
         "transitionGraph": {
           "oneOf": [
@@ -171,15 +173,37 @@
         "name": { "type": "string" },
         "docs": { "type": "string" },
         "traits": { "type": "array", "items": { "type": "string" } },
+        "tags": { "type": "array", "items": { "type": "string" }, "description": "Entity-level tag applications rendered in full (e.g. `@DataOwner(Team: \"Compliance\")`). Omitted when the entity carries none." },
         "identityFields": { "type": "array", "items": { "type": "string" } },
         "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
         "checks": { "type": "array", "items": { "$ref": "#/$defs/checkClause" } },
+        "implementBlocks": { "type": "array", "items": { "$ref": "#/$defs/implementBlock" }, "description": "`implement` blocks: trait-field alias mappings documenting how the entity satisfies a trait contract when field names differ. Omitted when there are none." },
         "examples": { "type": "array", "items": { "$ref": "#/$defs/example" } },
         "transitionGraph": {
           "oneOf": [
             { "type": "null" },
             { "$ref": "#/$defs/transitionGraph" }
           ]
+        }
+      }
+    },
+    "implementBlock": {
+      "type": "object",
+      "required": ["trait", "mappings"],
+      "additionalProperties": false,
+      "properties": {
+        "trait": { "type": "string", "description": "Trait whose contract the block maps onto the declaring shape/entity." },
+        "mappings": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["traitField", "source"],
+            "additionalProperties": false,
+            "properties": {
+              "traitField": { "type": "string", "description": "Field name declared by the trait." },
+              "source": { "type": "string", "description": "Dot-separated path on the shape/entity that supplies the trait field's value." }
+            }
+          }
         }
       }
     },
@@ -211,8 +235,26 @@
       "properties": {
         "name": { "type": "string" },
         "description": { "type": "string" },
-        "assignments": { "type": "array", "items": { "$ref": "#/$defs/pathValue" } }
+        "assignments": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/exampleAssignment" },
+          "description": "Field assignments. An assignment targeting a field tagged `@Secret` (or any `blocks [...]`-bearing tag) is emitted as `{ path, redacted: true }` with no `value` — sample values for such fields never land in the artifact (ADR-0017, #406). This redaction is always on and non-configurable."
+        }
       }
+    },
+    "exampleAssignment": {
+      "type": "object",
+      "oneOf": [
+        { "$ref": "#/$defs/pathValue" },
+        {
+          "required": ["path", "redacted"],
+          "additionalProperties": false,
+          "properties": {
+            "path": { "type": "string", "description": "Dot-separated field path." },
+            "redacted": { "const": true, "description": "The assigned value was withheld because the target field carries a redacting tag (`@Secret` / any `blocks [...]` tag). Marked explicitly rather than omitting the assignment so consumers can tell 'redacted' from 'absent'." }
+          }
+        }
+      ]
     },
     "pathValue": {
       "type": "object",
@@ -248,6 +290,25 @@
       "required": ["transitions", "forbidden"],
       "additionalProperties": false,
       "properties": {
+        "capabilities": {
+          "type": "array",
+          "items": { "type": "string" },
+          "description": "Ambient capabilities the transitions block requires via its `using [...]` clause (e.g. `Moment`). Omitted when the block declares none."
+        },
+        "verifications": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "assertions"],
+            "additionalProperties": false,
+            "properties": {
+              "name": { "type": "string" },
+              "assertions": { "type": "array", "items": { "$ref": "#/$defs/verifyAssertion" } },
+              "fulfills": { "type": "array", "items": { "type": "string" } }
+            }
+          },
+          "description": "Transition-level `verify` blocks declared inside the transitions block. Same shape as function verifications (minus per-claim status, which transition claims don't carry yet). Omitted when the block declares none."
+        },
         "transitions": {
           "type": "array",
           "items": {

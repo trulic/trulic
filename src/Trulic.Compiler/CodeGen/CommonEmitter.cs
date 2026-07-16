@@ -140,6 +140,21 @@ public static class CommonEmitter
     public static string CapabilityReference(string capability) =>
         EscapeCSharpIdentifier(ToCamelCase(capability));
 
+    /// <summary>
+    /// The IDE-hover description for an injected capability parameter (#418).
+    /// The strings intentionally carry <c>&lt;c&gt;</c> markup (the capability
+    /// set is closed, so there is no injection risk) and must not be routed
+    /// through <see cref="EscapeXmlText"/>. Each explains the capability's role
+    /// and its runtime injection semantics — "supplied by host if omitted".
+    /// </summary>
+    public static string CapabilityDoc(string capability) => capability switch
+    {
+        "Moment" => "Ambient <c>Moment</c> capability: the frozen UTC instant for this operation. Injected by the runtime; host callers may pass an explicit value, and when omitted it defaults to <c>DateTimeOffset.UtcNow</c> at call time.",
+        "CauseId" => "Ambient <c>CauseId</c> capability: the correlation id linking any emitted events back to their cause. Injected by the runtime; host callers may pass an explicit value, and when omitted a fresh <c>Guid</c> is generated.",
+        "Seed" => "Ambient <c>Seed</c> capability: the deterministic seed for reproducible sampling. Injected by the runtime; host callers may pass an explicit value, and when omitted it defaults to <c>0</c>.",
+        _ => $"Ambient <c>{capability}</c> capability injected by the runtime; supplied by the host when omitted.",
+    };
+
     /// <summary>Standard using directives for generated files.</summary>
     public static string EmitUsings() =>
         """
@@ -175,14 +190,21 @@ public static class CommonEmitter
         """;
     }
 
-    /// <summary>Emits an XML doc comment if doc is present.</summary>
+    /// <summary>
+    /// Emits an XML doc comment if doc is present. Each line is routed through
+    /// <see cref="EscapeXmlText"/> (#466): a trait / trait-field doc containing
+    /// <c>&lt;</c>, <c>&gt;</c>, or <c>&amp;</c> (e.g. <c>Applies when Total
+    /// &lt; 100</c> or <c>List&lt;T&gt;</c>) would otherwise produce malformed
+    /// generated XML docs — CS1570 warnings in consuming projects with doc
+    /// generation and broken IntelliSense tooltips.
+    /// </summary>
     public static string EmitDocComment(DocComment? doc, string indent = "")
     {
         if (doc is null) return "";
         var lines = doc.Text.Split('\n');
         var result = $"{indent}/// <summary>\n";
         foreach (var line in lines)
-            result += $"{indent}/// {line.Trim()}\n";
+            result += $"{indent}/// {EscapeXmlText(line.Trim())}\n";
         result += $"{indent}/// </summary>\n";
         return result;
     }
@@ -199,7 +221,8 @@ public static class CommonEmitter
     public static string EmitFunctionXmlDoc(
         DocComment? doc,
         IReadOnlyList<VerifyBlock> verifyBlocks,
-        string indent = "")
+        string indent = "",
+        IReadOnlyList<string>? capabilities = null)
     {
         var sb = new StringBuilder();
 
@@ -213,6 +236,17 @@ public static class CommonEmitter
             foreach (var line in doc.Text.Split('\n'))
                 sb.AppendLine($"{indent}/// {EscapeXmlText(line.Trim())}");
             sb.AppendLine($"{indent}/// </summary>");
+        }
+
+        // Capability parameters (#418): contextual functions receive an injected
+        // nullable-optional per ambient capability. Document each so IDE hover
+        // explains what `moment`/`causeId`/`seed` are and how they're supplied,
+        // rather than leaving a bare `DateTimeOffset moment = default` unexplained.
+        if (capabilities is { Count: > 0 })
+        {
+            foreach (var cap in capabilities)
+                sb.AppendLine(
+                    $"{indent}/// <param name=\"{ToCamelCase(cap)}\">{CapabilityDoc(cap)}</param>");
         }
 
         if (verifyBlocks.Count == 0)
@@ -345,7 +379,7 @@ public static class CommonEmitter
     /// parsed by a consumer.
     /// </para>
     /// </summary>
-    private static string EscapeXmlText(string text) =>
+    internal static string EscapeXmlText(string text) =>
         System.Security.SecurityElement.Escape(text);
 
     /// <summary>
