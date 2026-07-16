@@ -49,7 +49,12 @@ public sealed class CompileFormatCommand : Command<CompileFormatCommand.Settings
         Array.Sort(files, StringComparer.Ordinal);
         if (files.Length == 0)
         {
-            AnsiConsole.MarkupLine("[yellow]No .trulic files found.[/]");
+            // In --stdout mode stdout is the formatted payload and this run
+            // exits 0, so the notice must not leak into a consumer's pipe.
+            if (settings.Stdout)
+                Console.Error.WriteLine("No .trulic files found.");
+            else
+                AnsiConsole.MarkupLine("[yellow]No .trulic files found.[/]");
             return 0;
         }
 

@@ -203,4 +203,17 @@ public sealed class CliRobustnessTests : IDisposable
         // Trulic source with no diagnostic lines.
         Assert.StartsWith("module Test.A", output);
     }
+
+    [Fact]
+    public void FormatStdout_EmptyTree_KeepsNoticeOffStdout()
+    {
+        // Exit 0 with an empty tree: the "No .trulic files found." notice must
+        // not become the payload a consumer pipes back into a file.
+        var (exit, output, error) = CliCommandHarness.RunCapturingStreams<CompileFormatCommand>(
+            "format", "--input", _dir, "--stdout");
+
+        Assert.Equal(0, exit);
+        Assert.Equal("", output);
+        Assert.Contains("No .trulic files found", error);
+    }
 }
