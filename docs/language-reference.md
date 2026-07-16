@@ -3349,7 +3349,7 @@ Functions are organized conceptually but accessed directly under Security:
 
 **Integrity functions**: `Security.Sha256`, `Security.Sha512`, `Security.HmacSha256`, `Security.HmacSha512`
 
-**Password functions**: `Security.Pbkdf2`, `Security.Pbkdf2Bytes`, `Security.VerifyPbkdf2Bytes`
+**Password functions**: `Security.Pbkdf2`, `Security.Pbkdf2Bytes`, `Security.VerifyPbkdf2Bytes`. The derivation functions enforce parameter floors as `check` preconditions — salt ≥ 8 bytes and iterations ≥ 100 000, rejecting `SecurityError.WeakSalt` / `SecurityError.WeakIterations` — so a silently-broken derivation is unrepresentable. The floors are minimums, not recommendations; prefer current OWASP guidance. `VerifyPbkdf2Bytes` is deliberately floor-free so hashes stored under legacy parameters remain verifiable.
 
 **Utility functions**: `Security.Crc32` (non-cryptographic)
 
