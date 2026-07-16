@@ -346,10 +346,19 @@ public sealed class ContractValidator
         // Collect declared rejection variants from the error type
         var declaredVariants = GetErrorVariants(rejectsTypeName);
 
-        // Collect rejection variants actually used in reject statements
+        // Collect rejection variants actually used: reject statements in the
+        // body, plus check clauses — `check ... rejects V` constructs V
+        // through the emitted guard, so V is producible (and still owes a
+        // rejection verify row via obligation 2).
         var usedVariants = func.Body is not null
             ? CollectRejectVariants(func.Body)
             : new HashSet<string>();
+        foreach (var check in func.Checks)
+        {
+            var checkVariant = ExtractVariantName(check.RejectsExpr);
+            if (checkVariant is not null)
+                usedVariants.Add(checkVariant);
+        }
 
         // Obligation 2: each rejection kind used must have a verification
         foreach (var used in usedVariants)

@@ -183,6 +183,8 @@ stateDiagram-v2
 
 - **Add Item** _[verified]_
   - `(Order.Draft, LineItem.Standard)` is { Items.length: 2, Total > 30.00, Items.contains(LineItem.Standard) }
+- **Item limit rejects** _[verified]_
+  - `(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard)` rejects ItemLimitError.TooManyItems(11, 10)
 
 ### `pure MarkPriority(order: Order): Order`
 
@@ -230,6 +232,7 @@ carries the author's chosen error.
 
 - **Integer division returns Decimal** _[verified]_
   - `(1, 4)` == 0.25
+  - `(1, 0)` rejects DivisionError.DivideByZero
 
 ### `pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer`
 
@@ -244,6 +247,7 @@ carries the author's chosen error.
 - **Decorated division with Ceiling** _[verified]_
   - `(105, 10)` == 11
   - `(100, 10)` == 10
+  - `(100, 0)` rejects DivisionError.DivideByZero
 
 ### `pure SplitBill(totalBill: Money, guestCount: Integer): Money`
 
@@ -257,6 +261,7 @@ carries the author's chosen error.
 
 - **Decorated division with HalfUp** _[verified]_
   - `(10.00, 3)` == 3.33
+  - `(10.00, 0)` rejects DivisionError.DivideByZero
 
 ### `pure ShippingFee(zip: ZipCode, subtotal: Money): Money`
 

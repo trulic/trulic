@@ -175,6 +175,11 @@ pure AddItem(order: Order, item: LineItem): Order
       Items.contains(LineItem.Standard),
     }
   }
+  verify "Item limit rejects" {
+    (Order.Draft with {
+      Items: List.Repeat(LineItem.Standard, 10),
+    }, LineItem.Standard) rejects ItemLimitError.TooManyItems(11, 10)
+  }
 {
   let lineTotal = item.UnitPrice * item.Quantity;
   return order with {
@@ -231,6 +236,7 @@ pure CompletionRatio(done: Quantity, planned: Integer): Decimal
   check planned != 0 rejects DivisionError.DivideByZero
   verify "Integer division returns Decimal" {
     (1, 4) == 0.25
+    (1, 0) rejects DivisionError.DivideByZero
   }
 {
   return done / planned;
@@ -242,6 +248,7 @@ pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer
   verify "Decorated division with Ceiling" {
     (105, 10) == 11
     (100, 10) == 10
+    (100, 0) rejects DivisionError.DivideByZero
   }
 {
   return totalItems / itemsPerPage rounded Ceiling to 0;
@@ -252,6 +259,7 @@ pure SplitBill(totalBill: Money, guestCount: Integer): Money
   check guestCount != 0 rejects DivisionError.DivideByZero
   verify "Decorated division with HalfUp" {
     (10.00, 3) == 3.33
+    (10.00, 0) rejects DivisionError.DivideByZero
   }
 {
   return totalBill / guestCount rounded HalfUp to 2;
