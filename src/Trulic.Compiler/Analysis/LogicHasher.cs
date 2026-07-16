@@ -13,9 +13,10 @@ namespace Trulic.Compiler.Analysis;
 /// <summary>
 /// Computes the <b>Logic Hash</b> of a function — a stable content hash over
 /// its normalized AST (source locations, comments, doc-comments, and
-/// specification blocks stripped), folded across its transitive call-closure
-/// and the active capability defaults. Two functions with the same Logic Hash
-/// have identical executable logic.
+/// specification blocks stripped), folded across its transitive call-closure.
+/// The hash is purely source-derived (ADR-0011): it no longer folds capability
+/// defaults, since codegen no longer injects them. Two functions with the same
+/// Logic Hash have identical executable logic.
 /// <para>
 /// This is the single hashing primitive #207 promised: the source generator
 /// stamps <c>VerifyEntry.LogicHash</c> with it, and the verification runtime
@@ -340,9 +341,7 @@ public static class LogicHasher
     /// coincidental name match folds an extra declaration, which only
     /// over-invalidates — it never misses a real dependency, since Trulic
     /// references everything by name. Recursion is banned, so the reference
-    /// graph is walked with a visited set and always terminates. The
-    /// capability-defaults fingerprint is folded into every <c>contextual</c>
-    /// function's own hash.
+    /// graph is walked with a visited set and always terminates.
     /// </para>
     /// </summary>
     public static IReadOnlyDictionary<string, ulong> ComputeTargetHashes(
@@ -353,8 +352,6 @@ public static class LogicHasher
         // Lower UFCS the same way ManifestEmitter / ProofConjectureDispatcher
         // do before walking, so the hash matches what those paths normalize.
         var rewritten = modules.Select(m => UfcsRewriter.RewriteModule(m)).ToList();
-
-        var capabilityFingerprint = CapabilityDefaultsFingerprint();
 
         // Own (non-transitive) content hash per top-level declaration, plus an
         // index from simple name to the qualified declarations that bear it.
@@ -379,8 +376,9 @@ public static class LogicHasher
 
                 var qualified = module.Name + "." + name;
                 var h = NodeHash(decl);
-                if (decl is FunctionDecl { Capabilities.Count: > 0 })
-                    h = Combine(h, capabilityFingerprint);
+                // ADR-0011: the Logic Hash is purely source-derived — it no
+                // longer folds "active capability defaults", because codegen no
+                // longer injects them (the host supplies capabilities).
                 h = Combine(h, importFingerprint);
 
                 ownHash[qualified] = h;
@@ -672,18 +670,4 @@ public static class LogicHasher
         }
     }
 
-    /// <summary>
-    /// Stable fingerprint of the active capability defaults. Folded into a
-    /// <c>contextual</c> function's Logic Hash so changing a default
-    /// invalidates cached results that observed it.
-    /// </summary>
-    public static ulong CapabilityDefaultsFingerprint()
-    {
-        var sb = new StringBuilder();
-        sb.Append("Moment=").Append(CanonicalCapabilityDefaults.Moment.UtcTicks.ToString(CultureInfo.InvariantCulture));
-        sb.Append(";Offset=").Append(CanonicalCapabilityDefaults.Moment.Offset.Ticks.ToString(CultureInfo.InvariantCulture));
-        sb.Append(";CauseId=").Append(CanonicalCapabilityDefaults.CauseId.ToString("N", CultureInfo.InvariantCulture));
-        sb.Append(";Seed=").Append(CanonicalCapabilityDefaults.Seed.ToString(CultureInfo.InvariantCulture));
-        return XxHash64(Encoding.UTF8.GetBytes(sb.ToString()));
-    }
 }

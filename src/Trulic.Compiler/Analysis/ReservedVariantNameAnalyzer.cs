@@ -40,15 +40,29 @@ public static class ReservedVariantNameAnalyzer
 
             foreach (var variant in variants)
             {
-                if (!string.Equals(variant.Name, ReservedName, System.StringComparison.Ordinal))
-                    continue;
+                if (string.Equals(variant.Name, ReservedName, System.StringComparison.Ordinal))
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.ReservedVariantsHolderName,
+                        $"{kind} '{owner}' declares a variant named '{ReservedName}'; '{ReservedName}' is " +
+                        "reserved for the compiler-generated backing-record holder — rename the variant",
+                        DiagnosticSeverity.Error,
+                        variant.Location));
+                }
 
-                diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.ReservedVariantsHolderName,
-                    $"{kind} '{owner}' declares a variant named '{ReservedName}'; '{ReservedName}' is " +
-                    "reserved for the compiler-generated backing-record holder — rename the variant",
-                    DiagnosticSeverity.Error,
-                    variant.Location));
+                // #502: a variant named after its own union/error collides with
+                // the enclosing generated type — the nested backing record and
+                // the static factory member both re-use the name (CS0509/CS0542).
+                if (string.Equals(variant.Name, owner, System.StringComparison.Ordinal))
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.SelfNamedVariant,
+                        $"{kind} '{owner}' declares a variant named '{variant.Name}', the same name as the " +
+                        $"{kind} itself; the generated backing record and factory member would collide with " +
+                        "the enclosing type — rename the variant or the " + kind,
+                        DiagnosticSeverity.Error,
+                        variant.Location));
+                }
             }
         }
 

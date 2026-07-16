@@ -1287,7 +1287,7 @@
         },
         {
           "name": "variable.language.capability.trulic",
-          "match": "\\b(Moment|CauseId|Seed|Logging)\\b"
+          "match": "\\b(Moment|CauseId|Logging)\\b"
         },
         {
           "name": "keyword.other.trace.trulic",

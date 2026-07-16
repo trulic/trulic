@@ -27,7 +27,7 @@ public static class ProjectionEmitter
         // trailing expression is a ConstructExpr of the marker type `_Init`
         // carrying the field assignments; re-emit those as constructor
         // arguments of the state record.
-        sb.AppendLine($"    public static {stateType} Initial => new {stateType}({EmitInitArgs(decl.InitBlock)});");
+        sb.AppendLine($"    public static {stateType} Initial => new {stateType}({EmitInitArgs(decl.Name, decl.InitBlock)});");
         sb.AppendLine();
 
         // Apply is a (state, event) -> state fold. It is emitted as a switch
@@ -56,11 +56,19 @@ public static class ProjectionEmitter
         return sb.ToString();
     }
 
-    private static string EmitInitArgs(Block initBlock)
+    private static string EmitInitArgs(string stateTypeName, Block initBlock)
     {
         if (initBlock.TrailingExpr is not ConstructExpr ctor)
             return "";
         return string.Join(", ", ctor.Assignments.Select(a =>
-            $"{string.Join(".", a.Path)}: {ExpressionEmitter.Emit(a.Value)}"));
+        {
+            // #502: the init block constructs the state shape — coerce each
+            // value to the state field's declared type (date/uuid string
+            // literals, Bytes/typed list literals), like any construct.
+            var fieldType = a.Path.Count == 1
+                ? ExpressionEmitter.LookupFieldType(stateTypeName, a.Path[0])
+                : null;
+            return $"{string.Join(".", a.Path)}: {ExpressionEmitter.EmitCoerced(a.Value, fieldType)}";
+        }));
     }
 }

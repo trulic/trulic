@@ -64,7 +64,9 @@ public static class TransitionEmitter
         var parameters = new List<string> { $"{shapeName} self" };
         foreach (var p in entry.Params)
         {
-            parameters.Add($"{CommonEmitter.ResolveType(p.Type)} {CommonEmitter.ToCamelCase(p.Name)}");
+            // #465: source spelling, keyword-escaped — matches how the guard /
+            // with-update bodies reference the parameter (EmitIdentifier).
+            parameters.Add($"{CommonEmitter.ResolveType(p.Type)} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}");
         }
         foreach (var cap in capabilities)
             parameters.Add(CommonEmitter.CapabilityParameter(cap));
@@ -73,10 +75,8 @@ public static class TransitionEmitter
 
         sb.AppendLine($"    public static Result<{shapeName}, {errorType}> {entry.Name}({paramStr})");
         sb.AppendLine("    {");
-        // #414: inject the runtime default for any capability the caller omitted,
-        // binding a non-null local the `with` updates and guards reference.
-        foreach (var cap in capabilities)
-            sb.AppendLine($"        {CommonEmitter.CapabilityDefaultBinding(cap)}");
+        // ADR-0011: capabilities are required host-supplied parameters; the
+        // `with` updates and guards reference them directly, no default injected.
         sb.AppendLine($"        return self.{statusField} switch");
         sb.AppendLine("        {");
 
