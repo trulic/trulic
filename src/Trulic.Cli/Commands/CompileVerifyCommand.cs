@@ -5,6 +5,7 @@ using Spectre.Console.Cli;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Verification;
+using CliPolicyFunctions = Trulic.Cli.CliPolicy.CliPolicyFunctions;
 using VerificationPolicyFunctions = Trulic.Verification.VerificationPolicy.VerificationPolicyFunctions;
 
 namespace Trulic.Cli.Commands;
@@ -55,9 +56,18 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        if (!Directory.Exists(settings.InputDir))
+        if (CommandInput.IsInvalid(settings.InputDir, out var badInput))
+            return badInput;
+
+        // Validate the logger selection before doing any expensive work. An
+        // unknown --logger format (or --logger-file with no --logger) is a hard
+        // error, not a silent no-op: a CI job that asked for a TRX/JUnit artifact
+        // and got none — exit 0 — would report a green build with no evidence
+        // (#481). This mirrors --fail-on and docs --format, which already reject
+        // unknown values.
+        if (ValidateLoggerOptions(settings, out var loggerError))
         {
-            AnsiConsole.MarkupLine($"[red]Error:[/] Input directory not found: [yellow]{settings.InputDir}[/]");
+            AnsiConsole.MarkupLine($"[red]Error:[/] {Markup.Escape(loggerError)}");
             return 1;
         }
 
@@ -70,8 +80,22 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
             ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
             : TrulicProjectConfigLoader.Discover(settings.InputDir);
 
+        // Config error-diagnostics gate the exit code (#479): a malformed or
+        // unreadable trulic.json means the project's severity overrides never
+        // applied, so a verify run under it is not the run CI asked for. Fail
+        // rather than render the error and exit 0.
+        var configHasError = false;
         foreach (var diag in configDiagnostics)
+        {
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
+            if (diag.Severity == DiagnosticSeverity.Error)
+                configHasError = true;
+        }
+        if (configHasError)
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] invalid trulic.json; aborting verification.");
+            return 1;
+        }
 
         var failOn = ParseFailOn(settings.FailOn, out var failOnError);
         if (failOnError is not null)
@@ -97,8 +121,13 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         foreach (var moduleDiag in effectiveDiagnostics)
         {
             var diag = moduleDiag.Diagnostic;
+            // ModuleFiles stores absolute source paths; render them relative to
+            // the input dir so diagnostics read like the other commands and stay
+            // distinguishable across same-leaf-name files (#481).
             var sourceFile = moduleDiag.ModuleName is not null
-                && run.ModuleFiles.TryGetValue(moduleDiag.ModuleName, out var f) ? f : null;
+                && run.ModuleFiles.TryGetValue(moduleDiag.ModuleName, out var f)
+                    ? Path.GetRelativePath(settings.InputDir, f)
+                    : null;
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile);
             if (diag.Severity == DiagnosticSeverity.Error)
                 anyErrors = true;
@@ -192,8 +221,35 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
         return set;
     }
 
+    /// <summary>
+    /// Validates the <c>--logger</c> / <c>--logger-file</c> pair. Returns
+    /// <see langword="true"/> and sets <paramref name="error"/> when the
+    /// selection is unusable: an unknown format, or <c>--logger-file</c> given
+    /// with no <c>--logger</c> (which would otherwise be silently dropped).
+    /// The accept/reject decision lives in the dogfooded CliPolicy.trulic
+    /// (LoggerSelection); this method only translates vocabulary.
+    /// </summary>
+    private static bool ValidateLoggerOptions(Settings settings, out string error)
+    {
+        var decision = CliPolicyFunctions.LoggerSelection(
+            CliPolicyAdapter.ToLoggerFormat(settings.Logger),
+            hasLoggerFile: settings.LoggerFile is not null);
+
+        error = decision switch
+        {
+            Trulic.Cli.CliPolicy.LoggerDecision.Variants.RejectUnknownFormat =>
+                $"Unknown --logger format '{settings.Logger}'. Valid: trx, junit.",
+            Trulic.Cli.CliPolicy.LoggerDecision.Variants.RejectFileWithoutFormat =>
+                "--logger-file requires --logger; pass --logger trx or --logger junit to choose a format.",
+            _ => "",
+        };
+        return error.Length > 0;
+    }
+
     private static void WriteLoggerOutput(Settings settings, VerifyRun run)
     {
+        // Format is pre-validated in ValidateLoggerOptions; only the two known
+        // values reach here.
         var format = settings.Logger?.ToLowerInvariant();
         switch (format)
         {
@@ -211,9 +267,6 @@ public sealed class CompileVerifyCommand : Command<CompileVerifyCommand.Settings
                     AnsiConsole.MarkupLine($"[dim]JUnit XML written:[/] {Markup.Escape(path)}");
                     break;
                 }
-            default:
-                AnsiConsole.MarkupLine($"[yellow]Unknown --logger format '{settings.Logger}'. Use 'trx' or 'junit'.[/]");
-                break;
         }
     }
 

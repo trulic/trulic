@@ -30,11 +30,8 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        if (!Directory.Exists(settings.InputDir))
-        {
-            AnsiConsole.MarkupLine($"[red]Error:[/] Input directory not found: [yellow]{settings.InputDir}[/]");
-            return 1;
-        }
+        if (CommandInput.IsInvalid(settings.InputDir, out var badInput))
+            return badInput;
 
         var files = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories);
         if (files.Length == 0)
@@ -48,8 +45,23 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
             : TrulicProjectConfigLoader.Discover(settings.InputDir);
 
+        // Config error-diagnostics gate the exit code (#479): an unreadable or
+        // malformed trulic.json means the requested severity overrides never
+        // took effect, so proceeding would run CI without the project's rules.
+        // `compile format`/`fix` already hard-fail here; check/verify/docs must
+        // match rather than render the error and exit 0.
+        var configHasError = false;
         foreach (var diag in configDiagnostics)
+        {
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
+            if (diag.Severity == DiagnosticSeverity.Error)
+                configHasError = true;
+        }
+        if (configHasError)
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] invalid trulic.json; aborting check.");
+            return 1;
+        }
 
         var formattingOptions = config.Formatting ?? FormattingOptions.Default;
 
@@ -68,7 +80,10 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
         foreach (var filePath in files)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var fileName = Path.GetFileName(filePath);
+            // Relative to the input dir so nested files with the same leaf name
+            // (a/M.trulic vs b/M.trulic) stay distinguishable in diagnostics
+            // (#481) — matching `compile format`/`fix`.
+            var fileName = Path.GetRelativePath(settings.InputDir, filePath);
             var source = File.ReadAllText(filePath);
             var (module, diagnostics, lex) = TrulicParser.TryParseWithLex(source);
 

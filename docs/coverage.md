@@ -41,8 +41,8 @@ dotnet-coverage merge coverage/*.xml -f cobertura -o coverage/merged.xml
 Codecov, Coveralls, GitLab, and Azure DevOps ingest the file as-is; the
 `.trulic` files appear next to your C# sources in the merged report. This
 repository's own CI does exactly this: the dogfooded
-`VerificationPolicy.trulic` coverage merges into the same gate that checks
-the C# suites (`.github/workflows/dotnet-tests.yml`).
+`VerificationPolicy.trulic` and `CliPolicy.trulic` coverage merges into the
+same gate that checks the C# suites (`.github/workflows/dotnet-tests.yml`).
 
 ## Generated C# is excluded from IL coverage
 

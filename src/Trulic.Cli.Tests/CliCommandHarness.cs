@@ -19,13 +19,35 @@ internal static class CliCommandHarness
     public static (int ExitCode, string Output) Run<TCommand>(string verb, params string[] args)
         where TCommand : class, ICommand
     {
+        var (exit, stdout, stderr) = RunCapturingStreams<TCommand>(verb, args);
+        // The single-string overload folds AnsiConsole + Console.Out + stderr
+        // into one blob for the majority of tests that only assert exit code and
+        // presence of a message. Tests that must distinguish the streams (e.g.
+        // `--stdout` payload vs. stderr warnings) use RunCapturingStreams.
+        return (exit, stdout + stderr);
+    }
+
+    /// <summary>
+    /// Runs a command with the AnsiConsole, <see cref="Console.Out"/> and
+    /// <see cref="Console.Error"/> streams captured separately. AnsiConsole
+    /// output and direct <c>Console.Out</c> writes both land in
+    /// <c>Out</c> (they are one logical stdout at runtime); <c>Console.Error</c>
+    /// writes land in <c>Error</c>.
+    /// </summary>
+    public static (int ExitCode, string Out, string Error) RunCapturingStreams<TCommand>(
+        string verb, params string[] args)
+        where TCommand : class, ICommand
+    {
         var original = AnsiConsole.Console;
         var originalOut = Console.Out;
+        var originalErr = Console.Error;
         var test = new TestConsole();
         test.Profile.Width = 200;
         var stdout = new StringWriter();
+        var stderr = new StringWriter();
         AnsiConsole.Console = test;
         Console.SetOut(stdout);
+        Console.SetError(stderr);
         try
         {
             var app = new CommandApp();
@@ -34,12 +56,13 @@ internal static class CliCommandHarness
             full[0] = verb;
             Array.Copy(args, 0, full, 1, args.Length);
             var exit = app.Run(full);
-            return (exit, test.Output + stdout);
+            return (exit, test.Output + stdout, stderr.ToString());
         }
         finally
         {
             AnsiConsole.Console = original;
             Console.SetOut(originalOut);
+            Console.SetError(originalErr);
         }
     }
 }

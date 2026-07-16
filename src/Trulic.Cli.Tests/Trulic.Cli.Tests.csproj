@@ -16,4 +16,9 @@
   <ItemGroup>
     <ProjectReference Include="..\Trulic.Cli\Trulic.Cli.csproj" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The dogfooded CLI policy module: its verify blocks are executed by
+         CliPolicyCorpusTests so the shipped rules stay verified. -->
+    <Content Include="..\Trulic.Cli\*.trulic" LinkBase="dogfood" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>

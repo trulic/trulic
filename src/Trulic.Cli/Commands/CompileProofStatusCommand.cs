@@ -13,7 +13,10 @@ namespace Trulic.Cli.Commands;
 /// <c>compile proof status</c> (#207): report cached proof / conjecture
 /// verification state per claim without discharging anything. <c>--stale</c>
 /// narrows to entries whose logic has drifted from the cache and need
-/// re-verification. Read-only: always exits 0.
+/// re-verification. Read-only (never writes), and exits 0 on a clean read;
+/// a file that fails to parse makes the inventory incomplete, so those are
+/// reported by name and the command exits non-zero rather than presenting an
+/// authoritative-but-shorter list (#481).
 /// <para>
 /// Output is plain text (one claim per line) so it stays readable in CI logs
 /// and other non-interactive contexts where rich tables collapse.
@@ -34,14 +37,12 @@ public sealed class CompileProofStatusCommand : Command<CompileProofStatusComman
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        if (!Directory.Exists(settings.InputDir))
-        {
-            Console.Error.WriteLine($"Error: Input directory not found: {settings.InputDir}");
-            return 1;
-        }
+        if (Trulic.Cli.CommandInput.IsInvalid(settings.InputDir, out var badInput))
+            return badInput;
 
         var modules = new System.Collections.Generic.List<ModuleDecl>();
         var paths = new System.Collections.Generic.List<string>();
+        var unparseable = new System.Collections.Generic.List<string>();
         foreach (var file in Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories))
         {
             cancellationToken.ThrowIfCancellationRequested();
@@ -51,6 +52,24 @@ public sealed class CompileProofStatusCommand : Command<CompileProofStatusComman
                 modules.Add(module);
                 paths.Add(file);
             }
+            else
+            {
+                // A file that will not parse is dropped from the inventory. If we
+                // stayed silent (exit 0) a broken key file would make the proof
+                // status read complete and authoritative when it is neither, so
+                // name each skipped file and fail the command (#481).
+                unparseable.Add(Path.GetRelativePath(settings.InputDir, file));
+            }
+        }
+
+        if (unparseable.Count > 0)
+        {
+            unparseable.Sort(StringComparer.Ordinal);
+            foreach (var name in unparseable)
+                Console.Error.WriteLine($"Error: could not parse {name}; excluded from proof status.");
+            Console.Error.WriteLine(
+                $"{unparseable.Count} file(s) failed to parse; proof status is incomplete.");
+            return 1;
         }
 
         var rows = ProofStatus.Compute(settings.InputDir, modules, paths);
@@ -67,21 +86,10 @@ public sealed class CompileProofStatusCommand : Command<CompileProofStatusComman
 
         foreach (var row in rows)
         {
-            var status = row.IsStale
-                ? "stale"
-                // Extern taint is an Unverified outcome, but rendered
-                // distinctly so a permanently-undischargeable proof reads
-                // differently from a timed-out / unknown one.
-                : row.Reason == VerificationFailureReason.ExternTaint
-                    ? "tainted-by-extern"
-                    : row.State switch
-                    {
-                        VerificationState.Verified => "verified",
-                        VerificationState.Failed => "failed",
-                        VerificationState.Unverified => "unverified",
-                        VerificationState.Refused => "refused",
-                        _ => "uncached",
-                    };
+            // Row shape → label lives in the dogfooded CliPolicy.trulic
+            // (ProofStatusLabel): staleness dominates, extern taint renders
+            // distinctly, then the cached four-state outcome.
+            var status = Trulic.Cli.CliPolicyAdapter.StatusLabelOf(row);
             Console.WriteLine($"  {status,-17}  {row.EntryName} ({row.TargetFunction})");
         }
 
