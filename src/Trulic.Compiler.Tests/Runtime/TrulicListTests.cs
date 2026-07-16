@@ -232,4 +232,23 @@ public class TrulicListTests
         Assert.True(TrulicList.Of(1, 2) != TrulicList.Of(1, 3));
         Assert.False(TrulicList.Of(1, 2) != TrulicList.Of(1, 2));
     }
+
+    [Fact]
+    public void Repeat_BuildsCountSizedListOfItem()
+    {
+        var list = TrulicList.Repeat(7, 3);
+        Assert.Equal(TrulicList.Of(7, 7, 7), list);
+    }
+
+    [Fact]
+    public void Repeat_ZeroCount_IsEmpty() =>
+        Assert.Equal(0, TrulicList.Repeat("x", 0).Length);
+
+    [Fact]
+    public void Repeat_NegativeCount_IsEmpty() =>
+        Assert.Equal(0, TrulicList.Repeat("x", -5).Length);
+
+    [Fact]
+    public void Repeat_EqualsListBuiltOtherWays() =>
+        Assert.Equal(TrulicList.Empty<decimal>().Add(1.0m).Add(1.0m), TrulicList.Repeat(1.0m, 2));
 }

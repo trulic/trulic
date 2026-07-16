@@ -36,11 +36,8 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        if (!Directory.Exists(settings.InputDir))
-        {
-            AnsiConsole.MarkupLine($"[red]Error:[/] Input directory not found: [yellow]{Markup.Escape(settings.InputDir)}[/]");
-            return 1;
-        }
+        if (CommandInput.IsInvalid(settings.InputDir, out var badInput))
+            return badInput;
 
         var files = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories);
         Array.Sort(files, StringComparer.Ordinal);

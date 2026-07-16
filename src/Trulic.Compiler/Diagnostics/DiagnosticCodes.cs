@@ -415,6 +415,42 @@ public static class DiagnosticCodes
     public const string DuplicateModule = "TRULIC2060";
 
     /// <summary>
+    /// A union or error declares a variant with the same name as the union
+    /// itself (#502). The variant's backing record and static factory member
+    /// would collide with the enclosing generated type (CS0509/CS0542), so the
+    /// name is unavailable: rename the variant or the union.
+    /// </summary>
+    public const string SelfNamedVariant = "TRULIC2061";
+
+    /// <summary>
+    /// An <c>example</c> block omits one or more declared fields (#502).
+    /// Examples lower to a call of the record's full positional constructor,
+    /// so a partial example is uncompilable in the generated C# — every field
+    /// must be assigned.
+    /// </summary>
+    public const string ExampleMissingField = "TRULIC2062";
+
+    /// <summary>
+    /// A tag declares a field whose type cannot be a C# attribute argument
+    /// (#502). Tags lower to attributes, and attribute arguments are limited
+    /// to compile-time constants — <c>String</c>, <c>Integer</c>/<c>Int64</c>,
+    /// <c>Int32</c>, and <c>Boolean</c> work; <c>Decimal</c>, <c>Uuid</c>,
+    /// <c>DateTime</c>, lists, and other types do not (CS0181).
+    /// </summary>
+    public const string UnsupportedTagFieldType = "TRULIC2063";
+
+    /// <summary>
+    /// An extern function carries <c>check ... rejects ...</c> clauses but does
+    /// not declare a <c>Result&lt;T, E&gt;</c> return type. A check guard runs
+    /// in the generated wrapper and constructs a variant of the extern's
+    /// declared error type <c>E</c>; with a bare return the effective error is
+    /// the synthetic <c>ExternFault</c>, which has no user variants, so the
+    /// rejection could never be constructed. Declare the extern as
+    /// <c>Result&lt;T, E&gt;</c> with the error type the checks reject into.
+    /// </summary>
+    public const string ExternCheckRequiresResultReturn = "TRULIC2064";
+
+    /// <summary>
     /// A <c>transitions on &lt;field&gt;</c> clause names a field that does not
     /// exist on the declaring shape/entity, or whose type is not a directly
     /// declared union (#463). Codegen derives the emitted variant qualifier
@@ -422,7 +458,7 @@ public static class DiagnosticCodes
     /// field, or a union reached only through a type alias would all emit
     /// uncompilable C# — surface the error in Trulic terms instead.
     /// </summary>
-    public const string InvalidTransitionTargetField = "TRULIC2061";
+    public const string InvalidTransitionTargetField = "TRULIC2065";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

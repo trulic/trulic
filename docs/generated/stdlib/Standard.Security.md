@@ -21,6 +21,17 @@ Hash algorithm for password derivation functions.
 - **`SHA256`**
 - **`SHA512`**
 
+## Errors
+
+### `SecurityError`
+
+Domain rejections for the key-derivation functions: parameter floors
+that prevent silently-broken derivations (#436).
+
+- **`WeakSalt`(ActualLength: Int32, MinimumLength: Int32)**
+- **`WeakIterations`(Actual: Int32, Minimum: Int32)**
+- **`Unexpected`(Extern: String, ExceptionType: String, Detail: String)** _(injected)_
+
 ## Functions
 
 ### `public extern Sha256(data: Bytes): Bytes`
@@ -73,43 +84,66 @@ Used for enhanced message authentication.
 - **RFC 4231 test case 1** _[verified]_
   - `(Bytes.FromHex("0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b0b"), Bytes.FromString("Hi There"))` == Bytes.FromHex("87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854")
 
-### `public extern Pbkdf2(password: String, salt: Bytes, iterations: Int32, hashAlgorithm: HashAlgorithm): String`
+### `public extern Pbkdf2(password: String, salt: Bytes, iterations: Int32, hashAlgorithm: HashAlgorithm): Result<String, SecurityError>`
 
 Derives a password hash using PBKDF2 (FIPS-compliant).
 Returns the derived key as a Base64 string.
-Salt must be at least 8 bytes (16 bytes recommended).
-Iterations are provided by the caller for determinism.
+Enforced floors: salt >= 8 bytes (16 recommended) and
+iterations >= 100_000 — a *minimum* against silently-broken
+derivations, not a recommendation; prefer current OWASP guidance
+(600k for SHA256, 210k for SHA512 as of 2023).
 
-**Rejects:** `ExternFault`
+**Rejects:** `SecurityError`
+
+**Preconditions:**
+
+- `salt.length >= 8` rejects `SecurityError.WeakSalt(salt.length, 8)`
+- `iterations >= 100000` rejects `SecurityError.WeakIterations(iterations, 100000)`
 
 **Verified behaviors:**
 
-- **PBKDF2-HMAC-SHA256, 1 iteration** _[verified]_
-  - `("password", Bytes.FromString("saltsalt"), 1, HashAlgorithm.SHA256)` == "O+xIxXdlOv3CQzuTp9jujq55iV7ZO/Yn6XZ0x/Rfikw="
+- **PBKDF2-HMAC, 100k iterations (floor boundary)** _[verified]_
+  - `("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)` == "Dq/FSAE9aDFLhneTCYV8JA1eJS7pdgr51O28euBcxUc="
+  - `("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA512)` == "yl9A+WYl/cdMJk4k+cR0duy2+ZSMyis0deswmxZS3+rk9Ecyq2xm8D+bQC3D7yI7xjK0wPjLVr+oqCeyKE9Gpw=="
+- **parameter floors reject** _[verified]_
+  - `("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt(4, 8)
+  - `("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakIterations(99999, 100000)
 
-### `public extern Pbkdf2Bytes(password: String, salt: Bytes, iterations: Int32, hashAlgorithm: HashAlgorithm): Bytes`
+### `public extern Pbkdf2Bytes(password: String, salt: Bytes, iterations: Int32, hashAlgorithm: HashAlgorithm): Result<Bytes, SecurityError>`
 
 Derives a password hash using PBKDF2 returning raw bytes.
 For applications that need the raw hash bytes for custom encoding.
+Same parameter floors as Pbkdf2: salt >= 8 bytes, iterations >= 100_000.
 
-**Rejects:** `ExternFault`
+**Rejects:** `SecurityError`
+
+**Preconditions:**
+
+- `salt.length >= 8` rejects `SecurityError.WeakSalt(salt.length, 8)`
+- `iterations >= 100000` rejects `SecurityError.WeakIterations(iterations, 100000)`
 
 **Verified behaviors:**
 
-- **PBKDF2-HMAC-SHA256, 1 iteration** _[verified]_
-  - `("password", Bytes.FromString("saltsalt"), 1, HashAlgorithm.SHA256)` == Bytes.FromHex("3bec48c577653afdc2433b93a7d8ee8eae79895ed93bf627e97674c7f45f8a4c")
+- **PBKDF2-HMAC, 100k iterations (floor boundary)** _[verified]_
+  - `("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)` == Bytes.FromHex("0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547")
+  - `("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA512)` == Bytes.FromHex("ca5f40f96625fdc74c264e24f9c47476ecb6f9948cca2b3475eb309b1652dfeae4f44732ab6c66f03f9b402dc3ef223bc632b4c0f8cb56bfa8a827b2284f46a7")
+- **parameter floors reject** _[verified]_
+  - `("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt(4, 8)
+  - `("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakIterations(99999, 100000)
 
 ### `public extern VerifyPbkdf2Bytes(storedHash: Bytes, password: String, salt: Bytes, iterations: Int32, hashAlgorithm: HashAlgorithm): Boolean`
 
 Verifies a PBKDF2-derived key against stored bytes in constant time.
+Deliberately floor-free: stored hashes derived under legacy parameters
+must remain verifiable; the floors apply where new hashes are created.
 
 **Rejects:** `ExternFault`
 
 **Verified behaviors:**
 
 - **matching hash accepts, mismatching hash rejects** _[verified]_
-  - `(Bytes.FromHex("3bec48c577653afdc2433b93a7d8ee8eae79895ed93bf627e97674c7f45f8a4c"), "password", Bytes.FromString("saltsalt"), 1, HashAlgorithm.SHA256)` == true
-  - `(Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000"), "password", Bytes.FromString("saltsalt"), 1, HashAlgorithm.SHA256)` == false
+  - `(Bytes.FromHex("0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547"), "password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)` == true
+  - `(Bytes.FromHex("0000000000000000000000000000000000000000000000000000000000000000"), "password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)` == false
 
 ### `public extern Crc32(data: Bytes): Int32`
 

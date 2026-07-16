@@ -53,12 +53,12 @@ public class CodeGenExecutionTests
     }
 
     // -----------------------------------------------------------------
-    // #414: capability params are nullable optionals; omitting one injects
-    // the documented runtime default rather than a valid-looking epoch.
+    // ADR-0011 (#452): capability params are required host-supplied values —
+    // codegen injects no default, and a supplied value flows through verbatim.
     // -----------------------------------------------------------------
 
     [Fact]
-    public void ContextualFunction_OmittedMoment_InjectsNow_NotMinValue()
+    public void ContextualFunction_CapabilityParam_IsRequiredNonNullable()
     {
         var asm = CompileToAssembly("""
             module Test.Cap
@@ -70,16 +70,16 @@ public class CodeGenExecutionTests
             """);
 
         var method = GetFunction(asm, "Test.Cap", "Stamp");
-        var before = DateTimeOffset.UtcNow.AddMinutes(-1);
+        var momentParam = Assert.Single(method.GetParameters());
 
-        // Caller omits `moment` — pass null for the nullable optional. The body
-        // must coalesce to the runtime default (UtcNow), not DateTimeOffset
-        // .MinValue (what `= default` produced before the fix).
-        var result = (DateTimeOffset)method.Invoke(null, new object?[] { null })!;
-
-        Assert.NotEqual(DateTimeOffset.MinValue, result);
-        Assert.True(result >= before,
-            $"Injected Moment {result:O} should be ~now, not the epoch.");
+        // ADR-0011 (#452): the capability is a required, non-nullable
+        // parameter — the host must supply it. No optional default, no
+        // Nullable<T> shape, so omission is a C# compile error at the call
+        // site instead of a silently injected UtcNow.
+        Assert.Equal(typeof(DateTimeOffset), momentParam.ParameterType);
+        Assert.False(momentParam.IsOptional,
+            "Capability parameters must not be optional — the host owns the default policy.");
+        Assert.False(momentParam.HasDefaultValue);
     }
 
     [Fact]
@@ -222,6 +222,79 @@ public class CodeGenExecutionTests
         Assert.Equal("Test.Ext.FromHex", PropertyOf(error, "Extern"));
         Assert.Contains("FormatException", (string)PropertyOf(error, "ExceptionType")!);
         Assert.Equal("bad hex", PropertyOf(error, "Detail"));
+    }
+
+    [Fact]
+    public void ExternWithCheckClause_RejectsBelowFloor_AndRunsImplAboveIt()
+    {
+        var asm = CompileToAssembly("""
+            extern module Test.Ext impl "Ext.impl.cs"
+
+            error HashError {
+              WeakSalt(ActualLength: Int32, MinimumLength: Int32)
+            }
+
+            public extern Derive(password: String, salt: Bytes): Result<String, HashError>
+              check salt.length >= 8 rejects HashError.WeakSalt(salt.length, 8)
+            """, """
+            using System;
+            using Trulic.Runtime;
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static partial Result<string, HashError> Derive__Impl(string password, byte[] salt) =>
+                    Result.Ok<string, HashError>(password + ":" + salt.Length);
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Ext", "Derive");
+
+        // Below the floor: the guard rejects before the impl runs.
+        var rejected = method.Invoke(null, ["pw", new byte[4]])!;
+        Assert.True((bool)PropertyOf(rejected, "IsError")!);
+        var error = PropertyOf(rejected, "Error")!;
+        Assert.Equal("WeakSalt", error.GetType().Name);
+        Assert.Equal(4, PropertyOf(error, "ActualLength"));
+        Assert.Equal(8, PropertyOf(error, "MinimumLength"));
+
+        // At the floor: the impl executes normally.
+        var accepted = method.Invoke(null, ["pw", new byte[8]])!;
+        Assert.True((bool)PropertyOf(accepted, "IsOk")!);
+        Assert.Equal("pw:8", PropertyOf(accepted, "Value"));
+    }
+
+    [Fact]
+    public void ExternWithCheckClause_ThrowingImpl_StillMapsToUnexpected()
+    {
+        // Checks must not disturb the exception boundary: an impl throw is
+        // still converted to the injected Unexpected variant.
+        var asm = CompileToAssembly("""
+            extern module Test.Ext impl "Ext.impl.cs"
+
+            error HashError {
+              WeakSalt(ActualLength: Int32, MinimumLength: Int32)
+            }
+
+            public extern Derive(password: String, salt: Bytes): Result<String, HashError>
+              check salt.length >= 8 rejects HashError.WeakSalt(salt.length, 8)
+            """, """
+            using System;
+            using Trulic.Runtime;
+            namespace Test.Ext;
+            public static partial class ExtFunctions
+            {
+                private static partial Result<string, HashError> Derive__Impl(string password, byte[] salt) =>
+                    throw new InvalidOperationException("boom");
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Ext", "Derive");
+        var result = method.Invoke(null, ["pw", new byte[8]])!;
+
+        Assert.True((bool)PropertyOf(result, "IsError")!);
+        var error = PropertyOf(result, "Error")!;
+        Assert.Equal("Unexpected", error.GetType().Name);
+        Assert.Equal("boom", PropertyOf(error, "Detail"));
     }
 
     [Fact]
@@ -795,5 +868,118 @@ public class CodeGenExecutionTests
             ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
             throw; // unreachable
         }
+    }
+
+    // -----------------------------------------------------------------
+    // Emitter correctness sweep round-trips (#465, #502): compile AND run
+    // the repro shapes, asserting the produced values.
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void KeywordNamedBindings_ExecuteCorrectly()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Kw
+
+            pure Handle(event: String): String {
+              let lock = event;
+              return lock;
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Kw", "Handle");
+        Assert.Equal("payload", (string)method.Invoke(null, ["payload"])!);
+    }
+
+    [Fact]
+    public void IntegerLiteralAboveIntRange_ComputesIn64Bits()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Big
+
+            pure Grow(x: Integer): Integer {
+              let base = 3000000000;
+              return base + x;
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Big", "Grow");
+        Assert.Equal(3_000_000_001L, (long)method.Invoke(null, [1L])!);
+    }
+
+    [Fact]
+    public void EmptyListLiteral_ReturnsEmptyTrulicList()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Empty
+
+            pure NoItems(): List<Integer> {
+              return [];
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Empty", "NoItems");
+        var result = (TrulicList<long>)method.Invoke(null, [])!;
+        Assert.Equal(0, result.Length);
+    }
+
+    [Fact]
+    public void ListLiteral_LandsAtDeclared64BitWidth()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Widths
+
+            pure Items(): List<Integer> {
+              return [1, 2, 3];
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Widths", "Items");
+        var result = (TrulicList<long>)method.Invoke(null, [])!;
+        Assert.Equal(3, result.Length);
+    }
+
+    [Fact]
+    public void TwoHeadCalls_EvaluateIndependently()
+    {
+        var asm = CompileToAssembly("""
+            module Test.Heads
+
+            pure SameHead(a: List<Integer>, b: List<Integer>): Boolean {
+              return a.head() == b.head();
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Heads", "SameHead");
+        var xs = TrulicList.Of(1L, 2L);
+        var ys = TrulicList.Of(1L, 9L);
+        var zs = TrulicList.Of(5L);
+        Assert.True((bool)method.Invoke(null, [xs, ys])!);
+        Assert.False((bool)method.Invoke(null, [xs, zs])!);
+    }
+
+    [Fact]
+    public void WithExpressionOperand_ComparesAgainstWithResult()
+    {
+        // `q == (p with { X: 1 })` — the regrouped emission compared
+        // (q == p) first and then applied `with` to a bool.
+        var asm = CompileToAssembly("""
+            module Test.WithRt
+
+            shape Pt {
+              X: Integer
+            }
+
+            pure MatchesBumped(p: Pt, q: Pt): Boolean {
+              return q == (p with { X: 1 });
+            }
+            """);
+
+        var ptType = asm.GetType("Test.WithRt.Pt")!;
+        var make = (long x) => Activator.CreateInstance(ptType, x)!;
+        var method = GetFunction(asm, "Test.WithRt", "MatchesBumped");
+
+        Assert.True((bool)method.Invoke(null, [make(7), make(1)])!);
+        Assert.False((bool)method.Invoke(null, [make(7), make(7)])!);
     }
 }

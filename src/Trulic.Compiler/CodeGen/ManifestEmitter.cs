@@ -71,6 +71,29 @@ public static class ManifestEmitter
     {
         module = UfcsRewriter.RewriteModule(module);
 
+        // The manifest is its own emission entry point (source generator, LSP),
+        // so it must establish the expression-emitter thread state itself
+        // rather than inherit whatever a previous CSharpEmitter run left:
+        // deterministic `__seqN` temps, and the construct-field registry that
+        // coerces verify-input construct fields to their declared types (#502).
+        ExpressionEmitter.ResetSeqCounter();
+        var fieldRegistry = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
+        foreach (var m in importedModules.Prepend(module))
+        {
+            foreach (var d in m.Declarations)
+            {
+                var (owner, fields) = d switch
+                {
+                    ShapeDecl s => (s.Name, (IReadOnlyList<FieldDecl>?)s.Fields),
+                    EntityDecl e => (e.Name, e.Fields),
+                    _ => (null, null),
+                };
+                if (owner is not null && fields is not null && !fieldRegistry.ContainsKey(owner))
+                    fieldRegistry[owner] = fields;
+            }
+        }
+        ExpressionEmitter.SetConstructFieldTypes(fieldRegistry);
+
         var functions = module.Declarations.OfType<FunctionDecl>()
             .Where(f => f.VerifyBlocks.Count > 0).ToList();
 
@@ -483,19 +506,40 @@ public static class ManifestEmitter
         var transitionName = ((IdentifierExpr)call.Target).Name;
         var entry = transitions.Entries.FirstOrDefault(e => e.Name == transitionName);
         var emittedArgs = new List<string>();
+        var providedCapabilities = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         var positionalIndex = 0;
         foreach (var arg in call.Arguments)
         {
             if (arg is FieldAssignment fa)
             {
                 emittedArgs.Add($"{CommonEmitter.ToCamelCase(fa.Path[0])}: {CoerceValue(fa.Value, CapabilityTypeRef(fa.Path[0]))}");
+                providedCapabilities.Add(fa.Path[0]);
             }
             else
             {
                 var paramType = ResolveTransitionPositionalType(positionalIndex, declName, entry, transitions);
                 emittedArgs.Add(CoerceValue(arg, paramType));
+                // Positional args beyond entity + declared params consume
+                // capabilities in declaration order — track them so we don't
+                // double-forward from ctx below.
+                var capOffset = positionalIndex - 1 - (entry?.Params.Count ?? 0);
+                if (capOffset >= 0 && capOffset < transitions.Capabilities.Count)
+                    providedCapabilities.Add(transitions.Capabilities[capOffset]);
                 positionalIndex++;
             }
+        }
+        // Forward IVerificationRunContext values (ctx.Now / ctx.CauseId) for
+        // any declared capability the verify row didn't supply. Capability
+        // parameters are required (ADR-0011), so the emitted call would not
+        // compile without them; the frozen ctx values keep transition verifies
+        // deterministic — mirrors BuildFunctionCall for contextual functions.
+        foreach (var cap in transitions.Capabilities)
+        {
+            if (providedCapabilities.Contains(cap))
+                continue;
+            var ctxAccess = CapabilityContextAccess(cap);
+            if (ctxAccess is null) continue;
+            emittedArgs.Add($"{CommonEmitter.ToCamelCase(cap)}: {ctxAccess}");
         }
         var callExpr = $"{EmittedTypeNames.ForTransitions(declName)}.{transitionName}({string.Join(", ", emittedArgs)})";
 
@@ -595,11 +639,11 @@ public static class ManifestEmitter
             }
         }
 
-        // Forward IVerificationRunContext defaults (ctx.Now / ctx.CauseId /
-        // ctx.Seed) for any declared capability the verify row didn't
-        // supply. Without this, the emitted call falls through to C#'s
-        // `= default` parameter default — which makes contextual verifies
-        // nondeterministic relative to the unified-runtime contract.
+        // Forward IVerificationRunContext defaults (ctx.Now / ctx.CauseId)
+        // for any declared capability the verify row didn't supply. The
+        // capability parameters are now required (ADR-0011), so every declared
+        // capability must be forwarded — the frozen ctx values keep contextual
+        // verifies deterministic.
         if (func.Kind == FunctionKind.Contextual)
         {
             foreach (var cap in func.Capabilities)
@@ -628,7 +672,7 @@ public static class ManifestEmitter
     {
         "Moment" => "ctx.Now",
         "CauseId" => "ctx.CauseId",
-        "Seed" => "ctx.Seed",
+        // Seed withdrawn (ADR-0017); no longer a forwardable capability.
         _ => null,
     };
 

@@ -56,20 +56,21 @@ public class FunctionEmitterTests
             }
             """);
 
-        // §4.1: capabilities are nullable optionals (`= null`), not `= default`,
-        // so "caller omitted" is distinguishable from a real epoch value (#414).
-        Assert.Contains("DateTimeOffset? moment = null", code);
-        Assert.DoesNotContain("DateTimeOffset moment = default", code);
-        // The omitted value is filled with the documented runtime default.
-        Assert.Contains("var __cap_moment = moment ?? System.DateTimeOffset.UtcNow;", code);
+        // ADR-0011 (#452): a required, non-nullable host-supplied parameter —
+        // codegen manufactures no default (no `= null`, no `?? UtcNow`).
+        Assert.Contains("DateTimeOffset moment", code);
+        Assert.DoesNotContain("DateTimeOffset? moment", code);
+        Assert.DoesNotContain("= null", code);
+        Assert.DoesNotContain("UtcNow", code);
+        Assert.DoesNotContain("__cap_", code);
     }
 
     [Fact]
-    public void ContextualFunction_CapabilityReference_ResolvesToInjectedLocal()
+    public void ContextualFunction_CapabilityReference_ResolvesToParameter()
     {
-        // A body reference to the capability (`Moment`) must resolve to the
-        // coalesced local (`__cap_moment`), which carries the injected default
-        // when the caller omits the argument.
+        // A body reference to the capability (`Moment`) resolves to the
+        // required parameter itself (ADR-0011 removed the injected-default
+        // local).
         var code = EmitFunction("""
             module Test.F
             contextual Stamp(input: String): String
@@ -80,14 +81,14 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("DateTimeOffset? moment = null", code);
-        Assert.Contains("var __cap_moment = moment ?? System.DateTimeOffset.UtcNow;", code);
-        Assert.Contains("= __cap_moment;", code);
+        Assert.Contains("DateTimeOffset moment", code);
+        Assert.Contains("= moment;", code);
+        Assert.DoesNotContain("__cap_", code);
         Assert.DoesNotContain("= Moment;", code);
     }
 
     [Fact]
-    public void ContextualFunction_WithCauseId_GeneratesNullableGuidParam_AndInjectsNewGuid()
+    public void ContextualFunction_WithCauseId_GeneratesRequiredGuidParam()
     {
         var code = EmitFunction("""
             module Test.F
@@ -98,8 +99,10 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("Guid? causeId = null", code);
-        Assert.Contains("var __cap_causeId = causeId ?? System.Guid.NewGuid();", code);
+        Assert.Contains("Guid causeId", code);
+        Assert.DoesNotContain("Guid? causeId", code);
+        Assert.DoesNotContain("NewGuid", code);
+        Assert.DoesNotContain("__cap_", code);
     }
 
     [Fact]
@@ -198,8 +201,11 @@ public class FunctionEmitterTests
     }
 
     [Fact]
-    public void PureFunction_ParameterNamesAreCamelCase()
+    public void PureFunction_ParameterNamesKeepSourceSpelling()
     {
+        // #465: the signature must use the same spelling body references get.
+        // Renaming PascalCase params to camelCase in the signature while the
+        // body kept the source name produced CS0103 in the generated C#.
         var code = EmitFunction("""
             module Test.F
             pure Process(OrderId: Uuid, ItemCount: Integer): Integer {
@@ -207,8 +213,27 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("Guid orderId", code);
-        Assert.Contains("long itemCount", code);
+        Assert.Contains("Guid OrderId", code);
+        Assert.Contains("long ItemCount", code);
+        Assert.Contains("return ItemCount;", code);
+    }
+
+    [Fact]
+    public void PureFunction_KeywordNamedParamAndLet_AreEscaped()
+    {
+        // #465: `event` is a C# keyword — both the parameter declaration and
+        // a `let`-bound keyword name must emit as `@event`-style identifiers.
+        var code = EmitFunction("""
+            module Test.F
+            pure Handle(event: String): String {
+              let lock = event;
+              return lock;
+            }
+            """);
+
+        Assert.Contains("string @event", code);
+        Assert.Contains("var @lock = @event;", code);
+        Assert.Contains("return @lock;", code);
     }
 
     [Fact]
@@ -331,21 +356,9 @@ public class FunctionEmitterTests
         Assert.Contains("with {", code);
     }
 
-    [Fact]
-    public void ContextualFunction_WithSeedCapability_EmitsNullableLongParam()
-    {
-        var code = EmitFunction("""
-            module Test.F
-            contextual Generate(n: Integer): Integer
-              using [Seed]
-            {
-              return n;
-            }
-            """);
-
-        Assert.Contains("ulong? seed = null", code);
-        Assert.Contains("var __cap_seed = seed ?? 0UL;", code);
-    }
+    // `Seed` was withdrawn from the capability set (ADR-0017); `using [Seed]`
+    // is now rejected by the analyzer — see
+    // TypeCheckerTests.SeedCapability_IsUnknown_AfterWithdrawal.
 
     // =========================================================================
     // Emit — signature shapes
@@ -397,19 +410,20 @@ public class FunctionEmitterTests
     }
 
     [Fact]
-    public void Emit_ContextualWithCapabilities_EmitsCapabilityParams()
+    public void Emit_ContextualWithCapabilities_EmitsRequiredCapabilityParams()
     {
         var code = EmitFunction("""
             module Test.F
             contextual DoWork(input: String): String
-              using [Moment, Seed]
+              using [Moment, CauseId]
             {
               return input;
             }
             """);
 
-        Assert.Contains("DateTimeOffset? moment = null", code);
-        Assert.Contains("ulong? seed = null", code);
+        // ADR-0011: required, non-nullable, in declaration order.
+        Assert.Contains("DateTimeOffset moment, Guid causeId", code);
+        Assert.DoesNotContain("= null", code);
     }
 
     // =========================================================================
@@ -462,25 +476,25 @@ public class FunctionEmitterTests
     {
         // A contextual function with a shape first param AND declared
         // capabilities must emit BOTH the `this` receiver modifier
-        // and the trailing nullable-optional capability params — and in
-        // that order — so C# hosts can dot-call the method while still
-        // injecting `moment`/`seed`.
+        // and the trailing required capability params (ADR-0011) — and in
+        // that order — so C# hosts can dot-call the method while supplying
+        // `moment`/`causeId` explicitly.
         var code = EmitFunction("""
             module Test.F
             contextual Process(order: Order): Integer
-              using [Moment, Seed]
+              using [Moment, CauseId]
             {
               return order.Total;
             }
             """);
 
         Assert.Contains("this Order order", code);
-        Assert.Contains("DateTimeOffset? moment = null", code);
-        Assert.Contains("ulong? seed = null", code);
+        Assert.Contains("DateTimeOffset moment", code);
+        Assert.Contains("Guid causeId", code);
 
         // Receiver must come before any capability param in the signature.
         var thisIndex = code.IndexOf("this Order order", StringComparison.Ordinal);
-        var momentIndex = code.IndexOf("DateTimeOffset? moment", StringComparison.Ordinal);
+        var momentIndex = code.IndexOf("DateTimeOffset moment", StringComparison.Ordinal);
         Assert.True(
             thisIndex >= 0 && momentIndex >= 0 && thisIndex < momentIndex,
             $"Expected `this` receiver before capability param; got thisIndex={thisIndex}, momentIndex={momentIndex}");
@@ -522,6 +536,33 @@ public class FunctionEmitterTests
         Assert.Contains("private static partial long Helper__Impl(long x);", code);
         Assert.Contains("internal static Result<long, ExternFault> Helper(long x)", code);
         Assert.DoesNotContain("public static Result<long, ExternFault> Helper", code);
+    }
+
+    [Fact]
+    public void ExternFunction_WithCheckClause_EmitsGuardBeforeTry()
+    {
+        // Full CSharpEmitter path (not the bare FunctionEmitter helper): the
+        // `.length -> .Length` member mapping happens in the pre-emit rewrite.
+        var module = TrulicParser.Parse("""
+            extern module Test.Externs impl "x.cs"
+
+            error HashError {
+              WeakSalt(ActualLength: Int32, MinimumLength: Int32)
+            }
+
+            public extern Derive(password: String, salt: Bytes): Result<String, HashError>
+              check salt.length >= 8 rejects HashError.WeakSalt(salt.length, 8)
+            """);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("if (!((salt.Length >= 8)))", code);
+        Assert.Contains("return Result.Error<string, HashError>(HashError.WeakSalt(salt.Length, 8));", code);
+        // The guard must precede the try/catch so a rejected input never
+        // reaches the host implementation.
+        var guardIndex = code.IndexOf("if (!((salt.Length >= 8)))", StringComparison.Ordinal);
+        var tryIndex = code.IndexOf("try", StringComparison.Ordinal);
+        Assert.True(guardIndex >= 0 && tryIndex > guardIndex,
+            $"Expected check guard before try/catch; guardIndex={guardIndex}, tryIndex={tryIndex}");
     }
 
     [Fact]

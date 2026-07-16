@@ -59,11 +59,8 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        if (!Directory.Exists(settings.InputDir))
-        {
-            AnsiConsole.MarkupLine($"[red]Error:[/] Input directory not found: [yellow]{Markup.Escape(settings.InputDir)}[/]");
-            return 1;
-        }
+        if (CommandInput.IsInvalid(settings.InputDir, out var badInput))
+            return badInput;
 
         // Ordinal sort: filesystem enumeration order is not guaranteed across
         // platforms, which would otherwise produce noisy diffs in committed
@@ -92,8 +89,21 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
             : TrulicProjectConfigLoader.Discover(settings.InputDir);
 
+        // Config error-diagnostics gate the exit code (#479): a malformed
+        // trulic.json means overrides/namespace_prefix never applied, so docs
+        // would be generated under the wrong settings. Fail rather than exit 0.
+        var configHasError = false;
         foreach (var diag in configDiagnostics)
+        {
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
+            if (diag.Severity == DiagnosticSeverity.Error)
+                configHasError = true;
+        }
+        if (configHasError)
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] invalid trulic.json; aborting docs.");
+            return 1;
+        }
 
         var sw = Stopwatch.StartNew();
         var parsedModules = new List<ModuleDecl>();
@@ -110,7 +120,9 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             var source = File.ReadAllText(filePath);
             var (module, diagnostics) = TrulicParser.TryParse(source);
 
-            var fileName = Path.GetFileName(filePath);
+            // Relative to the input dir so same-leaf-name files in different
+            // subdirectories stay distinguishable in diagnostics (#481).
+            var fileName = Path.GetRelativePath(settings.InputDir, filePath);
 
             if (module is not null)
             {

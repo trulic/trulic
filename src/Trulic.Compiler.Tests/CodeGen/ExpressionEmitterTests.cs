@@ -51,6 +51,22 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
+    public void ListRepeat_EmitsTrulicListRepeat()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(n: Integer): List<Decimal>
+            {
+              return List.Repeat(1.0, n);
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("TrulicList.Repeat(1.0m, n)", code);
+    }
+
+    [Fact]
     public void StringLiteral_EmitsQuotedString()
     {
         var source = """
@@ -523,9 +539,9 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("is var __seq", code);
-        Assert.Contains("__seq.Any()", code);
-        Assert.Contains("Option.Some(__seq.First())", code);
+        Assert.Contains("is var __seq0", code);
+        Assert.Contains("__seq0.Any()", code);
+        Assert.Contains("Option.Some(__seq0.First())", code);
         Assert.Contains("default", code);
         Assert.DoesNotContain("Option.None<", code);
     }
@@ -543,9 +559,9 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("is var __seq", code);
-        Assert.Contains("__seq.Any()", code);
-        Assert.Contains("Option.Some(__seq.First())", code);
+        Assert.Contains("is var __seq0", code);
+        Assert.Contains("__seq0.Any()", code);
+        Assert.Contains("Option.Some(__seq0.First())", code);
         Assert.Contains("default", code);
     }
 

@@ -394,265 +394,6 @@
       "projections": []
     },
     {
-      "name": "Standard.Money",
-      "isExtern": false,
-      "rationale": "Currency-safe monetary operations prevent accidental cross-currency\narithmetic. All operations enforce currency matching at the domain level.",
-      "imports": [],
-      "tags": [],
-      "types": [],
-      "traits": [],
-      "unions": [],
-      "errors": [
-        {
-          "name": "MoneyError",
-          "variants": [
-            {
-              "name": "CurrencyMismatch",
-              "fields": [
-                {
-                  "name": "Expected",
-                  "type": "String"
-                },
-                {
-                  "name": "Actual",
-                  "type": "String"
-                }
-              ]
-            },
-            {
-              "name": "NegativeAmount",
-              "fields": [
-                {
-                  "name": "Amount",
-                  "type": "Decimal"
-                }
-              ]
-            }
-          ]
-        }
-      ],
-      "shapes": [
-        {
-          "name": "MoneyValue",
-          "fields": [
-            {
-              "name": "Amount",
-              "type": "Decimal"
-            },
-            {
-              "name": "Currency",
-              "type": "String"
-            }
-          ],
-          "examples": [
-            {
-              "name": "TenUsd",
-              "assignments": [
-                {
-                  "path": "Amount",
-                  "value": "10.00"
-                },
-                {
-                  "path": "Currency",
-                  "value": "\"USD\""
-                }
-              ]
-            },
-            {
-              "name": "FiveEur",
-              "assignments": [
-                {
-                  "path": "Amount",
-                  "value": "5.00"
-                },
-                {
-                  "path": "Currency",
-                  "value": "\"EUR\""
-                }
-              ]
-            }
-          ],
-          "transitionGraph": null
-        }
-      ],
-      "entities": [],
-      "functions": [
-        {
-          "name": "Add",
-          "kind": "pure",
-          "returns": "MoneyValue",
-          "params": [
-            {
-              "name": "a",
-              "type": "MoneyValue"
-            },
-            {
-              "name": "b",
-              "type": "MoneyValue"
-            }
-          ],
-          "rejects": "MoneyError",
-          "checks": [
-            {
-              "condition": "a.Currency == b.Currency",
-              "rejects": "MoneyError.CurrencyMismatch(a.Currency, b.Currency)"
-            }
-          ],
-          "verifications": [
-            {
-              "name": "Same currency adds",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "MoneyValue.TenUsd",
-                    "MoneyValue.TenUsd"
-                  ],
-                  "expected": {
-                    "kind": "pattern",
-                    "fields": [
-                      {
-                        "path": "Amount",
-                        "value": "20.00"
-                      },
-                      {
-                        "path": "Currency",
-                        "value": "\"USD\""
-                      }
-                    ]
-                  }
-                }
-              ]
-            },
-            {
-              "name": "Different currency rejects",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "MoneyValue.TenUsd",
-                    "MoneyValue.FiveEur"
-                  ],
-                  "expected": {
-                    "kind": "rejects",
-                    "value": "MoneyError.CurrencyMismatch(\"USD\", \"EUR\")"
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "Subtract",
-          "kind": "pure",
-          "returns": "MoneyValue",
-          "params": [
-            {
-              "name": "a",
-              "type": "MoneyValue"
-            },
-            {
-              "name": "b",
-              "type": "MoneyValue"
-            }
-          ],
-          "rejects": "MoneyError",
-          "checks": [
-            {
-              "condition": "a.Currency == b.Currency",
-              "rejects": "MoneyError.CurrencyMismatch(a.Currency, b.Currency)"
-            }
-          ],
-          "verifications": [
-            {
-              "name": "Same currency subtracts",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "MoneyValue.TenUsd",
-                    "MoneyValue.TenUsd"
-                  ],
-                  "expected": {
-                    "kind": "pattern",
-                    "fields": [
-                      {
-                        "path": "Amount",
-                        "value": "0.00"
-                      },
-                      {
-                        "path": "Currency",
-                        "value": "\"USD\""
-                      }
-                    ]
-                  }
-                }
-              ]
-            },
-            {
-              "name": "Different currency rejects",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "MoneyValue.TenUsd",
-                    "MoneyValue.FiveEur"
-                  ],
-                  "expected": {
-                    "kind": "rejects",
-                    "value": "MoneyError.CurrencyMismatch(\"USD\", \"EUR\")"
-                  }
-                }
-              ]
-            }
-          ]
-        },
-        {
-          "name": "Multiply",
-          "kind": "pure",
-          "returns": "MoneyValue",
-          "params": [
-            {
-              "name": "money",
-              "type": "MoneyValue"
-            },
-            {
-              "name": "factor",
-              "type": "Decimal"
-            }
-          ],
-          "verifications": [
-            {
-              "name": "Multiply by 2",
-              "status": "verified",
-              "assertions": [
-                {
-                  "inputs": [
-                    "MoneyValue.TenUsd",
-                    "2"
-                  ],
-                  "expected": {
-                    "kind": "pattern",
-                    "fields": [
-                      {
-                        "path": "Amount",
-                        "value": "20.00"
-                      },
-                      {
-                        "path": "Currency",
-                        "value": "\"USD\""
-                      }
-                    ]
-                  }
-                }
-              ]
-            }
-          ]
-        }
-      ],
-      "projections": []
-    },
-    {
       "name": "Standard.Security",
       "isExtern": true,
       "implPaths": [
@@ -677,7 +418,58 @@
           ]
         }
       ],
-      "errors": [],
+      "errors": [
+        {
+          "name": "SecurityError",
+          "docs": "Domain rejections for the key-derivation functions: parameter floors\nthat prevent silently-broken derivations (#436).",
+          "variants": [
+            {
+              "name": "WeakSalt",
+              "fields": [
+                {
+                  "name": "ActualLength",
+                  "type": "Int32"
+                },
+                {
+                  "name": "MinimumLength",
+                  "type": "Int32"
+                }
+              ]
+            },
+            {
+              "name": "WeakIterations",
+              "fields": [
+                {
+                  "name": "Actual",
+                  "type": "Int32"
+                },
+                {
+                  "name": "Minimum",
+                  "type": "Int32"
+                }
+              ]
+            },
+            {
+              "name": "Unexpected",
+              "fields": [
+                {
+                  "name": "Extern",
+                  "type": "String"
+                },
+                {
+                  "name": "ExceptionType",
+                  "type": "String"
+                },
+                {
+                  "name": "Detail",
+                  "type": "String"
+                }
+              ],
+              "injected": true
+            }
+          ]
+        }
+      ],
       "shapes": [],
       "entities": [],
       "functions": [
@@ -835,10 +627,10 @@
         },
         {
           "name": "Pbkdf2",
-          "docs": "Derives a password hash using PBKDF2 (FIPS-compliant).\nReturns the derived key as a Base64 string.\nSalt must be at least 8 bytes (16 bytes recommended).\nIterations are provided by the caller for determinism.",
+          "docs": "Derives a password hash using PBKDF2 (FIPS-compliant).\nReturns the derived key as a Base64 string.\nEnforced floors: salt >= 8 bytes (16 recommended) and\niterations >= 100_000 — a *minimum* against silently-broken\nderivations, not a recommendation; prefer current OWASP guidance\n(600k for SHA256, 210k for SHA512 as of 2023).",
           "kind": "extern",
           "visibility": "public",
-          "returns": "String",
+          "returns": "Result<String, SecurityError>",
           "params": [
             {
               "name": "password",
@@ -857,22 +649,74 @@
               "type": "HashAlgorithm"
             }
           ],
-          "rejects": "ExternFault",
+          "rejects": "SecurityError",
+          "checks": [
+            {
+              "condition": "salt.length >= 8",
+              "rejects": "SecurityError.WeakSalt(salt.length, 8)"
+            },
+            {
+              "condition": "iterations >= 100000",
+              "rejects": "SecurityError.WeakIterations(iterations, 100000)"
+            }
+          ],
           "verifications": [
             {
-              "name": "PBKDF2-HMAC-SHA256, 1 iteration",
+              "name": "PBKDF2-HMAC, 100k iterations (floor boundary)",
               "status": "verified",
               "assertions": [
                 {
                   "inputs": [
                     "\"password\"",
                     "Bytes.FromString(\"saltsalt\")",
-                    "1",
+                    "100000",
                     "HashAlgorithm.SHA256"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "\"O+xIxXdlOv3CQzuTp9jujq55iV7ZO/Yn6XZ0x/Rfikw=\""
+                    "value": "\"Dq/FSAE9aDFLhneTCYV8JA1eJS7pdgr51O28euBcxUc=\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"password\"",
+                    "Bytes.FromString(\"saltsalt\")",
+                    "100000",
+                    "HashAlgorithm.SHA512"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"yl9A+WYl/cdMJk4k+cR0duy2+ZSMyis0deswmxZS3+rk9Ecyq2xm8D+bQC3D7yI7xjK0wPjLVr+oqCeyKE9Gpw==\""
+                  }
+                }
+              ]
+            },
+            {
+              "name": "parameter floors reject",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"password\"",
+                    "Bytes.FromString(\"salt\")",
+                    "100000",
+                    "HashAlgorithm.SHA256"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "SecurityError.WeakSalt(4, 8)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"password\"",
+                    "Bytes.FromString(\"saltsalt\")",
+                    "99999",
+                    "HashAlgorithm.SHA256"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "SecurityError.WeakIterations(99999, 100000)"
                   }
                 }
               ]
@@ -881,10 +725,10 @@
         },
         {
           "name": "Pbkdf2Bytes",
-          "docs": "Derives a password hash using PBKDF2 returning raw bytes.\nFor applications that need the raw hash bytes for custom encoding.",
+          "docs": "Derives a password hash using PBKDF2 returning raw bytes.\nFor applications that need the raw hash bytes for custom encoding.\nSame parameter floors as Pbkdf2: salt >= 8 bytes, iterations >= 100_000.",
           "kind": "extern",
           "visibility": "public",
-          "returns": "Bytes",
+          "returns": "Result<Bytes, SecurityError>",
           "params": [
             {
               "name": "password",
@@ -903,22 +747,74 @@
               "type": "HashAlgorithm"
             }
           ],
-          "rejects": "ExternFault",
+          "rejects": "SecurityError",
+          "checks": [
+            {
+              "condition": "salt.length >= 8",
+              "rejects": "SecurityError.WeakSalt(salt.length, 8)"
+            },
+            {
+              "condition": "iterations >= 100000",
+              "rejects": "SecurityError.WeakIterations(iterations, 100000)"
+            }
+          ],
           "verifications": [
             {
-              "name": "PBKDF2-HMAC-SHA256, 1 iteration",
+              "name": "PBKDF2-HMAC, 100k iterations (floor boundary)",
               "status": "verified",
               "assertions": [
                 {
                   "inputs": [
                     "\"password\"",
                     "Bytes.FromString(\"saltsalt\")",
-                    "1",
+                    "100000",
                     "HashAlgorithm.SHA256"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "Bytes.FromHex(\"3bec48c577653afdc2433b93a7d8ee8eae79895ed93bf627e97674c7f45f8a4c\")"
+                    "value": "Bytes.FromHex(\"0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"password\"",
+                    "Bytes.FromString(\"saltsalt\")",
+                    "100000",
+                    "HashAlgorithm.SHA512"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Bytes.FromHex(\"ca5f40f96625fdc74c264e24f9c47476ecb6f9948cca2b3475eb309b1652dfeae4f44732ab6c66f03f9b402dc3ef223bc632b4c0f8cb56bfa8a827b2284f46a7\")"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "parameter floors reject",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"password\"",
+                    "Bytes.FromString(\"salt\")",
+                    "100000",
+                    "HashAlgorithm.SHA256"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "SecurityError.WeakSalt(4, 8)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"password\"",
+                    "Bytes.FromString(\"saltsalt\")",
+                    "99999",
+                    "HashAlgorithm.SHA256"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "SecurityError.WeakIterations(99999, 100000)"
                   }
                 }
               ]
@@ -927,7 +823,7 @@
         },
         {
           "name": "VerifyPbkdf2Bytes",
-          "docs": "Verifies a PBKDF2-derived key against stored bytes in constant time.",
+          "docs": "Verifies a PBKDF2-derived key against stored bytes in constant time.\nDeliberately floor-free: stored hashes derived under legacy parameters\nmust remain verifiable; the floors apply where new hashes are created.",
           "kind": "extern",
           "visibility": "public",
           "returns": "Boolean",
@@ -961,10 +857,10 @@
               "assertions": [
                 {
                   "inputs": [
-                    "Bytes.FromHex(\"3bec48c577653afdc2433b93a7d8ee8eae79895ed93bf627e97674c7f45f8a4c\")",
+                    "Bytes.FromHex(\"0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547\")",
                     "\"password\"",
                     "Bytes.FromString(\"saltsalt\")",
-                    "1",
+                    "100000",
                     "HashAlgorithm.SHA256"
                   ],
                   "expected": {
@@ -977,7 +873,7 @@
                     "Bytes.FromHex(\"0000000000000000000000000000000000000000000000000000000000000000\")",
                     "\"password\"",
                     "Bytes.FromString(\"saltsalt\")",
-                    "1",
+                    "100000",
                     "HashAlgorithm.SHA256"
                   ],
                   "expected": {

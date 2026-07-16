@@ -1,0 +1,90 @@
+module CliPolicy
+namespace Trulic.Cli
+
+rationale {
+  Single source of truth for the CLI's pure command-surface decisions:
+  which --logger selections are usable and how a cached proof claim is
+  labelled by `compile proof status`. The commands call the functions
+  generated from this module instead of re-implementing the rules — the
+  toolchain is its own first adopter.
+}
+
+/// The `--logger` selection after vocabulary translation: absent, one of
+/// the two supported formats, or an unrecognized format string.
+union LoggerFormat {
+  NoLogger
+  Trx
+  Junit
+  Unknown
+}
+
+/// Outcome of validating the `--logger` / `--logger-file` pair. Both
+/// rejections are hard errors (#481): an unknown format would silently
+/// produce no CI artifact, and a `--logger-file` without `--logger` would
+/// be silently ignored.
+union LoggerDecision {
+  Proceed
+  RejectUnknownFormat
+  RejectFileWithoutFormat
+}
+
+/// Cached proof-claim outcome as `compile proof status` sees it: the four
+/// verification states (ADR-0002) plus Uncached for a claim that exists in
+/// source but has never been discharged.
+union CachedProofState {
+  Verified
+  Failed
+  Unverified
+  Refused
+  Uncached
+}
+
+/// Validate the `--logger` selection. An unknown format is rejected
+/// regardless of `--logger-file`; a `--logger-file` with no `--logger` is
+/// rejected because it would otherwise be dropped without effect.
+pure LoggerSelection(format: LoggerFormat, hasLoggerFile: Boolean): LoggerDecision
+  verify "Logger selection grid" {
+    (LoggerFormat.NoLogger, false) == LoggerDecision.Proceed
+    (LoggerFormat.NoLogger, true) == LoggerDecision.RejectFileWithoutFormat
+    (LoggerFormat.Trx, false) == LoggerDecision.Proceed
+    (LoggerFormat.Trx, true) == LoggerDecision.Proceed
+    (LoggerFormat.Junit, false) == LoggerDecision.Proceed
+    (LoggerFormat.Junit, true) == LoggerDecision.Proceed
+    (LoggerFormat.Unknown, false) == LoggerDecision.RejectUnknownFormat
+    (LoggerFormat.Unknown, true) == LoggerDecision.RejectUnknownFormat
+  }
+{
+  return table (format, hasLoggerFile) {
+    (Unknown, _) => LoggerDecision.RejectUnknownFormat
+    (NoLogger, true) => LoggerDecision.RejectFileWithoutFormat
+    (_, _) => LoggerDecision.Proceed
+  };
+}
+
+/// The status label `compile proof status` prints for one claim row.
+/// Staleness dominates: a stale entry's cached state reflects old logic and
+/// cannot be trusted. Extern taint is an Unverified outcome rendered
+/// distinctly so a permanently-undischargeable proof reads differently from
+/// a timed-out / unknown one.
+pure ProofStatusLabel(isStale: Boolean, taintedByExtern: Boolean, state: CachedProofState): String
+  verify "Status label per row shape" {
+    (true, false, CachedProofState.Verified) == "stale"
+    (true, true, CachedProofState.Uncached) == "stale"
+    (false, true, CachedProofState.Unverified) == "tainted-by-extern"
+    (false, false, CachedProofState.Verified) == "verified"
+    (false, false, CachedProofState.Failed) == "failed"
+    (false, false, CachedProofState.Unverified) == "unverified"
+    (false, false, CachedProofState.Refused) == "refused"
+    (false, false, CachedProofState.Uncached) == "uncached"
+  }
+{
+  return table (isStale, taintedByExtern, state) {
+    (true, _, _) => "stale"
+    (_, true, _) => "tainted-by-extern"
+    (_, _, Verified) => "verified"
+    (_, _, Failed) => "failed"
+    (_, _, Unverified) => "unverified"
+    (_, _, Refused) => "refused"
+    (_, _, _) => "uncached"
+  };
+}

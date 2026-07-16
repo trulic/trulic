@@ -64,8 +64,8 @@ public static class FunctionEmitter
     /// <summary>
     /// Builds the C# parameter list for a function declaration, prefixing the
     /// first parameter with <c>this</c> when it is eligible for extension-method
-    /// receiver emission, and appending nullable-optional capability params for
-    /// contextual functions.
+    /// receiver emission, and appending required host-supplied capability
+    /// params (ADR-0011) for contextual functions.
     /// </summary>
     private static List<string> BuildParameterList(FunctionDecl decl, EmitContext? context)
     {
@@ -77,12 +77,18 @@ public static class FunctionEmitter
             var paramType = CommonEmitter.ResolveType(p.Type, context);
             var thisPrefix = isFirstParam && canHaveThis && IsEligibleForThisModifier(paramType)
                 ? "this " : "";
-            parameters.Add($"{thisPrefix}{paramType} {CommonEmitter.ToCamelCase(p.Name)}");
+            // #465: emit the parameter with its source spelling, keyword-escaped
+            // — the same mangling body references get (ExpressionEmitter
+            // .EmitIdentifier), so a PascalCase param (`Amount`) and a
+            // keyword-named param (`event`) both bind and resolve consistently.
+            // Renaming to camelCase here diverged from references and produced
+            // CS0103; leaving the site un-escaped produced uncompilable C#.
+            parameters.Add($"{thisPrefix}{paramType} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}");
             isFirstParam = false;
         }
 
-        // Contextual functions get capability parameters as nullable optionals
-        // (#414); the body injects the runtime default for any the caller omits.
+        // Contextual functions get capability parameters as required,
+        // non-nullable host-supplied arguments (ADR-0011); no default is injected.
         if (decl.Kind == FunctionKind.Contextual)
         {
             foreach (var cap in decl.Capabilities)
@@ -122,7 +128,7 @@ public static class FunctionEmitter
         EmitContext? context,
         string? moduleName)
     {
-        var args = string.Join(", ", decl.Params.Select(p => CommonEmitter.ToCamelCase(p.Name)));
+        var args = string.Join(", ", decl.Params.Select(p => CommonEmitter.EscapeCSharpIdentifier(p.Name)));
         var externName = CommonEmitter.EscapeStringLiteral(
             string.IsNullOrEmpty(moduleName) ? decl.Name : $"{moduleName}.{decl.Name}");
 
@@ -130,6 +136,18 @@ public static class FunctionEmitter
         {
             var successType = CommonEmitter.ResolveType(ExternContracts.GetSuccessType(decl), context);
             var resolvedErrorType = CommonEmitter.ResolveType(errorType, context);
+            // Precondition guards (check ... rejects ...) run before the
+            // try/catch so a rejected input never reaches the host impl.
+            // Only the Result<T, E> form can carry checks (TRULIC2064).
+            foreach (var check in decl.Checks)
+            {
+                var condition = ExpressionEmitter.Emit(check.Condition);
+                var rejectExpr = ExpressionEmitter.EmitResultError(check.RejectsExpr, successType, resolvedErrorType);
+                sb.AppendLine($"{indent}if (!({condition}))");
+                sb.AppendLine($"{indent}{{");
+                sb.AppendLine($"{indent}    return {rejectExpr};");
+                sb.AppendLine($"{indent}}}");
+            }
             sb.AppendLine($"{indent}try");
             sb.AppendLine($"{indent}{{");
             sb.AppendLine($"{indent}    return {implName}({args});");
@@ -178,8 +196,12 @@ public static class FunctionEmitter
         // #359: a `rounded ... to 0` whole-number result casts to the function's
         // integer return width. Only int/long targets matter; for any other
         // return type the cast defaults to the 64-bit `Integer`.
-        var successCs = CommonEmitter.ResolveType(ExternContracts.GetSuccessType(decl), context);
+        var successType = ExternContracts.GetSuccessType(decl);
+        var successCs = CommonEmitter.ResolveType(successType, context);
         ExpressionEmitter.SetIntegerResultType(successCs is "int" or "long" ? successCs : null);
+        // #502: return values coerce to the declared success type (empty/typed
+        // list literals, date/uuid string literals).
+        ExpressionEmitter.SetSuccessReturnType(successType);
 
         try
         {
@@ -191,6 +213,7 @@ public static class FunctionEmitter
             ExpressionEmitter.SetBindingTrackingEnabled(false);
             ExpressionEmitter.SetSourceFile(null);
             ExpressionEmitter.SetIntegerResultType(null);
+            ExpressionEmitter.SetSuccessReturnType(null);
         }
     }
 
@@ -199,13 +222,13 @@ public static class FunctionEmitter
     /// (#344) so the failure trace shows the inputs, not just the `let`
     /// bindings. Parameters that directly carry an <c>@PII</c> tag are flagged
     /// for awareness; the value is still captured in clear (verify inputs are
-    /// synthetic). Capability parameters (Moment/CauseId/Seed) are not recorded.
+    /// synthetic). Capability parameters (Moment/CauseId) are not recorded.
     /// </summary>
     private static void EmitParameterBindings(StringBuilder sb, FunctionDecl decl, string indent)
     {
         foreach (var p in decl.Params)
         {
-            var csharpName = CommonEmitter.ToCamelCase(p.Name);
+            var csharpName = CommonEmitter.EscapeCSharpIdentifier(p.Name);
             var pii = p.Tags.Any(t => string.Equals(t.Name, "PII", StringComparison.Ordinal));
             sb.Append(ExpressionEmitter.EmitBindingRecord(csharpName, p.Name, pii, indent));
         }
@@ -230,11 +253,9 @@ public static class FunctionEmitter
         // failure trace shows what the function was called with.
         EmitParameterBindings(sb, decl, indent);
 
-        // #414: inject the runtime default for any capability the caller omitted,
-        // binding a non-null local the body references. Contextual only — pure
-        // and extern functions have no capabilities.
-        foreach (var cap in decl.Capabilities)
-            sb.AppendLine($"{indent}{CommonEmitter.CapabilityDefaultBinding(cap)}");
+        // ADR-0011: capabilities are required host-supplied parameters — the
+        // body references them directly. Codegen injects no default; the host
+        // wrapper owns "what now is" / "a fresh cause id".
 
         if (emitsType is not null)
         {

@@ -1183,7 +1183,7 @@ public class TransitionAnalyzerTests
 
     // =========================================================================
     // #463 — transition arrows referencing undeclared variants (TRULIC2006)
-    // and invalid `transitions on` target fields (TRULIC2061)
+    // and invalid `transitions on` target fields (TRULIC2065)
     // =========================================================================
 
     [Fact]
@@ -1329,7 +1329,7 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
-    public void TransitionsOn_MissingField_ProducesTRULIC2061()
+    public void TransitionsOn_MissingField_ProducesTRULIC2065()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
             module Test.Trans
@@ -1352,7 +1352,7 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
-    public void TransitionsOn_NonUnionField_ProducesTRULIC2061()
+    public void TransitionsOn_NonUnionField_ProducesTRULIC2065()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
             module Test.Trans
@@ -1372,7 +1372,7 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
-    public void TransitionsOn_UnionAliasedField_ProducesTRULIC2061()
+    public void TransitionsOn_UnionAliasedField_ProducesTRULIC2065()
     {
         // Codegen derives the emitted variant qualifier from the field's declared
         // type name, so `StatusAlias.Confirmed` would not compile — fail closed

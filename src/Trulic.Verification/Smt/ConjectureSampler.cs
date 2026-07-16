@@ -101,8 +101,11 @@ public sealed class ConjectureSampler
         var functionsByName = analysis.FunctionsByName;
 
         // Resolve each binding's effective type. Raw String is refused
-        // per the day-one generator scope.
-        var bindings = new List<(string Name, string TypeName)>();
+        // per the day-one generator scope. A refined alias contributes its
+        // inherited `check` clauses (#458b): samples are drawn from the base
+        // sort, so values the alias excludes must be filtered out or they
+        // surface as impossible counter-examples.
+        var bindings = new List<(string Name, string TypeName, IReadOnlyList<CheckClause> AliasChecks)>();
         foreach (var b in conjecture.Bindings)
         {
             var typeRef = b.Type ?? enclosingFunction.Params
@@ -130,7 +133,7 @@ public sealed class ConjectureSampler
                     $"binding `{b.Name}` is of type `{typeRef.Name}` for which no generator exists yet",
                     seed, 0);
             }
-            bindings.Add((b.Name, baseName));
+            bindings.Add((b.Name, baseName, analysis.CollectInheritedChecks(typeRef.Name)));
         }
 
         // XOR-fold the 64-bit seed before casting to int so the upper
@@ -148,12 +151,18 @@ public sealed class ConjectureSampler
             var assignment = new Dictionary<string, object>(StringComparer.Ordinal);
             for (int bindingIdx = 0; bindingIdx < bindings.Count; bindingIdx++)
             {
-                var (name, typeName) = bindings[bindingIdx];
+                var (name, typeName, _) = bindings[bindingIdx];
                 assignment[name] = Sample(typeName, rng, caseIdx, bindingIdx);
             }
 
+            var counted = false;
             try
             {
+                // #458(b) — a sampled value the binding's refined-alias
+                // constraints exclude is not a legal inhabitant of the type;
+                // skip it exactly like a failed `where` filter.
+                if (!SatisfiesAliasChecks(bindings, assignment, interpreter)) continue;
+
                 // Where clause acts as a filter: skip samples that don't
                 // satisfy it. Report only samples that actually reach the
                 // assertions so vacuous filters cannot masquerade as coverage.
@@ -164,9 +173,27 @@ public sealed class ConjectureSampler
                 }
 
                 casesRun++;
+                counted = true;
+                // Rows are independent claims: a row whose invocation rejects
+                // this sample (#499 — a check precondition, the enclosing
+                // function's or an inlined callee's) is vacuous for it, but
+                // the remaining rows must still be evaluated — skipping the
+                // whole sample would let one row's precondition mask another
+                // row's counter-example. A sample counts only if at least one
+                // row actually evaluated.
+                var anyRowEvaluated = false;
                 foreach (var assertion in conjecture.Assertions)
                 {
-                    var holds = EvaluateAssertion(assertion, enclosingFunction, assignment, interpreter);
+                    bool holds;
+                    try
+                    {
+                        holds = EvaluateAssertion(assertion, enclosingFunction, assignment, interpreter);
+                    }
+                    catch (SampleRejectedException)
+                    {
+                        continue;
+                    }
+                    anyRowEvaluated = true;
                     if (!holds)
                     {
                         return new Result(Outcome.Failed,
@@ -174,6 +201,19 @@ public sealed class ConjectureSampler
                             seed, casesRun);
                     }
                 }
+                if (!anyRowEvaluated)
+                {
+                    casesRun--;
+                    continue;
+                }
+            }
+            catch (SampleRejectedException)
+            {
+                // A rejection raised outside the row loop — from the `where`
+                // clause's own function calls — filters the whole sample,
+                // exactly like a false `where`.
+                if (counted) casesRun--;
+                continue;
             }
             catch (InterpreterUnknownException ex)
             {
@@ -186,11 +226,14 @@ public sealed class ConjectureSampler
         {
             // No sample reached the assertions, so nothing was actually
             // checked — Verified would be vacuous. Report the real cause: a
-            // `where` clause that rejected every attempt, or a degenerate
-            // caseCount that drew no samples at all (don't blame a `where`
-            // clause that isn't there).
-            var cause = conjecture.Where is not null
-                ? $"where clause rejected all {caseCount} attempted samples"
+            // `where` clause, `check` preconditions, and/or refined-alias
+            // constraints that rejected every attempt, or a degenerate
+            // caseCount that drew no samples at all.
+            var hasFilter = conjecture.Where is not null
+                || enclosingFunction.Checks.Count > 0
+                || bindings.Exists(b => b.AliasChecks.Count > 0);
+            var cause = hasFilter
+                ? $"where clause / check constraints rejected all {caseCount} attempted samples"
                 : $"no samples were drawn (caseCount = {caseCount})";
             return new Result(Outcome.Refused,
                 $"{cause}, seed 0x{seed:X8}; no assertions were evaluated",
@@ -200,6 +243,37 @@ public sealed class ConjectureSampler
         return new Result(Outcome.Verified,
             $"sampled {casesRun} cases, seed 0x{seed:X8}, no counter-example",
             seed, casesRun);
+    }
+
+    // Evaluate each binding's inherited alias `check` clauses (expressed
+    // against `value`) for the drawn sample. False → the sample is not a
+    // legal inhabitant of the refined type. A clause the interpreter cannot
+    // evaluate surfaces as InterpreterUnknownException → Unverified, matching
+    // the encoder's failure mode for the same construct.
+    private static bool SatisfiesAliasChecks(
+        List<(string Name, string TypeName, IReadOnlyList<CheckClause> AliasChecks)> bindings,
+        Dictionary<string, object> assignment,
+        Interpreter interp)
+    {
+        foreach (var (name, _, aliasChecks) in bindings)
+        {
+            if (aliasChecks.Count == 0) continue;
+            var valueEnv = new Dictionary<string, object>(StringComparer.Ordinal)
+            {
+                ["value"] = assignment[name],
+            };
+            foreach (var clause in aliasChecks)
+            {
+                var v = interp.Eval(clause.Condition, valueEnv);
+                if (v is not bool vb)
+                {
+                    throw new InterpreterUnknownException(
+                        $"alias check on binding `{name}` did not evaluate to a boolean");
+                }
+                if (!vb) return false;
+            }
+        }
+        return true;
     }
 
     private static bool EvaluateAssertion(
@@ -226,6 +300,11 @@ public sealed class ConjectureSampler
         {
             callEnv[fn.Params[i].Name] = interp.Eval(assertion.Inputs[i], binding);
         }
+
+        // #499 — the function only returns for inputs its `check … rejects`
+        // preconditions accept; a rejected input can never witness a
+        // counter-example against the returned value.
+        Interpreter.RequireChecksPass(fn, callEnv, interp);
 
         var lhs = interp.EvalBlock(fn.Body ?? throw new InterpreterUnknownException(
             $"function `{fn.Name}` has no body"), callEnv);
@@ -538,7 +617,34 @@ public sealed class ConjectureSampler
             {
                 callEnv[callee.Params[i].Name] = Eval(call.Arguments[i], env);
             }
+            // #499 — an inlined callee's preconditions gate its return the
+            // same way the enclosing function's do: a rejected argument means
+            // the whole evaluation rejects this sample.
+            RequireChecksPass(callee, callEnv, this);
             return EvalBlock(callee.Body, callEnv);
+        }
+
+        /// <summary>
+        /// Evaluate a function's `check … rejects` preconditions against a
+        /// bound parameter environment. A check evaluating to <c>false</c>
+        /// means the function rejects this input — the sample is skipped via
+        /// <see cref="SampleRejectedException"/> (#499). A check the
+        /// interpreter cannot evaluate surfaces as the usual
+        /// <see cref="InterpreterUnknownException"/> → Unverified.
+        /// </summary>
+        public static void RequireChecksPass(
+            FunctionDecl fn, Dictionary<string, object> callEnv, Interpreter interp)
+        {
+            foreach (var check in fn.Checks)
+            {
+                var v = interp.Eval(check.Condition, callEnv);
+                if (v is not bool vb)
+                {
+                    throw new InterpreterUnknownException(
+                        $"check precondition on `{fn.Name}` did not evaluate to a boolean");
+                }
+                if (!vb) throw new SampleRejectedException();
+            }
         }
 
         private static object Add(object a, object b)
@@ -582,4 +688,14 @@ public sealed class ConjectureSampler
 internal sealed class InterpreterUnknownException : Exception
 {
     public InterpreterUnknownException(string message) : base(message) { }
+}
+
+/// <summary>
+/// Control-flow signal for the conjecture sampler: a `check … rejects`
+/// precondition rejected the sampled input, so the function never returns for
+/// it and the sample is skipped rather than evaluated (#499).
+/// </summary>
+internal sealed class SampleRejectedException : Exception
+{
+    public SampleRejectedException() : base("sample rejected by check precondition") { }
 }

@@ -1,0 +1,44 @@
+using Trulic.Verification;
+using PolicyCachedState = Trulic.Cli.CliPolicy.CachedProofState;
+using PolicyLoggerFormat = Trulic.Cli.CliPolicy.LoggerFormat;
+
+namespace Trulic.Cli;
+
+/// <summary>
+/// Bridges the CLI's C# vocabulary onto the policy functions compiled from
+/// <c>CliPolicy.trulic</c> — the verified single source of truth for the
+/// <c>--logger</c> selection decision and the <c>proof status</c> row
+/// labels. These methods translate representations only; every decision
+/// lives in the Trulic module.
+/// </summary>
+internal static class CliPolicyAdapter
+{
+    /// <summary>Raw <c>--logger</c> option value → policy vocabulary.</summary>
+    public static PolicyLoggerFormat ToLoggerFormat(string? logger) => logger?.ToLowerInvariant() switch
+    {
+        null => PolicyLoggerFormat.NoLogger,
+        "trx" => PolicyLoggerFormat.Trx,
+        "junit" => PolicyLoggerFormat.Junit,
+        _ => PolicyLoggerFormat.Unknown,
+    };
+
+    /// <summary>
+    /// A <c>proof status</c> row's nullable cached state → policy vocabulary
+    /// (null means the claim exists in source but was never discharged).
+    /// </summary>
+    public static PolicyCachedState ToCachedProofState(VerificationState? state) => state switch
+    {
+        VerificationState.Verified => PolicyCachedState.Verified,
+        VerificationState.Failed => PolicyCachedState.Failed,
+        VerificationState.Unverified => PolicyCachedState.Unverified,
+        VerificationState.Refused => PolicyCachedState.Refused,
+        _ => PolicyCachedState.Uncached,
+    };
+
+    /// <summary>The status label rendered for one <c>proof status</c> row.</summary>
+    public static string StatusLabelOf(ProofStatus.StatusRow row) =>
+        CliPolicy.CliPolicyFunctions.ProofStatusLabel(
+            row.IsStale,
+            taintedByExtern: row.Reason == VerificationFailureReason.ExternTaint,
+            state: ToCachedProofState(row.State));
+}

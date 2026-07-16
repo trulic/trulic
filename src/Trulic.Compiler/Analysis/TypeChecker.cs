@@ -9,9 +9,12 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public sealed class TypeChecker
 {
+    // Seed was withdrawn (ADR-0017): its only documented consumption API
+    // (Seed.nextInteger via tuple destructuring) never existed, so `using [Seed]`
+    // now resolves to the unknown-capability diagnostic like any other typo.
     private static readonly HashSet<string> ValidCapabilities = new()
     {
-        "Moment", "CauseId", "Seed"
+        "Moment", "CauseId"
     };
 
     private readonly SymbolTable _symbols;
@@ -51,6 +54,9 @@ public sealed class TypeChecker
                     break;
                 case ProjectionDecl p:
                     CheckTypeRef(p.EventUnion);
+                    break;
+                case TagDecl t:
+                    CheckTag(t);
                     break;
             }
         }
@@ -204,13 +210,18 @@ public sealed class TypeChecker
                 CheckTraitConformance(kind, capitalizedKind, name, location, fields, implementBlocks, trait);
         }
 
-        // Examples: field names must exist on the declaration
+        // Examples: field names must exist on the declaration, and every
+        // declared field must be assigned — examples lower to the record's
+        // full positional constructor, so a partial example is uncompilable
+        // in the generated C# (#502).
         var fieldNames = new HashSet<string>(fields.Select(f => f.Name));
         foreach (var example in examples)
         {
+            var assignedRoots = new HashSet<string>(StringComparer.Ordinal);
             foreach (var assignment in example.Assignments)
             {
                 var rootField = assignment.Path[0];
+                assignedRoots.Add(rootField);
                 if (!fieldNames.Contains(rootField))
                 {
                     _diagnostics.Add(new Diagnostic(
@@ -220,11 +231,55 @@ public sealed class TypeChecker
                         assignment.Location));
                 }
             }
+
+            var missing = fields
+                .Select(f => f.Name)
+                .Where(f => !assignedRoots.Contains(f))
+                .ToList();
+            if (missing.Count > 0)
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ExampleMissingField,
+                    $"Example '{example.Name}' on {kind} '{name}' does not assign " +
+                    $"field{(missing.Count == 1 ? "" : "s")} {string.Join(", ", missing.Select(m => $"'{m}'"))}; " +
+                    "examples construct the full record, so every field must be assigned",
+                    DiagnosticSeverity.Error,
+                    example.Location));
+            }
         }
 
         // Clean up type params
         foreach (var tp in typeParams)
             _typeParamsInScope.Remove(tp);
+    }
+
+    /// <summary>
+    /// Tag field types must be usable as C# attribute arguments — tags lower
+    /// to attribute classes and their applications to attribute usages, where
+    /// only compile-time-constant types are legal (#502). <c>Decimal</c>,
+    /// <c>Uuid</c>, <c>DateTime</c>, lists, and every other type are CS0181 at
+    /// each application site, so reject them at the declaration in Trulic terms.
+    /// </summary>
+    private static readonly HashSet<string> AttributeLegalTagFieldTypes = new()
+    {
+        "String", "Integer", "Int64", "Int32", "Boolean"
+    };
+
+    private void CheckTag(TagDecl tag)
+    {
+        foreach (var field in tag.Fields)
+        {
+            if (!AttributeLegalTagFieldTypes.Contains(field.Type.Name))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.UnsupportedTagFieldType,
+                    $"Tag '{tag.Name}' declares field '{field.Name}' of type '{field.Type.Name}', which " +
+                    "cannot be a C# attribute argument; tag fields must be String, Integer, Int64, Int32, " +
+                    "or Boolean",
+                    DiagnosticSeverity.Error,
+                    field.Location));
+            }
+        }
     }
 
     private void CheckTraitConformance(

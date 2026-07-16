@@ -31,6 +31,7 @@
     <Content Include="..\..\examples\**\*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\stdlib\**\*.trulic" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\stdlib\**\*.impl.cs" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\..\patterns\**\*.trulic" LinkBase="patterns" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Trulic.Compiler.Tests\CodeGen\Snapshots\*.trulic" LinkBase="snapshots" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

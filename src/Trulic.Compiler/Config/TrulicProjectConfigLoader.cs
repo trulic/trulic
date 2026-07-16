@@ -25,9 +25,16 @@ public static class TrulicProjectConfigLoader
     public static (TrulicProjectConfig Config, IReadOnlyList<Diagnostic> Diagnostics)
         Discover(string startPath)
     {
-        var dir = File.Exists(startPath)
-            ? Path.GetDirectoryName(startPath)
-            : startPath;
+        // Normalize to an absolute path first. A relative start (e.g. `--input .`)
+        // otherwise breaks the walk-up: Path.GetDirectoryName(".") is "" then
+        // null, so discovery never leaves the input directory and a parent
+        // trulic.json is silently missed. GetFullPath anchors the walk on the
+        // current directory so relative and absolute inputs discover the same
+        // config (#479).
+        var fullPath = Path.GetFullPath(startPath);
+        var dir = File.Exists(fullPath)
+            ? Path.GetDirectoryName(fullPath)
+            : fullPath;
 
         while (dir is not null)
         {

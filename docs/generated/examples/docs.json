@@ -772,6 +772,22 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "Item limit rejects",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }",
+                    "LineItem.Standard"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "ItemLimitError.TooManyItems(11, 10)"
+                  }
+                }
+              ]
             }
           ]
         },
@@ -937,6 +953,16 @@
                     "kind": "equality",
                     "value": "0.25"
                   }
+                },
+                {
+                  "inputs": [
+                    "1",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "DivisionError.DivideByZero"
+                  }
                 }
               ]
             }
@@ -987,6 +1013,16 @@
                     "kind": "equality",
                     "value": "10"
                   }
+                },
+                {
+                  "inputs": [
+                    "100",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "DivisionError.DivideByZero"
+                  }
                 }
               ]
             }
@@ -1026,6 +1062,16 @@
                   "expected": {
                     "kind": "equality",
                     "value": "3.33"
+                  }
+                },
+                {
+                  "inputs": [
+                    "10.00",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "DivisionError.DivideByZero"
                   }
                 }
               ]

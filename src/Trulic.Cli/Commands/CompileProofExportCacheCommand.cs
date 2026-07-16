@@ -27,11 +27,8 @@ public sealed class CompileProofExportCacheCommand : Command<CompileProofExportC
 
     protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
     {
-        if (!Directory.Exists(settings.InputDir))
-        {
-            Console.Error.WriteLine($"Error: Input directory not found: {settings.InputDir}");
-            return 1;
-        }
+        if (Trulic.Cli.CommandInput.IsInvalid(settings.InputDir, out var badInput))
+            return badInput;
 
         var output = settings.OutputPath ?? Path.Combine(settings.InputDir, "verify", "proof-status.json");
         var count = ProofStatus.ExportSidecar(settings.InputDir, output);

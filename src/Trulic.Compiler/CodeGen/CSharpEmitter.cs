@@ -59,6 +59,9 @@ public static class CSharpEmitter
         TrulicProjectConfig? config = null,
         string? sourceFile = null)
     {
+        // Deterministic per-emit temp naming (`__seqN`) — reset so golden output
+        // does not depend on how many emits ran earlier on this thread (#465).
+        ExpressionEmitter.ResetSeqCounter();
         var lookupForNamespaces = moduleLookup
             ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
         var (importedFunctionClasses, aliasQualifiedFunctionClasses) =
@@ -70,6 +73,27 @@ public static class CSharpEmitter
             importedFunctionClasses: importedFunctionClasses,
             aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses,
             csharpEmission: true);
+        // #502: register every visible shape/entity's fields so construct
+        // expressions coerce field values to their declared types (first
+        // declaration wins on a cross-module name collision, matching the tag
+        // lookup below).
+        var constructFieldTypes = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
+        foreach (var m in allModules ?? (IReadOnlyList<ModuleDecl>)[module])
+        {
+            foreach (var d in m.Declarations)
+            {
+                var (fieldOwner, ownedFields) = d switch
+                {
+                    ShapeDecl s => (s.Name, (IReadOnlyList<FieldDecl>?)s.Fields),
+                    EntityDecl e => (e.Name, e.Fields),
+                    _ => (null, null),
+                };
+                if (fieldOwner is not null && ownedFields is not null && !constructFieldTypes.ContainsKey(fieldOwner))
+                    constructFieldTypes[fieldOwner] = ownedFields;
+            }
+        }
+        ExpressionEmitter.SetConstructFieldTypes(constructFieldTypes);
+
         // The emit namespace (#306, ADR-0006): file-level `namespace` clause,
         // else trulic.json namespace_prefix, else the module name unchanged.
         var ns = EmitNamespaceResolver.Resolve(module, config);

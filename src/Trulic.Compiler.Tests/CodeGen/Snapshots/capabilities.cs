@@ -20,11 +20,9 @@ public static class CapabilitiesFunctions
     ///   <item><description>stamps a label: &quot;ready&quot; == &quot;ready&quot;</description></item>
     /// </list>
     /// </remarks>
-    public static string Stamp(string label, DateTimeOffset? moment = null, Guid? causeId = null)
+    public static string Stamp(string label, DateTimeOffset moment, Guid causeId)
     {
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "label", label);
-        var __cap_moment = moment ?? System.DateTimeOffset.UtcNow;
-        var __cap_causeId = causeId ?? System.Guid.NewGuid();
         return label;
     }
 
