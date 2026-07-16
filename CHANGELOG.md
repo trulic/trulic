@@ -7,7 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Removed
+
+- **BREAKING: `Standard.Money` leaves the stdlib** (#388, ADR-0015). The
+  stdlib contains only what an adopter cannot author: extern modules
+  (`Standard.Security`, `Standard.Encoding`). Money's canonical definition
+  moves to the pattern library as `patterns/money.trulic` — a copy-ready,
+  self-verifying template owned by the adopter from the moment of copy. The
+  `Money.public.txt` ABI pin is retired.
+
 ### Added
+
+- **Pattern library: `patterns/money.trulic`** (#434, #395). The reconciled
+  Money template: signed amounts (the dead `NegativeAmount` contract is
+  deleted), currency-guarded comparisons rejecting `CurrencyMismatch`, and
+  `Allocate`/`AllocateEvenly` — largest-remainder allocation at the
+  minor-unit scale with a verified conservation witness (parts always sum to
+  the whole). Scalar `Divide` is deliberately absent. Decision points
+  (signedness, remainder rule, minor unit) are marked in the file.
+
+- **Check clauses on extern functions** (#436). An extern may declare
+  `check ... rejects ...` preconditions; the generated wrapper runs the
+  guards before the host implementation. Requires the `Result<T, E>` return
+  form — a checked bare-return extern is rejected with `TRULIC2061`.
+  `Standard.Security` uses this to enforce PBKDF2 parameter floors:
+  salt >= 8 bytes (`SecurityError.WeakSalt`) and iterations >= 100 000
+  (`SecurityError.WeakIterations`), with known-answer vectors recomputed at
+  the floor boundary. `VerifyPbkdf2Bytes` stays floor-free so
+  legacy-parameter hashes remain verifiable.
+
+- **`List.Repeat(item, count)` intrinsic** (#395). Count-driven list
+  construction (empty for a non-positive count); `List.Repeat(_, 0)` is the
+  typed empty seed for a `.fold`.
+
+### Fixed
+
+- **Check-clause rejections count as used in contract validation.** A
+  variant produced only by a `check ... rejects` guard is no longer a false
+  dead-contract-member warning (TRULIC3003), and it now correctly owes a
+  rejection verify row (TRULIC3002) — aligning the validator with the
+  rejection-completeness VC family.
 
 - **SourceGenerator/CLI codegen parity** (#234). The build-time source
   generator and the `compile verify` CLI path now share one emit orchestration
