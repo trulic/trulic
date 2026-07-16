@@ -498,13 +498,19 @@ public static class TaintAnalyzer
         List<Diagnostic> diagnostics)
     {
         WalkExpression(match.Subject, func, ctx, locals, declaredReturnTags, diagnostics);
+        var subject = InferMatchSubject(match, func, ctx, locals);
         foreach (var arm in match.Arms)
         {
+            // Pattern variables bind the destructured subject's taint (#467);
+            // guards are part of the arm and must be checked in that scope too.
+            var armScope = ArmScope(subject, arm, ctx, locals);
+            if (arm.Guard is not null)
+                WalkExpression(arm.Guard, func, ctx, armScope, declaredReturnTags, diagnostics);
             if (arm.Body is Block armBlock)
                 WalkBlock(armBlock, isReturnPosition, func, ctx,
-                    new LocalScope(locals), declaredReturnTags, diagnostics);
+                    armScope, declaredReturnTags, diagnostics);
             else
-                WalkExpression(arm.Body, func, ctx, locals, declaredReturnTags, diagnostics);
+                WalkExpression(arm.Body, func, ctx, armScope, declaredReturnTags, diagnostics);
         }
     }
 
@@ -626,8 +632,32 @@ public static class TaintAnalyzer
                 // each argument against the variant field's declared tags.
                 CheckVariantConstructionArgs(call, func, ctx, locals, diagnostics);
                 WalkExpression(call.Target, func, ctx, locals, declaredReturnTags, diagnostics);
+                // Any lambda argument gets its body walked so governance flows
+                // captured or destructured inside it are checked (#497). For
+                // member-style calls (collection pipelines like .map/.filter/
+                // .fold) the parameter binds the receiver's element taint;
+                // other calls bind it untagged. Computed lazily, once per call.
+                HashSet<string>? receiverTags = null;
                 foreach (var arg in call.Arguments)
-                    WalkExpression(arg, func, ctx, locals, declaredReturnTags, diagnostics);
+                {
+                    if (arg is LambdaExpr lambda)
+                    {
+                        receiverTags ??= ReceiverElementTags(call, func, ctx, locals);
+                        WalkLambda(lambda, receiverTags,
+                            func, ctx, locals, declaredReturnTags, diagnostics);
+                    }
+                    else
+                    {
+                        WalkExpression(arg, func, ctx, locals, declaredReturnTags, diagnostics);
+                    }
+                }
+                break;
+
+            case LambdaExpr standaloneLambda:
+                // A lambda outside a recognized call receiver still gets its body
+                // walked (parameter untagged — no receiver element taint to bind).
+                WalkLambda(standaloneLambda, new HashSet<string>(),
+                    func, ctx, locals, declaredReturnTags, diagnostics);
                 break;
 
             case MemberAccessExpr member:
@@ -666,16 +696,22 @@ public static class TaintAnalyzer
 
             case MatchExpr match:
                 WalkExpression(match.Subject, func, ctx, locals, declaredReturnTags, diagnostics);
+                var matchSubject = InferMatchSubject(match, func, ctx, locals);
                 foreach (var arm in match.Arms)
                 {
+                    // Pattern variables bind the destructured subject's taint
+                    // (#467); guards run in the same scope and are checked too.
+                    var armScope = ArmScope(matchSubject, arm, ctx, locals);
+                    if (arm.Guard is not null)
+                        WalkExpression(arm.Guard, func, ctx, armScope, declaredReturnTags, diagnostics);
                     // Block-bodied arms contain statements; their return
                     // statements are function return paths, but their trailing
                     // expression is the match's value, not a return path.
                     if (arm.Body is Block armBlock)
                         WalkBlock(armBlock, isReturnPosition: false, func, ctx,
-                            new LocalScope(locals), declaredReturnTags, diagnostics);
+                            armScope, declaredReturnTags, diagnostics);
                     else
-                        WalkExpression(arm.Body, func, ctx, locals, declaredReturnTags, diagnostics);
+                        WalkExpression(arm.Body, func, ctx, armScope, declaredReturnTags, diagnostics);
                 }
                 break;
 
@@ -697,6 +733,232 @@ public static class TaintAnalyzer
             default:
                 break;
         }
+    }
+
+    // -------------------------------------------------------------------------
+    // Match-arm pattern bindings (#467)
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// A match subject's taint, inferred once per match and reused for every
+    /// arm's pattern bindings.
+    /// </summary>
+    private readonly record struct MatchSubject(
+        HashSet<string> Tags,
+        HashSet<string> DirectTags,
+        string? TypeName);
+
+    /// <summary>Infer the subject's taint and declared type, once per match.</summary>
+    private static MatchSubject InferMatchSubject(
+        MatchExpr match,
+        FunctionDecl func,
+        TaintContext ctx,
+        LocalScope locals) =>
+        new(InferExpressionTags(match.Subject, func, ctx, locals),
+            InferDirectTags(match.Subject, func, ctx, locals),
+            ResolveSubjectTypeName(match.Subject, func, ctx, locals));
+
+    /// <summary>
+    /// A match arm's local scope: the enclosing locals extended with the arm's
+    /// pattern bindings, each carrying the destructured subject's taint (#467).
+    /// Destructuring a tagged value through a pattern must not launder its tag.
+    /// </summary>
+    private static LocalScope ArmScope(
+        MatchSubject subject,
+        MatchArm arm,
+        TaintContext ctx,
+        LocalScope locals)
+    {
+        var scope = new LocalScope(locals);
+        BindArmPattern(arm.Pattern, subject.Tags, subject.DirectTags, subject.TypeName, ctx, scope);
+        return scope;
+    }
+
+    /// <summary>
+    /// The declared type of a match subject, when statically known: an
+    /// identifier's declared type, a call's resolved callee return type, or a
+    /// field projection's declared field type. Used to resolve bare variant
+    /// patterns; unknown subjects return null (bindings then carry the
+    /// subject's taint but no variant-field tags).
+    /// </summary>
+    private static string? ResolveSubjectTypeName(
+        AstNode subject,
+        FunctionDecl func,
+        TaintContext ctx,
+        LocalScope locals)
+    {
+        switch (subject)
+        {
+            case IdentifierExpr id:
+                return ResolveDeclaredTypeName(id.Name, func, locals);
+
+            // A call subject has the resolved callee's declared return type.
+            case CallExpr call when ResolveCallee(call.Target, ctx)?.Declaration is FunctionDecl callee:
+                return callee.ReturnType.Name;
+
+            // A field projection has the accessed field's declared type,
+            // looked up through the object's declared type.
+            case MemberAccessExpr member when member.Object is IdentifierExpr obj &&
+                ResolveDeclaredTypeName(obj.Name, func, locals) is { } objectTypeName:
+                return FieldTypeName(objectTypeName, member.MemberName, ctx);
+
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>The declared type name of a shape/entity field, or null.</summary>
+    private static string? FieldTypeName(string typeName, string fieldName, TaintContext ctx)
+    {
+        var fields = ctx.Symbols.ResolveType(typeName)?.Declaration switch
+        {
+            ShapeDecl shape => shape.Fields,
+            EntityDecl entity => entity.Fields,
+            _ => null,
+        };
+        return fields?.FirstOrDefault(f => f.Name == fieldName)?.Type.Name;
+    }
+
+    /// <summary>
+    /// Bind the variables a match pattern introduces into <paramref name="scope"/>,
+    /// recursing through nested patterns so no nesting depth launders taint.
+    /// A catch-all identifier binds the whole subject; <c>Some(p)</c> recurses
+    /// into its payload pattern with the subject's taint; a variant pattern
+    /// recurses into each payload position with the subject's taint plus that
+    /// field's own declared propagating tags. Literal, comparison, wildcard,
+    /// and <c>None</c> patterns bind nothing.
+    /// </summary>
+    private static void BindArmPattern(
+        AstNode pattern,
+        HashSet<string> subjectTags,
+        HashSet<string> subjectDirect,
+        string? subjectType,
+        TaintContext ctx,
+        LocalScope scope)
+    {
+        switch (pattern)
+        {
+            // Binding: `other => ...` (or a nested payload variable) binds the
+            // matched value; its declared type, when known, is carried through
+            // for precise member-access lookup.
+            case IdentifierExpr id when id.Name != "_":
+                scope.Bind(id.Name,
+                    new HashSet<string>(subjectTags),
+                    new HashSet<string>(subjectDirect),
+                    subjectType);
+                break;
+
+            // `Some(p)` — p matches the unwrapped payload, carrying the
+            // subject's taint. Its element type is unknown (no generic-arg
+            // tracking), so nested bare variants resolve no fields.
+            case SomeExpr some:
+                BindArmPattern(some.Value, subjectTags, subjectDirect, null, ctx, scope);
+                break;
+
+            // Variant destructuring: `Type.Variant(p, ...)` or bare `Variant(p, ...)`.
+            case CallExpr call:
+                BindVariantPattern(call, subjectTags, subjectType, ctx, scope);
+                break;
+
+            default:
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Bind a variant pattern's payload positions. Each position carries the
+    /// subject's taint together with the propagating tags declared on the
+    /// corresponding variant field, so both a tagged subject and a tagged
+    /// payload field flow into the binding; the recursion hands the field's
+    /// declared type down so nested patterns keep resolving. The variant's
+    /// fields are resolved by the qualified pattern name, or (for a bare
+    /// variant) through the subject's declared type.
+    /// </summary>
+    private static void BindVariantPattern(
+        CallExpr call,
+        HashSet<string> subjectTags,
+        string? subjectType,
+        TaintContext ctx,
+        LocalScope scope)
+    {
+        var fields = call.Target switch
+        {
+            QualifiedIdentifierExpr qid when qid.Parts.Count >= 2 =>
+                ctx.GetVariantFields(
+                    string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)),
+                    qid.Parts[qid.Parts.Count - 1]),
+            IdentifierExpr vid when subjectType is not null =>
+                ctx.GetVariantFields(subjectType, vid.Name),
+            _ => null,
+        };
+
+        for (var i = 0; i < call.Arguments.Count; i++)
+        {
+            var tags = subjectTags;
+            string? fieldType = null;
+            if (fields is not null && i < fields.Count)
+            {
+                var field = fields[i];
+                fieldType = field.Type.Name;
+                foreach (var tag in field.Tags)
+                {
+                    if (!ctx.IsPropagating(tag.Name))
+                        continue;
+                    if (ReferenceEquals(tags, subjectTags))
+                        tags = new HashSet<string>(subjectTags);
+                    tags.Add(tag.Name);
+                }
+            }
+
+            // The binding's taint is entirely inherited (subject ∪ field): its
+            // direct taint equals its full taint — there is no structural
+            // containment to strip, as with a fresh construct.
+            BindArmPattern(call.Arguments[i], tags, tags, fieldType, ctx, scope);
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Lambda bodies (#497)
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// The taint a collection-pipeline lambda parameter inherits: the taint of
+    /// the call's receiver (the object of a <c>receiver.method(lambda)</c>
+    /// member call), so an element destructured from a tagged collection keeps
+    /// the collection's taint. Non-member calls contribute nothing.
+    /// </summary>
+    private static HashSet<string> ReceiverElementTags(
+        CallExpr call,
+        FunctionDecl func,
+        TaintContext ctx,
+        LocalScope locals) =>
+        call.Target is MemberAccessExpr member
+            ? InferExpressionTags(member.Object, func, ctx, locals)
+            : new HashSet<string>();
+
+    /// <summary>
+    /// Walk a lambda body in a scope where its parameter carries
+    /// <paramref name="parameterTags"/> (the receiver collection's element
+    /// taint). The parameter and any captured tainted locals are then checked
+    /// against the governance rules inside the body (#497).
+    /// </summary>
+    private static void WalkLambda(
+        LambdaExpr lambda,
+        HashSet<string> parameterTags,
+        FunctionDecl func,
+        TaintContext ctx,
+        LocalScope locals,
+        HashSet<string>? declaredReturnTags,
+        List<Diagnostic> diagnostics)
+    {
+        var scope = new LocalScope(locals);
+        if (lambda.Parameter != "_")
+        {
+            // One set serves both maps — LocalScope never mutates stored sets.
+            var tags = new HashSet<string>(parameterTags);
+            scope.Bind(lambda.Parameter, tags, tags, null);
+        }
+        WalkExpression(lambda.Body, func, ctx, scope, declaredReturnTags, diagnostics);
     }
 
     // -------------------------------------------------------------------------
@@ -963,19 +1225,29 @@ public static class TaintAnalyzer
                 break;
 
             case MatchExpr match:
+                var matchSubject = InferMatchSubject(match, func, ctx, locals);
                 foreach (var arm in match.Arms)
                 {
+                    // Pattern bindings carry the subject's taint into the arm's
+                    // value, so a destructured tagged value stays tainted (#467).
+                    var armScope = ArmScope(matchSubject, arm, ctx, locals);
                     // A block-bodied arm's value is its trailing expression.
                     if (arm.Body is Block armBlock)
                     {
                         if (armBlock.TrailingExpr is not null)
-                            tags.UnionWith(InferExpressionTags(armBlock.TrailingExpr, func, ctx, locals));
+                            tags.UnionWith(InferExpressionTags(armBlock.TrailingExpr, func, ctx, armScope));
                     }
                     else
                     {
-                        tags.UnionWith(InferExpressionTags(arm.Body, func, ctx, locals));
+                        tags.UnionWith(InferExpressionTags(arm.Body, func, ctx, armScope));
                     }
                 }
+                break;
+
+            case LambdaExpr lambda:
+                // A lambda's value is its body's taint (its parameter is bound at
+                // the walk site when the receiver collection is tagged).
+                tags.UnionWith(InferExpressionTags(lambda.Body, func, ctx, locals));
                 break;
 
             case WithExpr with:
@@ -1317,17 +1589,21 @@ public static class TaintAnalyzer
         LocalScope locals,
         HashSet<string> output)
     {
+        var subject = InferMatchSubject(match, func, ctx, locals);
         foreach (var arm in match.Arms)
         {
+            // Pattern bindings carry the subject's taint into the arm (#467), so
+            // a value destructured and returned keeps its tag through summaries.
+            var armScope = ArmScope(subject, arm, ctx, locals);
             switch (arm.Body)
             {
                 case Block armBlock:
                     CollectReturnPathTags(armBlock, isReturnPosition, func, ctx,
-                        new LocalScope(locals), output);
+                        armScope, output);
                     break;
 
                 case ReturnStatement ret:
-                    output.UnionWith(InferExpressionTags(ret.Value, func, ctx, locals));
+                    output.UnionWith(InferExpressionTags(ret.Value, func, ctx, armScope));
                     break;
 
                 default:

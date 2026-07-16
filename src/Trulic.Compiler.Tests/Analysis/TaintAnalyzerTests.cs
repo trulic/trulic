@@ -1981,6 +1981,693 @@ public class TaintAnalyzerTests
         Assert.Equal(2, diags.Count(d => d.Code == DiagnosticCodes.UnknownTagReference));
     }
 
+    // =========================================================================
+    // Match pattern bindings carry the subject's taint (#467) — destructuring
+    // a tagged value through a match must not launder the tag
+    // =========================================================================
+
+    [Fact]
+    public void MatchBinding_DestructuredTaintedValue_IntoUntaggedField_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(email: @PII String): Publick
+            {
+              return match Some(email) {
+                Some(x) => Publick { Value: x }
+                None => Publick { Value: "" }
+              };
+            }
+            """);
+        // The issue #467 reproduction: Some(email) carries @PII, so the
+        // pattern-bound x must too — the construct leaks it into an untagged field.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+        Assert.Contains("Publick", diag.Message);
+        // Location points at the offending field assignment inside the arm.
+        Assert.Equal(12, diag.Location.Line);
+        Assert.True(diag.Location.Column > 0);
+    }
+
+    [Fact]
+    public void MatchBinding_QualifiedVariantDestructuring_TaggedPayloadField_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            union Wrapped {
+              Data(@PII Value: String)
+            }
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(w: Wrapped): Publick
+            {
+              return match w {
+                Wrapped.Data(v) => Publick { Value: v }
+                _ => Publick { Value: "" }
+              };
+            }
+            """);
+        // The subject itself is untagged, but the destructured payload field is
+        // declared @PII — the binding must carry the field's tag.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
+    public void MatchBinding_BareVariantDestructuring_ResolvesFieldsViaSubjectType()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            union Wrapped {
+              Data(@PII Value: String)
+            }
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(w: Wrapped): Publick
+            {
+              return match w {
+                Data(v) => Publick { Value: v }
+                _ => Publick { Value: "" }
+              };
+            }
+            """);
+        // A bare variant pattern resolves its payload fields through the
+        // subject's declared type, so the @PII on Data.Value still binds.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
+    public void MatchBinding_BareVariantDestructuring_CallSubject_ResolvesFieldsViaCalleeReturnType()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            union Wrapped {
+              Data(@PII Value: String)
+            }
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Fetch(w: Wrapped): Wrapped
+            {
+              return w;
+            }
+
+            pure Launder(w: Wrapped): Publick
+            {
+              return match Fetch(w) {
+                Data(v) => Publick { Value: v }
+                _ => Publick { Value: "" }
+              };
+            }
+            """);
+        // The subject is a call, not an identifier — the bare variant's payload
+        // fields resolve through the callee's declared return type, so the
+        // @PII on Data.Value still binds.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
+    public void MatchBinding_BareVariantDestructuring_MemberAccessSubject_ResolvesFieldsViaFieldType()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            union Wrapped {
+              Data(@PII Value: String)
+            }
+
+            shape Holder {
+              Item: Wrapped
+            }
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(h: Holder): Publick
+            {
+              return match h.Item {
+                Data(v) => Publick { Value: v }
+                _ => Publick { Value: "" }
+              };
+            }
+            """);
+        // The subject is a field projection — the bare variant's payload fields
+        // resolve through the accessed field's declared type.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
+    public void MatchBinding_NestedPatternDestructuring_CarriesTaint_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(email: @PII String): Publick
+            {
+              return match Some(Some(email)) {
+                Some(Some(x)) => Publick { Value: x }
+                _ => Publick { Value: "" }
+              };
+            }
+            """);
+        // Pattern binding recurses: a variable nested two Some levels deep
+        // still carries the subject's taint.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
+    public void MatchBinding_VariantWithNestedOptionPayload_CarriesFieldTaint_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            union Wrapped {
+              Data(@PII Value: Option<String>)
+            }
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(w: Wrapped): Publick
+            {
+              return match w {
+                Wrapped.Data(Some(v)) => Publick { Value: v }
+                _ => Publick { Value: "" }
+              };
+            }
+            """);
+        // A pattern nested inside a variant payload still binds with the
+        // payload field's declared taint.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
+    public void MatchBinding_CatchAllBinding_CarriesSubjectTaint_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(email: @PII String): Publick
+            {
+              return match email {
+                "" => Publick { Value: "empty" }
+                other => Publick { Value: other }
+              };
+            }
+            """);
+        // A catch-all identifier pattern binds the whole subject — its taint
+        // must travel with the binding.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
+    public void MatchBinding_GuardExpression_IsWalked_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(email: @PII String): String
+            {
+              return match Some(email) {
+                Some(x) when Audit(Publick { Value: x }) => "hit"
+                _ => "miss"
+              };
+            }
+            """);
+        // The guard pushes the pattern-bound tainted value into an untagged
+        // field — guards are part of the arm and must be checked too.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
+    public void MatchBinding_DestructuredTaintedValue_ViolatesContract_Produces_TRULIC2046()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Leak(email: @PII String): @Public String
+            {
+              return match Some(email) {
+                Some(x) => x
+                None => ""
+              };
+            }
+            """);
+        // Returning the pattern-bound value is returning the tainted subject —
+        // the declared @Public contract is violated.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Leak", diag.Message);
+    }
+
+    [Fact]
+    public void MatchBinding_CalleeSummary_TransfersArgumentTaintThroughBinding()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            pure Unwrap(input: String): String
+            {
+              return match Some(input) {
+                Some(x) => x
+                None => ""
+              };
+            }
+
+            pure Leak(secret: @PII String): @Public String
+            {
+              return Unwrap(secret);
+            }
+            """);
+        // Unwrap's output IS its argument, destructured through a match — the
+        // transfer summary must survive the pattern binding, or any match-based
+        // helper becomes a laundering vector.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagDeclassificationViolation);
+    }
+
+    [Fact]
+    public void MatchBinding_EveryLeakingArm_GetsItsOwnDiagnostic()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(email: @PII String): Publick
+            {
+              return match Some(email) {
+                Some(x) => Publick { Value: x }
+                None => Publick { Value: email }
+              };
+            }
+            """);
+        // Both arms leak — both are reported, not just the first.
+        Assert.Equal(2, diags.Count(d => d.Code == DiagnosticCodes.TagPropagationViolation));
+    }
+
+    [Fact]
+    public void MatchBinding_StatementPositionMatch_ArmChecked_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(email: @PII String): String
+            {
+              match Some(email) {
+                Some(x) => Publick { Value: x }
+                None => Publick { Value: "" }
+              };
+              return "done";
+            }
+            """);
+        // Statement-position matches walk through WalkMatchStatement — the
+        // binding must be in scope there too.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
+    public void MatchBinding_BlockBodiedArm_BindingInScope_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(email: @PII String): String
+            {
+              return match Some(email) {
+                Some(x) => {
+                  let p = Publick { Value: x };
+                  "done";
+                }
+                None => "none"
+              };
+            }
+            """);
+        // Block-bodied arms get their own scope — the pattern binding must be
+        // visible to statements inside the block.
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
+    public void MatchBinding_UntaggedSubject_Destructured_NoDiagnostic()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Clean(name: String): Publick
+            {
+              return match Some(name) {
+                Some(x) => Publick { Value: x }
+                None => Publick { Value: "" }
+              };
+            }
+            """);
+        // An untagged subject binds untagged variables — no false positive.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
+    public void MatchBinding_DeclassifiedSubject_Destructured_NoDiagnostic()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Anonymize(input: @PII String): @Public String
+            {
+              return "REDACTED";
+            }
+
+            pure Clean(email: @PII String): Publick
+            {
+              return match Some(Anonymize(email)) {
+                Some(x) => Publick { Value: x }
+                None => Publick { Value: "" }
+              };
+            }
+            """);
+        // The subject was declassified through Anonymize's checked contract —
+        // the binding stays clean, no false positive.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    // =========================================================================
+    // Lambda bodies are walked for governance flows (#497) — a tainted value
+    // flowing into an untagged field inside a .map/.filter/.fold lambda must
+    // still produce TRULIC2023
+    // =========================================================================
+
+    [Fact]
+    public void Lambda_CapturedTaintedValue_IntoUntaggedField_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(email: @PII String, xs: List<String>): List<Publick>
+            {
+              return xs.map(x => Publick { Value: email });
+            }
+            """);
+        // The issue #497 reproduction: the direct construct leaks, but wrapping
+        // it in a .map lambda used to silence the check entirely.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+        Assert.Contains("Publick", diag.Message);
+        // Location points at the offending field assignment inside the lambda.
+        Assert.Equal(11, diag.Location.Line);
+        Assert.True(diag.Location.Column > 0);
+    }
+
+    [Fact]
+    public void Lambda_InFilter_CapturedTaintedValue_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(email: @PII String, xs: List<String>): List<String>
+            {
+              return xs.filter(x => Audit(Publick { Value: email }));
+            }
+            """);
+        // .filter lambdas are walked too — the construct inside the predicate leaks.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
+    public void Lambda_InFold_CapturedTaintedValue_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(email: @PII String, xs: List<String>): List<Publick>
+            {
+              return xs.fold([], acc => Publick { Value: email });
+            }
+            """);
+        // .fold lambdas are walked too.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
+    public void Lambda_TaintedCollectionElement_BoundToParameter_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(emails: @PII List<String>): List<Publick>
+            {
+              return emails.map(x => Publick { Value: x });
+            }
+            """);
+        // The lambda parameter inherits the receiver collection's taint, so a
+        // @PII collection destructured element-wise still leaks.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
+    public void Lambda_VariantConstruction_InBody_Produces_TRULIC2023()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            error Report {
+              Leaked(Value: String)
+            }
+
+            pure Launder(email: @PII String, xs: List<String>): List<String>
+            {
+              return xs.map(x => Report.Leaked(email));
+            }
+            """);
+        // Variant constructions inside a lambda body are checked as well.
+        var diag = Assert.Single(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+        Assert.Contains("PII", diag.Message);
+        Assert.Contains("Value", diag.Message);
+    }
+
+    [Fact]
+    public void Lambda_EveryLeakingLambda_GetsItsOwnDiagnostic()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Launder(email: @PII String, xs: List<String>): List<Publick>
+            {
+              let first = xs.map(x => Publick { Value: email });
+              return xs.map(x => Publick { Value: email });
+            }
+            """);
+        // Two separate leaking lambdas — both reported, not just the first.
+        Assert.Equal(2, diags.Count(d => d.Code == DiagnosticCodes.TagPropagationViolation));
+    }
+
+    [Fact]
+    public void Lambda_UntaggedCapture_NoDiagnostic()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Clean(name: String, xs: List<String>): List<Publick>
+            {
+              return xs.map(x => Publick { Value: name });
+            }
+            """);
+        // An untagged captured value produces no false positive.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
+    public void Lambda_ParameterShadowsTaintedOuterParameter_NoDiagnostic()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Clean(x: @PII String, xs: List<String>): List<Publick>
+            {
+              return xs.map(x => Publick { Value: x });
+            }
+            """);
+        // The lambda parameter shadows the same-named @PII function parameter;
+        // the untagged collection's elements are what flow — no false positive.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
+    [Fact]
+    public void Lambda_DeclassifiedCapture_NoDiagnostic()
+    {
+        var diags = AnalyzeModule("""
+            module Test.Taint
+
+            tag PII propagates
+            tag Public
+
+            shape Publick {
+              Value: String
+            }
+
+            pure Redact(input: @PII String): @Public String
+            {
+              return "***";
+            }
+
+            pure Clean(email: @PII String, xs: List<String>): List<Publick>
+            {
+              return xs.map(x => Publick { Value: Redact(email) });
+            }
+            """);
+        // The captured value is declassified through Redact's checked contract —
+        // no false positive inside the lambda.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TagPropagationViolation);
+    }
+
     [Fact]
     public void DeclaredTags_Everywhere_NoTRULIC2047()
     {
