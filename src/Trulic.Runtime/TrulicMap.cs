@@ -1,16 +1,32 @@
 using System.Collections;
 using System.Collections.Immutable;
+using System.Globalization;
 
 namespace Trulic.Runtime;
 
-public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TValue>>, IEnumerable<KeyValuePair<TKey, TValue>>
+public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TValue>>, IEnumerable<KeyValuePair<TKey, TValue>>, IFormattable
     where TKey : notnull
 {
-    private readonly ImmutableDictionary<TKey, TValue>? _items;
+    // #431: an ImmutableDictionary (hash-bucket order, per-process-randomized for
+    // String keys) makes iteration and ToString nondeterministic across
+    // processes/platforms, colliding with Trulic's determinism promise. A sorted
+    // store gives a stable key order independent of insertion or hash. String
+    // keys sort by Ordinal (not the culture-sensitive Comparer<string>.Default),
+    // so order is identical on every locale. Non-comparable key types are
+    // unsupported by design — deterministic iteration requires an ordering.
+    private static readonly IComparer<TKey> KeyComparer =
+        typeof(TKey) == typeof(string)
+            ? (IComparer<TKey>)(object)StringComparer.Ordinal
+            : Comparer<TKey>.Default;
 
-    private ImmutableDictionary<TKey, TValue> Items => _items ?? ImmutableDictionary<TKey, TValue>.Empty;
+    private static readonly ImmutableSortedDictionary<TKey, TValue> EmptyItems =
+        ImmutableSortedDictionary<TKey, TValue>.Empty.WithComparers(KeyComparer);
 
-    private TrulicMap(ImmutableDictionary<TKey, TValue> items)
+    private readonly ImmutableSortedDictionary<TKey, TValue>? _items;
+
+    private ImmutableSortedDictionary<TKey, TValue> Items => _items ?? EmptyItems;
+
+    private TrulicMap(ImmutableSortedDictionary<TKey, TValue> items)
     {
         _items = items;
     }
@@ -22,7 +38,15 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
 
     public bool ContainsKey(TKey key) => Items.ContainsKey(key);
 
-    public TrulicMap<TKey, TValue> Set(TKey key, TValue value) => new(Items.SetItem(key, value));
+    public TrulicMap<TKey, TValue> Set(TKey key, TValue value)
+    {
+        // No-null value policy (#511): Get routes every hit through Option.Some,
+        // which rejects null — a stored null would make the entry permanently
+        // unreadable (ContainsKey true, Get throws). Reject at the write boundary
+        // so a successful Set is always readable, matching Option's policy.
+        if (value is null) throw new ArgumentNullException(nameof(value));
+        return new(Items.SetItem(key, value));
+    }
 
     public TrulicMap<TKey, TValue> Remove(TKey key) => new(Items.Remove(key));
 
@@ -60,15 +84,34 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
     public static bool operator ==(TrulicMap<TKey, TValue> left, TrulicMap<TKey, TValue> right) => left.Equals(right);
     public static bool operator !=(TrulicMap<TKey, TValue> left, TrulicMap<TKey, TValue> right) => !left.Equals(right);
 
-    public override string ToString() =>
-        $"{{{string.Join(", ", Items.Select(kvp => $"{kvp.Key}: {kvp.Value}"))}}}";
+    /// <summary>
+    /// Deterministic rendering: entries appear in the stable sorted key order
+    /// (#431) and keys/values format with invariant culture (#471), so the same
+    /// map renders identically across processes, platforms, and locales.
+    /// </summary>
+    public override string ToString() => ToString(null, CultureInfo.InvariantCulture);
 
-    internal static TrulicMap<TKey, TValue> CreateEmpty() => new(ImmutableDictionary<TKey, TValue>.Empty);
+    /// <inheritdoc cref="ToString()"/>
+    public string ToString(string? format, IFormatProvider? formatProvider) =>
+        $"{{{string.Join(", ", Items.Select(kvp => $"{InvariantFormat.FormatValue(kvp.Key, format, formatProvider)}: {InvariantFormat.FormatValue(kvp.Value, format, formatProvider)}"))}}}";
+
+    internal static TrulicMap<TKey, TValue> CreateEmpty() => new(EmptyItems);
     internal static TrulicMap<TKey, TValue> CreateFrom((TKey, TValue)[] entries)
     {
-        var builder = ImmutableDictionary.CreateBuilder<TKey, TValue>();
-        foreach (var (key, value) in entries)
+        var builder = ImmutableSortedDictionary.CreateBuilder<TKey, TValue>(KeyComparer);
+        for (var i = 0; i < entries.Length; i++)
+        {
+            var (key, value) = entries[i];
+            // No-null value policy (#511): same rationale as Set — a null value
+            // would be permanently unreadable through Get. ArgumentException
+            // naming the real parameter plus the offending index, matching the
+            // ParseResult/ValidationResult null-entry pattern.
+            if (value is null)
+                throw new ArgumentException(
+                    $"Entry at index {i} has a null value; TrulicMap values must be non-null.",
+                    nameof(entries));
             builder[key] = value;
+        }
         return new(builder.ToImmutable());
     }
 }

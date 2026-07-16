@@ -1,9 +1,11 @@
 using System.Collections;
 using System.Collections.Immutable;
+using System.Globalization;
+using System.Linq;
 
 namespace Trulic.Runtime;
 
-public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
+public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>, IFormattable
 {
     private readonly ImmutableList<T>? _items;
 
@@ -19,12 +21,22 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
     public TrulicList<T> Add(T item) => new(Items.Add(item));
 
     // Indices are Trulic `Integer` (64-bit). A list cannot hold more than
-    // int.MaxValue elements, so any index outside int range is out of bounds:
-    // the checked cast throws OverflowException rather than wrapping a large
-    // index into a valid-looking position.
-    public T Get(long index) => Items[checked((int)index)];
+    // int.MaxValue elements, so any index outside [0, Length) is out of bounds —
+    // including indices beyond int range, which previously surfaced as
+    // OverflowException from a checked cast while ordinary misses threw
+    // ArgumentOutOfRangeException. One failure, one exception type (#475).
+    public T Get(long index) => Items[CheckIndex(index)];
 
-    public TrulicList<T> SetItem(long index, T value) => new(Items.SetItem(checked((int)index), value));
+    public TrulicList<T> SetItem(long index, T value) => new(Items.SetItem(CheckIndex(index), value));
+
+    private int CheckIndex(long index)
+    {
+        if (index < 0 || index >= Length)
+            throw new ArgumentOutOfRangeException(
+                nameof(index), index,
+                $"Index {index} is out of bounds for a list of length {Length}.");
+        return (int)index;
+    }
 
     public TrulicList<T> UpdateItem(long index, Func<T, T> update)
     {
@@ -65,7 +77,17 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
     public static bool operator ==(TrulicList<T> left, TrulicList<T> right) => left.Equals(right);
     public static bool operator !=(TrulicList<T> left, TrulicList<T> right) => !left.Equals(right);
 
-    public override string ToString() => $"[{string.Join(", ", Items)}]";
+    /// <summary>
+    /// Invariant-culture rendering (#471): under a comma-decimal locale the
+    /// default rendering of <c>[1.5, 2.5]</c> would be <c>[1,5, 2,5]</c> — the
+    /// decimal comma colliding with the element separator, not even
+    /// unambiguously parseable.
+    /// </summary>
+    public override string ToString() => ToString(null, CultureInfo.InvariantCulture);
+
+    /// <inheritdoc cref="ToString()"/>
+    public string ToString(string? format, IFormatProvider? formatProvider) =>
+        $"[{string.Join(", ", Items.Select(item => InvariantFormat.FormatValue(item, format, formatProvider)))}]";
 
     public static implicit operator TrulicList<T>(ImmutableList<T> list) => new(list);
 

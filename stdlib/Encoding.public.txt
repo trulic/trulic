@@ -4,6 +4,8 @@ error EncodingError
   InvalidHexCharacter(Position: Integer, Character: String)
   InvalidHexLength(Length: Integer)
   InvalidBase64Character(Position: Integer, Character: String)
+  InvalidBase64Length(Length: Integer)
+  InvalidBase64Padding(Expected: Integer, Actual: Integer)
   InvalidUtf8Sequence(Position: Integer)
 
 public extern FromBase64(text: String): Result<Bytes, EncodingError>

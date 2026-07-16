@@ -18,6 +18,8 @@ Errors that can occur during encoding/decoding operations.
 - **`InvalidHexCharacter`(Position: Integer, Character: String)** — Invalid hexadecimal character encountered
 - **`InvalidHexLength`(Length: Integer)** — Hexadecimal string has odd length (must be even)
 - **`InvalidBase64Character`(Position: Integer, Character: String)** — Invalid Base64 character encountered
+- **`InvalidBase64Length`(Length: Integer)** — Base64 data length is structurally impossible (data length ≡ 1 mod 4)
+- **`InvalidBase64Padding`(Expected: Integer, Actual: Integer)** — Base64 padding count does not match the data length
 - **`InvalidUtf8Sequence`(Position: Integer)** — Invalid UTF-8 byte sequence
 - **`Unexpected`(Extern: String, ExceptionType: String, Detail: String)** _(injected)_
 
@@ -67,7 +69,8 @@ Uses standard Base64 alphabet with padding.
 
 Converts Base64 string to bytes.
 Accepts standard Base64 with or without padding.
-Returns error for invalid Base64 characters.
+Returns an error for invalid characters, impossible data lengths,
+or wrong padding counts — each with its own variant.
 
 **Rejects:** `EncodingError`
 
@@ -75,7 +78,10 @@ Returns error for invalid Base64 characters.
 
 - **decodes valid base64, rejects invalid** _[verified]_
   - `"YWJj"` == Bytes.FromString("abc")
+  - `"YWJjZA"` == Bytes.FromString("abcd")
   - `"@@"` rejects EncodingError.InvalidBase64Character
+  - `"AAAAA"` rejects EncodingError.InvalidBase64Length
+  - `"AA="` rejects EncodingError.InvalidBase64Padding
 
 ### `public extern ToUtf8(text: String): Bytes`
 
@@ -89,6 +95,7 @@ All valid Unicode strings can be encoded.
 - **UTF-8 encoding** _[verified]_
   - `""` == Bytes.Empty
   - `"abc"` == Bytes.FromHex("616263")
+  - `"é"` == Bytes.FromHex("c3a9")
 
 ### `public extern FromUtf8(data: Bytes): Result<String, EncodingError>`
 

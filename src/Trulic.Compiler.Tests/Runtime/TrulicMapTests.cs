@@ -178,11 +178,82 @@ public class TrulicMapTests
         Assert.True(a.Equals((object)b));
     }
 
+    // --- No-null value policy (#511) ---
+
     [Fact]
-    public void GetHashCode_WithNullValues_DoesNotThrow()
+    public void Set_NullValue_Throws()
     {
-        var a = TrulicMap.Of(("x", (string?)null));
-        var b = TrulicMap.Of(("x", (string?)null));
-        Assert.Equal(a.GetHashCode(), b.GetHashCode());
+        // #511: a stored null read back through Get -> Option.Some crashes with
+        // ArgumentNullException, and the entry becomes permanently unreadable
+        // (ContainsKey true, Get throws). Reject null at the write boundary
+        // instead, matching Option's no-null policy.
+        var ex = Assert.Throws<ArgumentNullException>(
+            () => TrulicMap.Empty<string, string>().Set("k", null!));
+        Assert.Equal("value", ex.ParamName);
+    }
+
+    [Fact]
+    public void Of_NullValue_Throws_NamingEntriesAndIndex()
+    {
+        var ex = Assert.Throws<ArgumentException>(
+            () => TrulicMap.Of(("a", "x"), ("b", (string?)null!)));
+        Assert.Equal("entries", ex.ParamName);
+        Assert.Contains("index 1", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Set_ThenGet_RoundTripsWithoutCrash()
+    {
+        // The crash scenario from #511, now impossible: a successful Set is
+        // always readable through Get.
+        var map = TrulicMap.Empty<string, string>().Set("k", "v");
+        Assert.True(map.ContainsKey("k"));
+        Assert.True(map.Get("k").IsSome);
+        Assert.Equal("v", map.Get("k").Value);
+    }
+
+    // --- Deterministic iteration / ToString (#431) ---
+
+    [Fact]
+    public void Iteration_IsStableAcrossConstructionOrders_StringKeys()
+    {
+        // #431: hash-bucket enumeration order is per-process-nondeterministic
+        // (String.GetHashCode is randomized per process). Two maps with the same
+        // entries built in different orders must enumerate identically.
+        var a = TrulicMap.Of(("banana", 2), ("apple", 1), ("cherry", 3));
+        var b = TrulicMap.Of(("cherry", 3), ("banana", 2), ("apple", 1));
+
+        Assert.Equal(
+            a.Select(kvp => kvp.Key).ToArray(),
+            b.Select(kvp => kvp.Key).ToArray());
+        // Sorted (ordinal) key order, not insertion or hash order.
+        Assert.Equal(new[] { "apple", "banana", "cherry" }, a.Select(kvp => kvp.Key).ToArray());
+    }
+
+    [Fact]
+    public void ToString_IsStableAcrossConstructionOrders_AndExact()
+    {
+        var a = TrulicMap.Of(("b", 2), ("a", 1), ("c", 3));
+        var b = TrulicMap.Of(("c", 3), ("a", 1), ("b", 2));
+        Assert.Equal(a.ToString(), b.ToString());
+        Assert.Equal("{a: 1, b: 2, c: 3}", a.ToString());
+    }
+
+    [Fact]
+    public void StringKeys_OrderedByOrdinal_NotCulture()
+    {
+        // Ordinal ordering is culture-independent: uppercase sorts before
+        // lowercase regardless of the machine locale.
+        var map = TrulicMap.Of(("b", 1), ("A", 2), ("a", 3), ("B", 4));
+        Assert.Equal(new[] { "A", "B", "a", "b" }, map.Select(kvp => kvp.Key).ToArray());
+    }
+
+    [Fact]
+    public void IntegerKeys_IterateInSortedOrder()
+    {
+        var a = TrulicMap.Of((3, "c"), (1, "a"), (2, "b"));
+        var b = TrulicMap.Of((2, "b"), (3, "c"), (1, "a"));
+        Assert.Equal(new[] { 1, 2, 3 }, a.Select(kvp => kvp.Key).ToArray());
+        Assert.Equal(a.ToString(), b.ToString());
     }
 }

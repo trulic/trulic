@@ -57,6 +57,30 @@
               ]
             },
             {
+              "name": "InvalidBase64Length",
+              "docs": "Base64 data length is structurally impossible (data length ≡ 1 mod 4)",
+              "fields": [
+                {
+                  "name": "Length",
+                  "type": "Integer"
+                }
+              ]
+            },
+            {
+              "name": "InvalidBase64Padding",
+              "docs": "Base64 padding count does not match the data length",
+              "fields": [
+                {
+                  "name": "Expected",
+                  "type": "Integer"
+                },
+                {
+                  "name": "Actual",
+                  "type": "Integer"
+                }
+              ]
+            },
+            {
               "name": "InvalidUtf8Sequence",
               "docs": "Invalid UTF-8 byte sequence",
               "fields": [
@@ -212,7 +236,7 @@
         },
         {
           "name": "FromBase64",
-          "docs": "Converts Base64 string to bytes.\nAccepts standard Base64 with or without padding.\nReturns error for invalid Base64 characters.",
+          "docs": "Converts Base64 string to bytes.\nAccepts standard Base64 with or without padding.\nReturns an error for invalid characters, impossible data lengths,\nor wrong padding counts — each with its own variant.",
           "kind": "extern",
           "visibility": "public",
           "returns": "Result<Bytes, EncodingError>",
@@ -239,11 +263,38 @@
                 },
                 {
                   "inputs": [
+                    "\"YWJjZA\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Bytes.FromString(\"abcd\")"
+                  }
+                },
+                {
+                  "inputs": [
                     "\"@@\""
                   ],
                   "expected": {
                     "kind": "rejects",
                     "value": "EncodingError.InvalidBase64Character"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"AAAAA\""
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "EncodingError.InvalidBase64Length"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"AA=\""
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "EncodingError.InvalidBase64Padding"
                   }
                 }
               ]
@@ -284,6 +335,15 @@
                   "expected": {
                     "kind": "equality",
                     "value": "Bytes.FromHex(\"616263\")"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"é\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "Bytes.FromHex(\"c3a9\")"
                   }
                 }
               ]

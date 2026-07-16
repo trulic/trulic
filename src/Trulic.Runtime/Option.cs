@@ -1,8 +1,9 @@
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 
 namespace Trulic.Runtime;
 
-public readonly struct Option<T> : IEquatable<Option<T>>
+public readonly struct Option<T> : IEquatable<Option<T>>, IFormattable
 {
     private readonly T _value;
     private readonly bool _isSome;
@@ -25,14 +26,53 @@ public readonly struct Option<T> : IEquatable<Option<T>>
     public TResult Match<TResult>(Func<T, TResult> some, Func<TResult> none) =>
         _isSome ? some(_value) : none();
 
-    public Option<TResult> Map<TResult>(Func<T, TResult> map) =>
-        _isSome ? Option.Some(map(_value)) : Option.None<TResult>();
+    /// <summary>
+    /// Applies <paramref name="map"/> to the wrapped value, preserving Some/None.
+    /// </summary>
+    /// <remarks>
+    /// Contract (#511): on Some, <paramref name="map"/> must return a non-null
+    /// value — Option holds no null, so a null result is a programming error and
+    /// throws <see cref="InvalidOperationException"/> (use <see cref="Bind"/>
+    /// returning <c>None</c> to represent absence). On None the selector is not
+    /// invoked.
+    /// </remarks>
+    public Option<TResult> Map<TResult>(Func<T, TResult> map)
+    {
+        if (map is null) throw new ArgumentNullException(nameof(map));
+        if (!_isSome) return Option.None<TResult>();
+        var result = map(_value);
+        if (result is null)
+            throw new InvalidOperationException(
+                "Option.Map selector returned null; Map must return a non-null value. Use Bind returning None to represent absence.");
+        return Option.Some(result);
+    }
 
     public Option<TResult> Bind<TResult>(Func<T, Option<TResult>> bind) =>
         _isSome ? bind(_value) : Option.None<TResult>();
 
+    /// <summary>
+    /// Keeps a Some whose value satisfies <paramref name="predicate"/>;
+    /// otherwise None. The predicate is not invoked on None. (#393)
+    /// </summary>
+    public Option<T> Filter(Func<T, bool> predicate)
+    {
+        if (predicate is null) throw new ArgumentNullException(nameof(predicate));
+        return _isSome && predicate(_value) ? this : Option.None<T>();
+    }
+
     public T GetValueOrDefault(T defaultValue) =>
         _isSome ? _value : defaultValue;
+
+    /// <summary>
+    /// The wrapped value, or the result of <paramref name="fallback"/> on None.
+    /// The thunk is not invoked on Some, so an expensive fallback is computed
+    /// only when needed — unlike <see cref="GetValueOrDefault"/>. (#393)
+    /// </summary>
+    public T GetOrElse(Func<T> fallback)
+    {
+        if (fallback is null) throw new ArgumentNullException(nameof(fallback));
+        return _isSome ? _value : fallback();
+    }
 
     public bool Equals(Option<T> other)
     {
@@ -50,8 +90,17 @@ public readonly struct Option<T> : IEquatable<Option<T>>
     public static bool operator ==(Option<T> left, Option<T> right) => left.Equals(right);
     public static bool operator !=(Option<T> left, Option<T> right) => !left.Equals(right);
 
-    public override string ToString() =>
-        _isSome ? $"Some({_value})" : "None";
+    /// <summary>
+    /// Invariant-culture rendering (#471): a wrapped decimal renders as
+    /// <c>Some(1.5)</c> on every machine locale, keeping verify traces and
+    /// diagnostics reproducible. Pass an explicit provider via
+    /// <see cref="ToString(string?, IFormatProvider?)"/> for locale-aware text.
+    /// </summary>
+    public override string ToString() => ToString(null, CultureInfo.InvariantCulture);
+
+    /// <inheritdoc cref="ToString()"/>
+    public string ToString(string? format, IFormatProvider? formatProvider) =>
+        _isSome ? $"Some({InvariantFormat.FormatValue(_value, format, formatProvider)})" : "None";
 
     internal static Option<T> CreateSome(T value)
     {

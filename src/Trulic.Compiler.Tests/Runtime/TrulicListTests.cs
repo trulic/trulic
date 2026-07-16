@@ -38,6 +38,45 @@ public class TrulicListTests
         Assert.Throws<ArgumentOutOfRangeException>(() => list.Get(5));
     }
 
+    // --- Unified out-of-bounds exception (#475) ---
+
+    [Fact]
+    public void Get_NegativeIndex_ThrowsArgumentOutOfRange() =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => TrulicList.Of(1).Get(-1));
+
+    [Fact]
+    public void Get_IndexBeyondIntRange_ThrowsArgumentOutOfRange()
+    {
+        // #475: `checked((int)index)` split out-of-bounds across two exception
+        // types — OverflowException for indices > int.MaxValue. A handler
+        // written against ArgumentOutOfRangeException missed it. Unified.
+        var list = TrulicList.Of(1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.Get(long.MaxValue));
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.Get(long.MinValue));
+    }
+
+    [Fact]
+    public void SetItem_OutOfBounds_ThrowsArgumentOutOfRange()
+    {
+        var list = TrulicList.Of(1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.SetItem(5, 9));
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.SetItem(long.MaxValue, 9));
+    }
+
+    [Fact]
+    public void UpdateItem_OutOfBounds_ThrowsArgumentOutOfRange() =>
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => TrulicList.Of(1).UpdateItem(long.MaxValue, v => v));
+
+    [Fact]
+    public void OutOfBounds_Message_NamesIndexAndLength()
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => TrulicList.Of(1, 2).Get(7));
+        Assert.Equal("index", ex.ParamName);
+        Assert.Contains("7", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("2", ex.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Contains_ExistingElement_True() =>
         Assert.True(TrulicList.Of(1, 2, 3).Contains(2));

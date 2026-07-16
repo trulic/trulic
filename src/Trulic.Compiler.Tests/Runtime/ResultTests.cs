@@ -193,4 +193,29 @@ public class ResultTests
         // default(Result<,>) carries a null error payload; hashing must not throw.
         Assert.Equal(0, default(Result<int, string>).GetHashCode());
     }
+
+    // --- MapError (#393) ---
+
+    [Fact]
+    public void MapError_Error_TransformsErrorChannel()
+    {
+        var mapped = Result.Error<int, string>("boom").MapError(e => e.Length);
+        Assert.True(mapped.IsError);
+        Assert.Equal(4, mapped.Error);
+    }
+
+    [Fact]
+    public void MapError_Ok_PreservesValue_SelectorNotInvoked()
+    {
+        var invoked = false;
+        var mapped = Result.Ok<int, string>(7).MapError(e => { invoked = true; return e.Length; });
+        Assert.True(mapped.IsOk);
+        Assert.Equal(7, mapped.Value);
+        Assert.False(invoked);
+    }
+
+    [Fact]
+    public void MapError_NullSelector_Throws() =>
+        Assert.Equal("mapError", Assert.Throws<ArgumentNullException>(
+            () => Result.Ok<int, string>(1).MapError<int>(null!)).ParamName);
 }

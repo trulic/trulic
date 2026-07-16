@@ -1,6 +1,8 @@
+using System.Globalization;
+
 namespace Trulic.Runtime;
 
-public readonly struct Result<T, E> : IEquatable<Result<T, E>>
+public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable
 {
     private readonly T _value;
     private readonly E _error;
@@ -40,6 +42,17 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>
     public Result<TResult, E> Bind<TResult>(Func<T, Result<TResult, E>> bind) =>
         _isOk ? bind(_value) : Result.Error<TResult, E>(_error);
 
+    /// <summary>
+    /// Transforms the error channel, leaving an Ok untouched — the dual of
+    /// <see cref="Map"/>. Without it, error-channel transforms collapse into
+    /// nested <see cref="Match"/> calls. (#393)
+    /// </summary>
+    public Result<T, EResult> MapError<EResult>(Func<E, EResult> mapError)
+    {
+        if (mapError is null) throw new ArgumentNullException(nameof(mapError));
+        return _isOk ? Result.Ok<T, EResult>(_value) : Result.Error<T, EResult>(mapError(_error));
+    }
+
     public bool Equals(Result<T, E> other)
     {
         if (_isOk != other._isOk) return false;
@@ -57,8 +70,16 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>
     public static bool operator ==(Result<T, E> left, Result<T, E> right) => left.Equals(right);
     public static bool operator !=(Result<T, E> left, Result<T, E> right) => !left.Equals(right);
 
-    public override string ToString() =>
-        _isOk ? $"Ok({_value})" : $"Error({_error})";
+    /// <summary>
+    /// Invariant-culture rendering (#471); see <see cref="Option{T}.ToString()"/>.
+    /// </summary>
+    public override string ToString() => ToString(null, CultureInfo.InvariantCulture);
+
+    /// <inheritdoc cref="ToString()"/>
+    public string ToString(string? format, IFormatProvider? formatProvider) =>
+        _isOk
+            ? $"Ok({InvariantFormat.FormatValue(_value, format, formatProvider)})"
+            : $"Error({InvariantFormat.FormatValue(_error, format, formatProvider)})";
 
     internal static Result<T, E> CreateOk(T value) => new(value);
     internal static Result<T, E> CreateError(E error) => new(error, false);
