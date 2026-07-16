@@ -1,5 +1,5 @@
 {
-  "version": "0.11",
+  "version": "0.12",
   "modules": [
     {
       "name": "Examples.AdvancedPatterns",
@@ -669,6 +669,9 @@
             }
           ],
           "transitionGraph": {
+            "capabilities": [
+              "Moment"
+            ],
             "transitions": [
               {
                 "from": "Draft",
@@ -718,6 +721,64 @@
                 "from": "Cancelled",
                 "to": "Paid",
                 "reason": "Payment cannot process on cancelled orders"
+              }
+            ],
+            "verifications": [
+              {
+                "name": "lifecycle transitions",
+                "assertions": [
+                  {
+                    "inputs": [
+                      "Pay(Order.Confirmed, 20.00)"
+                    ],
+                    "expected": {
+                      "kind": "pattern",
+                      "fields": [
+                        {
+                          "path": "Status",
+                          "value": "OrderStatus.Paid"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Pay(Order.Confirmed, 19.99)"
+                    ],
+                    "expected": {
+                      "kind": "rejects",
+                      "value": "OrderError.InvalidPayment"
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Ship(Order.Paid)"
+                    ],
+                    "expected": {
+                      "kind": "pattern",
+                      "fields": [
+                        {
+                          "path": "Status",
+                          "value": "OrderStatus.Shipped"
+                        }
+                      ]
+                    }
+                  },
+                  {
+                    "inputs": [
+                      "Cancel(Order.Draft, \"customer request\")"
+                    ],
+                    "expected": {
+                      "kind": "pattern",
+                      "fields": [
+                        {
+                          "path": "Status",
+                          "value": "OrderStatus.Cancelled(\"customer request\")"
+                        }
+                      ]
+                    }
+                  }
+                ]
               }
             ]
           }
@@ -1616,6 +1677,9 @@
       "shapes": [
         {
           "name": "User",
+          "tags": [
+            "@DataOwner(Team: \"Compliance\", Contact: \"dpo@example.com\")"
+          ],
           "fields": [
             {
               "name": "Id",
@@ -1661,7 +1725,7 @@
                 },
                 {
                   "path": "PasswordHash",
-                  "value": "\"hash-123\""
+                  "redacted": true
                 }
               ]
             }

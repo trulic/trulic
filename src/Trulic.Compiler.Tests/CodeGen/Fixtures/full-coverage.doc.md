@@ -12,6 +12,7 @@
 |-----|:---------:|--------|------------|
 | `@Public` | no | — | — |
 | `@PII` | yes | Logging | — |
+| `@Secret` | yes | Logging | — |
 | `@Owner` | no | — | `Team: String` |
 
 ## Types
@@ -76,17 +77,35 @@ Possible lifecycle states of an order.
 
 A line item in a cart.
 
+**Tags:** `@Owner(Team: "Checkout")`
+
 | Field | Type | Tags | Description |
 |-------|------|------|-------------|
 | `Sku` | `String` | — | Stock keeping unit |
 | `Quantity` | `Quantity` | — | — |
+| `ReservationToken` | `String` | `@Secret` | Reservation token — never rendered in docs. |
 
 **Example `Standard`**
 
 ```trulic
 Sku: "WIDGET-001"
 Quantity: 2
+ReservationToken: [redacted]
 ```
+
+### `Invoice`
+
+Satisfies Billable through a field alias.
+
+**Implements:** `Billable`
+
+| Field | Type | Tags | Description |
+|-------|------|------|-------------|
+| `GrandTotal` | `Money` | — | — |
+
+**Trait mappings:**
+
+- `Billable.Total` ← `GrandTotal`
 
 ### `OrderCount`
 
@@ -120,6 +139,8 @@ Items: [LineItem.Standard]
 
 **State transitions:**
 
+**Uses capabilities:** `Moment`
+
 ```mermaid
 stateDiagram-v2
     state Draft
@@ -131,6 +152,11 @@ stateDiagram-v2
     Paid --> Draft : [forbidden] Payment cannot be undone
     linkStyle 2 stroke:red,stroke-dasharray: 5 5
 ```
+
+**Verified transitions:**
+
+- **lifecycle**
+  - `Confirm(Order.Draft)` is { Status: OrderStatus.Confirmed }
 
 ## Functions
 
@@ -161,7 +187,7 @@ Strips personal data; the return contract proves the output is clean.
 **Verified behaviors:**
 
 - **declassified output**
-  - `"alice@example.com"` is "REDACTED" not tagged [@PII]
+  - `[redacted]` is "REDACTED" not tagged [@PII]
 
 ## Projections
 
