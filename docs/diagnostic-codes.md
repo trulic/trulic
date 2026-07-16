@@ -85,13 +85,10 @@
 | TRULIC2058 | ReservedVariantsHolderName |
 | TRULIC2059 | BuiltInTransitionRejectionType |
 | TRULIC2060 | DuplicateModule |
-<<<<<<< HEAD
 | TRULIC2061 | SelfNamedVariant |
 | TRULIC2062 | ExampleMissingField |
 | TRULIC2063 | UnsupportedTagFieldType |
-=======
 | TRULIC2064 | ExternCheckRequiresResultReturn |
->>>>>>> origin/main
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

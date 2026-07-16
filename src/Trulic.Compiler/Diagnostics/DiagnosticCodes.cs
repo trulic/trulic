@@ -414,8 +414,6 @@ public static class DiagnosticCodes
     /// </summary>
     public const string DuplicateModule = "TRULIC2060";
 
-    /// <summary>
-<<<<<<< HEAD
     /// A union or error declares a variant with the same name as the union
     /// itself (#502). The variant's backing record and static factory member
     /// would collide with the enclosing generated type (CS0509/CS0542), so the
@@ -439,7 +437,8 @@ public static class DiagnosticCodes
     /// <c>DateTime</c>, lists, and other types do not (CS0181).
     /// </summary>
     public const string UnsupportedTagFieldType = "TRULIC2063";
-=======
+
+    /// <summary>
     /// An extern function carries <c>check ... rejects ...</c> clauses but does
     /// not declare a <c>Result&lt;T, E&gt;</c> return type. A check guard runs
     /// in the generated wrapper and constructs a variant of the extern's
@@ -449,7 +448,6 @@ public static class DiagnosticCodes
     /// <c>Result&lt;T, E&gt;</c> with the error type the checks reject into.
     /// </summary>
     public const string ExternCheckRequiresResultReturn = "TRULIC2064";
->>>>>>> origin/main
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
