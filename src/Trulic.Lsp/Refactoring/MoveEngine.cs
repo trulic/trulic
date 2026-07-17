@@ -156,13 +156,16 @@ public static class MoveEngine
             ? new RangeEdit(sourceUri, startLine, 1, deleteEnd + 1, 1, "")
             : new RangeEdit(sourceUri, startLine, 1, deleteEnd, sourceLines[deleteEnd - 1].Length + 1, ""));
 
-        // 6b. Source gains an import of the moved declaration if it still uses it
+        var sourceTokens = workspace.GetTokens(sourceUri);
+
+        // 6b. Source gains an import of the moved declaration if it still uses
+        // it — merged into an existing selective import of the target module
+        // rather than emitted as a duplicate line (#428).
         if (sourceStillUses)
         {
-            var importLine = ImportInsertionLine(sourceModule);
-            edits.Add(new RangeEdit(
-                sourceUri, importLine, 1, importLine, 1,
-                $"import {targetModuleName} {{ {declName} }}\n"));
+            var edit = EnsureImport(sourceUri, sourceModule, sourceTokens, targetModuleName, new[] { declName });
+            if (edit is not null)
+                edits.Add(edit);
         }
 
         // 6c. Strip source imports that only the moved declaration used. This
@@ -179,27 +182,32 @@ public static class MoveEngine
             var usedByMovedDeclaration = dependsOnOthers.ContainsKey(import.ModulePath) ||
                 import.ModulePath == targetModuleName;
 
-            if (!stillUsed && usedByMovedDeclaration)
+            // When the source still uses the moved declaration, 6b rewrites the
+            // target-module import in place (merging the moved name in); skip it
+            // here so the two edits don't collide on the same line.
+            var mergedBy6b = sourceStillUses && import.ModulePath == targetModuleName;
+
+            if (!stillUsed && usedByMovedDeclaration && !mergedBy6b)
                 edits.Add(new RangeEdit(sourceUri, import.Location.Line, 1, import.Location.Line + 1, 1, ""));
         }
 
-        // 6d. Target receives the declaration (and the imports it needs)
-        var targetImports = new List<string>();
+        // 6d. Target receives the declaration and the imports it needs.
+        // For each needed module, group the names so they can merge into an
+        // existing selective import (#428). dependsOnOthers already excludes the
+        // target module itself.
+        var neededImports = new List<(string Module, IReadOnlyCollection<string> Names)>();
         if (dependsOnSource.Count > 0)
-            targetImports.Add($"import {sourceModule.Name} {{ {string.Join(", ", dependsOnSource.OrderBy(n => n))} }}");
-        foreach (var (module, names) in dependsOnOthers.OrderBy(kv => kv.Key))
-        {
-            var missing = creatingNew
-                ? names
-                : names.Where(n => !TargetAlreadyImports(targetModule!, module, n)).ToHashSet();
-            if (missing.Count > 0)
-                targetImports.Add($"import {module} {{ {string.Join(", ", missing.OrderBy(n => n))} }}");
-        }
+            neededImports.Add((sourceModule.Name, dependsOnSource));
+        foreach (var (module, names) in dependsOnOthers.OrderBy(kv => kv.Key, StringComparer.Ordinal))
+            neededImports.Add((module, names));
 
         CreatedFile? newFile = null;
         if (creatingNew)
         {
-            var importBlock = targetImports.Count > 0 ? string.Join("\n", targetImports) + "\n\n" : "";
+            var importLines = neededImports
+                .Select(im => $"import {im.Module} {{ {string.Join(", ", im.Names.OrderBy(n => n, StringComparer.Ordinal))} }}")
+                .ToList();
+            var importBlock = importLines.Count > 0 ? string.Join("\n", importLines) + "\n\n" : "";
             newFile = new CreatedFile(
                 newModuleUri!,
                 $"module {targetModuleName}\n\n{importBlock}{declText}\n");
@@ -208,14 +216,34 @@ public static class MoveEngine
         {
             var targetContent = workspace.GetDocumentContent(targetUri!) ?? "";
             var targetLines = SplitLines(targetContent);
+            var targetTokens = workspace.GetTokens(targetUri!);
 
-            // Imports go right after the target's module/import header
-            if (targetImports.Count > 0)
+            // #505 mode 1: the target may already import the moved declaration
+            // from the source module (relocating a declaration to its consumer
+            // is the most common move). That import is now invalid — the name is
+            // declared locally and no longer exported by the source — so strip
+            // the moved name from it (dropping the line when it was the only
+            // name).
+            var invalidImport = targetModule!.Imports.FirstOrDefault(
+                i => i.ModulePath == sourceModule.Name && i.TypeList.Contains(declName));
+            if (invalidImport is not null)
             {
-                var importLine = ImportInsertionLine(targetModule!);
-                edits.Add(new RangeEdit(
-                    targetUri!, importLine, 1, importLine, 1,
-                    string.Join("\n", targetImports) + "\n"));
+                var remaining = invalidImport.TypeList.Where(n => n != declName).ToList();
+                edits.Add(remaining.Count > 0
+                    ? new RangeEdit(
+                        targetUri!, invalidImport.Location.Line, 1, invalidImport.Location.Line + 1, 1,
+                        $"import {sourceModule.Name} {{ {string.Join(", ", remaining)} }}\n")
+                    : new RangeEdit(
+                        targetUri!, invalidImport.Location.Line, 1, invalidImport.Location.Line + 1, 1, ""));
+            }
+
+            // Imports go right after the target's module/namespace/import header,
+            // merging into existing selective imports where present.
+            foreach (var (module, names) in neededImports)
+            {
+                var edit = EnsureImport(targetUri!, targetModule!, targetTokens, module, names);
+                if (edit is not null)
+                    edits.Add(edit);
             }
 
             // The declaration is appended after the last non-blank line
@@ -235,15 +263,32 @@ public static class MoveEngine
             if (referencingModule is null)
                 continue;
 
+            var referencingTokens = workspace.GetTokens(referencingUri);
+
             var sourceImport = referencingModule.Imports
                 .FirstOrDefault(i => i.ModulePath == sourceModule.Name);
+            var alreadyImportsTarget = referencingModule.Imports.Any(i => i.ModulePath == targetModuleName);
 
-            var newImportText = $"import {targetModuleName} {{ {declName} }}";
+            var selectivelyImportsDecl = sourceImport is not null && sourceImport.TypeList.Contains(declName);
 
-            if (sourceImport is not null && sourceImport.TypeList.Contains(declName))
+            if (selectivelyImportsDecl && alreadyImportsTarget)
             {
-                // Selective import: split the moved name out into its own import
-                var remaining = sourceImport.TypeList.Where(n => n != declName).ToList();
+                // The module already imports the new home: drop the moved name
+                // from the source import and merge it into the existing target
+                // import instead of adding a duplicate line (#428).
+                edits.Add(RewriteWithout(referencingUri, sourceImport!, declName));
+
+                var mergeEdit = EnsureImport(
+                    referencingUri, referencingModule, referencingTokens, targetModuleName, new[] { declName });
+                if (mergeEdit is not null)
+                    edits.Add(mergeEdit);
+            }
+            else if (selectivelyImportsDecl)
+            {
+                // Selective import, no existing target import: split the moved
+                // name out into its own import kept next to the source import.
+                var remaining = sourceImport!.TypeList.Where(n => n != declName).ToList();
+                var newImportText = $"import {targetModuleName} {{ {declName} }}";
                 var rewritten = remaining.Count > 0
                     ? $"import {sourceModule.Name} {{ {string.Join(", ", remaining)} }}\n{newImportText}\n"
                     : $"{newImportText}\n";
@@ -254,10 +299,13 @@ public static class MoveEngine
             }
             else
             {
-                // Full import (or none found): add a dedicated import of the new home
-                var importLine = ImportInsertionLine(referencingModule);
-                edits.Add(new RangeEdit(
-                    referencingUri, importLine, 1, importLine, 1, newImportText + "\n"));
+                // Full import (or none found): add a dedicated import of the new
+                // home — placed after any namespace clause, merged into an
+                // existing selective import when present.
+                var edit = EnsureImport(
+                    referencingUri, referencingModule, referencingTokens, targetModuleName, new[] { declName });
+                if (edit is not null)
+                    edits.Add(edit);
             }
         }
 
@@ -456,16 +504,96 @@ public static class MoveEngine
         return new SymbolKey(kind, moduleName, "", name);
     }
 
-    /// <summary>The line where a new import statement should be inserted.</summary>
-    private static int ImportInsertionLine(ModuleDecl module) =>
-        module.Imports.Count > 0
-            ? module.Imports.Max(i => i.Location.Line) + 1
-            : module.Location.Line + 1;
+    /// <summary>
+    /// The line where a new import statement should be inserted. After the last
+    /// existing import when the module has any; otherwise after the module
+    /// header — and after a <c>namespace</c> clause when the file declares one,
+    /// since the grammar requires <c>namespace</c> before any import. Inserting
+    /// above the clause would make the file no longer parse (#505 mode 2).
+    /// </summary>
+    private static int ImportInsertionLine(ModuleDecl module, IReadOnlyList<Token> tokens)
+    {
+        if (module.Imports.Count > 0)
+            return module.Imports.Max(i => i.Location.Line) + 1;
 
-    private static bool TargetAlreadyImports(ModuleDecl target, string moduleName, string symbolName) =>
-        target.Imports.Any(i =>
-            i.ModulePath == moduleName &&
-            (i.TypeList.Count == 0 || i.TypeList.Contains(symbolName)));
+        var line = module.Location.Line;
+        // A non-null NamespacePrefix means this file carries a `namespace`
+        // clause (a project-wide prefix from trulic.json has no clause here).
+        if (module.NamespacePrefix is not null)
+        {
+            var nsLine = NamespaceClauseLine(tokens);
+            if (nsLine > line)
+                line = nsLine;
+        }
+        return line + 1;
+    }
+
+    /// <summary>The 1-based line of the file's <c>namespace</c> clause, or 0 when absent.</summary>
+    private static int NamespaceClauseLine(IReadOnlyList<Token> tokens)
+    {
+        foreach (var token in tokens)
+        {
+            if (token.Kind == TokenKind.Namespace)
+                return token.Line;
+        }
+        return 0;
+    }
+
+    /// <summary>
+    /// Produces the edit that ensures <paramref name="moduleName"/> is imported
+    /// with <paramref name="names"/>: merges the missing names into an existing
+    /// selective import of that module (sorted, deduped), returns null when a
+    /// full import already covers them or nothing is missing, and otherwise
+    /// inserts a fresh import line at <see cref="ImportInsertionLine"/>.
+    /// </summary>
+    private static RangeEdit? EnsureImport(
+        string uri, ModuleDecl module, IReadOnlyList<Token> tokens,
+        string moduleName, IEnumerable<string> names)
+    {
+        var wanted = names.Where(n => n.Length > 0).ToList();
+        if (wanted.Count == 0)
+            return null;
+
+        // A whole-module import (`import Mod`) already brings every name.
+        if (module.Imports.Any(i => i.ModulePath == moduleName && i.TypeList.Count == 0))
+            return null;
+
+        var existing = module.Imports.FirstOrDefault(
+            i => i.ModulePath == moduleName && i.TypeList.Count > 0);
+        if (existing is not null)
+        {
+            var merged = existing.TypeList
+                .Concat(wanted)
+                .Distinct(StringComparer.Ordinal)
+                .OrderBy(n => n, StringComparer.Ordinal)
+                .ToList();
+            if (merged.Count == existing.TypeList.Count)
+                return null; // every wanted name is already imported
+
+            return new RangeEdit(
+                uri, existing.Location.Line, 1, existing.Location.Line + 1, 1,
+                $"import {moduleName} {{ {string.Join(", ", merged)} }}\n");
+        }
+
+        var line = ImportInsertionLine(module, tokens);
+        return new RangeEdit(
+            uri, line, 1, line, 1,
+            $"import {moduleName} {{ {string.Join(", ", wanted.OrderBy(n => n, StringComparer.Ordinal))} }}\n");
+    }
+
+    /// <summary>
+    /// Rewrites a selective import with one name removed — deleting the whole
+    /// line when it was the only name.
+    /// </summary>
+    private static RangeEdit RewriteWithout(string uri, ImportDecl import, string name)
+    {
+        var remaining = import.TypeList.Where(n => n != name).ToList();
+        return remaining.Count > 0
+            ? new RangeEdit(
+                uri, import.Location.Line, 1, import.Location.Line + 1, 1,
+                $"import {import.ModulePath} {{ {string.Join(", ", remaining)} }}\n")
+            : new RangeEdit(uri, import.Location.Line, 1, import.Location.Line + 1, 1, "");
+    }
 
     private static string[] SplitLines(string content) =>
         content.Replace("\r\n", "\n").Split('\n');
