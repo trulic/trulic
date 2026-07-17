@@ -13,10 +13,14 @@ namespace Trulic.Cli.Commands;
 /// <summary>
 /// Emits the generated C# for a .trulic source tree to a directory — the
 /// source-based alternative to the build-time source generator, and the
-/// regeneration tool for checked-in bootstrap snapshots (ADR-0009). The
-/// output is byte-identical to what <c>Trulic.SourceGenerator</c> adds at
-/// build time for the same input: both paths go through
-/// <see cref="CodeGenPipeline.EmitProject(System.Collections.Generic.IReadOnlyList{ModuleDecl}, System.Collections.Generic.IReadOnlyList{string}, TrulicProjectConfig?)"/>.
+/// regeneration tool for checked-in bootstrap snapshots (ADR-0009). Both
+/// paths go through
+/// <see cref="CodeGenPipeline.EmitProject(System.Collections.Generic.IReadOnlyList{ModuleDecl}, System.Collections.Generic.IReadOnlyList{string}, TrulicProjectConfig?)"/>,
+/// so the emitted code is the same modulo the input-dependent stamped
+/// <c>SourceFile</c> strings (this command normalizes them to
+/// working-directory-relative forward-slash form for machine-independent
+/// snapshots; the generator stamps the paths MSBuild hands it) and this
+/// command's golden-writer newline normalization.
 /// </summary>
 public sealed class CompileEmitCommand : Command<CompileEmitCommand.Settings>
 {
@@ -53,8 +57,23 @@ public sealed class CompileEmitCommand : Command<CompileEmitCommand.Settings>
         var (config, configDiagnostics) = settings.ConfigPath is not null
             ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
             : TrulicProjectConfigLoader.Discover(settings.InputDir);
+
+        // Config error-diagnostics gate the exit code (#479), matching every
+        // other compile command: an unreadable or malformed trulic.json means
+        // overrides/namespace_prefix never took effect, and a snapshot emitted
+        // under default settings would silently differ from the project's.
+        var configHasError = false;
         foreach (var diag in configDiagnostics)
+        {
             DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
+            if (diag.Severity == DiagnosticSeverity.Error)
+                configHasError = true;
+        }
+        if (configHasError)
+        {
+            AnsiConsole.MarkupLine("[red]Error:[/] invalid trulic.json; aborting emit.");
+            return 1;
+        }
 
         var modules = new List<ModuleDecl>();
         var modulePaths = new List<string>();

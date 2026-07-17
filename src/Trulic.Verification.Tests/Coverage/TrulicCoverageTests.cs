@@ -124,6 +124,43 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(2, line.TotalOutcomes);
     }
 
+    [Fact]
+    public void IfExpression_MultiLine_ReportsUntakenBranchLineAsUnhit()
+    {
+        // Branch value lines report like match arms: the untaken side of a
+        // multi-line if-expression must appear with 0 hits, not vanish from
+        // the line denominator.
+        const string source = """
+            module Test.CoverageIfExprMulti
+
+            pure Pick(c: Boolean): Integer
+              verify "only true" {
+                (true) == 10
+              }
+            {
+              return if (c) {
+                10
+              } else {
+                20
+              };
+            }
+            """;
+        var run = RunSource("IfExprMulti.trulic", source);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+        var byLine = fn.Lines.ToDictionary(l => l.Line);
+
+        // Line 8 is the decision (1 of 2 outcomes), line 9 the taken then
+        // value, line 11 the untaken else value.
+        Assert.True(byLine[8].IsBranchLine);
+        Assert.Equal(1, byLine[8].CoveredOutcomes);
+        Assert.Equal(2, byLine[8].TotalOutcomes);
+        Assert.Equal(1, byLine[9].Hits);
+        Assert.Equal(0, byLine[11].Hits);
+    }
+
     // Line numbers are load-bearing: assertions below reference them.
     private const string NoneArmSource = """
         module Test.CoverageNoneArm

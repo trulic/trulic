@@ -88,6 +88,26 @@ public sealed class CompileEmitCommandTests : IDisposable
     }
 
     [Fact]
+    public void Emit_WithInvalidConfig_ExitsOne_WritesNothing()
+    {
+        // Config error-diagnostics gate the exit code (#479), same as every
+        // other compile command: a snapshot emitted under default settings
+        // would silently differ from the project's.
+        var input = Path.Combine(_dir, "cfg");
+        var output = Path.Combine(_dir, "cfg-gen");
+        Directory.CreateDirectory(input);
+        File.WriteAllText(Path.Combine(input, "Module.trulic"), Module);
+        File.WriteAllText(Path.Combine(input, "trulic.json"), "{ not valid json !");
+
+        var (exit, outputText) = CliCommandHarness.Run<CompileEmitCommand>(
+            "emit", "--input", input, "--output", output);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("invalid trulic.json; aborting emit", outputText);
+        Assert.False(Directory.Exists(output));
+    }
+
+    [Fact]
     public void Emit_WithParseError_ExitsOne_WritesNothing()
     {
         var input = Path.Combine(_dir, "bad");

@@ -237,13 +237,21 @@ public static class TrulicCoverage
                 // Instrumented like the statement form (outcome 1 = then,
                 // 0 = else); the condition evaluates for every row that
                 // reaches the expression, each value side only under its
-                // outcome.
+                // outcome. Branch value lines are reported like match arms,
+                // so a multi-line if-expression's untaken side shows as an
+                // unhit line rather than vanishing from the denominator (on
+                // a single-line if-expression they collapse into the
+                // decision line, whose Max-merge keeps the higher hits).
                 WalkDecision(ife.Location, state, chain,
                     walkOutcomes: (site, ch) =>
                     {
                         Walk(ife.Condition, state, ch);
-                        Walk(ife.ThenBranch, state, Extend(ch, site, 1));
-                        Walk(ife.ElseBranch, state, Extend(ch, site, 0));
+                        var thenChain = Extend(ch, site, 1);
+                        state.Lines.AddLine(ife.ThenBranch.Location.Line, HitCount(state, thenChain));
+                        Walk(ife.ThenBranch, state, thenChain);
+                        var elseChain = Extend(ch, site, 0);
+                        state.Lines.AddLine(ife.ElseBranch.Location.Line, HitCount(state, elseChain));
+                        Walk(ife.ElseBranch, state, elseChain);
                     });
                 break;
 
