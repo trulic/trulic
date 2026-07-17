@@ -141,6 +141,68 @@ public class ExtractEngineTests
         Assert.Equal(DiagnosticCodes.RenameInvalidName, outcome.Refusal.Code);
     }
 
+    // A check whose `because` rationale sits on its own line: the whole span
+    // (condition + rejects + because) is the extractable unit (#505).
+    private const string MultilineCheckModule = """
+        module Ex.Rationale
+
+        pure Register(age: Integer): Integer
+          check age >= 18 rejects AgeError.TooYoung(age)
+            because "Must be an adult"
+        {
+          return age;
+        }
+        """;
+
+    [Fact]
+    public void ExtractType_MultiLineCheckWithBecause_PreservesRationaleAndStillParses()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///rationale.trulic", MultilineCheckModule);
+
+        // Cursor on the check clause of Register (line 4)
+        var outcome = ExtractEngine.ExtractType(
+            workspace, "file:///rationale.trulic", 4, 3, "Adult");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        var result = ApplyEdits(MultilineCheckModule, outcome.Edits);
+
+        // The alias carries the check AND its rationale (the language's selling
+        // point is executable rationale — it must not be silently dropped).
+        Assert.Contains("type Adult: Integer", result);
+        Assert.Contains("check value >= 18 rejects AgeError.TooYoung(value)", result);
+        Assert.Contains("because \"Must be an adult\"", result);
+
+        // The parameter is retyped and the whole check span removed from the
+        // function header — no orphaned `because` line is left behind.
+        Assert.Contains("age: Adult", result);
+        Assert.DoesNotContain("check age >= 18", result);
+
+        // Structural pin: the post-edit text re-parses without errors. The
+        // corruption bug left a dangling `because` in the header that failed
+        // TRULIC1004, so re-parsing is the regression guard.
+        var (module, diagnostics) = TrulicParser.TryParse(result);
+        Assert.NotNull(module);
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        // Exactly one `because` survives (on the alias), none orphaned.
+        Assert.Equal(1, CountOccurrences(result, "because"));
+    }
+
+    private static int CountOccurrences(string haystack, string needle)
+    {
+        var count = 0;
+        var index = 0;
+        while ((index = haystack.IndexOf(needle, index, StringComparison.Ordinal)) >= 0)
+        {
+            count++;
+            index += needle.Length;
+        }
+        return count;
+    }
+
     private const string MultiParamCheck = """
         module Ex.Multi
 
