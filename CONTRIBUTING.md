@@ -16,10 +16,14 @@ The compiler lives in `src/` with these projects:
 | `Trulic.Runtime` | netstandard2.0 | `Option`, `Result`, `TrulicList`, `TrulicMap` — used by generated code |
 | `Trulic.Compiler` | netstandard2.0 | Lexer, Parser (recursive descent), AST, Analysis, Code Gen, Test Gen |
 | `Trulic.SourceGenerator` | netstandard2.0 | `IIncrementalGenerator` wrapper — the primary integration point |
-| `Trulic.Cli` | net10.0 | Spectre.Console CLI (`compile verify/check`, `lsp`) |
+| `Trulic.Cli` | net10.0 | Spectre.Console CLI (`compile verify/check/emit/docs/format/fix/proof`, `init`, `lsp`) |
+| `Trulic.Lsp` | net10.0 | Language server (definition, hover, completion, document symbols, diagnostics) |
+| `Trulic.Verification` | net10.0 | verify/proof execution: IncrementalDriver, ProofCache, SMT discharge, purity gate |
 | `Trulic.Compiler.Tests` | net10.0 | Fast unit tests (no file I/O) |
 | `Trulic.Compiler.Tests.E2E` | net10.0 | Full pipeline tests on real `.trulic` files |
-| `Trulic.Lsp.Tests` | net10.0 | Language server protocol tests |
+| `Trulic.Lsp.Tests` | net10.0 | LSP handler tests against an in-memory workspace |
+| `Trulic.Verification.Tests` | net10.0 | Verification engine tests |
+| `Trulic.Cli.Tests` | net10.0 | CLI command-surface tests |
 | `Trulic.Benchmarks` | net10.0 | BenchmarkDotNet with `[MemoryDiagnoser]` |
 
 `Trulic.Runtime`, `Trulic.Compiler`, and `Trulic.SourceGenerator` target netstandard2.0 for source generator compatibility; other projects target net10.0 via `Directory.Build.props`.
@@ -194,7 +198,7 @@ Every feature or change needs both happy-path and error-path tests.
 - `CodeGenCompilationTests` — feeds emitted C# into Roslyn and asserts it compiles without diagnostics
 - Add E2E tests when introducing a new language feature end-to-end, modifying an example `.trulic` file, or changing codegen
 
-Tests requiring unsupported parser syntax are marked `[Fact(Skip = "Requires v0.2: ...")]` with milestone reason.
+Tests blocked on an unimplemented feature are marked `[Fact(Skip = "Requires #NNN: <short reason>")]` with the tracking issue number.
 
 ## Diagnostic Codes
 
