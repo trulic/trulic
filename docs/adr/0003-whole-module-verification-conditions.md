@@ -5,6 +5,13 @@ date: 2026-05-28
 
 # Whole-module verification conditions
 
+> **Correction (2026-07-17).** The "Symbolic inlining with a depth budget"
+> section below is aspirational, not shipped. There is no depth-budget key in
+> `trulic.json` (nor in the editor schema), the `CallDepthExceeded` reason is an
+> unused enum member produced nowhere in `src/`, and there is no
+> uninterpreted-function fallback — the encoder throws on a call it cannot
+> inline. Treat the depth budget as deferred design, not current behaviour.
+
 ADR-0002 committed `Trulic.Verification` to discharging four verification kinds
 through one runtime under one four-state model — `verify`, `proof`,
 `conjecture`, and **whole-module VCs**. This ADR locks the claim catalog,
