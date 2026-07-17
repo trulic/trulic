@@ -1,3 +1,4 @@
+using System;
 using Trulic.Lsp.LspPolicy;
 using LspCompletionKind = OmniSharp.Extensions.LanguageServer.Protocol.Models.CompletionItemKind;
 using TrulicCompletionKind = Trulic.Lsp.Handlers.CompletionItemKind;
@@ -37,6 +38,7 @@ internal static class CompletionItemKindMapper
         LspPolicy.LspCompletionKind.Variants.Function => LspCompletionKind.Function,
         LspPolicy.LspCompletionKind.Variants.Field => LspCompletionKind.Field,
         LspPolicy.LspCompletionKind.Variants.Variable => LspCompletionKind.Variable,
-        _ => LspCompletionKind.EnumMember,
+        LspPolicy.LspCompletionKind.Variants.EnumMember => LspCompletionKind.EnumMember,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "unmapped completion kind"),
     };
 }

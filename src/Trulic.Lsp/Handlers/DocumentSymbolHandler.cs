@@ -22,7 +22,8 @@ public static class DocumentSymbolExtractor
         LspSymbolKind.Variants.Key => SymbolKind.Key,
         LspSymbolKind.Variants.Event => SymbolKind.Event,
         LspSymbolKind.Variants.Field => SymbolKind.Field,
-        _ => SymbolKind.EnumMember,
+        LspSymbolKind.Variants.EnumMember => SymbolKind.EnumMember,
+        _ => throw new ArgumentOutOfRangeException(nameof(decl), decl, "unmapped symbol kind"),
     };
     public static IReadOnlyList<DocumentSymbol> Extract(ModuleDecl module)
     {
