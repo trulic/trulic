@@ -1,6 +1,7 @@
 using System;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
+using Trulic.Verification.VerificationPolicy;
 
 namespace Trulic.Verification.Smt;
 
@@ -60,9 +61,13 @@ public static class ProofDischargeEngine
             proof.Where, proof.Assertions, enclosingFunction, module, analysis, externTaint);
         if (refusal is not null)
         {
-            return refusal.RefusalKind == ProofRefusalPredicate.Kind.ExternTaint
-                ? new Result(Outcome.ExternTainted, refusal.Reason, refusal.Location, refusal.ExternFqn)
-                : new Result(Outcome.Refused, refusal.Reason, refusal.Location);
+            // Refusal-kind classification is dogfooded policy
+            // (VerificationPolicy.RefusalOutcome): extern taint keeps its own
+            // outcome so it is never masked as a widenable refusal.
+            var outcome = VerificationStatePolicy.FromPolicy(refusal.RefusalKind.ToPolicy().RefusalOutcome());
+            return new Result(
+                outcome, refusal.Reason, refusal.Location,
+                outcome == Outcome.ExternTainted ? refusal.ExternFqn : null);
         }
 
         using var encoder = new SmtEncoder(enclosingFunction, module, analysis);

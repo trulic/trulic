@@ -38,6 +38,24 @@ public static class VerificationStatePolicy
         _ => throw new ArgumentOutOfRangeException(nameof(severity), severity, "unmapped policy severity"),
     };
 
+    public static VerificationPolicy.RefusalKind ToPolicy(this Smt.ProofRefusalPredicate.Kind kind) => kind switch
+    {
+        Smt.ProofRefusalPredicate.Kind.Operator => VerificationPolicy.RefusalKind.Operator,
+        Smt.ProofRefusalPredicate.Kind.OutOfModule => VerificationPolicy.RefusalKind.OutOfModule,
+        Smt.ProofRefusalPredicate.Kind.ExternTaint => VerificationPolicy.RefusalKind.ExternTaint,
+        _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, "unmapped refusal kind"),
+    };
+
+    public static Smt.ProofDischargeEngine.Outcome FromPolicy(VerificationPolicy.ProofEngineOutcome outcome) => outcome switch
+    {
+        VerificationPolicy.ProofEngineOutcome.Variants.Verified => Smt.ProofDischargeEngine.Outcome.Verified,
+        VerificationPolicy.ProofEngineOutcome.Variants.Failed => Smt.ProofDischargeEngine.Outcome.Failed,
+        VerificationPolicy.ProofEngineOutcome.Variants.Refused => Smt.ProofDischargeEngine.Outcome.Refused,
+        VerificationPolicy.ProofEngineOutcome.Variants.Unverified => Smt.ProofDischargeEngine.Outcome.Unverified,
+        VerificationPolicy.ProofEngineOutcome.Variants.ExternTainted => Smt.ProofDischargeEngine.Outcome.ExternTainted,
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "unmapped proof engine outcome"),
+    };
+
     /// <summary>
     /// The policy claim kind of a result row: module-VC rows are flagged by
     /// <see cref="VerificationResult.Claim"/>; proof and conjecture rows by
