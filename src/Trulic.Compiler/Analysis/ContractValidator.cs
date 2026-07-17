@@ -305,35 +305,35 @@ public sealed class ContractValidator
 
         // Obligation 1: every function with a body needs happy-path
         // verification — a verify block is what guards it against drift.
+        // The judgement is dogfooded Trulic (ObligationPolicy.JudgeHappyPaths,
+        // ADR-0009): no rows at all, or fewer rows than the TCC-scaled
+        // distinct-trace requirement (#42). The row-count check here is the
+        // *necessary precondition* — N distinct execution traces require at
+        // least N verify rows. The runtime complement (CheckDistinctTraceCoverage
+        // in VerifyRunner) walks the actually-recorded trace hashes after
+        // execution and emits TRULIC3005 when distinct traces fall short,
+        // catching the case where enough rows exist but they all exercise
+        // the same branch.
         if (func.Body is not null)
         {
-            if (happyPathCount == 0)
+            var requiredDistinctTraces = ComplexityAnalyzer.RequiredDistinctTraces(func);
+            switch (ObligationPolicy.ObligationPolicyFunctions.JudgeHappyPaths(happyPathCount, requiredDistinctTraces))
             {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.MissingHappyPathVerification,
-                    $"Function '{func.Name}' has no happy-path verification",
-                    DiagnosticSeverity.Error,
-                    func.Location));
-            }
-            else
-            {
-                // Obligation 1b: TCC-scaled distinct-trace requirement (#42).
-                // Count-based check here is the *necessary precondition* —
-                // N distinct execution traces require at least N verify rows.
-                // The runtime complement (CheckDistinctTraceCoverage in
-                // VerifyRunner) walks the actually-recorded trace hashes
-                // after execution and emits TRULIC3005 when distinct
-                // traces fall short, catching the case where enough rows
-                // exist but they all exercise the same branch.
-                var requiredDistinctTraces = ComplexityAnalyzer.RequiredDistinctTraces(func);
-                if (happyPathCount < requiredDistinctTraces)
-                {
+                case ObligationPolicy.TraceObligation.Variants.MissingHappyPath:
                     _diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.InsufficientHappyPathDistinctTraces,
-                        $"Function '{func.Name}' requires {requiredDistinctTraces} distinct happy-path execution trace(s) (TCC-scaled) but has only {happyPathCount} verify row(s); add row(s) exercising different paths",
+                        DiagnosticCodes.MissingHappyPathVerification,
+                        $"Function '{func.Name}' has no happy-path verification",
                         DiagnosticSeverity.Error,
                         func.Location));
-                }
+                    break;
+
+                case ObligationPolicy.TraceObligation.Variants.InsufficientTraces insufficient:
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.InsufficientHappyPathDistinctTraces,
+                        $"Function '{func.Name}' requires {insufficient.Required} distinct happy-path execution trace(s) (TCC-scaled) but has only {happyPathCount} verify row(s); add row(s) exercising different paths",
+                        DiagnosticSeverity.Error,
+                        func.Location));
+                    break;
             }
         }
 

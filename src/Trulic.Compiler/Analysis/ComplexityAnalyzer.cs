@@ -42,9 +42,10 @@ public static class ComplexityAnalyzer
     /// <summary>
     /// Computes the required number of distinct execution traces a
     /// function's happy-path verifies must collectively exercise
-    /// (#42). For TCC-only functions: <c>1 + floor((TCC - 1) / 4)</c>.
-    /// For functions with a single table expression at TCC=1: the
-    /// table's distinct-RHS count. For mixed shapes: the max of both.
+    /// (#42). This walker only gathers the axis inputs (TCC, table
+    /// complexity); the combination rule is dogfooded Trulic —
+    /// <c>ObligationPolicy.RequiredTraces</c>, compiled in through the
+    /// bootstrap snapshot (ADR-0009).
     /// </summary>
     public static int RequiredDistinctTraces(FunctionDecl func)
     {
@@ -58,17 +59,8 @@ public static class ComplexityAnalyzer
         foreach (var table in tables)
             totalTableComplexity += ComputeTableComplexity(table);
 
-        bool hasOnlyTable = tables.Count > 0 && tcc == 1;
-
-        if (hasOnlyTable)
-            return totalTableComplexity;
-
-        var tccBased = 1 + (tcc - 1) / 4;
-
-        if (tables.Count > 0)
-            return Math.Max(tccBased, totalTableComplexity);
-
-        return tccBased;
+        return (int)ObligationPolicy.ObligationPolicyFunctions.RequiredTraces(
+            tcc, tables.Count > 0, totalTableComplexity);
     }
 
     private static int ComputeBlockComplexity(Block block)
