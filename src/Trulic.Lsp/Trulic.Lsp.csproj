@@ -11,7 +11,20 @@
     <PackageReference Include="OmniSharp.Extensions.LanguageServer" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" />
+    <!-- OutputItemType=Analyzer on the ordinary references additionally
+         loads their assemblies into the compiler's analyzer context, where
+         the source generator (which bundles them when packaged) needs them. -->
+    <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" OutputItemType="Analyzer" />
+    <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="..\Trulic.Verification\Trulic.Verification.csproj" />
+    <!-- Dogfooding: the LSP rendering policy is written in Trulic
+         (LspPolicy.trulic) and compiled into this assembly by the same
+         source generator every adopter uses. -->
+    <ProjectReference Include="..\Trulic.SourceGenerator\Trulic.SourceGenerator.csproj"
+                      OutputItemType="Analyzer"
+                      ReferenceOutputAssembly="false" />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="LspPolicy.trulic" />
   </ItemGroup>
 </Project>

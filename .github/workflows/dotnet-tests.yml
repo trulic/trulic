@@ -55,6 +55,7 @@ jobs:
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input src/Trulic.Verification --check
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input src/Trulic.Cli --check
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input src/Trulic.Compiler --check
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile format --input src/Trulic.Lsp --check
 
       - name: Unit Tests
         run: |
@@ -86,6 +87,7 @@ jobs:
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Verification --coverage coverage/trulic.xml
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Cli --coverage coverage/trulic-cli.xml
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Compiler --coverage coverage/trulic-compiler.xml
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Lsp --coverage coverage/trulic-lsp.xml
 
       - name: CLI Tests
         # Not coverage-collected: instrumenting the CLI would pull every

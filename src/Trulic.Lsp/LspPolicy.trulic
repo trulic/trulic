@@ -1,0 +1,116 @@
+module LspPolicy
+namespace Trulic.Lsp
+
+rationale {
+  Single source of truth for how Trulic's symbol vocabulary renders in
+  the Language Server Protocol: which LSP completion-item kind each
+  completion suggestion carries, and which LSP symbol kind each
+  declaration gets in the document outline. The handlers call the
+  functions generated from this module instead of keeping their own
+  switch — the toolchain is its own first adopter.
+}
+
+/// Completion suggestion kinds the Trulic completion engine produces.
+union CompletionKind {
+  Keyword
+  Type
+  Function
+  Field
+  Variable
+  EnumMember
+}
+
+/// The LSP protocol completion-item kinds Trulic renders to.
+union LspCompletionKind {
+  Keyword
+  Class
+  Function
+  Field
+  Variable
+  EnumMember
+}
+
+/// Trulic constructs that surface in the document outline.
+union OutlineDecl {
+  Module
+  Shape
+  Union
+  Error
+  Trait
+  Function
+  TypeAlias
+  Tag
+  Projection
+  Field
+  Variant
+}
+
+/// The LSP protocol symbol kinds the outline uses.
+union LspSymbolKind {
+  Module
+  Class
+  Enum
+  Interface
+  Function
+  TypeParameter
+  Key
+  Event
+  Field
+  EnumMember
+}
+
+/// How a completion suggestion renders in the LSP vocabulary. Types map
+/// to Class — the closest protocol kind for shapes/entities/unions alike.
+pure CompletionRendering(kind: CompletionKind): LspCompletionKind
+  verify "Completion kind rendering" {
+    (CompletionKind.Keyword) == LspCompletionKind.Keyword
+    (CompletionKind.Type) == LspCompletionKind.Class
+    (CompletionKind.Function) == LspCompletionKind.Function
+    (CompletionKind.Field) == LspCompletionKind.Field
+    (CompletionKind.Variable) == LspCompletionKind.Variable
+    (CompletionKind.EnumMember) == LspCompletionKind.EnumMember
+  }
+{
+  return match kind {
+    Keyword => LspCompletionKind.Keyword
+    Type => LspCompletionKind.Class
+    Function => LspCompletionKind.Function
+    Field => LspCompletionKind.Field
+    Variable => LspCompletionKind.Variable
+    EnumMember => LspCompletionKind.EnumMember
+  };
+}
+
+/// How each outline construct renders as an LSP symbol kind: unions and
+/// error sets are enums (closed variant sets), traits are interfaces,
+/// aliases borrow TypeParameter, tags borrow Key, projections borrow
+/// Event — the protocol has no closer kinds for those three.
+pure SymbolRendering(decl: OutlineDecl): LspSymbolKind
+  verify "Outline symbol rendering" {
+    (OutlineDecl.Module) == LspSymbolKind.Module
+    (OutlineDecl.Shape) == LspSymbolKind.Class
+    (OutlineDecl.Union) == LspSymbolKind.Enum
+    (OutlineDecl.Error) == LspSymbolKind.Enum
+    (OutlineDecl.Trait) == LspSymbolKind.Interface
+    (OutlineDecl.Function) == LspSymbolKind.Function
+    (OutlineDecl.TypeAlias) == LspSymbolKind.TypeParameter
+    (OutlineDecl.Tag) == LspSymbolKind.Key
+    (OutlineDecl.Projection) == LspSymbolKind.Event
+    (OutlineDecl.Field) == LspSymbolKind.Field
+    (OutlineDecl.Variant) == LspSymbolKind.EnumMember
+  }
+{
+  return match decl {
+    Module => LspSymbolKind.Module
+    Shape => LspSymbolKind.Class
+    Union => LspSymbolKind.Enum
+    Error => LspSymbolKind.Enum
+    Trait => LspSymbolKind.Interface
+    Function => LspSymbolKind.Function
+    TypeAlias => LspSymbolKind.TypeParameter
+    Tag => LspSymbolKind.Key
+    Projection => LspSymbolKind.Event
+    Field => LspSymbolKind.Field
+    Variant => LspSymbolKind.EnumMember
+  };
+}
