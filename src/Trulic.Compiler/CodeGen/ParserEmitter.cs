@@ -544,7 +544,17 @@ public static class ParserEmitter
     // Support class (once per module)
     // -------------------------------------------------------------------------
 
-    public static string EmitSupportClass() => SupportClassBody;
+    /// <summary>
+    /// The once-per-module coercion helper class. <paramref name="includeDateAndTime"/>
+    /// splices the DateOnly/TimeOnly helpers only for modules that use
+    /// `Date`/`Time` fields — those BCL types do not exist on netstandard2.0,
+    /// and every other module's output must stay consumable there (the
+    /// bootstrapped compiler is such a host, ADR-0009).
+    /// </summary>
+    public static string EmitSupportClass(bool includeDateAndTime) =>
+        includeDateAndTime
+            ? SupportClassBody + DateTimeOnlySupport + SupportClassTail
+            : SupportClassBody + SupportClassTail;
 
     // -------------------------------------------------------------------------
     // Check-code resolution (hybrid: explicit name first, then rescue-inference)
@@ -993,6 +1003,13 @@ public static class ParserEmitter
                 value = default; return false;
             }
 
+        """;
+
+    // DateOnly/TimeOnly do not exist on netstandard2.0. The helpers are
+    // spliced in only when the module actually uses `Date`/`Time` fields, so
+    // every other module's generated code stays consumable by netstandard2.0
+    // hosts — including the bootstrapped compiler itself (ADR-0009).
+    private const string DateTimeOnlySupport = """
             internal static bool TryDateOnly(object? raw, out System.DateOnly value)
             {
                 raw = Unwrap(raw);
@@ -1013,6 +1030,9 @@ public static class ParserEmitter
                 value = default; return false;
             }
 
+        """;
+
+    private const string SupportClassTail = """
             internal static bool TryBytes(object? raw, out byte[] value)
             {
                 raw = Unwrap(raw);

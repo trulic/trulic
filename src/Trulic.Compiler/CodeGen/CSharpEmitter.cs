@@ -320,11 +320,23 @@ public static class CSharpEmitter
         // Accumulating boundary parsers (#269/#270) are emitted as members on
         // each type (spliced by the type emitters above). The shared untyped-
         // input coercion helpers are emitted once per module that has any
-        // parseable type.
+        // parseable type; the DateOnly/TimeOnly helpers ride along only when a
+        // parseable type actually uses `Date`/`Time` (netstandard2.0 hosts).
         var hasParseable = types.Count > 0 || unions.Count > 0 || shapes.Count > 0 || entities.Count > 0;
         if (hasParseable)
-            yield return ($"{EmittedTypeNames.ParseSupportClass}.g.cs", Wrap(ParserEmitter.EmitSupportClass()));
+        {
+            var usesDateOrTime =
+                types.Any(t => TypeRefUsesDateOrTime(t.BaseType))
+                || shapes.SelectMany(s => s.Fields).Any(f => TypeRefUsesDateOrTime(f.Type))
+                || entities.SelectMany(e => e.Fields).Any(f => TypeRefUsesDateOrTime(f.Type))
+                || unions.SelectMany(u => u.Variants).SelectMany(v => v.Fields).Any(f => TypeRefUsesDateOrTime(f.Type));
+            yield return ($"{EmittedTypeNames.ParseSupportClass}.g.cs", Wrap(ParserEmitter.EmitSupportClass(usesDateOrTime)));
+        }
     }
+
+    private static bool TypeRefUsesDateOrTime(TypeRef type) =>
+        type.Name is "Date" or "Time"
+        || type.TypeArgs.Any(TypeRefUsesDateOrTime);
 
     private static ErrorDecl BuildEffectiveErrorDecl(
         IReadOnlyList<ModuleDecl> visibleModules,

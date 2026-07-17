@@ -1,0 +1,75 @@
+using System;
+using System.IO;
+using Trulic.Cli.Commands;
+using Xunit;
+
+namespace Trulic.Cli.Tests;
+
+/// <summary>
+/// The source-based codegen path (ADR-0009): <c>compile emit</c> writes the
+/// same files the source generator would add at build time, replacing any
+/// stale <c>*.g.cs</c> so a renamed module cannot leave old code behind.
+/// </summary>
+[Collection("CliConsole")]
+public sealed class CompileEmitCommandTests : IDisposable
+{
+    private readonly string _dir = Directory.CreateTempSubdirectory("trulic-emit-").FullName;
+
+    public void Dispose()
+    {
+        Directory.Delete(_dir, recursive: true);
+        GC.SuppressFinalize(this);
+    }
+
+    private const string Module = """
+        module Test.Emit
+
+        pure Double(n: Integer): Integer
+          verify "concrete case" {
+            (3) == 6
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    [Fact]
+    public void Emit_WritesGeneratedFiles_AndReplacesStaleOnes()
+    {
+        var input = Path.Combine(_dir, "src");
+        var output = Path.Combine(_dir, "gen");
+        Directory.CreateDirectory(input);
+        Directory.CreateDirectory(output);
+        File.WriteAllText(Path.Combine(input, "Module.trulic"), Module);
+        File.WriteAllText(Path.Combine(output, "Stale.g.cs"), "// leftover from a renamed module");
+
+        var (exit, outputText) = CliCommandHarness.Run<CompileEmitCommand>(
+            "emit", "--input", input, "--output", output);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("Emitted", outputText);
+        Assert.True(File.Exists(Path.Combine(output, "EmitFunctions.g.cs")));
+        Assert.True(File.Exists(Path.Combine(output, "Test.Emit.__TrulicVerificationManifest.g.cs")));
+        Assert.False(File.Exists(Path.Combine(output, "Stale.g.cs")));
+
+        var functions = File.ReadAllText(Path.Combine(output, "EmitFunctions.g.cs"));
+        Assert.Contains("public static long Double(long n)", functions, StringComparison.Ordinal);
+        Assert.Contains("[System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]", functions, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Emit_WithParseError_ExitsOne_WritesNothing()
+    {
+        var input = Path.Combine(_dir, "bad");
+        var output = Path.Combine(_dir, "bad-gen");
+        Directory.CreateDirectory(input);
+        File.WriteAllText(Path.Combine(input, "Broken.trulic"), "module Broken\n\npure X(: Integer\n");
+
+        var (exit, outputText) = CliCommandHarness.Run<CompileEmitCommand>(
+            "emit", "--input", input, "--output", output);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("Emit aborted", outputText);
+        Assert.False(Directory.Exists(output));
+    }
+}

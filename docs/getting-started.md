@@ -154,6 +154,10 @@ trulic compile verify --input ./domain --coverage ./coverage/trulic.xml
 # Parse and analyze without executing verifications
 trulic compile check --input ./domain
 
+# Write the generated C# to a directory (source-based alternative to the
+# build-time source generator; byte-identical output)
+trulic compile emit --input ./domain --output ./Generated
+
 # Render living documentation (JSON + Markdown + Mermaid state diagrams)
 trulic compile docs --input ./domain --output ./docs-out
 ```

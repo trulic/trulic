@@ -1,0 +1,113 @@
+using System.ComponentModel;
+using Spectre.Console;
+using Spectre.Console.Cli;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Config;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Cli.Commands;
+
+/// <summary>
+/// Emits the generated C# for a .trulic source tree to a directory — the
+/// source-based alternative to the build-time source generator, and the
+/// regeneration tool for checked-in bootstrap snapshots (ADR-0009). The
+/// output is byte-identical to what <c>Trulic.SourceGenerator</c> adds at
+/// build time for the same input: both paths go through
+/// <see cref="CodeGenPipeline.EmitProject(System.Collections.Generic.IReadOnlyList{ModuleDecl}, System.Collections.Generic.IReadOnlyList{string}, TrulicProjectConfig?)"/>.
+/// </summary>
+public sealed class CompileEmitCommand : Command<CompileEmitCommand.Settings>
+{
+    public sealed class Settings : CommandSettings
+    {
+        [CommandOption("-i|--input <DIR>")]
+        [Description("Directory containing .trulic source files")]
+        public required string InputDir { get; init; }
+
+        [CommandOption("-o|--output <DIR>")]
+        [Description("Directory to write the generated .g.cs files to (existing *.g.cs in it are replaced)")]
+        public required string OutputDir { get; init; }
+
+        [CommandOption("--config <PATH>")]
+        [Description("Path to trulic.json project config (default: auto-discovered from --input)")]
+        public string? ConfigPath { get; init; }
+    }
+
+    protected override int Execute(CommandContext context, Settings settings, CancellationToken cancellationToken)
+    {
+        if (!Directory.Exists(settings.InputDir))
+        {
+            AnsiConsole.MarkupLine($"[red]Error:[/] Input directory not found: [yellow]{Markup.Escape(settings.InputDir)}[/]");
+            return 1;
+        }
+
+        var files = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories);
+        if (files.Length == 0)
+        {
+            AnsiConsole.MarkupLine("[yellow]No .trulic files found.[/]");
+            return 0;
+        }
+
+        var (config, configDiagnostics) = settings.ConfigPath is not null
+            ? TrulicProjectConfigLoader.Load(settings.ConfigPath)
+            : TrulicProjectConfigLoader.Discover(settings.InputDir);
+        foreach (var diag in configDiagnostics)
+            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
+
+        var modules = new List<ModuleDecl>();
+        var modulePaths = new List<string>();
+        var hasErrors = false;
+        foreach (var path in files)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var (module, diagnostics) = TrulicParser.TryParse(File.ReadAllText(path));
+            foreach (var diag in diagnostics)
+            {
+                DiagnosticOutput.WriteDiagnosticLine(diag, Path.GetFileName(path));
+                hasErrors |= diag.Severity == DiagnosticSeverity.Error;
+            }
+            if (module is not null)
+            {
+                modules.Add(module);
+                modulePaths.Add(path);
+            }
+        }
+
+        if (modules.Count > 0)
+        {
+            var analysis = SemanticAnalyzer.Analyze(modules, config);
+            foreach (var diag in analysis.Diagnostics)
+            {
+                DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
+                hasErrors |= diag.Severity == DiagnosticSeverity.Error;
+            }
+        }
+
+        if (hasErrors)
+        {
+            AnsiConsole.MarkupLine("[red]Emit aborted due to errors.[/]");
+            return 1;
+        }
+
+        var sources = CodeGenPipeline.EmitProject(modules, modulePaths, config);
+
+        Directory.CreateDirectory(settings.OutputDir);
+        // Replace, don't accumulate: a renamed module must not leave its old
+        // file behind, or the snapshot would compile stale code.
+        foreach (var stale in Directory.GetFiles(settings.OutputDir, "*.g.cs", SearchOption.TopDirectoryOnly))
+            File.Delete(stale);
+
+        var count = 0;
+        foreach (var (hintName, sourceText) in sources)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            File.WriteAllText(Path.Combine(settings.OutputDir, hintName), sourceText);
+            count++;
+        }
+
+        AnsiConsole.MarkupLine($"Emitted [green]{count}[/] file(s) to [blue]{Markup.Escape(settings.OutputDir)}[/].");
+        return 0;
+    }
+}

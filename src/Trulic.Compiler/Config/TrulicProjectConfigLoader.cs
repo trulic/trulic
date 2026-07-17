@@ -560,14 +560,15 @@ public static class TrulicProjectConfigLoader
     {
         if (config.Diagnostics.TryGetValue(diagnostic.Code, out var overrideSeverity))
         {
-            if (overrideSeverity == ConfigSeverityOverride.None)
+            var effect = ConfigSeverityPolicy.ConfigSeverityPolicyFunctions
+                .ApplyOverride(ToPolicy(overrideSeverity));
+            if (effect is ConfigSeverityPolicy.OverrideEffect.Variants.Adjusted adjusted)
             {
-                result = diagnostic;
-                return false;
+                result = diagnostic with { Severity = FromPolicy(adjusted.Severity) };
+                return true;
             }
-
-            result = diagnostic with { Severity = MapSeverity(overrideSeverity) };
-            return true;
+            result = diagnostic;
+            return false; // Dropped
         }
 
         result = diagnostic;
@@ -575,45 +576,63 @@ public static class TrulicProjectConfigLoader
     }
 
     // -------------------------------------------------------------------------
+    // Thin adapters onto the policy compiled from ConfigSeverityPolicy.trulic
+    // (the checked-in bootstrap snapshot under Generated/, ADR-0009). The
+    // decisions live in the Trulic module; these methods translate vocabulary.
+    // -------------------------------------------------------------------------
 
     private static bool TryParseSeverity(string value, out ConfigSeverityOverride result)
     {
-        result = value switch
+        if (ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.ParseSeverityToken(value)
+            is ConfigSeverityPolicy.SeverityParse.Variants.Recognized recognized)
         {
-            "error" => ConfigSeverityOverride.Error,
-            "warning" => ConfigSeverityOverride.Warning,
-            "info" => ConfigSeverityOverride.Info,
-            "none" => ConfigSeverityOverride.None,
-            _ => (ConfigSeverityOverride)(-1),
-        };
-        return (int)result >= 0;
+            result = FromPolicy(recognized.Value);
+            return true;
+        }
+        result = (ConfigSeverityOverride)(-1);
+        return false;
     }
 
-    private static DiagnosticSeverity MapSeverity(ConfigSeverityOverride o) => o switch
-    {
-        ConfigSeverityOverride.Error => DiagnosticSeverity.Error,
-        ConfigSeverityOverride.Warning => DiagnosticSeverity.Warning,
-        _ => DiagnosticSeverity.Info,
-    };
+    private static DiagnosticSeverity MapSeverity(ConfigSeverityOverride o) =>
+        FromPolicy(ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(ToPolicy(o)));
 
     /// <summary>
-    /// TRULIC1xxx (syntax) and TRULIC2xxx (semantic) codes cannot be overridden.
-    /// TRULIC3011 (ADR-0005 purity gate) is a deliberate exception within the
-    /// otherwise-overridable TRULIC3xxx (verification) range: it is a soundness
-    /// floor, and a `trulic.json` severity knob would be suppression by another
-    /// name (and would ship to every consumer under source-as-canonical).
+    /// Which codes accept a trulic.json override is decided by
+    /// <c>ConfigSeverityPolicy.IsOverridable</c> over the code's thousands
+    /// band (with the documented TRULIC2051 / TRULIC3011 exceptions); this
+    /// adapter only extracts the band digit from the code string.
     /// </summary>
     private static bool IsOverridable(string code)
     {
-        if (code.StartsWith("TRULIC1", StringComparison.Ordinal)) return false;
-        // The examples-tier boundary (#277) is structural, not a soundness
-        // floor: an adopter who deliberately vendors an example as their own
-        // code may downgrade it. It is the one semantic code that is overridable.
-        if (code == DiagnosticCodes.ExamplesImportRestriction) return true;
-        if (code.StartsWith("TRULIC2", StringComparison.Ordinal)) return false;
-        if (code == DiagnosticCodes.ImpureExternImplementation) return false;
-        return true;
+        var band = code.StartsWith("TRULIC", StringComparison.Ordinal)
+            && code.Length > 6 && code[6] >= '0' && code[6] <= '9'
+            ? code[6] - '0'
+            : 0;
+        return ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.IsOverridable(band, code);
     }
+
+    private static ConfigSeverityPolicy.ConfigSeverity ToPolicy(ConfigSeverityOverride o) => o switch
+    {
+        ConfigSeverityOverride.Error => ConfigSeverityPolicy.ConfigSeverity.Error,
+        ConfigSeverityOverride.Warning => ConfigSeverityPolicy.ConfigSeverity.Warning,
+        ConfigSeverityOverride.Info => ConfigSeverityPolicy.ConfigSeverity.Info,
+        _ => ConfigSeverityPolicy.ConfigSeverity.Suppressed,
+    };
+
+    private static ConfigSeverityOverride FromPolicy(ConfigSeverityPolicy.ConfigSeverity severity) => severity switch
+    {
+        ConfigSeverityPolicy.ConfigSeverity.Variants.Error => ConfigSeverityOverride.Error,
+        ConfigSeverityPolicy.ConfigSeverity.Variants.Warning => ConfigSeverityOverride.Warning,
+        ConfigSeverityPolicy.ConfigSeverity.Variants.Info => ConfigSeverityOverride.Info,
+        _ => ConfigSeverityOverride.None,
+    };
+
+    private static DiagnosticSeverity FromPolicy(ConfigSeverityPolicy.RenderedSeverity severity) => severity switch
+    {
+        ConfigSeverityPolicy.RenderedSeverity.Variants.Error => DiagnosticSeverity.Error,
+        ConfigSeverityPolicy.RenderedSeverity.Variants.Warning => DiagnosticSeverity.Warning,
+        _ => DiagnosticSeverity.Info,
+    };
 
     private static readonly Lazy<HashSet<string>> KnownDiagnosticCodes = new(BuildKnownCodes);
 
