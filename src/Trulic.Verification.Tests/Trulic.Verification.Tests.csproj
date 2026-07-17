@@ -20,9 +20,10 @@
   </ItemGroup>
   <ItemGroup>
     <Content Include="..\..\examples\**\*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
-    <!-- The dogfooded policy module: its verify blocks are executed by
-         VerificationPolicyCorpusTests so the shipped rules stay verified. -->
+    <!-- The dogfooded policy modules: their verify blocks are executed (and
+         held at 100% source coverage) by VerificationPolicyCorpusTests. -->
     <Content Include="..\Trulic.Verification\*.trulic" LinkBase="dogfood" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\Trulic.Compiler\**\*.trulic" LinkBase="dogfood" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\stdlib\**\*.trulic" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\stdlib\**\*.impl.cs" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

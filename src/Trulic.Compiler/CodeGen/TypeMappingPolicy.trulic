@@ -1,0 +1,49 @@
+module TypeMappingPolicy
+namespace Trulic.Compiler.CodeGen
+
+rationale {
+  The ABI contract for scalar types: which C# type each Trulic scalar
+  emits as. Integer is the 64-bit default with Int64 its explicit-width
+  spelling and Int32 the narrow option; DateTime carries an offset by
+  design (DateTimeOffset); an unmapped name passes through unchanged —
+  it names a user-declared shape, entity, union, or alias. Generic
+  composition (Option, Result, List, Map) and trait-interface renaming
+  stay in the emitter; this table decides only the scalar vocabulary.
+  Compiled into Trulic.Compiler through the checked-in bootstrap
+  snapshot (ADR-0018).
+}
+
+/// The C# type a Trulic scalar type name emits as.
+pure CsType(name: String): String
+  verify "Scalar ABI mapping" {
+    ("Integer") == "long"
+    ("Int64") == "long"
+    ("Int32") == "int"
+    ("Decimal") == "decimal"
+    ("String") == "string"
+    ("Boolean") == "bool"
+    ("Uuid") == "Guid"
+    ("DateTime") == "DateTimeOffset"
+    ("Date") == "DateOnly"
+    ("Time") == "TimeOnly"
+    ("Void") == "void"
+    ("Bytes") == "byte[]"
+    ("Invoice") == "Invoice"
+  }
+{
+  return match name {
+    "Integer" => "long"
+    "Int64" => "long"
+    "Int32" => "int"
+    "Decimal" => "decimal"
+    "String" => "string"
+    "Boolean" => "bool"
+    "Uuid" => "Guid"
+    "DateTime" => "DateTimeOffset"
+    "Date" => "DateOnly"
+    "Time" => "TimeOnly"
+    "Void" => "void"
+    "Bytes" => "byte[]"
+    _ => name
+  };
+}

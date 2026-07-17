@@ -25,9 +25,11 @@ trulic compile verify --input ./domain --coverage ./coverage/trulic.xml
   blocks are sampled outside the instrumented path, so neither contributes —
   coverage tells you what your **worked examples** exercise.
 
-Known limits: if-*expressions*, `&&`/`||`, and match guards are not
-branch-instrumented; they report as plain lines of their enclosing outcome.
-Transitions and projections are not yet reported.
+Known limits: `&&`/`||` short-circuits are not separately instrumented (the
+enclosing decision's outcome is what gets recorded), and match guards carry
+no outcome of their own — a guard's true/false is visible only through which
+arm was taken. If-expressions **are** instrumented, same as the statement
+form. Transitions and projections are not yet reported.
 
 ## Feeding an existing coverage pipeline
 

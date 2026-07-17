@@ -64,7 +64,7 @@ public static class ExprSnapshotFunctions
     {
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "a", a);
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "b", b);
-        return ((a > b) ? a : b);
+        return ((a > b) ? Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, a) : Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, b));
     }
 
     /// <remarks>

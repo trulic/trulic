@@ -36,28 +36,20 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             isEnabledByDefault: true));
 
     // Apply the project's trulic.json severity overrides to a diagnostic for
-    // *reporting*, mirroring how the CLI renders/fails on
-    // TrulicProjectConfigLoader.ApplyOverrides (#234). Returns null when the
-    // code is overridden to "none" (suppressed). Emission stays gated on the
-    // intrinsic (pre-override) severity, matching the CLI, which still compiles
-    // a project whose only "errors" are escalated suggestions.
+    // *reporting*, through the same dogfooded ConfigSeverityPolicy decision
+    // the CLI applies (TrulicProjectConfigLoader.TryApplyOverride, #234).
+    // Returns null when the code is overridden to "none" (suppressed).
+    // Emission stays gated on the intrinsic (pre-override) severity, matching
+    // the CLI, which still compiles a project whose only "errors" are
+    // escalated suggestions.
     private static CompilerDiagnostic? ApplyOverride(
         CompilerDiagnostic diag, Trulic.Compiler.Config.TrulicProjectConfig? config)
     {
-        if (config is null || !config.Diagnostics.TryGetValue(diag.Code, out var ov))
+        if (config is null)
             return diag;
-
-        switch (ov)
-        {
-            case Trulic.Compiler.Config.ConfigSeverityOverride.None:
-                return null;
-            case Trulic.Compiler.Config.ConfigSeverityOverride.Error:
-                return diag with { Severity = CompilerSeverity.Error };
-            case Trulic.Compiler.Config.ConfigSeverityOverride.Warning:
-                return diag with { Severity = CompilerSeverity.Warning };
-            default:
-                return diag with { Severity = CompilerSeverity.Info };
-        }
+        return Trulic.Compiler.Config.TrulicProjectConfigLoader.TryApplyOverride(diag, config, out var adjusted)
+            ? adjusted
+            : null;
     }
 
     // Trulic's SourceLocation carries a 1-based line/column but no character

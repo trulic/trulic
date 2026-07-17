@@ -389,7 +389,7 @@ public static class ManifestEmitter
 
         if (expected.EqualityValue is not null)
         {
-            var expectedCode = CoerceValue(expected.EqualityValue, func.ReturnType);
+            var expectedCode = CoerceExpectation(expected.EqualityValue, func.ReturnType);
             var castType = LiteralCastType(expected.EqualityValue, func.ReturnType);
             var actualCast = castType is not null ? $"({castType})(__actual)" : "(object?)__actual";
             var expectedCast = castType is not null ? $"({castType})(__expected)" : "(object?)__expected";
@@ -445,7 +445,7 @@ public static class ManifestEmitter
                     var fieldType = parts.Length >= 2 && field.Path.Count == 1
                         ? ResolveVariantFieldType(module, parts[0], parts[^1], field.Path[0])
                         : null;
-                    var expectedFieldCode = CoerceValue(field.Value, fieldType);
+                    var expectedFieldCode = CoerceExpectation(field.Value, fieldType);
                     var castType = LiteralCastType(field.Value, fieldType);
                     string actualCast, expectedCast;
                     if (castType is not null)
@@ -727,7 +727,7 @@ public static class ManifestEmitter
             sb.AppendLine("                    var __actual = __result;");
         }
 
-        var expectedCode = CoerceValue(expectedValue, successType);
+        var expectedCode = CoerceExpectation(expectedValue, successType);
         sb.AppendLine($"                    var __expected = {expectedCode};");
 
         // Bytes (byte[]) has no value equality — compare structurally. This is
@@ -958,7 +958,7 @@ public static class ManifestEmitter
                 // into DateTime/Uuid/etc. — matches what the equality check
                 // does at the top level.
                 var fieldType = ResolvePathType(module, subjectTypeName, field.Path);
-                var expectedCode = CoerceValue(field.Value, fieldType);
+                var expectedCode = CoerceExpectation(field.Value, fieldType);
                 var castType = LiteralCastType(field.Value, fieldType);
                 string actualCast, expectedCast;
                 if (castType is not null)
@@ -1269,6 +1269,14 @@ public static class ManifestEmitter
 
     private static string CoerceValue(AstNode value, TypeRef? targetType) =>
         ExpressionEmitter.EmitCoerced(value, targetType);
+
+    /// <summary>
+    /// Expectation-value emission (`var __expected = …`): unlike inputs and
+    /// construct fields, the initializer is not target-typed, so an untyped
+    /// `None` must be spelled as a typed `default(T)`.
+    /// </summary>
+    private static string CoerceExpectation(AstNode value, TypeRef? targetType) =>
+        ExpressionEmitter.EmitCoerced(value, targetType, typeUntypedNone: true);
 
     /// <summary>Maps a Trulic intrinsic member name to its C# equivalent.</summary>
     private static string MapMemberName(string name) => name == "length" ? "Length" : name;

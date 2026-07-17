@@ -1,0 +1,256 @@
+# Module: VerificationPolicy
+
+_Emit namespace: `Trulic.Verification.VerificationPolicy`_
+
+## Rationale
+
+> Single source of truth for how the four-state verification outcome model
+> (ADR-0002) is folded, exported, and rendered by the toolchain: TRX and
+> JUnit export outcomes, documentation badges, worst-outcome precedence,
+> proof-engine outcome classification, diagnostic selection, proof-cache
+> eligibility, and the CLI exit-code decision. The exporters, converters,
+> and commands call the functions generated from this module instead of
+> re-implementing the policy — the toolchain is its own first adopter.
+
+## Unions
+
+### `VerificationState`
+
+The four-state outcome model locked by ADR-0002.
+
+- **`Verified`**
+- **`Failed`**
+- **`Unverified`**
+- **`Refused`**
+
+### `ClaimKind`
+
+The claim kinds that produce verification result rows.
+
+- **`Verify`**
+- **`Proof`**
+- **`Conjecture`**
+- **`ModuleVc`**
+
+### `DiagnosticSeverity`
+
+Severity a policy-selected diagnostic is reported at.
+
+- **`Warning`**
+- **`Error`**
+
+### `DiagnosticChoice`
+
+Whether a claim outcome surfaces a diagnostic, and if so which code at
+which severity. NoDiagnostic covers outcomes rendered through other
+channels (results, decorations, module-VC ownership).
+
+- **`NoDiagnostic`**
+- **`Emit`(Code: String, Severity: DiagnosticSeverity)**
+
+### `ProofEngineOutcome`
+
+Proof-discharge engine outcomes. ExternTainted is a permanently
+undischargeable proof — distinct from Refused, which is a documented
+encoder boundary that later encoder versions may widen.
+
+- **`Verified`**
+- **`Failed`**
+- **`Refused`**
+- **`Unverified`**
+- **`ExternTainted`**
+
+### `RefusalKind`
+
+Why the #268 refusal predicate blocked a proof. Operator (a non-exact
+Decimal operation) and OutOfModule (a callee body the encoder cannot
+see) are widenable "can't-yet" boundaries; ExternTaint is the permanent
+"can't-ever" line.
+
+- **`Operator`**
+- **`OutOfModule`**
+- **`ExternTaint`**
+
+## Functions
+
+### `pure RefusalOutcome(kind: RefusalKind): ProofEngineOutcome`
+
+Engine outcome for a refused proof: extern taint is permanently
+undischargeable and must not be masked as an ordinary refusal, so it
+keeps its own outcome (surfaced downstream as Unverified/TRULIC3013);
+every widenable refusal reports the documented encoder boundary.
+
+**Verified behaviors:**
+
+- **Refusal classification** _[verified]_
+  - `RefusalKind.Operator` == ProofEngineOutcome.Refused
+  - `RefusalKind.OutOfModule` == ProofEngineOutcome.Refused
+  - `RefusalKind.ExternTaint` == ProofEngineOutcome.ExternTainted
+
+### `pure TrxOutcome(state: VerificationState): String`
+
+TRX per-test outcome attribute. Unverified counts as failed so CI never
+reports an unproven claim as green; Refused maps to NotExecuted so TRX
+consumers treat a documented refusal as skipped, not build-breaking.
+
+**Verified behaviors:**
+
+- **TRX outcome per state** _[verified]_
+  - `VerificationState.Verified` == "Passed"
+  - `VerificationState.Failed` == "Failed"
+  - `VerificationState.Unverified` == "Failed"
+  - `VerificationState.Refused` == "NotExecuted"
+
+### `pure JUnitOutcome(state: VerificationState): String`
+
+JUnit testcase outcome. Same policy as TRX in JUnit's vocabulary:
+pass carries no child element, failure covers Failed and Unverified,
+skipped covers Refused.
+
+**Verified behaviors:**
+
+- **JUnit outcome per state** _[verified]_
+  - `VerificationState.Verified` == "passed"
+  - `VerificationState.Failed` == "failure"
+  - `VerificationState.Unverified` == "failure"
+  - `VerificationState.Refused` == "skipped"
+
+### `pure CountsAsFailure(state: VerificationState): Boolean`
+
+Whether a state counts as a failure in export counters and summary
+outcomes (TRX failed counter, JUnit failures attribute).
+
+**Verified behaviors:**
+
+- **Failure counting per state** _[verified]_
+  - `VerificationState.Verified` == false
+  - `VerificationState.Failed` == true
+  - `VerificationState.Unverified` == true
+  - `VerificationState.Refused` == false
+
+### `pure CountsAsSkipped(state: VerificationState): Boolean`
+
+Whether a state counts as skipped in export counters (TRX notExecuted,
+JUnit skipped).
+
+**Verified behaviors:**
+
+- **Skip counting per state** _[verified]_
+  - `VerificationState.Verified` == false
+  - `VerificationState.Failed` == false
+  - `VerificationState.Unverified` == false
+  - `VerificationState.Refused` == true
+
+### `pure DocBadge(state: VerificationState): String`
+
+Documentation badge rendered for a claim status (#407).
+
+**Verified behaviors:**
+
+- **Doc badge per state** _[verified]_
+  - `VerificationState.Verified` == "verified"
+  - `VerificationState.Failed` == "failed"
+  - `VerificationState.Unverified` == "unverified"
+  - `VerificationState.Refused` == "refused"
+
+### `pure SeverityRank(state: VerificationState): Integer`
+
+Badge precedence when folding several assertion outcomes into one
+block-level status: failed > unverified > refused > verified.
+
+**Verified behaviors:**
+
+- **Precedence ranks** _[verified]_
+  - `VerificationState.Failed` == 3
+  - `VerificationState.Unverified` == 2
+  - `VerificationState.Refused` == 1
+  - `VerificationState.Verified` == 0
+
+### `pure WorstOf(a: VerificationState, b: VerificationState): VerificationState`
+
+Fold two outcomes into the one that dominates the block badge.
+
+**Verified behaviors:**
+
+- **Worst outcome wins** _[verified]_
+  - `(VerificationState.Verified, VerificationState.Failed)` == VerificationState.Failed
+  - `(VerificationState.Unverified, VerificationState.Refused)` == VerificationState.Unverified
+  - `(VerificationState.Refused, VerificationState.Verified)` == VerificationState.Refused
+  - `(VerificationState.Verified, VerificationState.Verified)` == VerificationState.Verified
+
+### `pure ProofOutcomeState(outcome: ProofEngineOutcome): VerificationState`
+
+Map a proof-discharge engine outcome onto the four-state model.
+ExternTainted is exactly Unverified's documented meaning (ADR-0002):
+the claim is not discharged and never will be by this route.
+
+**Verified behaviors:**
+
+- **Engine outcome classification** _[verified]_
+  - `ProofEngineOutcome.Verified` == VerificationState.Verified
+  - `ProofEngineOutcome.Failed` == VerificationState.Failed
+  - `ProofEngineOutcome.Refused` == VerificationState.Refused
+  - `ProofEngineOutcome.Unverified` == VerificationState.Unverified
+  - `ProofEngineOutcome.ExternTainted` == VerificationState.Unverified
+
+### `pure IsCacheable(state: VerificationState): Boolean`
+
+Whether a claim outcome may enter the proof cache. Unverified is
+excluded: it can be transient (a Z3 timeout under load), and freezing
+it under the logic-hash key would stop an idle machine ever retrying
+until the logic changes (#392).
+
+**Verified behaviors:**
+
+- **Cache eligibility per state** _[verified]_
+  - `VerificationState.Verified` == true
+  - `VerificationState.Failed` == true
+  - `VerificationState.Refused` == true
+  - `VerificationState.Unverified` == false
+
+### `pure DiagnosticFor(kind: ClaimKind, state: VerificationState, externTaint: Boolean): DiagnosticChoice`
+
+Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013).
+Verified outcomes and module-VC rows surface nothing here: Verified is a
+non-event, and module-VC diagnostics are owned by the VC generator.
+Failed proofs and conjectures render through the result-failure path.
+
+**Verified behaviors:**
+
+- **Diagnostic selection** _[verified]_
+  - `(ClaimKind.Proof, VerificationState.Verified, false)` == DiagnosticChoice.NoDiagnostic
+  - `(ClaimKind.ModuleVc, VerificationState.Failed, false)` == DiagnosticChoice.NoDiagnostic
+  - `(ClaimKind.Proof, VerificationState.Refused, false)` == DiagnosticChoice.Emit("TRULIC3006", DiagnosticSeverity.Warning)
+  - `(ClaimKind.Conjecture, VerificationState.Refused, false)` == DiagnosticChoice.Emit("TRULIC3008", DiagnosticSeverity.Warning)
+  - `(ClaimKind.Proof, VerificationState.Unverified, true)` == DiagnosticChoice.Emit("TRULIC3013", DiagnosticSeverity.Error)
+  - `(ClaimKind.Proof, VerificationState.Unverified, false)` == DiagnosticChoice.Emit("TRULIC3007", DiagnosticSeverity.Error)
+  - `(ClaimKind.Proof, VerificationState.Failed, false)` == DiagnosticChoice.NoDiagnostic
+  - `(ClaimKind.Verify, VerificationState.Failed, false)` == DiagnosticChoice.Emit("TRULIC3010", DiagnosticSeverity.Error)
+
+### `pure FailingCount(failed: Integer, unverified: Integer, refused: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean): Integer`
+
+How many result rows flip the build, given the states `--fail-on`
+treats as failing. Refused defaults to warning-level and only counts
+when explicitly opted in.
+
+**Verified behaviors:**
+
+- **Fail-on selection** _[verified]_
+  - `(2, 1, 3, true, true, false)` == 3
+  - `(2, 1, 3, true, true, true)` == 6
+  - `(2, 1, 3, false, false, false)` == 0
+  - `(0, 0, 5, true, true, false)` == 0
+
+### `pure VerifyExitCode(failed: Integer, unverified: Integer, refused: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean): Integer`
+
+The `compile verify` process exit code: non-zero iff any state counted
+by the `--fail-on` policy occurred.
+
+**Verified behaviors:**
+
+- **Exit code decision** _[verified]_
+  - `(0, 0, 0, true, true, false)` == 0
+  - `(1, 0, 0, true, true, false)` == 1
+  - `(0, 0, 4, true, true, false)` == 0
+  - `(0, 0, 4, true, true, true)` == 1
+

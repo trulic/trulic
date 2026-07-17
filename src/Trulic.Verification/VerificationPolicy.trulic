@@ -52,6 +52,33 @@ union ProofEngineOutcome {
   ExternTainted
 }
 
+/// Why the #268 refusal predicate blocked a proof. Operator (a non-exact
+/// Decimal operation) and OutOfModule (a callee body the encoder cannot
+/// see) are widenable "can't-yet" boundaries; ExternTaint is the permanent
+/// "can't-ever" line.
+union RefusalKind {
+  Operator
+  OutOfModule
+  ExternTaint
+}
+
+/// Engine outcome for a refused proof: extern taint is permanently
+/// undischargeable and must not be masked as an ordinary refusal, so it
+/// keeps its own outcome (surfaced downstream as Unverified/TRULIC3013);
+/// every widenable refusal reports the documented encoder boundary.
+pure RefusalOutcome(kind: RefusalKind): ProofEngineOutcome
+  verify "Refusal classification" {
+    (RefusalKind.Operator) == ProofEngineOutcome.Refused
+    (RefusalKind.OutOfModule) == ProofEngineOutcome.Refused
+    (RefusalKind.ExternTaint) == ProofEngineOutcome.ExternTainted
+  }
+{
+  return match kind {
+    ExternTaint => ProofEngineOutcome.ExternTainted
+    _ => ProofEngineOutcome.Refused
+  };
+}
+
 /// TRX per-test outcome attribute. Unverified counts as failed so CI never
 /// reports an unproven claim as green; Refused maps to NotExecuted so TRX
 /// consumers treat a documented refusal as skipped, not build-breaking.

@@ -1,0 +1,119 @@
+module ConfigSeverityPolicy
+namespace Trulic.Compiler.Config
+
+rationale {
+  Single source of truth for the trulic.json diagnostic-severity rules:
+  which severity tokens are recognized, how an override renders as a
+  diagnostic severity, which diagnostic codes may be overridden at all
+  (band 1 syntax and band 2 semantic codes are locked, with documented
+  exceptions), and what applying an override does to a diagnostic. The
+  loader calls the functions generated from this module — compiled into
+  Trulic.Compiler itself through the checked-in bootstrap snapshot
+  (ADR-0018), the first Trulic inside the compiler.
+}
+
+/// A recognized trulic.json severity override value.
+union ConfigSeverity {
+  Error
+  Warning
+  Info
+  Suppressed
+}
+
+/// Result of parsing a trulic.json severity token (already lowercased at
+/// the boundary).
+union SeverityParse {
+  Recognized(Value: ConfigSeverity)
+  Unrecognized
+}
+
+/// Severity vocabulary a rendered diagnostic can carry.
+union RenderedSeverity {
+  Error
+  Warning
+  Info
+}
+
+/// What applying an override does to a diagnostic: Suppressed drops it,
+/// anything else adjusts its severity.
+union OverrideEffect {
+  Dropped
+  Adjusted(Severity: RenderedSeverity)
+}
+
+/// Parse a lowercased trulic.json severity token.
+pure ParseSeverityToken(token: String): SeverityParse
+  verify "Recognized tokens" {
+    ("error") == SeverityParse.Recognized(ConfigSeverity.Error)
+    ("warning") == SeverityParse.Recognized(ConfigSeverity.Warning)
+    ("info") == SeverityParse.Recognized(ConfigSeverity.Info)
+    ("none") == SeverityParse.Recognized(ConfigSeverity.Suppressed)
+    ("silent") == SeverityParse.Unrecognized
+  }
+{
+  return match token {
+    "error" => SeverityParse.Recognized(ConfigSeverity.Error)
+    "warning" => SeverityParse.Recognized(ConfigSeverity.Warning)
+    "info" => SeverityParse.Recognized(ConfigSeverity.Info)
+    "none" => SeverityParse.Recognized(ConfigSeverity.Suppressed)
+    _ => SeverityParse.Unrecognized
+  };
+}
+
+/// How an override value renders as a diagnostic severity. Suppressed
+/// never renders — its diagnostics are dropped before rendering — so it
+/// maps to the weakest severity to keep the function total.
+pure RenderSeverity(o: ConfigSeverity): RenderedSeverity
+  verify "Severity rendering" {
+    (ConfigSeverity.Error) == RenderedSeverity.Error
+    (ConfigSeverity.Warning) == RenderedSeverity.Warning
+    (ConfigSeverity.Info) == RenderedSeverity.Info
+    (ConfigSeverity.Suppressed) == RenderedSeverity.Info
+  }
+{
+  return match o {
+    Error => RenderedSeverity.Error
+    Warning => RenderedSeverity.Warning
+    _ => RenderedSeverity.Info
+  };
+}
+
+/// What applying a configured override does to a diagnostic.
+pure ApplyOverride(o: ConfigSeverity): OverrideEffect
+  verify "Override effect" {
+    (ConfigSeverity.Suppressed) == OverrideEffect.Dropped
+    (ConfigSeverity.Error) == OverrideEffect.Adjusted(RenderedSeverity.Error)
+    (ConfigSeverity.Warning) == OverrideEffect.Adjusted(RenderedSeverity.Warning)
+    (ConfigSeverity.Info) == OverrideEffect.Adjusted(RenderedSeverity.Info)
+  }
+{
+  return match o {
+    Suppressed => OverrideEffect.Dropped
+    _ => OverrideEffect.Adjusted(RenderSeverity(o))
+  };
+}
+
+/// Whether a diagnostic code accepts a trulic.json severity override.
+/// Band 1 (syntax) and band 2 (semantic) codes are locked — a program
+/// either parses and typechecks or it doesn't. TRULIC2051 (the
+/// examples-tier import boundary, #277) is the one structural exception
+/// an adopter may deliberately downgrade. TRULIC3011 (the ADR-0005 purity
+/// gate) is a soundness floor inside the otherwise-overridable band 3.
+pure IsOverridable(band: Integer, code: String): Boolean
+  verify "Override bands" {
+    (1, "TRULIC1001") == false
+    (2, "TRULIC2051") == true
+    (2, "TRULIC2038") == false
+    (3, "TRULIC3011") == false
+    (3, "TRULIC3005") == true
+    (9, "TRULIC9001") == true
+  }
+{
+  return table (band, code) {
+    (1, _) => false
+    (2, "TRULIC2051") => true
+    (2, _) => false
+    (_, "TRULIC3011") => false
+    (_, _) => true
+  };
+}

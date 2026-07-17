@@ -39,6 +39,10 @@ app.Configure(config =>
             .WithDescription("Parse and analyze without executing verifications")
             .WithExample("compile", "check", "--input", "./domain");
 
+        compile.AddCommand<CompileEmitCommand>("emit")
+            .WithDescription("Write the generated C# for a .trulic source tree to a directory (source-based codegen, ADR-0018)")
+            .WithExample("compile", "emit", "--input", "./domain", "--output", "./Generated");
+
         compile.AddCommand<CompileDocsCommand>("docs")
             .WithDescription("Render living documentation (JSON + Markdown + Mermaid) from .trulic sources")
             .WithExample("compile", "docs", "--input", "./domain", "--output", "./docs-out");

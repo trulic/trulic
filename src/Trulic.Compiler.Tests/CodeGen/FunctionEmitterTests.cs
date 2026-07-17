@@ -749,18 +749,21 @@ public class FunctionEmitterTests
             }
             """);
 
-        Assert.Contains("/// <param name=\"moment\">Ambient <c>Moment</c> capability: "
-            + "the frozen UTC instant for this operation. Injected by the runtime; "
-            + "host callers may pass an explicit value, and when omitted it defaults "
-            + "to <c>DateTimeOffset.UtcNow</c> at call time.</param>", code);
-        Assert.Contains("/// <param name=\"causeId\">Ambient <c>CauseId</c> capability: "
+        // The docs must match ADR-0011: capabilities are required host-supplied
+        // parameters with no manufactured default, so no wording may promise an
+        // injected fallback (UtcNow / fresh Guid / 0) — the sibling
+        // ContextualFunction_WithMoment test bans those strings outright.
+        Assert.Contains("/// <param name=\"moment\"><c>Moment</c> capability: "
+            + "the frozen UTC instant for this operation. A required host-supplied "
+            + "value — the domain never reads the clock itself (ADR-0011).</param>", code);
+        Assert.Contains("/// <param name=\"causeId\"><c>CauseId</c> capability: "
             + "the correlation id linking any emitted events back to their cause. "
-            + "Injected by the runtime; host callers may pass an explicit value, and "
-            + "when omitted a fresh <c>Guid</c> is generated.</param>", code);
-        Assert.Contains("/// <param name=\"seed\">Ambient <c>Seed</c> capability: "
-            + "the deterministic seed for reproducible sampling. Injected by the "
-            + "runtime; host callers may pass an explicit value, and when omitted it "
-            + "defaults to <c>0</c>.</param>", code);
+            + "A required host-supplied value — the domain never generates identity "
+            + "itself (ADR-0011).</param>", code);
+        Assert.Contains("/// <param name=\"seed\"><c>Seed</c> capability: "
+            + "the deterministic seed for reproducible sampling. A required "
+            + "host-supplied value — the domain never sources randomness itself "
+            + "(ADR-0011).</param>", code);
         // Exactly one <param> per capability — no docs for user parameters here.
         Assert.Equal(3, code.Split("<param name=", StringSplitOptions.None).Length - 1);
     }

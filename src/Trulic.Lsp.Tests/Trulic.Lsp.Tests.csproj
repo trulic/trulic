@@ -19,6 +19,9 @@
     <!-- Real-world corpus for symbol-graph walker tests: every language construct -->
     <Content Include="..\..\examples\**\*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\stdlib\**\*.trulic" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The dogfooded LSP rendering policy: its verify blocks are executed
+         (and held at 100% source coverage) by LspPolicyCorpusTests. -->
+    <Content Include="..\Trulic.Lsp\*.trulic" LinkBase="dogfood" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Trulic.Lsp\Trulic.Lsp.csproj" />

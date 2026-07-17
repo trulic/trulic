@@ -359,27 +359,6 @@ internal static class __TrulicParseSupport
         if (raw is string s && System.DateTimeOffset.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
         value = default; return false;
     }
-
-    internal static bool TryDateOnly(object? raw, out System.DateOnly value)
-    {
-        raw = Unwrap(raw);
-        if (raw is System.DateOnly d) { value = d; return true; }
-        if (raw is System.DateTime dt) { value = System.DateOnly.FromDateTime(dt); return true; }
-        if (raw is System.DateTimeOffset dto) { value = System.DateOnly.FromDateTime(dto.DateTime); return true; }
-        if (raw is string s && System.DateOnly.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
-        value = default; return false;
-    }
-
-    internal static bool TryTimeOnly(object? raw, out System.TimeOnly value)
-    {
-        raw = Unwrap(raw);
-        if (raw is System.TimeOnly t) { value = t; return true; }
-        if (raw is System.DateTime dt) { value = System.TimeOnly.FromDateTime(dt); return true; }
-        if (raw is System.DateTimeOffset dto) { value = System.TimeOnly.FromDateTime(dto.DateTime); return true; }
-        if (raw is string s && System.TimeOnly.TryParse(s, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var p)) { value = p; return true; }
-        value = default; return false;
-    }
-
     internal static bool TryBytes(object? raw, out byte[] value)
     {
         raw = Unwrap(raw);

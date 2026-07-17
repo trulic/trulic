@@ -1,0 +1,46 @@
+module SmtEncodingPolicy
+namespace Trulic.Verification
+
+rationale {
+  The #268 proof-encoding contract: which SMT sort family each Trulic
+  type name is discharged under. Integer widths share the unbounded Int
+  sort; Decimal and Money encode as Real (Money's currency tag rides on
+  the Trulic type system, so the day-one encoder reasons about the
+  amount only); everything else — strings, shapes, traits, lists — is a
+  per-name uninterpreted sort reasoned about by structural equality.
+  The encoder calls the function generated from this module; widening
+  the mapping (datatype encodings for unions, sequence theory for
+  lists) means changing this file.
+}
+
+/// The sort families the day-one encoder discharges under.
+union SmtSort {
+  IntSort
+  RealSort
+  BoolSort
+  Uninterpreted
+}
+
+/// Sort family for a Trulic type name.
+pure SortFamily(typeName: String): SmtSort
+  verify "Sort classification" {
+    ("Integer") == SmtSort.IntSort
+    ("Int32") == SmtSort.IntSort
+    ("Int64") == SmtSort.IntSort
+    ("Boolean") == SmtSort.BoolSort
+    ("Decimal") == SmtSort.RealSort
+    ("Money") == SmtSort.RealSort
+    ("String") == SmtSort.Uninterpreted
+    ("Invoice") == SmtSort.Uninterpreted
+  }
+{
+  return match typeName {
+    "Integer" => SmtSort.IntSort
+    "Int32" => SmtSort.IntSort
+    "Int64" => SmtSort.IntSort
+    "Boolean" => SmtSort.BoolSort
+    "Decimal" => SmtSort.RealSort
+    "Money" => SmtSort.RealSort
+    _ => SmtSort.Uninterpreted
+  };
+}
