@@ -173,12 +173,8 @@ The pinned public surface of `Trulic.Runtime` (`Option<T>`, `Result<T, E>`, `Tru
 _Avoid_: runtime API, public API (qualify as Runtime ABI).
 
 **Verification runtime**:
-The in-process executor that runs every verification kind (`verify`, `proof`, `conjecture`, whole-module VCs) against the emitted domain code and reports results as `TRULIC3xxx` diagnostics. Singular and definite — there is one. xUnit emission is a downstream export format (opt-in via `<TrulicEmitXUnit>true</TrulicEmitXUnit>` in the adopter's csproj), not the runtime. See [ADR-0002](docs/adr/0002-unified-verification-runtime.md).
+The in-process executor that runs every verification kind (`verify`, `proof`, `conjecture`, whole-module VCs) against the emitted domain code and reports results as `TRULIC3xxx` diagnostics. Singular and definite — there is one, and it is the only execution surface: no xUnit is emitted, and `dotnet build` never runs it (ADR-0016). Its two channels are the LSP and `compile verify`. See [ADR-0002](docs/adr/0002-unified-verification-runtime.md).
 _Avoid_: verification runner, test runner, spec runner.
-
-**Equivalence harness**:
-The permanent CI gate that runs `compile verify` and `compile verify --emit-xunit && dotnet test` over `examples/` + `stdlib/` and fails on divergence. Not a transitional mechanism — it is the contract that the xUnit export agrees with the verification runtime indefinitely.
-_Avoid_: parity test, dual-run check.
 
 **`compile verify`**:
 The canonical CLI command that emits domain code (if stale) and executes every verification through the verification runtime. Exits non-zero on `failed` or `unverified`; `refused` is warning-level by default (overridable via `trulic.json` or `--fail-on`). Replaces v0.1's `compile run`.

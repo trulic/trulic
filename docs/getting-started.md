@@ -111,7 +111,9 @@ The source generator cannot read the filesystem, so `trulic.json` only reaches i
 
 3. Build your project — the generator parses each `.trulic` file, runs semantic analysis, and emits:
    - **Domain code** — C# classes implementing your types, shapes, and functions
-   - **Test suite** — xUnit tests derived from your `verify` blocks (requires `xunit` and `xunit.runner.visualstudio` package references)
+   - **Verification manifest** — the per-module metadata the verification runtime executes for your `verify`, `proof`, and `conjecture` blocks
+
+`dotnet build` emits code and the manifest; it does **not** run your verifications (ADR-0016). Verification reaches you through two channels: the LSP as you edit (see [IDE Integration](#ide-integration)) and `trulic compile verify` in CI (see [Standalone CLI](#standalone-cli)).
 
 Compiler errors and warnings from `.trulic` files appear as standard build diagnostics in your IDE and build output.
 
