@@ -60,7 +60,7 @@ public static class CommonEmitter
     /// <summary>
     /// Maps a Trulic type name to its C# equivalent. The scalar ABI table is
     /// dogfooded policy (<c>TypeMappingPolicy.CsType</c>, compiled in through
-    /// the bootstrap snapshot, ADR-0009); integer widths are guarded
+    /// the bootstrap snapshot, ADR-0018); integer widths are guarded
     /// (checked arithmetic) at the emit sites in ExpressionEmitter.
     /// </summary>
     public static string MapType(string trulicType) =>

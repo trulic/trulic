@@ -12,7 +12,7 @@ _Emit namespace: `Trulic.Compiler.CodeGen.TypeMappingPolicy`_
 > composition (Option, Result, List, Map) and trait-interface renaming
 > stay in the emitter; this table decides only the scalar vocabulary.
 > Compiled into Trulic.Compiler through the checked-in bootstrap
-> snapshot (ADR-0009).
+> snapshot (ADR-0018).
 
 ## Functions
 

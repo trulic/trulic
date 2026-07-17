@@ -99,4 +99,30 @@ public class LspPolicyAdapterTests
         // explicit policy mapping.
         Assert.Equal(6, Enum.GetValues<Lsp.Handlers.CompletionItemKind>().Length);
     }
+
+    [Fact]
+    public void SymbolKindFor_Maps_Every_OutlineDecl()
+    {
+        var lsp = new Dictionary<Lsp.LspPolicy.OutlineDecl, OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind>
+        {
+            [Lsp.LspPolicy.OutlineDecl.Module] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Module,
+            [Lsp.LspPolicy.OutlineDecl.Shape] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Class,
+            [Lsp.LspPolicy.OutlineDecl.Union] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Enum,
+            [Lsp.LspPolicy.OutlineDecl.Error] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Enum,
+            [Lsp.LspPolicy.OutlineDecl.Trait] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Interface,
+            [Lsp.LspPolicy.OutlineDecl.Function] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Function,
+            [Lsp.LspPolicy.OutlineDecl.TypeAlias] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.TypeParameter,
+            [Lsp.LspPolicy.OutlineDecl.Tag] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Key,
+            [Lsp.LspPolicy.OutlineDecl.Projection] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Event,
+            [Lsp.LspPolicy.OutlineDecl.Field] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.Field,
+            [Lsp.LspPolicy.OutlineDecl.Variant] = OmniSharp.Extensions.LanguageServer.Protocol.Models.SymbolKind.EnumMember,
+        };
+        foreach (var (decl, expected) in lsp)
+            Assert.Equal(expected, Lsp.Handlers.DocumentSymbolExtractor.KindFor(decl));
+
+        // Exactly the 11 outline constructs above exist in the policy union;
+        // a 12th would need an explicit mapping here and in the policy.
+        Assert.Equal(11, lsp.Count);
+        Assert.Equal(11, typeof(Lsp.LspPolicy.OutlineDecl.Variants).GetNestedTypes().Length);
+    }
 }

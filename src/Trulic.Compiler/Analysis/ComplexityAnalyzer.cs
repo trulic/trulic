@@ -45,7 +45,7 @@ public static class ComplexityAnalyzer
     /// (#42). This walker only gathers the axis inputs (TCC, table
     /// complexity); the combination rule is dogfooded Trulic —
     /// <c>ObligationPolicy.RequiredTraces</c>, compiled in through the
-    /// bootstrap snapshot (ADR-0009).
+    /// bootstrap snapshot (ADR-0018).
     /// </summary>
     public static int RequiredDistinctTraces(FunctionDecl func)
     {

@@ -8,7 +8,7 @@ rationale {
   table axis, and how a function's happy-path row count is judged against
   that requirement. ComplexityAnalyzer and ContractValidator call the
   functions generated from this module — compiled into Trulic.Compiler
-  through the checked-in bootstrap snapshot (ADR-0009). The AST walking
+  through the checked-in bootstrap snapshot (ADR-0018). The AST walking
   that produces the inputs (TCC, table complexity) stays in C#; the
   decision arithmetic lives here.
 }

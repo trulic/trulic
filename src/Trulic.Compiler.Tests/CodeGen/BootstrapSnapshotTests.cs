@@ -7,7 +7,7 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.CodeGen;
 
 /// <summary>
-/// The bootstrap staleness gate (ADR-0009). Trulic.Compiler cannot apply the
+/// The bootstrap staleness gate (ADR-0018). Trulic.Compiler cannot apply the
 /// source generator to itself, so its own .trulic modules ship as a
 /// checked-in stage-0 snapshot under <c>src/Trulic.Compiler/Generated/</c>,
 /// compiled as ordinary sources. This test re-emits every compiler-internal
@@ -50,7 +50,14 @@ public class BootstrapSnapshotTests
             "Compiler-internal .trulic modules failed analysis:\n" +
             string.Join("\n", errors.Select(d => $"  {d.Code}: {d.Message}")));
 
-        var emitted = CodeGenPipeline.EmitProject(modules, trulicFiles, config: null)
+        // Discover the same project config `trulic compile emit` discovers
+        // (the repo-root trulic.json), so the two advertised regeneration
+        // paths can never diverge when the config gains emission-affecting
+        // settings (e.g. namespace_prefix).
+        var (config, configDiagnostics) = Compiler.Config.TrulicProjectConfigLoader.Discover(CompilerRoot);
+        Assert.DoesNotContain(configDiagnostics, d => d.Severity == DiagnosticSeverity.Error);
+
+        var emitted = CodeGenPipeline.EmitProject(modules, trulicFiles, config)
             .ToList();
 
         foreach (var (hintName, sourceText) in emitted)
@@ -59,7 +66,7 @@ public class BootstrapSnapshotTests
                 Path.Combine(SnapshotDir, hintName), sourceText,
                 $"Bootstrap snapshot drift in {hintName}: the checked-in stage-0 " +
                 "code no longer matches what the compiler emits for its own " +
-                ".trulic modules (ADR-0009).");
+                ".trulic modules (ADR-0018).");
         }
 
         // A renamed or removed module must not leave its old snapshot file

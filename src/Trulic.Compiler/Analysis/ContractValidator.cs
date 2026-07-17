@@ -306,7 +306,7 @@ public sealed class ContractValidator
         // Obligation 1: every function with a body needs happy-path
         // verification — a verify block is what guards it against drift.
         // The judgement is dogfooded Trulic (ObligationPolicy.JudgeHappyPaths,
-        // ADR-0009): no rows at all, or fewer rows than the TCC-scaled
+        // ADR-0018): no rows at all, or fewer rows than the TCC-scaled
         // distinct-trace requirement (#42). The row-count check here is the
         // *necessary precondition* — N distinct execution traces require at
         // least N verify rows. The runtime complement (CheckDistinctTraceCoverage

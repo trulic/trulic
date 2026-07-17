@@ -14,7 +14,7 @@ edit these files directly**.
 | :--- | :--- |
 | [`examples/`](./examples/) | Rendered from repo `examples/*.trulic` |
 | [`stdlib/`](./stdlib/) | Rendered from repo `stdlib/*.trulic` |
-| [`toolchain/compiler/`](./toolchain/compiler/) | The compiler's dogfooded policy modules (`src/Trulic.Compiler/**/*.trulic`, ADR-0009): trulic.json severity rules, verification-obligation arithmetic, the scalar type ABI |
+| [`toolchain/compiler/`](./toolchain/compiler/) | The compiler's dogfooded policy modules (`src/Trulic.Compiler/**/*.trulic`, ADR-0018): trulic.json severity rules, verification-obligation arithmetic, the scalar type ABI |
 | [`toolchain/verification/`](./toolchain/verification/) | The verification runtime's policy (`src/Trulic.Verification/*.trulic`): export mapping, precedence, proof-refusal classification, exit codes, SMT sort classification |
 | [`toolchain/cli/`](./toolchain/cli/) | The CLI's command-surface policy (`src/Trulic.Cli/*.trulic`): `--logger` validation, proof-status labels |
 | [`toolchain/lsp/`](./toolchain/lsp/) | The language server's rendering policy (`src/Trulic.Lsp/*.trulic`): completion and outline kinds |

@@ -11,7 +11,7 @@ _Emit namespace: `Trulic.Compiler.Config.ConfigSeverityPolicy`_
 > exceptions), and what applying an override does to a diagnostic. The
 > loader calls the functions generated from this module — compiled into
 > Trulic.Compiler itself through the checked-in bootstrap snapshot
-> (ADR-0009), the first Trulic inside the compiler.
+> (ADR-0018), the first Trulic inside the compiler.
 
 ## Unions
 

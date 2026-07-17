@@ -579,7 +579,7 @@ public static class TrulicProjectConfigLoader
 
     // -------------------------------------------------------------------------
     // Thin adapters onto the policy compiled from ConfigSeverityPolicy.trulic
-    // (the checked-in bootstrap snapshot under Generated/, ADR-0009). The
+    // (the checked-in bootstrap snapshot under Generated/, ADR-0018). The
     // decisions live in the Trulic module; these methods translate vocabulary.
     // -------------------------------------------------------------------------
 
@@ -594,9 +594,6 @@ public static class TrulicProjectConfigLoader
         result = (ConfigSeverityOverride)(-1);
         return false;
     }
-
-    private static DiagnosticSeverity MapSeverity(ConfigSeverityOverride o) =>
-        FromPolicy(ConfigSeverityPolicy.ConfigSeverityPolicyFunctions.RenderSeverity(ToPolicy(o)));
 
     /// <summary>
     /// Which codes accept a trulic.json override is decided by

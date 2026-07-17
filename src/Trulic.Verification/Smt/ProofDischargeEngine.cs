@@ -63,11 +63,14 @@ public static class ProofDischargeEngine
         {
             // Refusal-kind classification is dogfooded policy
             // (VerificationPolicy.RefusalOutcome): extern taint keeps its own
-            // outcome so it is never masked as a widenable refusal.
+            // outcome so it is never masked as a widenable refusal. The
+            // ExternFqn payload is keyed on the refusal KIND — the owner of
+            // the datum — not the policy-mapped outcome, so a policy
+            // reclassification can never drop or misattach it.
             var outcome = VerificationStatePolicy.FromPolicy(refusal.RefusalKind.ToPolicy().RefusalOutcome());
             return new Result(
                 outcome, refusal.Reason, refusal.Location,
-                outcome == Outcome.ExternTainted ? refusal.ExternFqn : null);
+                refusal.RefusalKind == ProofRefusalPredicate.Kind.ExternTaint ? refusal.ExternFqn : null);
         }
 
         using var encoder = new SmtEncoder(enclosingFunction, module, analysis);

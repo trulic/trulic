@@ -1,4 +1,4 @@
-# ADR-0009: Bootstrap Trulic-in-the-compiler via a checked-in stage-0 snapshot
+# ADR-0018: Bootstrap Trulic-in-the-compiler via a checked-in stage-0 snapshot
 
 ## Status
 

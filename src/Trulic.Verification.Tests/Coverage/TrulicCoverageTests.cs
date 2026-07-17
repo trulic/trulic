@@ -179,6 +179,79 @@ public class TrulicCoverageTests : IDisposable
         """;
 
     [Fact]
+    public void IfExpression_WithNoneBranch_VerifiesAndCoversBothOutcomes()
+    {
+        // The typeless-None lowering through the bool-returning recorder must
+        // also work on the if-expression path (not just match arms), and both
+        // outcomes must be recorded.
+        const string source = """
+            module Test.CoverageIfExprNone
+
+            pure MaybeKeep(c: Boolean, n: Integer): Option<Integer>
+              verify "both sides" {
+                (true, 5) == Some(5)
+                (false, 5) == None
+              }
+            {
+              return if (c) { Some(n) } else { None };
+            }
+            """;
+        var run = RunSource("IfExprNone.trulic", source);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal(2, run.Results.Count(r => r.State == VerificationState.Verified));
+        Assert.Equal(2, run.Results.Count);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+        var line = Assert.Single(fn.Lines);
+        Assert.Equal(2, line.CoveredOutcomes);
+        Assert.Equal(2, line.TotalOutcomes);
+    }
+
+    [Fact]
+    public void CheckRejectionRow_WithDecisionInCheckCondition_DoesNotCreditBodyLines()
+    {
+        // A decision expression inside a `check` condition must not be
+        // branch-instrumented: it evaluates before the guard trips, and a
+        // recorded outcome would give a check-rejected row branch evidence,
+        // counting it as a body row and crediting body lines that never ran.
+        const string source = """
+            module Test.CoverageCheckDecision
+
+            error GateError {
+              TooSmall
+            }
+
+            pure Scale(n: Integer): Integer rejects GateError
+              check (if (n > 0) { true } else { false }) rejects GateError.TooSmall
+              verify "happy and rejected" {
+                (5) == 10
+                (-1) rejects GateError.TooSmall
+              }
+            {
+              return n * 2;
+            }
+            """;
+        var run = RunSource("CheckDecision.trulic", source);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        // Verify rows only — the error declaration also produces module-VC rows.
+        var verifyRows = run.Results.Where(r => r.Claim == ModuleVcClaim.None).ToList();
+        Assert.Equal(2, verifyRows.Count(r => r.State == VerificationState.Verified));
+        Assert.Equal(2, verifyRows.Count);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+        var byLine = fn.Lines.ToDictionary(l => l.Line);
+
+        // Line 8 is the check (both rows evaluate it), line 12/13-ish the
+        // body return — hit only by the happy row, never by the rejected one.
+        var checkLine = byLine[8];
+        Assert.Equal(2, checkLine.Hits);
+        var bodyLine = fn.Lines.Single(l => l.Line > 8 && l.Hits > 0 && l != checkLine);
+        Assert.Equal(1, bodyLine.Hits);
+    }
+
+    [Fact]
     public void NoneArmBody_UnderInstrumentation_ExecutesAndCoversBothArms()
     {
         // A `None` arm body emits the untyped `default` literal, which the

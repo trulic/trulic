@@ -11,7 +11,8 @@ namespace Trulic.Lsp.Handlers;
 /// </summary>
 public static class DocumentSymbolExtractor
 {
-    private static SymbolKind KindFor(OutlineDecl decl) => decl.SymbolRendering() switch
+    // Internal so LspPolicyAdapterTests can pin the full 11-variant mapping.
+    internal static SymbolKind KindFor(OutlineDecl decl) => decl.SymbolRendering() switch
     {
         LspSymbolKind.Variants.Module => SymbolKind.Module,
         LspSymbolKind.Variants.Class => SymbolKind.Class,

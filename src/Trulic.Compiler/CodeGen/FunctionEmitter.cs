@@ -284,6 +284,14 @@ public static class FunctionEmitter
         var guardReturnType = resultReturnType is not null && emitsType is not null
             ? $"DomainOutcome<{resultReturnType}>"
             : resultReturnType;
+        // Check guards are preconditions, not body decisions: TCC does not
+        // count them, the coverage walker does not gate on them, and the
+        // rejects-row heuristic relies on "no recorded branches ⇒ the body
+        // never ran" — a decision expression inside a check must therefore
+        // not be branch-instrumented, or a check-tripped row would carry
+        // branch evidence and credit body lines that never executed.
+        var bodyTracking = ExpressionEmitter.BranchTrackingEnabled;
+        ExpressionEmitter.SetBranchTrackingEnabled(false);
         foreach (var check in decl.Checks)
         {
             var condition = ExpressionEmitter.Emit(check.Condition);
@@ -301,6 +309,7 @@ public static class FunctionEmitter
             }
             sb.AppendLine($"{indent}}}");
         }
+        ExpressionEmitter.SetBranchTrackingEnabled(bodyTracking);
 
         if (emitsType is not null)
         {

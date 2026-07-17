@@ -549,7 +549,7 @@ public static class ParserEmitter
     /// splices the DateOnly/TimeOnly helpers only for modules that use
     /// `Date`/`Time` fields — those BCL types do not exist on netstandard2.0,
     /// and every other module's output must stay consumable there (the
-    /// bootstrapped compiler is such a host, ADR-0009).
+    /// bootstrapped compiler is such a host, ADR-0018).
     /// </summary>
     public static string EmitSupportClass(bool includeDateAndTime) =>
         includeDateAndTime
@@ -1008,7 +1008,7 @@ public static class ParserEmitter
     // DateOnly/TimeOnly do not exist on netstandard2.0. The helpers are
     // spliced in only when the module actually uses `Date`/`Time` fields, so
     // every other module's generated code stays consumable by netstandard2.0
-    // hosts — including the bootstrapped compiler itself (ADR-0009).
+    // hosts — including the bootstrapped compiler itself (ADR-0018).
     private const string DateTimeOnlySupport = """
             internal static bool TryDateOnly(object? raw, out System.DateOnly value)
             {

@@ -1,12 +1,13 @@
 using System;
 using System.IO;
+using System.Linq;
 using Trulic.Cli.Commands;
 using Xunit;
 
 namespace Trulic.Cli.Tests;
 
 /// <summary>
-/// The source-based codegen path (ADR-0009): <c>compile emit</c> writes the
+/// The source-based codegen path (ADR-0018): <c>compile emit</c> writes the
 /// same files the source generator would add at build time, replacing any
 /// stale <c>*.g.cs</c> so a renamed module cannot leave old code behind.
 /// </summary>
@@ -41,6 +42,7 @@ public sealed class CompileEmitCommandTests : IDisposable
         Directory.CreateDirectory(input);
         Directory.CreateDirectory(output);
         File.WriteAllText(Path.Combine(input, "Module.trulic"), Module);
+        File.WriteAllText(Path.Combine(input, "trulic.json"), "{}");
         File.WriteAllText(Path.Combine(output, "Stale.g.cs"), "// leftover from a renamed module");
 
         var (exit, outputText) = CliCommandHarness.Run<CompileEmitCommand>(
@@ -62,11 +64,12 @@ public sealed class CompileEmitCommandTests : IDisposable
     {
         // The manifest's SourceFile must not leak the machine's checkout
         // location or OS separator, or regenerated snapshots would churn
-        // across machines (ADR-0009).
+        // across machines (ADR-0018).
         var input = Path.Combine(_dir, "src");
         var output = Path.Combine(_dir, "gen");
         Directory.CreateDirectory(input);
         File.WriteAllText(Path.Combine(input, "Module.trulic"), Module);
+        File.WriteAllText(Path.Combine(input, "trulic.json"), "{}");
 
         var previousCwd = Directory.GetCurrentDirectory();
         Directory.SetCurrentDirectory(_dir);
@@ -85,6 +88,45 @@ public sealed class CompileEmitCommandTests : IDisposable
         Assert.Contains("\"src/Module.trulic\"", manifest, StringComparison.Ordinal);
         Assert.DoesNotContain(_dir, manifest, StringComparison.Ordinal);
         Assert.DoesNotContain('\\', manifest);
+    }
+
+    [Fact]
+    public void Emit_ReproducesBootstrapSnapshot_ByteForByte()
+    {
+        // The whole-output pin for the CLI regeneration path (ADR-0018):
+        // `trulic compile emit`, run from the repo root, must write files
+        // byte-identical to the checked-in stage-0 snapshot — including its
+        // newline normalization and stamped SourceFile convention, which
+        // BootstrapSnapshotTests exercises only through CodeGenPipeline.
+        var repoRoot = AppContext.BaseDirectory;
+        while (repoRoot is not null && !Directory.Exists(Path.Combine(repoRoot, "src", "Trulic.Compiler", "Generated")))
+            repoRoot = Path.GetDirectoryName(repoRoot);
+        Assert.NotNull(repoRoot);
+
+        var output = Path.Combine(_dir, "snapshot-regen");
+        var previousCwd = Directory.GetCurrentDirectory();
+        Directory.SetCurrentDirectory(repoRoot!);
+        try
+        {
+            var (exit, _) = CliCommandHarness.Run<CompileEmitCommand>(
+                "emit", "--input", Path.Combine("src", "Trulic.Compiler"), "--output", output);
+            Assert.Equal(0, exit);
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previousCwd);
+        }
+
+        var snapshotDir = Path.Combine(repoRoot!, "src", "Trulic.Compiler", "Generated");
+        var expected = Directory.GetFiles(snapshotDir, "*.g.cs").Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        var actual = Directory.GetFiles(output, "*.g.cs").Select(Path.GetFileName).OrderBy(n => n, StringComparer.Ordinal).ToList();
+        Assert.Equal(expected, actual);
+        foreach (var name in expected)
+        {
+            Assert.Equal(
+                File.ReadAllText(Path.Combine(snapshotDir, name!)),
+                File.ReadAllText(Path.Combine(output, name!)));
+        }
     }
 
     [Fact]
@@ -114,6 +156,7 @@ public sealed class CompileEmitCommandTests : IDisposable
         var output = Path.Combine(_dir, "bad-gen");
         Directory.CreateDirectory(input);
         File.WriteAllText(Path.Combine(input, "Broken.trulic"), "module Broken\n\npure X(: Integer\n");
+        File.WriteAllText(Path.Combine(input, "trulic.json"), "{}");
 
         var (exit, outputText) = CliCommandHarness.Run<CompileEmitCommand>(
             "emit", "--input", input, "--output", output);

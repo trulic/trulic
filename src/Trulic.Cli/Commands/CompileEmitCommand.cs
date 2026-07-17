@@ -13,7 +13,7 @@ namespace Trulic.Cli.Commands;
 /// <summary>
 /// Emits the generated C# for a .trulic source tree to a directory — the
 /// source-based alternative to the build-time source generator, and the
-/// regeneration tool for checked-in bootstrap snapshots (ADR-0009). Both
+/// regeneration tool for checked-in bootstrap snapshots (ADR-0018). Both
 /// paths go through
 /// <see cref="CodeGenPipeline.EmitProject(System.Collections.Generic.IReadOnlyList{ModuleDecl}, System.Collections.Generic.IReadOnlyList{string}, TrulicProjectConfig?)"/>,
 /// so the emitted code is the same modulo the input-dependent stamped
@@ -47,10 +47,20 @@ public sealed class CompileEmitCommand : Command<CompileEmitCommand.Settings>
             return 1;
         }
 
-        var files = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories);
+        // Ordinal-sorted so module order — which the emitter folds over (e.g.
+        // effective error-decl assembly) — is machine-independent and matches
+        // the BootstrapSnapshotTests convention; raw GetFiles order is
+        // filesystem-dependent.
+        var files = Directory.GetFiles(settings.InputDir, "*.trulic", SearchOption.AllDirectories)
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToArray();
         if (files.Length == 0)
         {
-            AnsiConsole.MarkupLine("[yellow]No .trulic files found.[/]");
+            // Deliberately does NOT delete existing *.g.cs: an empty input is
+            // more often a mistyped --input than a project that removed its
+            // last module, and wiping the output on a typo would be
+            // destructive. Warn that stale output remains instead.
+            AnsiConsole.MarkupLine("[yellow]No .trulic files found; output directory left untouched.[/]");
             return 0;
         }
 
@@ -146,9 +156,13 @@ public sealed class CompileEmitCommand : Command<CompileEmitCommand.Settings>
     {
         var full = Path.GetFullPath(path);
         var relative = Path.GetRelativePath(Directory.GetCurrentDirectory(), full);
-        var chosen = relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative)
-            ? full
-            : relative;
-        return chosen.Replace('\\', '/');
+        // A first segment that merely begins with two dots (a directory named
+        // `..cache`) is still inside the working directory — only `..` itself
+        // or `../…` means outside.
+        var outsideCwd = relative == ".."
+            || relative.StartsWith(".." + Path.DirectorySeparatorChar, StringComparison.Ordinal)
+            || relative.StartsWith("../", StringComparison.Ordinal)
+            || Path.IsPathRooted(relative);
+        return (outsideCwd ? full : relative).Replace('\\', '/');
     }
 }
