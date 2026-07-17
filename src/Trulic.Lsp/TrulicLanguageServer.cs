@@ -98,6 +98,15 @@ public static class TrulicLanguageServer
                         // under <root>/.trulic/proof-cache so live discharges hit it.
                         cacheRoot: string.IsNullOrEmpty(rootPath) ? null : rootPath);
                     coordinator = created;
+
+                    // Seed the coordinator with every parsed module the workspace
+                    // loaded above — not just editor-opened files (#506). Without
+                    // this, live discharges for a file that imports an unopened
+                    // module run against a module set missing the import, so
+                    // cross-module verify/proof entries get wrong live states
+                    // while the same source passes `compile verify`.
+                    created.Initialize(CollectWorkspaceModules(workspace));
+
                     server.Window.LogInfo("Trulic Language Server initialized");
                     return Task.CompletedTask;
                 })
@@ -145,6 +154,60 @@ public static class TrulicLanguageServer
             // Missing or malformed trulic.json — fall back to defaults.
             // Anything else is an unexpected defect and propagates.
             return null;
+        }
+    }
+
+    /// <summary>
+    /// Every parsed module currently tracked by the workspace, paired with its
+    /// URI — the seed the live-verification coordinator opens with (#506). Disk
+    /// documents loaded by <see cref="TrulicWorkspace.InitializeRoot"/> are
+    /// included, so a module imported by an open file but never opened itself
+    /// still reaches the driver. Unparsable documents are skipped.
+    /// </summary>
+    internal static IReadOnlyList<(string FilePath, Trulic.Compiler.Ast.ModuleDecl Module)>
+        CollectWorkspaceModules(TrulicWorkspace workspace)
+    {
+        var modules = new List<(string, Trulic.Compiler.Ast.ModuleDecl)>();
+        foreach (var uri in workspace.GetAllDocumentUris())
+        {
+            var module = workspace.GetDocumentModule(uri);
+            if (module is not null)
+                modules.Add((uri, module));
+        }
+        return modules;
+    }
+
+    /// <summary>
+    /// Keeps the live-verification coordinator's module mirror in step with an
+    /// out-of-editor <c>.trulic</c> change the workspace already applied (#506).
+    /// Editor-open files are driven by didOpen/didChange, so those are left
+    /// alone; only disk-backed changes are mirrored here.
+    /// </summary>
+    internal static async Task SyncCoordinatorWithDiskChangeAsync(
+        TrulicWorkspace workspace,
+        LiveVerificationCoordinator coordinator,
+        string canonicalUri,
+        FileChangeType changeType)
+    {
+        if (workspace.IsOpenDocument(canonicalUri))
+            return;
+
+        switch (changeType)
+        {
+            case FileChangeType.Created:
+            case FileChangeType.Changed:
+                var module = workspace.GetDocumentModule(canonicalUri);
+                if (module is not null)
+                    await coordinator.OnDocumentChangedAsync(canonicalUri, module).ConfigureAwait(false);
+                else
+                    // The changed file no longer parses: drop its stale module
+                    // from the mirror so discharges stop running against it.
+                    await coordinator.InvalidateFileAsync(canonicalUri).ConfigureAwait(false);
+                break;
+
+            case FileChangeType.Deleted:
+                await coordinator.InvalidateFileAsync(canonicalUri).ConfigureAwait(false);
+                break;
         }
     }
 
@@ -1421,8 +1484,14 @@ internal sealed class TrulicCodeActionHandler : CodeActionHandlerBase
 internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBase
 {
     private readonly TrulicWorkspace _workspace;
+    private readonly Func<LiveVerificationCoordinator?> _coordinator;
 
-    public TrulicWatchedFilesHandler(TrulicWorkspace workspace) => _workspace = workspace;
+    public TrulicWatchedFilesHandler(
+        TrulicWorkspace workspace, Func<LiveVerificationCoordinator?> coordinator)
+    {
+        _workspace = workspace;
+        _coordinator = coordinator;
+    }
 
     [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
     protected override DidChangeWatchedFilesRegistrationOptions CreateRegistrationOptions(
@@ -1438,8 +1507,10 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                 }),
         };
 
-    public override Task<Unit> Handle(DidChangeWatchedFilesParams request, CancellationToken cancellationToken)
+    public override async Task<Unit> Handle(DidChangeWatchedFilesParams request, CancellationToken cancellationToken)
     {
+        var coordinator = _coordinator();
+
         foreach (var change in request.Changes)
         {
             var path = TrulicWorkspace.UriToPath(change.Uri.ToString());
@@ -1469,8 +1540,14 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                     _workspace.DeleteDocument(canonicalUri);
                     break;
             }
+
+            // Keep the live-verification mirror in step with the disk change so
+            // cross-module results stay correct without reopening files (#506).
+            if (coordinator is not null)
+                await TrulicLanguageServer.SyncCoordinatorWithDiskChangeAsync(
+                    _workspace, coordinator, canonicalUri, change.Type).ConfigureAwait(false);
         }
 
-        return Unit.Task;
+        return Unit.Value;
     }
 }
