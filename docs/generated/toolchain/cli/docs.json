@@ -1,0 +1,300 @@
+{
+  "version": "0.12",
+  "modules": [
+    {
+      "name": "CliPolicy",
+      "isExtern": false,
+      "emitNamespace": "Trulic.Cli.CliPolicy",
+      "rationale": "Single source of truth for the CLI's pure command-surface decisions:\nwhich --logger selections are usable and how a cached proof claim is\nlabelled by `compile proof status`. The commands call the functions\ngenerated from this module instead of re-implementing the rules — the\ntoolchain is its own first adopter.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "LoggerFormat",
+          "docs": "The `--logger` selection after vocabulary translation: absent, one of\nthe two supported formats, or an unrecognized format string.",
+          "variants": [
+            {
+              "name": "NoLogger"
+            },
+            {
+              "name": "Trx"
+            },
+            {
+              "name": "Junit"
+            },
+            {
+              "name": "Unknown"
+            }
+          ]
+        },
+        {
+          "name": "LoggerDecision",
+          "docs": "Outcome of validating the `--logger` / `--logger-file` pair. Both\nrejections are hard errors (#481): an unknown format would silently\nproduce no CI artifact, and a `--logger-file` without `--logger` would\nbe silently ignored.",
+          "variants": [
+            {
+              "name": "Proceed"
+            },
+            {
+              "name": "RejectUnknownFormat"
+            },
+            {
+              "name": "RejectFileWithoutFormat"
+            }
+          ]
+        },
+        {
+          "name": "CachedProofState",
+          "docs": "Cached proof-claim outcome as `compile proof status` sees it: the four\nverification states (ADR-0002) plus Uncached for a claim that exists in\nsource but has never been discharged.",
+          "variants": [
+            {
+              "name": "Verified"
+            },
+            {
+              "name": "Failed"
+            },
+            {
+              "name": "Unverified"
+            },
+            {
+              "name": "Refused"
+            },
+            {
+              "name": "Uncached"
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "LoggerSelection",
+          "docs": "Validate the `--logger` selection. An unknown format is rejected\nregardless of `--logger-file`; a `--logger-file` with no `--logger` is\nrejected because it would otherwise be dropped without effect.",
+          "kind": "pure",
+          "returns": "LoggerDecision",
+          "params": [
+            {
+              "name": "format",
+              "type": "LoggerFormat"
+            },
+            {
+              "name": "hasLoggerFile",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Logger selection grid",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "LoggerFormat.NoLogger",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LoggerDecision.Proceed"
+                  }
+                },
+                {
+                  "inputs": [
+                    "LoggerFormat.NoLogger",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LoggerDecision.RejectFileWithoutFormat"
+                  }
+                },
+                {
+                  "inputs": [
+                    "LoggerFormat.Trx",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LoggerDecision.Proceed"
+                  }
+                },
+                {
+                  "inputs": [
+                    "LoggerFormat.Trx",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LoggerDecision.Proceed"
+                  }
+                },
+                {
+                  "inputs": [
+                    "LoggerFormat.Junit",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LoggerDecision.Proceed"
+                  }
+                },
+                {
+                  "inputs": [
+                    "LoggerFormat.Junit",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LoggerDecision.Proceed"
+                  }
+                },
+                {
+                  "inputs": [
+                    "LoggerFormat.Unknown",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LoggerDecision.RejectUnknownFormat"
+                  }
+                },
+                {
+                  "inputs": [
+                    "LoggerFormat.Unknown",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LoggerDecision.RejectUnknownFormat"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ProofStatusLabel",
+          "docs": "The status label `compile proof status` prints for one claim row.\nStaleness dominates: a stale entry's cached state reflects old logic and\ncannot be trusted. Extern taint is an Unverified outcome rendered\ndistinctly so a permanently-undischargeable proof reads differently from\na timed-out / unknown one.",
+          "kind": "pure",
+          "returns": "String",
+          "params": [
+            {
+              "name": "isStale",
+              "type": "Boolean"
+            },
+            {
+              "name": "taintedByExtern",
+              "type": "Boolean"
+            },
+            {
+              "name": "state",
+              "type": "CachedProofState"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Status label per row shape",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "true",
+                    "false",
+                    "CachedProofState.Verified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"stale\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "true",
+                    "CachedProofState.Uncached"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"stale\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "true",
+                    "CachedProofState.Unverified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"tainted-by-extern\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "CachedProofState.Verified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"verified\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "CachedProofState.Failed"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"failed\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "CachedProofState.Unverified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"unverified\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "CachedProofState.Refused"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"refused\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "CachedProofState.Uncached"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"uncached\""
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    }
+  ],
+  "referenceIndex": [],
+  "requirements": [],
+  "tagGovernance": []
+}

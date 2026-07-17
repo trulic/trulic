@@ -1,0 +1,618 @@
+{
+  "version": "0.12",
+  "modules": [
+    {
+      "name": "ObligationPolicy",
+      "isExtern": false,
+      "emitNamespace": "Trulic.Compiler.Analysis.ObligationPolicy",
+      "rationale": "Single source of truth for the verification-obligation arithmetic (#42):\nhow many distinct happy-path execution traces a function's verify rows\nmust collectively exercise, combining the TCC axis with the decision\ntable axis, and how a function's happy-path row count is judged against\nthat requirement. ComplexityAnalyzer and ContractValidator call the\nfunctions generated from this module — compiled into Trulic.Compiler\nthrough the checked-in bootstrap snapshot (ADR-0009). The AST walking\nthat produces the inputs (TCC, table complexity) stays in C#; the\ndecision arithmetic lives here.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "TraceObligation",
+          "docs": "How a function's happy-path verify rows measure up against its\ndistinct-trace requirement.",
+          "variants": [
+            {
+              "name": "Satisfied"
+            },
+            {
+              "name": "MissingHappyPath"
+            },
+            {
+              "name": "InsufficientTraces",
+              "fields": [
+                {
+                  "name": "Required",
+                  "type": "Integer"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "TccScaledTraces",
+          "docs": "Happy-path trace obligation from the TCC axis alone: one trace, plus\none more for every four decision points beyond the first.",
+          "kind": "pure",
+          "returns": "Integer",
+          "params": [
+            {
+              "name": "tcc",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Scaling thresholds",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "1"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "1"
+                  }
+                },
+                {
+                  "inputs": [
+                    "4"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "1"
+                  }
+                },
+                {
+                  "inputs": [
+                    "5"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "2"
+                  }
+                },
+                {
+                  "inputs": [
+                    "8"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "2"
+                  }
+                },
+                {
+                  "inputs": [
+                    "9"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "3"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "RequiredTraces",
+          "docs": "Required distinct happy-path traces for a function, combining both\ncomplexity axes: a pure decision table (tables at TCC 1) owes one\ntrace per distinct outcome; a mixed shape owes whichever axis asks\nfor more; a table-free body owes the TCC-scaled count.",
+          "kind": "pure",
+          "returns": "Integer",
+          "params": [
+            {
+              "name": "tcc",
+              "type": "Integer"
+            },
+            {
+              "name": "hasTables",
+              "type": "Boolean"
+            },
+            {
+              "name": "tableComplexity",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Axis combination",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "1",
+                    "false",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "1"
+                  }
+                },
+                {
+                  "inputs": [
+                    "5",
+                    "false",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "2"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1",
+                    "true",
+                    "3"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "3"
+                  }
+                },
+                {
+                  "inputs": [
+                    "6",
+                    "true",
+                    "1"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "2"
+                  }
+                },
+                {
+                  "inputs": [
+                    "5",
+                    "true",
+                    "7"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "7"
+                  }
+                },
+                {
+                  "inputs": [
+                    "9",
+                    "true",
+                    "3"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "3"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "JudgeHappyPaths",
+          "docs": "Judge a function's happy-path verify rows against its requirement.\nNo rows at all is its own obligation (TRULIC3001) — a body without a\nsingle happy-path verify has nothing guarding it against drift; too\nfew rows cannot reach the required distinct traces (TRULIC3005).",
+          "kind": "pure",
+          "returns": "TraceObligation",
+          "params": [
+            {
+              "name": "happyPaths",
+              "type": "Integer"
+            },
+            {
+              "name": "required",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Obligation outcomes",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "0",
+                    "1"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "TraceObligation.MissingHappyPath"
+                  }
+                },
+                {
+                  "inputs": [
+                    "1",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "TraceObligation.InsufficientTraces(2)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "2",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "TraceObligation.Satisfied"
+                  }
+                },
+                {
+                  "inputs": [
+                    "3",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "TraceObligation.Satisfied"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    },
+    {
+      "name": "ConfigSeverityPolicy",
+      "isExtern": false,
+      "emitNamespace": "Trulic.Compiler.Config.ConfigSeverityPolicy",
+      "rationale": "Single source of truth for the trulic.json diagnostic-severity rules:\nwhich severity tokens are recognized, how an override renders as a\ndiagnostic severity, which diagnostic codes may be overridden at all\n(band 1 syntax and band 2 semantic codes are locked, with documented\nexceptions), and what applying an override does to a diagnostic. The\nloader calls the functions generated from this module — compiled into\nTrulic.Compiler itself through the checked-in bootstrap snapshot\n(ADR-0009), the first Trulic inside the compiler.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "ConfigSeverity",
+          "docs": "A recognized trulic.json severity override value.",
+          "variants": [
+            {
+              "name": "Error"
+            },
+            {
+              "name": "Warning"
+            },
+            {
+              "name": "Info"
+            },
+            {
+              "name": "Suppressed"
+            }
+          ]
+        },
+        {
+          "name": "SeverityParse",
+          "docs": "Result of parsing a trulic.json severity token (already lowercased at\nthe boundary).",
+          "variants": [
+            {
+              "name": "Recognized",
+              "fields": [
+                {
+                  "name": "Value",
+                  "type": "ConfigSeverity"
+                }
+              ]
+            },
+            {
+              "name": "Unrecognized"
+            }
+          ]
+        },
+        {
+          "name": "RenderedSeverity",
+          "docs": "Severity vocabulary a rendered diagnostic can carry.",
+          "variants": [
+            {
+              "name": "Error"
+            },
+            {
+              "name": "Warning"
+            },
+            {
+              "name": "Info"
+            }
+          ]
+        },
+        {
+          "name": "OverrideEffect",
+          "docs": "What applying an override does to a diagnostic: Suppressed drops it,\nanything else adjusts its severity.",
+          "variants": [
+            {
+              "name": "Dropped"
+            },
+            {
+              "name": "Adjusted",
+              "fields": [
+                {
+                  "name": "Severity",
+                  "type": "RenderedSeverity"
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "ParseSeverityToken",
+          "docs": "Parse a lowercased trulic.json severity token.",
+          "kind": "pure",
+          "returns": "SeverityParse",
+          "params": [
+            {
+              "name": "token",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Recognized tokens",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"error\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SeverityParse.Recognized(ConfigSeverity.Error)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"warning\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SeverityParse.Recognized(ConfigSeverity.Warning)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"info\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SeverityParse.Recognized(ConfigSeverity.Info)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"none\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SeverityParse.Recognized(ConfigSeverity.Suppressed)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"silent\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SeverityParse.Unrecognized"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "RenderSeverity",
+          "docs": "How an override value renders as a diagnostic severity. Suppressed\nnever renders — its diagnostics are dropped before rendering — so it\nmaps to the weakest severity to keep the function total.",
+          "kind": "pure",
+          "returns": "RenderedSeverity",
+          "params": [
+            {
+              "name": "o",
+              "type": "ConfigSeverity"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Severity rendering",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "ConfigSeverity.Error"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RenderedSeverity.Error"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ConfigSeverity.Warning"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RenderedSeverity.Warning"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ConfigSeverity.Info"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RenderedSeverity.Info"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ConfigSeverity.Suppressed"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RenderedSeverity.Info"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ApplyOverride",
+          "docs": "What applying a configured override does to a diagnostic.",
+          "kind": "pure",
+          "returns": "OverrideEffect",
+          "params": [
+            {
+              "name": "o",
+              "type": "ConfigSeverity"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Override effect",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "ConfigSeverity.Suppressed"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OverrideEffect.Dropped"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ConfigSeverity.Error"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OverrideEffect.Adjusted(RenderedSeverity.Error)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ConfigSeverity.Warning"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OverrideEffect.Adjusted(RenderedSeverity.Warning)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ConfigSeverity.Info"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "OverrideEffect.Adjusted(RenderedSeverity.Info)"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "IsOverridable",
+          "docs": "Whether a diagnostic code accepts a trulic.json severity override.\nBand 1 (syntax) and band 2 (semantic) codes are locked — a program\neither parses and typechecks or it doesn't. TRULIC2051 (the\nexamples-tier import boundary, #277) is the one structural exception\nan adopter may deliberately downgrade. TRULIC3011 (the ADR-0005 purity\ngate) is a soundness floor inside the otherwise-overridable band 3.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "band",
+              "type": "Integer"
+            },
+            {
+              "name": "code",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Override bands",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "1",
+                    "\"TRULIC1001\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "2",
+                    "\"TRULIC2051\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "2",
+                    "\"TRULIC2038\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "3",
+                    "\"TRULIC3011\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "3",
+                    "\"TRULIC3005\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "9",
+                    "\"TRULIC9001\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    }
+  ],
+  "referenceIndex": [],
+  "requirements": [],
+  "tagGovernance": []
+}

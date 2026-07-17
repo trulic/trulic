@@ -1,0 +1,110 @@
+# Module: ConfigSeverityPolicy
+
+_Emit namespace: `Trulic.Compiler.Config.ConfigSeverityPolicy`_
+
+## Rationale
+
+> Single source of truth for the trulic.json diagnostic-severity rules:
+> which severity tokens are recognized, how an override renders as a
+> diagnostic severity, which diagnostic codes may be overridden at all
+> (band 1 syntax and band 2 semantic codes are locked, with documented
+> exceptions), and what applying an override does to a diagnostic. The
+> loader calls the functions generated from this module — compiled into
+> Trulic.Compiler itself through the checked-in bootstrap snapshot
+> (ADR-0009), the first Trulic inside the compiler.
+
+## Unions
+
+### `ConfigSeverity`
+
+A recognized trulic.json severity override value.
+
+- **`Error`**
+- **`Warning`**
+- **`Info`**
+- **`Suppressed`**
+
+### `SeverityParse`
+
+Result of parsing a trulic.json severity token (already lowercased at
+the boundary).
+
+- **`Recognized`(Value: ConfigSeverity)**
+- **`Unrecognized`**
+
+### `RenderedSeverity`
+
+Severity vocabulary a rendered diagnostic can carry.
+
+- **`Error`**
+- **`Warning`**
+- **`Info`**
+
+### `OverrideEffect`
+
+What applying an override does to a diagnostic: Suppressed drops it,
+anything else adjusts its severity.
+
+- **`Dropped`**
+- **`Adjusted`(Severity: RenderedSeverity)**
+
+## Functions
+
+### `pure ParseSeverityToken(token: String): SeverityParse`
+
+Parse a lowercased trulic.json severity token.
+
+**Verified behaviors:**
+
+- **Recognized tokens** _[verified]_
+  - `"error"` == SeverityParse.Recognized(ConfigSeverity.Error)
+  - `"warning"` == SeverityParse.Recognized(ConfigSeverity.Warning)
+  - `"info"` == SeverityParse.Recognized(ConfigSeverity.Info)
+  - `"none"` == SeverityParse.Recognized(ConfigSeverity.Suppressed)
+  - `"silent"` == SeverityParse.Unrecognized
+
+### `pure RenderSeverity(o: ConfigSeverity): RenderedSeverity`
+
+How an override value renders as a diagnostic severity. Suppressed
+never renders — its diagnostics are dropped before rendering — so it
+maps to the weakest severity to keep the function total.
+
+**Verified behaviors:**
+
+- **Severity rendering** _[verified]_
+  - `ConfigSeverity.Error` == RenderedSeverity.Error
+  - `ConfigSeverity.Warning` == RenderedSeverity.Warning
+  - `ConfigSeverity.Info` == RenderedSeverity.Info
+  - `ConfigSeverity.Suppressed` == RenderedSeverity.Info
+
+### `pure ApplyOverride(o: ConfigSeverity): OverrideEffect`
+
+What applying a configured override does to a diagnostic.
+
+**Verified behaviors:**
+
+- **Override effect** _[verified]_
+  - `ConfigSeverity.Suppressed` == OverrideEffect.Dropped
+  - `ConfigSeverity.Error` == OverrideEffect.Adjusted(RenderedSeverity.Error)
+  - `ConfigSeverity.Warning` == OverrideEffect.Adjusted(RenderedSeverity.Warning)
+  - `ConfigSeverity.Info` == OverrideEffect.Adjusted(RenderedSeverity.Info)
+
+### `pure IsOverridable(band: Integer, code: String): Boolean`
+
+Whether a diagnostic code accepts a trulic.json severity override.
+Band 1 (syntax) and band 2 (semantic) codes are locked — a program
+either parses and typechecks or it doesn't. TRULIC2051 (the
+examples-tier import boundary, #277) is the one structural exception
+an adopter may deliberately downgrade. TRULIC3011 (the ADR-0005 purity
+gate) is a soundness floor inside the otherwise-overridable band 3.
+
+**Verified behaviors:**
+
+- **Override bands** _[verified]_
+  - `(1, "TRULIC1001")` == false
+  - `(2, "TRULIC2051")` == true
+  - `(2, "TRULIC2038")` == false
+  - `(3, "TRULIC3011")` == false
+  - `(3, "TRULIC3005")` == true
+  - `(9, "TRULIC9001")` == true
+

@@ -189,7 +189,7 @@ This keeps the language small, honest, and suitable for long-lived domain cores.
 | [Diagnostic Codes](docs/diagnostics.md) | `TRULICnnnn` code ranges and the no-renumber stability contract |
 | [Design Philosophy](docs/design-philosophy.md) | Core philosophy and design principles |
 | [Architecture & Tooling](docs/architecture.md) | Compiler pipeline, interoperability, and host integration |
-| [Generated Docs](docs/generated/README.md) | Living documentation rendered from `examples/` and `stdlib/` |
+| [Generated Docs](docs/generated/README.md) | Living documentation rendered from `examples/`, `stdlib/`, and the toolchain's own dogfooded policy modules |
 | [Contributing](CONTRIBUTING.md) | Build from source, run tests, project structure |
 | [VS Code Extension](vscode-extension/README.md) | Syntax highlighting for `.trulic` files |
 
