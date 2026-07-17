@@ -74,6 +74,98 @@ public class TrulicCoverageTests : IDisposable
         Assert.All(new[] { 9, 10, 11 }, l => Assert.False(byLine[l].IsBranchLine));
     }
 
+    // Line numbers are load-bearing: assertions below reference them.
+    private const string IfExpressionSource = """
+        module Test.CoverageIfExpr
+
+        pure Pick(c: Boolean): Integer
+          verify "only true" {
+            (true) == 1
+          }
+        {
+          return if (c) { 1 } else { 2 };
+        }
+        """;
+
+    [Fact]
+    public void IfExpression_WithOneOutcome_ReportsHalfConditionCoverage()
+    {
+        // If-expressions are decision points (#42): an untaken side must
+        // show up as an uncovered outcome, not silently rate 100%.
+        var run = RunSource("IfExpr.trulic", IfExpressionSource);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+
+        var line = Assert.Single(fn.Lines);
+        Assert.Equal(8, line.Line);
+        Assert.True(line.IsBranchLine);
+        Assert.Equal(1, line.Hits);
+        Assert.Equal(1, line.CoveredOutcomes);
+        Assert.Equal(2, line.TotalOutcomes);
+    }
+
+    [Fact]
+    public void IfExpression_WithBothOutcomes_ReportsFullConditionCoverage()
+    {
+        var source = IfExpressionSource.Replace(
+            "(true) == 1", "(true) == 1\n    (false) == 2", StringComparison.Ordinal);
+        var run = RunSource("IfExprFull.trulic", source);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+
+        var line = Assert.Single(fn.Lines);
+        Assert.True(line.IsBranchLine);
+        Assert.Equal(2, line.Hits);
+        Assert.Equal(2, line.CoveredOutcomes);
+        Assert.Equal(2, line.TotalOutcomes);
+    }
+
+    // Line numbers are load-bearing: assertions below reference them.
+    private const string NoneArmSource = """
+        module Test.CoverageNoneArm
+
+        pure MaybeDouble(n: Integer): Option<Integer>
+          verify "both arms" {
+            (0) == None
+            (2) == Some(4)
+          }
+        {
+          return match n {
+            0 => None
+            _ => Some(n * 2)
+          };
+        }
+        """;
+
+    [Fact]
+    public void NoneArmBody_UnderInstrumentation_ExecutesAndCoversBothArms()
+    {
+        // A `None` arm body emits the untyped `default` literal, which the
+        // generic WithBranch wrapper cannot infer a type from — it lowers
+        // through the bool-returning recorder instead. Both the emitted code
+        // and the `== None` / `== Some(4)` manifest expectations must
+        // compile, verify, and record their outcomes.
+        var run = RunSource("NoneArm.trulic", NoneArmSource);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+        Assert.Equal(2, run.Results.Count(r => r.State == VerificationState.Verified));
+        Assert.Equal(2, run.Results.Count);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+        var byLine = fn.Lines.ToDictionary(l => l.Line);
+
+        // Line 9 is the match decision (both arms taken), lines 10-11 the
+        // arms — one row each.
+        Assert.Equal(2, byLine[9].CoveredOutcomes);
+        Assert.Equal(2, byLine[9].TotalOutcomes);
+        Assert.Equal(1, byLine[10].Hits);
+        Assert.Equal(1, byLine[11].Hits);
+    }
+
     [Fact]
     public void ExecutedRows_CarryTheRawBranchPath()
     {

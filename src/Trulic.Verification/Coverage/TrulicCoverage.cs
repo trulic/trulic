@@ -32,10 +32,11 @@ public sealed record FunctionCoverage(
 /// A line is hit by a row when every decision outcome enclosing it was taken
 /// by that row, joined through the emission-time branch table
 /// (<see cref="EmittedBranchSite"/>) — authoritative because the emitter records it
-/// as it allocates the runtime branch ids. Documented blind spots: if-
-/// <em>expressions</em>, <c>&amp;&amp;</c>/<c>||</c>, and match guards are not
-/// branch-instrumented, so their lines report line coverage only (attributed
-/// to the enclosing outcome), never their own condition coverage.</para>
+/// as it allocates the runtime branch ids. Documented blind spots:
+/// <c>&amp;&amp;</c>/<c>||</c> short-circuits are not branch-instrumented
+/// (only the enclosing decision's outcome is recorded), and match guards
+/// carry no separate outcome — a guard's true/false is observable only
+/// through which arm was taken.</para>
 /// </summary>
 public static class TrulicCoverage
 {
@@ -232,6 +233,20 @@ public static class TrulicCoverage
                     });
                 break;
 
+            case IfExpr ife:
+                // Instrumented like the statement form (outcome 1 = then,
+                // 0 = else); the condition evaluates for every row that
+                // reaches the expression, each value side only under its
+                // outcome.
+                WalkDecision(ife.Location, state, chain,
+                    walkOutcomes: (site, ch) =>
+                    {
+                        Walk(ife.Condition, state, ch);
+                        Walk(ife.ThenBranch, state, Extend(ch, site, 1));
+                        Walk(ife.ElseBranch, state, Extend(ch, site, 0));
+                    });
+                break;
+
             case MatchExpr match:
                 WalkDecision(match.Location, state, chain,
                     walkOutcomes: (site, ch) =>
@@ -265,11 +280,10 @@ public static class TrulicCoverage
 
             default:
                 // Everything else (let/return/reject/emit bodies, call args,
-                // if-expressions, lambdas, ...) may still contain a nested
-                // match/table — recurse through the shared child surface.
-                // If-expressions and boolean operators are not branch-
-                // instrumented (documented blind spot), so their children
-                // inherit the current chain.
+                // lambdas, ...) may still contain a nested decision — recurse
+                // through the shared child surface. Boolean operators are not
+                // branch-instrumented (documented blind spot), so their
+                // children inherit the current chain.
                 foreach (var child in AstWalk.Children(node))
                     Walk(child, state, chain);
                 break;

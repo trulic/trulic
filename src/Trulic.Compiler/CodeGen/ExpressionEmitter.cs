@@ -137,6 +137,27 @@ public static class ExpressionEmitter
             : string.Empty;
 
     /// <summary>
+    /// Emits an expression-position outcome value with branch recording:
+    /// switch-expression arm bodies, table row results, and if-expression
+    /// branches. A <c>None</c> body emits <c>default</c>, which carries no
+    /// type for <c>WithBranch&lt;T&gt;</c> inference — it lowers through the
+    /// bool-returning recorder with both conditional sides target-typed
+    /// instead, preserving exactly the typing the uninstrumented
+    /// <c>default</c> had.
+    /// </summary>
+    private static string EmitRecordedOutcome(int branchId, int outcomeId, AstNode body)
+    {
+        var emitted = Emit(body);
+        if (!_emitBranchTracking) return emitted;
+        // Checked on the emitted text, not the node kind: `None` reaches here
+        // as NoneExpr or as a bare `None` identifier depending on parse
+        // position, and both lower to the same `default` literal.
+        return emitted == "default"
+            ? $"(Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken({branchId}, {outcomeId}) ? default : default)"
+            : $"Trulic.Runtime.Verification.VerificationContext.WithBranch({branchId}, {outcomeId}, {emitted})";
+    }
+
+    /// <summary>
     /// Whether the emitter should inject binding-recording calls (#344). Enabled
     /// by <see cref="FunctionEmitter"/> for functions under verification, the
     /// same set that gets branch instrumentation.
@@ -265,6 +286,25 @@ public static class ExpressionEmitter
                 case "Time": return $"TimeOnly.Parse({EmitLiteral(strLit)}, {Invariant})";
             }
         }
+        // `None` alone emits the untyped `default` literal, which only
+        // compiles where the context supplies a target type. Coerced
+        // positions know the type — a manifest's `var __expected = …` does
+        // not target-type its initializer — so spell it out. (`None` may
+        // parse as NoneExpr or as a bare identifier depending on position.)
+        if (targetType is not null
+            && (value is NoneExpr or IdentifierExpr { Name: "None" }))
+        {
+            return $"default({CommonEmitter.ResolveType(targetType)})";
+        }
+        // `Some(x)` infers its element type from the emitted argument, which
+        // for an integer literal is `int` — not the `long`/`decimal` the
+        // function returns. A boxed Option<int> never equals an Option<long>,
+        // so pin the element type from the declared target.
+        if (value is SomeExpr someValue && targetType is { Name: "Option", TypeArgs.Count: 1 })
+        {
+            var element = targetType.TypeArgs[0];
+            return $"Option.Some<{CommonEmitter.ResolveType(element)}>({EmitCoerced(someValue.Value, element)})";
+        }
         if (targetType is { Name: "Bytes" } && value is ListExpr list)
             return $"new byte[] {{ {string.Join(", ", list.Elements.Select(Emit))} }}";
         if (targetType is { Name: "List", TypeArgs.Count: 1 } && value is ListExpr typedList)
@@ -320,7 +360,7 @@ public static class ExpressionEmitter
         ConstructExpr ctor => EmitConstruct(ctor),
         SomeExpr some => $"Option.Some({Emit(some.Value)})",
         NoneExpr => "default",
-        IfExpr ife => $"({Emit(ife.Condition)} ? {Emit(ife.ThenBranch)} : {Emit(ife.ElseBranch)})",
+        IfExpr ife => EmitIfExpr(ife),
         ListExpr list => EmitList(list),
         RoundedDivisionExpr rd => EmitRoundedDivision(rd),
         FieldAssignment fa => EmitFieldAssignment(fa),
@@ -1042,6 +1082,33 @@ public static class ExpressionEmitter
     private static bool MatchAlwaysExits(MatchExpr match) =>
         match.Arms.All(a => AlwaysExits(a.Body));
 
+    /// <summary>
+    /// Lowers an if-expression to a C# conditional. Under branch tracking it
+    /// is a decision point like any other (#42): one branch ID, outcome
+    /// 1 = then, 0 = else — matching the if-statement convention — with each
+    /// side's value wrapped in recording. Without this, a row exercising only
+    /// one side would be indistinguishable in the trace fingerprint and the
+    /// untaken side would be invisible to source coverage.
+    /// </summary>
+    private static string EmitIfExpr(IfExpr ife)
+    {
+        if (!_emitBranchTracking)
+            return $"({Emit(ife.Condition)} ? {Emit(ife.ThenBranch)} : {Emit(ife.ElseBranch)})";
+
+        // Allocated before emitting children so nested decisions get larger
+        // IDs, same as the if-statement and match lowerings.
+        var branchId = NextBranchId();
+        BranchTableCollector.Record(new EmittedBranchSite(branchId, "if", ife.Location,
+        [
+            new BranchOutcome(1, ife.ThenBranch.Location, ife.ThenBranch.End),
+            new BranchOutcome(0, ife.ElseBranch.Location, ife.ElseBranch.End),
+        ]));
+        var condition = Emit(ife.Condition);
+        var thenValue = EmitRecordedOutcome(branchId, 1, ife.ThenBranch);
+        var elseValue = EmitRecordedOutcome(branchId, 0, ife.ElseBranch);
+        return $"({condition} ? {thenValue} : {elseValue})";
+    }
+
     private static string EmitMatch(MatchExpr match)
     {
         // #42 branch instrumentation: one branch ID per match, outcome =
@@ -1062,12 +1129,9 @@ public static class ExpressionEmitter
             if (isWildcard && !hasGuard) hasWildcard = true;
             var pattern = EmitPattern(arm.Pattern);
             var guard = hasGuard ? $" when {Emit(arm.Guard!)}" : "";
-            var body = Emit(arm.Body);
             // Inject recording inline via WithBranch<T> so the switch
             // expression's type inference still works on the arm result.
-            var recordedBody = _emitBranchTracking
-                ? $"Trulic.Runtime.Verification.VerificationContext.WithBranch({matchBranchId}, {armIndex}, {body})"
-                : body;
+            var recordedBody = EmitRecordedOutcome(matchBranchId, armIndex, arm.Body);
             sb.AppendLine($"            {pattern}{guard} => {recordedBody},");
         }
         // Only synthesise the non-exhaustive fallback when the source
@@ -1118,10 +1182,7 @@ public static class ExpressionEmitter
             var patternStr = patterns.Count == 1
                 ? patterns[0]
                 : $"({string.Join(", ", patterns)})";
-            var result = Emit(row.Result);
-            var recordedResult = _emitBranchTracking
-                ? $"Trulic.Runtime.Verification.VerificationContext.WithBranch({tableBranchId}, {rowIndex}, {result})"
-                : result;
+            var recordedResult = EmitRecordedOutcome(tableBranchId, rowIndex, row.Result);
             sb.AppendLine($"            {patternStr} => {recordedResult},");
         }
         sb.Append("        }");

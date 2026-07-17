@@ -58,6 +58,21 @@ public static class VerificationContext
     }
 
     /// <summary>
+    /// Records a branch visit (when a verification is in flight) and returns
+    /// <c>true</c>. Used by emitted code for expression positions whose value
+    /// is the target-typed <c>default</c> literal (a Trulic <c>None</c> arm
+    /// body or branch): <see cref="WithBranch{T}(int, int, T)"/> cannot infer
+    /// <c>T</c> from <c>default</c>, so those positions lower to
+    /// <c>RecordBranchTaken(id, o) ? default : default</c>, which stays
+    /// target-typed by the surrounding switch arm or conditional.
+    /// </summary>
+    public static bool RecordBranchTaken(int branchId, int outcomeId)
+    {
+        _current.Value?.RecordBranch(branchId, outcomeId);
+        return true;
+    }
+
+    /// <summary>
     /// Records a binding's value for the value-level execution trace (#344),
     /// when a capture is in flight. Generic so the value is only formatted
     /// (<c>ToString</c>) when <see cref="IVerificationRunContext.CapturesBindings"/>
