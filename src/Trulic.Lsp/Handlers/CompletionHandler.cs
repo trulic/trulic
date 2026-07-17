@@ -19,12 +19,15 @@ public enum CompletionItemKind
 /// </summary>
 public static class CompletionProvider
 {
+    // Only types the compiler actually implements. The unit types
+    // Money/Quantity/Sku/Email/Weight/Length/Volume are reserved-but-unimplemented
+    // no-ops (#476/#477): suggesting them led users to code that silently does
+    // nothing or fails codegen, so they are deliberately excluded (#507). Kept in
+    // lockstep with the analyzer via CompletionContractTests.
     private static readonly string[] BuiltInTypeNames =
     [
         "Integer", "Int32", "Int64", "Decimal", "String", "Boolean", "Byte",
-        "Date", "Time", "DateTime", "Uuid", "Duration",
-        "Money", "Quantity", "Sku", "Email", "Bytes",
-        "Weight", "Length", "Volume",
+        "Date", "Time", "DateTime", "Uuid", "Duration", "Bytes",
         "List", "Map", "Option", "Result"
     ];
 
@@ -35,12 +38,15 @@ public static class CompletionProvider
         "example", "transitions", "rationale"
     ];
 
+    // `foreach` and `exists` are reserved keywords with no parser production
+    // (#476/#477); accepting them as suggestions produced code that fails to
+    // parse, so they are excluded (#507). Kept honest by CompletionContractTests.
     private static readonly string[] BodyKeywords =
     [
         "let", "return", "reject", "emit", "if", "else", "match",
         "table", "with", "check", "rejects", "because",
-        "foreach", "in", "when", "Some", "None", "true", "false",
-        "forall", "exists"
+        "in", "when", "Some", "None", "true", "false",
+        "forall"
     ];
 
     public static IReadOnlyList<CompletionItem> GetCompletions(

@@ -57,6 +57,19 @@ public static class SemanticTokensEncoder
             if (IsPunctuation(token.Kind))
                 continue;
 
+            // The highlight length is the source span, not the decoded Value's
+            // length: Value strips `///` from doc comments, `_` from integer
+            // literals, and the surrounding quotes/escapes from strings, so
+            // Value.Length underruns the real token by several characters (#507).
+            // An LSP semantic token cannot cross lines, so a multi-line token
+            // (a rationale body) is skipped rather than emitted with a bogus
+            // whole-body length on its start line.
+            if (token.EndLine != token.Line)
+                continue;
+            var length = token.EndColumn - token.Column;
+            if (length <= 0)
+                continue;
+
             var tokenType = token.Kind is TokenKind.Identifier or TokenKind.TypeIdentifier
                 ? ClassifyIdentifier(token, symbolTable, module)
                 : MapTokenKind(token.Kind);
@@ -68,7 +81,7 @@ public static class SemanticTokensEncoder
 
             result.Add(deltaLine);
             result.Add(deltaCol);
-            result.Add(token.Value.Length);
+            result.Add(length);
             result.Add(tokenType);
             result.Add(0); // no modifiers
 

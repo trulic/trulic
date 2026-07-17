@@ -1,0 +1,112 @@
+using Trulic.Lsp.Handlers;
+using CompKind = Trulic.Lsp.Handlers.CompletionItemKind;
+
+namespace Trulic.Lsp.Tests;
+
+/// <summary>
+/// Contract tests pinning the completion suggestion lists to what the
+/// parser/analyzer actually accept (#507). The lists drifted into suggesting
+/// reserved-but-unimplemented constructs (the unit types, `foreach`, `exists`);
+/// these tests fail if any such construct is offered again, or if a suggested
+/// keyword/type isn't a real one.
+/// </summary>
+public class CompletionContractTests
+{
+    // Reserved-but-unimplemented no-op unit types (#476/#477). Accepting them
+    // yields code that silently does nothing or fails codegen.
+    private static readonly string[] UnimplementedUnitTypes =
+        ["Money", "Quantity", "Sku", "Email", "Weight", "Length", "Volume"];
+
+    // Reserved keywords with no parser production (#476/#477): accepting them
+    // yields code that fails to parse.
+    private static readonly string[] ReservedWithoutProduction = ["foreach", "exists"];
+
+    private const string TypePositionSource = """
+        module Test.Contract
+
+        shape S {
+          Field:
+        }
+        """;
+
+    private const string BodySource = """
+        module Test.Contract
+
+        pure F(): Integer {
+
+        }
+        """;
+
+    private static TrulicWorkspace WorkspaceWith(string uri, string source)
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(uri, source);
+        return workspace;
+    }
+
+    [Fact]
+    public void TypePosition_NeverSuggestsUnimplementedUnitTypes()
+    {
+        var workspace = WorkspaceWith("file:///c.trulic", TypePositionSource);
+
+        // Cursor after `Field: ` (line 4)
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///c.trulic", 4, 10);
+
+        foreach (var unit in UnimplementedUnitTypes)
+            Assert.DoesNotContain(completions, c => c.Label == unit);
+    }
+
+    [Fact]
+    public void FunctionBody_NeverSuggestsReservedKeywordsWithoutProduction()
+    {
+        var workspace = WorkspaceWith("file:///c.trulic", BodySource);
+
+        // Cursor inside the function body (line 4)
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///c.trulic", 4, 3);
+
+        foreach (var reserved in ReservedWithoutProduction)
+            Assert.DoesNotContain(completions, c => c.Label == reserved && c.Kind == CompKind.Keyword);
+    }
+
+    [Fact]
+    public void EverySuggestedBuiltInType_ResolvesInTheAnalyzer()
+    {
+        var workspace = WorkspaceWith("file:///c.trulic", TypePositionSource);
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///c.trulic", 4, 10);
+
+        // The types the completion labels "built-in" must be types the analyzer
+        // actually resolves — otherwise accepting one yields an undefined-type
+        // error. A fresh SymbolTable knows the built-in universe.
+        var table = new SymbolTable("Test.Contract");
+        var builtIns = completions
+            .Where(c => c.Kind == CompKind.Type && c.Detail == "built-in")
+            .Select(c => c.Label)
+            .ToList();
+
+        Assert.NotEmpty(builtIns);
+        foreach (var name in builtIns)
+            Assert.True(
+                table.ResolveType(name, includeErrorTypes: true) is not null,
+                $"completion suggests built-in type '{name}' that the analyzer does not resolve");
+    }
+
+    [Fact]
+    public void EverySuggestedKeyword_IsARealLexerKeyword()
+    {
+        var workspace = WorkspaceWith("file:///c.trulic", BodySource);
+        var completions = CompletionProvider.GetCompletions(workspace, "file:///c.trulic", 4, 3);
+
+        // A suggested keyword must lex as a keyword — a typo can't sneak into the
+        // list undetected.
+        var keywords = completions
+            .Where(c => c.Kind == CompKind.Keyword)
+            .Select(c => c.Label)
+            .ToList();
+
+        Assert.NotEmpty(keywords);
+        foreach (var kw in keywords)
+            Assert.True(
+                Token.Keywords.ContainsKey(kw),
+                $"completion suggests keyword '{kw}' that is not a lexer keyword");
+    }
+}
