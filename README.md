@@ -34,6 +34,8 @@ Trulic is **not** a general-purpose programming language. It is designed to impl
 
 The intended output is host-language code (for example, C#), embedded inside a larger application that provides infrastructure, I/O, persistence, and orchestration.
 
+Trulic is built with Trulic: the toolchain's own business rules — verification outcome folding, diagnostic severity policy, obligation arithmetic, CLI and LSP surface decisions — are written as `.trulic` modules compiled into the compiler, verification runtime, CLI, and language server, held at 100% source coverage in CI. Their [rendered documentation](docs/generated/README.md) is committed in the repo.
+
 ---
 
 ## What is Trulic?
