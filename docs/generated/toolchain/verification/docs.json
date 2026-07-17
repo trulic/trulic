@@ -2,6 +2,134 @@
   "version": "0.12",
   "modules": [
     {
+      "name": "SmtEncodingPolicy",
+      "isExtern": false,
+      "emitNamespace": "Trulic.Verification.SmtEncodingPolicy",
+      "rationale": "The #268 proof-encoding contract: which SMT sort family each Trulic\ntype name is discharged under. Integer widths share the unbounded Int\nsort; Decimal and Money encode as Real (Money's currency tag rides on\nthe Trulic type system, so the day-one encoder reasons about the\namount only); everything else — strings, shapes, traits, lists — is a\nper-name uninterpreted sort reasoned about by structural equality.\nThe encoder calls the function generated from this module; widening\nthe mapping (datatype encodings for unions, sequence theory for\nlists) means changing this file.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "SmtSort",
+          "docs": "The sort families the day-one encoder discharges under.",
+          "variants": [
+            {
+              "name": "IntSort"
+            },
+            {
+              "name": "RealSort"
+            },
+            {
+              "name": "BoolSort"
+            },
+            {
+              "name": "Uninterpreted"
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "SortFamily",
+          "docs": "Sort family for a Trulic type name.",
+          "kind": "pure",
+          "returns": "SmtSort",
+          "params": [
+            {
+              "name": "typeName",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Sort classification",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.IntSort"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.IntSort"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int64\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.IntSort"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Boolean\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.BoolSort"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.RealSort"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Money\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.RealSort"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.Uninterpreted"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Invoice\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "SmtSort.Uninterpreted"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    },
+    {
       "name": "VerificationPolicy",
       "isExtern": false,
       "emitNamespace": "Trulic.Verification.VerificationPolicy",

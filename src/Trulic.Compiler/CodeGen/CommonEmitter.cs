@@ -57,25 +57,14 @@ public static class CommonEmitter
         return sb.ToString();
     }
 
-    /// <summary>Maps a Trulic type name to its C# equivalent.</summary>
-    public static string MapType(string trulicType) => trulicType switch
-    {
-        // `Integer` is the 64-bit default; `Int64` is its explicit-width
-        // spelling and `Int32` the narrow option. All are guarded (checked
-        // arithmetic) at the emit sites in ExpressionEmitter.
-        "Integer" or "Int64" => "long",
-        "Int32" => "int",
-        "Decimal" => "decimal",
-        "String" => "string",
-        "Boolean" => "bool",
-        "Uuid" => "Guid",
-        "DateTime" => "DateTimeOffset",
-        "Date" => "DateOnly",
-        "Time" => "TimeOnly",
-        "Void" => "void",
-        "Bytes" => "byte[]",
-        _ => trulicType
-    };
+    /// <summary>
+    /// Maps a Trulic type name to its C# equivalent. The scalar ABI table is
+    /// dogfooded policy (<c>TypeMappingPolicy.CsType</c>, compiled in through
+    /// the bootstrap snapshot, ADR-0009); integer widths are guarded
+    /// (checked arithmetic) at the emit sites in ExpressionEmitter.
+    /// </summary>
+    public static string MapType(string trulicType) =>
+        TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(trulicType);
 
     /// <summary>
     /// Resolves a TypeRef to its C# string representation. When

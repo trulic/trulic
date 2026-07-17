@@ -31,19 +31,22 @@ namespace Trulic.Verification.Smt;
 /// </summary>
 internal static class SmtTypeMapping
 {
-    public static Sort SortFor(Context ctx, string typeName) => typeName switch
-    {
-        "Integer" or "Int32" or "Int64" => ctx.IntSort,
-        "Boolean" => ctx.BoolSort,
-        "Decimal" => ctx.RealSort,
-        "Money" => ctx.RealSort,
-        // Decimal-backed alias (e.g. `type Rate: Decimal`) — the alias name
-        // resolves to its base under SortFor, but if the caller hasn't done
-        // the resolution the safest assumption is Real, since aliases of
-        // numeric primitives carry numeric semantics. Type-checking flags
-        // mis-uses elsewhere.
-        _ => ctx.MkUninterpretedSort(typeName),
-    };
+    /// <summary>
+    /// Which sort family a type name gets is dogfooded policy
+    /// (<c>SmtEncodingPolicy.SortFamily</c>); this adapter only constructs
+    /// the Z3 sort for the family. Decimal-backed aliases (e.g.
+    /// <c>type Rate: Decimal</c>) are resolved to their base before this
+    /// call; an unresolved name lands on the uninterpreted family, and
+    /// type-checking flags mis-uses elsewhere.
+    /// </summary>
+    public static Sort SortFor(Context ctx, string typeName) =>
+        SmtEncodingPolicy.SmtEncodingPolicyFunctions.SortFamily(typeName) switch
+        {
+            SmtEncodingPolicy.SmtSort.Variants.IntSort => ctx.IntSort,
+            SmtEncodingPolicy.SmtSort.Variants.BoolSort => ctx.BoolSort,
+            SmtEncodingPolicy.SmtSort.Variants.RealSort => ctx.RealSort,
+            _ => ctx.MkUninterpretedSort(typeName),
+        };
 
     public static Expr Zero(Context ctx, Sort sort)
     {

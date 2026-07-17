@@ -264,6 +264,160 @@
       "projections": []
     },
     {
+      "name": "TypeMappingPolicy",
+      "isExtern": false,
+      "emitNamespace": "Trulic.Compiler.CodeGen.TypeMappingPolicy",
+      "rationale": "The ABI contract for scalar types: which C# type each Trulic scalar\nemits as. Integer is the 64-bit default with Int64 its explicit-width\nspelling and Int32 the narrow option; DateTime carries an offset by\ndesign (DateTimeOffset); an unmapped name passes through unchanged —\nit names a user-declared shape, entity, union, or alias. Generic\ncomposition (Option, Result, List, Map) and trait-interface renaming\nstay in the emitter; this table decides only the scalar vocabulary.\nCompiled into Trulic.Compiler through the checked-in bootstrap\nsnapshot (ADR-0009).",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "CsType",
+          "docs": "The C# type a Trulic scalar type name emits as.",
+          "kind": "pure",
+          "returns": "String",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Scalar ABI mapping",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"long\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int64\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"long\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"int\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"decimal\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"string\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Boolean\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"bool\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Uuid\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Guid\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"DateTime\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"DateTimeOffset\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Date\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"DateOnly\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Time\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"TimeOnly\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Void\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"void\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Bytes\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"byte[]\""
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Invoice\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "\"Invoice\""
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    },
+    {
       "name": "ConfigSeverityPolicy",
       "isExtern": false,
       "emitNamespace": "Trulic.Compiler.Config.ConfigSeverityPolicy",
