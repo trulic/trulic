@@ -71,7 +71,7 @@ public sealed class CompileEmitCommand : Command<CompileEmitCommand.Settings>
             if (module is not null)
             {
                 modules.Add(module);
-                modulePaths.Add(path);
+                modulePaths.Add(NormalizeSourcePath(path));
             }
         }
 
@@ -103,11 +103,33 @@ public sealed class CompileEmitCommand : Command<CompileEmitCommand.Settings>
         foreach (var (hintName, sourceText) in sources)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            File.WriteAllText(Path.Combine(settings.OutputDir, hintName), sourceText);
+            // LF + exactly one trailing newline: the same normalization the
+            // snapshot gate's golden writer applies, so `compile emit` and
+            // UPDATE_GOLDENS regenerate byte-identical files.
+            var normalized = sourceText.Replace("\r\n", "\n").TrimEnd('\n') + "\n";
+            File.WriteAllText(Path.Combine(settings.OutputDir, hintName), normalized);
             count++;
         }
 
         AnsiConsole.MarkupLine($"Emitted [green]{count}[/] file(s) to [blue]{Markup.Escape(settings.OutputDir)}[/].");
         return 0;
+    }
+
+    /// <summary>
+    /// The emitted manifest stamps each module's SourceFile, so the path must
+    /// not depend on where the repo is checked out or the OS separator:
+    /// working-directory-relative with forward slashes (falling back to the
+    /// forward-slashed absolute path when the input lies outside the working
+    /// directory). Matches the convention of the checked-in bootstrap
+    /// snapshots gated by BootstrapSnapshotTests.
+    /// </summary>
+    private static string NormalizeSourcePath(string path)
+    {
+        var full = Path.GetFullPath(path);
+        var relative = Path.GetRelativePath(Directory.GetCurrentDirectory(), full);
+        var chosen = relative.StartsWith("..", StringComparison.Ordinal) || Path.IsPathRooted(relative)
+            ? full
+            : relative;
+        return chosen.Replace('\\', '/');
     }
 }

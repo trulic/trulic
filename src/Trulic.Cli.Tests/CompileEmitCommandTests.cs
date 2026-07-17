@@ -58,6 +58,36 @@ public sealed class CompileEmitCommandTests : IDisposable
     }
 
     [Fact]
+    public void Emit_StampsSourceFile_RelativeToWorkingDirectory_WithForwardSlashes()
+    {
+        // The manifest's SourceFile must not leak the machine's checkout
+        // location or OS separator, or regenerated snapshots would churn
+        // across machines (ADR-0009).
+        var input = Path.Combine(_dir, "src");
+        var output = Path.Combine(_dir, "gen");
+        Directory.CreateDirectory(input);
+        File.WriteAllText(Path.Combine(input, "Module.trulic"), Module);
+
+        var previousCwd = Directory.GetCurrentDirectory();
+        Directory.SetCurrentDirectory(_dir);
+        try
+        {
+            var (exit, _) = CliCommandHarness.Run<CompileEmitCommand>(
+                "emit", "--input", "src", "--output", "gen");
+            Assert.Equal(0, exit);
+        }
+        finally
+        {
+            Directory.SetCurrentDirectory(previousCwd);
+        }
+
+        var manifest = File.ReadAllText(Path.Combine(output, "Test.Emit.__TrulicVerificationManifest.g.cs"));
+        Assert.Contains("\"src/Module.trulic\"", manifest, StringComparison.Ordinal);
+        Assert.DoesNotContain(_dir, manifest, StringComparison.Ordinal);
+        Assert.DoesNotContain('\\', manifest);
+    }
+
+    [Fact]
     public void Emit_WithParseError_ExitsOne_WritesNothing()
     {
         var input = Path.Combine(_dir, "bad");
