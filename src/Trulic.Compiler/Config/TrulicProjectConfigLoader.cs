@@ -553,9 +553,11 @@ public static class TrulicProjectConfigLoader
     /// Returns false when the diagnostic is overridden to
     /// <see cref="ConfigSeverityOverride.None"/> (i.e. should be dropped);
     /// otherwise sets <paramref name="result"/> to the diagnostic with its
-    /// (possibly adjusted) severity.
+    /// (possibly adjusted) severity. Public because every override consumer —
+    /// the CLI, the source generator — must apply the same
+    /// <c>ConfigSeverityPolicy</c> decision rather than keep its own copy (#234).
     /// </summary>
-    private static bool TryApplyOverride(
+    public static bool TryApplyOverride(
         Diagnostic diagnostic, TrulicProjectConfig config, out Diagnostic result)
     {
         if (config.Diagnostics.TryGetValue(diagnostic.Code, out var overrideSeverity))
