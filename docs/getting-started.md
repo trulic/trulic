@@ -81,6 +81,8 @@ pure Submit(order: Order, actor: User): Order rejects OrderError
 - **`pure Submit`** — a pure function with an inline `verify` block proving both the success path and error path
 - **`with { Status: OrderStatus.Submitted }`** — immutable update syntax
 
+Beyond the row-by-row `verify` shown here, Trulic has two further verification tiers — `proof` (SMT-checked over a whole input domain) and `conjecture` (sampled) — with a refusal model that never reports a green proof it did not establish. See [Beyond `verify`: `proof` and `conjecture`](usage-guide.md#7a-beyond-verify-proof-and-conjecture) in the usage guide.
+
 ## Source Generator (Recommended)
 
 The primary way to use Trulic is as a **.NET Source Generator**. Add it to your C# project and `.trulic` files are compiled into C# automatically during build — no separate CLI step needed.
