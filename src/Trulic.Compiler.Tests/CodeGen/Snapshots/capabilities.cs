@@ -14,8 +14,8 @@ namespace Snapshot.Capabilities;
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public static class CapabilitiesFunctions
 {
-    /// <param name="moment">Ambient <c>Moment</c> capability: the frozen UTC instant for this operation. Injected by the runtime; host callers may pass an explicit value, and when omitted it defaults to <c>DateTimeOffset.UtcNow</c> at call time.</param>
-    /// <param name="causeId">Ambient <c>CauseId</c> capability: the correlation id linking any emitted events back to their cause. Injected by the runtime; host callers may pass an explicit value, and when omitted a fresh <c>Guid</c> is generated.</param>
+    /// <param name="moment"><c>Moment</c> capability: the frozen UTC instant for this operation. A required host-supplied value — the domain never reads the clock itself (ADR-0011).</param>
+    /// <param name="causeId"><c>CauseId</c> capability: the correlation id linking any emitted events back to their cause. A required host-supplied value — the domain never generates identity itself (ADR-0011).</param>
     /// <remarks>
     /// <para><strong>Verified behavior:</strong></para>
     /// <list type="bullet">

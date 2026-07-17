@@ -141,18 +141,20 @@ public static class CommonEmitter
         EscapeCSharpIdentifier(ToCamelCase(capability));
 
     /// <summary>
-    /// The IDE-hover description for an injected capability parameter (#418).
-    /// The strings intentionally carry <c>&lt;c&gt;</c> markup (the capability
+    /// The IDE-hover description for a capability parameter (#418). The
+    /// strings intentionally carry <c>&lt;c&gt;</c> markup (the capability
     /// set is closed, so there is no injection risk) and must not be routed
-    /// through <see cref="EscapeXmlText"/>. Each explains the capability's role
-    /// and its runtime injection semantics — "supplied by host if omitted".
+    /// through <see cref="EscapeXmlText"/>. Each explains the capability's
+    /// role and that the host must supply the value — capabilities are
+    /// required, non-nullable parameters with no manufactured default
+    /// (ADR-0011), so the docs must not promise one.
     /// </summary>
     public static string CapabilityDoc(string capability) => capability switch
     {
-        "Moment" => "Ambient <c>Moment</c> capability: the frozen UTC instant for this operation. Injected by the runtime; host callers may pass an explicit value, and when omitted it defaults to <c>DateTimeOffset.UtcNow</c> at call time.",
-        "CauseId" => "Ambient <c>CauseId</c> capability: the correlation id linking any emitted events back to their cause. Injected by the runtime; host callers may pass an explicit value, and when omitted a fresh <c>Guid</c> is generated.",
-        "Seed" => "Ambient <c>Seed</c> capability: the deterministic seed for reproducible sampling. Injected by the runtime; host callers may pass an explicit value, and when omitted it defaults to <c>0</c>.",
-        _ => $"Ambient <c>{capability}</c> capability injected by the runtime; supplied by the host when omitted.",
+        "Moment" => "<c>Moment</c> capability: the frozen UTC instant for this operation. A required host-supplied value — the domain never reads the clock itself (ADR-0011).",
+        "CauseId" => "<c>CauseId</c> capability: the correlation id linking any emitted events back to their cause. A required host-supplied value — the domain never generates identity itself (ADR-0011).",
+        "Seed" => "<c>Seed</c> capability: the deterministic seed for reproducible sampling. A required host-supplied value — the domain never sources randomness itself (ADR-0011).",
+        _ => $"<c>{capability}</c> capability: a required host-supplied value (ADR-0011).",
     };
 
     /// <summary>Standard using directives for generated files.</summary>
