@@ -7,10 +7,11 @@ namespace Trulic.Compiler.Tests.CodeGen;
 /// <summary>
 /// Tests for <see cref="EmitNamespaceResolver"/> (#306, ADR-0006): the single
 /// source of truth mapping a module + project config to the C# namespace its
-/// generated code lands in. The resolution rules are:
-/// file-level <c>namespace</c> clause &gt; <c>trulic.json</c>
+/// generated code lands in. Resolution is: <c>trulic.json</c>
 /// <c>namespace_prefix</c> &gt; bare module name. The prefix is always
-/// prepended to the module name — never a replacement, and never stacked.
+/// prepended to the module name — never a replacement. The file-level
+/// <c>namespace</c> clause was removed (ADR-0014); the emit namespace is a
+/// config-only concern.
 /// </summary>
 public class EmitNamespaceResolverTests
 {
@@ -29,17 +30,6 @@ public class EmitNamespaceResolverTests
     }
 
     [Fact]
-    public void FileLevelClause_PrependsPrefixToModuleName()
-    {
-        var module = TrulicParser.Parse("""
-            module Refunds
-            namespace Acme.Billing.Domain
-            """);
-
-        Assert.Equal("Acme.Billing.Domain.Refunds", EmitNamespaceResolver.Resolve(module, null));
-    }
-
-    [Fact]
     public void ConfigPrefix_PrependsPrefixToModuleName()
     {
         var module = TrulicParser.Parse("module Refunds");
@@ -50,29 +40,13 @@ public class EmitNamespaceResolverTests
     }
 
     [Fact]
-    public void FileLevelClause_WinsOverConfigPrefix_WithoutStacking()
+    public void ConfigPrefix_DottedModuleName_KeepsAllSegmentsAsSuffix()
     {
-        var module = TrulicParser.Parse("""
-            module Refunds
-            namespace Acme.Billing
-            """);
+        var module = TrulicParser.Parse("module Examples.Core");
 
-        // The file-level clause is "the answer for this file", not an extra
-        // segment to layer on top of the json prefix.
         Assert.Equal(
-            "Acme.Billing.Refunds",
-            EmitNamespaceResolver.Resolve(module, ConfigWithPrefix("Other.Corp")));
-    }
-
-    [Fact]
-    public void DottedModuleName_KeepsAllSegmentsAsSuffix()
-    {
-        var module = TrulicParser.Parse("""
-            module Examples.Core
-            namespace Acme
-            """);
-
-        Assert.Equal("Acme.Examples.Core", EmitNamespaceResolver.Resolve(module, null));
+            "Acme.Examples.Core",
+            EmitNamespaceResolver.Resolve(module, ConfigWithPrefix("Acme")));
     }
 
     // -----------------------------------------------------------------------
@@ -93,20 +67,5 @@ public class EmitNamespaceResolverTests
         Assert.Equal(
             "Standard.Security",
             EmitNamespaceResolver.Resolve(module, ConfigWithPrefix("Acme.Billing")));
-    }
-
-    [Fact]
-    public void ExternModule_FileLevelClause_StillApplies()
-    {
-        var module = TrulicParser.Parse("""
-            extern module Standard.Security impl "Security.impl.cs"
-            namespace Acme.Crypto
-
-            public extern Sha256(data: Bytes): Bytes
-            """);
-
-        Assert.Equal(
-            "Acme.Crypto.Standard.Security",
-            EmitNamespaceResolver.Resolve(module, ConfigWithPrefix("Other.Corp")));
     }
 }

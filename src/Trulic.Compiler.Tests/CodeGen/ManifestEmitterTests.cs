@@ -92,32 +92,7 @@ public class ManifestEmitterTests
     }
 
     [Fact]
-    public void Manifest_FileNamespaceClause_UsesResolvedNamespace()
-    {
-        var code = EmitManifest("""
-            module Test.V
-            namespace Acme.Domain
-
-            pure Double(n: Integer): Integer
-              verify "Double value" {
-                (2) == 4
-              }
-            {
-              return n * 2;
-            }
-            """);
-
-        Assert.Contains("namespace Acme.Domain.Test.V.Verification;", code);
-        Assert.Contains("using Acme.Domain.Test.V;", code);
-        Assert.DoesNotContain("namespace Test.V.Verification;", code);
-        Assert.DoesNotContain("using Test.V;", code);
-        // Domain identity is untouched by the emit namespace: the runtime
-        // groups verify entries by the Trulic module name, not the C# namespace.
-        Assert.Contains("TargetFunction: \"Test.V.Double\"", code);
-    }
-
-    [Fact]
-    public void Manifest_ConfigPrefix_UsesResolvedNamespace()
+    public void Manifest_ConfigNamespacePrefix_UsesResolvedNamespace()
     {
         var module = TrulicParser.Parse("""
             module Test.V
@@ -141,6 +116,11 @@ public class ManifestEmitterTests
 
         Assert.Contains("namespace Acme.Domain.Test.V.Verification;", code);
         Assert.Contains("using Acme.Domain.Test.V;", code);
+        Assert.DoesNotContain("namespace Test.V.Verification;", code);
+        Assert.DoesNotContain("using Test.V;", code);
+        // Domain identity is untouched by the emit namespace: the runtime
+        // groups verify entries by the Trulic module name, not the C# namespace.
+        Assert.Contains("TargetFunction: \"Test.V.Double\"", code);
     }
 
     [Fact]

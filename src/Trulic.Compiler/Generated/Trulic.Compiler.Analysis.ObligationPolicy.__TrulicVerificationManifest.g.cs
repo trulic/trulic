@@ -16,7 +16,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "TccScaledTraces_Scaling_thresholds_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 28,
+            Line: 27,
             Column: 5,
             Block: "Scaling thresholds",
             LogicHash: 14982638908564234181UL,
@@ -42,11 +42,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ObligationPolicy.TccScaledTraces"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces"),
         new VerifyEntry(
             Name: "TccScaledTraces_Scaling_thresholds_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 29,
+            Line: 28,
             Column: 5,
             Block: "Scaling thresholds",
             LogicHash: 14982638908564234181UL,
@@ -72,11 +72,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ObligationPolicy.TccScaledTraces"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces"),
         new VerifyEntry(
             Name: "TccScaledTraces_Scaling_thresholds_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 30,
+            Line: 29,
             Column: 5,
             Block: "Scaling thresholds",
             LogicHash: 14982638908564234181UL,
@@ -102,11 +102,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ObligationPolicy.TccScaledTraces"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces"),
         new VerifyEntry(
             Name: "TccScaledTraces_Scaling_thresholds_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 31,
+            Line: 30,
             Column: 5,
             Block: "Scaling thresholds",
             LogicHash: 14982638908564234181UL,
@@ -132,11 +132,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ObligationPolicy.TccScaledTraces"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces"),
         new VerifyEntry(
             Name: "TccScaledTraces_Scaling_thresholds_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 32,
+            Line: 31,
             Column: 5,
             Block: "Scaling thresholds",
             LogicHash: 14982638908564234181UL,
@@ -162,11 +162,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ObligationPolicy.TccScaledTraces"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.TccScaledTraces"),
         new VerifyEntry(
             Name: "RequiredTraces_Axis_combination_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 45,
+            Line: 44,
             Column: 5,
             Block: "Axis combination",
             LogicHash: 6640738278023463053UL,
@@ -192,11 +192,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ObligationPolicy.RequiredTraces"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
         new VerifyEntry(
             Name: "RequiredTraces_Axis_combination_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 46,
+            Line: 45,
             Column: 5,
             Block: "Axis combination",
             LogicHash: 6640738278023463053UL,
@@ -222,11 +222,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ObligationPolicy.RequiredTraces"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
         new VerifyEntry(
             Name: "RequiredTraces_Axis_combination_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 47,
+            Line: 46,
             Column: 5,
             Block: "Axis combination",
             LogicHash: 6640738278023463053UL,
@@ -252,11 +252,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ObligationPolicy.RequiredTraces"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
         new VerifyEntry(
             Name: "RequiredTraces_Axis_combination_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 48,
+            Line: 47,
             Column: 5,
             Block: "Axis combination",
             LogicHash: 6640738278023463053UL,
@@ -282,11 +282,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ObligationPolicy.RequiredTraces"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
         new VerifyEntry(
             Name: "RequiredTraces_Axis_combination_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 49,
+            Line: 48,
             Column: 5,
             Block: "Axis combination",
             LogicHash: 6640738278023463053UL,
@@ -312,11 +312,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ObligationPolicy.RequiredTraces"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
         new VerifyEntry(
             Name: "RequiredTraces_Axis_combination_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 50,
+            Line: 49,
             Column: 5,
             Block: "Axis combination",
             LogicHash: 6640738278023463053UL,
@@ -342,11 +342,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ObligationPolicy.RequiredTraces"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.RequiredTraces"),
         new VerifyEntry(
             Name: "JudgeHappyPaths_Obligation_outcomes_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 72,
+            Line: 71,
             Column: 5,
             Block: "Obligation outcomes",
             LogicHash: 14362254151972863560UL,
@@ -372,11 +372,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ObligationPolicy.JudgeHappyPaths"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths"),
         new VerifyEntry(
             Name: "JudgeHappyPaths_Obligation_outcomes_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 73,
+            Line: 72,
             Column: 5,
             Block: "Obligation outcomes",
             LogicHash: 14362254151972863560UL,
@@ -402,11 +402,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ObligationPolicy.JudgeHappyPaths"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths"),
         new VerifyEntry(
             Name: "JudgeHappyPaths_Obligation_outcomes_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 74,
+            Line: 73,
             Column: 5,
             Block: "Obligation outcomes",
             LogicHash: 14362254151972863560UL,
@@ -432,11 +432,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ObligationPolicy.JudgeHappyPaths"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths"),
         new VerifyEntry(
             Name: "JudgeHappyPaths_Obligation_outcomes_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/ObligationPolicy.trulic",
-            Line: 75,
+            Line: 74,
             Column: 5,
             Block: "Obligation outcomes",
             LogicHash: 14362254151972863560UL,
@@ -462,6 +462,6 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ObligationPolicy.JudgeHappyPaths"),
+            TargetFunction: "Trulic.Compiler.Analysis.ObligationPolicy.JudgeHappyPaths"),
     };
 }

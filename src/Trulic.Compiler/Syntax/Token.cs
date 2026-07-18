@@ -70,7 +70,6 @@ public enum TokenKind
     Where,
     ImplKeyword,
     Public,
-    Namespace,
     It,
 
     // Rounding modes
@@ -213,7 +212,6 @@ public sealed record Token(
         ["where"] = TokenKind.Where,
         ["impl"] = TokenKind.ImplKeyword,
         ["public"] = TokenKind.Public,
-        ["namespace"] = TokenKind.Namespace,
         ["it"] = TokenKind.It,
 
         // Type and value constructors are PascalCase (booleans are lowercase, above).

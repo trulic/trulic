@@ -500,37 +500,15 @@ public static class MoveEngine
 
     /// <summary>
     /// The line where a new import statement should be inserted. After the last
-    /// existing import when the module has any; otherwise after the module
-    /// header — and after a <c>namespace</c> clause when the file declares one,
-    /// since the grammar requires <c>namespace</c> before any import. Inserting
-    /// above the clause would make the file no longer parse (#505 mode 2).
+    /// existing import when the module has any; otherwise directly after the
+    /// module header.
     /// </summary>
-    private static int ImportInsertionLine(ModuleDecl module, IReadOnlyList<Token> tokens)
+    private static int ImportInsertionLine(ModuleDecl module)
     {
         if (module.Imports.Count > 0)
             return module.Imports.Max(i => i.Location.Line) + 1;
 
-        var line = module.Location.Line;
-        // A non-null NamespacePrefix means this file carries a `namespace`
-        // clause (a project-wide prefix from trulic.json has no clause here).
-        if (module.NamespacePrefix is not null)
-        {
-            var nsLine = NamespaceClauseLine(tokens);
-            if (nsLine > line)
-                line = nsLine;
-        }
-        return line + 1;
-    }
-
-    /// <summary>The 1-based line of the file's <c>namespace</c> clause, or 0 when absent.</summary>
-    private static int NamespaceClauseLine(IReadOnlyList<Token> tokens)
-    {
-        foreach (var token in tokens)
-        {
-            if (token.Kind == TokenKind.Namespace)
-                return token.Line;
-        }
-        return 0;
+        return module.Location.Line + 1;
     }
 
     /// <summary>
@@ -574,7 +552,7 @@ public static class MoveEngine
                 FormatSelectiveImport(moduleName, existing.Alias, merged) + "\n");
         }
 
-        var line = ImportInsertionLine(module, tokens);
+        var line = ImportInsertionLine(module);
         return new RangeEdit(
             uri, line, 1, line, 1,
             FormatSelectiveImport(moduleName, null, wanted.OrderBy(n => n, StringComparer.Ordinal)) + "\n");

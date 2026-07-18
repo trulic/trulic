@@ -16,7 +16,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case1",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 19,
+            Line: 18,
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 1135050171527516920UL,
@@ -42,11 +42,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "TypeMappingPolicy.CsType"),
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case2",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 20,
+            Line: 19,
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 1135050171527516920UL,
@@ -72,11 +72,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "TypeMappingPolicy.CsType"),
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case3",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 21,
+            Line: 20,
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 1135050171527516920UL,
@@ -102,11 +102,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "TypeMappingPolicy.CsType"),
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case4",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 22,
+            Line: 21,
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 1135050171527516920UL,
@@ -132,11 +132,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "TypeMappingPolicy.CsType"),
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case5",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 23,
+            Line: 22,
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 1135050171527516920UL,
@@ -162,11 +162,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "TypeMappingPolicy.CsType"),
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case6",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 24,
+            Line: 23,
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 1135050171527516920UL,
@@ -192,11 +192,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "TypeMappingPolicy.CsType"),
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case7",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 25,
+            Line: 24,
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 1135050171527516920UL,
@@ -222,11 +222,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "TypeMappingPolicy.CsType"),
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case8",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 26,
+            Line: 25,
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 1135050171527516920UL,
@@ -252,11 +252,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "TypeMappingPolicy.CsType"),
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case9",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 27,
+            Line: 26,
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 1135050171527516920UL,
@@ -282,11 +282,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "TypeMappingPolicy.CsType"),
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case10",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 28,
+            Line: 27,
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 1135050171527516920UL,
@@ -312,11 +312,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "TypeMappingPolicy.CsType"),
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case11",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 29,
+            Line: 28,
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 1135050171527516920UL,
@@ -342,11 +342,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "TypeMappingPolicy.CsType"),
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case12",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 30,
+            Line: 29,
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 1135050171527516920UL,
@@ -372,11 +372,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "TypeMappingPolicy.CsType"),
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
         new VerifyEntry(
             Name: "CsType_Scalar_ABI_mapping_Case13",
             SourceFile: "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic",
-            Line: 31,
+            Line: 30,
             Column: 5,
             Block: "Scalar ABI mapping",
             LogicHash: 1135050171527516920UL,
@@ -402,6 +402,6 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "TypeMappingPolicy.CsType"),
+            TargetFunction: "Trulic.Compiler.CodeGen.TypeMappingPolicy.CsType"),
     };
 }

@@ -39,8 +39,6 @@ internal sealed partial class DocBuilder
         var entries = new List<Doc>();
 
         entries.Add(BuildModuleHeader(module));
-        if (module.NamespacePrefix is not null)
-            entries.Add(T("namespace " + module.NamespacePrefix));
 
         if (module.Imports.Count > 0)
         {

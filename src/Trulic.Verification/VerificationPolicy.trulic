@@ -1,5 +1,4 @@
-module VerificationPolicy
-namespace Trulic.Verification
+module Trulic.Verification.VerificationPolicy
 
 rationale {
   Single source of truth for how the four-state verification outcome model

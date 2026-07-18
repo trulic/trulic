@@ -4,4 +4,4 @@ error[TRULIC1001]: expected `module` at the top of the file, found `namespace`
 1 | namespace Acme
   | ^^^^^^^^^ expected `module <Name>` here
   |
-help: the `namespace` clause goes on the line after the module header
+help: the `namespace` clause was removed (ADR-0014); set the emit namespace in trulic.json (`namespace_prefix`), and start the file with `module <Name>`

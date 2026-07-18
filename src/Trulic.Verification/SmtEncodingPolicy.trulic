@@ -1,5 +1,4 @@
-module SmtEncodingPolicy
-namespace Trulic.Verification
+module Trulic.Verification.SmtEncodingPolicy
 
 rationale {
   The #268 proof-encoding contract: which SMT sort family each Trulic

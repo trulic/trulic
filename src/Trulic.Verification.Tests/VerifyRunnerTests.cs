@@ -729,13 +729,13 @@ public class VerifyRunnerTests : IDisposable
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void FileNamespaceClause_Verifies_EndToEnd()
+    public void ConfigNamespacePrefix_Verifies_EndToEnd_SingleModule()
     {
         // The domain code and the manifest must agree on the resolved emit
-        // namespace, or the manifest's `using` fails to compile in-memory.
+        // namespace (from trulic.json namespace_prefix, ADR-0014), or the
+        // manifest's `using` fails to compile in-memory.
         WriteSource("test.trulic", """
             module Test.Ns
-            namespace Acme.Domain
 
             pure Double(n: Integer): Integer
               verify "Double value" {
@@ -746,7 +746,12 @@ public class VerifyRunnerTests : IDisposable
             }
             """);
 
-        var run = VerifyRunner.Run(_tempDir);
+        var config = new Trulic.Compiler.Config.TrulicProjectConfig(
+            new System.Collections.Generic.Dictionary<string, string>(),
+            new System.Collections.Generic.Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>(),
+            NamespacePrefix: "Acme.Domain");
+
+        var run = VerifyRunner.Run(_tempDir, config: config);
 
         Assert.False(run.HasFailures);
         Assert.Single(run.Results);

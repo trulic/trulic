@@ -4,7 +4,7 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Syntax.Parsing;
 
 /// <summary>
-/// Declaration productions: module header, namespace, imports, rationale,
+/// Declaration productions: module header, imports, rationale,
 /// type aliases, traits, unions, errors, shapes, entities, functions, tags,
 /// projections, transitions, and verify/proof/conjecture blocks.
 /// </summary>
@@ -22,17 +22,12 @@ public sealed partial class Parser
         var (name, isExtern, implPaths) = ParseModuleHeader();
         SkipNewlines();
 
-        // Optional namespace clause (#306, ADR-0006), at most one, directly
-        // after the module header.
-        string? namespacePrefix = null;
-        if (Kind == TokenKind.Namespace)
-        {
-            Advance();
-            namespacePrefix = string.Join(".", ParseQualifiedNameParts(
-                "after `namespace` for the emit-namespace prefix",
-                help: "the namespace clause takes a dotted prefix: `namespace Acme.Billing`"));
-            SkipNewlines();
-        }
+        // The `namespace` clause was removed from the language (ADR-0014): the
+        // emit namespace is a host-binding concern set only in trulic.json
+        // (namespace_prefix). A file still carrying one is reported with a
+        // migration hint and the clause is skipped so the rest of the file
+        // still parses (and `compile fix` can strip it).
+        RejectNamespaceClause();
 
         // Import section.
         var imports = new List<ImportDecl>();
@@ -65,7 +60,48 @@ public sealed partial class Parser
         return Spanned(new ModuleDecl(name, imports, declarations, rationale, loc, isExtern)
         {
             ImplPaths = implPaths,
-            NamespacePrefix = namespacePrefix,
+        });
+    }
+
+    /// <summary>
+    /// Reports and skips a removed <c>namespace</c> clause (ADR-0014). The
+    /// keyword is gone from the lexer, so it now lexes as a plain identifier;
+    /// detected only at the module-header position where the clause used to
+    /// sit. Emitted as TRULIC1010 with a migration hint; the dotted operand is
+    /// consumed so the following imports/declarations still parse and one
+    /// parse still reports every independent error.
+    /// </summary>
+    private void RejectNamespaceClause()
+    {
+        if (Kind != TokenKind.Identifier || Current.Value != "namespace")
+            return;
+
+        var clauseLoc = Loc;
+        Advance();
+        // Consume the dotted operand if present (namespace Acme.Billing), but
+        // do not require one — `namespace` alone is still the removed clause.
+        if (IsAnyName(Kind))
+        {
+            Advance();
+            while (Kind == TokenKind.Dot)
+            {
+                Advance();
+                if (IsAnyName(Kind))
+                    Advance();
+            }
+        }
+        SkipNewlines();
+
+        _diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.NamespaceClauseRemoved,
+            "the `namespace` clause has been removed from the language; the emit namespace is " +
+            "configured only in trulic.json (`namespace_prefix`)",
+            DiagnosticSeverity.Error,
+            clauseLoc)
+        {
+            Label = "removed `namespace` clause",
+            Help = "delete the clause, or move its value to `namespace_prefix` in trulic.json; " +
+                "`compile fix` strips it automatically",
         });
     }
 
@@ -77,8 +113,9 @@ public sealed partial class Parser
         {
             var help = Kind switch
             {
-                TokenKind.Namespace =>
-                    "the `namespace` clause goes on the line after the module header",
+                _ when IsAnyName(Kind) && Current.Value == "namespace" =>
+                    "the `namespace` clause was removed (ADR-0014); set the emit namespace in " +
+                    "trulic.json (`namespace_prefix`), and start the file with `module <Name>`",
                 _ when IsAnyName(Kind) && Suggestions.DamerauLevenshtein(Current.Value, "module") <= 2 =>
                     "did you mean `module`?",
                 _ => "every Trulic file starts with a module header: `module <Name>`",
@@ -296,8 +333,6 @@ public sealed partial class Parser
                 Suggestions.ClosestKeyword(Current.Value, Suggestions.DeclarationKeywords) is { } keyword
                     ? $"did you mean `{keyword}`?"
                     : null,
-            TokenKind.Namespace =>
-                "a module declares at most one `namespace` clause, directly after the module header",
             TokenKind.LBrace =>
                 "a stray block here usually means the preceding declaration cannot have a body (extern functions are host-implemented)",
             TokenKind.Rejects =>

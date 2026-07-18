@@ -698,4 +698,3 @@ ModuleDecl @1:1-188:3
     Text: "Full-coverage fixture for the documentation pipeline.\nEvery construct declared below should round-trip through the emitter\nwith its docs, fields, and verify assertions intact."
   IsExtern: false
   ImplPaths: []
-  NamespacePrefix: <null>

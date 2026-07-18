@@ -82,70 +82,47 @@ import Examples.Shared { }
     }
 
     // =========================================================================
-    // #306: namespace clause errors
+    // ADR-0014: the `namespace` clause was removed from the language.
     // =========================================================================
 
     [Fact]
-    public void NamespaceClause_WithoutName_Fails()
+    public void NamespaceClause_WithOperand_ReportsRemoved()
     {
-        // No backtracking: the error points at the missing name right after
-        // the `namespace` keyword, not at some leftover token later.
+        var diagnostics = AssertParseFailureWithDiagnostics(@"
+module Test.Orders
+namespace Acme.Billing
+");
+        var error = diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.NamespaceClauseRemoved, error.Code);
+        Assert.Equal(3, error.Location.Line);
+        Assert.Contains("namespace", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NamespaceClause_BareKeyword_ReportsRemoved()
+    {
+        // `namespace` with no operand is still the removed clause.
         var diagnostics = AssertParseFailureWithDiagnostics(@"
 module Test.Orders
 namespace
 ");
         var error = diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
-        Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
+        Assert.Equal(DiagnosticCodes.NamespaceClauseRemoved, error.Code);
         Assert.Equal(3, error.Location.Line);
-        Assert.Contains("namespace", error.Message, StringComparison.Ordinal);
-        Assert.Contains("name", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void NamespaceClause_BeforeModule_Fails()
+    public void NamespaceBeforeModule_FailsWithModuleGuidance()
     {
-        AssertParseFailure(@"
-namespace Acme
-module Test.Orders
-");
-    }
-
-    [Fact]
-    public void NamespaceClause_Duplicate_Fails()
-    {
-        AssertParseFailure(@"
-module Test.Orders
-namespace Acme
-namespace Corp
-");
-    }
-
-    [Fact]
-    public void NamespaceClause_AfterImports_Fails()
-    {
-        AssertParseFailure(@"
-module Test.Orders
-
-import Test.Shared
-
-namespace Acme
-");
-    }
-
-    [Fact]
-    public void NamespaceClause_TrailingDot_Fails()
-    {
-        // The error lands on line 3 after the trailing dot, naming what was
-        // expected there.
+        // `namespace` is now an ordinary identifier, so it fails the module
+        // header with migration guidance.
         var diagnostics = AssertParseFailureWithDiagnostics(@"
+namespace Acme
 module Test.Orders
-namespace Acme.
 ");
         var error = diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
         Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
-        Assert.Equal(3, error.Location.Line);
-        // The error names what was expected (a name after the trailing dot).
-        Assert.Contains("expected a name", error.Message, StringComparison.Ordinal);
+        Assert.Contains("ADR-0014", error.Help ?? "", StringComparison.Ordinal);
     }
 
     [Fact]
