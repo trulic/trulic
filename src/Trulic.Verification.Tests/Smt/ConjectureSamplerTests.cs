@@ -183,6 +183,27 @@ pure Triple(n: Integer): Integer
     }
 
     [Fact]
+    public void Fails_Int32Overflow_NamesInt32Range()
+    {
+        // An unbounded Int32 conjecture surfaces the narrower 32-bit overflow:
+        // `n * 2` at int.MaxValue exceeds Int32 and Fails with the width named.
+        var r = Sample(@"
+module Test.Conj
+
+pure Double(n: Int32): Int32
+  conjecture ""double is plus self"" forall (n) {
+    (n) == n + n
+  }
+{
+  return n * 2;
+}
+");
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+        Assert.Contains("arithmetic overflow", r.Detail);
+        Assert.Contains("Int32", r.Detail);
+    }
+
+    [Fact]
     public void Fails_SquareOverflowsRuntimeWidth_NamesDefect()
     {
         // ADR-0009 headline (#457): `Square(n) >= 0` holds over ℤ but the

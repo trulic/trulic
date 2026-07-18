@@ -370,13 +370,14 @@ internal sealed class SmtEncoder : IDisposable
         if (antecedent.Count > 0) solver.Assert(_ctx.MkAnd(antecedent.ToArray()));
 
         // Per-scope dedup: identical terms reached under the same antecedent
-        // check once. Dedup is deliberately NOT shared across scopes so a
-        // sibling row's precondition can't excuse this term.
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        // check once. Keyed by the hash-consed Z3 AST id (stable, allocation-
+        // free) plus the width. Dedup is deliberately NOT shared across scopes
+        // so a sibling row's precondition can't excuse this term.
+        var seen = new HashSet<(SmtExprEncoder.IntWidth Width, uint TermId)>();
         for (int i = start; i < end; i++)
         {
             var ob = obligations[i];
-            if (!seen.Add($"{ob.Width}:{ob.Term}")) continue;
+            if (!seen.Add((ob.Width, ob.Term.Id))) continue;
 
             var (min, max, widthName) = BoundsFor(ob.Width);
             var violation = _ctx.MkOr(_ctx.MkLt(ob.Term, min), _ctx.MkGt(ob.Term, max));

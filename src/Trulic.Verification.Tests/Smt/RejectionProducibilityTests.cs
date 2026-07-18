@@ -24,6 +24,39 @@ public class RejectionProducibilityTests
         return output.Results.Single(r => r.Claim == ModuleVcClaim.RejectionCompleteness);
     }
 
+    private static VerificationResult RejectVc(string source, string variantName)
+    {
+        var module = TrulicParser.Parse(source);
+        var output = ModuleVcGenerator.Run(new[] { module }, new[] { "test.trulic" });
+        return output.Results.Single(r =>
+            r.Claim == ModuleVcClaim.RejectionCompleteness
+            && r.EntryName.Contains(variantName, System.StringComparison.Ordinal));
+    }
+
+    [Fact]
+    public void RejectConstructedInDecisionTable_IsNotFalselyDead()
+    {
+        // A rejection variant selected inside a decision-table result must not be
+        // flagged a dead contract member just because the symbolic walk cannot
+        // encode the table's path condition (ADR-0010: unanalysable → Refused /
+        // or Verified by witness, never a false Failed).
+        var vc = RejectVc(@"
+module Test.Rej
+
+error E { Bad, Other }
+
+pure F(n: Integer): Integer
+  rejects E
+{
+  reject table (n) {
+    (0) => E.Bad
+    (_) => E.Other
+  };
+}
+", "Bad");
+        Assert.NotEqual(VerificationState.Failed, vc.State);
+    }
+
     // ----------------------------------------------------------------------
     // The headline: a construction behind a never-true guard is unproducible,
     // so the VC is Failed (dead contract member), not the old syntactic Verified.
@@ -121,6 +154,49 @@ pure F(x: Integer): Integer
         Assert.Contains("symbolic", vc.Message);
     }
 
+    [Fact]
+    public void UnconditionalBodyReject_IsProducible()
+    {
+        // A `reject` with no enclosing guard is trivially producible (empty path
+        // condition) — Verified without invoking the solver on a guard.
+        var vc = SingleRejectVc(@"
+module Test.Rej
+
+error E { Bad }
+
+pure F(x: Integer): Integer
+  rejects E
+{
+  reject E.Bad;
+}
+");
+        Assert.Equal(VerificationState.Verified, vc.State);
+    }
+
+    [Fact]
+    public void CheckOnRefinedAliasParam_AssumesAliasConstraint()
+    {
+        // The alias constraint `value > 0` is assumed, so producibility of the
+        // check-rejected variant is decided over legal inputs: `¬(q > 5)` with
+        // `q > 0` is `0 < q <= 5`, which is SAT → Verified.
+        var vc = SingleRejectVc(@"
+module Test.Rej
+
+type Pos: Integer check value > 0 rejects Inv(Integer)
+
+error E { Bad }
+
+pure F(q: Pos): Integer
+  rejects E
+  check q > 5 rejects E.Bad
+{
+  return q;
+}
+");
+        Assert.Equal(VerificationState.Verified, vc.State);
+        Assert.Contains("symbolic", vc.Message);
+    }
+
     // ----------------------------------------------------------------------
     // A guard the encoder cannot translate, with no satisfiable sibling site,
     // is Refused (undecided) — never silently Verified.
@@ -151,6 +227,37 @@ pure F(v: Integer): Integer
     // Witness-first: a passing verify row that executes the kind short-circuits
     // to Verified without the solver (reason `witness`).
     // ----------------------------------------------------------------------
+
+    [Fact]
+    public void SolverUnknown_Refuses_NeverFalselyDead()
+    {
+        // A producibility check the solver cannot decide (forced deterministically
+        // via a tiny resource limit on a nonlinear guard) must be Unknown, never
+        // Dead — ADR-0010: an undecided site is Refused, not a dead contract
+        // member. Regression guard: a naive `Check() == SATISFIABLE` collapses
+        // UNKNOWN to false and would falsely report Dead here.
+        var module = TrulicParser.Parse(@"
+module Test.Rej
+
+error E { Bad }
+
+pure F(a: Integer, b: Integer): Integer
+  rejects E
+  check a * b != 5 rejects E.Bad
+{
+  return a;
+}
+");
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var variant = module.Declarations.OfType<ErrorDecl>().Single()
+            .Variants.Single(v => v.Name == "Bad");
+        var analysis = ModuleAnalysis.Build(module);
+
+        var verdict = RejectionProducibility.Check(
+            module, fn, "E", variant, analysis, rlimitForTests: 1);
+
+        Assert.Equal(RejectionProducibility.Verdict.Unknown, verdict);
+    }
 
     [Fact]
     public void WitnessedVariant_IsVerifiedByWitness_NoSolver()

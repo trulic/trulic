@@ -46,7 +46,8 @@ internal static class RejectionProducibility
         FunctionDecl fn,
         string rejectsName,
         UnionVariant variant,
-        ModuleAnalysis analysis)
+        ModuleAnalysis analysis,
+        uint rlimitForTests = 0)
     {
         var checkConditions = new List<AstNode>();
         CollectCheckSites(fn, rejectsName, variant.Name, checkConditions);
@@ -89,10 +90,18 @@ internal static class RejectionProducibility
             try
             {
                 var encoded = exprEncoder.EncodeBool(cond, env);
-                if (IsSat(ctx, assumptions, exprEncoder.DomainAxioms, ctx.MkNot(encoded)))
+                if (IsSat(ctx, assumptions, exprEncoder.DomainAxioms, ctx.MkNot(encoded), rlimitForTests))
                     return Verdict.Producible;
             }
+            // EncoderUnknownException: the condition is outside the encoder's
+            // scope. Z3Exception / a solver UNKNOWN (rethrown as
+            // EncoderUnknownException by IsSat): the solver could not decide it.
+            // Either way the site is undecided, never evidence of deadness.
             catch (EncoderUnknownException)
+            {
+                anyUnknown = true;
+            }
+            catch (Z3Exception)
             {
                 anyUnknown = true;
             }
@@ -106,10 +115,14 @@ internal static class RejectionProducibility
             try
             {
                 var guard = EncodePath(ctx, exprEncoder, env, path);
-                if (IsSat(ctx, assumptions, exprEncoder.DomainAxioms, guard))
+                if (IsSat(ctx, assumptions, exprEncoder.DomainAxioms, guard, rlimitForTests))
                     return Verdict.Producible;
             }
             catch (EncoderUnknownException)
+            {
+                anyUnknown = true;
+            }
+            catch (Z3Exception)
             {
                 anyUnknown = true;
             }
@@ -129,11 +142,14 @@ internal static class RejectionProducibility
             {
                 assumptions.Add(enc.EncodeBool(clause.Condition, aliasEnv));
             }
+            // An alias check the encoder or Z3 can't translate is dropped from
+            // the antecedent — weaker constraints only make producibility MORE
+            // satisfiable, which never turns a live variant dead.
             catch (EncoderUnknownException)
             {
-                // An alias check the encoder can't translate is dropped from the
-                // antecedent — weaker constraints only make producibility MORE
-                // satisfiable, which never turns a live variant dead.
+            }
+            catch (Z3Exception)
+            {
             }
         }
     }
@@ -155,19 +171,34 @@ internal static class RejectionProducibility
         };
     }
 
+    // SAT → true; UNSAT → false; UNKNOWN (timeout / resource bound / solver
+    // incompleteness) → throws EncoderUnknownException so the caller records it
+    // as undecided (Verdict.Unknown → Refused) rather than collapsing it into
+    // false, which would falsely read as UNSAT / dead (ADR-0010: unknown is
+    // never a dead contract member).
     private static bool IsSat(
-        Context ctx, IReadOnlyList<BoolExpr> assumptions, IReadOnlyList<BoolExpr> axioms, BoolExpr goal)
+        Context ctx, IReadOnlyList<BoolExpr> assumptions, IReadOnlyList<BoolExpr> axioms,
+        BoolExpr goal, uint rlimit)
     {
         using var solver = ctx.MkSolver();
         using (var p = ctx.MkParams())
         {
-            p.Add("timeout", SolverTimeoutMs);
+            // rlimit is a deterministic resource bound (used by tests to force
+            // UNKNOWN reproducibly); otherwise bound by wall-clock like the rest
+            // of the discharge cluster.
+            if (rlimit > 0) p.Add("rlimit", rlimit);
+            else p.Add("timeout", SolverTimeoutMs);
             solver.Parameters = p;
         }
         foreach (var a in assumptions) solver.Assert(a);
         foreach (var a in axioms) solver.Assert(a);
         solver.Assert(goal);
-        return solver.Check() == Status.SATISFIABLE;
+        return solver.Check() switch
+        {
+            Status.SATISFIABLE => true,
+            Status.UNSATISFIABLE => false,
+            _ => throw new EncoderUnknownException("solver returned unknown deciding producibility"),
+        };
     }
 
     // A `check cond rejects <constructs V>` fires when cond is false. A literal-
@@ -292,12 +323,35 @@ internal static class RejectionProducibility
                 case SomeExpr some:
                     Walk(some.Value, guards);
                     break;
+                case MemberAccessExpr m:
+                    Walk(m.Object, guards);
+                    break;
+                case IndexExpr ix:
+                    Walk(ix.Collection, guards); Walk(ix.Index, guards);
+                    break;
+                case RoundedDivisionExpr rd:
+                    Walk(rd.Left, guards); Walk(rd.Right, guards);
+                    break;
                 case MatchExpr me:
                     // A construction inside a match arm carries a pattern-match
                     // path condition the encoder does not model; record it as an
                     // unanalysable site (null path) so the caller stays sound.
                     Walk(me.Subject, guards);
-                    foreach (var arm in me.Arms) WalkMatchArm(arm.Body);
+                    foreach (var arm in me.Arms) WalkUnanalysable(arm.Body);
+                    break;
+                case TableExpr te:
+                    // Same as match: a decision-table result carries a row's
+                    // pattern condition the encoder does not model. Missing this
+                    // case previously let a table-constructed rejection reach an
+                    // empty body-path set and be falsely reported dead.
+                    foreach (var iv in te.InputVars) Walk(iv, guards);
+                    foreach (var row in te.Rows) WalkUnanalysable(row.Result);
+                    break;
+                case LambdaExpr la:
+                    // A construction inside a lambda body is not reached directly
+                    // by the function's inputs on a straight path — treat it as
+                    // unanalysable rather than unconditionally producible.
+                    WalkUnanalysable(la.Body);
                     break;
                 // Leaf / unmodelled forms contribute no further sites.
                 default:
@@ -311,12 +365,14 @@ internal static class RejectionProducibility
             Walk(branch, extended);
         }
 
-        private void WalkMatchArm(AstNode? body)
+        // Walk a sub-tree whose path condition the encoder cannot model (a match
+        // arm, a table row, a lambda body): any construction found under it is
+        // recorded with a null path, which the caller treats as unanalysable
+        // (Unknown → Refused) rather than dead — the sound over-approximation.
+        private void WalkUnanalysable(AstNode? body)
         {
             var before = _sites.Count;
             Walk(body, new List<GuardTerm>());
-            // Any construction found under this arm cannot carry a precise path
-            // (the match pattern is not encoded): replace its path with null.
             for (int i = before; i < _sites.Count; i++)
                 _sites[i] = null;
         }

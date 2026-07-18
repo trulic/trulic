@@ -66,6 +66,38 @@ pure F(b: Integer): Integer
     }
 
     [Fact]
+    public void PassingRow_RejectingVariantWithPayload_Witnesses()
+    {
+        // A `rejects E.Bad(0)` expectation is a CallExpr, not a bare qualified
+        // name — the index must still normalise it to the E.Bad variant key.
+        var source = @"
+module M
+
+error E { Bad(Amount: Integer) }
+
+pure F(b: Integer): Integer
+  rejects E
+  verify ""rejects"" {
+    (0) rejects E.Bad(0)
+  }
+  check b != 0 rejects E.Bad(b)
+{
+  return b;
+}
+";
+        var module = TrulicParser.Parse(source);
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var block = fn.VerifyBlocks.Single();
+        var entryName = VerifyEntryNaming.EntryName(fn.Name, block.Name, 0, block.Assertions.Count);
+        var row = new VerificationResult(
+            EntryName: entryName, SourceFile: "m.trulic", Line: 1, Column: 1,
+            State: VerificationState.Verified, TargetFunction: "M.F");
+
+        var witnesses = RejectionWitnessIndex.Build(new[] { module }, new[] { row });
+        Assert.Contains("M.F::E.Bad", witnesses);
+    }
+
+    [Fact]
     public void NoExecutedRows_YieldsNoWitnesses()
     {
         var module = TrulicParser.Parse(Source);
