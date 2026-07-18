@@ -135,6 +135,12 @@ public static class ProofConjectureDispatcher
             // field types are rewrite-invariant, so the original modules serve.
             var analysis = ModuleAnalysis.Build(module, modules);
 
+            // Every claim key computed for this module, so the cache can be
+            // reconciled against the live set once the module is walked (#427):
+            // any on-disk entry whose key is absent here is superseded (logic
+            // drifted) or orphaned (the claim was renamed/deleted).
+            var moduleClaimKeys = new HashSet<ulong>();
+
             foreach (var decl in module.Declarations)
             {
                 if (decl is not FunctionDecl fn) continue;
@@ -142,6 +148,13 @@ public static class ProofConjectureDispatcher
 
                 foreach (var proof in fn.ProofBlocks)
                 {
+                    // Observe cancellation between individual claims, not only
+                    // between functions/modules (#425): in the LSP edit lane a
+                    // function with many proofs would otherwise keep discharging
+                    // (cold SMT calls are slow) for the rest of its claims after
+                    // the user has already edited again, bounding cancellation
+                    // latency by "rest of this function's proofs".
+                    cancellationToken.ThrowIfCancellationRequested();
                     // Prefix with the claim kind so a proof, a conjecture,
                     // and a manifest-derived verify entry that all share a
                     // label can never collide in EntryName-keyed output
@@ -149,6 +162,7 @@ public static class ProofConjectureDispatcher
                     var entryName = $"proof_{fn.Name}_{Sanitize(proof.Name)}";
                     var targetFunction = $"{module.Name}.{fn.Name}";
                     var claimKey = ClaimKey(module.Name, fn.Name, proof);
+                    moduleClaimKeys.Add(claimKey);
 
                     VerificationResult result;
                     var blockName = proof.Name;
@@ -189,12 +203,16 @@ public static class ProofConjectureDispatcher
 
                 foreach (var conjecture in fn.ConjectureBlocks)
                 {
+                    // Observe cancellation between claims (#425), as in the
+                    // proof loop above.
+                    cancellationToken.ThrowIfCancellationRequested();
                     // Mirror the proof-block prefix so the two claim kinds
                     // stay distinguishable in TRX / JUnit / CLI output even
                     // when their labels match.
                     var entryName = $"conjecture_{fn.Name}_{Sanitize(conjecture.Name)}";
                     var targetFunction = $"{module.Name}.{fn.Name}";
                     var claimKey = ClaimKey(module.Name, fn.Name, conjecture);
+                    moduleClaimKeys.Add(claimKey);
 
                     VerificationResult result;
                     var blockName = conjecture.Name;
@@ -235,6 +253,13 @@ public static class ProofConjectureDispatcher
                     if (conjectureDiag is not null) diagnostics.Add(conjectureDiag);
                 }
             }
+
+            // Reconcile this module's on-disk cache against the claims that
+            // actually exist now, dropping superseded/orphaned entries and
+            // persisting the prune on the next Flush (#427). Scoped to the
+            // module just walked, so a `limitToModules` subset never prunes an
+            // unrelated module whose claims this run did not enumerate.
+            cache?.ReconcileModule(module.Name, moduleClaimKeys);
         }
 
         return new Output(results, diagnostics);
