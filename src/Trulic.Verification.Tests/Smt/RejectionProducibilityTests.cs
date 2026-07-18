@@ -305,4 +305,52 @@ pure F(b: Integer): Integer
         Assert.Equal(VcTier.Instant, unused.Tier);
         Assert.Contains("no construction site", unused.Message);
     }
+
+    // ----------------------------------------------------------------------
+    // A leading `check false rejects E.Other` fires on every input, so control
+    // never reaches the body `reject E.Bad`: Bad is a dead contract member. The
+    // body-reject producibility must conjoin the preceding check conditions, or
+    // an unconditional body site is falsely reported producible.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void LeadingCheckMasksBodyReject_IsFailed_NotFalselyProducible()
+    {
+        var vc = RejectVc(@"
+module Test.Rej
+
+error E { Bad, Other }
+
+pure F(x: Integer): Integer
+  rejects E
+  check false rejects E.Other
+{
+  reject E.Bad;
+}
+", "Bad");
+        Assert.Equal(VerificationState.Failed, vc.State);
+        Assert.Contains("never produced", vc.Message);
+    }
+
+    [Fact]
+    public void LeadingSatisfiableCheck_LeavesBodyRejectProducible()
+    {
+        // Control fidelity in the other direction: when the preceding check CAN
+        // pass (x != 0 is satisfiable), the body `reject E.Bad` stays reachable
+        // and Bad remains producible (Verified) — the gating must not overshoot
+        // into a false Dead.
+        var vc = RejectVc(@"
+module Test.Rej
+
+error E { Bad, Other }
+
+pure F(x: Integer): Integer
+  rejects E
+  check x != 0 rejects E.Other
+{
+  reject E.Bad;
+}
+", "Bad");
+        Assert.Equal(VerificationState.Verified, vc.State);
+    }
 }

@@ -49,8 +49,22 @@ internal static class RejectionProducibility
         ModuleAnalysis analysis,
         uint rlimitForTests = 0)
     {
-        var checkConditions = new List<AstNode>();
-        CollectCheckSites(fn, rejectsName, variant.Name, checkConditions);
+        // Every `check` in declaration order, and the indices of those whose
+        // reject constructs the target variant. Execution reaches a later check
+        // (or the body) only when every earlier check passed — i.e. its
+        // condition held — so the leading conditions gate reachability.
+        var allCheckConds = new List<AstNode>(fn.Checks.Count);
+        var targetCheckIndices = new List<int>();
+        for (var i = 0; i < fn.Checks.Count; i++)
+        {
+            var clause = fn.Checks[i];
+            allCheckConds.Add(clause.Condition);
+            // A literal-`true` check never fires, so it is not a producibility
+            // site (matching the syntactic pre-pass); it still gates later ones.
+            if (!IsLiteralTrue(clause.Condition) &&
+                ConstructsVariant(clause.RejectsExpr, rejectsName, variant.Name))
+                targetCheckIndices.Add(i);
+        }
 
         var bodyPaths = new List<List<GuardTerm>?>();
         if (fn.Body is not null)
@@ -58,13 +72,17 @@ internal static class RejectionProducibility
 
         // No site at all — the caller's syntactic pre-pass owns this case, but
         // guard defensively so a stray call returns the sound Dead verdict.
-        if (checkConditions.Count == 0 && bodyPaths.Count == 0)
+        if (targetCheckIndices.Count == 0 && bodyPaths.Count == 0)
             return Verdict.Dead;
 
-        // An unconditional body construction is trivially producible; short-
-        // circuit before touching Z3.
-        foreach (var path in bodyPaths)
-            if (path is { Count: 0 }) return Verdict.Producible;
+        // With no preceding checks, an unconditional body construction is
+        // trivially producible; short-circuit before touching Z3. When leading
+        // checks exist, even an empty path is gated by them (a `check false`
+        // before the body makes the body unreachable), so it must go through the
+        // solver below.
+        if (fn.Checks.Count == 0)
+            foreach (var path in bodyPaths)
+                if (path is { Count: 0 }) return Verdict.Producible;
 
         using var ctx = new Context(new Dictionary<string, string> { ["model"] = "false" });
         var exprEncoder = new SmtExprEncoder(ctx, fallback: null, analysis.MemberBaseTypeName);
@@ -84,13 +102,17 @@ internal static class RejectionProducibility
 
         var anyUnknown = false;
 
-        // Check-clause sites: producible iff ¬cond is satisfiable.
-        foreach (var cond in checkConditions)
+        // Check-clause sites: the k-th check fires (rejects the target) when its
+        // condition is false, but only if every earlier check passed. Producible
+        // iff (cond_0 ∧ … ∧ cond_{k-1}) ∧ ¬cond_k is satisfiable.
+        foreach (var k in targetCheckIndices)
         {
             try
             {
-                var encoded = exprEncoder.EncodeBool(cond, env);
-                if (IsSat(ctx, assumptions, exprEncoder.DomainAxioms, ctx.MkNot(encoded), rlimitForTests))
+                var siteAssumptions = new List<BoolExpr>(assumptions);
+                AssumeLeadingChecks(exprEncoder, allCheckConds, k, env, siteAssumptions);
+                var encoded = exprEncoder.EncodeBool(allCheckConds[k], env);
+                if (IsSat(ctx, siteAssumptions, exprEncoder.DomainAxioms, ctx.MkNot(encoded), rlimitForTests))
                     return Verdict.Producible;
             }
             // EncoderUnknownException: the condition is outside the encoder's
@@ -107,15 +129,18 @@ internal static class RejectionProducibility
             }
         }
 
-        // Body-construction sites: producible iff the guarded path condition is
-        // satisfiable.
+        // Body-construction sites: the body runs only after every check passed,
+        // so producible iff (all check conditions) ∧ the guarded path condition
+        // is satisfiable.
         foreach (var path in bodyPaths)
         {
             if (path is null) { anyUnknown = true; continue; } // unanalysable → treat as unknown-not-SAT
             try
             {
+                var bodyAssumptions = new List<BoolExpr>(assumptions);
+                AssumeLeadingChecks(exprEncoder, allCheckConds, allCheckConds.Count, env, bodyAssumptions);
                 var guard = EncodePath(ctx, exprEncoder, env, path);
-                if (IsSat(ctx, assumptions, exprEncoder.DomainAxioms, guard, rlimitForTests))
+                if (IsSat(ctx, bodyAssumptions, exprEncoder.DomainAxioms, guard, rlimitForTests))
                     return Verdict.Producible;
             }
             catch (EncoderUnknownException)
@@ -145,6 +170,29 @@ internal static class RejectionProducibility
             // An alias check the encoder or Z3 can't translate is dropped from
             // the antecedent — weaker constraints only make producibility MORE
             // satisfiable, which never turns a live variant dead.
+            catch (EncoderUnknownException)
+            {
+            }
+            catch (Z3Exception)
+            {
+            }
+        }
+    }
+
+    // Assumes the first <paramref name="count"/> check conditions hold: a site
+    // is reached only when every earlier `check` passed (its condition is true).
+    // A leading check the encoder or Z3 cannot translate is dropped — weaker
+    // constraints keep the site MORE producible, never falsely dead.
+    private static void AssumeLeadingChecks(
+        SmtExprEncoder enc, List<AstNode> conds, int count,
+        IReadOnlyDictionary<string, Expr> env, List<BoolExpr> into)
+    {
+        for (var i = 0; i < count; i++)
+        {
+            try
+            {
+                into.Add(enc.EncodeBool(conds[i], env));
+            }
             catch (EncoderUnknownException)
             {
             }
@@ -201,31 +249,34 @@ internal static class RejectionProducibility
         };
     }
 
-    // A `check cond rejects <constructs V>` fires when cond is false. A literal-
-    // `true` condition never fires, so it is not a producibility site (matching
-    // the syntactic pre-pass).
-    private static void CollectCheckSites(
-        FunctionDecl fn, string rejectsName, string variantName, List<AstNode> conditions)
-    {
-        foreach (var clause in fn.Checks)
-        {
-            if (IsLiteralTrue(clause.Condition)) continue;
-            if (ConstructsVariant(clause.RejectsExpr, rejectsName, variantName))
-                conditions.Add(clause.Condition);
-        }
-    }
-
     private static bool ConstructsVariant(AstNode? node, string rejectsName, string variantName)
+        => ExtractVariantName(node) is { } v
+            && string.Equals(v.Owner, rejectsName, System.StringComparison.Ordinal)
+            && string.Equals(v.Variant, variantName, System.StringComparison.Ordinal);
+
+    // Uniformly extracts the (owner, variant) name pair a node constructs across
+    // the forms an error-variant construction can take: a dotted reference
+    // `E.Bad`, a call `E.Bad(...)` (payload variant), or a braced construction
+    // `E.Bad { ... }`. Returns null when the node is not a variant construction.
+    private static (string Owner, string Variant)? ExtractVariantName(AstNode? node)
     {
         switch (node)
         {
             case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
-                return q.Parts[^2] == rejectsName && q.Parts[^1] == variantName;
+                return (q.Parts[^2], q.Parts[^1]);
             case CallExpr call:
-                return ConstructsVariant(call.Target, rejectsName, variantName);
+                return ExtractVariantName(call.Target);
+            case ConstructExpr ce:
+                return SplitLastTwo(ce.Type.Name);
             default:
-                return false;
+                return null;
         }
+    }
+
+    private static (string Owner, string Variant)? SplitLastTwo(string dottedName)
+    {
+        var parts = dottedName.Split('.');
+        return parts.Length >= 2 ? (parts[^2], parts[^1]) : null;
     }
 
     private static bool IsLiteralTrue(AstNode node)
