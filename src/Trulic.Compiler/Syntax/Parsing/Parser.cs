@@ -35,6 +35,15 @@ public sealed partial class Parser
     private int _pos;
     private int _speculationDepth;
 
+    /// <summary>
+    /// Nesting depth of pattern positions (match-arm patterns, table-row
+    /// patterns, <c>is { … }</c> pattern items). Leading-operator comparison
+    /// patterns like <c>&gt;= 5</c> (shorthand for <c>_ &gt;= 5</c>) are only
+    /// valid where this is positive; elsewhere a leading comparison operator is
+    /// a missing left-hand operand (#483).
+    /// </summary>
+    private int _patternContextDepth;
+
     /// <summary>Token index of the most recent reported error, for cascade suppression.</summary>
     private int _lastErrorPos = -1;
 
@@ -83,6 +92,14 @@ public sealed partial class Parser
     /// <summary>Parses a single statement (test/tooling entry point).</summary>
     public static AstNode ParseStatement(IReadOnlyList<Token> tokens) =>
         RunIsolated(tokens, p => p.ParseStandaloneStatement());
+
+    /// <summary>
+    /// Parses a single pattern expression — an expression in pattern position,
+    /// so leading-operator comparison patterns (<c>&gt;= 5</c>) are accepted
+    /// (test/tooling entry point).
+    /// </summary>
+    public static AstNode ParsePattern(IReadOnlyList<Token> tokens) =>
+        RunIsolated(tokens, p => p.InPatternContext(p.ParseExpr));
 
     /// <summary>Parses a braced statement block (test/tooling entry point).</summary>
     public static Block ParseBlock(IReadOnlyList<Token> tokens) =>
@@ -268,7 +285,7 @@ public sealed partial class Parser
                 DiagnosticSeverity.Error,
                 location ?? new SourceLocation(at.Line, at.Column))
             {
-                Length = length > 0 ? length : Math.Max(at.Value.Length, 1),
+                Length = length > 0 ? length : DefaultUnderlineLength(at),
                 Label = label,
                 Help = help,
                 Expected = expected ?? Array.Empty<string>(),
@@ -277,6 +294,19 @@ public sealed partial class Parser
         }
 
         return ParseFailureException.Instance;
+    }
+
+    /// <summary>
+    /// The default caret underline length for a token: its real source span
+    /// width, not <see cref="Token.Value"/>'s length. For a string literal
+    /// <c>Value</c> excludes the quotes and decodes escapes, so it under- or
+    /// over-counts; the token's start/end columns are the source of truth (#483).
+    /// </summary>
+    private static int DefaultUnderlineLength(Token at)
+    {
+        if (at.EndLine == at.Line)
+            return Math.Max(at.EndColumn - at.Column, 1);
+        return 1; // multi-line token (e.g. a rationale body): a one-column caret
     }
 
     /// <summary>
@@ -307,8 +337,12 @@ public sealed partial class Parser
         if (Kind == kind)
             return Advance();
 
+        // Anchor the caret one column past the end of the previous token. Use
+        // the token's real end span (EndLine/EndColumn), not `Column + Value.Length`
+        // — `Value` excludes quotes / decodes escapes / strips `///`, which would
+        // land the caret inside a preceding string literal or doc comment (#483).
         var prev = Previous;
-        var afterPrev = new SourceLocation(prev.Line, prev.Column + Math.Max(prev.Value.Length, 1));
+        var afterPrev = new SourceLocation(prev.EndLine, prev.EndColumn);
 
         throw Error(
             $"expected {Describe(kind)} {context}, found {DescribeActual(Current)}",
@@ -346,6 +380,24 @@ public sealed partial class Parser
         finally
         {
             _speculationDepth--;
+        }
+    }
+
+    /// <summary>
+    /// Runs <paramref name="production"/> in a pattern position, so
+    /// leading-operator comparison patterns (<c>&gt;= 5</c>) are accepted within
+    /// it (match-arm patterns, table-row patterns, <c>is { … }</c> items).
+    /// </summary>
+    private T InPatternContext<T>(Func<T> production)
+    {
+        _patternContextDepth++;
+        try
+        {
+            return production();
+        }
+        finally
+        {
+            _patternContextDepth--;
         }
     }
 
@@ -487,6 +539,7 @@ public sealed partial class Parser
         TokenKind.Eof => "end of file",
         TokenKind.DocComment => "a doc comment",
         TokenKind.ImplKeyword => "`impl`",
+        TokenKind.RationaleText => "rationale text",
         _ => $"`{kind.ToString().ToLowerInvariant()}`",
     };
 

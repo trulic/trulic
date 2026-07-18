@@ -2,6 +2,6 @@ error[TRULIC1001]: expected a verify expectation, found `}`
   --> verify-transition-missing-expectation.trulic:11:5
    |
 11 |     }
-   |     ^ expected `== value`, `is {{ ... }}`, or `rejects Error` here
+   |     ^ expected `== value`, `is { ... }`, or `rejects Error` here
    |
 help: every verify case states its expected outcome, e.g. `(inputs) == expected`

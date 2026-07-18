@@ -34,7 +34,7 @@ public sealed partial class Parser
         SkipNewlines();
         var fields = ParseCommaSepTrailing(ParseFieldAssignmentOrIndexed, TokenKind.RBrace, out trailingComma);
         SkipNewlines();
-        Expect(TokenKind.RBrace, "to close the `with` update block");
+        ExpectMemberListClose(TokenKind.RBrace, "to close the `with` update block", "`with` fields");
         return fields;
     }
 
@@ -359,7 +359,18 @@ public sealed partial class Parser
             case TokenKind.LessEqual:
             case TokenKind.GreaterThan:
             case TokenKind.LessThan:
-                return ParseComparisonPattern();
+                // A leading comparison operator is a comparison pattern
+                // (`>= 5` ≡ `_ >= 5`) only in pattern positions; anywhere else
+                // it is a missing left-hand operand (#483).
+                if (_patternContextDepth > 0)
+                    return ParseComparisonPattern();
+
+                throw Error(
+                    $"expected an expression, found {DescribeActual(Current)}",
+                    Current,
+                    help: "comparison patterns like `>= 5` are only valid in match arms, "
+                        + "table rows, and `is { ... }` patterns; a comparison here needs a "
+                        + "left-hand operand (e.g. `a >= 5`)");
 
             case TokenKind.LBracket:
                 return ParseListLiteral();
@@ -500,10 +511,23 @@ public sealed partial class Parser
         var nameEnd = PrevEnd;
 
         // Generic arguments are ambiguous with less-than; resolved speculatively.
+        // In expression position generic arguments are only meaningful in front
+        // of a constructor block (`Type<Arg> { ... }`). Without a following `{`
+        // the `<` is a comparison operator, so commit the speculation only when
+        // a constructor block follows — otherwise rewind and let the comparison
+        // parser handle `<` (mirrors C# spec §6.2.5). This keeps shapes like
+        // `A < B, C > x` and `Max2(Total < Cap, Reserve > D)` parsing as
+        // comparisons instead of being misread as generics (#512).
         IReadOnlyList<TypeRef> typeArgs = Array.Empty<TypeRef>();
         if (Kind == TokenKind.LessThan)
         {
-            var speculated = Speculate(ParseGenericArgList);
+            var speculated = Speculate(() =>
+            {
+                var args = ParseGenericArgList();
+                if (!LooksLikeConstructorBlock())
+                    throw ParseFailureException.Instance;
+                return args;
+            });
             if (speculated is not null)
                 typeArgs = speculated;
         }
@@ -513,7 +537,10 @@ public sealed partial class Parser
         // the TypeRef carries its own tight span rather than the constructor's.
         var typeEnd = PrevEnd;
 
-        // Constructor suffix: [newlines] { [newlines] Field: value, ... }
+        // Constructor suffix: [newlines] { [newlines] Field: value, ... }. When
+        // generic args were committed above, a constructor block is guaranteed to
+        // follow (the speculation required it), so this also handles the
+        // generic-constructor case `Type<Arg> { ... }`.
         if (LooksLikeConstructorBlock())
         {
             SkipNewlines();
@@ -521,20 +548,12 @@ public sealed partial class Parser
             SkipNewlines();
             var fields = ParseConstructFields(out var trailingComma);
             SkipNewlines();
-            Expect(TokenKind.RBrace, "to close the constructor");
+            ExpectMemberListClose(TokenKind.RBrace, "to close the constructor", "constructor fields");
             return Spanned(new ConstructExpr(
                 new TypeRef(string.Join(".", parts), typeArgs, loc) { End = typeEnd },
                 fields,
                 loc)
             { TrailingComma = trailingComma });
-        }
-
-        if (typeArgs.Count > 0)
-        {
-            throw Error(
-                $"type arguments on expression `{string.Join(".", parts)}` are only valid for constructor expressions",
-                firstName,
-                help: "remove the type arguments, or use a constructor like `Type<Arg> { ... }`");
         }
 
         // Call suffix: QualifiedName(args)
@@ -556,6 +575,28 @@ public sealed partial class Parser
     {
         var fields = ParseCommaSepTrailing(ParseFieldAssignmentInternal, TokenKind.RBrace, out trailingComma);
         return fields;
+    }
+
+    /// <summary>
+    /// Closes a comma-separated braced member list. When another member plainly
+    /// follows without a separator (a name where the closing brace was
+    /// expected), reports the missing comma instead of the bare
+    /// <c>expected `}`</c> — these blocks require commas, unlike newline-separated
+    /// shape bodies (#483).
+    /// </summary>
+    private void ExpectMemberListClose(TokenKind closing, string closeContext, string itemNoun)
+    {
+        if (Kind != closing && IsAnyName(Kind))
+        {
+            throw Error(
+                $"expected `,` between {itemNoun}, found {DescribeActual(Current)}",
+                Current,
+                label: "expected `,` here",
+                help: $"separate {itemNoun} with commas: `{{ A: 1, B: 2 }}`",
+                expected: [TokenKind.Comma.ToString()]);
+        }
+
+        Expect(closing, closeContext);
     }
 
     /// <summary>
@@ -593,7 +634,7 @@ public sealed partial class Parser
             : new QualifiedIdentifierExpr(parts, loc);
 
     /// <summary>Speculative production for generic args in expression position.</summary>
-    private IReadOnlyList<TypeRef> ParseGenericArgList()
+    private List<TypeRef> ParseGenericArgList()
     {
         Expect(TokenKind.LessThan, "to open the generic argument list");
         var args = ParseCommaSep(ParseTypeRefInternal, TokenKind.GreaterThan);
@@ -672,7 +713,7 @@ public sealed partial class Parser
     {
         SkipNewlines();
         var loc = Loc;
-        var pattern = ParseExpr();
+        var pattern = InPatternContext(ParseExpr);
 
         AstNode? guard = null;
         if (Kind == TokenKind.When)
@@ -759,7 +800,7 @@ public sealed partial class Parser
         SkipNewlines();
         var loc = Loc;
         Expect(TokenKind.LParen, "to open the table row patterns");
-        var patterns = ParseCommaSep(ParseExpr, TokenKind.RParen);
+        var patterns = InPatternContext(() => ParseCommaSep(ParseExpr, TokenKind.RParen));
         Expect(TokenKind.RParen, "to close the table row patterns");
         Expect(TokenKind.Arrow, "between the table row patterns and its result",
             help: "table rows are written `(pattern, ...) => result`");

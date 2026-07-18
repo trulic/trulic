@@ -82,6 +82,13 @@ public static class TrulicParser
     public static AstNode ParseStatement(string source) =>
         Parsing.Parser.ParseStatement(Tokenize(source));
 
+    /// <summary>
+    /// Parses a single pattern expression (leading-operator comparison patterns
+    /// such as <c>&gt;= 5</c> are accepted). Throws <see cref="ParseException"/> on failure.
+    /// </summary>
+    public static AstNode ParsePattern(string source) =>
+        Parsing.Parser.ParsePattern(Tokenize(source));
+
     /// <summary>Parses a braced statement block. Throws <see cref="ParseException"/> on failure.</summary>
     public static Block ParseBlock(string source) =>
         Parsing.Parser.ParseBlock(Tokenize(source));
