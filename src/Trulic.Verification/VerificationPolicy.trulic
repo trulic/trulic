@@ -308,7 +308,11 @@ union RejectionDischarge {
 /// construction site is dead by the always-sound syntactic pre-pass; a present
 /// site is discharged symbolically — SAT is live, UNSAT is a dead contract
 /// member, unknown is refused with the reason recorded.
-pure RejectionVerdict(hasWitness: Boolean, hasSite: Boolean, prod: Producibility): RejectionDischarge
+pure RejectionVerdict(
+  hasWitness: Boolean,
+  hasSite: Boolean,
+  prod: Producibility
+): RejectionDischarge
   verify "Rejection discharge tiers" {
     (true, true, Producibility.Producible) == RejectionDischarge.Witnessed
     (true, false, Producibility.Dead) == RejectionDischarge.Witnessed
