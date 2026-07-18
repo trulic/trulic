@@ -545,6 +545,18 @@ internal sealed class DocumentSymbolWalker
 
     private void WalkAssertion(VerifyAssertion assertion, string? subjectTypeName)
     {
+        // The row-leading subject application is destructured into Inputs, so it
+        // carries no ItExpr. When it was written explicitly as `it(args)`
+        // (ADR-0012), synthesize a reference to the subject at the row start so
+        // the leading `it` is a reference too — the tuple sugar `(args)` has no
+        // `it` token and is intentionally not double-counted.
+        if (assertion.SubjectExplicit && !string.IsNullOrEmpty(_containerFunction))
+        {
+            var key = new SymbolKey(SymbolKind.Function, _module.Name, "", _containerFunction);
+            var span = new SymbolSpan(_uri, assertion.Location.Line, assertion.Location.Column, "it".Length);
+            _references.Add(new SymbolReference(key, span, UsageKind.InVerify));
+        }
+
         foreach (var input in assertion.Inputs)
             WalkExpr(input);
 
@@ -650,6 +662,10 @@ internal sealed class DocumentSymbolWalker
 
             case IdentifierExpr id:
                 WalkIdentifier(id);
+                break;
+
+            case ItExpr it:
+                WalkSubjectKeyword(it);
                 break;
 
             case QualifiedIdentifierExpr qualified:
@@ -806,6 +822,23 @@ internal sealed class DocumentSymbolWalker
             AddRefAt(typeKey, id.Location, id.Name, Effective(UsageKind.ValuePosition));
             return;
         }
+    }
+
+    /// <summary>
+    /// Records the verify subject keyword <c>it</c> (ADR-0012) as a reference to
+    /// the block's subject — the enclosing function (<see cref="_containerFunction"/>)
+    /// — so find-references and rename include every <c>it</c>. The row-leading
+    /// tuple that desugars to <c>it(args)</c> carries no <c>it</c> token, so its
+    /// application is not double-counted here; the reference on an explicit
+    /// <c>it</c> gives the subject the same reachability a named call would.
+    /// </summary>
+    private void WalkSubjectKeyword(ItExpr it)
+    {
+        if (string.IsNullOrEmpty(_containerFunction))
+            return;
+        var key = new SymbolKey(SymbolKind.Function, _module.Name, "", _containerFunction);
+        var span = new SymbolSpan(_uri, it.Location.Line, it.Location.Column, "it".Length);
+        _references.Add(new SymbolReference(key, span, UsageKind.InVerify));
     }
 
     private void WalkCall(CallExpr call)

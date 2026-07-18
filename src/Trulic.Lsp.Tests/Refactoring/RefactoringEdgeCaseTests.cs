@@ -1066,4 +1066,27 @@ public class RefactoringEdgeCaseTests
         Assert.True(workspace.IsOpenDocument("file:///doc.trulic"));
         Assert.Equal("Edge.Open", workspace.GetDocumentModule("file:///doc.trulic")!.Name);
     }
+    [Fact]
+    public void SubjectKeyword_It_IsRecorded_AsReferenceToTheEnclosingFunction()
+    {
+        // ADR-0012: both `it` occurrences in a proof row reference the subject
+        // function `Sum`, so find-references and rename reach them.
+        var source = """
+            module Edge.It
+
+            pure Sum(a: Integer, b: Integer): Integer
+              proof "addition commutes" forall (a, b) {
+                it(a, b) == it(b, a)
+              }
+            {
+              return a + b;
+            }
+            """;
+        var workspace = Workspace(("file:///it.trulic", source));
+        var graph = workspace.GetSymbolGraph();
+
+        var refs = graph.GetReferences(new SymbolKey(SymbolKind.Function, "Edge.It", "", "Sum"));
+        Assert.Equal(2, refs.Count);
+        Assert.All(refs, r => Assert.Equal(UsageKind.InVerify, r.Usage));
+    }
 }
