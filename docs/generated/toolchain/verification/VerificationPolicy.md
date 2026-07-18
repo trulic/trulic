@@ -71,6 +71,30 @@ see) are widenable "can't-yet" boundaries; ExternTaint is the permanent
 - **`OutOfModule`**
 - **`ExternTaint`**
 
+### `Producibility`
+
+Symbolic producibility of a declared rejection variant (ADR-0010, tier 2):
+SAT over the guard/path condition is Producible, UNSAT is Dead (a dead
+contract member), and an undecided solver result is Unknown.
+
+- **`Producible`**
+- **`Dead`**
+- **`Unknown`**
+
+### `RejectionDischarge`
+
+The discharge form for one rejection-completeness variant (ADR-0010),
+witness-first then symbolic. Witnessed and SymbolicLive are Verified; the
+two Dead forms are Failed ("No Dead Contract Members"); RefusedUnknown is
+Refused. The form is retained so consumers can tell a witnessed VC from a
+symbolic one, and a syntactically-dead variant from a UNSAT-dead one.
+
+- **`Witnessed`**
+- **`SymbolicLive`**
+- **`DeadNoSite`**
+- **`DeadUnsat`**
+- **`RefusedUnknown`**
+
 ## Functions
 
 ### `pure RefusalOutcome(kind: RefusalKind): ProofEngineOutcome`
@@ -208,29 +232,64 @@ until the logic changes (#392).
   - `VerificationState.Refused` == true
   - `VerificationState.Unverified` == false
 
-### `pure DiagnosticFor(kind: ClaimKind, state: VerificationState, externTaint: Boolean, transient: Boolean): DiagnosticChoice`
+### `pure DiagnosticFor(kind: ClaimKind, state: VerificationState, externTaint: Boolean, transient: Boolean, defectReachable: Boolean): DiagnosticChoice`
 
-Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015).
+Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016).
 Verified outcomes and module-VC rows surface nothing here: Verified is a
 non-event, and module-VC diagnostics are owned by the VC generator.
 Failed proofs and conjectures render through the result-failure path.
 `transient` splits an Unverified caused by a Z3 resource/time abort
 (retriable — reported at warning as TRULIC3015) from a genuinely
 undischarged proof (error, TRULIC3007). Extern taint dominates both.
+`defectReachable` splits a proof Refused because defect-freedom could not
+be established (ADR-0009 — TRULIC3016, bound-the-input hint) from an
+ordinary non-exact-operation refusal (TRULIC3006).
 
 **Verified behaviors:**
 
 - **Diagnostic selection** _[verified]_
-  - `(ClaimKind.Proof, VerificationState.Verified, false, false)` == DiagnosticChoice.NoDiagnostic
-  - `(ClaimKind.ModuleVc, VerificationState.Failed, false, false)` == DiagnosticChoice.NoDiagnostic
-  - `(ClaimKind.Proof, VerificationState.Refused, false, false)` == DiagnosticChoice.Emit("TRULIC3006", DiagnosticSeverity.Warning)
-  - `(ClaimKind.Conjecture, VerificationState.Refused, false, false)` == DiagnosticChoice.Emit("TRULIC3008", DiagnosticSeverity.Warning)
-  - `(ClaimKind.Proof, VerificationState.Unverified, true, false)` == DiagnosticChoice.Emit("TRULIC3013", DiagnosticSeverity.Error)
-  - `(ClaimKind.Proof, VerificationState.Unverified, false, false)` == DiagnosticChoice.Emit("TRULIC3007", DiagnosticSeverity.Error)
-  - `(ClaimKind.Proof, VerificationState.Unverified, false, true)` == DiagnosticChoice.Emit("TRULIC3015", DiagnosticSeverity.Warning)
-  - `(ClaimKind.Conjecture, VerificationState.Unverified, false, true)` == DiagnosticChoice.Emit("TRULIC3015", DiagnosticSeverity.Warning)
-  - `(ClaimKind.Proof, VerificationState.Failed, false, false)` == DiagnosticChoice.NoDiagnostic
-  - `(ClaimKind.Verify, VerificationState.Failed, false, false)` == DiagnosticChoice.Emit("TRULIC3010", DiagnosticSeverity.Error)
+  - `(ClaimKind.Proof, VerificationState.Verified, false, false, false)` == DiagnosticChoice.NoDiagnostic
+  - `(ClaimKind.ModuleVc, VerificationState.Failed, false, false, false)` == DiagnosticChoice.NoDiagnostic
+  - `(ClaimKind.Proof, VerificationState.Refused, false, false, false)` == DiagnosticChoice.Emit("TRULIC3006", DiagnosticSeverity.Warning)
+  - `(ClaimKind.Proof, VerificationState.Refused, false, false, true)` == DiagnosticChoice.Emit("TRULIC3016", DiagnosticSeverity.Warning)
+  - `(ClaimKind.Conjecture, VerificationState.Refused, false, false, false)` == DiagnosticChoice.Emit("TRULIC3008", DiagnosticSeverity.Warning)
+  - `(ClaimKind.Proof, VerificationState.Unverified, true, false, false)` == DiagnosticChoice.Emit("TRULIC3013", DiagnosticSeverity.Error)
+  - `(ClaimKind.Proof, VerificationState.Unverified, false, false, false)` == DiagnosticChoice.Emit("TRULIC3007", DiagnosticSeverity.Error)
+  - `(ClaimKind.Proof, VerificationState.Unverified, false, true, false)` == DiagnosticChoice.Emit("TRULIC3015", DiagnosticSeverity.Warning)
+  - `(ClaimKind.Conjecture, VerificationState.Unverified, false, true, false)` == DiagnosticChoice.Emit("TRULIC3015", DiagnosticSeverity.Warning)
+  - `(ClaimKind.Proof, VerificationState.Failed, false, false, false)` == DiagnosticChoice.NoDiagnostic
+  - `(ClaimKind.Verify, VerificationState.Failed, false, false, false)` == DiagnosticChoice.Emit("TRULIC3010", DiagnosticSeverity.Error)
+
+### `pure RejectionVerdict(hasWitness: Boolean, hasSite: Boolean, prod: Producibility): RejectionDischarge`
+
+Classify a rejection-completeness variant. A passing verify row that
+executes the kind is a concrete witness (no solver). Otherwise: a missing
+construction site is dead by the always-sound syntactic pre-pass; a present
+site is discharged symbolically — SAT is live, UNSAT is a dead contract
+member, unknown is refused with the reason recorded.
+
+**Verified behaviors:**
+
+- **Rejection discharge tiers** _[verified]_
+  - `(true, true, Producibility.Producible)` == RejectionDischarge.Witnessed
+  - `(true, false, Producibility.Dead)` == RejectionDischarge.Witnessed
+  - `(false, false, Producibility.Dead)` == RejectionDischarge.DeadNoSite
+  - `(false, true, Producibility.Producible)` == RejectionDischarge.SymbolicLive
+  - `(false, true, Producibility.Dead)` == RejectionDischarge.DeadUnsat
+  - `(false, true, Producibility.Unknown)` == RejectionDischarge.RefusedUnknown
+
+### `pure RejectionState(discharge: RejectionDischarge): VerificationState`
+
+The four-state verification outcome for a rejection discharge form.
+
+**Verified behaviors:**
+
+- **Rejection discharge state** _[verified]_
+  - `RejectionDischarge.Witnessed` == VerificationState.Verified
+  - `RejectionDischarge.SymbolicLive` == VerificationState.Verified
+  - `RejectionDischarge.DeadNoSite` == VerificationState.Failed
+  - `RejectionDischarge.DeadUnsat` == VerificationState.Failed
+  - `RejectionDischarge.RefusedUnknown` == VerificationState.Refused
 
 ### `pure FailingCount(failed: Integer, unverified: Integer, refused: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean): Integer`
 

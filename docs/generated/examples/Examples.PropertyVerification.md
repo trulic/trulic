@@ -23,7 +23,11 @@
 ### `pure Double(n: Integer): Integer`
 
 Doubling is the same as adding a number to itself --- a linear
-identity SMT discharges in microseconds.
+identity SMT discharges in microseconds. The `where` bound is
+required for `Verified`: `n * 2` is a checked 64-bit multiply that
+overflows (throws) near `Integer`'s extremes, so an unbounded claim
+is Refused for reachable overflow (ADR-0009 defect-freedom). Bounding
+the domain proves both the identity and that no defect is reachable.
 
 **Verified behaviors:**
 
@@ -32,7 +36,7 @@ identity SMT discharges in microseconds.
 
 **Proofs:**
 
-- **doubling equals self addition** _[verified]_ — `forall (n)`
+- **doubling equals self addition** _[verified]_ — `forall (n) where n >= -1000000000 && n <= 1000000000`
   - `n` == n + n
 
 ### `pure Sum(a: Decimal, b: Decimal): Decimal`
