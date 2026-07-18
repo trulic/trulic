@@ -370,7 +370,7 @@ public class TransitionGraphAnalyzerTests
     }
 
     [Fact]
-    public void UnrecognizedTarget_ConstructorBlock_Produces_TRULIC2065()
+    public void UnrecognizedTarget_ConstructorBlock_Produces_TRULIC2066()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
             module Test.Graph
