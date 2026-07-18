@@ -1,0 +1,6 @@
+module Test.Lexer
+
+pure Calc(__value: Integer): Integer
+{
+  return __value + 1;
+}

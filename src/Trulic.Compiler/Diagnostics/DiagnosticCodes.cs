@@ -20,6 +20,22 @@ public static class DiagnosticCodes
     /// </summary>
     public const string InvalidStringEscape = "TRULIC1007";
 
+    /// <summary>
+    /// An identifier begins with a double underscore (<c>__foo</c>). A single
+    /// leading underscore names a binding (<c>_foo</c>) and a lone <c>_</c> is
+    /// the wildcard, but <c>__</c>-prefixed names are reserved and previously
+    /// split into a stray wildcard plus an identifier, producing a baffling
+    /// downstream error (#483).
+    /// </summary>
+    public const string DoubleUnderscoreIdentifier = "TRULIC1008";
+
+    /// <summary>
+    /// A block comment (<c>/* … */</c>) is never closed before end of file, so
+    /// it silently swallowed the rest of the source. Unterminated comments are
+    /// now reported like unterminated strings (#483).
+    /// </summary>
+    public const string UnterminatedBlockComment = "TRULIC1009";
+
     // Semantic errors (TRULIC2xxx)
     public const string UndefinedType = "TRULIC2001";
     public const string UndefinedSymbol = "TRULIC2002";

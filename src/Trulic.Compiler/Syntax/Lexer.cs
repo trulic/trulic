@@ -121,6 +121,7 @@ public static class Lexer
                     col += 2;
                     int textStart = pos;
                     int textEnd = source.Length; // unterminated: capture to EOF
+                    bool closed = false;
                     while (pos < source.Length)
                     {
                         if (source[pos] == '*' && pos + 1 < source.Length && source[pos + 1] == '/')
@@ -128,6 +129,7 @@ public static class Lexer
                             textEnd = pos;
                             pos += 2;
                             col += 2;
+                            closed = true;
                             break;
                         }
                         if (source[pos] == '\n')
@@ -147,6 +149,18 @@ public static class Lexer
                             col++;
                         }
                         pos++;
+                    }
+                    if (!closed)
+                    {
+                        diagnostics.Add(new Diagnostic(
+                            DiagnosticCodes.UnterminatedBlockComment,
+                            "Unterminated block comment",
+                            DiagnosticSeverity.Error,
+                            new SourceLocation(startLine, startCol))
+                        {
+                            Label = "block comment opened here is never closed",
+                            Help = "close the comment with `*/`",
+                        });
                     }
                     trivia.Add(new TriviaToken(
                         TriviaKind.BlockComment,
@@ -171,7 +185,12 @@ public static class Lexer
                 var sb = new StringBuilder();
                 while (pos < source.Length && source[pos] != '"' && source[pos] != '\n' && source[pos] != '\r')
                 {
-                    if (source[pos] == '\\' && pos + 1 < source.Length)
+                    // A `\` immediately before a line terminator is not an escape:
+                    // the newline ends the (unterminated) string. Leaving it to the
+                    // outer loop keeps `line` in sync — consuming it here as part of
+                    // a `\<newline>` escape desynced every later line number (#483).
+                    if (source[pos] == '\\' && pos + 1 < source.Length
+                        && source[pos + 1] != '\n' && source[pos + 1] != '\r')
                     {
                         int escCol = col; // column of the backslash, for diagnostics
                         char esc = source[pos + 1];
@@ -309,7 +328,7 @@ public static class Lexer
                 }
                 string intDigits = source.Substring(intStart, pos - intStart);
 
-                if (pos < source.Length && source[pos] == '.' && pos + 1 < source.Length && char.IsDigit(source[pos + 1]))
+                if (pos < source.Length && source[pos] == '.' && StartsFractionDigits(source, pos + 1))
                 {
                     pos++;
                     col++;
@@ -340,7 +359,7 @@ public static class Lexer
             // identifier, closer, or literal) is member/path access — e.g. the
             // deep-path segment `X.5` in a `with` block — and must stay a `Dot`
             // so the parser reports the real "field name after `.`" error.
-            if (c == '.' && pos + 1 < source.Length && char.IsDigit(source[pos + 1])
+            if (c == '.' && StartsFractionDigits(source, pos + 1)
                 && !PrevTokenEndsPrimary(tokens))
             {
                 int startCol = col;
@@ -359,8 +378,13 @@ public static class Lexer
                 continue;
             }
 
-            // Identifiers and keywords
-            if (char.IsLetter(c) || c == '_' && pos + 1 < source.Length && char.IsLetterOrDigit(source[pos + 1]))
+            // Identifiers and keywords. A `_` starts an identifier when followed
+            // by a letter, digit, or another underscore; the double-underscore
+            // case is scanned as one word here (and diagnosed below) rather than
+            // splitting into a stray wildcard plus an identifier (#483).
+            if (char.IsLetter(c)
+                || c == '_' && pos + 1 < source.Length
+                    && (char.IsLetterOrDigit(source[pos + 1]) || source[pos + 1] == '_'))
             {
                 int startCol = col;
                 int startPos = pos;
@@ -370,6 +394,23 @@ public static class Lexer
                     col++;
                 }
                 string word = source.Substring(startPos, pos - startPos);
+
+                // `__`-prefixed names are reserved; report and recover as an
+                // identifier so downstream parsing continues (#483).
+                if (word.Length >= 2 && word[0] == '_' && word[1] == '_')
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.DoubleUnderscoreIdentifier,
+                        $"Identifier '{word}' may not start with a double underscore",
+                        DiagnosticSeverity.Error,
+                        new SourceLocation(line, startCol))
+                    {
+                        Label = "double underscore is reserved",
+                        Help = "use a single leading underscore (`_name`) or rename the binding",
+                    });
+                    tokens.Add(new Token(TokenKind.Identifier, word, line, startCol, line, col));
+                    continue;
+                }
 
                 if (Token.Keywords.TryGetValue(word, out var keyword))
                 {
@@ -523,6 +564,27 @@ public static class Lexer
     /// True when a scanned run of digits uses digit separators legally: no
     /// leading, trailing, or doubled underscore. The run must be non-empty.
     /// </summary>
+    /// <summary>
+    /// True when the run of <c>[0-9_]</c> characters starting at
+    /// <paramref name="start"/> contains at least one digit — i.e. the text
+    /// after a <c>.</c> is a fraction, including a malformed one whose separator
+    /// sits next to the point (<c>3._5</c>). Such a fraction enters the decimal
+    /// path so <see cref="ValidDigitGroup"/> reports it, rather than silently
+    /// lexing as member access on an integer (#512). A run with no digit (e.g.
+    /// <c>3._foo</c>, <c>3.abc</c>) is genuine member/path access and stays a
+    /// <see cref="TokenKind.Dot"/>.
+    /// </summary>
+    private static bool StartsFractionDigits(string source, int start)
+    {
+        var sawDigit = false;
+        for (int i = start; i < source.Length && (char.IsDigit(source[i]) || source[i] == '_'); i++)
+        {
+            if (char.IsDigit(source[i]))
+                sawDigit = true;
+        }
+        return sawDigit;
+    }
+
     private static bool ValidDigitGroup(string digits)
     {
         if (digits.Length == 0 || digits[0] == '_' || digits[digits.Length - 1] == '_')
@@ -689,7 +751,9 @@ public static class Lexer
         col++;
 
         // 3. Capture raw body up to the matching `}`. Supports nested braces
-        //    so a rationale can quote a `{...}` snippet if it wants.
+        //    so a rationale can quote a `{...}` snippet if it wants. Braces
+        //    inside a quoted string do not count toward nesting, so prose like
+        //    `note about "{" characters` stays balanced (#512).
         int bodyStart = pos;
         int bodyLine = line;
         int bodyCol = col;
@@ -698,7 +762,35 @@ public static class Lexer
         while (pos < source.Length && depth > 0)
         {
             char c = source[pos];
-            if (c == '{')
+            if (c == '"')
+            {
+                // Skip a quoted string wholesale: its `{`/`}` are text, not
+                // structure. `\"` stays inside the string; a line terminator
+                // ends it (matching the main string lexer's single-line rule).
+                pos++;
+                col++;
+                while (pos < source.Length && source[pos] != '"'
+                    && source[pos] != '\n' && source[pos] != '\r')
+                {
+                    if (source[pos] == '\\' && pos + 1 < source.Length
+                        && source[pos + 1] != '\n' && source[pos + 1] != '\r')
+                    {
+                        pos += 2;
+                        col += 2;
+                    }
+                    else
+                    {
+                        pos++;
+                        col++;
+                    }
+                }
+                if (pos < source.Length && source[pos] == '"')
+                {
+                    pos++;
+                    col++;
+                }
+            }
+            else if (c == '{')
             {
                 depth++;
                 pos++;

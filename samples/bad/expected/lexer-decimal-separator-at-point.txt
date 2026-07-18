@@ -1,0 +1,5 @@
+error[TRULIC1003]: Digit separator '_' may not lead, trail, double up, or sit next to the decimal point
+  --> lexer-decimal-separator-at-point.trulic:5:10
+  |
+5 |   return 3._5;
+  |          ^

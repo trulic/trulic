@@ -21,6 +21,8 @@
 | TRULIC1005 | TagOnComparisonExpectation |
 | TRULIC1006 | UnexpectedCharacter |
 | TRULIC1007 | InvalidStringEscape |
+| TRULIC1008 | DoubleUnderscoreIdentifier |
+| TRULIC1009 | UnterminatedBlockComment |
 
 ## 2xxx — Semantic analysis (types, traits, transitions, entities, units)
 

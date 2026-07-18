@@ -1,0 +1,7 @@
+module Test.Lexer
+
+/* this block comment is never closed
+pure Add(a: Integer, b: Integer): Integer
+{
+  return a + b;
+}
