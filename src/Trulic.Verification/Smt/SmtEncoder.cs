@@ -405,11 +405,15 @@ internal sealed class SmtEncoder : IDisposable
         // checks are monotonic in the obligation index (a check joins at its
         // floor and never leaves), so the first — least-assumed — check of a
         // repeated term is the strictest; keeping it is sound.
-        var seen = new HashSet<(SmtExprEncoder.IntWidth Width, uint TermId)>();
+        // The path guard is part of the key: the same term reached under two
+        // different `if`-branch paths is a distinct obligation (one branch may
+        // overflow where the other cannot), so it must not be deduped away.
+        var seen = new HashSet<(SmtExprEncoder.IntWidth Width, uint TermId, uint GuardId)>();
         for (int i = start; i < end; i++)
         {
             var ob = obligations[i];
-            if (!seen.Add((ob.Width, ob.Term.Id))) continue;
+            var guardId = ob.PathGuard is null ? 0u : ob.PathGuard.Id;
+            if (!seen.Add((ob.Width, ob.Term.Id, guardId))) continue;
 
             var (min, max, widthName) = BoundsFor(ob.Width);
             var violation = _ctx.MkOr(_ctx.MkLt(ob.Term, min), _ctx.MkGt(ob.Term, max));
@@ -420,6 +424,11 @@ internal sealed class SmtEncoder : IDisposable
             // without excusing an overflow in the check condition itself.
             foreach (var g in gated)
                 if (i >= g.Floor) solver.Assert(g.Condition);
+            // The term is only evaluated at runtime when its `if`-branch path
+            // holds; assume that path so an unreachable branch's overflow is
+            // discharged vacuously (composes with the region antecedent above —
+            // the path guards reachability, the antecedent the row precondition).
+            if (ob.PathGuard is not null) solver.Assert(ob.PathGuard);
             solver.Assert(violation);
             var s = solver.Check();
             solver.Pop();
@@ -586,6 +595,12 @@ internal sealed class SmtEncoder : IDisposable
         for (int i = 0; i < paramCount; i++)
         {
             var inputExpr = Encode(assertion.Inputs[i], env);
+            // The body computes with the parameter as its DECLARED type, so seed
+            // that width onto the bound argument (ADR-0009). Without this a literal
+            // row input like `(2147483647)` for an `Int32` param stays Unset →
+            // 64-bit, and `n + 1` in the body misses the Int32 overflow the
+            // generated `checked int` throws on — a false Verified.
+            _exprEncoder.SeedIntWidth(inputExpr, WidthForType(_function.Params[i].Type));
             callEnv.Bind(_function.Params[i].Name, inputExpr);
         }
         regions.Add(new DefectRegion(tupleStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
@@ -710,15 +725,28 @@ internal sealed class SmtEncoder : IDisposable
                     // as a value-producing if-then-else, by requiring both
                     // branches to be Block expressions whose tail value is
                     // returned.
+                    // Condition first (outside the branch guards), so its own
+                    // arithmetic is not guarded by itself.
                     var cond = Encode(ifs.Condition, localEnv);
                     if (cond is not BoolExpr bcond)
                     {
                         throw new EncoderUnknownException("if condition is not Boolean");
                     }
-                    var thenE = EncodeBlock(ifs.ThenBlock, localEnv);
-                    var elseE = ifs.ElseBlock is null
-                        ? throw new EncoderUnknownException("if without else cannot be encoded")
-                        : EncodeBlock(ifs.ElseBlock, localEnv);
+                    if (ifs.ElseBlock is null)
+                        throw new EncoderUnknownException("if without else cannot be encoded");
+                    // Guard each branch's overflow obligations by its reachability
+                    // condition so an unreachable branch's arithmetic can't refuse a
+                    // real proof (ADR-0009); mirrors EncodeIfExpr.
+                    _exprEncoder.PushPathGuard(bcond);
+                    Expr thenE;
+                    try { thenE = EncodeBlock(ifs.ThenBlock, localEnv); }
+                    finally { _exprEncoder.PopPathGuard(); }
+
+                    _exprEncoder.PushPathGuard((BoolExpr)_ctx.MkNot(bcond));
+                    Expr elseE;
+                    try { elseE = EncodeBlock(ifs.ElseBlock, localEnv); }
+                    finally { _exprEncoder.PopPathGuard(); }
+
                     // Propagate the branches' integer width to the ITE result so
                     // arithmetic on it is checked at the right width (ADR-0009).
                     return _exprEncoder.Ite(bcond, thenE, elseE);
@@ -791,7 +819,12 @@ internal sealed class SmtEncoder : IDisposable
         var callEnv = new Environment();
         for (int i = 0; i < callee.Params.Count; i++)
         {
-            callEnv.Bind(callee.Params[i].Name, Encode(call.Arguments[i], env));
+            var argExpr = Encode(call.Arguments[i], env);
+            // The callee body computes with its parameter as the DECLARED type;
+            // seed that width so inlined arithmetic is checked at the callee's
+            // width, not the caller argument's (ADR-0009).
+            _exprEncoder.SeedIntWidth(argExpr, WidthForType(callee.Params[i].Type));
+            callEnv.Bind(callee.Params[i].Name, argExpr);
         }
 
         // #499 — the callee only returns for arguments satisfying its own

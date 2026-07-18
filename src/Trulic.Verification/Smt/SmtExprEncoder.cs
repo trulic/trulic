@@ -72,8 +72,12 @@ internal sealed class SmtExprEncoder
 
     /// <summary>An integer arithmetic result that must stay within its runtime
     /// width (ADR-0009). <see cref="Term"/> is the Z3 term; <see cref="Width"/>
-    /// selects the MIN/MAX bounds SmtEncoder checks it against.</summary>
-    public readonly record struct OverflowObligation(ArithExpr Term, IntWidth Width);
+    /// selects the MIN/MAX bounds SmtEncoder checks it against; <see cref="PathGuard"/>
+    /// is the branch/path condition under which the term is actually evaluated at
+    /// runtime (null = unconditional). SmtEncoder discharges the bound only where
+    /// the guard holds, so an overflow in an unreachable <c>if</c> branch can't
+    /// refuse a real proof.</summary>
+    public readonly record struct OverflowObligation(ArithExpr Term, IntWidth Width, BoolExpr? PathGuard);
 
     /// <summary>Overflow obligations accumulated while encoding (ADR-0009).
     /// Empty until an integer <c>+ - *</c> (or unary <c>-</c>) is encoded.</summary>
@@ -85,6 +89,35 @@ internal sealed class SmtExprEncoder
     // projection encoder for member fields; integer literals stay Unset.
     private readonly Dictionary<uint, IntWidth> _intWidth = new();
 
+    // Active `if`-branch conditions while encoding (ADR-0009). An arithmetic
+    // term encoded under these is only evaluated at runtime when they all hold,
+    // so its overflow obligation carries their conjunction as a reachability
+    // guard. A branch CONDITION is encoded before its guard is pushed, so its
+    // own arithmetic is never guarded by itself.
+    private readonly List<BoolExpr> _pathStack = new();
+
+    /// <summary>Push an <c>if</c>-branch condition so arithmetic encoded until the
+    /// matching <see cref="PopPathGuard"/> is guarded by it. SmtEncoder uses this
+    /// when it lowers an if-statement to a value.</summary>
+    public void PushPathGuard(BoolExpr guard)
+    {
+        ArgumentNullException.ThrowIfNull(guard);
+        _pathStack.Add(guard);
+    }
+
+    /// <summary>Pop the most recently pushed branch guard.</summary>
+    public void PopPathGuard()
+    {
+        if (_pathStack.Count > 0) _pathStack.RemoveAt(_pathStack.Count - 1);
+    }
+
+    private BoolExpr? CurrentPathGuard() => _pathStack.Count switch
+    {
+        0 => null,
+        1 => _pathStack[0],
+        _ => _ctx.MkAnd(_pathStack.ToArray()),
+    };
+
     /// <summary>Record the runtime integer width of an encoded const so
     /// arithmetic over it carries the right overflow bounds (ADR-0009). No-op
     /// for non-integer sorts. Called by SmtEncoder when it binds a parameter or
@@ -92,7 +125,24 @@ internal sealed class SmtExprEncoder
     public void SeedIntWidth(Expr expr, IntWidth width)
     {
         ArgumentNullException.ThrowIfNull(expr);
-        if (expr is IntExpr) _intWidth[expr.Id] = width;
+        if (width == IntWidth.Unset) return;
+        // Keep the NARROWER width on conflict: the same hash-consed term (e.g. a
+        // literal shared between an Int32 tuple input and a wider context, or a
+        // forall const bound to a narrower parameter) is checked at the tighter
+        // bound — the sound direction (a too-wide width misses a narrow overflow).
+        if (expr is IntExpr)
+            _intWidth[expr.Id] = _intWidth.TryGetValue(expr.Id, out var existing)
+                ? NarrowerWidth(existing, width)
+                : width;
+    }
+
+    // Bits32 is the tightest bound; Unset defaults to 64-bit at obligation time,
+    // so a committed Bits64 is tighter than Unset.
+    private static IntWidth NarrowerWidth(IntWidth a, IntWidth b)
+    {
+        if (a == IntWidth.Bits32 || b == IntWidth.Bits32) return IntWidth.Bits32;
+        if (a == IntWidth.Bits64 || b == IntWidth.Bits64) return IntWidth.Bits64;
+        return IntWidth.Unset;
     }
 
     private IntWidth WidthOf(Expr e) =>
@@ -116,7 +166,7 @@ internal sealed class SmtExprEncoder
     {
         if (result is not IntExpr intResult) return result;
         _intWidth[result.Id] = width;
-        _overflowObligations.Add(new OverflowObligation(intResult, width));
+        _overflowObligations.Add(new OverflowObligation(intResult, width, CurrentPathGuard()));
         return result;
     }
 
@@ -266,13 +316,28 @@ internal sealed class SmtExprEncoder
 
     private Expr EncodeIfExpr(IfExpr ife, IReadOnlyDictionary<string, Expr> env)
     {
+        // The condition is evaluated before either branch, so encode it OUTSIDE
+        // the pushed guard — its own arithmetic is not guarded by itself.
         var cond = Encode(ife.Condition, env);
         if (cond is not BoolExpr bcond)
         {
             throw new EncoderUnknownException("if expression condition is not Boolean");
         }
-        var thenE = Encode(ife.ThenBranch, env);
-        var elseE = Encode(ife.ElseBranch, env);
+
+        // Each branch's arithmetic runs only when the branch is taken, so guard
+        // its overflow obligations by the branch condition (its negation for the
+        // else). An overflow in an unreachable branch is then discharged under an
+        // unsatisfiable guard and can't refuse a real proof (ADR-0009).
+        PushPathGuard(bcond);
+        Expr thenE;
+        try { thenE = Encode(ife.ThenBranch, env); }
+        finally { PopPathGuard(); }
+
+        PushPathGuard((BoolExpr)_ctx.MkNot(bcond));
+        Expr elseE;
+        try { elseE = Encode(ife.ElseBranch, env); }
+        finally { PopPathGuard(); }
+
         return Ite(bcond, thenE, elseE);
     }
 

@@ -289,6 +289,77 @@ pure F(n: Int32): Int32
     // ----------------------------------------------------------------------
 
     // ----------------------------------------------------------------------
+    // An overflow in an UNREACHABLE `if` branch must not refuse a valid proof:
+    // the branch's arithmetic never runs at runtime, so its obligation is
+    // discharged under the (unsatisfiable) branch guard (ADR-0009).
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void UnreachableBranchOverflow_DoesNotRefuse()
+    {
+        var r = Discharge(@"
+module T
+
+pure Safe(n: Integer): Integer
+  proof ""identity"" forall (n) {
+    (n) == n
+  }
+{
+  return if (true) { n } else { n + 1 };
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    [Fact]
+    public void ReachableBranchOverflow_StillRefuses()
+    {
+        // The guard must not over-hide: a reachable branch's overflow is still
+        // caught (`n + 1` under `n > 0` overflows at Int64.MaxValue).
+        var r = Discharge(@"
+module T
+
+pure Grow(n: Integer): Integer
+  proof ""grows"" forall (n) where n > 0 {
+    (n) >= 0
+  }
+{
+  return if (n > 0) { n + 1 } else { 0 };
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+        Assert.Contains("overflow", r.Detail);
+    }
+
+    // ----------------------------------------------------------------------
+    // A concrete row input to an Int32 parameter must be checked at Int32: the
+    // body computes with the parameter as its declared type, so `n + 1` at the
+    // Int32 boundary overflows the generated `checked int` even though the
+    // literal row value carries no width of its own.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Int32ParameterRowInput_IsCheckedAtInt32Width()
+    {
+        var r = Discharge(@"
+module T
+
+pure Bump(n: Int32): Int32
+  proof ""bump grows"" forall (n) {
+    (2147483647) > 2147483647
+  }
+{
+  return n + 1;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+        Assert.Contains("overflow", r.Detail);
+        Assert.Contains("Int32", r.Detail);
+    }
+
+    // ----------------------------------------------------------------------
     // The same vacuous-excuse guard, one level down: an inlined callee's body
     // arithmetic is discharged under the callee's checks, but the callee CHECK
     // condition's own arithmetic is not — so `check n + 1 < 100` cannot excuse
