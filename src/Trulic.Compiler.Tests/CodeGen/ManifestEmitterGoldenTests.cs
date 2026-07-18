@@ -25,9 +25,11 @@ public class ManifestEmitterGoldenTests
     private static readonly string SyntaxSnapshotsDir =
         Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "Syntax", "Snapshots");
 
+    private static readonly string CodegenSnapshotsDir =
+        Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "CodeGen", "Snapshots");
+
     private static readonly string GoldenPath =
-        Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "CodeGen", "Snapshots",
-            "manifest-language-tour.txt");
+        Path.Combine(CodegenSnapshotsDir, "manifest-language-tour.txt");
 
     [Fact]
     public void Manifest_MatchesGolden()
@@ -45,5 +47,30 @@ public class ManifestEmitterGoldenTests
         GoldenFile.AssertMatches(GoldenPath, rendered,
             "Manifest emitter output drift — a verify entry, literal, namespace, " +
             "or statement in the emitted manifest changed.");
+    }
+
+    /// <summary>
+    /// Pins the whole manifest emitted for the DomainOutcome kitchen-sink
+    /// (#501): the equality/pattern Run bodies of emit-capable functions must
+    /// unwrap <c>DomainOutcome&lt;T&gt;.Result</c> (and <c>Result.Value</c> when
+    /// they also reject), and the per-emitted-field mismatch must render the
+    /// expected value with the field path as the message. A regression to any
+    /// of these unwrap/render statements fails here, not just at runtime.
+    /// </summary>
+    [Fact]
+    public void EmitsManifest_MatchesGolden()
+    {
+        var source = File.ReadAllText(Path.Combine(CodegenSnapshotsDir, "emits-outcomes.trulic"))
+            .Replace("\r\n", "\n", StringComparison.Ordinal);
+        var module = TrulicParser.Parse(source);
+
+        var outputs = ManifestEmitter.Emit(module).ToList();
+        Assert.Single(outputs);
+
+        var rendered = $"// HintName: {outputs[0].HintName}\n{outputs[0].SourceText}";
+        GoldenFile.AssertMatches(
+            Path.Combine(CodegenSnapshotsDir, "manifest-emits-outcomes.txt"), rendered,
+            "DomainOutcome-aware manifest output drift — a verify Run body's " +
+            "DomainOutcome/Result unwrap or emits-field mismatch rendering changed.");
     }
 }
