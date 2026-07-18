@@ -549,6 +549,15 @@ public static class DiagnosticCodes
     /// </summary>
     public const string SubjectKeywordOutsideVerify = "TRULIC2069";
 
+    /// <summary>
+    /// A named-record variant construction (ADR-0013) assigns a field the variant
+    /// does not declare (a typo or a surplus field), or omits a declared one.
+    /// Codegen lowers the named record to the positional factory by declared
+    /// field order, so an unknown assignment would be silently dropped and a
+    /// missing one would misalign — surface it instead.
+    /// </summary>
+    public const string InvalidVariantConstructionField = "TRULIC2070";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

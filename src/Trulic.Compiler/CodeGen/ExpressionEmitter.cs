@@ -1295,10 +1295,17 @@ public static class ExpressionEmitter
         var fields = ctor.Assignments.Select(a =>
         {
             var field = MapMemberName(a.Path[^1]);
-            var binding = a.Value is IdentifierExpr { Name: "_" }
-                ? "_"
-                : $"var {Emit(a.Value)}";
-            return $"{field}: {binding}";
+            // In pattern position the field value is itself a pattern (parsed
+            // under InPatternContext): a bare identifier binds (`var name`), a
+            // wildcard discards, and a literal / relational / nested value is a
+            // sub-pattern. Emitting `var 3` for a literal would be uncompilable.
+            var pattern = a.Value switch
+            {
+                IdentifierExpr { Name: "_" } => "_",
+                IdentifierExpr id => $"var {Emit(id)}",
+                _ => EmitPattern(a.Value),
+            };
+            return $"{field}: {pattern}";
         });
         return $"{typeName} {{ {string.Join(", ", fields)} }}";
     }

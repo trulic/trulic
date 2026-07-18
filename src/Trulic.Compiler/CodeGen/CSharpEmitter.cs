@@ -93,10 +93,19 @@ public static class CSharpEmitter
             }
         }
         ExpressionEmitter.SetConstructFieldTypes(constructFieldTypes);
-        // ADR-0013: register every visible union/error variant so named-record
-        // variant construction lowers to the emitted factory call.
-        ExpressionEmitter.SetVariantFactories(
-            ExpressionEmitter.BuildVariantFactories(allModules ?? (IReadOnlyList<ModuleDecl>)[module]));
+        // ADR-0013: register every union/error variant VISIBLE to this module —
+        // itself plus its imports, not the whole project. Two modules can
+        // legitimately declare a same-named union with a different payload order;
+        // a project-wide registry keyed by the bare `U.Variant` would let one
+        // module's factory reorder the other's fields, reintroducing the very
+        // argument-order corruption ADR-0013 prevents.
+        var variantScopeModules = new List<ModuleDecl> { module };
+        if (lookupForNamespaces is not null)
+            foreach (var import in module.Imports)
+                if (lookupForNamespaces.TryGetValue(import.ModulePath, out var imported)
+                    && !ReferenceEquals(imported, module))
+                    variantScopeModules.Add(imported);
+        ExpressionEmitter.SetVariantFactories(ExpressionEmitter.BuildVariantFactories(variantScopeModules));
 
         // The emit namespace (#306, ADR-0006): file-level `namespace` clause,
         // else trulic.json namespace_prefix, else the module name unchanged.

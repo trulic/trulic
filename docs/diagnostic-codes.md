@@ -96,6 +96,7 @@
 | TRULIC2067 | PositionalVariantConstruction |
 | TRULIC2068 | ColonlessFieldComparison |
 | TRULIC2069 | SubjectKeywordOutsideVerify |
+| TRULIC2070 | InvalidVariantConstructionField |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

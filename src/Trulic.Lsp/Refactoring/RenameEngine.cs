@@ -98,7 +98,14 @@ public static class RenameEngine
         if (graph.GetDefinition(key) is { } definition)
             spans.Add(definition.NameSpan);
         foreach (var reference in graph.GetReferences(key))
+        {
+            // The verify subject keyword `it` (ADR-0012) is a reference for
+            // find-references but not a rename target — rewriting the fixed
+            // keyword to the new name leaves an unparsable verify row.
+            if (reference.Usage == UsageKind.SubjectKeyword)
+                continue;
             spans.Add(reference.Span);
+        }
 
         // Dedup: a span can surface through multiple walks (e.g. qualified
         // names); rename must touch each location exactly once

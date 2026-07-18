@@ -554,7 +554,7 @@ internal sealed class DocumentSymbolWalker
         {
             var key = new SymbolKey(SymbolKind.Function, _module.Name, "", _containerFunction);
             var span = new SymbolSpan(_uri, assertion.Location.Line, assertion.Location.Column, "it".Length);
-            _references.Add(new SymbolReference(key, span, UsageKind.InVerify));
+            _references.Add(new SymbolReference(key, span, UsageKind.SubjectKeyword));
         }
 
         foreach (var input in assertion.Inputs)
@@ -838,7 +838,7 @@ internal sealed class DocumentSymbolWalker
             return;
         var key = new SymbolKey(SymbolKind.Function, _module.Name, "", _containerFunction);
         var span = new SymbolSpan(_uri, it.Location.Line, it.Location.Column, "it".Length);
-        _references.Add(new SymbolReference(key, span, UsageKind.InVerify));
+        _references.Add(new SymbolReference(key, span, UsageKind.SubjectKeyword));
     }
 
     private void WalkCall(CallExpr call)

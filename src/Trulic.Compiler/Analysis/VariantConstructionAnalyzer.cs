@@ -37,6 +37,58 @@ public static class VariantConstructionAnalyzer
                 DiagnosticSeverity.Error,
                 site.Call.Location);
         }
+
+        // Named-record variant construction must name exactly the variant's
+        // declared fields — an unknown/misspelled field would be dropped by
+        // codegen, a missing one misaligned (ADR-0013).
+        var variants = BuildVariantIndex(module, importedModules);
+        var shadowing = BuildShadowingNames(module, importedModules);
+        foreach (var root in RootNodes(module))
+            foreach (var node in Descendants(root))
+            {
+                if (node is not ConstructExpr ctor
+                    || Resolve(ctor.Type.Name, variants) is not { } vr)
+                    continue;
+                // A bare name shared with a shape/entity/type builds that type,
+                // not the variant (same disambiguation as codegen) — don't
+                // validate its fields against the variant.
+                if (!ctor.Type.Name.Contains('.') && shadowing.Contains(ctor.Type.Name))
+                    continue;
+                var declared = new HashSet<string>(vr.Variant.Fields.Select(f => f.Name), System.StringComparer.Ordinal);
+                var assigned = new HashSet<string>(System.StringComparer.Ordinal);
+                foreach (var a in ctor.Assignments)
+                {
+                    var name = a.Path.Count == 1 ? a.Path[0] : null;
+                    if (name is not null) assigned.Add(name);
+                    if (name is not null && !declared.Contains(name))
+                        yield return new Diagnostic(
+                            DiagnosticCodes.InvalidVariantConstructionField,
+                            $"Variant '{vr.Owner}.{vr.Variant.Name}' has no field '{name}'. "
+                            + $"Declared fields: {string.Join(", ", vr.Variant.Fields.Select(f => f.Name))}.",
+                            DiagnosticSeverity.Error,
+                            a.Location);
+                }
+                foreach (var f in vr.Variant.Fields)
+                    if (!assigned.Contains(f.Name))
+                        yield return new Diagnostic(
+                            DiagnosticCodes.InvalidVariantConstructionField,
+                            $"Variant '{vr.Owner}.{vr.Variant.Name}' construction is missing field '{f.Name}'.",
+                            DiagnosticSeverity.Error,
+                            ctor.Location);
+            }
+    }
+
+    /// <summary>Resolves a construct type name (qualified or bare) to a variant,
+    /// preferring a qualified match; a bare name resolves only when unambiguous.</summary>
+    private static VariantRef? Resolve(string typeName, VariantIndex index)
+    {
+        var parts = typeName.Split('.');
+        if (parts.Length >= 2)
+        {
+            var key = $"{parts[^2]}.{parts[^1]}";
+            return index.ByQualified.TryGetValue(key, out var qref) ? qref : null;
+        }
+        return index.ByName.TryGetValue(typeName, out var list) && list.Count == 1 ? list[0] : (VariantRef?)null;
     }
 
     /// <summary>
@@ -52,6 +104,13 @@ public static class VariantConstructionAnalyzer
         ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules = null)
     {
         var variants = BuildVariantIndex(module, importedModules);
+        // Names that a bare `Name(args)` call could resolve to instead of a
+        // variant: functions and non-variant types (shapes/entities/aliases/
+        // traits/unions/errors themselves). A bare name colliding with any of
+        // these is a real call/construction, not a positional variant — flagging
+        // it would false-positive and `compile fix` would destructively rewrite
+        // valid code (only the qualified `E.Variant(...)` form is unambiguous).
+        var shadowing = BuildShadowingNames(module, importedModules);
         var sites = new List<Site>();
         foreach (var root in RootNodes(module))
         {
@@ -59,7 +118,7 @@ public static class VariantConstructionAnalyzer
             {
                 if (node is not CallExpr call)
                     continue;
-                var resolved = Resolve(call.Target, variants);
+                var resolved = Resolve(call.Target, variants, shadowing);
                 if (resolved is null || resolved.Value.Variant.Fields.Count < 2)
                     continue;
                 // A positional variant application always carries plain-expression
@@ -117,7 +176,7 @@ public static class VariantConstructionAnalyzer
         return index;
     }
 
-    private static VariantRef? Resolve(AstNode target, VariantIndex index)
+    private static VariantRef? Resolve(AstNode target, VariantIndex index, HashSet<string> shadowing)
     {
         switch (target)
         {
@@ -127,13 +186,38 @@ public static class VariantConstructionAnalyzer
 
             case IdentifierExpr id when index.ByName.TryGetValue(id.Name, out var list):
                 // A bare variant name resolves only when unambiguous: a single
-                // declared variant carries that name. An ambiguous name is left
-                // to the type checker rather than guessed here.
-                return list.Count == 1 ? list[0] : (VariantRef?)null;
+                // declared variant carries the name AND no function or type
+                // shares it (which would make the call a real invocation). An
+                // ambiguous name is left to the type checker rather than guessed.
+                return list.Count == 1 && !shadowing.Contains(id.Name) ? list[0] : (VariantRef?)null;
 
             default:
                 return null;
         }
+    }
+
+    /// <summary>Names a bare <c>Name(args)</c> could bind to instead of a
+    /// variant: every function and every declared type across the module and its
+    /// imports.</summary>
+    private static HashSet<string> BuildShadowingNames(
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules)
+    {
+        var names = new HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var m in new[] { module }.Concat(importedModules ?? System.Array.Empty<ModuleDecl>()))
+            foreach (var decl in m.Declarations)
+            {
+                switch (decl)
+                {
+                    case FunctionDecl f: names.Add(f.Name); break;
+                    case ShapeDecl s: names.Add(s.Name); break;
+                    case EntityDecl e: names.Add(e.Name); break;
+                    case UnionDecl u: names.Add(u.Name); break;
+                    case ErrorDecl er: names.Add(er.Name); break;
+                    case TypeAliasDecl a: names.Add(a.Name); break;
+                    case TraitDecl t: names.Add(t.Name); break;
+                }
+            }
+        return names;
     }
 
     // -------------------------------------------------------------------------

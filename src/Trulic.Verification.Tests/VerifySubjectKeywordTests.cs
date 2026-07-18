@@ -295,6 +295,38 @@ public class VerifySubjectKeywordTests : IDisposable
     }
 
     [Fact]
+    public void NamedDestructure_WithLiteralAndRelationalFieldPatterns_CompilesAndExecutes()
+    {
+        // ADR-0013: a named-record match pattern's field value is itself a
+        // pattern — a literal (`Width: 1`) or relational (`Width: > 0`), not just
+        // a binding. Emitting `var 1` for a literal would be uncompilable C#.
+        var run = Run("""
+            module Test.PropPattern
+
+            union Shape {
+              Rect(Width: Integer, Height: Integer)
+              Dot
+            }
+
+            pure Classify(s: Shape): Integer
+              verify "unit square" { it(Shape.Rect { Width: 1, Height: 1 }) == 1 }
+              verify "wide" { it(Shape.Rect { Width: 5, Height: 2 }) == 2 }
+              verify "dot" { it(Shape.Dot) == 0 }
+            {
+              return match s {
+                Rect { Width: 1, Height: 1 } => 1,
+                Rect { Width: > 0, Height: h } => 2,
+                Dot => 0,
+              };
+            }
+            """);
+
+        Assert.False(run.HasFailures, Detail(run));
+        Assert.Equal(3, run.Results.Count);
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    [Fact]
     public void NamedRecordDestructure_InMatch_Executes()
     {
         // ADR-0013: a >=2-field variant destructures by name in a match arm; the

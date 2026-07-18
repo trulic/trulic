@@ -1597,6 +1597,7 @@ public sealed partial class Parser
 
     private AstNode ParseNestedEntry(IReadOnlyList<string> parent)
     {
+        var loc = Loc;
         var sub = ParseDottedNamePath();
         var fullPath = parent.Concat(sub).ToList();
         Expect(TokenKind.Colon, "between the nested field name and its expectation");
@@ -1607,8 +1608,10 @@ public sealed partial class Parser
         if (Kind == TokenKind.LBrace)
             return ParseNestedFieldExpectation(fullPath);
 
+        // Synthetic equality: anchor the desugared nodes at the entry start, not
+        // past the parsed value, so diagnostic / formatting spans stay accurate.
         var value = ParseExpr();
-        return Spanned(new BinaryExpr(FieldPathExpr(fullPath, Loc), "==", value, Loc));
+        return Spanned(new BinaryExpr(FieldPathExpr(fullPath, loc), "==", value, loc));
     }
 
     /// <summary>

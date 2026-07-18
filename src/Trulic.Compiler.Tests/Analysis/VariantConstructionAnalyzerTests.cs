@@ -214,6 +214,128 @@ public class VariantConstructionAnalyzerTests
     }
 
     [Fact]
+    public void BareNameSharedWithFunction_IsNotFlaggedAsPositionalVariant()
+    {
+        // A bare `Name(args)` where a function named `Name` exists is a real
+        // function call, not a positional variant application — flagging it
+        // would false-positive and `compile fix` would destructively rewrite
+        // valid code. Only the qualified `E.Variant(...)` form is unambiguous.
+        var diags = Analyze("""
+            module Test
+            union Ev {
+              Pair(X: Integer, Y: Integer)
+            }
+            pure Pair(a: Integer, b: Integer): Integer {
+              return a + b;
+            }
+            pure Use(n: Integer): Integer {
+              return Pair(n, n);
+            }
+            """);
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void BareNameSharedWithShape_IsNotFlaggedAsPositionalVariant()
+    {
+        // A union variant and a shape share the bare name `Rect`; a bare
+        // `Rect(...)` resolves to the shape/type, not the variant.
+        var diags = Analyze("""
+            module Test
+            union Shape {
+              Rect(Width: Integer, Height: Integer)
+              Dot
+            }
+            shape Rect {
+              Width: Integer
+              Height: Integer
+            }
+            pure Make(n: Integer): Shape {
+              return Rect(n, n);
+            }
+            """);
+        // No TRULIC2067: the bare form is not treated as a positional variant.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.PositionalVariantConstruction);
+    }
+
+    [Fact]
+    public void NamedConstruction_WithUnknownField_IsRejected_WithTRULIC2070()
+    {
+        var diags = Analyze("""
+            module Test
+            union Shape {
+              Rect(Width: Integer, Height: Integer)
+              Dot
+            }
+            pure Make(n: Integer): Shape {
+              return Shape.Rect { Width: n, Height: n, Depth: n };
+            }
+            """);
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.InvalidVariantConstructionField, d.Code);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+        Assert.Contains("Depth", d.Message);
+        Assert.Contains("Rect", d.Message);
+        Assert.True(d.Location.Line > 1);
+    }
+
+    [Fact]
+    public void NamedConstruction_MissingField_IsRejected_WithTRULIC2070()
+    {
+        var diags = Analyze("""
+            module Test
+            union Shape {
+              Rect(Width: Integer, Height: Integer)
+              Dot
+            }
+            pure Make(n: Integer): Shape {
+              return Shape.Rect { Width: n };
+            }
+            """);
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.InvalidVariantConstructionField, d.Code);
+        Assert.Contains("Height", d.Message);
+    }
+
+    [Fact]
+    public void NamedConstruction_WithAllDeclaredFields_IsAccepted()
+    {
+        var diags = Analyze("""
+            module Test
+            union Shape {
+              Rect(Width: Integer, Height: Integer)
+              Dot
+            }
+            pure Make(n: Integer): Shape {
+              return Shape.Rect { Height: n, Width: n };
+            }
+            """);
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void BareConstruction_SharedWithShape_SkipsVariantFieldValidation()
+    {
+        // `Rect { ... }` with a same-named shape builds the shape; its fields are
+        // validated against the shape, not the union variant, so the variant
+        // field-check must not fire (would be a false TRULIC2070).
+        var diags = Analyze("""
+            module Test
+            union Shape {
+              Rect(Width: Integer, Height: Integer)
+              Dot
+            }
+            shape Rect {
+              Side: Integer
+            }
+            pure Make(n: Integer): Rect {
+              return Rect { Side: n };
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.InvalidVariantConstructionField);
+    }
+
+    [Fact]
     public void PositionalDestructure_InMatchPattern_AtTwoFields_IsRejected()
     {
         // A match arm that destructures a >=2-field variant positionally is the
