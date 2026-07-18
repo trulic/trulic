@@ -386,6 +386,13 @@ public sealed partial class Parser
             case TokenKind.Identifier:
                 return Spanned(new IdentifierExpr(Advance().Value, loc));
 
+            case TokenKind.It:
+                // The verify/proof/conjecture subject keyword (ADR-0012). The
+                // postfix chain turns a following `(args)` into an application
+                // `it(args)` = CallExpr(ItExpr, args).
+                Advance();
+                return Spanned(new ItExpr(loc));
+
             default:
                 if (IsTypeNameStart(Kind))
                     return ParseTypeIdentExpr();

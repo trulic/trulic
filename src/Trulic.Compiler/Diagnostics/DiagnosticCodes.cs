@@ -515,6 +515,29 @@ public static class DiagnosticCodes
     /// </summary>
     public const string UnrecognizedTransitionTarget = "TRULIC2066";
 
+    /// <summary>
+    /// A union / error variant with two or more payload fields is constructed
+    /// (or destructured in a <c>match</c> pattern) positionally
+    /// (<c>TooManyItems(count, max)</c>) rather than by named record
+    /// (<c>TooManyItems { Count: count, Max: max }</c>) — ADR-0013. Two
+    /// same-typed fields can be silently swapped in the positional form,
+    /// reintroducing the argument-order bug class named fields exist to remove.
+    /// Named construction is required at arity ≥ 2 (positional stays legal at
+    /// 0–1 fields, where nothing can be misordered). <c>compile fix</c> rewrites
+    /// the positional form to the named record using the declared field order.
+    /// </summary>
+    public const string PositionalVariantConstruction = "TRULIC2067";
+
+    /// <summary>
+    /// An <c>is { … }</c> verify expectation asserts a single field with a
+    /// colon-less comparison (<c>Total &gt; 30.00</c>) rather than the colon
+    /// field binder (<c>Total: &gt; 30.00</c>) — ADR-0012. The colon binder is
+    /// the single, uniform field-expectation surface; a whole-subject predicate
+    /// (<c>Items.contains(x)</c>) stays bare. <c>compile fix</c> inserts the
+    /// colon.
+    /// </summary>
+    public const string ColonlessFieldComparison = "TRULIC2068";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

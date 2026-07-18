@@ -94,20 +94,37 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 return 1;
             }
 
-            if (result.Applied == 0)
+            var applied = result.Applied;
+            var output = result.Output;
+
+            // Verify-surface grammar migrations (ADR-0012 / ADR-0013): positional
+            // → named variant construction, and the colon binder for single-field
+            // `is { … }` comparisons. Applied after the precondition rewrite over
+            // its (already comment-safe) output.
+            var grammar = VerifyGrammarRewriter.Rewrite(output);
+            if (grammar.Output is null)
+            {
+                AnsiConsole.MarkupLine($"  [red]✗[/] {Markup.Escape(fileName)} (cannot parse)");
+                DiagnosticOutput.WriteParseDiagnostics(grammar.Diagnostics, output, fileName);
+                return 1;
+            }
+            applied += grammar.Applied;
+            output = grammar.Output;
+
+            if (applied == 0)
                 continue;
 
             filesChanged++;
-            totalApplied += result.Applied;
+            totalApplied += applied;
 
             if (settings.Check)
             {
-                AnsiConsole.MarkupLine($"  [yellow]would fix[/] {Markup.Escape(fileName)} ({result.Applied} precondition(s))");
+                AnsiConsole.MarkupLine($"  [yellow]would fix[/] {Markup.Escape(fileName)} ({applied} change(s))");
             }
             else
             {
-                File.WriteAllText(filePath, result.Output);
-                AnsiConsole.MarkupLine($"  [green]fixed[/] {Markup.Escape(fileName)} ({result.Applied} precondition(s))");
+                File.WriteAllText(filePath, output);
+                AnsiConsole.MarkupLine($"  [green]fixed[/] {Markup.Escape(fileName)} ({applied} change(s))");
             }
         }
 
@@ -115,7 +132,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
         {
             if (filesChanged > 0)
             {
-                AnsiConsole.MarkupLine($"[red]{totalApplied} suggestion(s) in {filesChanged} file(s) can be applied.[/] Run [yellow]compile fix --input {Markup.Escape(settings.InputDir)}[/].");
+                AnsiConsole.MarkupLine($"[red]{totalApplied} change(s) in {filesChanged} file(s) can be applied.[/] Run [yellow]compile fix --input {Markup.Escape(settings.InputDir)}[/].");
                 return 1;
             }
             AnsiConsole.MarkupLine($"[green]Nothing to fix across {files.Length} file(s).[/]");
@@ -124,7 +141,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
 
         AnsiConsole.MarkupLine(totalApplied == 0
             ? $"[green]Nothing to fix across {files.Length} file(s).[/]"
-            : $"[green]Applied {totalApplied} precondition(s) across {filesChanged} file(s).[/]");
+            : $"[green]Applied {totalApplied} change(s) across {filesChanged} file(s).[/]");
         return 0;
     }
 }

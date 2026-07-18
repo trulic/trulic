@@ -272,6 +272,17 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, PropertyVerificationAnalyzer.Analyze(module));
         }
 
+        // Phase 12b: verify-surface grammar (ADR-0012 / ADR-0013). Named-record
+        // construction required for variants at arity ≥ 2 (TRULIC2067), and the
+        // colon binder required for single-field `is { … }` expectations
+        // (TRULIC2068). Runs on the original AST so positions match the source
+        // the `compile fix` migrations rewrite.
+        foreach (var module in modules)
+        {
+            AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, VerifyExpectationAnalyzer.Analyze(module));
+        }
+
         // Phase 13: advisory `if`-reject → `check` precondition suggestions
         // (#209). Runs on the original AST — the suggested rewrite mirrors the
         // author's surface syntax (e.g. `order.Items.length`), which UFCS

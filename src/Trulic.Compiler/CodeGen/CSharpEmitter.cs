@@ -93,6 +93,10 @@ public static class CSharpEmitter
             }
         }
         ExpressionEmitter.SetConstructFieldTypes(constructFieldTypes);
+        // ADR-0013: register every visible union/error variant so named-record
+        // variant construction lowers to the emitted factory call.
+        ExpressionEmitter.SetVariantFactories(
+            ExpressionEmitter.BuildVariantFactories(allModules ?? (IReadOnlyList<ModuleDecl>)[module]));
 
         // The emit namespace (#306, ADR-0006): file-level `namespace` clause,
         // else trulic.json namespace_prefix, else the module name unchanged.

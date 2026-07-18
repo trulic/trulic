@@ -258,6 +258,60 @@ public static class ExpressionEmitter
             ? fields.FirstOrDefault(f => f.Name == fieldName)?.Type
             : null;
 
+    /// <summary>The declared payload of a union / error variant: its owning
+    /// type's name and its fields in declaration order. Named-record variant
+    /// construction (ADR-0013) lowers to the emitted factory call, which takes
+    /// the fields positionally in that order.</summary>
+    public readonly record struct VariantFactory(string OwnerName, string VariantName, IReadOnlyList<FieldDecl> Fields);
+
+    /// <summary>Every visible union/error variant, keyed by both its qualified
+    /// name (<c>Owner.Variant</c>) and its bare name (<c>Variant</c>).</summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<string, VariantFactory>? _variantFactories;
+
+    /// <summary>Sets (or clears) the variant registry used to lower named-record
+    /// variant construction to the emitted factory call.</summary>
+    public static void SetVariantFactories(IReadOnlyDictionary<string, VariantFactory>? variants) =>
+        _variantFactories = variants;
+
+    /// <summary>Builds the variant registry from every visible union/error
+    /// declaration across <paramref name="modules"/>, keyed by both the
+    /// qualified (<c>Owner.Variant</c>) and bare (<c>Variant</c>) name. The first
+    /// declaration wins on a bare-name collision, matching the field registry.</summary>
+    public static IReadOnlyDictionary<string, VariantFactory> BuildVariantFactories(
+        IEnumerable<Ast.ModuleDecl> modules)
+    {
+        var map = new Dictionary<string, VariantFactory>(StringComparer.Ordinal);
+        void Add(string owner, Ast.UnionVariant v)
+        {
+            var factory = new VariantFactory(owner, v.Name, v.Fields);
+            map[$"{owner}.{v.Name}"] = factory;
+            if (!map.ContainsKey(v.Name))
+                map[v.Name] = factory;
+        }
+        foreach (var m in modules)
+            foreach (var d in m.Declarations)
+                switch (d)
+                {
+                    case Ast.UnionDecl u:
+                        foreach (var v in u.Variants) Add(u.Name, v);
+                        break;
+                    case Ast.ErrorDecl e:
+                        foreach (var v in e.Variants) Add(e.Name, v);
+                        break;
+                }
+        return map;
+    }
+
+    private static VariantFactory? ResolveVariantFactory(string typeName)
+    {
+        if (_variantFactories is null) return null;
+        if (_variantFactories.TryGetValue(typeName, out var byFull)) return byFull;
+        var lastDot = typeName.LastIndexOf('.');
+        var bare = lastDot < 0 ? typeName : typeName[(lastDot + 1)..];
+        return _variantFactories.TryGetValue(bare, out var byBare) ? byBare : (VariantFactory?)null;
+    }
+
     /// <summary>
     /// The declared success-result type of the function body being emitted,
     /// used to coerce <c>return</c> values whose literal form needs the target
@@ -417,6 +471,12 @@ public static class ExpressionEmitter
         // through to the bare Expr branch — so `Draft => 0` arms arrive
         // here as ExprStatement(LiteralExpr 0). Transparently unwrap.
         ExprStatement es => Emit(es.Expression),
+        // The verify subject keyword `it` (ADR-0012) must be lowered to a
+        // concrete subject call (SubjectApplicationLowerer) before emission;
+        // reaching it here is a bug in the manifest lowering, not user input.
+        ItExpr => throw new InvalidOperationException(
+            "ExpressionEmitter reached a raw `it` subject keyword; verify rows must be lowered "
+            + "via SubjectApplicationLowerer before emission."),
         // Fail closed (#340): a node that is not expression-emittable used to
         // render as `/* unsupported expr: X */` — uncompilable C# that surfaced
         // only when the generated code was compiled. Throwing here turns that
@@ -1238,6 +1298,24 @@ public static class ExpressionEmitter
 
     private static string EmitConstruct(ConstructExpr ctor)
     {
+        // Named-record variant construction (ADR-0013): `E.Variant { F2: b, F1: a }`
+        // lowers to the emitted factory call `E.Variant(a, b)`, reordering the
+        // fields into declaration order (the factory's parameter order) and
+        // coercing each to its declared field type. The factory keeps the variant
+        // name free while the backing record lives under `E.Variants.Variant`.
+        if (ResolveVariantFactory(ctor.Type.Name) is { } vf)
+        {
+            var byName = new Dictionary<string, AstNode>(StringComparer.Ordinal);
+            foreach (var a in ctor.Assignments)
+                if (a.Path.Count == 1)
+                    byName[a.Path[0]] = a.Value;
+            if (vf.Fields.All(f => byName.ContainsKey(f.Name)))
+            {
+                var ordered = vf.Fields.Select(f => EmitCoerced(byName[f.Name], f.Type));
+                return $"{vf.OwnerName}.{vf.VariantName}({string.Join(", ", ordered)})";
+            }
+        }
+
         var typeName = CommonEmitter.ResolveType(ctor.Type);
         var assignments = ctor.Assignments.Select(a =>
         {

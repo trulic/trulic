@@ -112,7 +112,10 @@ internal sealed partial class DocBuilder
         if (style == VerifyInputStyle.Function)
         {
             var items = a.Inputs.Select(Expr).ToList();
-            inputs = Doc.Concat(T("("), Doc.Join(T(", "), items), T(")"));
+            // The leading subject application (ADR-0012): render the explicit
+            // `it(args)` when the author wrote it, else the terse `(args)` sugar.
+            var head = a.SubjectExplicit ? T("it(") : T("(");
+            inputs = Doc.Concat(head, Doc.Join(T(", "), items), T(")"));
         }
         else
         {
@@ -124,13 +127,41 @@ internal sealed partial class DocBuilder
         return Doc.Concat(inputs, T(" "), BuildExpectation(a.Expected));
     }
 
+    /// <summary>
+    /// Renders one <c>is { … }</c> entry: a <c>Field: value</c> equality, a
+    /// colon-bound comparison chain (<c>Total: &gt; 30.00 &amp;&amp; &lt; 100.00</c>,
+    /// factoring the bound field back out of the desugared conjunction), or a
+    /// bare whole-subject predicate (<c>Items.contains(x)</c>).
+    /// </summary>
+    private Doc BuildPatternItem(VerifyPatternItem item)
+    {
+        if (item.Field is not null)
+            return BuildFieldAssignment(item.Field);
+
+        if (item.BoundPath is not null)
+            return Doc.Concat(T(string.Join(".", item.BoundPath) + ": "), FieldRelative(item.Predicate!, item.BoundPath));
+
+        return Expr(item.Predicate!);
+    }
+
+    /// <summary>Renders a colon-bound comparison chain relative to its field:
+    /// <c>Field &gt; 30 &amp;&amp; Field &lt; 100</c> becomes <c>&gt; 30 &amp;&amp; &lt; 100</c>
+    /// by dropping the repeated field operand from each comparison.</summary>
+    private Doc FieldRelative(AstNode predicate, IReadOnlyList<string> path)
+    {
+        if (predicate is BinaryExpr { Operator: "&&" or "||" } chain)
+            return Doc.Concat(FieldRelative(chain.Left, path), T(" " + chain.Operator + " "), FieldRelative(chain.Right, path));
+        if (predicate is BinaryExpr cmp)
+            return Doc.Concat(T(cmp.Operator + " "), Expr(cmp.Right));
+        // Defensive: a shape the parser never produces for a bound path.
+        return Expr(predicate);
+    }
+
     private Doc BuildExpectation(VerifyExpectation e)
     {
         if (e.PatternItems is not null)
         {
-            var items = e.PatternItems
-                .Select(item => item.Field is not null ? BuildFieldAssignment(item.Field) : Expr(item.Predicate!))
-                .ToList();
+            var items = e.PatternItems.Select(BuildPatternItem).ToList();
             return Doc.Concat(T("is "), BraceFields(items, e.TrailingComma));
         }
 
