@@ -256,6 +256,35 @@ public class ModuleIdentityTests
     }
 
     [Fact]
+    public void UnresolvedImport_WildcardWithLeafMatch_SuggestsMovedModule()
+    {
+        var moved = Parse("module shipping.Orders\n\nshape Order {\n  Id: String\n}\n");
+        var app = Parse("module app\n\nimport billing.Orders\n");
+
+        var result = SemanticAnalyzer.Analyze([moved, app]);
+
+        var moduleDiag = Assert.Single(result.ModuleDiagnostics, d =>
+            d.ModuleName == "app" && d.Diagnostic.Code == DiagnosticCodes.UnresolvedImport);
+        Assert.NotNull(moduleDiag.Diagnostic.Help);
+        Assert.Contains("shipping.Orders", moduleDiag.Diagnostic.Help!, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnresolvedImport_LeafMatchesButShapeDoesNot_HasNoMovedHint()
+    {
+        // The candidate shares the leaf 'Orders' but does not declare the
+        // explicitly-imported name, so it is not a confident move match.
+        var candidate = Parse("module shipping.Orders\n\nshape Invoice {\n  Id: String\n}\n");
+        var app = Parse("module app\n\nimport billing.Orders { Order }\n");
+
+        var result = SemanticAnalyzer.Analyze([candidate, app]);
+
+        var moduleDiag = Assert.Single(result.ModuleDiagnostics, d =>
+            d.ModuleName == "app" && d.Diagnostic.Code == DiagnosticCodes.UnresolvedImport);
+        Assert.Null(moduleDiag.Diagnostic.Help);
+    }
+
+    [Fact]
     public void UnresolvedImport_NoLeafMatch_HasNoMovedHint()
     {
         var other = Parse("module shipping.Refunds\n\nshape Refund {\n  Id: String\n}\n");
