@@ -40,4 +40,12 @@ internal static class SolverUnknown
             || reasonUnknown.Contains("cancel", StringComparison.OrdinalIgnoreCase)
             || reasonUnknown.Contains("resource", StringComparison.OrdinalIgnoreCase);
     }
+
+    /// <summary>
+    /// A parenthesised suffix naming the reason for a "solver returned unknown"
+    /// message — <c>" (reason)"</c> — or the empty string when Z3 supplied none,
+    /// so a message never renders a bare <c>()</c>.
+    /// </summary>
+    public static string Describe(string? reasonUnknown) =>
+        string.IsNullOrEmpty(reasonUnknown) ? string.Empty : $" ({reasonUnknown})";
 }

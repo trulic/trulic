@@ -186,7 +186,7 @@ internal static class MatchExhaustivenessGenerator
                         Line: match.Location.Line,
                         Column: match.Location.Column,
                         State: VerificationState.Unverified,
-                        Message: $"solver returned unknown for match exhaustiveness ({solver.ReasonUnknown})",
+                        Message: $"solver returned unknown for match exhaustiveness{SolverUnknown.Describe(solver.ReasonUnknown)}",
                         TargetFunction: target,
                         Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
                         Reason: SolverUnknown.Classify(solver.ReasonUnknown),

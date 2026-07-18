@@ -238,7 +238,7 @@ internal static class CheckSatisfiabilityGenerator
                 Line: location.Line,
                 Column: location.Column,
                 State: VerificationState.Unverified,
-                Message: $"solver returned unknown for check satisfiability ({solver.ReasonUnknown})",
+                Message: $"solver returned unknown for check satisfiability{SolverUnknown.Describe(solver.ReasonUnknown)}",
                 TargetFunction: target,
                 Claim: ModuleVcClaim.CheckSatisfiability,
                 Reason: SolverUnknown.Classify(solver.ReasonUnknown),

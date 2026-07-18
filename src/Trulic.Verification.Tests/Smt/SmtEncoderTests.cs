@@ -169,6 +169,14 @@ pure Sum9(a: Integer, b: Integer, c: Integer, d: Integer, e: Integer, f: Integer
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
         Assert.Contains("more binding", r.Detail);
+        // The structured witness is bounded to the same cap as the detail
+        // string (8 shown + a visible "…" truncation marker), so a wide model
+        // can't produce an unbounded LSP / diagnostic payload.
+        Assert.NotNull(r.Witness);
+        Assert.NotNull(r.Witness!.Fields);
+        Assert.True(r.Witness.Fields!.Count <= 9);
+        Assert.Contains("…", r.Witness.Fields.Keys);
+        Assert.Contains("omitted", r.Witness.Fields["…"].PrimitiveValue);
     }
 
     [Fact]

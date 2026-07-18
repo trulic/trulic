@@ -254,7 +254,7 @@ internal sealed class SmtEncoder : IDisposable
             // carry Z3's own reason string so the two are visible downstream.
             _ => new DischargeResult(
                 DischargeStatus.Unverified,
-                $"solver returned unknown ({solver.ReasonUnknown})",
+                $"solver returned unknown{SolverUnknown.Describe(solver.ReasonUnknown)}",
                 SolverUnknown.Classify(solver.ReasonUnknown)),
         };
     }
@@ -271,6 +271,13 @@ internal sealed class SmtEncoder : IDisposable
             ? $"assertion row {rowIndex + 1} (line {rowLine})"
             : "assertion";
 
+        // Cap once and render both the detail string and the structured witness
+        // from the same bounded slice, so a wide model (many projections) can't
+        // flood a diagnostic or LSP payload. Truncation is made visible on both
+        // surfaces rather than silently dropping a binding (#424).
+        var shown = bindings.Take(MaxModelBindings).ToList();
+        var omitted = bindings.Count - shown.Count;
+
         string detail;
         if (bindings.Count == 0)
         {
@@ -280,8 +287,6 @@ internal sealed class SmtEncoder : IDisposable
         }
         else
         {
-            var shown = bindings.Take(MaxModelBindings).ToList();
-            var omitted = bindings.Count - shown.Count;
             var joined = string.Join(", ", shown.Select(b => $"{b.Name} = {b.Value}"));
             var tail = omitted == 0
                 ? string.Empty
@@ -292,7 +297,7 @@ internal sealed class SmtEncoder : IDisposable
         return new DischargeResult(
             DischargeStatus.Failed, detail,
             VerificationFailureReason.ProofDisproven,
-            BuildWitness(bindings));
+            BuildWitness(shown, omitted));
     }
 
     // The failing row is the first goal the model falsifies. Each goal is a
@@ -738,15 +743,27 @@ internal sealed class SmtEncoder : IDisposable
         return string.Join(" ", parts);
     }
 
-    // Structured counter-example: a Shape whose fields are the named witnesses,
-    // so WitnessPrettyPrinter (the #276 / #204 failure renderer) can present it
-    // on the LSP diff surface and `trulic why` instead of the raw model string.
-    private static WitnessModel? BuildWitness(List<(string Name, string Value)> bindings)
+    // Structured counter-example: a Shape whose fields are the (capped) named
+    // witnesses, so WitnessPrettyPrinter (the #276 / #204 failure renderer) can
+    // present it on the LSP diff surface and `trulic why` instead of the raw
+    // model string. Bounded to the same MaxModelBindings slice as the detail
+    // string; an omitted-binding count is surfaced as a marker field so the
+    // truncation is visible rather than a silently narrower witness (#424).
+    private static WitnessModel? BuildWitness(List<(string Name, string Value)> shown, int omitted)
     {
-        if (bindings.Count == 0) return null;
+        if (shown.Count == 0) return null;
         var fields = new Dictionary<string, WitnessModel>(StringComparer.Ordinal);
-        foreach (var (name, value) in bindings)
+        foreach (var (name, value) in shown)
             fields[name] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: value);
+        if (omitted > 0)
+        {
+            // A marker key Z3 can't produce (const / func names are
+            // identifiers), so it never collides with a real binding; it sorts
+            // last under Ordinal, reading as a trailing "N more" note.
+            fields["…"] = new WitnessModel(
+                WitnessKind.Primitive,
+                PrimitiveValue: $"{omitted} more binding{(omitted == 1 ? "" : "s")} omitted");
+        }
         return new WitnessModel(WitnessKind.Shape, Fields: fields);
     }
 
