@@ -72,9 +72,16 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
         // project — without it every semantic error prints a bare (line,col)
         // that is ambiguous between files whose line numbers overlap.
         var moduleFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+        // Per-module file names, aligned with parsedModules, so moduleFiles can
+        // be rebuilt on the derived identities analysis assigns (ADR-0014).
+        var relativeNames = new List<string>();
+        var absolutePaths = new List<string>();
         var errorCount = 0;
         var warningCount = 0;
         var formatDiagnostics = new List<(string FileName, Diagnostic Diagnostic)>();
+
+        var configFilePath = settings.ConfigPath ?? TrulicProjectConfigLoader.FindConfigFile(settings.InputDir);
+        var configDirectory = configFilePath is not null ? Path.GetDirectoryName(configFilePath) : null;
 
         // Parse
         foreach (var filePath in files)
@@ -90,7 +97,8 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
             if (module is not null)
             {
                 parsedModules.Add(module);
-                moduleFiles[module.Name] = fileName;
+                relativeNames.Add(fileName);
+                absolutePaths.Add(Path.GetFullPath(filePath));
                 if (settings.Verbose)
                 {
                     var declCount = module.Declarations.Count;
@@ -136,7 +144,13 @@ public sealed class CompileCheckCommand : Command<CompileCheckCommand.Settings>
         }
 
         // Analyze
-        var result = SemanticAnalyzer.Analyze(parsedModules, config);
+        var result = SemanticAnalyzer.Analyze(parsedModules, config, absolutePaths, configDirectory);
+
+        // Attribute diagnostics on the identities analysis resolved (folder mode
+        // rewrites names, ADR-0014), so semantic diagnostics find their file.
+        for (var i = 0; i < result.Modules.Count && i < relativeNames.Count; i++)
+            moduleFiles[result.Modules[i].Name] = relativeNames[i];
+
         var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(result.ModuleDiagnostics, config);
 
         foreach (var moduleDiag in effectiveDiagnostics)

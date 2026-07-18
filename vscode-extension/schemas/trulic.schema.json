@@ -51,9 +51,33 @@
     },
     "namespace_prefix": {
       "type": "string",
-      "description": "Project-wide emit-namespace prefix prepended to every module name when generating C# (e.g. module Refunds emits into Acme.Billing.Domain.Refunds). A module's own file-level 'namespace' clause overrides this. Always a prefix — never a replacement for the module name (ADR-0006).",
+      "description": "Project-wide emit-namespace prefix prepended to every module name when generating C# (e.g. module Refunds emits into Acme.Billing.Domain.Refunds). A deployment/host-binding concern only: it never affects module identity. Always a prefix — never a replacement for the module name (ADR-0006).",
       "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
       "examples": ["Acme.Billing.Domain"]
+    },
+    "module_names": {
+      "type": "object",
+      "description": "How a module's fully-qualified identity is formed (ADR-0014). Unlike namespace_prefix, this is a source-organization choice that shapes identity and is versioned with the source.",
+      "additionalProperties": false,
+      "required": ["mode"],
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["declared", "folders"],
+          "description": "declared (default): the identity is the declared dotted module name, verbatim. folders: the identity is prefix + folder segments (relative to root, verbatim apart from '-' -> '_') + the declared leaf."
+        },
+        "root": {
+          "type": "string",
+          "description": "Folder-mode anchor: the directory (relative to this trulic.json) folder segments are measured from. Defaults to the config directory.",
+          "examples": ["src/domain"]
+        },
+        "prefix": {
+          "type": "string",
+          "description": "Folder-mode leading identity segment(s), e.g. a vendor prefix.",
+          "pattern": "^[A-Za-z_][A-Za-z0-9_]*(\\.[A-Za-z_][A-Za-z0-9_]*)*$",
+          "examples": ["Acme"]
+        }
+      }
     },
     "verify": {
       "type": "object",

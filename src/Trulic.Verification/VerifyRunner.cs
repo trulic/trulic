@@ -49,7 +49,9 @@ public static class VerifyRunner
         ArgumentNullException.ThrowIfNull(inputDir);
 
         var files = Directory.GetFiles(inputDir, "*.trulic", SearchOption.AllDirectories);
-        return RunFiles(files, cacheRoot, config, cancellationToken);
+        var configPath = Trulic.Compiler.Config.TrulicProjectConfigLoader.FindConfigFile(inputDir);
+        var configDirectory = configPath is not null ? Path.GetDirectoryName(configPath) : null;
+        return RunFiles(files, cacheRoot, config, configDirectory, cancellationToken);
     }
 
     /// <summary>
@@ -67,6 +69,7 @@ public static class VerifyRunner
         IReadOnlyList<string> filePaths,
         string? cacheRoot = null,
         Trulic.Compiler.Config.TrulicProjectConfig? config = null,
+        string? configDirectory = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(filePaths);
@@ -81,6 +84,7 @@ public static class VerifyRunner
         var moduleFiles = new Dictionary<string, string>(StringComparer.Ordinal);
         var parsedModules = new List<ModuleDecl>();
         var modulePaths = new List<string>();
+        var absolutePaths = new List<string>();
 
         void AddDiagnostics(string? moduleName, IEnumerable<CompilerDiagnostic> newDiagnostics)
         {
@@ -135,6 +139,7 @@ public static class VerifyRunner
             {
                 parsedModules.Add(module);
                 modulePaths.Add(path);
+                absolutePaths.Add(Path.GetFullPath(path));
             }
         }
 
@@ -148,8 +153,13 @@ public static class VerifyRunner
         // program is never run.
         if (parsedModules.Count > 0)
         {
-            var analysis = SemanticAnalyzer.Analyze(parsedModules, config);
+            var analysis = SemanticAnalyzer.Analyze(parsedModules, config, absolutePaths, configDirectory);
             AddAttributedDiagnostics(analysis.ModuleDiagnostics);
+            // Emit/verify on the resolved identities (folder mode rewrites
+            // names, ADR-0014); keep moduleFiles addressable by derived name.
+            parsedModules = analysis.Modules.ToList();
+            for (var i = 0; i < parsedModules.Count && i < absolutePaths.Count; i++)
+                moduleFiles[parsedModules[i].Name] = modulePaths[i];
         }
         if (HasErrors(diagnostics)) return MakeRun(Array.Empty<VerificationResult>());
 

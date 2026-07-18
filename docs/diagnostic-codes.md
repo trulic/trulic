@@ -23,6 +23,7 @@
 | TRULIC1007 | InvalidStringEscape |
 | TRULIC1008 | DoubleUnderscoreIdentifier |
 | TRULIC1009 | UnterminatedBlockComment |
+| TRULIC1010 | NamespaceClauseRemoved |
 
 ## 2xxx — Semantic analysis (types, traits, transitions, entities, units)
 
@@ -97,6 +98,9 @@
 | TRULIC2068 | ColonlessFieldComparison |
 | TRULIC2069 | SubjectKeywordOutsideVerify |
 | TRULIC2070 | InvalidVariantConstructionField |
+| TRULIC2071 | ModuleFileOutsideRoot |
+| TRULIC2072 | UnmappableFolderSegment |
+| TRULIC2073 | AmbiguousFolderCasing |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 
@@ -131,6 +135,7 @@
 | TRULIC4006 | ConfigNonOverridableDiagnosticCode |
 | TRULIC4007 | FulfillsUnknownTracker |
 | TRULIC4008 | ConfigInvalidNamespacePrefix |
+| TRULIC4009 | ConfigInvalidModuleNames |
 
 ## 5xxx — Refactoring refusals (rename / move / extract)
 
@@ -155,6 +160,7 @@
 | TRULIC6002 | LetBoundIfRejectShouldBePrecondition |
 | TRULIC6003 | CompoundIfRejectShouldBePrecondition |
 | TRULIC6004 | IfRejectChainShouldBePreconditions |
+| TRULIC6005 | FilenameDoesNotMatchModuleLeaf |
 
 ## 8xxx — Tool-internal errors
 

@@ -392,7 +392,8 @@ public class TrulicWorkspaceTests
         // Editor/CI parity: a TRULIC2045 collision that only exists because of
         // trulic.json's namespace_prefix must squiggle in the editor too. The
         // config prefix moves 'Refunds.Core' into 'Acme.Refunds.Core'; the
-        // file-pinned 'Core' module also lands there; their union names collide.
+        // extern module 'Acme.Refunds.Core' ignores the prefix and lands there
+        // too; their union names collide.
         var workspace = new TrulicWorkspace
         {
             ProjectConfig = new Trulic.Compiler.Config.TrulicProjectConfig(
@@ -410,8 +411,7 @@ public class TrulicWorkspaceTests
             }
             """);
         workspace.OpenDocument("file:///pinned.trulic", """
-            module Core
-            namespace Acme.Refunds
+            extern module Acme.Refunds.Core impl "core.impl.cs"
 
             union Status {
               Pending
@@ -440,8 +440,7 @@ public class TrulicWorkspaceTests
             }
             """);
         workspace.OpenDocument("file:///pinned.trulic", """
-            module Core
-            namespace Acme.Refunds
+            extern module Acme.Refunds.Core impl "core.impl.cs"
 
             union Status {
               Pending

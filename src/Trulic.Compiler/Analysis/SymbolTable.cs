@@ -105,9 +105,15 @@ public sealed class SymbolTable
         var funcNames = new List<string>();
         foreach (var name in import.TypeList)
         {
-            if (sourceModule.ResolveType(name) != null)
+            // Resolve only against the source module's OWN declarations, never
+            // its imported/re-exported symbols (#469). An explicit-list import
+            // that reached a name the source merely re-exported made resolution
+            // depend on phase-2's module-processing order (the source's imports
+            // land in its table mid-pass); own-only resolution is a pure
+            // function of the source's declarations and so order-independent.
+            if (sourceModule.ResolveOwnType(name) != null)
                 typeNames.Add(name);
-            else if (sourceModule.ResolveFunction(name) != null)
+            else if (sourceModule.ResolveOwnFunction(name) != null)
                 funcNames.Add(name);
             else
                 _diagnostics.Add(new Diagnostic(
@@ -139,7 +145,7 @@ public sealed class SymbolTable
 
         foreach (var name in names)
         {
-            var resolved = sourceModule.ResolveType(name);
+            var resolved = sourceModule.ResolveOwnType(name);
             if (resolved is null)
             {
                 _diagnostics.Add(new Diagnostic(
@@ -195,7 +201,7 @@ public sealed class SymbolTable
 
         foreach (var name in names)
         {
-            var resolved = sourceModule.ResolveFunction(name);
+            var resolved = sourceModule.ResolveOwnFunction(name);
             if (resolved is null)
             {
                 _diagnostics.Add(new Diagnostic(
@@ -256,6 +262,29 @@ public sealed class SymbolTable
     {
         return _functions.TryGetValue(name, out var entry) ? entry : null;
     }
+
+    /// <summary>
+    /// Resolve a type declared by <em>this</em> module itself (not imported or
+    /// re-exported, and not a built-in). Import resolution uses this so an
+    /// import pulls only names the source module owns — never names it merely
+    /// re-exports — keeping resolution independent of module-processing order
+    /// (#469).
+    /// </summary>
+    public SymbolEntry? ResolveOwnType(string name) =>
+        _types.TryGetValue(name, out var entry)
+            && string.Equals(entry.ModuleName, ModuleName, System.StringComparison.Ordinal)
+            ? entry
+            : null;
+
+    /// <summary>
+    /// Resolve a function declared by <em>this</em> module itself (not imported
+    /// or re-exported). See <see cref="ResolveOwnType"/> (#469).
+    /// </summary>
+    public SymbolEntry? ResolveOwnFunction(string name) =>
+        _functions.TryGetValue(name, out var entry)
+            && string.Equals(entry.ModuleName, ModuleName, System.StringComparison.Ordinal)
+            ? entry
+            : null;
 
     /// <summary>All registered type entries.</summary>
     public IEnumerable<SymbolEntry> AllTypes => _types.Values;

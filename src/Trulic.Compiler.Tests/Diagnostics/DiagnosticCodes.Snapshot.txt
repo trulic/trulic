@@ -11,6 +11,7 @@ TRULIC1006	UnexpectedCharacter
 TRULIC1007	InvalidStringEscape
 TRULIC1008	DoubleUnderscoreIdentifier
 TRULIC1009	UnterminatedBlockComment
+TRULIC1010	NamespaceClauseRemoved
 TRULIC2001	UndefinedType
 TRULIC2002	UndefinedSymbol
 TRULIC2003	DuplicateDeclaration
@@ -80,6 +81,9 @@ TRULIC2067	PositionalVariantConstruction
 TRULIC2068	ColonlessFieldComparison
 TRULIC2069	SubjectKeywordOutsideVerify
 TRULIC2070	InvalidVariantConstructionField
+TRULIC2071	ModuleFileOutsideRoot
+TRULIC2072	UnmappableFolderSegment
+TRULIC2073	AmbiguousFolderCasing
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember
@@ -104,6 +108,7 @@ TRULIC4005	ConfigUnknownDiagnosticCode
 TRULIC4006	ConfigNonOverridableDiagnosticCode
 TRULIC4007	FulfillsUnknownTracker
 TRULIC4008	ConfigInvalidNamespacePrefix
+TRULIC4009	ConfigInvalidModuleNames
 TRULIC5001	RenameBuiltInSymbol
 TRULIC5002	RenameOutsideWorkspace
 TRULIC5003	RenameInformationalSymbol
@@ -118,6 +123,7 @@ TRULIC6001	IfRejectShouldBePrecondition
 TRULIC6002	LetBoundIfRejectShouldBePrecondition
 TRULIC6003	CompoundIfRejectShouldBePrecondition
 TRULIC6004	IfRejectChainShouldBePreconditions
+TRULIC6005	FilenameDoesNotMatchModuleLeaf
 TRULIC8001	EncoderInternalFailure
 TRULIC9001	FileNotFormatted
 TRULIC9002	FormatterWouldDropComment

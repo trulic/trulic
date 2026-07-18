@@ -16,19 +16,61 @@ namespace Trulic.Compiler.Config;
 /// <c>formatting</c> section; consumers fall back to
 /// <see cref="FormattingOptions.Default"/>.
 /// </param>
+/// <param name="ModuleNames">
+/// The <c>module_names</c> section (ADR-0014): how a module's identity is
+/// formed. Null (or <see cref="ModuleNamesMode.Declared"/>) keeps today's
+/// behavior — the identity is the declared dotted name verbatim. Under
+/// <see cref="ModuleNamesMode.Folders"/> the identity is composed from the
+/// folder path relative to <c>root</c>. Unlike <see cref="NamespacePrefix"/>
+/// (a deployment knob that never touches identity), this is a
+/// source-organization mode versioned with the source.
+/// </param>
 public sealed record TrulicProjectConfig(
     IReadOnlyDictionary<string, string> Trackers,
     IReadOnlyDictionary<string, ConfigSeverityOverride> Diagnostics,
     string? TrulicLang = null,
     VerifyConfig? Verify = null,
     string? NamespacePrefix = null,
-    FormattingOptions? Formatting = null)
+    FormattingOptions? Formatting = null,
+    ModuleNamesConfig? ModuleNames = null)
 {
     /// <summary>Default config used when no <c>trulic.json</c> is found.</summary>
     public static readonly TrulicProjectConfig Empty = new(
         new Dictionary<string, string>(),
         new Dictionary<string, ConfigSeverityOverride>());
 }
+
+/// <summary>How a module's fully-qualified identity is formed (ADR-0014).</summary>
+public enum ModuleNamesMode
+{
+    /// <summary>The identity is the declared dotted name, verbatim (today's behavior).</summary>
+    Declared,
+
+    /// <summary>
+    /// The identity is composed: <c>prefix</c> + folder segments (relative to
+    /// <c>root</c>, verbatim apart from <c>-</c> → <c>_</c>) + the declared
+    /// leaf. Move = rename.
+    /// </summary>
+    Folders,
+}
+
+/// <summary>
+/// The <c>module_names</c> section of <c>trulic.json</c> (ADR-0014).
+/// </summary>
+/// <param name="Mode">Declared (default) or folder-derived identity.</param>
+/// <param name="Root">
+/// Folder-mode anchor: the directory, relative to the <c>trulic.json</c>
+/// location, that folder segments are measured from. Null anchors at the
+/// config directory itself. Ignored in declared mode.
+/// </param>
+/// <param name="Prefix">
+/// Folder-mode leading identity segment(s), e.g. a vendor prefix
+/// (<c>Acme</c>). Null adds nothing. Ignored in declared mode.
+/// </param>
+public sealed record ModuleNamesConfig(
+    ModuleNamesMode Mode,
+    string? Root = null,
+    string? Prefix = null);
 
 /// <summary>
 /// The <c>verify</c> section of <c>trulic.json</c>. Knobs that govern the
