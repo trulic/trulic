@@ -505,7 +505,11 @@ public sealed class ContractValidator
             QualifiedIdentifierExpr q => q.Parts[^1],
             IdentifierExpr id => id.Name,
             CallExpr call => ExtractVariantName(call.Target),
-            ConstructExpr construct => construct.Type.Name,
+            // Construct form `Error.Variant { ... }` carries the qualified
+            // union+variant in Type.Name; the variant is the last segment. The
+            // dotted string verbatim would never match a bare declared variant,
+            // fabricating TRULIC3003/3004 and misnaming TRULIC3002 (#468(c)).
+            ConstructExpr construct => LastSegment(construct.Type.Name),
             _ => null
         };
     }
