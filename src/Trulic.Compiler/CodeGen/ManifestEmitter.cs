@@ -1265,9 +1265,15 @@ public static class ManifestEmitter
     /// literal, comparison, and wildcard patterns bind nothing.
     /// </summary>
     private static IEnumerable<string> PatternBindings(AstNode pattern) =>
-        pattern is CallExpr call
-            ? call.Arguments.OfType<IdentifierExpr>().Select(a => a.Name).Where(n => n != "_")
-            : [];
+        pattern switch
+        {
+            CallExpr call => call.Arguments.OfType<IdentifierExpr>().Select(a => a.Name).Where(n => n != "_"),
+            // Named-record destructuring pattern `Variant { Field: binding }`
+            // (ADR-0013): the assignment values are the bound names.
+            ConstructExpr ctor => ctor.Assignments.Select(a => a.Value).OfType<IdentifierExpr>()
+                .Select(a => a.Name).Where(n => n != "_"),
+            _ => [],
+        };
 
     /// <summary>
     /// Drops any bound names that shadow a subject field from the rewrite's

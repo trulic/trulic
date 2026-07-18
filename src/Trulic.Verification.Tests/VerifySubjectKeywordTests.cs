@@ -158,4 +158,37 @@ public class VerifySubjectKeywordTests : IDisposable
         var r = Assert.Single(run.Results);
         Assert.Equal(VerificationState.Verified, r.State);
     }
+
+    [Fact]
+    public void NamedRecordDestructure_InMatch_Executes()
+    {
+        // ADR-0013: a >=2-field variant destructures by name in a match arm; the
+        // bindings feed the arm body and the whole thing runs.
+        var run = Run("""
+            module Test.Destructure
+
+            union Shape {
+              Rect(Width: Integer, Height: Integer)
+              Dot
+            }
+
+            pure Area(s: Shape): Integer
+              verify "rect" {
+                (Shape.Rect { Width: 3, Height: 4 }) == 12
+              }
+              verify "dot" {
+                (Shape.Dot) == 0
+              }
+            {
+              return match s {
+                Rect { Width: w, Height: h } => w * h,
+                Dot => 0,
+              };
+            }
+            """);
+
+        Assert.False(run.HasFailures, Detail(run));
+        Assert.Equal(2, run.Results.Count);
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
 }

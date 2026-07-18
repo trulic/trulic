@@ -1009,6 +1009,15 @@ internal static class UfcsRewriter
             && qid.Parts[0] == unionName
             && variants.Contains(qid.Parts[1]))
             return new QualifiedIdentifierExpr([qid.Parts[0], "Variants", qid.Parts[1]], qid.Location);
+        // Named-record destructuring pattern `Variant { … }` / `Union.Variant { … }`
+        // (ADR-0013): qualify the construct type to the backing record
+        // `Union.Variants.Variant` so it emits as a C# property pattern.
+        if (pattern is ConstructExpr ctor)
+        {
+            var variant = ctor.Type.Name.Split('.')[^1];
+            if (variants.Contains(variant))
+                return ctor with { Type = ctor.Type with { Name = $"{unionName}.Variants.{variant}" } };
+        }
         return pattern;
     }
 

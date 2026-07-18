@@ -1263,8 +1263,27 @@ public static class ExpressionEmitter
         BinaryExpr { Operator: ">" } bin => $"> {Emit(bin.Right)}",
         BinaryExpr { Operator: "<" } bin => $"< {Emit(bin.Right)}",
         CallExpr call => $"{Emit(call.Target)}({string.Join(", ", call.Arguments.Select(Emit))})",
+        // Named-record destructuring pattern `Variant { Field: binding }`
+        // (ADR-0013): a C# property pattern binding each field to a `var`. The
+        // type was qualified to the backing record `Union.Variants.Variant` by
+        // UfcsRewriter. A wildcard binding (`_`) stays a discard.
+        ConstructExpr ctor => EmitVariantPropertyPattern(ctor),
         _ => Emit(pattern)
     };
+
+    private static string EmitVariantPropertyPattern(ConstructExpr ctor)
+    {
+        var typeName = CommonEmitter.ResolveType(ctor.Type);
+        var fields = ctor.Assignments.Select(a =>
+        {
+            var field = MapMemberName(a.Path[^1]);
+            var binding = a.Value is IdentifierExpr { Name: "_" }
+                ? "_"
+                : $"var {Emit(a.Value)}";
+            return $"{field}: {binding}";
+        });
+        return $"{typeName} {{ {string.Join(", ", fields)} }}";
+    }
 
     private static string EmitTable(TableExpr table)
     {
