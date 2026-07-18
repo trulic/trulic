@@ -43,14 +43,14 @@
       "required": ["name", "imports", "tags", "types", "traits", "unions", "errors", "shapes", "entities", "functions", "projections"],
       "additionalProperties": false,
       "properties": {
-        "name": { "type": "string", "description": "Fully-qualified module name (e.g. `Examples.Core`)." },
+        "name": { "type": "string", "description": "The module's identity: its fully-qualified dotted name (e.g. `Examples.Core`). Under folder-derived names (`module_names`, ADR-0014) this is the derived FQN." },
         "isExtern": {
           "type": "boolean",
           "description": "True when the module was declared `extern module Foo` (ADR-0001). An extern module contains only `extern` function declarations plus the error and union types referenced in their signatures. Optional for backwards compatibility with artifacts emitted by compilers predating this field; current compilers always emit it."
         },
         "emitNamespace": {
           "type": "string",
-          "description": "The C# namespace generated code for this module lands in, when a namespace prefix (file-level `namespace` clause or trulic.json `namespace_prefix`, ADR-0006) moves it away from the module name. Present only when it differs from `name`; `name` remains the module's identity for imports, `fulfills`, and the referenceIndex."
+          "description": "The C# namespace generated code for this module lands in, when the trulic.json `namespace_prefix` (ADR-0006) moves it away from the module name. Present only when it differs from `name`; `name` remains the module's identity for imports, `fulfills`, and the referenceIndex."
         },
         "implPaths": {
           "type": "array",

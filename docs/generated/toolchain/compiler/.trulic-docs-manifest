@@ -1,4 +1,4 @@
-ConfigSeverityPolicy.md
-ObligationPolicy.md
-TypeMappingPolicy.md
+Trulic.Compiler.Analysis.ObligationPolicy.md
+Trulic.Compiler.CodeGen.TypeMappingPolicy.md
+Trulic.Compiler.Config.ConfigSeverityPolicy.md
 docs.json

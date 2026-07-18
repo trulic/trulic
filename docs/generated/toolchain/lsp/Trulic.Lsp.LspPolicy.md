@@ -1,6 +1,4 @@
-# Module: LspPolicy
-
-_Emit namespace: `Trulic.Lsp.LspPolicy`_
+# Module: Trulic.Lsp.LspPolicy
 
 ## Rationale
 

@@ -2,9 +2,8 @@
   "version": "0.12",
   "modules": [
     {
-      "name": "LspPolicy",
+      "name": "Trulic.Lsp.LspPolicy",
       "isExtern": false,
-      "emitNamespace": "Trulic.Lsp.LspPolicy",
       "rationale": "Single source of truth for how Trulic's symbol vocabulary renders in\nthe Language Server Protocol: which LSP completion-item kind each\ncompletion suggestion carries, and which LSP symbol kind each\ndeclaration gets in the document outline. The handlers call the\nfunctions generated from this module instead of keeping their own\nswitch — the toolchain is its own first adopter.",
       "imports": [],
       "tags": [],

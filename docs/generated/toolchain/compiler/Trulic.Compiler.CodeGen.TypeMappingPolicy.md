@@ -1,6 +1,4 @@
-# Module: TypeMappingPolicy
-
-_Emit namespace: `Trulic.Compiler.CodeGen.TypeMappingPolicy`_
+# Module: Trulic.Compiler.CodeGen.TypeMappingPolicy
 
 ## Rationale
 

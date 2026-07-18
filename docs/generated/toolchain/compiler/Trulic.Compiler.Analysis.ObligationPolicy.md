@@ -1,6 +1,4 @@
-# Module: ObligationPolicy
-
-_Emit namespace: `Trulic.Compiler.Analysis.ObligationPolicy`_
+# Module: Trulic.Compiler.Analysis.ObligationPolicy
 
 ## Rationale
 

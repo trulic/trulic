@@ -5,6 +5,13 @@ date: 2026-06-01
 
 # Emit namespaces are prefixes to the module name, never replacements
 
+> **Amended by [ADR-0014](0014-module-identity-and-folder-derived-names.md):**
+> the file-level `namespace` clause described below has been removed from the
+> language. The emit namespace is now configured **only** via `trulic.json`
+> `namespace_prefix`. The prefix-not-replacement rule and everything about the
+> module name being the domain identity are unchanged.
+
+
 The Trulic module name doubles as the C# namespace generated code lands in.
 Adopters integrating Trulic into an existing .NET solution can't make the
 generated code land under their org prefix (`Acme.Billing.Domain.*`) without

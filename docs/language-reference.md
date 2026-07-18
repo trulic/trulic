@@ -84,39 +84,69 @@ rationale {
 import Finance.Common
 ```
 
-### Emit namespace (`namespace` clause)
+### Module identity
 
-The Trulic module name doubles as the C# namespace generated code lands in. To
-integrate with an existing .NET solution without renaming modules, an optional
-`namespace` clause on the line after the module header supplies a **prefix**
-for the emit namespace:
+A module's identity is its full dotted name — `import`, `fulfills`, doc-artifact
+identity, and duplicate-module detection (`TRULIC2060`) all key on it. Two
+modules may not share a name.
 
-```trulic
-module Refunds
-namespace Acme.Billing.Domain
+By default the identity is exactly what the `module` header declares. A project
+may instead derive it from folder structure with `module_names` in `trulic.json`
+(ADR-0014):
+
+```json
+{ "module_names": { "mode": "folders", "root": "src/domain", "prefix": "Acme" } }
 ```
 
-This emits C# into `namespace Acme.Billing.Domain.Refunds`. The prefix is
-always prepended — the module name remains the immutable suffix of every emit
-namespace, never replaced (see ADR-0006). Alternatively, `trulic.json` can set
-a project-wide prefix for every module that does not declare its own clause:
+Under `folders`, the identity is composed as **prefix + folder segments
+(relative to `root`) + declared leaf**. So `src/domain/billing/orders.trulic`
+declaring `module Orders` has identity `Acme.billing.Orders`; a dotted leaf
+(`module pricing.Discounts`) appends verbatim. Folder segments are taken as-is —
+the only mapping is `-` → `_`, with no case normalization (casing conventions
+belong to emitters). `extern module`s follow the identical rule.
+
+Constraints under `folders`:
+
+- A file outside `root` is a hard error (`TRULIC2071`).
+- A folder segment that is not a legal identifier after the `-` → `_` mapping is
+  a hard error (`TRULIC2072`).
+- Sibling folders that differ only by case or by `-`/`_` are refused on every OS
+  (`TRULIC2073`) so identity stays portable across case-insensitive filesystems.
+- The `module` declaration supplies the leaf; a filename that does not match the
+  declared leaf is an advisory lint (`TRULIC6005`), not an error.
+
+Moving a file across folders therefore renames the module. An import that no
+longer resolves but matches an existing module on leaf and declaration shape is
+reported with a "did it move to `…`?" hint.
+
+### Emit namespace
+
+The Trulic module name doubles as the C# namespace generated code lands in. To
+integrate with an existing .NET solution without renaming modules, `trulic.json`
+can set a project-wide prefix:
 
 ```json
 { "namespace_prefix": "Acme.Billing.Domain" }
 ```
 
+With this, `module Refunds` emits C# into `namespace Acme.Billing.Domain.Refunds`.
+The prefix is always prepended — the module name remains the immutable suffix of
+every emit namespace, never replaced (see ADR-0006).
+
 Resolution rules:
 
-1. File-level `namespace P` → `P.{ModuleName}` (wins absolutely; never stacks on the json prefix).
-2. Else `trulic.json` `namespace_prefix: P` → `P.{ModuleName}`.
-3. Else → the module name unchanged.
+1. `trulic.json` `namespace_prefix: P` → `P.{ModuleName}`.
+2. Else → the module name unchanged.
 
 The emit namespace is purely a host-binding concern: `import` statements,
 `fulfills` references, and documentation identity keep using the Trulic module
-name. Extern modules ignore the json prefix (their bundled `impl "…"` C# pins
-the namespace); only their own file-level clause can move them. Two modules may
-share a resolved emit namespace as long as their emitted type names don't
-collide — a collision is refused with `TRULIC2045` at both declarations.
+name, and the prefix never participates in module identity (ADR-0014). Extern
+modules ignore the prefix (their bundled `impl "…"` C# pins the namespace). Two
+modules may share a resolved emit namespace as long as their emitted type names
+don't collide — a collision is refused with `TRULIC2045` at both declarations.
+
+The emit namespace is a *deployment* concern. To shape module **identity** from
+folder structure instead, use `module_names` (see [Module identity](#module-identity)).
 
 The `import` statement has several forms:
 
