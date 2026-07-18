@@ -1,5 +1,7 @@
 namespace Trulic.Lsp.Handlers;
 
+using Trulic.Lsp.Refactoring;
+
 /// <summary>Result of a go-to-definition request.</summary>
 public record DefinitionResult(string Uri, int Line, int Column);
 
@@ -14,7 +16,11 @@ public static class DefinitionResolver
     {
         var result = SymbolFinder.FindSymbolAtPosition(workspace, uri, line, column);
         if (result is null)
-            return null;
+            // The symbol table resolves only types and functions. Module names
+            // (import paths and a module's own header) are indexed in the
+            // workspace symbol graph instead — consult it so F12 jumps to module
+            // declarations as getting-started.md promises (#507).
+            return ResolveViaSymbolGraph(workspace, uri, line, column);
 
         var decl = result.Symbol.Declaration;
 
@@ -29,6 +35,29 @@ public static class DefinitionResolver
             declUri ?? uri,
             decl.Location.Line,
             decl.Location.Column);
+    }
+
+    /// <summary>
+    /// Resolves symbols the symbol table doesn't carry — chiefly module names —
+    /// against the workspace symbol graph, which indexes every module
+    /// definition and its import references with exact spans.
+    /// </summary>
+    private static DefinitionResult? ResolveViaSymbolGraph(
+        TrulicWorkspace workspace, string uri, int line, int column)
+    {
+        var graph = workspace.GetSymbolGraph();
+        var key = graph.FindSymbolAt(uri, line, column);
+        if (key is not { Kind: SymbolKind.Module })
+            return null;
+
+        var definition = graph.GetDefinition(key);
+        if (definition is null)
+            return null;
+
+        return new DefinitionResult(
+            definition.NameSpan.Uri,
+            definition.NameSpan.Line,
+            definition.NameSpan.Column);
     }
 
     private static string? FindDeclarationUri(TrulicWorkspace workspace, SymbolEntry symbol)

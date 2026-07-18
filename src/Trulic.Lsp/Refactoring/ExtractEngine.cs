@@ -83,9 +83,14 @@ public static class ExtractEngine
 
         var baseTypeName = subjectParam.Type.Name;
 
-        // The canonical (alpha-normalized) check text: the subject name becomes `value`
-        var checkText = lines[check.Location.Line - 1].Trim();
-        var canonical = ReplaceWholeWord(checkText, subjectParam.Name, "value");
+        // The canonical (alpha-normalized) check text: the subject name becomes
+        // `value`. A check clause can span several lines — chiefly a `because`
+        // rationale on the line after the condition — so the whole span is the
+        // unit, not just the first line. Taking only the first line dropped the
+        // rationale (silent loss, in a language whose selling point is
+        // executable rationale) and orphaned the `because` in the function
+        // header, breaking the parse (#505).
+        var canonical = CanonicalCheckText(lines, check, subjectParam.Name);
 
         // Module-wide matching: every check that normalizes to the same text
         // over a parameter of the same base type
@@ -98,8 +103,7 @@ public static class ExtractEngine
                 if (candidateParam is null || candidateParam.Type.Name != baseTypeName)
                     continue;
 
-                var candidateText = lines[candidate.Location.Line - 1].Trim();
-                if (ReplaceWholeWord(candidateText, candidateParam.Name, "value") == canonical)
+                if (CanonicalCheckText(lines, candidate, candidateParam.Name) == canonical)
                     matches.Add((declaration, candidate, candidateParam));
             }
         }
@@ -107,13 +111,15 @@ public static class ExtractEngine
         // Build the edits
         var edits = new List<RangeEdit>();
 
-        // The alias goes before the first declaration that uses it
+        // The alias goes before the first declaration that uses it. The check
+        // body is re-indented one level under the alias, preserving the
+        // relative nesting of a multi-line `because`.
         var insertLine = matches
             .Select(m => MoveEngine.GetDeclarationSpan(module, m.Function, lines).StartLine)
             .Min();
         edits.Add(new RangeEdit(
             uri, insertLine, 1, insertLine, 1,
-            $"type {newTypeName}: {baseTypeName}\n  {canonical}\n\n"));
+            $"type {newTypeName}: {baseTypeName}\n{IndentBlock(canonical)}\n\n"));
 
         foreach (var (_, matchedCheck, matchedParam) in matches)
         {
@@ -124,14 +130,62 @@ public static class ExtractEngine
                 matchedParam.Type.Location.Line, matchedParam.Type.Location.Column + baseTypeName.Length,
                 newTypeName));
 
-            // Remove the now-redundant check line
+            // Remove the now-redundant check — the whole span, so a multi-line
+            // `because` doesn't survive as an orphan.
+            var matchEndLine = matchedCheck.End?.Line ?? matchedCheck.Location.Line;
             edits.Add(new RangeEdit(
-                uri, matchedCheck.Location.Line, 1, matchedCheck.Location.Line + 1, 1, ""));
+                uri, matchedCheck.Location.Line, 1, matchEndLine + 1, 1, ""));
         }
 
         return new ExtractOutcome(
             edits.OrderBy(e => e.StartLine).ThenBy(e => e.StartColumn).ToList(), null);
     }
+
+    /// <summary>
+    /// The alpha-normalized source text of a whole check clause: every line
+    /// from the <c>check</c> keyword through the clause's end (which includes a
+    /// <c>because</c> rationale on a following line), with the constrained
+    /// parameter renamed to <c>value</c> and the first line's indentation
+    /// stripped so structurally identical checks at different nesting depths
+    /// still compare equal. Newline-joined.
+    /// </summary>
+    private static string CanonicalCheckText(string[] lines, CheckClause check, string subjectName)
+    {
+        var startLine = check.Location.Line;
+        var endLine = check.End?.Line ?? startLine;
+        // Clamp to the available lines (defensive against stale positions).
+        endLine = Math.Clamp(endLine, startLine, lines.Length);
+
+        var first = lines[startLine - 1];
+        var baseIndent = first.Length - first.AsSpan().TrimStart().Length;
+
+        var sb = new System.Text.StringBuilder();
+        for (var i = startLine; i <= endLine; i++)
+        {
+            if (i > startLine)
+                sb.Append('\n');
+            sb.Append(ReplaceWholeWord(StripIndent(lines[i - 1], baseIndent).TrimEnd(), subjectName, "value"));
+        }
+        return sb.ToString();
+    }
+
+    /// <summary>
+    /// Removes up to <paramref name="count"/> leading whitespace characters,
+    /// preserving any deeper indentation (so a <c>because</c> line keeps its
+    /// extra indent relative to the <c>check</c> line). Falls back to a full
+    /// left-trim when the line is less indented than expected.
+    /// </summary>
+    private static string StripIndent(string line, int count)
+    {
+        var take = Math.Min(count, line.Length);
+        if (line.AsSpan(0, take).IsWhiteSpace())
+            return line[take..];
+        return line.TrimStart();
+    }
+
+    /// <summary>Indents every line of a block by one two-space level.</summary>
+    private static string IndentBlock(string block) =>
+        string.Join("\n", block.Split('\n').Select(l => "  " + l));
 
     private static (FunctionDecl Function, CheckClause Check)? FindCheckAt(ModuleDecl module, int line)
     {

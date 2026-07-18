@@ -357,4 +357,236 @@ public class MoveEngineTests
         // Source still gets the deletion edit
         Assert.Contains(outcome.Edits, e => e.Uri == "file:///project/source.trulic" && e.NewText.Length == 0);
     }
+
+    // -------------------------------------------------------------------------
+    // File-corruption regressions (#505, #428). Each re-parses the post-edit
+    // target/source text to structurally pin that the move keeps it compiling.
+    // -------------------------------------------------------------------------
+
+    private static string ApplyFor(string source, IReadOnlyList<RangeEdit> edits, string uri) =>
+        ExtractEngineTests.ApplyEdits(source, edits.Where(e => e.Uri == uri).ToList());
+
+    private static void AssertParses(string text)
+    {
+        var (module, diagnostics) = TrulicParser.TryParse(text);
+        Assert.NotNull(module);
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    // #505 mode 1: moving a declaration into the very module that imports it
+    // must strip the now-invalid import in the TARGET (the moved name is now
+    // local; the source no longer exports it).
+    private const string ImporterSource = """
+        module Mv.Src
+
+        shape Moved {
+          Name: String
+        }
+
+        type Other: String
+        """;
+
+    private const string ImporterTarget = """
+        module Mv.Dst
+
+        import Mv.Src { Moved }
+
+        shape Uses {
+          M: Moved
+        }
+        """;
+
+    [Fact]
+    public void Move_IntoConsumerThatImportsIt_StripsNowInvalidTargetImport()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///src.trulic", ImporterSource);
+        workspace.OpenDocument("file:///dst.trulic", ImporterTarget);
+
+        // Cursor on "Moved" (line 3)
+        var outcome = MoveEngine.Move(workspace, "file:///src.trulic", 3, 8, "Mv.Dst");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        var target = ApplyFor(ImporterTarget, outcome.Edits, "file:///dst.trulic");
+
+        // The dangling `import Mv.Src { Moved }` is gone; Moved now resolves
+        // locally in the target.
+        Assert.DoesNotContain("import Mv.Src { Moved }", target);
+        Assert.Contains("shape Moved {", target);
+        AssertParses(target);
+    }
+
+    // #505 mode 2: a target with a `namespace` clause and no imports. The
+    // grammar requires namespace immediately after module and before any
+    // import, so a moved-in dependency's import must land AFTER the namespace.
+    private const string DepSource = """
+        module Mv.Src
+
+        type Dep: String
+
+        shape Moved {
+          D: Dep
+        }
+        """;
+
+    private const string NamespacedTarget = """
+        module Mv.Dst
+        namespace Acme.Billing
+
+        shape Existing {
+          X: Integer
+        }
+        """;
+
+    [Fact]
+    public void Move_IntoNamespacedTargetWithoutImports_InsertsImportAfterNamespace()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///src.trulic", DepSource);
+        workspace.OpenDocument("file:///dst.trulic", NamespacedTarget);
+
+        // Cursor on "Moved" (line 5)
+        var outcome = MoveEngine.Move(workspace, "file:///src.trulic", 5, 8, "Mv.Dst");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // The generated import references the dependency the moved shape needs.
+        var importEdit = outcome.Edits.Single(
+            e => e.Uri == "file:///dst.trulic" && e.NewText.Contains("import Mv.Src"));
+        // It must be inserted below the namespace clause (line 2), never above it.
+        Assert.True(importEdit.StartLine >= 3,
+            $"import must go after the namespace clause, got line {importEdit.StartLine}");
+
+        var target = ApplyFor(NamespacedTarget, outcome.Edits, "file:///dst.trulic");
+        Assert.Contains("import Mv.Src { Dep }", target);
+        // namespace still precedes the import in the rewritten file.
+        Assert.True(
+            target.IndexOf("namespace Acme.Billing", StringComparison.Ordinal)
+                < target.IndexOf("import Mv.Src", StringComparison.Ordinal),
+            "namespace clause must precede the inserted import");
+        AssertParses(target);
+    }
+
+    // #428: when the source still uses the moved declaration and already has a
+    // selective import of the target module, merge the moved name into that
+    // import instead of emitting a duplicate `import Mv.Dst { ... }` line.
+    private const string MergeSource = """
+        module Mv.Src
+
+        import Mv.Dst { Existing }
+
+        shape Moved {
+          Name: String
+        }
+
+        shape StillHere {
+          E: Existing
+          M: Moved
+        }
+        """;
+
+    private const string MergeTarget = """
+        module Mv.Dst
+
+        shape Existing {
+          Id: String
+        }
+        """;
+
+    // #529 review: rewriting/merging an aliased selective import must preserve
+    // the `as <Alias>` clause. An aliased selective import registers both the
+    // bare and the alias-qualified name, so dropping the alias breaks every
+    // `Alias.Name` reference — the corruption class this PR exists to fix.
+    private const string AliasTarget = """
+        module Mv.Dst
+
+        pure Anchor(): Integer {
+          return 1;
+        }
+        """;
+
+    private const string AliasSource = """
+        module Mv.Src
+
+        import Mv.Dst as D { Anchor }
+
+        pure Helper(): Integer {
+          return 2;
+        }
+
+        shape Moved {
+          Tag: String
+        }
+
+        pure Keeper(m: Moved): Integer {
+          return D.Anchor();
+        }
+        """;
+
+    private const string AliasReferrer = """
+        module Mv.Ref
+
+        import Mv.Src as S { Moved, Helper }
+
+        pure Consume(m: Moved): Integer {
+          return S.Helper();
+        }
+        """;
+
+    [Fact]
+    public void Move_PreservesAliasWhenMergingAndWhenStrippingSelectiveImports()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///dst.trulic", AliasTarget);
+        workspace.OpenDocument("file:///src.trulic", AliasSource);
+        workspace.OpenDocument("file:///ref.trulic", AliasReferrer);
+
+        // Cursor on "Moved" (line 9 of src)
+        var outcome = MoveEngine.Move(workspace, "file:///src.trulic", 9, 8, "Mv.Dst");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // (a) Source still uses Moved (Keeper's param) and already imports the
+        //     target aliased — the moved name merges INTO that aliased import,
+        //     alias kept, so the `D.Anchor()` call still resolves.
+        var source = ApplyFor(AliasSource, outcome.Edits, "file:///src.trulic");
+        Assert.Contains("import Mv.Dst as D { Anchor, Moved }", source);
+        AssertParses(source);
+
+        // (b) The referrer's aliased source import has Moved stripped out, alias
+        //     kept, so the `S.Helper()` call still resolves.
+        var referrer = ApplyFor(AliasReferrer, outcome.Edits, "file:///ref.trulic");
+        Assert.Contains("import Mv.Src as S { Helper }", referrer);
+        AssertParses(referrer);
+    }
+
+    [Fact]
+    public void Move_SourceStillUsesMoved_MergesIntoExistingSelectiveImport()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///src.trulic", MergeSource);
+        workspace.OpenDocument("file:///dst.trulic", MergeTarget);
+
+        // Cursor on "Moved" (line 5)
+        var outcome = MoveEngine.Move(workspace, "file:///src.trulic", 5, 8, "Mv.Dst");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        var source = ApplyFor(MergeSource, outcome.Edits, "file:///src.trulic");
+
+        // Exactly one import of Mv.Dst, carrying both names (sorted).
+        var importLines = source
+            .Split('\n')
+            .Where(l => l.TrimStart().StartsWith("import Mv.Dst", StringComparison.Ordinal))
+            .ToList();
+        Assert.Single(importLines);
+        Assert.Contains("Existing", importLines[0]);
+        Assert.Contains("Moved", importLines[0]);
+        AssertParses(source);
+    }
 }

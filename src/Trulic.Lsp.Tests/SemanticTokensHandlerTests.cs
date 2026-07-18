@@ -280,4 +280,90 @@ public class SemanticTokensHandlerTests
             types.Add(encoded[i]);
         return types;
     }
+
+    // Decode the delta-encoded stream back to absolute (line, startChar,
+    // length, type) rows so a test can assert a token's highlight span.
+    private static List<(int Line, int Char, int Length, int Type)> Decode(IReadOnlyList<int> encoded)
+    {
+        var rows = new List<(int, int, int, int)>();
+        var line = 0;
+        var col = 0;
+        for (var i = 0; i + 4 < encoded.Count; i += 5)
+        {
+            var deltaLine = encoded[i];
+            var deltaChar = encoded[i + 1];
+            line += deltaLine;
+            col = deltaLine == 0 ? col + deltaChar : deltaChar;
+            rows.Add((line, col, encoded[i + 2], encoded[i + 3]));
+        }
+        return rows;
+    }
+
+    [Fact]
+    public void Encode_DocCommentLength_CoversTheSourceSpanNotTheDecodedValue()
+    {
+        // `/// doc` is a 7-character source span; the lexer strips `/// ` so the
+        // decoded Value is "doc" (3). The highlight must cover all 7 (#507).
+        var tokens = Tokenize("/// doc\ntype Amount: Integer");
+        var encoded = SemanticTokensEncoder.Encode(tokens);
+
+        var comment = Decode(encoded).Single(r => r.Type == TrulicSemanticTokenTypes.Comment);
+        Assert.Equal(0, comment.Line);
+        Assert.Equal(0, comment.Char);
+        Assert.Equal("/// doc".Length, comment.Length);
+    }
+
+    [Fact]
+    public void Encode_IntegerLiteralLength_CoversDigitSeparators()
+    {
+        // `1_000_000` is a 9-character span; the lexer strips `_` so the decoded
+        // Value is "1000000" (7). The highlight must cover all 9 (#507).
+        var tokens = Tokenize("type T: Integer\npure F(): Integer { return 1_000_000; }");
+        var encoded = SemanticTokensEncoder.Encode(tokens);
+
+        var number = Decode(encoded).Single(r => r.Type == TrulicSemanticTokenTypes.Number);
+        Assert.Equal("1_000_000".Length, number.Length);
+    }
+
+    [Fact]
+    public void Encode_StringLiteralLength_CoversQuotes()
+    {
+        // A string literal's decoded Value excludes the quotes; the highlight
+        // must still cover them (#507).
+        var tokens = Tokenize("""pure F(): String { return "hi"; }""");
+        var encoded = SemanticTokensEncoder.Encode(tokens);
+
+        var str = Decode(encoded).Single(r => r.Type == TrulicSemanticTokenTypes.String);
+        Assert.Equal("\"hi\"".Length, str.Length);
+    }
+
+    [Fact]
+    public void Encode_EveryTokenLength_IsPositiveAndSingleLine()
+    {
+        // A multi-line rationale body is one lexer token spanning several lines;
+        // an LSP semantic token cannot cross lines, and the old code emitted the
+        // whole body's character count as a length on the start line. Every
+        // emitted length must be a positive, single-line span (#507).
+        var source = """
+            module M
+
+            rationale {
+              first line
+              second line
+            }
+
+            type T: Integer
+            """;
+        var tokens = Tokenize(source);
+        var lines = source.Replace("\r\n", "\n").Split('\n');
+
+        foreach (var (line, ch, length, _) in Decode(SemanticTokensEncoder.Encode(tokens)))
+        {
+            Assert.True(length > 0, "token length must be positive");
+            // Decoded Char is 0-based; the token occupies [ch, ch + length).
+            Assert.True(
+                ch + length <= lines[line].Length,
+                $"token at line {line} col {ch} length {length} overruns the {lines[line].Length}-char line");
+        }
+    }
 }

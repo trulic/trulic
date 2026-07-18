@@ -111,6 +111,36 @@ public class DefinitionHandlerTests
     }
 
     [Fact]
+    public void Handle_OnImportedModuleName_ReturnsModuleDeclaration()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///provider.trulic", ProviderModule);
+        workspace.OpenDocument("file:///consumer.trulic", ConsumerModule);
+
+        // "Provider" in the `import Test.Provider { Currency }` path (line 3).
+        // getting-started.md promises go-to-definition jumps to module
+        // declarations; it must not silently do nothing (#507).
+        var result = DefinitionResolver.Resolve(workspace, "file:///consumer.trulic", 3, 13);
+        Assert.NotNull(result);
+        Assert.Equal("file:///provider.trulic", result.Uri);
+        // Points at the `module Test.Provider` declaration (line 1).
+        Assert.Equal(1, result.Line);
+    }
+
+    [Fact]
+    public void Handle_OnModuleOwnDeclaration_ReturnsItself()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///provider.trulic", ProviderModule);
+
+        // "Provider" in the module's own `module Test.Provider` header (line 1)
+        var result = DefinitionResolver.Resolve(workspace, "file:///provider.trulic", 1, 13);
+        Assert.NotNull(result);
+        Assert.Equal("file:///provider.trulic", result.Uri);
+        Assert.Equal(1, result.Line);
+    }
+
+    [Fact]
     public void Handle_OnBuiltInType_ReturnsNull()
     {
         var workspace = CreateWorkspace();
