@@ -32,6 +32,15 @@ public static class TrulicLanguageServer
         LiveVerificationCoordinator? coordinator = null;
         var capabilities = new LspCapabilityState();
 
+        // The workspace root and the loader diagnostics for its trulic.json,
+        // captured at initialize and surfaced once the client is ready (#479).
+        // Publishing diagnostics from OnInitialize races the initialize response,
+        // so it's deferred to OnStarted.
+        string? workspaceRoot = null;
+        string? initialConfigUri = null;
+        IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> initialConfigDiagnostics =
+            Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>();
+
         var server = await LanguageServer.From(options =>
         {
             options
@@ -70,12 +79,15 @@ public static class TrulicLanguageServer
                     // so VS Code still picks up verify.maxParallelSmt and shares
                     // the proof cache under <root>/.trulic/proof-cache.
                     var rootPath = ResolveWorkspaceRoot(request);
-                    var projectConfig = TryLoadProjectConfig(rootPath);
+                    workspaceRoot = rootPath;
                     // Feed trulic.json into workspace analysis (#306) so
                     // config-dependent diagnostics (namespace_prefix collisions,
                     // TRULIC2045) appear in the editor, not just in CI. Set
                     // before InitializeRoot so the disk documents loaded below
-                    // are analyzed with the config in a single pass.
+                    // are analyzed with the config in a single pass. Reuse the
+                    // CLI's loader (#520) and keep its diagnostics to surface once
+                    // the client is ready (#479).
+                    var projectConfig = TryLoadProjectConfig(rootPath, out initialConfigUri, out initialConfigDiagnostics);
                     workspace.ProjectConfig = projectConfig;
 
                     // Load every .trulic file under the root as a disk document so
@@ -110,6 +122,14 @@ public static class TrulicLanguageServer
                     server.Window.LogInfo("Trulic Language Server initialized");
                     return Task.CompletedTask;
                 })
+                .OnStarted((languageServer, token) =>
+                {
+                    // Surface the initial trulic.json loader diagnostics now that
+                    // the client is ready to receive publishDiagnostics (#479).
+                    if (initialConfigUri is not null)
+                        PublishConfigDiagnostics(languageServer, initialConfigUri, initialConfigDiagnostics);
+                    return Task.CompletedTask;
+                })
                 .WithHandler<TextDocumentSyncHandler>()
                 .WithHandler<TrulicDefinitionHandler>()
                 .WithHandler<TrulicHoverHandler>()
@@ -140,12 +160,22 @@ public static class TrulicLanguageServer
     /// (<c>namespace_prefix</c>, #306). Failures are swallowed — everything
     /// falls back to defaults when the file is missing or malformed.
     /// </summary>
-    private static Trulic.Compiler.Config.TrulicProjectConfig? TryLoadProjectConfig(string? rootPath)
+    private static Trulic.Compiler.Config.TrulicProjectConfig? TryLoadProjectConfig(
+        string? rootPath,
+        out string? configUri,
+        out IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> diagnostics)
     {
+        configUri = null;
+        diagnostics = Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>();
         if (string.IsNullOrEmpty(rootPath)) return null;
         try
         {
-            var (config, _) = TrulicProjectConfigLoader.Discover(rootPath);
+            var configPath = TrulicProjectConfigLoader.FindConfigFile(rootPath);
+            if (configPath is null) return null;
+
+            var (config, diags) = TrulicProjectConfigLoader.Load(configPath);
+            configUri = TrulicWorkspace.PathToUri(configPath);
+            diagnostics = diags;
             return config;
         }
         catch (Exception ex) when (
@@ -155,6 +185,25 @@ public static class TrulicLanguageServer
             // Anything else is an unexpected defect and propagates.
             return null;
         }
+    }
+
+    /// <summary>
+    /// Publish the <c>trulic.json</c> loader's own diagnostics on the config
+    /// file's URI (#479), so a malformed config shows in the editor's Problems
+    /// panel exactly as the CLI reports it. An empty list clears the file's
+    /// previously-published diagnostics.
+    /// </summary>
+    internal static void PublishConfigDiagnostics(
+        ILanguageServerFacade server,
+        string configUri,
+        IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> diagnostics)
+    {
+        server.TextDocument.PublishDiagnostics(new PublishDiagnosticsParams
+        {
+            Uri = DocumentUri.From(configUri),
+            Diagnostics = new Container<LspDiagnostic>(
+                Handlers.DiagnosticsPublisher.ConvertDiagnostics(diagnostics)),
+        });
     }
 
     /// <summary>
@@ -209,6 +258,45 @@ public static class TrulicLanguageServer
                 await coordinator.InvalidateFileAsync(canonicalUri).ConfigureAwait(false);
                 break;
         }
+    }
+
+    /// <summary>
+    /// (Re)load <c>trulic.json</c> for the workspace root and apply it, surfacing
+    /// the loader's own diagnostics through <paramref name="publishConfigDiagnostics"/>
+    /// (#479). The LSP loaded config once at initialize and never reloaded, and
+    /// discarded loader diagnostics, so a malformed <c>trulic.json</c> produced
+    /// zero editor feedback while the CLI errored. This re-discovers from the
+    /// root (reusing the CLI's loader), sets <see cref="TrulicWorkspace.ProjectConfig"/>
+    /// — which re-analyzes loaded documents — and publishes the loader
+    /// diagnostics on the config file's URI. Returns the config file path, or
+    /// null when none is found.
+    /// </summary>
+    internal static string? ReloadProjectConfig(
+        TrulicWorkspace workspace,
+        string? rootPath,
+        Action<string, IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic>> publishConfigDiagnostics)
+    {
+        if (string.IsNullOrEmpty(rootPath))
+        {
+            workspace.ProjectConfig = null;
+            return null;
+        }
+
+        var configPath = TrulicProjectConfigLoader.FindConfigFile(rootPath);
+        if (configPath is null)
+        {
+            // No file: fall back to defaults. Any config file that used to exist
+            // was cleared by the caller publishing an empty set on its URI.
+            workspace.ProjectConfig = null;
+            return null;
+        }
+
+        var (config, diagnostics) = TrulicProjectConfigLoader.Load(configPath);
+        // Even a malformed file yields TrulicProjectConfig.Empty (never null), so
+        // the workspace analyzes with defaults while the loader errors surface.
+        workspace.ProjectConfig = config;
+        publishConfigDiagnostics(TrulicWorkspace.PathToUri(configPath), diagnostics);
+        return configPath;
     }
 
     private static string? ResolveWorkspaceRoot(InitializeParams request) =>
@@ -1485,12 +1573,19 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
 {
     private readonly TrulicWorkspace _workspace;
     private readonly Func<LiveVerificationCoordinator?> _coordinator;
+    private readonly ILanguageServerFacade _server;
+    private readonly LspCapabilityState _capabilities;
 
     public TrulicWatchedFilesHandler(
-        TrulicWorkspace workspace, Func<LiveVerificationCoordinator?> coordinator)
+        TrulicWorkspace workspace,
+        Func<LiveVerificationCoordinator?> coordinator,
+        ILanguageServerFacade server,
+        LspCapabilityState capabilities)
     {
         _workspace = workspace;
         _coordinator = coordinator;
+        _server = server;
+        _capabilities = capabilities;
     }
 
     [ExcludeFromCodeCoverage(Justification = "LSP registration options; static configuration.")]
@@ -1504,12 +1599,20 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
                 {
                     GlobPattern = new GlobPattern("**/*.trulic"),
                     Kind = WatchKind.Create | WatchKind.Change | WatchKind.Delete,
+                },
+                // Watch trulic.json too, so the LSP reloads the project config on
+                // change instead of only reading it once at initialize (#479).
+                new OmniSharp.Extensions.LanguageServer.Protocol.Models.FileSystemWatcher
+                {
+                    GlobPattern = new GlobPattern("**/" + TrulicProjectConfigLoader.FileName),
+                    Kind = WatchKind.Create | WatchKind.Change | WatchKind.Delete,
                 }),
         };
 
     public override async Task<Unit> Handle(DidChangeWatchedFilesParams request, CancellationToken cancellationToken)
     {
         var coordinator = _coordinator();
+        var configChanged = false;
 
         foreach (var change in request.Changes)
         {
@@ -1520,6 +1623,19 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
             // Normalize to the workspace's canonical URI form so watcher events
             // update the existing entry instead of adding a duplicate
             var canonicalUri = TrulicWorkspace.PathToUri(path);
+
+            // trulic.json changes reload the project config rather than being
+            // tracked as a document (#479).
+            if (string.Equals(Path.GetFileName(path), TrulicProjectConfigLoader.FileName, StringComparison.Ordinal))
+            {
+                // Clear any diagnostics previously published for this exact file
+                // (e.g. it was deleted, or its errors were just fixed); the reload
+                // below re-publishes on the now-effective config's URI.
+                TrulicLanguageServer.PublishConfigDiagnostics(
+                    _server, canonicalUri, Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>());
+                configChanged = true;
+                continue;
+            }
 
             switch (change.Type)
             {
@@ -1546,6 +1662,24 @@ internal sealed class TrulicWatchedFilesHandler : DidChangeWatchedFilesHandlerBa
             if (coordinator is not null)
                 await TrulicLanguageServer.SyncCoordinatorWithDiskChangeAsync(
                     _workspace, coordinator, canonicalUri, change.Type).ConfigureAwait(false);
+        }
+
+        if (configChanged)
+        {
+            // Re-discover the effective config, apply it (re-analyzing loaded
+            // documents), and surface the loader's diagnostics; then refresh
+            // every open document so config-dependent diagnostics update without
+            // a manual edit.
+            TrulicLanguageServer.ReloadProjectConfig(
+                _workspace, _workspace.RootPath,
+                (uri, diags) => TrulicLanguageServer.PublishConfigDiagnostics(_server, uri, diags));
+
+            foreach (var uri in _workspace.GetAllDocumentUris())
+            {
+                if (_workspace.IsOpenDocument(uri))
+                    TrulicLanguageServer.PublishMergedDiagnostics(
+                        _server, _workspace, coordinator, uri, _capabilities.CodeLensRefreshSupported);
+            }
         }
 
         return Unit.Value;

@@ -66,6 +66,23 @@
           "description": "Worker-pool ceiling for cold SMT discharges in the LSP scheduler. Default: min(8, ProcessorCount - 1). The cap at 8 bounds Z3 context memory pressure on high-core dev workstations."
         }
       }
+    },
+    "formatting": {
+      "type": "object",
+      "description": "Formatter options for `trulic format` / `fix` (#217).",
+      "additionalProperties": false,
+      "properties": {
+        "lineWidth": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Maximum line width before the formatter wraps. Default: 100."
+        },
+        "indentStyle": {
+          "type": "string",
+          "enum": ["Tab", "Spaces2", "Spaces4"],
+          "description": "Indentation style. Default: Spaces4."
+        }
+      }
     }
   },
   "examples": [

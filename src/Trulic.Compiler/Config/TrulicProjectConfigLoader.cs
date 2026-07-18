@@ -25,6 +25,19 @@ public static class TrulicProjectConfigLoader
     public static (TrulicProjectConfig Config, IReadOnlyList<Diagnostic> Diagnostics)
         Discover(string startPath)
     {
+        var candidate = FindConfigFile(startPath);
+        return candidate is null ? (TrulicProjectConfig.Empty, []) : Load(candidate);
+    }
+
+    /// <summary>
+    /// Walk up from <paramref name="startPath"/> (a file or directory) and
+    /// return the path of the nearest <c>trulic.json</c>, or null when none is
+    /// found before the git repo root / filesystem root. The path lets callers
+    /// that must reload or surface config on the exact file (chiefly the LSP,
+    /// which watches it) locate it without re-implementing the walk.
+    /// </summary>
+    public static string? FindConfigFile(string startPath)
+    {
         // Normalize to an absolute path first. A relative start (e.g. `--input .`)
         // otherwise breaks the walk-up: Path.GetDirectoryName(".") is "" then
         // null, so discovery never leaves the input directory and a parent
@@ -40,7 +53,7 @@ public static class TrulicProjectConfigLoader
         {
             var candidate = Path.Combine(dir, FileName);
             if (File.Exists(candidate))
-                return Load(candidate);
+                return candidate;
 
             // Stop at git repo root so we don't accidentally pick up a
             // trulic.json from an unrelated parent project.
@@ -50,7 +63,7 @@ public static class TrulicProjectConfigLoader
             dir = Path.GetDirectoryName(dir);
         }
 
-        return (TrulicProjectConfig.Empty, []);
+        return null;
     }
 
     /// <summary>
