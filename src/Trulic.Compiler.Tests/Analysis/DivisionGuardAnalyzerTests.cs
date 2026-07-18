@@ -178,7 +178,7 @@ public class DivisionGuardAnalyzerTests
             pure Trailing(a: Integer, b: Integer): Decimal
               rejects DivisionError
             {
-              if (b == 0) { a }
+              if (b == 0) { a; }
               return a / b;
             }
             pure Empty(a: Integer, b: Integer): Decimal

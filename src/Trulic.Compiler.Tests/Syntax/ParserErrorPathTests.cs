@@ -228,17 +228,24 @@ public class ParserErrorPathTests
     }
 
     [Fact]
-    public void TypeArgsWithoutExpressionConsumer_Fail()
+    public void GenericArgsWithoutConstructor_ParseAsComparison_ThenFailOnMissingOperand()
     {
+        // Generic type arguments in expression position are recognized only in
+        // front of a constructor block (#512). Without a following `{`,
+        // `Threshold<Max>` is the comparison `Threshold < Max > …`, so `>` is
+        // left needing a right-hand operand where `;` appears.
         var errors = ParseErrors(WrapInFunction("  let x = Threshold<Max>;"));
-        AssertMessageContains(errors, "type argument", "Threshold");
+        AssertMessageContains(errors, "expression");
     }
 
     [Fact]
-    public void TypeArgsOnCall_Fail()
+    public void GenericArgsBeforeCall_ParseAsComparison_ThenFail()
     {
+        // `Threshold<Max>()` is not a generic call (generic args are
+        // constructor-only); it reads as `Threshold < Max > ()`, whose empty
+        // parentheses have no expression (#512).
         var errors = ParseErrors(WrapInFunction("  let x = Threshold<Max>();"));
-        AssertMessageContains(errors, "type argument", "Threshold");
+        AssertMessageContains(errors, "expression");
     }
 
     [Fact]

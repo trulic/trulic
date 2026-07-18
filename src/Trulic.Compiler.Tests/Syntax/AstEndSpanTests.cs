@@ -131,8 +131,9 @@ public class AstEndSpanTests
     public void ComparisonPattern_SyntheticUnderscore_HasNoEnd()
     {
         // `>= 100` synthesizes a `_` left operand with no backing tokens: it stays
-        // null, while the binary pattern around it carries a real span.
-        var expr = TrulicParser.ParseExpression(">= 100");
+        // null, while the binary pattern around it carries a real span. Comparison
+        // patterns are only valid in pattern position (#483), so parse it as one.
+        var expr = TrulicParser.ParsePattern(">= 100");
         var binary = Assert.IsType<BinaryExpr>(expr);
         var underscore = Assert.IsType<IdentifierExpr>(binary.Left);
         Assert.Equal("_", underscore.Name);

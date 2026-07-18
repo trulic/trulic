@@ -1,0 +1,15 @@
+error[TRULIC1008]: Identifier '__value' may not start with a double underscore
+  --> lexer-double-underscore-identifier.trulic:3:11
+  |
+3 | pure Calc(__value: Integer): Integer
+  |           ^ double underscore is reserved
+  |
+help: use a single leading underscore (`_name`) or rename the binding
+
+error[TRULIC1008]: Identifier '__value' may not start with a double underscore
+  --> lexer-double-underscore-identifier.trulic:5:10
+  |
+5 |   return __value + 1;
+  |          ^ double underscore is reserved
+  |
+help: use a single leading underscore (`_name`) or rename the binding

@@ -1375,7 +1375,7 @@ public sealed partial class Parser
                 throw Error(
                     $"expected a verify expectation, found {DescribeActual(Current)}",
                     Current,
-                    label: "expected `== value`, `is {{ ... }}`, or `rejects Error` here",
+                    label: "expected `== value`, `is { ... }`, or `rejects Error` here",
                     help: "every verify case states its expected outcome, e.g. `(inputs) == expected`");
         }
     }
@@ -1402,7 +1402,9 @@ public sealed partial class Parser
         {
             Advance();
             SkipNewlines();
-            var items = ParseCommaSepTrailing(ParseVerifyPatternItem, TokenKind.RBrace, out var trailingComma);
+            var trailingComma = false;
+            var items = InPatternContext(
+                () => ParseCommaSepTrailing(ParseVerifyPatternItem, TokenKind.RBrace, out trailingComma));
             SkipNewlines();
             Expect(TokenKind.RBrace, "to close the `is` pattern");
             return Spanned(new VerifyExpectation(null, items, null, null, null, loc) { TrailingComma = trailingComma });

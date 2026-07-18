@@ -52,6 +52,19 @@ public class MessageSnapshotTests
                 }
                 """,
 
+            ["missing-semicolon-in-if-block"] = """
+                module Test.Bad
+
+                pure F(x: Integer): Integer
+                {
+                  if (x > 0) {
+                    let y = x + 1
+                    return x;
+                  }
+                  return 0;
+                }
+                """,
+
             ["missing-module-header"] = """
                 shape Order {
                   Id: String

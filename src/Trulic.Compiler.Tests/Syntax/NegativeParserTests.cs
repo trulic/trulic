@@ -502,6 +502,117 @@ namespace Acme.
     }
 
     // =========================================================================
+    // Statement loss in speculated if blocks (#461)
+    // =========================================================================
+
+    [Fact]
+    public void MissingSemicolonInsideIfThenBlock_IsReported_NotSilentlyDropped()
+    {
+        // The `if` in statement position is parsed speculatively; a parse error
+        // inside its block must not be swallowed by inner recovery while
+        // diagnostics are suppressed (#461).
+        var diagnostics = AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+
+            pure F(x: Integer): Integer
+            {
+              if (x > 0) {
+                let y = x + 1
+                return x;
+              }
+              return 0;
+            }
+            """);
+
+        var error = Assert.Single(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
+        Assert.Contains("`;`", error.Message, StringComparison.Ordinal);
+        Assert.Contains("`let`", error.Message, StringComparison.Ordinal);
+        // The caret sits at the end of the `let` binding, on its line.
+        Assert.Equal(6, error.Location.Line);
+    }
+
+    [Fact]
+    public void MissingSemicolonInsideIfElseBlock_IsReported_NotSilentlyDropped()
+    {
+        var diagnostics = AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+
+            pure F(x: Integer): Integer
+            {
+              if (x > 0) {
+                return x;
+              } else {
+                let y = x + 1
+                return 0;
+              }
+            }
+            """);
+
+        var error = Assert.Single(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
+        Assert.Contains("`;`", error.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GarbageStatementInsideIfBlock_IsReported_NotSilentlyDropped()
+    {
+        var diagnostics = AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+
+            pure F(x: Integer): Integer
+            {
+              if (x > 0) {
+                let = ;
+                return x;
+              }
+              return 0;
+            }
+            """);
+
+        Assert.Contains(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+    }
+
+    [Fact]
+    public void ValidIfStatementWithBlockBodies_StillParses()
+    {
+        // Guards against the #461 fix turning a valid if-statement into a failure.
+        var (module, diagnostics) = TrulicParser.TryParse("""
+            module Test.Ok
+
+            pure F(x: Integer): Integer
+            {
+              if (x > 0) {
+                let y = x + 1;
+                return y;
+              }
+              return 0;
+            }
+            """);
+
+        Assert.NotNull(module);
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void ValidIfExpressionWithBinaryContinuation_StillParses()
+    {
+        // The if-expression-as-statement fallback (with a postfix/binary
+        // continuation) must survive the #461 fix.
+        var (module, diagnostics) = TrulicParser.TryParse("""
+            module Test.Ok
+
+            pure F(x: Integer): Integer
+            {
+              return if (x > 0) { 1 } else { 2 } + x;
+            }
+            """);
+
+        Assert.NotNull(module);
+        Assert.Empty(diagnostics);
+    }
+
+    // =========================================================================
     // Lexer-level errors
     // =========================================================================
 

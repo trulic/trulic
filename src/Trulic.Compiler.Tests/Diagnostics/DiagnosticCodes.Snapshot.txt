@@ -9,6 +9,8 @@ TRULIC1004	ExpectedDeclaration
 TRULIC1005	TagOnComparisonExpectation
 TRULIC1006	UnexpectedCharacter
 TRULIC1007	InvalidStringEscape
+TRULIC1008	DoubleUnderscoreIdentifier
+TRULIC1009	UnterminatedBlockComment
 TRULIC2001	UndefinedType
 TRULIC2002	UndefinedSymbol
 TRULIC2003	DuplicateDeclaration

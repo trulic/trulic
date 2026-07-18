@@ -11,8 +11,10 @@ namespace Trulic.Compiler.Tests.Patterns;
 /// </summary>
 public class ComparisonPatternsTests
 {
+    // Comparison patterns are only valid in pattern position (#483), so build
+    // them through the pattern entry point rather than the general expression one.
     private static AstNode ParseExpr(string source) =>
-        TrulicParser.ParseExpression(source);
+        TrulicParser.ParsePattern(source);
 
     [Theory]
     [InlineData(">= 100")]

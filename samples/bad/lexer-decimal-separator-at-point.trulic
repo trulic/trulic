@@ -1,0 +1,6 @@
+module Test.Lexer
+
+pure Ratio(): Decimal
+{
+  return 3._5;
+}
