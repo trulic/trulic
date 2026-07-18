@@ -217,9 +217,8 @@ public static class DiagnosticCodes
     public const string InvalidTraitFieldAlias = "TRULIC2015";
     public const string MissingImplementBlock = "TRULIC2016";
 
-    // v0.3 — Physical units
-    public const string InvalidUnitLiteral = "TRULIC2017";
-    public const string UnitTypeMismatch = "TRULIC2018";
+    // TRULIC2017/2018 (physical-unit diagnostics) were retired with the units
+    // feature (ADR-0017); the numbers are burned, never reused.
 
     // v0.3 — User-defined generics
     public const string GenericArityMismatch = "TRULIC2019";

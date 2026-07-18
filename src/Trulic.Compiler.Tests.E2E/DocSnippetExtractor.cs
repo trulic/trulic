@@ -1,0 +1,121 @@
+using System.Text;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// One fenced <c>```trulic</c> code block extracted from a Markdown document,
+/// carrying enough position information to point a reader at the exact block
+/// when the docs-snippets gate rejects it.
+/// </summary>
+/// <param name="RelativePath">Doc path relative to the repo root.</param>
+/// <param name="BlockIndex">Zero-based index of this trulic block within the file.</param>
+/// <param name="StartLine">1-based line of the opening fence in the source file.</param>
+/// <param name="InfoString">The fence info string after the language token (e.g. <c>ignore</c>).</param>
+/// <param name="Code">The block body (fence lines excluded), normalized to LF.</param>
+public sealed record DocSnippet(
+    string RelativePath,
+    int BlockIndex,
+    int StartLine,
+    string InfoString,
+    string Code)
+{
+    /// <summary>
+    /// A block opts out of the compile gate with an <c>ignore</c> (or
+    /// <c>no-check</c>) flag in its info string — used for deliberately-invalid
+    /// examples, illustrative fragments, and pseudo-code that cannot stand alone
+    /// as a compilable module.
+    /// </summary>
+    public bool IsIgnored =>
+        InfoString.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
+            .Any(t => t is "ignore" or "no-check");
+}
+
+/// <summary>
+/// Extracts fenced <c>```trulic</c> code blocks from Markdown. Recognizes
+/// CommonMark backtick fences of length ≥ 3, matches the closing fence by
+/// character and length, and records each block's info string so the gate can
+/// honor per-block opt-out flags. Only <c>trulic</c>-tagged fences are returned;
+/// <c>csharp</c>/<c>json</c>/untagged fences are skipped.
+/// </summary>
+public static class DocSnippetExtractor
+{
+    public static IReadOnlyList<DocSnippet> Extract(string relativePath, string markdown)
+    {
+        var text = markdown.Replace("\r\n", "\n").Replace("\r", "\n");
+        var lines = text.Split('\n');
+        var snippets = new List<DocSnippet>();
+        var blockIndex = 0;
+
+        var i = 0;
+        while (i < lines.Length)
+        {
+            var line = lines[i];
+            if (!TryParseOpeningFence(line, out var fenceLen, out var info))
+            {
+                i++;
+                continue;
+            }
+
+            var startLine = i + 1;
+            var body = new StringBuilder();
+            var j = i + 1;
+            var closed = false;
+            for (; j < lines.Length; j++)
+            {
+                if (IsClosingFence(lines[j], fenceLen))
+                {
+                    closed = true;
+                    break;
+                }
+                body.Append(lines[j]).Append('\n');
+            }
+
+            var language = FirstToken(info);
+            if (string.Equals(language, "trulic", StringComparison.Ordinal))
+            {
+                var rest = info.Length > language.Length ? info[language.Length..].Trim() : string.Empty;
+                snippets.Add(new DocSnippet(relativePath, blockIndex++, startLine, rest, body.ToString()));
+            }
+
+            // Advance past the closing fence (or to EOF for an unterminated block).
+            i = closed ? j + 1 : j;
+        }
+
+        return snippets;
+    }
+
+    private static bool TryParseOpeningFence(string line, out int fenceLen, out string info)
+    {
+        fenceLen = 0;
+        info = string.Empty;
+        var trimmed = line.TrimStart();
+        var count = 0;
+        while (count < trimmed.Length && trimmed[count] == '`') count++;
+        if (count < 3)
+            return false;
+        // An opening info string may not itself contain a backtick (CommonMark).
+        var infoSpan = trimmed[count..];
+        if (infoSpan.Contains('`'))
+            return false;
+        fenceLen = count;
+        info = infoSpan.Trim();
+        return true;
+    }
+
+    private static bool IsClosingFence(string line, int openLen)
+    {
+        var trimmed = line.TrimStart();
+        var count = 0;
+        while (count < trimmed.Length && trimmed[count] == '`') count++;
+        if (count < openLen)
+            return false;
+        // A closing fence carries no info string.
+        return trimmed[count..].Trim().Length == 0;
+    }
+
+    private static string FirstToken(string info)
+    {
+        var idx = info.IndexOfAny([' ', '\t']);
+        return idx < 0 ? info : info[..idx];
+    }
+}

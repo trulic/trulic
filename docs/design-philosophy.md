@@ -11,7 +11,7 @@ Trulic operates on a **Correct by Construction** philosophy focused on preventin
 Logic in Trulic is deterministic. Trulic separates domain logic into three function kinds:
 
 - **`pure` functions**: the default for business rules. They cannot access time, randomness, IDs, or any external systems.
-- **`contextual` functions**: boundary adapters that may access explicitly declared **capabilities** (e.g., `Moment`, `CauseId`, `Seed`) via a `using [...]` clause.
+- **`contextual` functions**: boundary adapters that may access explicitly declared **capabilities** (`Moment`, `CauseId`) via a `using [...]` clause.
 - **`extern` functions**: signature-only declarations for **domain primitives** — operations that are conceptually pure but whose body cannot be expressed in Trulic source (e.g., cryptographic hashes, encoding routines). Extern declarations are only legal inside dedicated `extern module Foo` files; application code does not declare extern (see [ADR-0001](adr/0001-extern-restricted-to-extern-modules.md)).
 
 Capabilities are never global or ambient. They are explicitly declared per `contextual` function and supplied by the host/runtime.

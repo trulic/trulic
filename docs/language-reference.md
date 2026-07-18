@@ -12,7 +12,7 @@ A pure, contract-driven specification language designed for narrative readabilit
   - [2.2 Documentation (Living Documentation)](#22-documentation-living-documentation)
 - [3. Type System & Host Mapping](#3-type-system--host-mapping-illustrative)
   - [3.1 Primitives](#31-primitives)
-  - [3.2 Physical Units](#32-physical-units)
+  - [3.2 Physical Quantities (Constrained Aliases)](#32-physical-quantities-constrained-aliases)
   - [3.3 Constrained Aliases](#33-constrained-aliases-validated-types)
   - [3.4 Standard Library](#34-standard-library)
   - [3.5 Unions](#35-unions-sum-types)
@@ -42,6 +42,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 - [8. Attached Examples](#8-attached-examples)
 - [9. Typed Tags & Governance Metadata](#9-typed-tags--governance-metadata)
 - [10. Standard Library Modules](#10-standard-library-modules)
+- [Appendix A: Planned Constructs](#appendix-a-planned-constructs)
 
 ---
 
@@ -71,7 +72,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 - **Visibility**: Types and functions are `public` by default; `private` restricts usage to the current module.
 - **Module-Level Rationale**: High-level business context and documentation lives at the module level.
 
-```trulic
+```trulic ignore
 module Finance.Banking
 
 rationale {
@@ -168,7 +169,7 @@ Trulic distinguishes between two kinds of functions to maintain explicit contrac
 
 Pure functions are the default and preferred function kind:
 
-```trulic
+```trulic ignore
 pure CalculateTax(amount: Money, rate: Percentage): Money {
   // Fully explicit inputs → outputs
   // Cannot access system capabilities
@@ -188,7 +189,7 @@ Characteristics:
 
 Contextual functions are boundary adapters that may access explicitly declared system capabilities:
 
-```trulic
+```trulic ignore
 contextual LogTransaction(
   amount: Money,
   account: AccountId
@@ -216,7 +217,6 @@ The following capabilities can be declared:
 | :--------- | :--------------- | :---------------------------------------------------------------------------- |
 | `Moment`   | `DateTimeOffset` | Frozen "now" time (UTC) for the execution                                     |
 | `CauseId`  | `Guid`           | Deterministic causality root for ID derivation (Request/Event/Correlation ID) |
-| `Seed`     | `TrulicSeed`     | Root seed for deterministic randomness (opaque type)                          |
 
 Capabilities are:
 
@@ -231,7 +231,7 @@ Verifications must be deterministic. For `contextual` functions, capabilities ar
 - **Implicit Injection:** If omitted, the test runner injects standard deterministic defaults (e.g., Epoch time for Moment)
 - **Explicit Override:** Capabilities can be passed as named arguments to override defaults
 
-```trulic
+```trulic ignore
 contextual Process(order: Order): ProcessedOrder
   rejects ProcessError
   using [Moment]
@@ -250,14 +250,14 @@ contextual Process(order: Order): ProcessedOrder
 
 Example with multiple capabilities:
 
-```trulic
+```trulic ignore
 contextual ProcessOrder(
   order: Order,
   customer: CustomerId
 ): Receipt
   rejects OrderError
-  using [Moment, CauseId, Seed] {
-  // Has access to: Moment, CauseId, Seed
+  using [Moment, CauseId] {
+  // Has access to: Moment, CauseId
   // Plus user parameters: order, customer
 }
 ```
@@ -276,7 +276,7 @@ Trulic promotes documentation to a **first-class language feature** to support b
 
 **Syntax:**
 
-```trulic
+```trulic ignore
 /// Calculates the total discount based on customer tier.
 /// Guest users are capped at 5% regardless of order size.
 pure CalculateDiscount(amount: Money, tier: CustomerTier): Money {
@@ -318,7 +318,7 @@ This enables **IDE documentation support** (for example, Visual Studio, VS Code)
 
 Multiple consecutive `///` comments are concatenated:
 
-```trulic
+```trulic ignore
 /// Validates order transitions according to business rules.
 ///
 /// Orders must follow the state machine:
@@ -332,7 +332,7 @@ pure ValidateTransition(from: OrderStatus, to: OrderStatus): Boolean
 
 **Syntax:**
 
-```trulic
+```trulic ignore
 module Pricing.Discounts
 
 rationale {
@@ -393,7 +393,7 @@ The C# emitter (`CommonEmitter.EmitFunctionXmlDoc`) walks every function's `veri
 
 **Trulic Source:**
 
-```trulic
+```trulic ignore
 /// Calculates the discount rate based on customer tier.
 /// Guest users are capped at 5% to prevent promotional abuse.
 pure CalculateTierDiscount(
@@ -459,7 +459,7 @@ The injection is unconditional in the current compiler: every declared `verify` 
 
 The module-level rationale is preserved in documentation artifacts today, but is not yet threaded into host-language `<remarks>`. The example below illustrates the planned shape:
 
-```trulic
+```trulic ignore
 module Pricing.Discounts
 
 rationale {
@@ -467,7 +467,8 @@ rationale {
 }
 
 /// Calculates the final discount for a shopping cart.
-pure Calculate(cart: Cart): Result<Money, Error>
+pure Calculate(cart: Cart): Money
+  rejects DiscountError
 
   verify "VIP Discounts" {
     (Cart.Premium) is { Discount: 15.0 }
@@ -494,7 +495,7 @@ Generates:
 /// </list>
 /// </para>
 /// </remarks>
-public static Result<Money, Error> Calculate(Cart cart)
+public static Result<Money, DiscountError> Calculate(Cart cart)
 ```
 
 When implemented, the module rationale will be extracted and included as context in the remarks, alongside the verified behavior.
@@ -538,7 +539,7 @@ shape Order {
 
 Blank lines between `///` comments and the target node break the attachment:
 
-```trulic
+```trulic ignore
 /// This will NOT attach to CalculateDiscount
 // (blank line breaks the connection)
 
@@ -579,7 +580,6 @@ Example C# mapping:
 | `ZonedDate` | `DateTimeOffset`       | Date+Time+Zone (for user scheduling).              |
 | `Duration`  | `TimeSpan`             | Precise time span.                                 |
 | `Uuid`      | `Guid`                 | Canonical RFC 4122.                                |
-| `Seed`      | `TrulicSeed`           | Opaque 64-bit state for PRNG.                      |
 
 There is no `float` / `double`. `Decimal` is the only fractional type, because
 IEEE 754 cannot be soundly encoded against the narrow SMT tier — admitting it
@@ -609,20 +609,20 @@ one canonical spelling. Type and value constructors are PascalCase (`Option`,
 (`true`, `false`). An off-casing such as `option` or `True` is an ordinary
 identifier, not a reserved word.
 
-## 3.2 Physical Units
+## 3.2 Physical Quantities (Constrained Aliases)
 
-Trulic provides type-safe physical units to prevent conversion errors. The backing implementation is a lightweight native subset inspired by `UnitsNet`, ensuring portability without external dependencies.
-
-| Trulic Type | Example C# Type       | Example Literal      |
-| :---------- | :-------------------- | :------------------- |
-| `Weight`    | `Trulic.Units.Weight` | `10.kg`, `500.grams` |
-| `Length`    | `Trulic.Units.Length` | `100.meters`, `5.ft` |
-| `Volume`    | `Trulic.Units.Volume` | `10.liters`          |
+Domain-typed quantities — a weight, a rate, a temperature — are modeled as
+**constrained aliases** (§3.3), not as a built-in units system. A constrained
+alias carries the unit in its name and its floor/ceiling in a `check`, which is
+the language's answer to unit safety and what a units feature would desugar to:
 
 ```trulic
-// Usage
-let load = 500.grams + 1.kg // Result is 1.5kg (Weight type)
+type WeightKg: Decimal
+  check value > 0.0 rejects InvalidWeight("weight must be positive")
 ```
+
+A dedicated physical-units type system (dimensional analysis, unit literals) is
+a planned future — see [Appendix A: Planned Constructs](#appendix-a-planned-constructs).
 
 ## 3.3 Constrained Aliases (Validated Types)
 
@@ -667,12 +667,32 @@ Unions are closed hierarchies representing mutually exclusive states.
 - **Naming**: Union payload field names are PascalCase (C#-style properties).
 - **Host Mapping (Proposed)**: Map to host-language sum types or tagged records with explicit pattern matching.
 
-```trulic
+```trulic ignore
 union PaymentMethod {
   Cash
   Card(Info: CardInfo)
 }
 ```
+
+### 3.5.1 Variant Construction and Patterns (ADR-0013)
+
+How a variant is constructed follows from its payload **arity**:
+
+- **Zero or one payload field → positional** (`Pending`, `InvalidZipCode("…")`).
+  Nothing can be misordered, so naming would be ceremony.
+- **Two or more payload fields → named-record required**
+  (`TooManyItems { Count: n, Max: 10 }`). Positional construction is the error
+  `TRULIC2067`, with a `compile fix` quick-fix — two same-typed fields could
+  otherwise be silently swapped.
+- The same arity rule governs **patterns**: destructuring a multi-field variant in
+  `match` binds by field name, closing the mirror-image swap bug.
+
+The named record form is legal at any arity, and construction
+(`{ Field: value }`), immutable update (`with { Field: value }`), and verification
+expectations (`is { Field: expectation }`, §6.3.1) share one
+fields-bind-by-colon surface. Reject sites (`reject E.Kind { … }`) carry the most
+ceremony deliberately: that payload feeds structured error data and generated
+docs, where field names are the point.
 
 ## 3.6 Shapes (Domain Records)
 
@@ -684,7 +704,7 @@ Shapes define invariants via `check` statements that establish domain constraint
 - **Validation**: Tooling is expected to provide deep recursive validation and optional accumulated validation helpers for host UX.
 - **Valid by Construction**: Shapes represent canonical domain states. When multiple lifecycle states are needed, model them explicitly (distinct shapes or a state union field with `transitions`).
 
-```trulic
+```trulic ignore
 // A canonical shape with strict invariants
 shape Order {
   Id: Uuid
@@ -710,7 +730,7 @@ While Trulic supports Sum Types (Unions) to model states, developers traditional
 
 The `transitions on <StateField>` block uses a concise arrow syntax (`From => To`) to define valid state transition paths declaratively:
 
-```trulic
+```trulic ignore
 union OrderStatus { Draft, Submitted, Paid, Shipped, Cancelled }
 
 shape Order {
@@ -734,7 +754,7 @@ shape Order {
     // Transition: Process payment (supports multiple source states)
     Pay(amount: Money) {
       [Draft, Submitted] => Paid
-        check amount == Total rejects PaymentError.WrongAmount
+        check amount == Total rejects OrderError.WrongAmount
         with { PaidAt: Some(Moment) }
     }
 
@@ -782,7 +802,7 @@ The `forbidden` declaration makes compliance constraints explicit and compiler-e
 
 Two syntactic forms are supported:
 
-```trulic
+```trulic ignore
 transitions on Status {
   // Flat form: single forbidden path
   forbidden Shipped => Draft because "Audit trail violation"
@@ -870,7 +890,7 @@ Trulic enforces a strict syntactic distinction between **definitions** (structur
 
 Trailing commas are **permitted** (but not required) after the final element in any multi-line expression or pattern block. This supports clean diffs and refactoring:
 
-```trulic
+```trulic ignore
 // Definitions: No commas
 shape Order {
   Id: Uuid
@@ -931,7 +951,7 @@ type ZipCode: String
 
 **Attaching to transitions:**
 
-```trulic
+```trulic ignore
 transitions on Status {
   Submit(user: User) because "Orders must be explicitly activated by a verified user (Policy #5)" {
     Draft => Submitted
@@ -964,7 +984,7 @@ Use `shape` for value objects whose equality is entirely structural (e.g., `Line
 
 When the entity has a field named `Id` or `{EntityName}Id`, the compiler infers the identity automatically — no parenthesized clause is needed.
 
-```trulic
+```trulic ignore
 // Convention: field named "Id"
 entity Order {
   Id: Uuid
@@ -1049,7 +1069,7 @@ trait Taxable {
 
 Shapes declare conformance in their definition header:
 
-```trulic
+```trulic ignore
 shape Invoice : Taxable {
     Id: Uuid
     Total: Money         // Satisfies Taxable.Total
@@ -1062,7 +1082,7 @@ A shape implementing a trait must contain every field the trait requires, with m
 
 A shape can implement multiple traits:
 
-```trulic
+```trulic ignore
 shape Invoice : Taxable, Auditable {
     // Must satisfy both Taxable and Auditable contracts
 }
@@ -1072,7 +1092,7 @@ shape Invoice : Taxable, Auditable {
 
 When a shape's domain-specific field names differ from the trait contract, an `implement` block provides explicit mapping:
 
-```trulic
+```trulic ignore
 shape Order : Taxable {
     Id: Uuid
     OrderTotal: Money
@@ -1091,7 +1111,7 @@ Aliasing supports dot-path expressions for nested access. Without an `implement`
 
 Traits can be used as parameter types. Because the concrete type is unknown at compile time, trait parameters are **read-only views** — the `with` update operator cannot be used on them.
 
-```trulic
+```trulic ignore
 pure CalculateTax(item: Taxable): Money {
     match item.Country {
         "SE" => return item.Total * 0.25
@@ -1153,7 +1173,7 @@ This constraint enforces a clear separation between structure and logic:
 
 **Syntax**: `<BaseType><TypeArg>` or `<BaseType><TypeArg1, TypeArg2>`
 
-```trulic
+```trulic ignore
 // ✅ Valid: Instantiating standard library generics with domain types
 type OrderList: List<Order>
 type MaybeEmail: Option<Email>
@@ -1187,7 +1207,7 @@ The following generic types are provided as **language intrinsics**:
 | `Option<T>`    | Represents optional values (no `null`) | `Some(T)`, `None`                        |
 | `Result<T, E>` | Represents operations that may fail    | `Ok(T)`, `Error(E)`                      |
 | `List<T>`      | Immutable sequence of values           | `.map()`, `.filter()`, `.fold()`, etc.   |
-| `Map<K, V>`    | Immutable key-value dictionary         | `.get()`, `.contains()`, `.keys()`, etc. |
+| `Map<K, V>`    | Immutable key-value dictionary         | `.get()`, `.contains()`, `.containsKey()` |
 
 **Type Parameter Constraints:**
 
@@ -1199,7 +1219,7 @@ The following generic types are provided as **language intrinsics**:
 
 **Type Aliases:**
 
-```trulic
+```trulic ignore
 // Creating semantic aliases for commonly-used generic types
 type EmailList: List<Email>
 type OrderResult: Result<Order, OrderError>
@@ -1208,7 +1228,7 @@ type StockLevels: Map<Sku, Integer>
 
 **In Shapes:**
 
-```trulic
+```trulic ignore
 shape ShoppingCart {
   Id: Uuid
   Items: List<LineItem>              // Generic field
@@ -1219,7 +1239,7 @@ shape ShoppingCart {
 
 **In Functions:**
 
-```trulic
+```trulic ignore
 /// Validates a list of orders and returns successful validations.
 /// Failed validations are logged but don't stop processing.
 pure ValidateOrders(
@@ -1241,7 +1261,7 @@ pure FindProduct(
 
 **Nested Generics (Concrete):**
 
-```trulic
+```trulic ignore
 // ✅ Valid: Concrete nested generics
 shape OrderBatch {
   Orders: List<Order>
@@ -1287,7 +1307,7 @@ union AsyncState<T> {
 
 **Concrete Consumption Only:** Functions must instantiate envelopes with concrete types. Generic functions remain forbidden.
 
-```trulic
+```trulic ignore
 // ✅ Valid: Functions use concrete instantiations
 pure SearchProducts(query: String): Page<Product>
 pure GetPriceRange(category: Category): Range<Decimal>
@@ -1301,7 +1321,7 @@ type OrderState: AsyncState<Order>
 
 **Instantiation Syntax:** Construct envelope values by specifying the concrete type argument.
 
-```trulic
+```trulic ignore
 pure FirstPage(products: List<Product>): Page<Product> {
   return Page<Product> {
     Items: products,
@@ -1314,25 +1334,20 @@ pure FirstPage(products: List<Product>): Page<Product> {
 
 ### 3.9.6 Working with Generic Types
 
-**Option<T> (Null Safety):**
+**Option<T> (Null Safety):** consumed by `match` — there is no `null`.
 
-```trulic
-// Pattern matching on Option
+```trulic ignore
 let maybeEmail: Option<Email> = Some("user@example.com")
 
 match maybeEmail {
   Some(email) => // Use email here
   None => // Handle missing case
 }
-
-// Helper methods
-let hasValue = maybeEmail.isSome()
-let isEmpty = maybeEmail.isNone()
 ```
 
 **Result<T, E> (Error Handling):**
 
-```trulic
+```trulic ignore
 pure ProcessOrder(order: Order): Receipt
   rejects OrderError
 {
@@ -1350,39 +1365,35 @@ verify "Process Order" {
 }
 ```
 
-**List<T> (Collections):**
+**List<T> (Collections):** the operations are the intrinsic members of §3.12.
+`fold` is the aggregation idiom; there are no `sum`/`count` shortcuts.
 
-```trulic
-// Functional operations
+```trulic ignore
 let orders: List<Order> = [Order.Draft, Order.Confirmed]
 let emails = orders.map(o => o.CustomerEmail)
 let draftOrders = orders.filter(o => o.Status == OrderStatus.Draft)
-let totalItems = orders.map(o => o.Items.length).sum()
+let totalItems = orders.map(o => o.Items.length).fold(0, (acc, n) => acc + n)
 
 // Accessing elements
-let first = orders.first()  // Returns Option<Order>
-let second = orders[1]      // Direct access (checked)
+let first = orders.head()  // Returns Option<Order>
+let second = orders[1]     // Direct access (bounds-checked)
 ```
 
-**Map<K, V> (Dictionaries):**
+**Map<K, V> (Dictionaries):** maps are supplied by the host boundary and read
+inside the domain — `get`/`contains` are the intrinsic reads. In-source map
+construction is a [planned construct](#appendix-a-planned-constructs).
 
-```trulic
-// Creating and using maps
-let inventory: Map<Sku, Integer> = {
-  "WIDGET-001": 100,
-  "GADGET-999": 50
-}
-
-let widgetStock = inventory.get("WIDGET-001")  // Returns Option<Integer>
-let hasGadget = inventory.contains("GADGET-999")  // Returns Boolean
-let allSkus = inventory.keys()  // Returns List<Sku>
+```trulic ignore
+// `inventory` is a Map<Sku, Integer> parameter supplied by the host
+let widgetStock = inventory.get("WIDGET-001")   // Returns Option<Integer>
+let hasGadget = inventory.contains("GADGET-999") // Returns Boolean
 ```
 
 ### 3.9.7 Migration from Non-Generic Code
 
 If you have existing code that doesn't use generics explicitly:
 
-```trulic
+```trulic ignore
 // Before: Implicit typing
 shape Order {
   Items: LineItem[]  // Array syntax (if supported)
@@ -1394,28 +1405,21 @@ shape Order {
 }
 ```
 
-### 3.9.8 Intrinsic Function Support
+### 3.9.8 Constructing Generic Values
 
-Tooling provides intrinsic functions for working with generic types. These are not user-definable and are provided by the runtime:
+Generic values are constructed by their **variant constructors** and **literals**,
+not by method-style factories:
 
-```trulic
-// Option intrinsics
-Option.some(value)     // Wraps value in Some
-Option.none()          // Creates None
+- `Option<T>` — `Some(value)` and `None`.
+- `List<T>` — the `[...]` literal (`[a, b, c]`, `[]`). `List.Repeat(item, count)`
+  builds a list of `count` copies when the length is a runtime value (§3.12).
+- `Result<T, E>` — bodied functions never construct `Result` directly; a `rejects`
+  clause and a plain success return produce it (an explicit `Result<...>` return is
+  extern-only, `TRULIC2044`). Only an `extern`'s host implementation builds the
+  `Result` value.
 
-// Result intrinsics
-Result.ok(value)       // Wraps value in Ok
-Result.error(err)      // Wraps error in Error
-
-// List intrinsics
-List.empty()           // Creates empty list
-List.of(items)         // Creates list from items
-List.range(start, end) // Creates range
-
-// Map intrinsics
-Map.empty()            // Creates empty map
-Map.fromList(pairs)    // Creates map from key-value pairs
-```
+`Map<K, V>` is supplied by the host boundary (§3.9.6); in-source map construction
+is a [planned construct](#appendix-a-planned-constructs).
 
 ## 3.10 Optionality (The "Air Lock")
 
@@ -1427,42 +1431,88 @@ Trulic enforces a **Null-Free Fortress**. `null` is illegal in Trulic logic.
 
 **Note**: See section 3.9 for comprehensive details on `Option<T>` as part of the generic type system.
 
-## 3.11 System Failures (Explicit and Checked)
+## 3.11 Defects vs. Rejections (ADR-0009)
 
-Operations that may fail (e.g., arithmetic overflow, division by zero, out-of-range access) are exposed through explicit, checked APIs. These failures must be modeled using `Result` or `Option`, making all failure paths visible in the type system.
+Trulic separates two disjoint failure categories:
+
+- A **rejection** is a modeled domain outcome — a declared `rejects` kind,
+  carried in `Result<T, E>`, demonstrated by verifications. Business rules
+  ("order is empty", "amount is negative") are rejections.
+- A **defect** is a programmer error surfaced by a partial operation. The defect
+  category is **closed**: exactly **arithmetic overflow, division by zero, and
+  out-of-bounds indexing**. A defect is never a domain outcome — you make it
+  unreachable, you do not model it as a `rejects` kind. The list does not grow
+  without a superseding ADR.
+
+Defects are prevented by construction rather than caught:
+
+- The guarded arithmetic operators (`+`, `-`, `*`) are `checked`, so overflow
+  **throws** rather than wrapping silently (§3.1).
+- An out-of-bounds index **throws** (§5.5).
+- A divisor must be **provably non-zero at compile time** — an unguarded divisor
+  is the compile error `TRULIC2053` (§4.8.3), so division by zero cannot reach
+  runtime.
+
+`Verified` proofs additionally assert defect-freedom over the quantified domain
+(§6.9): a proof of an arithmetic law also proves the arithmetic never overflows.
 
 **Note**: See section 3.9 for comprehensive details on `Result<T, E>` as part of the generic type system.
 
 ## 3.12 Collection Operations (Multi-Paradigm)
 
-Trulic supports both **LINQ-style** (Fluent C#) and **Functional-style** naming for collection operations. These are pure, functional operations that return new collections.
-
-- **Proposed Backing Types**: `TrulicList<T>` and `TrulicMap<K,V>` (wrappers around `System.Collections.Immutable`).
-- **Equality**: Structural (Value) Equality is enforced.
+Trulic has **one** lowercase vocabulary for collection operations — there is no
+second (LINQ/PascalCase) spelling. These are pure operations that return new
+collections or scalars; equality is structural. An unknown member call is an
+analyzer error with a "did you mean" suggestion, not a silent alternate name.
 
 **Note**: See section 3.9 for comprehensive details on `List<T>` and `Map<K, V>` as part of the generic type system.
 
-| Operation      | LINQ Name              | Functional Name                     |
-| :------------- | :--------------------- | :---------------------------------- |
-| Transformation | `.Select(x => ...)`    | `.map(x => ...)`                    |
-| Filtering      | `.Where(x => ...)`     | `.filter(x => ...)`                 |
-| Reduction      | `.Aggregate(seed, fn)` | `.fold(seed, fn)` / `.reduce(fn)`   |
-| Existence      | `.Any(x => ...)`       | `.exists(x => ...)` / `.some(...)`  |
-| Universality   | `.All(x => ...)`       | `.forall(x => ...)` / `.every(...)` |
-| Sorting        | `.OrderBy(x => ...)`   | `.sort(x => ...)`                   |
-| First Item     | `.FirstOrNone()`       | `.head()`                           |
+The table below is the complete intrinsic member set, generated from the
+compiler's `IntrinsicMemberCalls` and pinned against it — a new intrinsic that
+is not documented here (or a documented one that is not implemented) fails the
+build.
+
+<!-- BEGIN GENERATED: intrinsic-members (IntrinsicReferenceTableTests) -->
+
+| Member | Receiver | Meaning |
+| :----- | :------- | :------ |
+| `add` | List / Map | Append an element / insert an entry, returning a new collection |
+| `all` | List | Every element matches a predicate → `Boolean` |
+| `any` | List | Some element matches a predicate → `Boolean` |
+| `contains` | List | Membership test → `Boolean` |
+| `containsKey` | Map | Key-presence test → `Boolean` |
+| `every` | List | Alias of `all` |
+| `exists` | List | Alias of `any` |
+| `filter` | List | Keep elements matching a predicate → `List` |
+| `firstOrNone` | List | Alias of `head` |
+| `fold` | List | Left fold with a seed → scalar |
+| `forall` | List | Alias of `all` |
+| `get` | Map | Look up a key → `Option<V>` |
+| `head` | List | First element → `Option<T>` |
+| `map` | List | Transform each element → `List` |
+| `reduce` | List | Left fold without a seed → scalar |
+| `set` | List / Map | Replace at an index / key, returning a new collection |
+| `some` | List | Alias of `any` |
+| `sort` | List | Order by a key selector → `List` |
+| `split` | String | Split on a separator → `List<String>` |
+<!-- END GENERATED: intrinsic-members -->
+
+Aliases share one implementation: `exists`/`some`/`any` are the same existential
+check, `forall`/`every`/`all` the same universal one, and `head`/`firstOrNone`
+both return the first element as an `Option`.
 
 **Count-driven construction**: `List.Repeat(item, count)` builds a list of `count` copies of `item` (empty for a non-positive count) — the bounded companion to the `[...]` literal when the length is a runtime value, e.g. equal allocation weights. `List.Repeat(item, 0)` also serves as the typed empty seed for a `.fold`, since a bare `[]` cannot infer its element type.
 
 ## 3.13 Iteration (Bounded)
 
-Trulic supports bounded iteration over collections using a `foreach` loop to align with C# familiarity. Unbounded `while` loops are intentionally disallowed to preserve predictability and ensure all iteration is tied to a known collection size.
+Iteration is expressed through the bounded collection intrinsics (§3.12) —
+`map`, `filter`, `fold`, `reduce` — which terminate by collection length, plus
+the compiler-controlled folds of `projections` and `transitions`. Unbounded
+`while` loops do not exist, so every iteration is tied to a known size and every
+function provably terminates (§4).
 
-```trulic
-foreach item in items {
-  // collection-scoped logic
-}
-```
+A `foreach` statement is a [planned construct](#appendix-a-planned-constructs);
+until it lands, `fold`/`reduce` are the forms for collection-scoped logic.
 
 ## 3.14 Projections (Verified Read Models)
 
@@ -1484,7 +1534,7 @@ A projection is a **pure function** `(State, Event) -> State` that:
 2. Handles each event with `when` clauses
 3. Returns updated state immutably
 
-```trulic
+```trulic ignore
 shape UserDashboard {
   UserId: Uuid
   TotalSpend: Money
@@ -1556,7 +1606,7 @@ Trulic functions are pure or contextual, transparent, and translated by tooling.
 
 Pure functions have no access to system capabilities:
 
-```trulic
+```trulic ignore
 pure Transfer(
   amount: Money,
   from: AccountId,
@@ -1573,7 +1623,7 @@ pure Transfer(
 
 Contextual functions explicitly declare required capabilities:
 
-```trulic
+```trulic ignore
 contextual RecordTransfer(
   amount: Money,
   from: AccountId,
@@ -1623,7 +1673,7 @@ The compiler emits the wrapper as a `public static partial class` with a renamed
 
 **Visibility — host-implemented, not host-callable.** A bare `extern` is library-`internal`; `public extern` exports a host-callable wrapper. The host's job is to *implement* a primitive the domain depends on, not to *call* it — host code drives the domain through ordinary Trulic functions, which dispatch to externs internally. Most externs are internal helpers, so `public` is the deliberate opt-in.
 
-**Conceptual purity is enforced, not assumed.** An extern function must behave as if it were pure: same inputs, same outputs, no observable side effects, no ambient state (time, randomness, identifiers, locale, the network). The verify pipeline **purity-checks** the bound implementation and rejects impure constructs — banned BCL APIs, `unsafe`/pointers, mutable static state — as `TRULIC3011`, a non-suppressible soundness floor. Nondeterminism is the job of **capabilities** (`Moment`, `Seed`, `CauseId`) on contextual functions, never an extern. See [ADR-0005](adr/0005-extern-host-implemented-not-host-callable.md).
+**Conceptual purity is enforced, not assumed.** An extern function must behave as if it were pure: same inputs, same outputs, no observable side effects, no ambient state (time, randomness, identifiers, locale, the network). The verify pipeline **purity-checks** the bound implementation and rejects impure constructs — banned BCL APIs, `unsafe`/pointers, mutable static state — as `TRULIC3011`, a non-suppressible soundness floor. Nondeterminism is the job of **capabilities** (`Moment`, `CauseId`) on contextual functions, never an extern. See [ADR-0005](adr/0005-extern-host-implemented-not-host-callable.md).
 
 **Clauses and body.** Extern functions have no Trulic body and cannot carry `rejects`, `using`, or `emits` clauses in source. Instead, every extern has an **implicit rejection**:
 
@@ -1643,7 +1693,7 @@ The `Result<T,E>` return form is **extern-only**: the host implementation is wha
 
 A `public extern` with no `verify` vectors warns with **`TRULIC3014`** (escalatable to an error via `trulic.json`); bare, library-internal externs are exempt — the obligation applies to the exported surface. `Bytes` test-vector literals use the total compile-time constructors `Bytes.Empty`, `Bytes.FromHex("…")` (hex validated at compile time, `TRULIC2042` on bad input), and `Bytes.FromString("…")` (UTF-8):
 
-```trulic
+```trulic ignore
 public extern Sha256(data: Bytes): Bytes
   verify "NIST known-answer vectors" {
     (Bytes.Empty)             == Bytes.FromHex("e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855")
@@ -1657,22 +1707,27 @@ public extern Sha256(data: Bytes): Bytes
 
 Functions must explicitly declare their return type, including the error union. Type inference is intentionally **disabled** for function signatures to ensure explicit public contracts and API stability.
 
-## 4.3 The "No Trap" Transformation & Operator Lifting
+## 4.3 Operators See Plain Values
 
-To maintain ergonomics while ensuring safety, tooling can perform **Operator Lifting**. This allows developers to write straightforward math expressions even when operands are wrapped in `Result<T>`.
+Arithmetic and comparison operators always operate on **plain values**, never on
+`Result<T>`. There is no ambient operator lifting: `a + b`'s type and rejection
+behavior never depend on invisible context, in keeping with the language's
+explicitness stance. A fallible sub-expression rejects at its own call boundary
+(`rejects` propagation), and the operator that follows sees the unwrapped value.
+A lifting form returns only inside an explicit pipe design, where the lift would
+carry a visible marker (see §4.5).
 
 ## 4.4 Capability Access in Contextual Functions
 
 Capabilities are accessed as named parameters within contextual functions:
 
-```trulic
+```trulic ignore
 contextual ProcessOrder(order: Order): Receipt
   rejects OrderError
-  using [Moment, CauseId, Seed] {
+  using [Moment, CauseId] {
   // Access capabilities directly by name
   let timestamp = Moment;
   let correlationId = CauseId;
-  let (nextSeed, randomValue) = Seed.nextInteger();
 
   // Use in logic...
 }
@@ -1682,34 +1737,69 @@ Each capability provides specific functionality:
 
 - **Moment**: Current UTC time as `DateTimeOffset`
 - **CauseId**: Correlation/causality ID as `Guid`
-- **Seed**: Deterministic random number generator as `TrulicSeed`
 
 ## 4.5 The Pipe Operator (`|>`)
 
-Trulic supports the F# style pipe operator for chaining functions. The pipe operator is **Result-Aware** (Auto-Lifting).
+A `|>` pipe operator, together with its Result-aware lifting semantics, is a
+[planned construct](#appendix-a-planned-constructs) — the two are designed as
+one piece so the lifting has a visible marker. It is not yet part of the
+language; compose functions with nested calls and `let` bindings.
 
-## 4.6 Implicit Input Binding (Host Boundary Only)
+## 4.6 Implicit Input Binding (The Facade)
 
-To preserve host ergonomics without overload explosion, tooling can introduce an implicit input-binding phase at the host boundary before function execution.
+Trulic keeps function signatures clean by emitting a **facade** — a generated
+`<FunctionsClass>Facade` static class that binds host primitives to validated
+Trulic values before the core function runs. This section is the normative
+contract of what the facade emits.
 
-- **Mechanism**: Tooling can generate a wrapper that:
-  1. Accepts primitives (e.g., `string`, `decimal`) that map to simpler parameters, or already-validated Trulic types from the host
-  2. Parses and validates inputs before the Trulic function body runs
-  3. Returns a deterministic error on the first validation failure (fail-fast)
-- **Trulic Code**: Function signatures remain clean. An internal wrapper mechanism handles validation at the boundary; this is transparent to Trulic code.
-- **Benefit**: Host code can call functions ergonomically (e.g., `Process("12345")`) while maintaining the guarantee that all values inside Trulic are valid by construction.
+**When a facade method exists.** One facade method is emitted per function that
+has at least one parameter whose declared type is a **constrained alias**. A
+function with no alias parameter gets no facade method (the core is already
+callable with host-native values); an `extern` is never wrapped.
 
-This input-binding phase is **fail-fast**. Boundaries that need *all* errors at once — API responses, form rendering, batch imports — use the accumulating parsers (`Parse` / `ParseDraft`) instead. Their `ParseError` / `ParseResult` shape, path format, error-code vocabulary, and draft-mode semantics are a versioned contract: see `docs/spec/parse-result.schema.json`, `docs/parse-codes.md`, and the "Accumulating boundary validation" section of the usage guide.
+**Signature.** Each alias parameter is flattened to the alias's **base host
+type** (`Quantity: Integer` becomes `long`); non-alias parameters keep their
+resolved type. For a `contextual` function the capability parameters are appended
+after the domain parameters as **required, non-nullable** arguments — `Moment` as
+`DateTimeOffset`, `CauseId` as `Guid`. The facade never manufactures a default
+capability (ADR-0011); omitting one is a host compile error.
 
-```trulic
+**Validation is shallow and fail-fast.** For each alias parameter that carries
+`check` clauses the facade calls the alias's own `Validate` and returns on the
+**first** failure; it does not accumulate. The failure payload is a plain string
+(`"Invalid Quantity for parameter 'qty'"`). An alias with no checks is
+constructed directly with no guard. The facade validates alias scalars only — it
+does **not** deep-recurse into shape/entity parameters, and it does not call the
+accumulating parsers.
+
+**Return type.** Always `Result<TSuccess, TError>`:
+
+- `TSuccess` is the bare return type `T`, or `DomainOutcome<T>` when the function
+  `emits` (the whole outcome — result plus intents — is the success payload).
+- `TError` is the declared rejection union `E` when the function `rejects` and has
+  no validated alias parameter; `object` when it both `rejects` and has a
+  validated alias (the string validation error and the domain rejection are two
+  channels); and `string` when the function has no `rejects` (validation errors
+  only).
+
+```trulic ignore
 // Clean Trulic signature
-pure ShipOrder(order: Order): Receipt rejects OrderError
-
-// Host can call with:
-// - A primitive DTO (validated at boundary)
-// - An already-validated Order instance
-// Validation errors are returned as Result.Error, never thrown
+pure ShipOrder(order: Order, qty: Quantity): Receipt rejects OrderError
+// Emits a facade method roughly:
+//   Result<Receipt, object> ShipOrder(Order order, long qty)
+// qty is validated (Quantity.Validate) fail-fast; a failure returns
+// Result.Error("Invalid Quantity for parameter 'qty'"), never a throw.
 ```
+
+**When you need all errors at once** — API responses, form rendering, batch
+imports — use the **accumulating parsers** (`Parse` / `ParseDraft`), a separate
+surface emitted on each type. They deep-recurse, accumulate every failure, and
+return a `ParseResult<T>` of structured `ParseError`s (dot/indexer paths, a fixed
+error-code vocabulary, draft-mode semantics, `@PII` subtree redaction). A shape
+or alias whose base type cannot be composed into an element parser fails the
+build with `TRULIC2052`. That `ParseError` / `ParseResult` shape is a versioned
+contract: see `docs/spec/parse-result.schema.json`, `docs/parse-codes.md`, and the
+"Accumulating boundary validation" section of the usage guide.
 
 ## 4.7 Decision Tables (Combinatorial Logic)
 
@@ -1731,14 +1821,20 @@ The `table` keyword takes a tuple of inputs and matches them against rows of pre
 type ZipCode: String
   check value.length == 5 rejects InvalidZipCode("ZipCode must be 5 characters")
 
-pure CalculateShipping(zip: ZipCode, weight: Weight): Money {
+type WeightKg: Decimal
+  check value > 0.0 rejects InvalidWeight("weight must be positive")
+
+type Money: Decimal
+  check value >= 0.0 rejects InvalidMoney("money must be non-negative")
+
+pure CalculateShipping(zip: ZipCode, weight: WeightKg): Money {
   return table (zip, weight) {
-    // ZipCode (String)    Weight (Unit)    => Cost
-    ("90210",              _)               => 50.00   // Beverly Hills surcharge
-    ("10001",              > 10.kg)         => 25.00   // NYC Heavy
-    ("10001",              _)               => 15.00   // NYC Light
-    (_,                    > 50.kg)         => 100.00  // Heavy anywhere else
-    (_,                    _)               => 10.00   // Standard flat rate
+    // ZipCode (String)    WeightKg (Decimal)  => Cost
+    ("90210",              _)                  => 50.00   // Beverly Hills surcharge
+    ("10001",              > 10.0)             => 25.00   // NYC Heavy
+    ("10001",              _)                  => 15.00   // NYC Light
+    (_,                    > 50.0)             => 100.00  // Heavy anywhere else
+    (_,                    _)                  => 10.00   // Standard flat rate
   };
 }
 ```
@@ -1747,8 +1843,7 @@ Tables support:
 
 - **Finite Domains**: Boolean and finite unions/enums (including aliases constrained to finite sets)
 - **Bounded Open Domains**: Numeric/string/date aliases are allowed when predicates define explicit lower/upper bounds for the table domain
-- **Aliases**: User-defined constrained types (e.g., ZipCode, Email)
-- **Physical Units**: Weight, Distance, etc.
+- **Aliases**: User-defined constrained types (e.g., ZipCode, WeightKg, Email)
 - **Wildcards**: `_` matches any value
 - **Comparison Predicates**: `> value`, `>= value`, `< value`, `<= value`, `== value`
 - **Literal Matches**: Exact value comparisons
@@ -1768,11 +1863,11 @@ Tooling enforces three critical properties:
 
 Example of shadowing (compile error):
 
-```trulic
+```trulic ignore
 // ❌ Compile error: Row 2 is unreachable (shadowed by Row 1)
 table (zip, weight) {
-  (_,      _)         => 10.00   // Matches everything
-  ("10001", > 10.kg)  => 25.00   // ❌ Never reachable
+  (_,      _)        => 10.00   // Matches everything
+  ("10001", > 10.0)  => 25.00   // ❌ Never reachable
 }
 ```
 
@@ -1790,23 +1885,23 @@ The number of required happy-path verifications equals the number of distinct va
 
 Example:
 
-```trulic
-pure CalculateShipping(zip: ZipCode, weight: Weight): Money
+```trulic ignore
+pure CalculateShipping(zip: ZipCode, weight: WeightKg): Money
   verify "Shipping Rates" {
     // Must verify all 5 distinct outcomes (TableComplexity = 5)
-    ("90210", 5.kg)   == 50.00   // Beverly Hills
-    ("10001", 15.kg)  == 25.00   // NYC Heavy
-    ("10001", 5.kg)   == 15.00   // NYC Light
-    ("12345", 60.kg)  == 100.00  // Heavy elsewhere
-    ("12345", 5.kg)   == 10.00   // Standard
+    ("90210", 5.0)   == 50.00   // Beverly Hills
+    ("10001", 15.0)  == 25.00   // NYC Heavy
+    ("10001", 5.0)   == 15.00   // NYC Light
+    ("12345", 60.0)  == 100.00  // Heavy elsewhere
+    ("12345", 5.0)   == 10.00   // Standard
   }
 {
   return table (zip, weight) {
-    ("90210", _)        => 50.00
-    ("10001", > 10.kg)  => 25.00
-    ("10001", _)        => 15.00
-    (_,       > 50.kg)  => 100.00
-    (_,       _)        => 10.00
+    ("90210", _)      => 50.00
+    ("10001", > 10.0) => 25.00
+    ("10001", _)      => 15.00
+    (_,       > 50.0) => 100.00
+    (_,       _)      => 10.00
   };
 }
 ```
@@ -1889,7 +1984,7 @@ To ensure clarity and prevent ambiguous rounding scopes, Trulic enforces a stric
 
 Complex formulas with multiple divisions must be split into named intermediate steps. This makes the domain meaning and rounding behavior explicit at each step.
 
-```trulic
+```trulic ignore
 // ❌ Not allowed: Multiple divisions in one expression
 let result = (a / b) * (c / d)
 
@@ -1965,7 +2060,7 @@ When dividing same-unit types (e.g., `Money/Money`), the `/` operator produces a
 - Returns raw `Decimal` with maximum available precision
 - No rounding is applied
 
-```trulic
+```trulic ignore
 // Progress calculation (ratio)
 let progress = paidAmount / totalAmount  // Returns 0.666... for 2/3
 ```
@@ -1981,7 +2076,7 @@ The **Target** defines the rounding grid:
 - **Scale:** `to <Places>` — round to N fractional digits, from `0` to `28` (the `Decimal` limit). The result type follows the scale: `to 0` yields a whole number (usable where an `Integer` is expected, such as a page count); `to N` for `N > 0` yields a `Decimal` at `N` places.
 - **Increment:** `by <number-literal>` — round to the nearest multiple of a positive numeric literal (e.g. `0.05`). The increment is a literal, not an arbitrary expression, and must be greater than zero. Always yields a `Decimal` on that grid.
 
-```trulic
+```trulic ignore
 // Decimal division with rounding to 4 decimal places
 let ratio = width / height rounded HalfUp to 4
 
@@ -2015,7 +2110,7 @@ Trulic supports the following rounding modes for Decorated Division. Each maps t
 **Decimal Exactness:**
 `Decimal / Decimal` in Exact Division is strict. `1.0 / 3.0` will reject because the result is non-terminating. Developers must use Decorated Division with rounding.
 
-```trulic
+```trulic ignore
 // ❌ Fails in Exact Division
 let result = 1.0 / 3.0
 
@@ -2026,7 +2121,7 @@ let result = 1.0 / 3.0 rounded HalfUp to 4
 **Integer Truncation:**
 Unlike many languages, `5 / 2` does **not** equal `2`. It equals `2.5` (Decimal) or rejects (if assigned to Integer without rounding).
 
-```trulic
+```trulic ignore
 // ❌ Fails: Cannot assign 2.5 to Integer without rounding
 let result: Integer = 5 / 2
 
@@ -2066,7 +2161,7 @@ The `with` expression syntax has been designed to handle both **shallow field up
 
 The simplest form of `with` updates top-level fields of a shape or union:
 
-```trulic
+```trulic ignore
 shape Order {
   Id: Uuid
   Status: OrderStatus
@@ -2100,7 +2195,7 @@ For deeply nested structures, Trulic supports **deep path assignments** using st
 
 Without deep paths, updating a nested field requires manually copying each level:
 
-```trulic
+```trulic ignore
 // Goal: Update the Quantity of the first line item
 return order with {
     Items: order.Items.set(
@@ -2116,7 +2211,7 @@ This is verbose, error-prone, and obscures the intent.
 
 With deep paths, you can directly specify the path to the nested field:
 
-```trulic
+```trulic ignore
 // Clean deep update syntax
 return order with {
     Items[0].Quantity: 5
@@ -2135,7 +2230,7 @@ Deep paths in `with` blocks support:
 2. **Array/list indexers:** `Items[0]`, `History[2]`
 3. **Combinations:** `Items[0].Product.Price`, `Config.Servers[1].Host`
 4. **Multiple paths in one block:**
-   ```trulic
+   ```trulic ignore
    order with {
        Items[0].Quantity: 5,
        Header.Status: Processing,
@@ -2156,7 +2251,7 @@ Deep path updates are **tooling transformations**, not runtime behavior. Tooling
 
 **Trulic Input:**
 
-```trulic
+```trulic ignore
 let updated = current with {
     Config.Settings.IsEnabled: true,
     Config.Settings.MaxRetries: 3
@@ -2187,7 +2282,7 @@ var updated = current with {
 
 Deep paths support array indexing for collections:
 
-```trulic
+```trulic ignore
 shape OrderHeader {
   OrderId: Uuid
   Status: OrderStatus
@@ -2232,14 +2327,17 @@ public static Order UpdateItemQuantity(
 **Index Validation:**
 
 - Indexers are bounds-checked at runtime
-- Out-of-bounds access results in a domain error (not a crash)
-- Use with preconditions or guards to ensure valid indices
+- An out-of-bounds index is a **defect** (§3.11): it throws, it is never a domain
+  outcome, and it never appears in a `rejects` contract
+- Guard the index with a precondition (or bound it in a `proof`'s `where` clause)
+  so the access is provably in range; a `Verified` proof asserts the access is
+  defect-free over its domain (§6.9)
 
 ## 5.6 Multiple Deep Updates in One Block
 
 You can update multiple nested paths in a single `with` block:
 
-```trulic
+```trulic ignore
 shape AuditInfo {
   UpdatedBy: String
   UpdatedAt: DateTime
@@ -2324,7 +2422,7 @@ Developers can model domain hierarchies naturally without fear of update complex
 
 **Before (Shallow Updates Only):**
 
-```trulic
+```trulic ignore
 // Verbose and error-prone
 pure UpdateOrderDetails(order: Order): Order {
   return order with {
@@ -2348,7 +2446,7 @@ pure UpdateOrderDetails(order: Order): Order {
 
 **After (Deep Path Updates):**
 
-```trulic
+```trulic ignore
 // Clean and intent-focused
 pure UpdateOrderDetails(order: Order): Order {
   return order with {
@@ -2364,7 +2462,7 @@ pure UpdateOrderDetails(order: Order): Order {
 **Paths Must Be Concrete:**
 Deep paths must be resolvable at compile-time. Dynamic property access is not supported:
 
-```trulic
+```trulic ignore
 // ❌ Not allowed - dynamic path
 let fieldName = "Status"
 order with { Header[fieldName]: newValue }
@@ -2376,7 +2474,7 @@ order with { Header.Status: newValue }
 **Indexers Must Be Expressions:**
 You can use variables or expressions for indexers:
 
-```trulic
+```trulic ignore
 // ✅ Allowed - variable index
 let index = 0
 order with { Items[index].Quantity: 5 }
@@ -2388,7 +2486,7 @@ order with { Items[index + 1].Quantity: 5 }
 **Optional Fields:**
 When updating through optional fields, you must handle `None` cases:
 
-```trulic
+```trulic ignore
 shape Order {
   Discount: Option<DiscountInfo>
 }
@@ -2406,7 +2504,7 @@ match order.Discount {
 **Union Variants:**
 Deep paths work with union payload fields:
 
-```trulic
+```trulic ignore
 union OrderStatus {
   Draft
   Confirmed(At: DateTime, By: UserId)
@@ -2450,7 +2548,7 @@ The `verify` block is attached to functions and proves the function fulfills its
 - **`rejects` Operator**: Implicitly asserts `Error(E)` and unwraps the error
 - **Optional Description**: Provide a descriptive name for the verification block
 
-```trulic
+```trulic ignore
 pure Transfer(
   amount: Money,
   from: AccountId,
@@ -2484,6 +2582,31 @@ pure Double(n: Integer): Integer
 }
 ```
 
+### 6.1.2 The `it` Subject (ADR-0012)
+
+`it` denotes the block's **subject** — the attached function, transition, or
+projection — and may appear anywhere in a row, any number of times. A
+row-leading parenthesized argument list is sugar: `(args)` desugars to
+`it(args)`, so the terse form stays valid and a one-argument row is unambiguously
+an application, never grouping.
+
+Explicit `it` is needed only where the sugar cannot express the claim — most
+often an **algebraic property** that applies the subject more than once:
+
+```trulic
+pure Sum(a: Integer, b: Integer): Integer
+  proof "addition commutes" forall (a, b) {
+    (a, b) == it(b, a)
+  }
+{
+  return a + b;
+}
+```
+
+Here the row-leading `(a, b)` is the first application and `it(b, a)` the second,
+so the row claims `Sum(a, b) == Sum(b, a)` rather than restating the body. `it`
+resolves to the subject for LSP hover, references, and signature help.
+
 ## 6.2 Implicit Unwrapping
 
 Success cases implicitly unwrap `Ok(Value)`, eliminating strict `Result` handling in tests:
@@ -2499,7 +2622,7 @@ The `is` operator is the shape-predicate member of Trulic's pattern-matching fam
 
 For complex return types (shapes, unions), you can use pattern matching:
 
-```trulic
+```trulic ignore
 pure ProcessOrder(order: Order): Receipt rejects OrderError
 
   verify {
@@ -2514,11 +2637,33 @@ pure ProcessOrder(order: Order): Receipt rejects OrderError
 }
 ```
 
+### 6.3.1 The `is { }` Field Binder (ADR-0012)
+
+Inside an `is { }` block the **colon binds one field to an expectation**, and the
+expectation slot is wide — a value (equality), a comparison predicate, a
+predicate chain (desugaring to a conjunction), or a nested `{ }` block:
+
+```trulic
+shape Receipt { Total: Decimal }
+
+pure Bill(amount: Decimal): Receipt
+  verify "totals" {
+    (35.0) is { Total: > 30.00 && < 100.00 }
+  }
+{
+  return Receipt { Total: amount };
+}
+```
+
+The rule in one sentence: *about one field → colon; about the subject as a whole
+→ a bare boolean expression* (e.g. `Items.contains(x)`). A colon-less field
+comparison (`Total > 30.00`) is rewritten to the colon form by `compile fix`.
+
 ## 6.4 Table of Tuples
 
 The input list in a `verify` block acts as a **Table of Tuples**, replacing rigid pipe-based tables:
 
-```trulic
+```trulic ignore
 pure CalculateDiscount(amount: Decimal, tier: Tier): Decimal
 
   verify {
@@ -2533,12 +2678,12 @@ pure CalculateDiscount(amount: Decimal, tier: Tier): Decimal
 
 ## 6.5 Contextual Capabilities in Verifications
 
-For `contextual` functions, capabilities (like `Moment`, `Seed`, `CauseId`) are passed as **Named Arguments** within the input tuple.
+For `contextual` functions, capabilities (like `Moment`, `CauseId`) are passed as **Named Arguments** within the input tuple.
 
 - **Implicit**: If omitted, the test runner injects standard deterministic defaults (e.g., Epoch time)
 - **Explicit**: If specific values are needed for logic (e.g., expiration), they are passed by name
 
-```trulic
+```trulic ignore
 contextual ProcessOrder(order: Order): Receipt
   rejects OrderError
   using [Moment, CauseId]
@@ -2655,14 +2800,14 @@ This ensures that every distinct outcome a table can produce is verified at leas
 
 Example:
 
-```trulic
-pure CalculateShipping(zip: ZipCode, weight: Weight): Money {
+```trulic ignore
+pure CalculateShipping(zip: ZipCode, weight: WeightKg): Money {
   return table (zip, weight) {
-    ("90210", _)        => 50.00   // Distinct value 1
-    ("10001", > 10.kg)  => 25.00   // Distinct value 2
-    ("10001", _)        => 15.00   // Distinct value 3
-    (_,       > 50.kg)  => 100.00  // Distinct value 4
-    (_,       _)        => 10.00   // Distinct value 5
+    ("90210", _)      => 50.00   // Distinct value 1
+    ("10001", > 10.0) => 25.00   // Distinct value 2
+    ("10001", _)      => 15.00   // Distinct value 3
+    (_,       > 50.0) => 100.00  // Distinct value 4
+    (_,       _)      => 10.00   // Distinct value 5
   };
 }
 // TableComplexity = 5 → requires 5 happy verifications
@@ -2705,7 +2850,7 @@ The build fails if any of the following conditions are not met:
 
 6. **Non-Exhaustive Table** (TRULIC2006):
    - A `table` expression does not cover all possible input combinations.
-   - Example: `TRULIC2006: Table in CalculateShipping is non-exhaustive. Missing coverage for: (zip: "99999", weight: 5.kg).`
+   - Example: `TRULIC2006: Table in CalculateShipping is non-exhaustive. Missing coverage for: (zip: "99999", weight: 5.0).`
 
 **Rationale**: This contract-based approach is:
 
@@ -2718,7 +2863,7 @@ The build fails if any of the following conditions are not met:
 
 ### 6.6.4 Example
 
-```trulic
+```trulic ignore
 // Function with TCC = 5 → requires 2 happy verifications + 2 rejection verifications
 pure ProcessOrder(
   order: Order,
@@ -2787,11 +2932,11 @@ The `fulfills` keyword links a `verify` block, `pure` function, or `transitions`
 
 `fulfills` accepts one or more string literals as reference IDs. It attaches directly to the `verify` block header, a function signature, or a transition declaration:
 
-```trulic
+```trulic ignore
 // Attached to a verify block
-pure CalculateShipping(zip: ZipCode, weight: Weight): Money
+pure CalculateShipping(zip: ZipCode, weight: WeightKg): Money
   verify "Heavy Surcharge" fulfills("SPEC-104-B", "GH-123") {
-    ("10001", 60.kg) == 100.00
+    ("10001", 60.0) == 100.00
   }
 {
   // implementation
@@ -2873,12 +3018,22 @@ The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality
 
 | State | Meaning | Default severity |
 |---|---|---|
-| `verified` | Solver discharged the negated goal as unsatisfiable | — |
+| `verified` | Solver discharged the negated goal as unsatisfiable **and no defect is reachable** over the domain | — |
 | `failed` | Solver produced a counter-example | error |
 | `unverified` | Solver returned `unknown` or timed out | error |
 | `refused` | Refusal predicate declined (Decimal `/`, `rounded`, opaque callee) | warning |
 
 Severities are overridable via `trulic.json` per the #194 policy.
+
+**`Verified` means defect-free (ADR-0009).** A quantified `Verified` claim
+asserts the law holds *and* that no defect (overflow, division by zero,
+out-of-bounds indexing — §3.11) is reachable anywhere in the quantified domain.
+The proof tier discharges these defect-freedom side-conditions over ℤ, assuming
+the function's `check` preconditions and refined-alias constraints. Where a
+side-condition cannot be discharged — e.g. an unbounded arithmetic claim that
+could overflow — the proof is **Refused with `TRULIC3016`** and a hint to bound
+the input (a `where` clause or a precondition), never silently passed. Bounding
+the claim is the trap made visible, not new friction.
 
 ### 6.9.4 Relationship to obligations
 
@@ -2888,16 +3043,16 @@ A `proof` of a rejection law discharges the matching declared-rejection obligati
 
 A `conjecture` is the explicit fallback when no discharge tier closes the claim. Same syntax as `proof`, with the `conjecture` keyword:
 
-```trulic
+```trulic ignore
 pure Decode(data: Bytes): Bytes
-  verify "roundtrip" { (Encode(Bytes.empty)) == Bytes.empty }
+  verify "roundtrip" { (Encode(Bytes.Empty)) == Bytes.Empty }
   conjecture "decoding inverts encoding" forall (data: Bytes) {
     (Encode(data)) == data
   }
 { ... }
 ```
 
-Conjectures discharge by randomised sampling within each binding's domain. A passing conjecture reports the case count and the seed used (derived deterministically from the module + function + block name so the run is reproducible across machines). A failing conjecture reports the offending witness.
+Conjectures discharge by randomised sampling within each binding's domain. The sampler draws the **full runtime width** of each type, so a sampled input that triggers a defect (§3.11) renders the conjecture **Failed** with the defect named as the counter-example — a conjecture is defect-checked exactly as a proof is. A passing conjecture reports the case count and the seed used (derived deterministically from the module + function + block name so the run is reproducible across machines). A failing conjecture reports the offending witness.
 
 A conjecture is **never** labelled "proven" — the outcome stays `verified` for unified reporting, but its message keeps the "sampled N cases" framing so the epistemic difference from a `proof` stays visible.
 
@@ -2943,7 +3098,7 @@ Trulic treats events as **mandatory output data** that is automatically aggregat
 
 Functions can declare an output stream of events using the `emits` keyword. Inside the body, the `emit` statement appends to this stream.
 
-```trulic
+```trulic ignore
 union OrderEvent {
   ItemAdded(Sku: Sku)
   LimitExceeded
@@ -2975,7 +3130,7 @@ pure AddItem(order: Order, item: LineItem): Order
 
 The `transitions` block supports an `emits` clause. This binds specific events to specific state changes, ensuring the event cannot be forgotten if the transition succeeds.
 
-```trulic
+```trulic ignore
 shape Order {
   Status: OrderStatus
 
@@ -3021,7 +3176,7 @@ The ergonomics are similar to checked exceptions: event unions can widen at each
 
 This guarantees that a developer can trust the signature of any function. If it doesn't say `emits`, it is guaranteed to be side-effect free, all the way down the call stack.
 
-```trulic
+```trulic ignore
 // ✅ Valid: Parent declares it emits the union of events
 pure Parent(order: Order): Order
   emits OrderEvent
@@ -3038,7 +3193,7 @@ pure SilentParent(order: Order): Order {
 
 **Example: Automatic Event Merging**
 
-```trulic
+```trulic ignore
 /// Processes multiple items, demonstrating automatic event aggregation
 pure AddMultipleItems(
   order: Order,
@@ -3063,7 +3218,7 @@ The `verify` block is updated with an `emits` operator to assert on these side-o
 2. **Named Property Matching**: For readable, explicit assertions (recommended)
 3. **Partial Matching**: Check only the fields that matter for the test
 
-```trulic
+```trulic ignore
 verify "Order Submission" {
     // 1. Type-only matching - verifies event type, ignores payload
     (Order.Draft, User.Standard)
@@ -3111,7 +3266,7 @@ Tooling performs **Operator Lifting** to transform `emits` functions into host m
 
 **Trulic Source:**
 
-```trulic
+```trulic ignore
 pure DoWork(): Data
   rejects Error
   emits Event
@@ -3150,7 +3305,7 @@ For a complete example, see `examples/EventsAndProjections.trulic`.
 
 To provide canonical test data without polluting the global namespace, Trulic introduces **Attached Examples**. Examples are defined _inside_ the shape or type definition using the `example` keyword and support **optional descriptions**.
 
-```trulic
+```trulic ignore
 shape Order {
   Id: Uuid
   Email: Email
@@ -3184,7 +3339,7 @@ shape User {
 
 Examples are accessed via dot notation: `TypeName.ExampleName`
 
-```trulic
+```trulic ignore
 pure ExampleUsingAttachedExamples(order: Order, user: User): Receipt
   verify {
     (Order.Standard, User.Standard) == Receipt { ... }
@@ -3208,7 +3363,7 @@ Trulic supports typed tags to encode governance metadata (PII, ownership, securi
 
 ## 9.1 Tag Definitions
 
-```trulic
+```trulic ignore
 // Marker tags
 tag PII propagates
 tag Secret propagates blocks [Logging]
@@ -3224,7 +3379,7 @@ tag DataOwner {
 
 Tags apply to shape/entity declarations and fields, function parameters and return types, and union/error variant fields:
 
-```trulic
+```trulic ignore
 @DataOwner(Team: "Compliance", Contact: "dpo@example.com")
 shape User {
     @PII
@@ -3265,7 +3420,7 @@ Propagation is structural: binary operators, branches of `if`/`match` expression
 
 Data flowing into a field not tagged for it — a shape construct, or an event/error variant in an `emit`/`reject` — is reported as `TRULIC2023`:
 
-```trulic
+```trulic ignore
 union AuditEvent {
     UserSeen(Email: String)            // field not tagged @PII
 }
@@ -3280,7 +3435,7 @@ contextual Track(user: User): String using [Moment] {
 
 Tags can block capabilities or other tags:
 
-```trulic
+```trulic ignore
 // Block capability
 tag Secret blocks [Logging]
 
@@ -3325,7 +3480,7 @@ extern Redact(input: @PII String): @Public String
 
 A bodied function can then build on it; its own contract is checked against the extern's declared output:
 
-```trulic
+```trulic ignore
 pure Caller(input: @PII String): @Public String {
     return Redact(input);    // ✅ Redact's output is @Public by contract
 }
@@ -3363,6 +3518,23 @@ The compiler checks positive assertions against the flow analysis: a `tagged [@X
 **Proposed Host Mapping:** Tags become host-language metadata and are exported to documentation artifacts for governance tools (Collibra, DataHub).
 
 **Industry Alignment:** Supports GDPR/CCPA (PII isolation), BCBS 239 (data lineage), Data Contracts, and Zero Trust Architecture.
+
+## 9.6 Generated-Documentation Governance (#406)
+
+The living-documentation emitters treat tagged sample data by a fixed,
+non-configurable policy:
+
+- **`@Secret`** (and any tag carrying a `blocks [...]` clause): sample values and
+  verify literals are **always redacted** — rendered as `[redacted]` in both the
+  Markdown and JSON artifacts. This is non-configurable and pinned by an emitter
+  test, so a credential in an `example` block never reaches published docs. The
+  redaction follows the whole module graph: an imported `@Secret` still redacts.
+- **`@PII`**: rendered **as-is**. Example values are authored source, treated as
+  public documentation — the governance stance is that you never paste real
+  personal data into a sample. A failed verify's value trace likewise shows an
+  `@PII` binding in clear, annotated `@PII` for awareness rather than redacted
+  (§6.11). A redaction knob can be added later without breaking the artifact
+  contract.
 
 ## 10. Standard Library Modules
 
@@ -3409,3 +3581,56 @@ The Money template provides currency-guarded `Add`/`Subtract`/`Multiply` and com
 ## 10.5 BusinessCalendar (Proposed Backing: Nager.Date)
 
 Safe date calculation logic.
+
+---
+
+## Appendix A: Planned Constructs
+
+This appendix is the **single home for futures**. Everything in the body of this
+reference is present-tense and true of the shipping language; a construct listed
+here is *not yet* part of the language and must not be written in `.trulic`
+source. Each entry names the construct, its intent, and any reserved keywords.
+
+### A.1 `foreach` iteration
+
+A bounded `foreach item in collection { … }` statement, as an imperative-looking
+alternative to the collection folds. It waits on a rebinding/mutability decision
+(an honest `foreach` needs an accumulator story), so `fold`/`reduce` (§3.12)
+remain the supported forms for collection-scoped logic. **Reserved keyword:**
+`foreach`. A standalone existential/`exists` quantifier statement is deferred with
+it — the `.exists()`/`.some()` collection members (§3.12) already cover the method
+form.
+
+### A.2 The map story (literals, construction, key/value iteration)
+
+`Map<K, V>` values are supplied by the host boundary today and read inside the
+domain (`get`, `contains`, `containsKey`). In-source map **literals**
+(`{ "a": 1 }`), map **constructors**, and `keys`/`values`/`entries` iteration are
+deferred to one coherent "map story" so literals, construction, and iteration
+land together rather than piecemeal.
+
+### A.3 Tuple destructuring in `let`
+
+Binding several names from a tuple in one `let` (`let (a, b) = …`). Until it
+lands, bind the aggregate and project its fields individually.
+
+### A.4 `List.range` and convenience aggregates
+
+A `List.range(start, end)` generator and the aggregate shortcuts `sum`, `min`,
+`max`, and `count`. `fold` is the idiom meanwhile — `xs.fold(0, (acc, n) => acc + n)`
+sums, and the same shape covers the others. `List.Repeat(item, count)` (§3.12)
+already covers count-driven construction.
+
+### A.5 Physical units
+
+A dimensional-analysis unit system (unit-typed quantities such as `Weight`,
+`Length`, `Volume`, unit literals like `10.kg`, and conversion checking). Parked
+with the constrained-alias approach (§3.2), which is what a units feature would
+desugar to and is the recommended way to model typed quantities today.
+
+### A.6 The pipe operator `|>`
+
+An F#-style `|>` pipe for chaining functions, returning together with its
+Result-aware lifting semantics — the two are designed as one piece so the lift
+carries a visible marker rather than being ambient (§4.3). **Reserved
+token:** `|>`.
