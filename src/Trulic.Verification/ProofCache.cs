@@ -141,6 +141,48 @@ public sealed class ProofCache
         _dirtyModules.Add(moduleName);
     }
 
+    /// <summary>
+    /// Drop cached entries for <paramref name="moduleName"/> whose key is not
+    /// in <paramref name="currentKeys"/> — an entry superseded by a newer logic
+    /// hash, or one belonging to a claim that has since been renamed or deleted.
+    /// <para>
+    /// Unlike <see cref="PutClaim"/>'s per-write supersede prune (which reaches
+    /// only the single identity being stored, and only on the miss path), this
+    /// reconciles the whole module against the caller's current claim set and is
+    /// persisted on the next <see cref="Flush"/>. That makes stale-entry pruning
+    /// cross-process: a phantom entry a prior run — or a concurrent process
+    /// racing the same on-disk file — left behind clears for every later reader,
+    /// including <c>compile proof status</c> running in a separate process (#427).
+    /// </para>
+    /// <para>
+    /// No-op when the on-disk file is from a different toolchain version (its
+    /// entries are already ignored by <see cref="TryGetClaim"/> /
+    /// <see cref="LoadAllEntries(string)"/> and cleared on the next write) or
+    /// when nothing was superseded.
+    /// </para>
+    /// </summary>
+    public void ReconcileModule(string moduleName, IReadOnlySet<ulong> currentKeys)
+    {
+        ArgumentNullException.ThrowIfNull(moduleName);
+        ArgumentNullException.ThrowIfNull(currentKeys);
+
+        var file = LoadModule(moduleName);
+        // A different-version file is already invisible to reads and will be
+        // replaced wholesale on the next PutClaim; touching it here would only
+        // churn it under the current version without the claims to back it.
+        if (file.Version != _version) return;
+
+        var stale = file.Entries
+            .Where(kv => !ulong.TryParse(kv.Key, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var k)
+                || !currentKeys.Contains(k))
+            .Select(kv => kv.Key)
+            .ToList();
+        if (stale.Count == 0) return;
+
+        foreach (var k in stale) file.Entries.Remove(k);
+        _dirtyModules.Add(moduleName);
+    }
+
     // ----- Persistence -----
 
     /// <summary>Write every dirty cache file to disk, creating the directory.</summary>
@@ -154,7 +196,7 @@ public sealed class ProofCache
 
             foreach (var moduleName in _dirtyModules)
             {
-                var path = Path.Combine(_cacheDir, SanitizeFileName(moduleName) + ".json");
+                var path = Path.Combine(_cacheDir, CacheFileName(moduleName));
                 File.WriteAllText(path, JsonSerializer.Serialize(_modules[moduleName], JsonOptions));
             }
             _dirtyModules.Clear();
@@ -204,7 +246,7 @@ public sealed class ProofCache
     {
         if (_modules.TryGetValue(moduleName, out var cached)) return cached;
 
-        var path = Path.Combine(_cacheDir, SanitizeFileName(moduleName) + ".json");
+        var path = Path.Combine(_cacheDir, CacheFileName(moduleName));
         var file = ReadJson<ModuleCacheFile>(path) ?? new ModuleCacheFile { Version = _version };
         _modules[moduleName] = file;
         return file;
@@ -229,11 +271,42 @@ public sealed class ProofCache
 
     private static string Key(ulong value) => value.ToString("x16", CultureInfo.InvariantCulture);
 
-    private static string SanitizeFileName(string moduleName)
+    /// <summary>
+    /// The on-disk file name for a module's cache. Sanitizing the module name
+    /// alone is not collision-free: distinct names collapse onto one path when
+    /// they differ only by a filesystem-invalid character (both map to <c>_</c>),
+    /// or only by case on a case-insensitive filesystem (<c>Orders</c> /
+    /// <c>orders</c>) — and <c>_modules</c> is keyed by the exact name, so the
+    /// last <see cref="Flush"/> silently discards the other module's entries
+    /// (#482). Appending a hash of the exact, case-sensitive name makes the path
+    /// collision-free on every filesystem while the sanitized (length-capped)
+    /// prefix keeps the file browsable.
+    /// </summary>
+    private static string CacheFileName(string moduleName) =>
+        SanitizePrefix(moduleName) + "-" + StableHash(moduleName).ToString("x16", CultureInfo.InvariantCulture) + ".json";
+
+    private static string SanitizePrefix(string moduleName)
     {
         var invalid = Path.GetInvalidFileNameChars();
         var chars = moduleName.Select(c => Array.IndexOf(invalid, c) >= 0 ? '_' : c).ToArray();
-        return new string(chars);
+        var s = new string(chars);
+        // Cap the readable prefix so a long module name plus the hash suffix
+        // stays comfortably under filesystem path limits; the hash carries
+        // uniqueness, so truncation never introduces a collision.
+        return s.Length <= 64 ? s : s.Substring(0, 64);
+    }
+
+    // FNV-1a over the exact UTF-16 code units (case-sensitive), matching the
+    // hash style used elsewhere in the verifier. Collision probability across
+    // distinct module names is ~2^-64 — negligible for a per-workspace cache.
+    private static ulong StableHash(string value)
+    {
+        unchecked
+        {
+            ulong h = 0xcbf29ce484222325UL;
+            foreach (var c in value) { h ^= c; h *= 0x100000001b3UL; }
+            return h;
+        }
     }
 
     private sealed class ModuleCacheFile

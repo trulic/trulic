@@ -218,5 +218,120 @@ public sealed class ProofCacheTests : IDisposable
 
         var cache = ProofCache.ForRoot(_root, "1.0.0");
         Assert.Throws<ArgumentNullException>(() => cache.PutClaim("M", 1UL, null!));
+        Assert.Throws<ArgumentNullException>(() => cache.ReconcileModule(null!, new HashSet<ulong>()));
+        Assert.Throws<ArgumentNullException>(() => cache.ReconcileModule("M", null!));
+    }
+
+    // ----- #482: collision-free cache file names -----
+
+    [Fact]
+    public void ModuleNames_CollidingUnderSanitization_DoNotShareOneCacheFile()
+    {
+        // "A/B" (path separator sanitized to '_') and the literal "A_B" produce
+        // the same readable prefix; before the hash suffix they mapped to one
+        // `.json` path and the second Flush silently discarded the first
+        // module's entries every run (#482).
+        var cache = ProofCache.ForRoot(_root, "1.0.0");
+        cache.PutClaim("A/B", 1UL, Claim("proof_slash"));
+        cache.PutClaim("A_B", 2UL, Claim("proof_underscore"));
+        cache.Flush();
+
+        var reopen = ProofCache.ForRoot(_root, "1.0.0");
+        Assert.True(reopen.TryGetClaim("A/B", 1UL, out var slash));
+        Assert.Equal("proof_slash", slash.EntryName);
+        Assert.True(reopen.TryGetClaim("A_B", 2UL, out var underscore));
+        Assert.Equal("proof_underscore", underscore.EntryName);
+
+        var files = Directory.GetFiles(Path.Combine(_root, ".trulic", "proof-cache"), "*.json");
+        Assert.Equal(2, files.Length);
+    }
+
+    [Fact]
+    public void ModuleNames_DifferingOnlyInCase_DoNotShareOneCacheFile()
+    {
+        // On a case-insensitive filesystem "Orders" and "orders" collide under
+        // the old scheme; the case-sensitive hash suffix keeps them distinct.
+        var cache = ProofCache.ForRoot(_root, "1.0.0");
+        cache.PutClaim("Orders", 1UL, Claim("proof_upper"));
+        cache.PutClaim("orders", 2UL, Claim("proof_lower"));
+        cache.Flush();
+
+        var reopen = ProofCache.ForRoot(_root, "1.0.0");
+        Assert.True(reopen.TryGetClaim("Orders", 1UL, out var upper));
+        Assert.Equal("proof_upper", upper.EntryName);
+        Assert.True(reopen.TryGetClaim("orders", 2UL, out var lower));
+        Assert.Equal("proof_lower", lower.EntryName);
+    }
+
+    // ----- #427: cross-process superseded-entry pruning -----
+
+    [Fact]
+    public void ReconcileModule_DropsEntriesNotInCurrentKeys_AndPersistsAcrossProcesses()
+    {
+        var write = ProofCache.ForRoot(_root, "1.0.0");
+        write.PutClaim("M", 10UL, Claim("proof_M_p")); // superseded (renamed away)
+        write.PutClaim("M", 20UL, Claim("proof_M_q")); // stale (logic drifted)
+        write.PutClaim("M", 30UL, Claim("proof_M_r")); // current
+        write.Flush();
+
+        // A separate process opens the same on-disk cache and reconciles M
+        // against the only claim that still exists.
+        var other = ProofCache.ForRoot(_root, "1.0.0");
+        other.ReconcileModule("M", new HashSet<ulong> { 30UL });
+        other.Flush();
+
+        // A third reader (e.g. `compile proof status`) now sees just the live
+        // entry — the phantom stale entries cleared cross-process.
+        var seen = ProofCache.LoadAllEntries(_root, "1.0.0");
+        var only = Assert.Single(seen);
+        Assert.Equal(30UL, only.ClaimKey);
+        Assert.Equal("proof_M_r", only.Claim.EntryName);
+    }
+
+    [Fact]
+    public void ReconcileModule_KeepsEntriesWhoseKeyIsStillCurrent()
+    {
+        var write = ProofCache.ForRoot(_root, "1.0.0");
+        write.PutClaim("M", 10UL, Claim("proof_M_p"));
+        write.PutClaim("M", 20UL, Claim("proof_M_q"));
+        write.Flush();
+
+        var other = ProofCache.ForRoot(_root, "1.0.0");
+        other.ReconcileModule("M", new HashSet<ulong> { 10UL, 20UL });
+        other.Flush();
+
+        Assert.Equal(2, ProofCache.LoadAllEntries(_root, "1.0.0").Count);
+    }
+
+    [Fact]
+    public void ReconcileModule_EmptyCurrentKeys_ClearsDeletedModuleClaims()
+    {
+        var write = ProofCache.ForRoot(_root, "1.0.0");
+        write.PutClaim("M", 10UL, Claim("proof_M_p"));
+        write.Flush();
+
+        var other = ProofCache.ForRoot(_root, "1.0.0");
+        other.ReconcileModule("M", new HashSet<ulong>());
+        other.Flush();
+
+        Assert.Empty(ProofCache.LoadAllEntries(_root, "1.0.0"));
+    }
+
+    [Fact]
+    public void ReconcileModule_DifferentVersionFile_IsLeftUntouched()
+    {
+        var v1 = ProofCache.ForRoot(_root, "1.0.0");
+        v1.PutClaim("M", 10UL, Claim("proof_M_p"));
+        v1.Flush();
+
+        // A newer-version instance reconciling against no current keys must not
+        // rewrite the old-version file (its entries are already ignored on read
+        // and cleared on the next same-version write).
+        var v2 = ProofCache.ForRoot(_root, "2.0.0");
+        v2.ReconcileModule("M", new HashSet<ulong>());
+        v2.Flush();
+
+        // The original file still deserializes under its own version.
+        Assert.Single(ProofCache.LoadAllEntries(_root, "1.0.0"));
     }
 }
