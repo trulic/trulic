@@ -561,10 +561,6 @@ public static class Lexer
         char.IsDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
 
     /// <summary>
-    /// True when a scanned run of digits uses digit separators legally: no
-    /// leading, trailing, or doubled underscore. The run must be non-empty.
-    /// </summary>
-    /// <summary>
     /// True when the run of <c>[0-9_]</c> characters starting at
     /// <paramref name="start"/> contains at least one digit — i.e. the text
     /// after a <c>.</c> is a fraction, including a malformed one whose separator
@@ -576,15 +572,18 @@ public static class Lexer
     /// </summary>
     private static bool StartsFractionDigits(string source, int start)
     {
-        var sawDigit = false;
         for (int i = start; i < source.Length && (char.IsDigit(source[i]) || source[i] == '_'); i++)
         {
             if (char.IsDigit(source[i]))
-                sawDigit = true;
+                return true;
         }
-        return sawDigit;
+        return false;
     }
 
+    /// <summary>
+    /// True when a scanned run of digits uses digit separators legally: no
+    /// leading, trailing, or doubled underscore. The run must be non-empty.
+    /// </summary>
     private static bool ValidDigitGroup(string digits)
     {
         if (digits.Length == 0 || digits[0] == '_' || digits[digits.Length - 1] == '_')
