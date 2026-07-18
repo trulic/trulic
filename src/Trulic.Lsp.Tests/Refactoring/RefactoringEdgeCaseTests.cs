@@ -1066,4 +1066,58 @@ public class RefactoringEdgeCaseTests
         Assert.True(workspace.IsOpenDocument("file:///doc.trulic"));
         Assert.Equal("Edge.Open", workspace.GetDocumentModule("file:///doc.trulic")!.Name);
     }
+    [Fact]
+    public void SubjectKeyword_It_IsRecorded_AsReferenceToTheEnclosingFunction()
+    {
+        // ADR-0012: both `it` occurrences in a proof row reference the subject
+        // function `Sum`, so find-references and rename reach them.
+        var source = """
+            module Edge.It
+
+            pure Sum(a: Integer, b: Integer): Integer
+              proof "addition commutes" forall (a, b) {
+                it(a, b) == it(b, a)
+              }
+            {
+              return a + b;
+            }
+            """;
+        var workspace = Workspace(("file:///it.trulic", source));
+        var graph = workspace.GetSymbolGraph();
+
+        var refs = graph.GetReferences(new SymbolKey(SymbolKind.Function, "Edge.It", "", "Sum"));
+        Assert.Equal(2, refs.Count);
+        Assert.All(refs, r => Assert.Equal(UsageKind.SubjectKeyword, r.Usage));
+    }
+
+    [Fact]
+    public void RenamingSubjectFunction_DoesNotRewriteTheItKeyword()
+    {
+        // ADR-0012: `it` references the subject function for find-references, but
+        // rename must not rewrite the fixed keyword — doing so leaves an
+        // unparsable verify row. Only the declaration and the body call move.
+        var source = """
+            module Edge.ItRename
+
+            pure Sum(a: Integer, b: Integer): Integer
+              proof "addition commutes" forall (a, b) {
+                it(a, b) == it(b, a)
+              }
+            {
+              return a + b;
+            }
+            pure Caller(): Integer {
+              return Sum(1, 2);
+            }
+            """;
+        var workspace = Workspace(("file:///itrename.trulic", source));
+        // Cursor on the `Sum` in the declaration `pure Sum(...)` (line 3, col 6).
+        var outcome = RenameEngine.Rename(workspace, "file:///itrename.trulic", 3, 6, "Total");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        // Definition + the `Sum(1, 2)` body call — never the two `it` tokens.
+        Assert.Equal(2, outcome.Edits!.Count);
+        Assert.DoesNotContain(outcome.Edits!, e => e.Length == "it".Length);
+    }
 }

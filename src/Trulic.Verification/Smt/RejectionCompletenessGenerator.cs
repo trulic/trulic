@@ -79,7 +79,17 @@ internal static class RejectionCompletenessGenerator
         // filter a function whose body called `Math.Abs` while declaring
         // `rejects Math` (contrived but possible) would falsely seed the
         // `Math.Abs` variant.
-        var collector = new VariantConstructionCollector(constructed, variantsByErrorOrUnion);
+        // A bare name shared with a shape/entity builds that type, not the error
+        // variant; the collector skips it so building the shape never falsely
+        // marks the same-named rejection variant constructed (ADR-0013).
+        var shapeEntityNames = new HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var d in module.Declarations)
+            switch (d)
+            {
+                case ShapeDecl s: shapeEntityNames.Add(s.Name); break;
+                case EntityDecl e: shapeEntityNames.Add(e.Name); break;
+            }
+        var collector = new VariantConstructionCollector(constructed, variantsByErrorOrUnion, shapeEntityNames);
 
         foreach (var clause in fn.Checks)
         {
@@ -193,13 +203,48 @@ internal static class RejectionCompletenessGenerator
     {
         private readonly HashSet<string> _constructed;
         private readonly IReadOnlyDictionary<string, IReadOnlyList<UnionVariant>> _variantsByErrorOrUnion;
+        private readonly HashSet<string> _shapeEntityNames;
 
         public VariantConstructionCollector(
             HashSet<string> constructed,
-            IReadOnlyDictionary<string, IReadOnlyList<UnionVariant>> variantsByErrorOrUnion)
+            IReadOnlyDictionary<string, IReadOnlyList<UnionVariant>> variantsByErrorOrUnion,
+            HashSet<string> shapeEntityNames)
         {
             _constructed = constructed;
             _variantsByErrorOrUnion = variantsByErrorOrUnion;
+            _shapeEntityNames = shapeEntityNames;
+        }
+
+        /// <summary>Records a named-record variant construction whose type is
+        /// <paramref name="constructTypeName"/> (either <c>Union.Variant</c> or a
+        /// bare <c>Variant</c>), keyed as <c>Union.Variant</c> to match the
+        /// reachability set — only when the name resolves to a real declared
+        /// variant, mirroring the qualified-identifier guard.</summary>
+        private void RecordConstructedVariant(string constructTypeName)
+        {
+            var parts = constructTypeName.Split('.');
+            var variantName = parts[^1];
+            if (parts.Length >= 2)
+            {
+                var unionName = parts[^2];
+                if (_variantsByErrorOrUnion.TryGetValue(unionName, out var siblings)
+                    && siblings.Any(v => v.Name == variantName))
+                    _constructed.Add($"{unionName}.{variantName}");
+                return;
+            }
+            // A bare name shared with a shape/entity builds that type, not the
+            // variant — don't record it as a rejection variant.
+            if (_shapeEntityNames.Contains(variantName))
+                return;
+            // Bare variant name: record only when the owning union/error is
+            // unambiguous. Marking every owner sharing the name would suppress a
+            // genuine dead-rejection finding for a same-named sibling variant.
+            var owners = _variantsByErrorOrUnion
+                .Where(kv => kv.Value.Any(v => v.Name == variantName))
+                .Select(kv => kv.Key)
+                .ToList();
+            if (owners.Count == 1)
+                _constructed.Add($"{owners[0]}.{variantName}");
         }
 
         public void Visit(AstNode? node)
@@ -301,6 +346,12 @@ internal static class RejectionCompletenessGenerator
                     Visit(fa.Value);
                     break;
                 case ConstructExpr ce:
+                    // Named-record variant construction `E.Variant { … }`
+                    // (ADR-0013) reaches the variant just as the positional
+                    // `E.Variant(…)` form does — record it so the rejection is
+                    // not falsely reported dead. The variant name is the last
+                    // dotted segment of the construct type.
+                    RecordConstructedVariant(ce.Type.Name);
                     foreach (var asn in ce.Assignments) Visit(asn);
                     break;
                 case SomeExpr se:

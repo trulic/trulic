@@ -685,7 +685,7 @@
                 "checks": [
                   {
                     "condition": "amount == Total",
-                    "rejects": "OrderError.InvalidPayment(Total, amount)",
+                    "rejects": "OrderError.InvalidPayment { Expected: Total, Received: amount }",
                     "because": "Payment must exactly match the order total to prevent partial settlements"
                   }
                 ]
@@ -803,7 +803,7 @@
           "checks": [
             {
               "condition": "order.Items.length < 10",
-              "rejects": "ItemLimitError.TooManyItems(order.Items.length + 1, 10)"
+              "rejects": "ItemLimitError.TooManyItems { Current: order.Items.length + 1, Max: 10 }"
             }
           ],
           "verifications": [
@@ -845,7 +845,7 @@
                   ],
                   "expected": {
                     "kind": "rejects",
-                    "value": "ItemLimitError.TooManyItems(11, 10)"
+                    "value": "ItemLimitError.TooManyItems { Current: 11, Max: 10 }"
                   }
                 }
               ]
@@ -2074,7 +2074,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "b + a"
+                    "value": "it(b, a)"
                   }
                 }
               ]

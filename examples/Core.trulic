@@ -100,7 +100,8 @@ entity Order : Billable {
 
     Pay(amount: Money) {
       Confirmed => Paid
-        check amount == Total rejects OrderError.InvalidPayment(Total, amount)
+        check amount == Total
+          rejects OrderError.InvalidPayment { Expected: Total, Received: amount }
           because "Payment must exactly match the order total to prevent partial settlements"
         with { Audit.UpdatedAt: Some(Moment) }
     }
@@ -167,18 +168,19 @@ entity Order : Billable {
 
 pure AddItem(order: Order, item: LineItem): Order
   rejects ItemLimitError
-  check order.Items.length < 10 rejects ItemLimitError.TooManyItems(order.Items.length + 1, 10)
+  check order.Items.length < 10
+    rejects ItemLimitError.TooManyItems { Current: order.Items.length + 1, Max: 10 }
   verify "Add Item" {
     (Order.Draft, LineItem.Standard) is {
       Items.length: 2,
-      Total > 30.00,
+      Total: > 30.00,
       Items.contains(LineItem.Standard),
     }
   }
   verify "Item limit rejects" {
     (Order.Draft with {
       Items: List.Repeat(LineItem.Standard, 10),
-    }, LineItem.Standard) rejects ItemLimitError.TooManyItems(11, 10)
+    }, LineItem.Standard) rejects ItemLimitError.TooManyItems { Current: 11, Max: 10 }
   }
 {
   let lineTotal = item.UnitPrice * item.Quantity;

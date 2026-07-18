@@ -82,7 +82,7 @@ public class EmitsOutcomeVerificationTests
                 ]
               }
             {
-              emit OrderEvent.Submitted(orderId, total);
+              emit OrderEvent.Submitted { OrderId: orderId, Total: total };
               return orderId;
             }
             """);

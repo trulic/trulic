@@ -214,6 +214,15 @@ describe("keyword highlighting", () => {
       .map((t) => t.text.trim());
     expect(keywordTexts).toContain("table");
   });
+
+  it("highlights the 'it' subject keyword (ADR-0012)", () => {
+    const lines = tokenize("    it(a, b) == it(b, a)");
+    const subjectTexts = lines
+      .flat()
+      .filter((t) => t.scopes.some((s) => s.startsWith("variable.language")))
+      .map((t) => t.text.trim());
+    expect(subjectTexts.filter((t) => t === "it").length).toBe(2);
+  });
 });
 
 describe("grammar coverage (drift regression)", () => {

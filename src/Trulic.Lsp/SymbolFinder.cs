@@ -49,6 +49,12 @@ public static class SymbolFinder
         if (token is null)
             return null;
 
+        // The subject keyword `it` (ADR-0012) resolves to the block's subject —
+        // the enclosing function — so hover / go-to-definition / find-references
+        // work on it and on every row-leading tuple that desugars to it.
+        if (token.Kind == TokenKind.It)
+            return ResolveSubject(workspace, uri, token);
+
         // Only resolve type identifiers and regular identifiers
         if (token.Kind is not (TokenKind.TypeIdentifier or TokenKind.Identifier))
             return null;
@@ -65,5 +71,52 @@ public static class SymbolFinder
             return null;
 
         return new SymbolFinderResult(entry, token);
+    }
+
+    /// <summary>
+    /// Resolves an <c>it</c> token to the subject of the verify / proof /
+    /// conjecture block it sits in — the enclosing function — so tooling treats
+    /// <c>it</c> as a reference to that function.
+    /// </summary>
+    private static SymbolFinderResult? ResolveSubject(TrulicWorkspace workspace, string uri, Token token)
+    {
+        var module = workspace.GetDocumentModule(uri);
+        var symbolTable = workspace.GetSymbolTable(uri);
+        if (module is null || symbolTable is null)
+            return null;
+
+        var subject = FindEnclosingSubjectFunction(module, token.Line, token.Column);
+        if (subject is null)
+            return null;
+
+        var entry = symbolTable.ResolveFunction(subject.Name);
+        return entry is null ? null : new SymbolFinderResult(entry, token);
+    }
+
+    /// <summary>The function whose verify / proof / conjecture block contains the
+    /// given position — the subject an <c>it</c> there refers to.</summary>
+    private static FunctionDecl? FindEnclosingSubjectFunction(ModuleDecl module, int line, int column)
+    {
+        foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+        {
+            var blocks = fn.VerifyBlocks.Cast<AstNode>()
+                .Concat(fn.ProofBlocks)
+                .Concat(fn.ConjectureBlocks);
+            foreach (var block in blocks)
+                if (Contains(block, line, column))
+                    return fn;
+        }
+        return null;
+    }
+
+    private static bool Contains(AstNode node, int line, int column)
+    {
+        var start = node.Location;
+        var end = node.End;
+        if (end is null)
+            return false;
+        var afterStart = line > start.Line || (line == start.Line && column >= start.Column);
+        var beforeEnd = line < end.Line || (line == end.Line && column <= end.Column);
+        return afterStart && beforeEnd;
     }
 }

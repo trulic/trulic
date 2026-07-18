@@ -93,6 +93,10 @@ public static class ManifestEmitter
             }
         }
         ExpressionEmitter.SetConstructFieldTypes(fieldRegistry);
+        // ADR-0013: named-record variant construction lowers to the emitted
+        // factory call; register every visible union/error variant.
+        ExpressionEmitter.SetVariantFactories(
+            ExpressionEmitter.BuildVariantFactories(importedModules.Prepend(module)));
 
         // Which functions return DomainOutcome<T> (they emit, directly or
         // transitively). The verify Run body must unwrap that wrapper before
@@ -235,11 +239,17 @@ public static class ManifestEmitter
         var targetFunction = $"{module.Name}.{func.Name}";
         var logicHash = HashFor(targetHashes, targetFunction);
         var emits = inferredEmits.ContainsKey(func.Name);
+        // The verify subject keyword `it` (ADR-0012) lowers to a call to the
+        // function under test, qualified to its emitted functions class so the
+        // manifest compiles: `it(b, a)` becomes `{Functions}.{Name}(b, a)`.
+        AstNode SubjectTarget(SourceLocation loc) =>
+            new QualifiedIdentifierExpr(new[] { functionsClass, func.Name }, loc);
+
         foreach (var block in func.VerifyBlocks)
         {
             for (int i = 0; i < block.Assertions.Count; i++)
             {
-                var assertion = block.Assertions[i];
+                var assertion = SubjectApplicationLowerer.Lower(block.Assertions[i], SubjectTarget);
                 var entryName = VerifyEntryNaming.EntryName(func.Name, block.Name, i, block.Assertions.Count);
 
                 EmitVerifyEntry(
@@ -1221,6 +1231,10 @@ public static class ManifestEmitter
             case NoneExpr:
             case IdentifierExpr:
             case QualifiedIdentifierExpr:
+            // `it` (ADR-0012) is the subject application and is lowered to a
+            // concrete call before predicate rewriting; it carries no subject
+            // member to root, so it passes through unchanged.
+            case ItExpr:
                 return node;
 
             default:
@@ -1251,9 +1265,15 @@ public static class ManifestEmitter
     /// literal, comparison, and wildcard patterns bind nothing.
     /// </summary>
     private static IEnumerable<string> PatternBindings(AstNode pattern) =>
-        pattern is CallExpr call
-            ? call.Arguments.OfType<IdentifierExpr>().Select(a => a.Name).Where(n => n != "_")
-            : [];
+        pattern switch
+        {
+            CallExpr call => call.Arguments.OfType<IdentifierExpr>().Select(a => a.Name).Where(n => n != "_"),
+            // Named-record destructuring pattern `Variant { Field: binding }`
+            // (ADR-0013): the assignment values are the bound names.
+            ConstructExpr ctor => ctor.Assignments.Select(a => a.Value).OfType<IdentifierExpr>()
+                .Select(a => a.Name).Where(n => n != "_"),
+            _ => [],
+        };
 
     /// <summary>
     /// Drops any bound names that shadow a subject field from the rewrite's

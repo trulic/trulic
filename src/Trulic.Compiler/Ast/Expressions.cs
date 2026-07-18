@@ -27,6 +27,23 @@ public record QualifiedIdentifierExpr(
     SourceLocation Location
 ) : AstNode(Location);
 
+/// <summary>
+/// The verify/proof/conjecture subject keyword <c>it</c> (ADR-0012): denotes
+/// the block's attached declaration (function, transition, projection). It may
+/// appear anywhere in a row, any number of times, so real algebraic properties
+/// become writable — <c>it(a, b) == it(b, a)</c> (commutativity),
+/// <c>it(it(x, 0, 10), 0, 10) == it(x, 0, 10)</c> (idempotence). Applied to
+/// arguments (<c>it(args)</c>) it is a <see cref="CallExpr"/> whose target is
+/// this node. A row-leading parenthesized argument list is the sugar for the
+/// leading subject application and is stored directly in
+/// <see cref="Declarations.VerifyAssertion.Inputs"/> rather than as an
+/// <c>ItExpr</c>; every other occurrence parses to this node and is lowered to
+/// a concrete subject call (codegen) or the inlined subject body (verification).
+/// </summary>
+public record ItExpr(
+    SourceLocation Location
+) : AstNode(Location);
+
 // ---------------------------------------------------------------------------
 // Operators
 // ---------------------------------------------------------------------------

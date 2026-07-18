@@ -43,7 +43,7 @@ pure Sum(a: Decimal, b: Decimal): Decimal
     (1.50, 2.50) == 4.00
   }
   proof "addition commutes" forall (a, b) {
-    (a, b) == b + a
+    (a, b) == it(b, a)
   }
   proof "zero is the additive identity" forall (a) {
     (a, 0.0) == a

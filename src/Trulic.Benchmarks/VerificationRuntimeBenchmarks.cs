@@ -223,7 +223,7 @@ public class VerificationRuntimeBenchmarks
           transitions on State {
             Open(attempt: Integer) {
               Locked => Unlocked
-                check attempt == Code rejects VaultError.WrongCode(Code, attempt)
+                check attempt == Code rejects VaultError.WrongCode { Expected: Code, Received: attempt }
                   because "the attempt must match the configured code"
             }
 

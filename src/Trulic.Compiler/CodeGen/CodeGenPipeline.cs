@@ -209,6 +209,13 @@ public static class CodeGenPipeline
                 : hintName;
             result.Add((qualified, sourceText));
         }
+
+        // The emitters set ThreadStatic construct/variant registries holding
+        // module AST (#502, ADR-0013). They are a cross-emit resource owned by
+        // this pipeline, so release the AST here — after the last emit — rather
+        // than from a lazy per-module emitter iterator, whose finally would fire
+        // mid-enumeration and clear the registry another emit still needs.
+        ExpressionEmitter.ClearRegistries();
         return result;
     }
 }

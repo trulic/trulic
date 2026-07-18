@@ -187,14 +187,14 @@ stateDiagram-v2
 
 **Preconditions:**
 
-- `order.Items.length < 10` rejects `ItemLimitError.TooManyItems(order.Items.length + 1, 10)`
+- `order.Items.length < 10` rejects `ItemLimitError.TooManyItems { Current: order.Items.length + 1, Max: 10 }`
 
 **Verified behaviors:**
 
 - **Add Item** _[verified]_
   - `(Order.Draft, LineItem.Standard)` is { Items.length: 2, Total > 30.00, Items.contains(LineItem.Standard) }
 - **Item limit rejects** _[verified]_
-  - `(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard)` rejects ItemLimitError.TooManyItems(11, 10)
+  - `(Order.Draft with { Items: List.Repeat(LineItem.Standard, 10) }, LineItem.Standard)` rejects ItemLimitError.TooManyItems { Current: 11, Max: 10 }
 
 ### `pure MarkPriority(order: Order): Order`
 

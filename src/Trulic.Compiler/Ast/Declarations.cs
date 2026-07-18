@@ -294,7 +294,18 @@ public record VerifyAssertion(
     IReadOnlyList<AstNode> Inputs,
     VerifyExpectation Expected,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>
+    /// True when the row wrote the leading subject application with the explicit
+    /// <c>it(args)</c> keyword rather than the terse parenthesized sugar
+    /// <c>(args)</c> (ADR-0012). Both desugar to the same <see cref="Inputs"/>;
+    /// the flag lets the formatter render the row back in the form the author
+    /// chose. Only meaningful for function / proof / conjecture rows (transition
+    /// and projection rows name their subject explicitly).
+    /// </summary>
+    public bool SubjectExplicit { get; init; }
+}
 
 /// <summary>
 /// The expected outcome of a verify / proof / conjecture assertion.
@@ -344,7 +355,33 @@ public record VerifyPatternItem(
     FieldAssignment? Field,
     AstNode? Predicate,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>
+    /// True when the expectation was written with the colon field binder
+    /// (ADR-0012): <c>Total: value</c> (a <see cref="Field"/> equality) or
+    /// <c>Total: &gt; 30.00</c> / <c>Total: &gt; 30.00 &amp;&amp; &lt; 100.00</c>
+    /// / <c>Line: { … }</c> (a colon-bound <see cref="Predicate"/> desugared to
+    /// a comparison chain rooted at the field). A colon-less field comparison
+    /// (<c>Total &gt; 30.00</c>) is a bare <see cref="Predicate"/> with this
+    /// flag <see langword="false"/>; the analyzer flags it (TRULIC2068) and
+    /// <c>compile fix</c> rewrites it to the colon form. A genuine whole-subject
+    /// predicate (<c>Items.contains(x)</c>) is also colon-less but is not a
+    /// field comparison, so it is left alone.
+    /// </summary>
+    public bool ColonBound { get; init; }
+
+    /// <summary>
+    /// The colon-bound field path when the expectation is a comparison chain
+    /// (<c>Total: &gt; 30.00 &amp;&amp; &lt; 100.00</c>): the <see cref="Predicate"/>
+    /// is the desugared conjunction with this path as each comparison's left
+    /// operand, and the formatter factors the path back out to re-render the
+    /// colon form. Null for a value equality (carried in <see cref="Field"/>),
+    /// a bare whole-subject predicate, or a nested-block expectation (rendered
+    /// as its flattened conjunction).
+    /// </summary>
+    public IReadOnlyList<string>? BoundPath { get; init; }
+}
 
 // ---------------------------------------------------------------------------
 // Proof / Conjecture (property-based verification, #200)

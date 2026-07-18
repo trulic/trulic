@@ -279,4 +279,41 @@ public class SymbolFinderTests
         Assert.Equal("Integer", result.Symbol.Name);
         Assert.IsType<BuiltInMarker>(result.Symbol.Declaration);
     }
+
+    private const string ModuleWithIt = """
+        module Test.It
+
+        pure Sum(a: Integer, b: Integer): Integer
+          proof "addition commutes" forall (a, b) {
+            it(a, b) == it(b, a)
+          }
+        {
+          return a + b;
+        }
+        """;
+
+    [Fact]
+    public void FindSymbolAtPosition_OnSubjectKeywordIt_ResolvesToEnclosingFunction()
+    {
+        var workspace = CreateWorkspace(ModuleWithIt);
+
+        // The first `it` on the proof row (line 5, column 5).
+        var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///test.trulic", 5, 5);
+
+        Assert.NotNull(result);
+        Assert.Equal("Sum", result.Symbol.Name);
+        Assert.Equal(TokenKind.It, result.Token.Kind);
+    }
+
+    [Fact]
+    public void FindSymbolAtPosition_OnItInExpectation_AlsoResolvesToTheSubject()
+    {
+        var workspace = CreateWorkspace(ModuleWithIt);
+
+        // The second `it` (right-hand side of the equality) — `it(b, a)`.
+        var result = SymbolFinder.FindSymbolAtPosition(workspace, "file:///test.trulic", 5, 17);
+
+        Assert.NotNull(result);
+        Assert.Equal("Sum", result.Symbol.Name);
+    }
 }

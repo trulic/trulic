@@ -1287,7 +1287,7 @@ public sealed partial class Parser
         SkipNewlines();
 
         var assertions = new List<VerifyAssertion>();
-        while (Kind == TokenKind.LParen)
+        while (Kind is TokenKind.LParen or TokenKind.It)
         {
             assertions.Add(ParseFunctionVerifyAssertion());
             if (Kind != TokenKind.Newline)
@@ -1307,12 +1307,30 @@ public sealed partial class Parser
     private VerifyAssertion ParseFunctionVerifyAssertion()
     {
         var loc = Loc;
-        Advance(); // (
+
+        // The leading subject application (ADR-0012): the terse parenthesized
+        // sugar `(args)` or the explicit keyword form `it(args)`. Both desugar
+        // to the same input tuple; a leading `(` at row start is always an
+        // application (there is no one-tuple-vs-grouping ambiguity). Any *other*
+        // `it(...)` in the row (the expectation, or nested in an input) parses
+        // as an ItExpr application and is lowered later.
+        var explicitSubject = Kind == TokenKind.It;
+        if (explicitSubject)
+        {
+            Advance(); // it
+            Expect(TokenKind.LParen, "after `it` to apply the verify subject",
+                help: "`it` is the block's subject; apply it to inputs like a call: `it(a, b)`");
+        }
+        else
+        {
+            Advance(); // (
+        }
+
         var inputs = ParseCommaSep(ParseVerifyInput, TokenKind.RParen);
         Expect(TokenKind.RParen, "to close the verify inputs");
         SkipNewlines();
         var expectation = ParseVerifyExpectation(VerifyExpectationSet.Full);
-        return Spanned(new VerifyAssertion(inputs, expectation, loc));
+        return Spanned(new VerifyAssertion(inputs, expectation, loc) { SubjectExplicit = explicitSubject });
     }
 
     /// <summary>A verify input: a named input (<c>moment: "..."</c>) or an expression.</summary>
@@ -1466,14 +1484,134 @@ public sealed partial class Parser
     private VerifyPatternItem ParseVerifyPatternItem()
     {
         var loc = Loc;
+
+        // Colon-bound field expectation (ADR-0012): `Field: <expectation>` where
+        // the expectation is a value (equality), a comparison predicate
+        // (`Total: > 30.00`), a predicate chain (`Total: > 30.00 && < 100.00`,
+        // desugared to a conjunction), or a nested `{ }` block (structural).
         if (LooksLikeFieldPath())
         {
-            var field = ParseFieldAssignmentInternal();
-            return Spanned(new VerifyPatternItem(field, null, field.Location));
+            var path = ParseDottedNamePath();
+            Expect(TokenKind.Colon, "between the field name and its expectation",
+                help: "colon binds a field expectation: `Total: 42.00`, `Total: > 30.00`, or `Line: { Qty: 2 }`");
+            SkipNewlines();
+
+            // Comparison / predicate chain: the expectation rooted at the field.
+            if (IsPatternComparisonOp(Kind))
+            {
+                var predicate = ParseFieldExpectationChain(path);
+                return Spanned(new VerifyPatternItem(null, predicate, loc) { ColonBound = true, BoundPath = path });
+            }
+
+            // Nested structural block: each entry is desugared into a comparison
+            // rooted at `Field.<entry>` and folded into one conjunction.
+            if (Kind == TokenKind.LBrace)
+            {
+                var predicate = ParseNestedFieldExpectation(path);
+                return Spanned(new VerifyPatternItem(null, predicate, loc) { ColonBound = true });
+            }
+
+            // Plain value: a `Field: value` equality (kept as a FieldAssignment so
+            // the emitter's typed equality coercion applies).
+            var value = ParseExpr();
+            var field = Spanned(new FieldAssignment(path, value, loc));
+            return Spanned(new VerifyPatternItem(field, null, loc) { ColonBound = true });
         }
 
-        var predicate = ParseExpr();
-        return Spanned(new VerifyPatternItem(null, predicate, loc));
+        // A bare whole-subject predicate (`Items.contains(x)`), or a colon-less
+        // field comparison (`Total > 30.00`) that the analyzer flags (TRULIC2068)
+        // and `compile fix` migrates to the colon form.
+        var bare = ParseExpr();
+        return Spanned(new VerifyPatternItem(null, bare, loc));
+    }
+
+    private static bool IsPatternComparisonOp(TokenKind kind) => kind is
+        TokenKind.LessThan or TokenKind.GreaterThan or TokenKind.LessEqual
+        or TokenKind.GreaterEqual or TokenKind.EqualEqual or TokenKind.NotEqual;
+
+    /// <summary>An expression for a colon-bound field path used as the left of a
+    /// desugared comparison: a bare name is an <see cref="IdentifierExpr"/>, a
+    /// dotted path a <see cref="QualifiedIdentifierExpr"/> — both root at the
+    /// verify subject through the emitter/verification predicate rewrite.</summary>
+    private static AstNode FieldPathExpr(IReadOnlyList<string> path, SourceLocation loc) =>
+        path.Count == 1
+            ? new IdentifierExpr(path[0], loc)
+            : new QualifiedIdentifierExpr(path, loc);
+
+    /// <summary>
+    /// Parses a field expectation comparison chain (`> 30.00 && < 100.00`): each
+    /// conjunct is a bare comparison whose implicit left operand is the bound
+    /// field, desugared to <c>Field &gt; 30.00 &amp;&amp; Field &lt; 100.00</c>.
+    /// </summary>
+    private AstNode ParseFieldExpectationChain(IReadOnlyList<string> path)
+    {
+        AstNode result = ParseOneFieldComparison(path);
+        while (Kind is TokenKind.AndAnd or TokenKind.OrOr)
+        {
+            var op = Advance();
+            SkipNewlines();
+            AstNode right = IsPatternComparisonOp(Kind)
+                ? ParseOneFieldComparison(path)
+                : ParseExpr();
+            result = Spanned(new BinaryExpr(result, op.Value, right, result.Location));
+        }
+        return result;
+    }
+
+    private BinaryExpr ParseOneFieldComparison(IReadOnlyList<string> path)
+    {
+        var loc = Loc;
+        var op = Advance(); // comparison operator
+        var rhs = ParseAddSub();
+        return Spanned(new BinaryExpr(FieldPathExpr(path, loc), op.Value, rhs, loc));
+    }
+
+    /// <summary>
+    /// Parses a nested structural expectation (`{ Qty: 2, Price: > 0.00 }`) bound
+    /// to <paramref name="parent"/>, desugaring every entry into a predicate
+    /// rooted at <c>parent.Entry</c> and folding them into one conjunction. A
+    /// plain value entry becomes an equality (<c>==</c>); a comparison entry
+    /// keeps its operator; a further nested block recurses.
+    /// </summary>
+    private AstNode ParseNestedFieldExpectation(IReadOnlyList<string> parent)
+    {
+        var loc = Loc;
+        Advance(); // {
+        SkipNewlines();
+        var entries = InPatternContext(
+            () => ParseCommaSepTrailing(() => ParseNestedEntry(parent), TokenKind.RBrace, out _));
+        SkipNewlines();
+        Expect(TokenKind.RBrace, "to close the nested field expectation");
+
+        if (entries.Count == 0)
+            throw Error(
+                "a nested field expectation must contain at least one entry",
+                Current,
+                help: "list the fields to assert: `Line: { Qty: 2, Price: > 0.00 }`");
+
+        AstNode conjunction = entries[0];
+        for (int i = 1; i < entries.Count; i++)
+            conjunction = Spanned(new BinaryExpr(conjunction, "&&", entries[i], loc));
+        return conjunction;
+    }
+
+    private AstNode ParseNestedEntry(IReadOnlyList<string> parent)
+    {
+        var loc = Loc;
+        var sub = ParseDottedNamePath();
+        var fullPath = parent.Concat(sub).ToList();
+        Expect(TokenKind.Colon, "between the nested field name and its expectation");
+        SkipNewlines();
+
+        if (IsPatternComparisonOp(Kind))
+            return ParseFieldExpectationChain(fullPath);
+        if (Kind == TokenKind.LBrace)
+            return ParseNestedFieldExpectation(fullPath);
+
+        // Synthetic equality: anchor the desugared nodes at the entry start, not
+        // past the parsed value, so diagnostic / formatting spans stay accurate.
+        var value = ParseExpr();
+        return Spanned(new BinaryExpr(FieldPathExpr(fullPath, loc), "==", value, loc));
     }
 
     /// <summary>
@@ -1586,7 +1724,7 @@ public sealed partial class Parser
         SkipNewlines();
 
         var assertions = new List<VerifyAssertion>();
-        while (Kind == TokenKind.LParen)
+        while (Kind is TokenKind.LParen or TokenKind.It)
         {
             assertions.Add(ParseFunctionVerifyAssertion());
             if (Kind != TokenKind.Newline)

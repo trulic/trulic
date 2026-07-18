@@ -97,8 +97,8 @@ derivations, not a recommendation; prefer current OWASP guidance
 
 **Preconditions:**
 
-- `salt.length >= 8` rejects `SecurityError.WeakSalt(salt.length, 8)`
-- `iterations >= 100000` rejects `SecurityError.WeakIterations(iterations, 100000)`
+- `salt.length >= 8` rejects `SecurityError.WeakSalt { ActualLength: salt.length, MinimumLength: 8 }`
+- `iterations >= 100000` rejects `SecurityError.WeakIterations { Actual: iterations, Minimum: 100000 }`
 
 **Verified behaviors:**
 
@@ -106,8 +106,8 @@ derivations, not a recommendation; prefer current OWASP guidance
   - `("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)` == "Dq/FSAE9aDFLhneTCYV8JA1eJS7pdgr51O28euBcxUc="
   - `("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA512)` == "yl9A+WYl/cdMJk4k+cR0duy2+ZSMyis0deswmxZS3+rk9Ecyq2xm8D+bQC3D7yI7xjK0wPjLVr+oqCeyKE9Gpw=="
 - **parameter floors reject** _[verified]_
-  - `("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt(4, 8)
-  - `("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakIterations(99999, 100000)
+  - `("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 }
+  - `("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 }
 
 ### `public extern Pbkdf2Bytes(password: String, salt: Bytes, iterations: Int32, hashAlgorithm: HashAlgorithm): Result<Bytes, SecurityError>`
 
@@ -119,8 +119,8 @@ Same parameter floors as Pbkdf2: salt >= 8 bytes, iterations >= 100_000.
 
 **Preconditions:**
 
-- `salt.length >= 8` rejects `SecurityError.WeakSalt(salt.length, 8)`
-- `iterations >= 100000` rejects `SecurityError.WeakIterations(iterations, 100000)`
+- `salt.length >= 8` rejects `SecurityError.WeakSalt { ActualLength: salt.length, MinimumLength: 8 }`
+- `iterations >= 100000` rejects `SecurityError.WeakIterations { Actual: iterations, Minimum: 100000 }`
 
 **Verified behaviors:**
 
@@ -128,8 +128,8 @@ Same parameter floors as Pbkdf2: salt >= 8 bytes, iterations >= 100_000.
   - `("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA256)` == Bytes.FromHex("0eafc548013d68314b86779309857c240d5e252ee9760af9d4edbc7ae05cc547")
   - `("password", Bytes.FromString("saltsalt"), 100000, HashAlgorithm.SHA512)` == Bytes.FromHex("ca5f40f96625fdc74c264e24f9c47476ecb6f9948cca2b3475eb309b1652dfeae4f44732ab6c66f03f9b402dc3ef223bc632b4c0f8cb56bfa8a827b2284f46a7")
 - **parameter floors reject** _[verified]_
-  - `("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt(4, 8)
-  - `("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakIterations(99999, 100000)
+  - `("password", Bytes.FromString("salt"), 100000, HashAlgorithm.SHA256)` rejects SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 }
+  - `("password", Bytes.FromString("saltsalt"), 99999, HashAlgorithm.SHA256)` rejects SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 }
 
 ### `public extern VerifyPbkdf2Bytes(storedHash: Bytes, password: String, salt: Bytes, iterations: Int32, hashAlgorithm: HashAlgorithm): Boolean`
 

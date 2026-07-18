@@ -163,7 +163,7 @@ contextual SubmitOrder(order: Order): Order
       emit OrderEvent.OrderPlaced(order.Id);
       return order with { Status: OrderStatus.Confirmed };
     }
-    _ => reject OrderError.InvalidStateTransition("NonDraft", "Confirmed")
+    _ => reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Confirmed" }
   };
 }
 

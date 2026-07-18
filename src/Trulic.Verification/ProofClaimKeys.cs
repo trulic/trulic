@@ -63,7 +63,13 @@ public static class ProofClaimKeys
 
         for (int i = 0; i < modules.Count; i++)
         {
-            var module = UfcsRewriter.RewriteModule(modules[i]);
+            // Normalize identically to the discharge dispatcher — lower the
+            // subject keyword `it` (ADR-0012) before UFCS — so the claim key a
+            // non-leading `it(...)` row is stored under during verify matches the
+            // one `proof status` reconciles against (else a fresh claim reads as
+            // stale/uncached).
+            var module = UfcsRewriter.RewriteModule(
+                SubjectApplicationLowerer.LowerModuleForProperties(modules[i]));
             var sourceFile = i < modulePaths.Count ? modulePaths[i] : "";
 
             foreach (var fn in module.Declarations.OfType<FunctionDecl>())

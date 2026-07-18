@@ -123,7 +123,16 @@ public static class ProofConjectureDispatcher
             // it as a plain call. Using the same `UfcsRewriter` the
             // codegen path runs keeps property-tier semantics in lockstep
             // with what the runtime executes.
-            var module = UfcsRewriter.RewriteModule(modules[i]);
+            // Normalize the subject keyword `it` (ADR-0012) to concrete
+            // same-module calls before walking, so a proof/conjecture row like
+            // `it(a, b) == it(b, a)` discharges — the encoder and sampler both
+            // inline a same-module call. Lowering runs BEFORE UFCS so a member
+            // call on the subject (`it(x).Normalize()`) has a concrete receiver
+            // when UFCS resolves it; the discharge tiers see only plain calls,
+            // never `it`. Must match ProofClaimKeys.ForSource so verify and
+            // `proof status` agree on the claim key.
+            var module = UfcsRewriter.RewriteModule(
+                SubjectApplicationLowerer.LowerModuleForProperties(modules[i]));
             var sourceFile = modulePaths[i];
 
             // Build per-module lookups once; every proof and conjecture in

@@ -15,6 +15,6 @@ pure AddItem(sku: String, quantity: Integer): String
     ]
   }
 {
-  emit OrderEvent.ItemAdded(sku, quantity);
+  emit OrderEvent.ItemAdded { Sku: sku, Quantity: quantity };
   return sku;
 }

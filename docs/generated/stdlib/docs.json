@@ -653,11 +653,11 @@
           "checks": [
             {
               "condition": "salt.length >= 8",
-              "rejects": "SecurityError.WeakSalt(salt.length, 8)"
+              "rejects": "SecurityError.WeakSalt { ActualLength: salt.length, MinimumLength: 8 }"
             },
             {
               "condition": "iterations >= 100000",
-              "rejects": "SecurityError.WeakIterations(iterations, 100000)"
+              "rejects": "SecurityError.WeakIterations { Actual: iterations, Minimum: 100000 }"
             }
           ],
           "verifications": [
@@ -704,7 +704,7 @@
                   ],
                   "expected": {
                     "kind": "rejects",
-                    "value": "SecurityError.WeakSalt(4, 8)"
+                    "value": "SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 }"
                   }
                 },
                 {
@@ -716,7 +716,7 @@
                   ],
                   "expected": {
                     "kind": "rejects",
-                    "value": "SecurityError.WeakIterations(99999, 100000)"
+                    "value": "SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 }"
                   }
                 }
               ]
@@ -751,11 +751,11 @@
           "checks": [
             {
               "condition": "salt.length >= 8",
-              "rejects": "SecurityError.WeakSalt(salt.length, 8)"
+              "rejects": "SecurityError.WeakSalt { ActualLength: salt.length, MinimumLength: 8 }"
             },
             {
               "condition": "iterations >= 100000",
-              "rejects": "SecurityError.WeakIterations(iterations, 100000)"
+              "rejects": "SecurityError.WeakIterations { Actual: iterations, Minimum: 100000 }"
             }
           ],
           "verifications": [
@@ -802,7 +802,7 @@
                   ],
                   "expected": {
                     "kind": "rejects",
-                    "value": "SecurityError.WeakSalt(4, 8)"
+                    "value": "SecurityError.WeakSalt { ActualLength: 4, MinimumLength: 8 }"
                   }
                 },
                 {
@@ -814,7 +814,7 @@
                   ],
                   "expected": {
                     "kind": "rejects",
-                    "value": "SecurityError.WeakIterations(99999, 100000)"
+                    "value": "SecurityError.WeakIterations { Actual: 99999, Minimum: 100000 }"
                   }
                 }
               ]

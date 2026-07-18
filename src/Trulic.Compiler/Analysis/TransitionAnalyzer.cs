@@ -883,6 +883,8 @@ public static class TransitionAnalyzer
             IdentifierExpr id when id.Name != "_" => id.Name,
             QualifiedIdentifierExpr q when q.Parts.Count >= 2 => q.Parts[^1],
             CallExpr call => ExtractPatternVariantName(call.Target),
+            // Named-record destructuring pattern `E.Variant { … }` (ADR-0013).
+            ConstructExpr ctor => ctor.Type.Name.Split('.')[^1],
             _ => null
         };
     }
@@ -898,6 +900,8 @@ public static class TransitionAnalyzer
         {
             QualifiedIdentifierExpr q when q.Parts.Count >= 2 => string.Join(".", q.Parts.Take(q.Parts.Count - 1)),
             CallExpr call => ExtractPatternQualifier(call.Target),
+            ConstructExpr ctor when ctor.Type.Name.Contains('.') =>
+                ctor.Type.Name.Substring(0, ctor.Type.Name.LastIndexOf('.')),
             _ => null
         };
     }

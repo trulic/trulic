@@ -63,6 +63,13 @@ public enum UsageKind
 
     /// <summary>A fulfills spec ID occurrence.</summary>
     Fulfills,
+
+    /// <summary>The verify subject keyword <c>it</c> (ADR-0012), a reference to
+    /// the subject function for hover / find-references but NOT a rename target:
+    /// the token is the fixed keyword, and rewriting it to the new name would
+    /// leave an unparsable verify row (which accepts only <c>(</c> or <c>it</c>
+    /// at row start). Rename skips these spans.</summary>
+    SubjectKeyword,
 }
 
 /// <summary>

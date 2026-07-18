@@ -272,6 +272,34 @@ public sealed class SemanticAnalyzer
             AddModuleDiagnostics(module.Name, PropertyVerificationAnalyzer.Analyze(module));
         }
 
+        // Phase 12b: verify-surface grammar (ADR-0012 / ADR-0013). Named-record
+        // construction required for variants at arity ≥ 2 (TRULIC2067), and the
+        // colon binder required for single-field `is { … }` expectations
+        // (TRULIC2068). Runs on the original AST so positions match the source
+        // the `compile fix` migrations rewrite.
+        // First-wins on a duplicate module name (itself reported elsewhere);
+        // ToDictionary would throw on the collision.
+        var modulesByName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        foreach (var m in modules)
+            if (!modulesByName.ContainsKey(m.Name))
+                modulesByName[m.Name] = m;
+        foreach (var module in modules)
+        {
+            // Imported modules make their ≥2-field variants visible; index them
+            // too so a positionally-constructed imported variant is flagged.
+            var imported = module.Imports
+                .Select(i => i.ModulePath)
+                .Distinct(StringComparer.Ordinal)
+                .Where(p => !string.Equals(p, module.Name, StringComparison.Ordinal))
+                .Select(p => modulesByName.TryGetValue(p, out var m) ? m : null)
+                .Where(m => m is not null)
+                .Select(m => m!)
+                .ToList();
+            AddModuleDiagnostics(module.Name, VariantConstructionAnalyzer.Analyze(module, imported));
+            AddModuleDiagnostics(module.Name, VerifyExpectationAnalyzer.Analyze(module));
+            AddModuleDiagnostics(module.Name, SubjectKeywordAnalyzer.Analyze(module));
+        }
+
         // Phase 13: advisory `if`-reject → `check` precondition suggestions
         // (#209). Runs on the original AST — the suggested rewrite mirrors the
         // author's surface syntax (e.g. `order.Items.length`), which UFCS

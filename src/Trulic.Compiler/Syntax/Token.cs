@@ -71,6 +71,7 @@ public enum TokenKind
     ImplKeyword,
     Public,
     Namespace,
+    It,
 
     // Rounding modes
     Ceiling,
@@ -213,6 +214,7 @@ public sealed record Token(
         ["impl"] = TokenKind.ImplKeyword,
         ["public"] = TokenKind.Public,
         ["namespace"] = TokenKind.Namespace,
+        ["it"] = TokenKind.It,
 
         // Type and value constructors are PascalCase (booleans are lowercase, above).
         ["Some"] = TokenKind.Some,

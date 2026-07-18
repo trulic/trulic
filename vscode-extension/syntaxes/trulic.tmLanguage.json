@@ -1262,6 +1262,10 @@
           "match": "\\b(let|using|from|to|by|as|is|propagates|blocks|tagged|not|on)\\b"
         },
         {
+          "name": "variable.language.subject.trulic",
+          "match": "\\b(it)\\b"
+        },
+        {
           "name": "keyword.operator.logical.trulic",
           "match": "\\b(and|or)\\b"
         },

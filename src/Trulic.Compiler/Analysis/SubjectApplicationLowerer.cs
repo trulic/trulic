@@ -1,0 +1,259 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>
+/// Lowers the verify/proof/conjecture subject keyword <c>it</c> (ADR-0012) to a
+/// concrete application of the block's attached function. Every
+/// <c>it(args)</c> (an <see cref="ItExpr"/> applied via a
+/// <see cref="CallExpr"/>) — and a bare <c>it</c> for a zero-argument subject —
+/// becomes <c>Subject(args)</c>, a call whose target is produced by the caller's
+/// <c>makeTarget</c> factory. Two callers supply two targets:
+/// <list type="bullet">
+///   <item>codegen (<c>ManifestEmitter</c>) qualifies the call to the emitted
+///   functions class so the manifest compiles;</item>
+///   <item>the property tier (proof / conjecture discharge) uses a bare name,
+///   which the SMT encoder and the sampler both resolve by inlining the
+///   same-module function.</item>
+/// </list>
+/// The leading subject application of a row (<c>(args)</c> sugar or explicit
+/// <c>it(args)</c>) is destructured by the parser into
+/// <see cref="VerifyAssertion.Inputs"/> and never becomes an <see cref="ItExpr"/>;
+/// this lowerer only rewrites the remaining occurrences — inside an input
+/// expression (nested <c>it</c>) or inside the expectation.
+/// </summary>
+public static class SubjectApplicationLowerer
+{
+    /// <summary>
+    /// Lowers every function's verify / proof / conjecture rows so each
+    /// <c>it</c> becomes a bare-name call to the enclosing function
+    /// (<c>it(b, a)</c> → <c>Name(b, a)</c>). The property tier's SMT encoder and
+    /// sampler both resolve a same-module call by inlining that function, so this
+    /// makes real algebraic-property claims (commutativity, idempotence)
+    /// dischargeable. Applied as a module normalization at the discharge seam,
+    /// alongside UFCS rewriting.
+    /// </summary>
+    public static ModuleDecl LowerModuleForProperties(ModuleDecl module)
+    {
+        var declarations = module.Declarations
+            .Select(d => d is FunctionDecl fn ? LowerFunction(fn) : d)
+            .ToList();
+        return module with { Declarations = declarations };
+    }
+
+    private static FunctionDecl LowerFunction(FunctionDecl fn)
+    {
+        if (fn.VerifyBlocks.Count == 0 && fn.ProofBlocks.Count == 0 && fn.ConjectureBlocks.Count == 0)
+            return fn;
+
+        Func<SourceLocation, AstNode> mk = loc => new IdentifierExpr(fn.Name, loc);
+
+        VerifyBlock LowerBlock(VerifyBlock b) =>
+            b with { Assertions = b.Assertions.Select(a => Lower(a, mk)).ToList() };
+
+        return fn with
+        {
+            VerifyBlocks = fn.VerifyBlocks.Select(LowerBlock).ToList(),
+            ProofBlocks = fn.ProofBlocks
+                .Select(p => p with { Assertions = p.Assertions.Select(a => Lower(a, mk)).ToList() }).ToList(),
+            ConjectureBlocks = fn.ConjectureBlocks
+                .Select(c => c with { Assertions = c.Assertions.Select(a => Lower(a, mk)).ToList() }).ToList(),
+        };
+    }
+
+    /// <summary>
+    /// Rewrites every <c>it</c> occurrence in an assertion's inputs and
+    /// expectation to a concrete call to the subject built by
+    /// <paramref name="makeTarget"/>.
+    /// </summary>
+    public static VerifyAssertion Lower(VerifyAssertion assertion, Func<SourceLocation, AstNode> makeTarget)
+    {
+        var inputs = assertion.Inputs.Select(i => Rewrite(i, makeTarget)).ToList();
+        var expected = LowerExpectation(assertion.Expected, makeTarget);
+        return assertion with { Inputs = inputs, Expected = expected };
+    }
+
+    /// <summary>True when any <c>it</c> occurs outside the leading subject
+    /// application — i.e. this assertion needs lowering before it reaches an
+    /// emitter or the property tier.</summary>
+    public static bool ContainsIt(VerifyAssertion assertion) =>
+        assertion.Inputs.Any(ContainsIt) || ExpectationContainsIt(assertion.Expected);
+
+    private static VerifyExpectation LowerExpectation(VerifyExpectation e, Func<SourceLocation, AstNode> mk)
+    {
+        return e with
+        {
+            EqualityValue = e.EqualityValue is null ? null : Rewrite(e.EqualityValue, mk),
+            RejectsValue = e.RejectsValue is null ? null : Rewrite(e.RejectsValue, mk),
+            EmitsValues = e.EmitsValues?.Select(v => Rewrite(v, mk)).ToList(),
+            PatternItems = e.PatternItems?.Select(p => LowerPatternItem(p, mk)).ToList(),
+        };
+    }
+
+    private static VerifyPatternItem LowerPatternItem(VerifyPatternItem item, Func<SourceLocation, AstNode> mk) =>
+        item with
+        {
+            Field = item.Field is null ? null : (FieldAssignment)Rewrite(item.Field, mk),
+            Predicate = item.Predicate is null ? null : Rewrite(item.Predicate, mk),
+        };
+
+    private static bool ExpectationContainsIt(VerifyExpectation e) =>
+        (e.EqualityValue is not null && ContainsIt(e.EqualityValue))
+        || (e.RejectsValue is not null && ContainsIt(e.RejectsValue))
+        || (e.EmitsValues is not null && e.EmitsValues.Any(ContainsIt))
+        || (e.PatternItems is not null && e.PatternItems.Any(p =>
+            (p.Field is not null && ContainsIt(p.Field)) || (p.Predicate is not null && ContainsIt(p.Predicate))));
+
+    // The subject keyword occurs anywhere `it` sits under a node. Reuse the
+    // shared AstWalk.Children traversal so a new AST node kind can never be
+    // silently omitted from the search (the omission class behind #534).
+    private static bool ContainsIt(AstNode node) =>
+        node is ItExpr || AstWalk.Children(node).Any(ContainsIt);
+
+    /// <summary>
+    /// Structurally rewrites <paramref name="node"/>, replacing each
+    /// <c>it</c> / <c>it(args)</c> with a concrete subject call. Recurses through
+    /// every expression form a verify row can carry.
+    /// </summary>
+    private static AstNode Rewrite(AstNode node, Func<SourceLocation, AstNode> mk)
+    {
+        switch (node)
+        {
+            case CallExpr { Target: ItExpr } call:
+                return new CallExpr(mk(call.Location), call.Arguments.Select(a => Rewrite(a, mk)).ToList(), call.Location);
+
+            case ItExpr it:
+                // A bare `it` names the zero-argument subject application.
+                return new CallExpr(mk(it.Location), Array.Empty<AstNode>(), it.Location);
+
+            case CallExpr call:
+                return call with
+                {
+                    Target = Rewrite(call.Target, mk),
+                    Arguments = call.Arguments.Select(a => Rewrite(a, mk)).ToList(),
+                };
+
+            case BinaryExpr bin:
+                return bin with { Left = Rewrite(bin.Left, mk), Right = Rewrite(bin.Right, mk) };
+
+            case UnaryExpr un:
+                return un with { Operand = Rewrite(un.Operand, mk) };
+
+            case MemberAccessExpr ma:
+                return ma with { Object = Rewrite(ma.Object, mk) };
+
+            case IndexExpr idx:
+                return idx with { Collection = Rewrite(idx.Collection, mk), Index = Rewrite(idx.Index, mk) };
+
+            case ListExpr list:
+                return list with { Elements = list.Elements.Select(e => Rewrite(e, mk)).ToList() };
+
+            case IfExpr ife:
+                return ife with
+                {
+                    Condition = Rewrite(ife.Condition, mk),
+                    ThenBranch = Rewrite(ife.ThenBranch, mk),
+                    ElseBranch = Rewrite(ife.ElseBranch, mk),
+                };
+
+            case SomeExpr some:
+                return some with { Value = Rewrite(some.Value, mk) };
+
+            case RoundedDivisionExpr div:
+                return div with
+                {
+                    Left = Rewrite(div.Left, mk),
+                    Right = Rewrite(div.Right, mk),
+                    Increment = div.Increment is null ? null : Rewrite(div.Increment, mk),
+                };
+
+            case LambdaExpr lambda:
+                return lambda with { Body = Rewrite(lambda.Body, mk) };
+
+            case WithExpr with:
+                return with with
+                {
+                    Base = Rewrite(with.Base, mk),
+                    Assignments = with.Assignments.Select(a => Rewrite(a, mk)).ToList(),
+                };
+
+            case ConstructExpr construct:
+                return construct with
+                {
+                    Assignments = construct.Assignments.Select(a => (FieldAssignment)Rewrite(a, mk)).ToList(),
+                };
+
+            case FieldAssignment fa:
+                return fa with { Value = Rewrite(fa.Value, mk) };
+
+            case IndexedFieldAssignment ifa:
+                // A deep-path `with` update (`Items[i].Qty: it(1)`) carries `it`
+                // in an index expression or the assigned value.
+                return ifa with
+                {
+                    Segments = ifa.Segments
+                        .Select(s => s.Index is null ? s : s with { Index = Rewrite(s.Index, mk) }).ToList(),
+                    Value = Rewrite(ifa.Value, mk),
+                };
+
+            case MatchExpr match:
+                return match with
+                {
+                    Subject = Rewrite(match.Subject, mk),
+                    Arms = match.Arms.Select(arm => arm with
+                    {
+                        Guard = arm.Guard is null ? null : Rewrite(arm.Guard, mk),
+                        Body = Rewrite(arm.Body, mk),
+                    }).ToList(),
+                };
+
+            case TableExpr table:
+                return table with
+                {
+                    InputVars = table.InputVars.Select(v => Rewrite(v, mk)).ToList(),
+                    Rows = table.Rows.Select(row => row with { Result = Rewrite(row.Result, mk) }).ToList(),
+                };
+
+            // Statement forms a match-arm body / block can wrap an expression in
+            // (an arm body parses to an ExprStatement or ReturnStatement). Kept
+            // in lockstep with the AstWalk.Children set ContainsIt walks so an
+            // `it` can never be detected but left un-rewritten.
+            case Block block:
+                return block with
+                {
+                    Statements = block.Statements.Select(s => Rewrite(s, mk)).ToList(),
+                    TrailingExpr = block.TrailingExpr is null ? null : Rewrite(block.TrailingExpr, mk),
+                };
+
+            case ExprStatement exprStmt:
+                return exprStmt with { Expression = Rewrite(exprStmt.Expression, mk) };
+
+            case ReturnStatement ret:
+                return ret with { Value = Rewrite(ret.Value, mk) };
+
+            case LetStatement let:
+                return let with { Value = Rewrite(let.Value, mk) };
+
+            case IfStatement ifs:
+                return ifs with
+                {
+                    Condition = Rewrite(ifs.Condition, mk),
+                    ThenBlock = (Block)Rewrite(ifs.ThenBlock, mk),
+                    ElseBlock = ifs.ElseBlock is null ? null : (Block)Rewrite(ifs.ElseBlock, mk),
+                };
+
+            case EmitStatement emit:
+                return emit with { Event = Rewrite(emit.Event, mk) };
+
+            case RejectStatement rej:
+                return rej with { Error = Rewrite(rej.Error, mk) };
+
+            // Leaves with no `it` to rewrite.
+            default:
+                return node;
+        }
+    }
+}

@@ -515,6 +515,49 @@ public static class DiagnosticCodes
     /// </summary>
     public const string UnrecognizedTransitionTarget = "TRULIC2066";
 
+    /// <summary>
+    /// A union / error variant with two or more payload fields is constructed
+    /// (or destructured in a <c>match</c> pattern) positionally
+    /// (<c>TooManyItems(count, max)</c>) rather than by named record
+    /// (<c>TooManyItems { Count: count, Max: max }</c>) — ADR-0013. Two
+    /// same-typed fields can be silently swapped in the positional form,
+    /// reintroducing the argument-order bug class named fields exist to remove.
+    /// Named construction is required at arity ≥ 2 (positional stays legal at
+    /// 0–1 fields, where nothing can be misordered). <c>compile fix</c> rewrites
+    /// the positional form to the named record using the declared field order.
+    /// </summary>
+    public const string PositionalVariantConstruction = "TRULIC2067";
+
+    /// <summary>
+    /// An <c>is { … }</c> verify expectation asserts a single field with a
+    /// colon-less comparison (<c>Total &gt; 30.00</c>) rather than the colon
+    /// field binder (<c>Total: &gt; 30.00</c>) — ADR-0012. The colon binder is
+    /// the single, uniform field-expectation surface; a whole-subject predicate
+    /// (<c>Items.contains(x)</c>) stays bare. <c>compile fix</c> inserts the
+    /// colon.
+    /// </summary>
+    public const string ColonlessFieldComparison = "TRULIC2068";
+
+    /// <summary>
+    /// The subject keyword <c>it</c> (ADR-0012) appears outside a verify / proof
+    /// / conjecture subject row — in a function body, a <c>check</c>, a field
+    /// default, a transition arrow, a projection handler, or a transition /
+    /// projection verify row (whose subject is named explicitly, not <c>it</c>).
+    /// <c>it</c> only denotes the attached function's subject inside its own
+    /// verify / proof / conjecture rows; anywhere else it is an unresolved
+    /// reference (and would otherwise reach codegen as an internal error).
+    /// </summary>
+    public const string SubjectKeywordOutsideVerify = "TRULIC2069";
+
+    /// <summary>
+    /// A named-record variant construction (ADR-0013) assigns a field the variant
+    /// does not declare (a typo or a surplus field), or omits a declared one.
+    /// Codegen lowers the named record to the positional factory by declared
+    /// field order, so an unknown assignment would be silently dropped and a
+    /// missing one would misalign — surface it instead.
+    /// </summary>
+    public const string InvalidVariantConstructionField = "TRULIC2070";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
