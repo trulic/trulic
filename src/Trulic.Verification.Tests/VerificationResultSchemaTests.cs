@@ -1,0 +1,281 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using System.Text.Json;
+using System.Text.Json.Nodes;
+using System.Text.Json.Serialization;
+using Json.Schema;
+using Trulic.Verification;
+using Xunit;
+
+namespace Trulic.Verification.Tests;
+
+/// <summary>
+/// Pins <c>docs/spec/verification-result.schema.json</c> against the
+/// <see cref="VerificationResult"/> record it describes (#293). The schema is
+/// hand-maintained (the <c>doc-artifact</c> / <c>parse-result</c> discipline —
+/// there is no generator for this record), so this is the CI drift check that
+/// fails when the C# record and the JSON schema diverge: every serialized
+/// field and every enum value present in one must be present in the other.
+///
+/// <para>Two independent guards: a <em>structural</em> guard reflects over the
+/// record and its enums and asserts an exact bijection with the schema's
+/// property names, <c>required</c> set, and enum members (so an added or
+/// renamed field / enum member fails here until the schema is updated); a
+/// <em>conformance</em> guard serializes real instances the way
+/// <c>Trulic.Verification</c> does and validates them against the schema (so a
+/// type or shape mismatch fails too).</para>
+/// </summary>
+public class VerificationResultSchemaTests
+{
+    private static readonly string SchemaPath =
+        Path.Combine(AppContext.BaseDirectory, "spec", "verification-result.schema.json");
+
+    /// <summary>
+    /// The exact serialization <c>Trulic.Verification</c> uses for these
+    /// records: PascalCase property names (no naming policy) and string-valued
+    /// enums, matching the committed <c>proof-status.json</c> sidecar
+    /// (<see cref="ProofStatus.ExportSidecar(string, string)"/>).
+    /// </summary>
+    private static readonly JsonSerializerOptions ResultJsonOptions = new()
+    {
+        Converters = { new JsonStringEnumConverter() },
+    };
+
+    private static JsonSchema LoadSchema() => JsonSchema.FromText(File.ReadAllText(SchemaPath));
+
+    private static JsonDocument LoadSchemaDoc() => JsonDocument.Parse(File.ReadAllText(SchemaPath));
+
+    private static string ToPascalMembers(IEnumerable<string> names) =>
+        string.Join(", ", names.OrderBy(n => n, StringComparer.Ordinal));
+
+    /// <summary>Public instance property names of a record type, as serialized (verbatim).</summary>
+    private static List<string> RecordPropertyNames(Type t) =>
+        t.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Select(p => p.Name)
+            .ToList();
+
+    /// <summary>Property keys declared under a schema object node's <c>properties</c>.</summary>
+    private static List<string> SchemaPropertyNames(JsonElement objectNode) =>
+        objectNode.GetProperty("properties").EnumerateObject().Select(p => p.Name).ToList();
+
+    /// <summary>The <c>enum</c> string members of a <c>$defs</c> entry.</summary>
+    private static List<string> SchemaDefEnum(JsonDocument doc, string defName) =>
+        doc.RootElement.GetProperty("$defs").GetProperty(defName).GetProperty("enum")
+            .EnumerateArray().Select(e => e.GetString()!).ToList();
+
+    private static JsonElement SchemaDef(JsonDocument doc, string defName) =>
+        doc.RootElement.GetProperty("$defs").GetProperty(defName);
+
+    [Fact]
+    public void Schema_FileExists_AndParsesAsJsonSchema()
+    {
+        Assert.True(File.Exists(SchemaPath), $"schema not found at {SchemaPath}");
+        Assert.NotNull(LoadSchema());
+    }
+
+    [Fact]
+    public void SchemaVersion_IsPinned()
+    {
+        // Mirrors DocArtifactSchemaTests.SchemaVersion_MatchesEmitterVersion:
+        // a version bump without a CHANGELOG entry must be visible in review.
+        using var doc = LoadSchemaDoc();
+        Assert.Equal("0.1", doc.RootElement.GetProperty("schemaVersion").GetString());
+    }
+
+    // ---- Structural drift: property-name bijections ------------------------
+
+    [Fact]
+    public void RootProperties_MirrorRecordVerbatim()
+    {
+        using var doc = LoadSchemaDoc();
+        var schemaProps = SchemaPropertyNames(doc.RootElement);
+        var recordProps = RecordPropertyNames(typeof(VerificationResult));
+
+        Assert.Equal(ToPascalMembers(recordProps), ToPascalMembers(schemaProps));
+    }
+
+    [Fact]
+    public void RequiredSet_MatchesNonNullableProperties()
+    {
+        // A property is required iff it is always present in a serialization:
+        // a non-nullable value type or a non-nullable reference type. The
+        // nullable-with-default-null fields are optional.
+        var ctx = new NullabilityInfoContext();
+        var expectedRequired = typeof(VerificationResult)
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(p => IsNonNullable(p, ctx))
+            .Select(p => p.Name);
+
+        using var doc = LoadSchemaDoc();
+        var schemaRequired = doc.RootElement.GetProperty("required")
+            .EnumerateArray().Select(e => e.GetString()!);
+
+        Assert.Equal(ToPascalMembers(expectedRequired), ToPascalMembers(schemaRequired));
+    }
+
+    private static bool IsNonNullable(PropertyInfo p, NullabilityInfoContext ctx)
+    {
+        var t = p.PropertyType;
+        if (t.IsValueType)
+            return Nullable.GetUnderlyingType(t) is null;
+        return ctx.Create(p).ReadState == NullabilityState.NotNull;
+    }
+
+    [Theory]
+    [InlineData(typeof(ConsumedRef), "consumedRef")]
+    [InlineData(typeof(BranchStep), "branchStep")]
+    [InlineData(typeof(BindingValue), "bindingValue")]
+    [InlineData(typeof(WitnessModel), "witnessModel")]
+    [InlineData(typeof(ExecutionTrace), "executionTrace")]
+    public void NestedRecordProperties_MirrorSchemaDef(Type recordType, string defName)
+    {
+        using var doc = LoadSchemaDoc();
+        var schemaProps = SchemaPropertyNames(SchemaDef(doc, defName));
+        var recordProps = RecordPropertyNames(recordType);
+
+        Assert.Equal(ToPascalMembers(recordProps), ToPascalMembers(schemaProps));
+    }
+
+    // ---- Structural drift: enum bijections ---------------------------------
+
+    [Fact]
+    public void FourStateModel_MapsExactly()
+    {
+        // Per CLAUDE.md N-state -> M-vocabulary guidance: assert the FULL
+        // mapping, every state to its exact spelling, and the exact count —
+        // an existence check would pass even if a fifth state leaked in or one
+        // was mis-spelled.
+        using var doc = LoadSchemaDoc();
+        var schemaStates = SchemaDefEnum(doc, "verificationState");
+        var enumStates = Enum.GetNames<VerificationState>();
+
+        Assert.Equal(new[] { "Verified", "Failed", "Unverified", "Refused" }, schemaStates);
+        Assert.Equal(4, enumStates.Length);
+        // Ordered equality: Enum.GetNames returns declaration (value) order,
+        // which the schema mirrors — so a reordering or drift fails here.
+        Assert.Equal(enumStates, schemaStates);
+    }
+
+    [Theory]
+    [InlineData(typeof(VerificationState), "verificationState")]
+    [InlineData(typeof(ModuleVcClaim), "moduleVcClaim")]
+    [InlineData(typeof(VcTier), "vcTier")]
+    [InlineData(typeof(VerificationFailureReason), "verificationFailureReason")]
+    [InlineData(typeof(WitnessKind), "witnessKind")]
+    public void Enum_MembersMirrorSchema(Type enumType, string defName)
+    {
+        using var doc = LoadSchemaDoc();
+        var schemaMembers = SchemaDefEnum(doc, defName);
+        var enumMembers = Enum.GetNames(enumType);
+
+        // Bijection (order-independent) plus exact count: neither side may
+        // carry a member the other lacks.
+        Assert.Equal(ToPascalMembers(enumMembers), ToPascalMembers(schemaMembers));
+        Assert.Equal(enumMembers.Length, schemaMembers.Count);
+    }
+
+    // ---- Conformance: serialized instances validate against the schema -----
+
+    [Fact]
+    public void MinimalVerifiedRow_ConformsToSchema()
+    {
+        // The common shape: a verify-block row that held. Most fields null.
+        var result = new VerificationResult(
+            EntryName: "verify_ApplyDiscount_basic",
+            SourceFile: "Billing.trulic",
+            Line: 12,
+            Column: 3,
+            State: VerificationState.Verified,
+            TargetFunction: "Billing.ApplyDiscount");
+
+        AssertConformsToSchema(result);
+    }
+
+    [Fact]
+    public void FullyPopulatedModuleVcRow_ConformsToSchema()
+    {
+        // A rich module-VC failure row that exercises every optional field and
+        // every nested $def (witness tree, consumed refs, tier, branch path,
+        // execution trace) so the schema entries for them stay honest.
+        var witness = new WitnessModel(
+            WitnessKind.Shape,
+            Fields: new Dictionary<string, WitnessModel>
+            {
+                ["Total"] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: "-1.00"),
+                ["Status"] = new WitnessModel(WitnessKind.Variant, VariantName: "Draft"),
+                ["Items"] = new WitnessModel(
+                    WitnessKind.List,
+                    Elements: new[] { new WitnessModel(WitnessKind.Primitive, PrimitiveValue: "widget") }),
+            });
+
+        var trace = new ExecutionTrace(
+            Bindings: new[] { new BindingValue(0, "item", "-1.00", Pii: false) },
+            Branches: new[] { new BranchStep(0, 1) });
+
+        var result = new VerificationResult(
+            EntryName: "invariant_Order",
+            SourceFile: "Billing.trulic",
+            Line: 40,
+            Column: 5,
+            State: VerificationState.Failed,
+            Message: "invariant Total >= 0 violated",
+            Actual: "-1.00",
+            Expected: ">= 0",
+            TraceHashes: new ulong[] { 1UL, ulong.MaxValue },
+            TargetFunction: "Billing.Confirm",
+            Claim: ModuleVcClaim.InvariantPreservation,
+            Reason: VerificationFailureReason.InvariantViolated,
+            Witness: witness,
+            ConsumedSymbols: new[] { new ConsumedRef("Billing.Order", 42UL) },
+            ConsumedProofs: new[] { new ConsumedRef("Billing.NonNegative", 7UL) },
+            Tier: VcTier.Fast,
+            BranchPath: new[] { new BranchStep(0, 1) },
+            Trace: trace);
+
+        AssertConformsToSchema(result);
+    }
+
+    [Theory]
+    [InlineData(VerificationState.Verified)]
+    [InlineData(VerificationState.Failed)]
+    [InlineData(VerificationState.Unverified)]
+    [InlineData(VerificationState.Refused)]
+    public void EveryState_SerializesToAnAcceptedString(VerificationState state)
+    {
+        // The serialized state string must be one the schema's enum admits —
+        // catches a state whose serialized spelling drifts from the schema.
+        var result = new VerificationResult(
+            EntryName: "e", SourceFile: "f.trulic", Line: 1, Column: 1, State: state,
+            Reason: state == VerificationState.Verified ? null : VerificationFailureReason.EncoderError,
+            Tier: VcTier.Background);
+
+        AssertConformsToSchema(result);
+    }
+
+    private static void AssertConformsToSchema(VerificationResult result)
+    {
+        var json = JsonSerializer.Serialize(result, ResultJsonOptions);
+        var node = JsonNode.Parse(json);
+        var evaluation = LoadSchema().Evaluate(node, new EvaluationOptions
+        {
+            OutputFormat = OutputFormat.List,
+            RequireFormatValidation = true,
+        });
+
+        if (evaluation.IsValid) return;
+
+        var messages = new List<string>();
+        foreach (var detail in evaluation.Details)
+        {
+            if (detail.IsValid || detail.Errors is null) continue;
+            foreach (var err in detail.Errors)
+                messages.Add($"  {detail.InstanceLocation} ({err.Key}): {err.Value}");
+        }
+        Assert.Fail(
+            "VerificationResult JSON failed schema validation:\n" +
+            json + "\n" + string.Join("\n", messages));
+    }
+}
