@@ -202,6 +202,29 @@ internal static class RejectionCompletenessGenerator
             _variantsByErrorOrUnion = variantsByErrorOrUnion;
         }
 
+        /// <summary>Records a named-record variant construction whose type is
+        /// <paramref name="constructTypeName"/> (either <c>Union.Variant</c> or a
+        /// bare <c>Variant</c>), keyed as <c>Union.Variant</c> to match the
+        /// reachability set — only when the name resolves to a real declared
+        /// variant, mirroring the qualified-identifier guard.</summary>
+        private void RecordConstructedVariant(string constructTypeName)
+        {
+            var parts = constructTypeName.Split('.');
+            var variantName = parts[^1];
+            if (parts.Length >= 2)
+            {
+                var unionName = parts[^2];
+                if (_variantsByErrorOrUnion.TryGetValue(unionName, out var siblings)
+                    && siblings.Any(v => v.Name == variantName))
+                    _constructed.Add($"{unionName}.{variantName}");
+                return;
+            }
+            // Bare variant name: find the unique owning union/error.
+            foreach (var kv in _variantsByErrorOrUnion)
+                if (kv.Value.Any(v => v.Name == variantName))
+                    _constructed.Add($"{kv.Key}.{variantName}");
+        }
+
         public void Visit(AstNode? node)
         {
             if (node is null) return;
@@ -301,6 +324,12 @@ internal static class RejectionCompletenessGenerator
                     Visit(fa.Value);
                     break;
                 case ConstructExpr ce:
+                    // Named-record variant construction `E.Variant { … }`
+                    // (ADR-0013) reaches the variant just as the positional
+                    // `E.Variant(…)` form does — record it so the rejection is
+                    // not falsely reported dead. The variant name is the last
+                    // dotted segment of the construct type.
+                    RecordConstructedVariant(ce.Type.Name);
                     foreach (var asn in ce.Assignments) Visit(asn);
                     break;
                 case SomeExpr se:

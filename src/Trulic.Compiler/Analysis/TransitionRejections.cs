@@ -148,6 +148,9 @@ internal static class TransitionRejections
     {
         CallExpr { Target: QualifiedIdentifierExpr q } when q.Parts.Count >= 2 => q.Parts[^2],
         QualifiedIdentifierExpr q when q.Parts.Count >= 2 => q.Parts[^2],
+        // Named-record variant rejection `E.Variant { … }` (ADR-0013): the union
+        // is the segment before the variant in the construct type.
+        ConstructExpr { Type: var t } when t.Name.Contains('.') => t.Name.Split('.')[^2],
         _ => null
     };
 }

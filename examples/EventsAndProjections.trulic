@@ -78,10 +78,14 @@ contextual SubmitOrder(order: Order): Order
 {
   match order.Status {
     Draft => {
-      emit OrderEvent.OrderSubmitted(order.Id, order.CustomerId, Moment);
+      emit OrderEvent.OrderSubmitted {
+        OrderId: order.Id,
+        CustomerId: order.CustomerId,
+        At: Moment,
+      };
       return order with { Status: OrderStatus.Submitted };
     }
-    _ => reject OrderError.InvalidStateTransition("NonDraft", "Submitted")
+    _ => reject OrderError.InvalidStateTransition { From: "NonDraft", To: "Submitted" }
   };
 }
 
