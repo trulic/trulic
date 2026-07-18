@@ -28,15 +28,16 @@ internal static class RejectionWitnessIndex
         IReadOnlyList<VerificationResult> executedResults)
     {
         // Index passing manifest verify rows by (TargetFunction, EntryName).
-        // Proof / conjecture / module-VC rows are excluded — only executed
-        // known-answer verify vectors are concrete witnesses.
+        // Module-VC rows are excluded by their non-None Claim. The join below
+        // keys strictly on verify-derived entry names (VerifyEntryNaming), so
+        // proof / conjecture results never match a verify assertion — no
+        // EntryName prefix filter is needed, and adding one wrongly excludes a
+        // verify block on a function literally named `proof_*` / `conjecture_*`.
         var passed = new HashSet<(string Target, string Entry)>();
         foreach (var r in executedResults)
         {
             if (r.State != VerificationState.Verified) continue;
             if (r.Claim != ModuleVcClaim.None) continue;
-            if (r.EntryName.StartsWith("proof_", StringComparison.Ordinal)) continue;
-            if (r.EntryName.StartsWith("conjecture_", StringComparison.Ordinal)) continue;
             passed.Add((r.TargetFunction, r.EntryName));
         }
 
