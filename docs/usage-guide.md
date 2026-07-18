@@ -643,7 +643,7 @@ pure ExtractEmailDomain(email: @PII Email): String
 
 ## 15. Boundary Patterns
 
-Some domain rules depend on facts that Trulic functions cannot compute themselves — uniqueness across an aggregate boundary, an authorization check against an identity service, an availability lookup. These facts require I/O, and Trulic's capability set is deliberately closed at `Moment` / `CauseId` / `Seed`. The patterns in this section show how the host supplies the missing data so the rule itself still lives in Trulic.
+Some domain rules depend on facts that Trulic functions cannot compute themselves — uniqueness across an aggregate boundary, an authorization check against an identity service, an availability lookup. These facts require I/O, and Trulic's capability set is deliberately closed at `Moment` / `CauseId`. The patterns in this section show how the host supplies the missing data so the rule itself still lives in Trulic.
 
 ### 15.1 Preconditions for Cross-Aggregate Facts
 
