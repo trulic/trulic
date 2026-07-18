@@ -37,7 +37,8 @@ public static class VerifyDiagnosticsConverter
         var choice = VerificationStatePolicy.ClaimKindOf(result).DiagnosticFor(
             result.State.ToPolicy(),
             result.Reason == VerificationFailureReason.ExternTaint,
-            result.Reason == VerificationFailureReason.TimeoutInDischarge);
+            result.Reason == VerificationFailureReason.TimeoutInDischarge,
+            result.Reason == VerificationFailureReason.DefectFreedomUnproven);
         if (choice is not DiagnosticChoice.Variants.Emit emit) return null;
 
         return new CompilerDiagnostic(

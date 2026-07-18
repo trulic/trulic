@@ -39,6 +39,14 @@ public enum VcTier
 public enum VerificationFailureReason
 {
     RejectionVariantDead,
+
+    /// <summary>
+    /// Rejection-completeness discharged symbolically (ADR-0010) but the solver
+    /// could not decide whether the variant's guard is satisfiable — the VC is
+    /// <c>Refused</c> carrying this reason rather than falsely Verified or Failed.
+    /// </summary>
+    RejectionProducibilityUnknown,
+
     InvariantViolated,
     TypeUninhabited,
     MatchInputUncovered,
@@ -58,6 +66,17 @@ public enum VerificationFailureReason
     RefusedOperator,
     CallDepthExceeded,
     EncoderError,
+
+    /// <summary>
+    /// A <c>proof</c> holds over unbounded ℤ but the engine could not establish
+    /// <em>defect-freedom</em> over the quantified domain (ADR-0009): an integer
+    /// <c>+ - *</c> intermediate can overflow its runtime width. Because the
+    /// generated code checks and <em>throws</em>, a bare <c>Verified</c> would
+    /// over-claim, so the outcome is <c>Refused</c> carrying this reason and
+    /// TRULIC3016, with a bound-the-input hint. A widenable "can't-yet": a
+    /// <c>where</c> clause / <c>check</c> that bounds the domain closes it.
+    /// </summary>
+    DefectFreedomUnproven,
 
     /// <summary>
     /// The VC is well-formed and within the encoder substrate's scope, but

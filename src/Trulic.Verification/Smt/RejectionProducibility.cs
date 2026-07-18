@@ -1,0 +1,324 @@
+using System.Collections.Generic;
+using Microsoft.Z3;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Verification.Smt;
+
+/// <summary>
+/// Symbolic producibility check for rejection-completeness (ADR-0010, tier 2).
+/// A declared rejection variant is <em>producible</em> when some input reaches a
+/// site that constructs it. The pre-pass already established that a construction
+/// site exists syntactically; this discharges whether the site's guard is
+/// satisfiable:
+/// <list type="bullet">
+///   <item>a <c>check cond rejects V</c> fires when <c>cond</c> is false, so V is
+///     producible iff <c>¬cond</c> is SAT under the function's alias
+///     constraints;</item>
+///   <item>a body <c>reject</c> / construction of V under <c>if</c> guards is
+///     producible iff the conjoined path condition is SAT;</item>
+///   <item>a construction the walk cannot attach a path condition to (inside a
+///     <c>match</c> arm, say) is treated as unconditionally producible — the
+///     safe over-approximation, since the sound direction to protect is
+///     <c>Dead</c> (never call a live variant dead).</item>
+/// </list>
+/// SAT → <see cref="Verdict.Producible"/>; all sites UNSAT →
+/// <see cref="Verdict.Dead"/> (the "No Dead Contract Members" promise enforced);
+/// a site the encoder cannot translate with none SAT → <see cref="Verdict.Unknown"/>.
+/// </summary>
+internal static class RejectionProducibility
+{
+    internal enum Verdict
+    {
+        /// <summary>Some input reaches a site that constructs the variant.</summary>
+        Producible,
+
+        /// <summary>Every construction site is unreachable — a dead contract member.</summary>
+        Dead,
+
+        /// <summary>A site's guard could not be encoded and none was SAT; undecided.</summary>
+        Unknown,
+    }
+
+    private const uint SolverTimeoutMs = 5000;
+
+    internal static Verdict Check(
+        ModuleDecl module,
+        FunctionDecl fn,
+        string rejectsName,
+        UnionVariant variant,
+        ModuleAnalysis analysis)
+    {
+        var checkConditions = new List<AstNode>();
+        CollectCheckSites(fn, rejectsName, variant.Name, checkConditions);
+
+        var bodyPaths = new List<List<GuardTerm>?>();
+        if (fn.Body is not null)
+            new BodyWalker(rejectsName, variant.Name, bodyPaths).Walk(fn.Body, new List<GuardTerm>());
+
+        // No site at all — the caller's syntactic pre-pass owns this case, but
+        // guard defensively so a stray call returns the sound Dead verdict.
+        if (checkConditions.Count == 0 && bodyPaths.Count == 0)
+            return Verdict.Dead;
+
+        // An unconditional body construction is trivially producible; short-
+        // circuit before touching Z3.
+        foreach (var path in bodyPaths)
+            if (path is { Count: 0 }) return Verdict.Producible;
+
+        using var ctx = new Context(new Dictionary<string, string> { ["model"] = "false" });
+        var exprEncoder = new SmtExprEncoder(ctx, fallback: null, analysis.MemberBaseTypeName);
+
+        // Bind parameters as fresh consts and assume each one's refined-alias
+        // constraints (#458): a variant is only producible over legal inputs.
+        var env = new Dictionary<string, Expr>(System.StringComparer.Ordinal);
+        var assumptions = new List<BoolExpr>();
+        foreach (var param in fn.Params)
+        {
+            var baseName = analysis.ResolveBaseTypeName(param.Type.Name);
+            var sort = SmtTypeMapping.SortFor(ctx, baseName);
+            var c = ctx.MkConst(ctx.MkSymbol(param.Name), sort);
+            env[param.Name] = c;
+            AssumeAliasChecks(ctx, exprEncoder, analysis, param.Type.Name, c, assumptions);
+        }
+
+        var anyUnknown = false;
+
+        // Check-clause sites: producible iff ¬cond is satisfiable.
+        foreach (var cond in checkConditions)
+        {
+            try
+            {
+                var encoded = exprEncoder.EncodeBool(cond, env);
+                if (IsSat(ctx, assumptions, exprEncoder.DomainAxioms, ctx.MkNot(encoded)))
+                    return Verdict.Producible;
+            }
+            catch (EncoderUnknownException)
+            {
+                anyUnknown = true;
+            }
+        }
+
+        // Body-construction sites: producible iff the guarded path condition is
+        // satisfiable.
+        foreach (var path in bodyPaths)
+        {
+            if (path is null) { anyUnknown = true; continue; } // unanalysable → treat as unknown-not-SAT
+            try
+            {
+                var guard = EncodePath(ctx, exprEncoder, env, path);
+                if (IsSat(ctx, assumptions, exprEncoder.DomainAxioms, guard))
+                    return Verdict.Producible;
+            }
+            catch (EncoderUnknownException)
+            {
+                anyUnknown = true;
+            }
+        }
+
+        return anyUnknown ? Verdict.Unknown : Verdict.Dead;
+    }
+
+    private static void AssumeAliasChecks(
+        Context ctx, SmtExprEncoder enc, ModuleAnalysis analysis,
+        string typeName, Expr value, List<BoolExpr> assumptions)
+    {
+        var aliasEnv = new Dictionary<string, Expr>(System.StringComparer.Ordinal) { ["value"] = value };
+        foreach (var clause in analysis.CollectInheritedChecks(typeName))
+        {
+            try
+            {
+                assumptions.Add(enc.EncodeBool(clause.Condition, aliasEnv));
+            }
+            catch (EncoderUnknownException)
+            {
+                // An alias check the encoder can't translate is dropped from the
+                // antecedent — weaker constraints only make producibility MORE
+                // satisfiable, which never turns a live variant dead.
+            }
+        }
+    }
+
+    private static BoolExpr EncodePath(
+        Context ctx, SmtExprEncoder enc, IReadOnlyDictionary<string, Expr> env, List<GuardTerm> path)
+    {
+        var terms = new List<BoolExpr>(path.Count);
+        foreach (var g in path)
+        {
+            var b = enc.EncodeBool(g.Condition, env);
+            terms.Add(g.Polarity ? b : ctx.MkNot(b));
+        }
+        return terms.Count switch
+        {
+            0 => ctx.MkTrue(),
+            1 => terms[0],
+            _ => ctx.MkAnd(terms.ToArray()),
+        };
+    }
+
+    private static bool IsSat(
+        Context ctx, IReadOnlyList<BoolExpr> assumptions, IReadOnlyList<BoolExpr> axioms, BoolExpr goal)
+    {
+        using var solver = ctx.MkSolver();
+        using (var p = ctx.MkParams())
+        {
+            p.Add("timeout", SolverTimeoutMs);
+            solver.Parameters = p;
+        }
+        foreach (var a in assumptions) solver.Assert(a);
+        foreach (var a in axioms) solver.Assert(a);
+        solver.Assert(goal);
+        return solver.Check() == Status.SATISFIABLE;
+    }
+
+    // A `check cond rejects <constructs V>` fires when cond is false. A literal-
+    // `true` condition never fires, so it is not a producibility site (matching
+    // the syntactic pre-pass).
+    private static void CollectCheckSites(
+        FunctionDecl fn, string rejectsName, string variantName, List<AstNode> conditions)
+    {
+        foreach (var clause in fn.Checks)
+        {
+            if (IsLiteralTrue(clause.Condition)) continue;
+            if (ConstructsVariant(clause.RejectsExpr, rejectsName, variantName))
+                conditions.Add(clause.Condition);
+        }
+    }
+
+    private static bool ConstructsVariant(AstNode? node, string rejectsName, string variantName)
+    {
+        switch (node)
+        {
+            case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
+                return q.Parts[^2] == rejectsName && q.Parts[^1] == variantName;
+            case CallExpr call:
+                return ConstructsVariant(call.Target, rejectsName, variantName);
+            default:
+                return false;
+        }
+    }
+
+    private static bool IsLiteralTrue(AstNode node)
+        => node is LiteralExpr { Kind: LiteralKind.Boolean } lit && lit.RawValue is "true";
+
+    private static bool? TryAsBooleanLiteral(AstNode? node)
+        => node is LiteralExpr { Kind: LiteralKind.Boolean } lit ? lit.RawValue is "true" : null;
+
+    private readonly record struct GuardTerm(AstNode Condition, bool Polarity);
+
+    // Walks a function body accumulating, for each construction of the target
+    // variant, the conjoined `if`-guard path that reaches it. A guard stack of
+    // length 0 is an unconditional site; a `null` entry marks a construction the
+    // walk could not attach a precise path to (inside a `match` arm), which the
+    // caller treats conservatively.
+    private sealed class BodyWalker
+    {
+        private readonly string _rejectsName;
+        private readonly string _variantName;
+        private readonly List<List<GuardTerm>?> _sites;
+
+        public BodyWalker(string rejectsName, string variantName, List<List<GuardTerm>?> sites)
+        {
+            _rejectsName = rejectsName;
+            _variantName = variantName;
+            _sites = sites;
+        }
+
+        public void Walk(AstNode? node, List<GuardTerm> guards)
+        {
+            if (node is null) return;
+
+            // A construction of the target variant records the current path.
+            if (ConstructsVariant(node, _rejectsName, _variantName))
+                _sites.Add(new List<GuardTerm>(guards));
+
+            switch (node)
+            {
+                case Block block:
+                    foreach (var s in block.Statements) Walk(s, guards);
+                    Walk(block.TrailingExpr, guards);
+                    break;
+                case IfStatement ifs:
+                    Walk(ifs.Condition, guards);
+                    var ifsConst = TryAsBooleanLiteral(ifs.Condition);
+                    if (ifsConst != false) WalkBranch(ifs.ThenBlock, guards, ifs.Condition, true);
+                    if (ifs.ElseBlock is not null && ifsConst != true)
+                        WalkBranch(ifs.ElseBlock, guards, ifs.Condition, false);
+                    break;
+                case IfExpr ife:
+                    Walk(ife.Condition, guards);
+                    var ifeConst = TryAsBooleanLiteral(ife.Condition);
+                    if (ifeConst != false) WalkBranch(ife.ThenBranch, guards, ife.Condition, true);
+                    if (ifeConst != true) WalkBranch(ife.ElseBranch, guards, ife.Condition, false);
+                    break;
+                case ReturnStatement ret:
+                    Walk(ret.Value, guards);
+                    break;
+                case RejectStatement rej:
+                    Walk(rej.Error, guards);
+                    break;
+                case LetStatement let:
+                    Walk(let.Value, guards);
+                    break;
+                case ExprStatement es:
+                    Walk(es.Expression, guards);
+                    break;
+                case EmitStatement em:
+                    Walk(em.Event, guards);
+                    break;
+                case BinaryExpr b:
+                    Walk(b.Left, guards); Walk(b.Right, guards);
+                    break;
+                case UnaryExpr u:
+                    Walk(u.Operand, guards);
+                    break;
+                case CallExpr call:
+                    // The call target may itself construct the variant (handled
+                    // above); its arguments can too.
+                    foreach (var arg in call.Arguments) Walk(arg, guards);
+                    break;
+                case WithExpr with:
+                    Walk(with.Base, guards);
+                    foreach (var a in with.Assignments) Walk(a, guards);
+                    break;
+                case FieldAssignment fa:
+                    Walk(fa.Value, guards);
+                    break;
+                case ConstructExpr ce:
+                    foreach (var a in ce.Assignments) Walk(a, guards);
+                    break;
+                case ListExpr le:
+                    foreach (var e in le.Elements) Walk(e, guards);
+                    break;
+                case SomeExpr some:
+                    Walk(some.Value, guards);
+                    break;
+                case MatchExpr me:
+                    // A construction inside a match arm carries a pattern-match
+                    // path condition the encoder does not model; record it as an
+                    // unanalysable site (null path) so the caller stays sound.
+                    Walk(me.Subject, guards);
+                    foreach (var arm in me.Arms) WalkMatchArm(arm.Body);
+                    break;
+                // Leaf / unmodelled forms contribute no further sites.
+                default:
+                    break;
+            }
+        }
+
+        private void WalkBranch(AstNode branch, List<GuardTerm> guards, AstNode condition, bool polarity)
+        {
+            var extended = new List<GuardTerm>(guards) { new(condition, polarity) };
+            Walk(branch, extended);
+        }
+
+        private void WalkMatchArm(AstNode? body)
+        {
+            var before = _sites.Count;
+            Walk(body, new List<GuardTerm>());
+            // Any construction found under this arm cannot carry a precise path
+            // (the match pattern is not encoded): replace its path with null.
+            for (int i = before; i < _sites.Count; i++)
+                _sites[i] = null;
+        }
+    }
+}

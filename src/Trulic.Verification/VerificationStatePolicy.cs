@@ -56,6 +56,14 @@ public static class VerificationStatePolicy
         _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "unmapped proof engine outcome"),
     };
 
+    internal static VerificationPolicy.Producibility ToPolicy(this Smt.RejectionProducibility.Verdict verdict) => verdict switch
+    {
+        Smt.RejectionProducibility.Verdict.Producible => VerificationPolicy.Producibility.Producible,
+        Smt.RejectionProducibility.Verdict.Dead => VerificationPolicy.Producibility.Dead,
+        Smt.RejectionProducibility.Verdict.Unknown => VerificationPolicy.Producibility.Unknown,
+        _ => throw new ArgumentOutOfRangeException(nameof(verdict), verdict, "unmapped producibility verdict"),
+    };
+
     /// <summary>
     /// The policy claim kind of a result row: module-VC rows are flagged by
     /// <see cref="VerificationResult.Claim"/>; proof and conjecture rows by

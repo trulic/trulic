@@ -321,10 +321,15 @@ public sealed class IncrementalDriver : IIncrementalDriver
             // axioms admit only currently-Verified proofs (ADR-0003 §Proofs as
             // axioms).
             var verifiedProofs = BuildVerifiedProofIndex(propOutput.Results);
+            // ADR-0010: witness-first rejection completeness. The verify rows
+            // executed earlier this cycle (in `results`) supply the witnesses;
+            // this orders row execution before the VC as the ADR requires.
+            var witnessedVariants = RejectionWitnessIndex.Build(moduleList, results);
             if (requestedModules.Count > 0)
             {
                 var moduleOutput = ModuleVcGenerator.Run(
-                    moduleList, pathList, verifiedProofs, requestedModules, cancellationToken);
+                    moduleList, pathList, verifiedProofs, requestedModules,
+                    witnessedVariants, cancellationToken);
                 diagnostics.AddRange(moduleOutput.Diagnostics);
                 // Filter Phase E results to the requested targets, mirroring the
                 // Phase D filter above (#426). Synthesis is whole-module (a VC

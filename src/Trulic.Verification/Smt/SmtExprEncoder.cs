@@ -42,6 +42,84 @@ internal sealed class SmtExprEncoder
     /// non-negative built-in projection is encoded.</summary>
     public IReadOnlyList<BoolExpr> DomainAxioms => _domainAxioms;
 
+    // ADR-0009 defect-freedom: every integer `+ - *` (and unary `-`) result is
+    // a runtime `checked long`/`int` that THROWS on overflow, but Z3 models it
+    // over unbounded ℤ. So the solver can discharge a claim that is false the
+    // instant the intermediate exceeds the machine width. Each integer
+    // arithmetic node records an overflow obligation here — the result term and
+    // the runtime width the operands imply — which SmtEncoder discharges as a
+    // side-condition (MIN ≤ term ≤ MAX). Append-only (no cross-scope dedup):
+    // SmtEncoder slices this list per assertion row so each obligation is
+    // discharged under exactly that row's preconditions, and de-duplicates
+    // within a scope — folding duplicates here would let one row's precondition
+    // excuse an identical term reached under a weaker sibling-row precondition.
+    private readonly List<OverflowObligation> _overflowObligations = new();
+
+    /// <summary>Integer width a runtime arithmetic operation is checked at.</summary>
+    public enum IntWidth
+    {
+        /// <summary>No width committed yet — an integer literal or a term whose
+        /// operands were all width-neutral. Combines to the other operand's
+        /// width; a pure-literal result defaults to <see cref="Bits64"/>.</summary>
+        Unset,
+
+        /// <summary><c>Int32</c> → C# <c>int</c>.</summary>
+        Bits32,
+
+        /// <summary><c>Integer</c> / <c>Int64</c> → C# <c>long</c>.</summary>
+        Bits64,
+    }
+
+    /// <summary>An integer arithmetic result that must stay within its runtime
+    /// width (ADR-0009). <see cref="Term"/> is the Z3 term; <see cref="Width"/>
+    /// selects the MIN/MAX bounds SmtEncoder checks it against.</summary>
+    public readonly record struct OverflowObligation(ArithExpr Term, IntWidth Width);
+
+    /// <summary>Overflow obligations accumulated while encoding (ADR-0009).
+    /// Empty until an integer <c>+ - *</c> (or unary <c>-</c>) is encoded.</summary>
+    public IReadOnlyList<OverflowObligation> OverflowObligations => _overflowObligations;
+
+    // Width tag per encoded Z3 term, keyed by the hash-consed AST id so
+    // structurally identical terms share one entry. Seeded by SmtEncoder for
+    // parameter / forall consts (whose Trulic type fixes the width) and by the
+    // projection encoder for member fields; integer literals stay Unset.
+    private readonly Dictionary<uint, IntWidth> _intWidth = new();
+
+    /// <summary>Record the runtime integer width of an encoded const so
+    /// arithmetic over it carries the right overflow bounds (ADR-0009). No-op
+    /// for non-integer sorts. Called by SmtEncoder when it binds a parameter or
+    /// forall const whose Trulic base type is <c>Integer</c>/<c>Int64</c>/<c>Int32</c>.</summary>
+    public void SeedIntWidth(Expr expr, IntWidth width)
+    {
+        ArgumentNullException.ThrowIfNull(expr);
+        if (expr is IntExpr) _intWidth[expr.Id] = width;
+    }
+
+    private IntWidth WidthOf(Expr e) =>
+        e is IntExpr && _intWidth.TryGetValue(e.Id, out var w) ? w : IntWidth.Unset;
+
+    private static IntWidth CombineWidth(IntWidth a, IntWidth b)
+    {
+        // A 64-bit operand widens the whole operation; an Int32 mixed with a
+        // width-neutral literal stays 32-bit. Two neutrals stay Unset (a
+        // pure-literal result), resolved to the 64-bit Integer default at
+        // obligation time.
+        if (a == IntWidth.Bits64 || b == IntWidth.Bits64) return IntWidth.Bits64;
+        if (a == IntWidth.Bits32 || b == IntWidth.Bits32) return IntWidth.Bits32;
+        return IntWidth.Unset;
+    }
+
+    // Record `result`'s width and, when it is integer-sorted, an overflow
+    // obligation for it. Real (Decimal) arithmetic is not a checked-integer
+    // defect site, so it contributes no obligation.
+    private Expr TrackArithmetic(Expr result, IntWidth width)
+    {
+        if (result is not IntExpr intResult) return result;
+        _intWidth[result.Id] = width;
+        _overflowObligations.Add(new OverflowObligation(intResult, width));
+        return result;
+    }
+
     // Resolves (declaring-type name, member name) → the member's declared
     // base-type name, so a projection's range sort is driven by the field's
     // actual type instead of a field-name guess (#364). Null → no type
@@ -151,11 +229,15 @@ internal sealed class SmtExprEncoder
         var left = Encode(b.Left, env);
         var right = Encode(b.Right, env);
 
+        // Runtime width the result is checked at (ADR-0009). Only meaningful
+        // for integer operands; Real arithmetic passes it through unused.
+        var width = CombineWidth(WidthOf(left), WidthOf(right));
+
         return b.Operator switch
         {
-            "+" => _ctx.MkAdd(ToArith(left), ToArith(right)),
-            "-" => _ctx.MkSub(ToArith(left), ToArith(right)),
-            "*" => _ctx.MkMul(ToArith(left), ToArith(right)),
+            "+" => TrackArithmetic(_ctx.MkAdd(ToArith(left), ToArith(right)), width),
+            "-" => TrackArithmetic(_ctx.MkSub(ToArith(left), ToArith(right)), width),
+            "*" => TrackArithmetic(_ctx.MkMul(ToArith(left), ToArith(right)), width),
             "/" => throw new EncoderUnknownException("`/` is not encoded by the SMT expression encoder"),
             "==" => _ctx.MkEq(left, right),
             "!=" => _ctx.MkNot(_ctx.MkEq(left, right)),
@@ -174,7 +256,9 @@ internal sealed class SmtExprEncoder
         var inner = Encode(u.Operand, env);
         return u.Operator switch
         {
-            "-" => _ctx.MkUnaryMinus(ToArith(inner)),
+            // Unary minus overflows at exactly one point — `-(MIN)` — so it is a
+            // checked-integer defect site too (ADR-0009).
+            "-" => TrackArithmetic(_ctx.MkUnaryMinus(ToArith(inner)), WidthOf(inner)),
             "!" or "not" => _ctx.MkNot(ToBool(inner)),
             _ => throw new EncoderUnknownException($"unary operator `{u.Operator}` is not encoded"),
         };
@@ -230,7 +314,7 @@ internal sealed class SmtExprEncoder
         // Picking the sort by field name instead let a `Decimal` field whose
         // name wasn't in the allow-list be reasoned about as an unbounded
         // integer, which could discharge a proof that is false over the reals.
-        var (rangeSort, nonNegative) = ResolveProjectionRange(obj.Sort, memberName);
+        var (rangeSort, nonNegative, width) = ResolveProjectionRange(obj.Sort, memberName);
 
         var key = (obj.Sort, memberName);
         if (!_projections.TryGetValue(key, out var func))
@@ -239,6 +323,9 @@ internal sealed class SmtExprEncoder
             _projections[key] = func;
         }
         var app = _ctx.MkApp(func, obj);
+        // An integer-typed field carries a runtime width, so arithmetic over it
+        // gets the right overflow bounds (ADR-0009).
+        SeedIntWidth(app, width);
 
         // A built-in size projection is non-negative by construction; record
         // `app >= 0` so callers can constrain the otherwise-free integer (#500).
@@ -256,7 +343,7 @@ internal sealed class SmtExprEncoder
     private static bool IsSizeProjection(string memberName) =>
         memberName is "length" or "Length" or "count" or "Count" or "size" or "Size";
 
-    private (Sort Sort, bool NonNegative) ResolveProjectionRange(Sort objSort, string memberName)
+    private (Sort Sort, bool NonNegative, IntWidth Width) ResolveProjectionRange(Sort objSort, string memberName)
     {
         // Prefer the declared field type. The object's Z3 sort is the
         // uninterpreted sort named after its Trulic type, so its name is the
@@ -269,19 +356,29 @@ internal sealed class SmtExprEncoder
             var declaringType = objSort.Name.ToString();
             var fieldBaseType = _memberType(declaringType, memberName);
             if (fieldBaseType is not null)
-                return (SmtTypeMapping.SortFor(_ctx, fieldBaseType), NonNegative: false);
+                return (SmtTypeMapping.SortFor(_ctx, fieldBaseType), NonNegative: false, WidthForBaseType(fieldBaseType));
         }
 
         // No type context: fall back to the name heuristic. Members named like
         // value projections are Real; everything else stays Integer to keep
         // the direct-encoder corpus (module VCs) stable. A built-in size
-        // projection carries a non-negativity axiom (#500).
+        // projection carries a non-negativity axiom (#500). Width is Unset —
+        // an untyped integer projection defaults to the 64-bit Integer bound.
         return memberName switch
         {
-            "Total" or "Amount" or "Value" => (_ctx.RealSort, NonNegative: false),
-            _ => (_ctx.IntSort, IsSizeProjection(memberName)),
+            "Total" or "Amount" or "Value" => (_ctx.RealSort, NonNegative: false, IntWidth.Unset),
+            _ => (_ctx.IntSort, IsSizeProjection(memberName), IntWidth.Unset),
         };
     }
+
+    /// <summary>Runtime integer width for a Trulic base type name (ADR-0009);
+    /// <see cref="IntWidth.Unset"/> for non-integer types.</summary>
+    public static IntWidth WidthForBaseType(string baseTypeName) => baseTypeName switch
+    {
+        "Integer" or "Int64" => IntWidth.Bits64,
+        "Int32" => IntWidth.Bits32,
+        _ => IntWidth.Unset,
+    };
 
     private static ArithExpr ToArith(Expr e)
     {

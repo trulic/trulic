@@ -2,24 +2,30 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Verification.VerificationPolicy;
 
 namespace Trulic.Verification.Smt;
 
 /// <summary>
-/// Module-VC claim family: rejection completeness (ADR-0003).
+/// Module-VC claim family: rejection completeness (ADR-0003, ADR-0010).
 /// For each <c>pure</c> / <c>contextual</c> function whose
 /// <see cref="FunctionDecl.Rejects"/> is a union of variants, emits one
-/// existential VC per variant asserting an input exists that produces
-/// that variant under the function's preconditions.
+/// existential VC per variant asserting an input exists that produces it.
 ///
-/// <para>Day-1 implementation uses a structural reachability analysis:
-/// a variant is reachable when its construction syntax appears anywhere
-/// in the function's check clauses or body. The SMT upgrade — encoding
-/// the guarding conditions and SAT-checking them — is a natural
-/// follow-up that flips the VC's tier from <see cref="VcTier.Instant"/>
-/// to <see cref="VcTier.Fast"/>. The structural pass is conservative:
-/// a variant the analyzer cannot find by name is reported dead, but no
-/// reachable variant is falsely flagged.</para>
+/// <para>Discharged witness-first, then symbolically (ADR-0010), never by a
+/// bare syntactic match:</para>
+/// <list type="number">
+///   <item>A passing verify row that executes the rejection kind is a concrete
+///     witness → <c>Verified</c> (reason <c>witness</c>), no solver.</item>
+///   <item>Else, if no construction site exists at all, the always-sound
+///     syntactic pre-pass reports the variant dead → <c>Failed</c>.</item>
+///   <item>Else the guard/path condition is SAT-checked: SAT → <c>Verified</c>
+///     (symbolic); UNSAT → <c>Failed</c> (a dead contract member — the
+///     philosophy's "No Dead Contract Members" promise enforced); unknown →
+///     <c>Refused</c> with the reason recorded.</item>
+/// </list>
+/// The verdict form is decided by <c>VerificationPolicy.RejectionVerdict</c>;
+/// this generator only gathers the inputs and renders the row.
 /// </summary>
 internal static class RejectionCompletenessGenerator
 {
@@ -29,8 +35,11 @@ internal static class RejectionCompletenessGenerator
         ModuleAnalysis analysis,
         IReadOnlyDictionary<string, VerificationResult> verifiedProofs,
         List<VerificationResult> results,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        IReadOnlySet<string>? witnessedVariants = null)
     {
+        witnessedVariants ??= EmptyWitnesses;
+
         // Build a name → variants lookup once per module so each function's
         // rejects-resolution is O(1).
         var variantsByErrorOrUnion = BuildVariantLookup(module);
@@ -47,9 +56,11 @@ internal static class RejectionCompletenessGenerator
                 continue;
             }
 
-            EncodeFunction(module, sourceFile, fn, variants, variantsByErrorOrUnion, results);
+            EncodeFunction(module, sourceFile, fn, variants, variantsByErrorOrUnion, analysis, witnessedVariants, results);
         }
     }
+
+    private static readonly IReadOnlySet<string> EmptyWitnesses = new HashSet<string>(0);
 
     private static void EncodeFunction(
         ModuleDecl module,
@@ -57,26 +68,25 @@ internal static class RejectionCompletenessGenerator
         FunctionDecl fn,
         IReadOnlyList<UnionVariant> variants,
         IReadOnlyDictionary<string, IReadOnlyList<UnionVariant>> variantsByErrorOrUnion,
+        ModuleAnalysis analysis,
+        IReadOnlySet<string> witnessedVariants,
         List<VerificationResult> results)
     {
         var constructed = new HashSet<string>(System.StringComparer.Ordinal);
-        // The collector now consults the per-module union/error registry so
+        // The collector consults the per-module union/error registry so
         // qualified names that don't address a real variant (e.g. a stdlib
         // call like `Math.Abs(x)`) never enter `constructed`. Without this
         // filter a function whose body called `Math.Abs` while declaring
-        // `rejects Math` (contrived but possible) would falsely Verify the
+        // `rejects Math` (contrived but possible) would falsely seed the
         // `Math.Abs` variant.
         var collector = new VariantConstructionCollector(constructed, variantsByErrorOrUnion);
 
         foreach (var clause in fn.Checks)
         {
-            // `check cond rejects Variant` produces Variant only when
-            // `cond` is false at runtime. When the condition is the literal
-            // `true`, the rejection is statically unreachable and must not
-            // contribute to the constructed set — otherwise a clause like
-            // `check true rejects DivError.ZeroDivisor` would mask a
-            // genuinely dead variant. Conservative pre-pass; SMT
-            // satisfiability over the condition is the natural follow-up.
+            // `check cond rejects Variant` produces Variant only when `cond`
+            // is false at runtime. A literal-`true` condition never fires, so
+            // it is not a construction site (the symbolic tier below never
+            // sees it either).
             if (IsLiteralTrue(clause.Condition)) continue;
             collector.Visit(clause.RejectsExpr);
         }
@@ -91,25 +101,61 @@ internal static class RejectionCompletenessGenerator
         {
             var entryName = $"vc.reject.{fn.Name}.{variant.Name}";
             // Qualify the lookup so two unions sharing a variant name (e.g.
-            // `Foo.Active` and `Bar.Active`) don't cross-contaminate the
-            // reachability result.
-            var verified = constructed.Contains($"{rejectsName}.{variant.Name}");
+            // `Foo.Active` and `Bar.Active`) don't cross-contaminate the result.
+            var variantKey = $"{rejectsName}.{variant.Name}";
+            var hasSite = constructed.Contains(variantKey);
+            var hasWitness = witnessedVariants.Contains($"{target}::{variantKey}");
+
+            // Only pay for the solver when the outcome actually depends on it:
+            // a witness short-circuits to Verified, and no-site short-circuits
+            // to Failed (the sound syntactic pre-pass).
+            var producibility = (hasWitness || !hasSite)
+                ? RejectionProducibility.Verdict.Dead
+                : RejectionProducibility.Check(module, fn, rejectsName, variant, analysis);
+
+            var discharge = VerificationPolicyFunctions.RejectionVerdict(
+                hasWitness, hasSite, producibility.ToPolicy());
+            var state = VerificationStatePolicy.FromPolicy(discharge.RejectionState());
+            var (tier, reason, message) = Render(discharge, fn.Name, variant.Name);
 
             results.Add(new VerificationResult(
                 EntryName: entryName,
                 SourceFile: sourceFile,
                 Line: variant.Location.Line,
                 Column: variant.Location.Column,
-                State: verified ? VerificationState.Verified : VerificationState.Failed,
-                Message: verified
-                    ? null
-                    : $"declared rejection variant `{variant.Name}` is never produced by `{fn.Name}`",
+                State: state,
+                Message: message,
                 TargetFunction: target,
                 Claim: ModuleVcClaim.RejectionCompleteness,
-                Reason: verified ? null : VerificationFailureReason.RejectionVariantDead,
-                Tier: VcTier.Instant));
+                Reason: reason,
+                Tier: tier));
         }
     }
+
+    // Presentation for each discharge form. Witnessed / no-site verdicts close
+    // without Z3 (Instant); the symbolic verdicts are Fast. The Message carries
+    // the discharge reason (witness / symbolic) so consumers can tell the tiers
+    // apart (ADR-0010; the #293 schema field mirrors it).
+    private static (VcTier Tier, VerificationFailureReason? Reason, string? Message) Render(
+        RejectionDischarge discharge, string fnName, string variantName) => discharge switch
+    {
+        RejectionDischarge.Variants.Witnessed =>
+            (VcTier.Instant, null,
+             $"rejection variant `{variantName}` is producible: witnessed by a passing verify row"),
+        RejectionDischarge.Variants.SymbolicLive =>
+            (VcTier.Fast, null,
+             $"rejection variant `{variantName}` is producible: its reject path condition is satisfiable (symbolic)"),
+        RejectionDischarge.Variants.DeadNoSite =>
+            (VcTier.Instant, VerificationFailureReason.RejectionVariantDead,
+             $"declared rejection variant `{variantName}` is never produced by `{fnName}` (no construction site)"),
+        RejectionDischarge.Variants.DeadUnsat =>
+            (VcTier.Fast, VerificationFailureReason.RejectionVariantDead,
+             $"declared rejection variant `{variantName}` is never produced by `{fnName}` (its guard is unsatisfiable — a dead contract member)"),
+        RejectionDischarge.Variants.RefusedUnknown =>
+            (VcTier.Fast, VerificationFailureReason.RejectionProducibilityUnknown,
+             $"producibility of rejection variant `{variantName}` could not be decided by the solver"),
+        _ => (VcTier.Fast, VerificationFailureReason.RejectionProducibilityUnknown, null),
+    };
 
     private static Dictionary<string, IReadOnlyList<UnionVariant>> BuildVariantLookup(ModuleDecl module)
     {

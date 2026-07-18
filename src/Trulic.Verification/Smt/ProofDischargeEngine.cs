@@ -88,6 +88,11 @@ public static class ProofDischargeEngine
             SmtEncoder.DischargeStatus.Failed => new Result(
                 Outcome.Failed, discharge.Detail, null,
                 Reason: discharge.Reason, Witness: discharge.Witness),
+            // ADR-0009 — the claim holds over ℤ but defect-freedom could not be
+            // established; a widenable refusal (TRULIC3016) carrying the
+            // bound-the-input hint, distinct from a Decimal-operator refusal.
+            SmtEncoder.DischargeStatus.Refused => new Result(
+                Outcome.Refused, discharge.Detail, null, Reason: discharge.Reason),
             // Unverified carries the timeout / incomplete / encoder-error reason
             // the encoder classified (#482) so the dispatcher can pick the right
             // diagnostic severity rather than flattening every case to an error.

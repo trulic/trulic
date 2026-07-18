@@ -52,6 +52,7 @@ public static class ModuleVcGenerator
         IReadOnlyList<string> modulePaths,
         IReadOnlyDictionary<string, VerificationResult>? verifiedProofs = null,
         IReadOnlySet<string>? limitToModules = null,
+        IReadOnlySet<string>? witnessedVariants = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
@@ -91,7 +92,7 @@ public static class ModuleVcGenerator
             var analysis = ModuleAnalysis.Build(module, modules);
 
             CheckSatisfiabilityGenerator.Run(module, sourceFile, analysis, verifiedProofs, results, diagnostics);
-            RejectionCompletenessGenerator.Run(module, sourceFile, analysis, verifiedProofs, results, diagnostics);
+            RejectionCompletenessGenerator.Run(module, sourceFile, analysis, verifiedProofs, results, diagnostics, witnessedVariants);
             MatchExhaustivenessGenerator.Run(module, sourceFile, analysis, verifiedProofs, results, diagnostics);
             InvariantPreservationGenerator.Run(module, sourceFile, analysis, verifiedProofs, results, diagnostics);
         }

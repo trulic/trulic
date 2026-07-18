@@ -326,7 +326,8 @@ public static class ProofConjectureDispatcher
         var choice = VerificationStatePolicy.ClaimKindOf(r).DiagnosticFor(
             r.State.ToPolicy(),
             r.Reason == VerificationFailureReason.ExternTaint,
-            r.Reason == VerificationFailureReason.TimeoutInDischarge);
+            r.Reason == VerificationFailureReason.TimeoutInDischarge,
+            r.Reason == VerificationFailureReason.DefectFreedomUnproven);
         if (choice is not VerificationPolicy.DiagnosticChoice.Variants.Emit emit)
             return null;
 
