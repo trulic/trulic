@@ -35,6 +35,14 @@ public sealed partial class Parser
             }
             catch (ParseFailureException)
             {
+                // Under active speculation, statement-level recovery would drop
+                // the broken statement while diagnostics are suppressed, letting
+                // a speculative parse "succeed" with silently altered semantics
+                // (#461). Let the failure unwind to the speculation boundary so
+                // the caller rewinds and re-parses non-speculatively, surfacing
+                // the real diagnostic instead of deleting a statement.
+                if (_speculationDepth > 0)
+                    throw;
                 SyncToStatement();
                 if (_pos == before)
                     Advance(); // guarantee progress
@@ -70,13 +78,30 @@ public sealed partial class Parser
             // An `if` in statement position is ambiguous: an if-statement
             // (blocks of `;`-terminated statements, no semicolon after) or an
             // if-expression (single expressions, mandatory else) used as an
-            // expression statement. Try the statement form first; fall through
-            // to the expression-statement path otherwise.
+            // expression statement (which may carry a postfix/binary
+            // continuation, e.g. `if (c) {1} else {2} + 3`). Prefer the
+            // statement form; fall back to the expression-statement form.
             var ifStatement = Speculate<AstNode>(() => ParseIfStatement());
             if (ifStatement is not null)
                 return ifStatement;
+
+            var exprStatement = Speculate<AstNode>(ParseSimpleStatementWithTerminator);
+            if (exprStatement is not null)
+                return exprStatement;
+
+            // Neither interpretation parsed. Re-run the if-statement form
+            // non-speculatively so its diagnostic (e.g. a missing `;` inside the
+            // block) is surfaced, rather than the expression path's less-apt
+            // "expected an expression" (#461).
+            return ParseIfStatement();
         }
 
+        return ParseSimpleStatementWithTerminator();
+    }
+
+    /// <summary>Parses a simple statement and consumes its terminating <c>;</c>.</summary>
+    private AstNode ParseSimpleStatementWithTerminator()
+    {
         var statement = ParseSimpleStatement();
 
         ExpectTerminator(TokenKind.Semicolon,
@@ -130,10 +155,19 @@ public sealed partial class Parser
         if (Kind == TokenKind.If)
         {
             // Same ambiguity as in ParseBlockItem: prefer the if-statement
-            // interpretation, fall back to an if-expression statement.
+            // interpretation, fall back to an if-expression statement, and if
+            // neither parses re-run the if-statement form non-speculatively so
+            // its diagnostic is reported instead of a statement being dropped
+            // under speculation (#461).
             var ifStatement = Speculate<AstNode>(() => ParseIfStatement());
             if (ifStatement is not null)
                 return ifStatement;
+
+            var simple = Speculate<AstNode>(ParseSimpleStatement);
+            if (simple is not null)
+                return simple;
+
+            return ParseIfStatement();
         }
 
         return ParseSimpleStatement();
