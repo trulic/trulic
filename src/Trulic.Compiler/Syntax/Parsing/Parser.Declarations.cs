@@ -1777,6 +1777,19 @@ public sealed partial class Parser
         return Spanned(new TransitionEntry(name.Value, parameters, arrows, loc));
     }
 
+    /// <summary>
+    /// A transition arrow's target: a variant reference (<c>Submitted</c>,
+    /// <c>Status.Submitted</c>) or a payload-carrying variant call
+    /// (<c>Cancelled(reason)</c>). Parsed as a postfix expression, deliberately
+    /// <b>below</b> the expression <c>with</c>-suffix level (<see cref="ParseExpr"/>):
+    /// a <c>with { … }</c> after the target is the transition's own update clause
+    /// — parsed by <see cref="ParseTransitionArrow"/> — never an expression
+    /// with-suffix folded into the target. Using <see cref="ParseExpr"/> here made
+    /// the same arrow parse to two different ASTs depending only on whether
+    /// <c>with</c> sat on the same line as the target (#495).
+    /// </summary>
+    private AstNode ParseTransitionTarget() => ParsePostfixExpr();
+
     private TransitionArrow ParseTransitionArrow()
     {
         var loc = Loc;
@@ -1784,7 +1797,7 @@ public sealed partial class Parser
 
         Expect(TokenKind.Arrow, "in the transition",
             help: "transition arrows are written `Source => Target`");
-        var target = ParseExpr();
+        var target = ParseTransitionTarget();
         SkipNewlines();
 
         var checks = new List<CheckClause>();

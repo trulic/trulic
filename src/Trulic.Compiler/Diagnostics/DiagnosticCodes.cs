@@ -487,6 +487,17 @@ public static class DiagnosticCodes
     /// </summary>
     public const string InvalidTransitionTargetField = "TRULIC2065";
 
+    /// <summary>
+    /// A transition arrow's target is not a recognizable variant reference — it
+    /// is neither a bare variant name (<c>Confirmed</c>), a qualified name
+    /// (<c>Status.Confirmed</c>), nor a payload-carrying variant call
+    /// (<c>Cancelled(reason)</c>). The transition graph cannot place such a
+    /// target, so forbidden-path, unreachable-state, and dead-end analysis would
+    /// silently skip it (#494). Reported instead of dropping the edge, which
+    /// would void the graph's guarantees without a word.
+    /// </summary>
+    public const string UnrecognizedTransitionTarget = "TRULIC2066";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

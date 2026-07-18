@@ -1491,4 +1491,39 @@ namespace Acme.
             { return n; }
             """);
     }
+
+    // =========================================================================
+    // #495: a transition arrow's `with { … }` is the transition's own clause,
+    // parsed by the transition-arrow production — not an expression `with`-suffix
+    // folded into the target. A same-line `with` is therefore THE (single)
+    // with-clause; a second `with` is a syntax error. Before the fix the first
+    // `with` was swallowed into the target as a WithExpr, so a second one parsed
+    // as the transition clause and the double form was silently accepted.
+    // =========================================================================
+
+    [Fact]
+    public void TransitionArrow_DoubleWith_Fails()
+    {
+        var diagnostics = AssertParseFailureWithDiagnostics("""
+            module Test.WithArrow
+
+            union Status {
+              Draft
+              Submitted
+            }
+
+            shape Doc {
+              Status: Status
+              UpdatedAt: Option<String>
+              transitions on Status {
+                Submit() {
+                  Draft => Submitted with { UpdatedAt: Some("x") } with { UpdatedAt: Some("y") }
+                }
+              }
+            }
+            """);
+        Assert.Contains(diagnostics, d =>
+            d.Code == DiagnosticCodes.UnexpectedToken &&
+            d.Severity == DiagnosticSeverity.Error);
+    }
 }

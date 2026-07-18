@@ -92,6 +92,7 @@
 | TRULIC2063 | UnsupportedTagFieldType |
 | TRULIC2064 | ExternCheckRequiresResultReturn |
 | TRULIC2065 | InvalidTransitionTargetField |
+| TRULIC2066 | UnrecognizedTransitionTarget |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 
