@@ -48,6 +48,10 @@ import {
   validateModuleName,
   validateUpperIdentifier,
 } from "./refactorCommands";
+import {
+  activationErrorMessage,
+  INSTALL_INSTRUCTIONS_URL,
+} from "./activation";
 
 // -------------------------------------------------------------------------
 // Live verification — trulic/liveDecorations notification handling
@@ -552,8 +556,38 @@ export async function activate(
   setupDllWatcher(fileWatcher);
 
   client = createClient(fileWatcher);
-  await startClient(client);
-  outputChannel.appendLine("Trulic Language Server started.");
+  try {
+    await startClient(client);
+    outputChannel.appendLine("Trulic Language Server started.");
+  } catch (err) {
+    // The CLI missing from PATH (spawn ENOENT) is the common first-run state;
+    // degrade with an actionable message instead of a raw activation failure
+    // (#484).
+    const lspPath = vscode.workspace
+      .getConfiguration("trulic")
+      .get<string>("lspPath", "trulic");
+    const message = activationErrorMessage(err, lspPath);
+    outputChannel.appendLine(message);
+    void showActivationError(message);
+  }
+}
+
+async function showActivationError(message: string): Promise<void> {
+  const OPEN_SETTINGS = "Open Settings";
+  const INSTALL = "Install Instructions";
+  const choice = await vscode.window.showErrorMessage(
+    message,
+    OPEN_SETTINGS,
+    INSTALL,
+  );
+  if (choice === OPEN_SETTINGS) {
+    await vscode.commands.executeCommand(
+      "workbench.action.openSettings",
+      "trulic.lspPath",
+    );
+  } else if (choice === INSTALL) {
+    await vscode.env.openExternal(vscode.Uri.parse(INSTALL_INSTRUCTIONS_URL));
+  }
 }
 
 export async function deactivate(): Promise<void> {
