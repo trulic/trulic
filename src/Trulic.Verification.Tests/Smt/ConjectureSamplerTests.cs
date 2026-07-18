@@ -27,26 +27,30 @@ public class ConjectureSamplerTests
 module Test.Conj
 
 pure Double(n: Integer): Integer
-  conjecture ""double is plus self"" forall (n) {
+  conjecture ""double is plus self"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n + n
   }
 {
   return n * 2;
 }
 ");
+        // ADR-0009: the sampler now draws long.MaxValue as a boundary, so an
+        // unbounded `n * 2` overflows and Fails honestly; the `where` bound
+        // keeps the doubling identity Verified over the in-range domain.
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
-        Assert.Equal(50, r.CasesRun);
+        Assert.InRange(r.CasesRun, 1, 50);
     }
 
     [Fact]
     public void Verifies_TrueClaim_OverInt32()
     {
-        // Exercises the Int32 sampling arm (32-bit boundary set).
+        // Exercises the Int32 sampling arm (32-bit boundary set); bounded so the
+        // full-width boundary (int.MaxValue) doesn't overflow `n * 2` (ADR-0009).
         var r = Sample(@"
 module Test.Conj
 
 pure Double(n: Int32): Int32
-  conjecture ""double is plus self"" forall (n) {
+  conjecture ""double is plus self"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n + n
   }
 {
@@ -54,18 +58,19 @@ pure Double(n: Int32): Int32
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
-        Assert.Equal(50, r.CasesRun);
+        Assert.InRange(r.CasesRun, 1, 50);
     }
 
     [Fact]
     public void Verifies_TrueClaim_OverInt64()
     {
-        // Exercises the Int64 sampling arm (shares the wide boundary set with Integer).
+        // Exercises the Int64 sampling arm (shares the wide boundary set with
+        // Integer); bounded so long.MaxValue doesn't overflow `n * 2` (ADR-0009).
         var r = Sample(@"
 module Test.Conj
 
 pure Double(n: Int64): Int64
-  conjecture ""double is plus self"" forall (n) {
+  conjecture ""double is plus self"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n + n
   }
 {
@@ -73,7 +78,7 @@ pure Double(n: Int64): Int64
 }
 ");
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
-        Assert.Equal(50, r.CasesRun);
+        Assert.InRange(r.CasesRun, 1, 50);
     }
 
     [Fact]
@@ -84,7 +89,7 @@ pure Double(n: Int64): Int64
 module Test.Conj
 
 pure Id(n: Integer): Integer
-  conjecture ""ordering laws"" forall (n) {
+  conjecture ""ordering laws"" forall (n) where n >= -1000 && n <= 1000 {
     (n) < n + 1
     (n) <= n
     (n) > n - 1
@@ -154,12 +159,13 @@ pure NegateTwice(x: Decimal): Decimal
     }
 
     [Fact]
-    public void Verifies_OverUnboundedIntegers_WhereWrappingWouldGiveFalseCounterExample()
+    public void Fails_WhenProductOverflowsRuntimeWidth_NamesDefect()
     {
-        // The boundary sample n = long.MaxValue/2 makes n*3 exceed Int64 range.
-        // Under unbounded (BigInteger) semantics the product stays positive, so
-        // the property holds; 64-bit wrapping would flip it negative and report
-        // a spurious counter-example (#358).
+        // ADR-0009: the sampler now draws the FULL runtime width, so the
+        // boundary n = long.MaxValue (which satisfies `n > 0`) makes `n * 3`
+        // exceed Int64 and throws at runtime. That is a real defect, not a
+        // spurious wrapping artefact — the conjecture Fails with the overflow
+        // named as the counter-example.
         var r = Sample(@"
 module Test.Conj
 
@@ -171,19 +177,19 @@ pure Triple(n: Integer): Integer
   return n * 3;
 }
 ");
-        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
-        Assert.InRange(r.CasesRun, 1, 49);
-        Assert.Contains($"sampled {r.CasesRun} cases", r.Detail);
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+        Assert.Contains("arithmetic overflow", r.Detail);
+        Assert.Contains("n =", r.Detail);
     }
 
     [Fact]
-    public void Verifies_SquareIsNonNegative_EvenWhenProductOverflowsInt64()
+    public void Fails_SquareOverflowsRuntimeWidth_NamesDefect()
     {
-        // The boundary sample n = long.MaxValue/2 makes n*n roughly
-        // 2.1e37 — about 18 orders of magnitude past Int64.MaxValue. Under
-        // 64-bit wrapping the product can land negative and report a spurious
-        // counter-example; under the sampler's unbounded-BigInteger model
-        // (#358) the square is always non-negative, so the claim holds.
+        // ADR-0009 headline (#457): `Square(n) >= 0` holds over ℤ but the
+        // generated code throws for |n| past ~3.04e9 because `n * n` overflows
+        // Int64. With full-width sampling (long.MaxValue), the sampler surfaces
+        // the trap as a Failed counter-example naming the overflow — the claim
+        // is NOT silently Verified.
         var r = Sample(@"
 module Test.Conj
 
@@ -195,7 +201,8 @@ pure Square(n: Integer): Integer
   return n * n;
 }
 ");
-        Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+        Assert.Contains("arithmetic overflow", r.Detail);
     }
 
     [Fact]
@@ -273,7 +280,7 @@ pure F(n: Integer): Integer
 module Test.Conj
 
 pure DoubleHalf(n: Integer): Decimal
-  conjecture ""double-then-halve is identity"" forall (n) {
+  conjecture ""double-then-halve is identity"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n
   }
 {
@@ -523,7 +530,7 @@ pure Echo(n: Integer): Integer
 module T
 
 pure Inc(n: Integer): Integer
-  conjecture ""successor differs from self"" forall (n) {
+  conjecture ""successor differs from self"" forall (n) where n >= -1000 && n <= 1000 {
     (n) != n
   }
 {
@@ -540,7 +547,7 @@ pure Inc(n: Integer): Integer
 module T
 
 pure Inc(n: Integer): Integer
-  conjecture ""successor greater"" forall (n) {
+  conjecture ""successor greater"" forall (n) where n >= -1000 && n <= 1000 {
     (n) > n
   }
 {
@@ -574,7 +581,7 @@ pure Id(x: Decimal): Decimal
 module T
 
 pure Neg(n: Integer): Integer
-  conjecture ""minus negates"" forall (n) {
+  conjecture ""minus negates"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == 0 - n
   }
 {
@@ -652,7 +659,7 @@ pure T(b: Boolean): Boolean
 module T
 
 pure Abs(n: Integer): Integer
-  conjecture ""abs is non-negative"" forall (n) {
+  conjecture ""abs is non-negative"" forall (n) where n >= -1000 && n <= 1000 {
     (n) >= 0
   }
 {
@@ -673,7 +680,7 @@ pure Abs(n: Integer): Integer
 module T
 
 pure Sum(n: Integer): Integer
-  conjecture ""let binding flows through"" forall (n) {
+  conjecture ""let binding flows through"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n + n
   }
 {
@@ -697,7 +704,7 @@ module T
 pure Helper(n: Integer): Integer { return n + n; }
 
 pure Outer(n: Integer): Integer
-  conjecture ""outer routes through helper"" forall (n) {
+  conjecture ""outer routes through helper"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n + n
   }
 {
@@ -887,10 +894,11 @@ pure HalfI(n: Integer): Integer
     // ----------------------------------------------------------------------
 
     [Fact]
-    public void Unverified_OnIntegerDivisionByZero()
+    public void Fails_OnIntegerDivisionByZero_NamesDefect()
     {
-        // 0 / 0 — the first generated value is 0 for both bindings, so the
-        // integer division-by-zero path fires on case 0.
+        // ADR-0009: division by zero is a defect the generated code throws on,
+        // so an unguarded `a / b` reaching b = 0 (case 0 draws 0 for both
+        // bindings) is a Failed counter-example, not an interpreter limitation.
         var r = Sample(@"
 module T
 
@@ -902,12 +910,12 @@ pure DivIt(a: Integer, b: Integer): Integer
   return a / b;
 }
 ");
-        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
-        Assert.Contains("zero", r.Detail);
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+        Assert.Contains("division by zero", r.Detail);
     }
 
     [Fact]
-    public void Unverified_OnDecimalDivisionByZero()
+    public void Fails_OnDecimalDivisionByZero_NamesDefect()
     {
         var r = Sample(@"
 module T
@@ -920,8 +928,8 @@ pure DivIt(a: Decimal, b: Decimal): Decimal
   return a / b;
 }
 ");
-        Assert.Equal(ConjectureSampler.Outcome.Unverified, r.Outcome);
-        Assert.Contains("zero", r.Detail);
+        Assert.Equal(ConjectureSampler.Outcome.Failed, r.Outcome);
+        Assert.Contains("division by zero", r.Detail);
     }
 
     // ----------------------------------------------------------------------
@@ -1088,7 +1096,7 @@ pure One(n: Integer): Integer
 module T
 
 pure Double(n: Integer): Integer
-  conjecture ""double"" forall (n) {
+  conjecture ""double"" forall (n) where n >= -1000 && n <= 1000 {
     (n) == n + n
   }
 {
@@ -1097,8 +1105,10 @@ pure Double(n: Integer): Integer
 ");
         var fn = module.Declarations.OfType<FunctionDecl>().Single(f => f.ConjectureBlocks.Count > 0);
         var r = ConjectureSampler.Sample(fn.ConjectureBlocks[0], fn, module, 0xBEEF, caseCount: 20);
+        // Bounded so full-width boundaries don't overflow `n * 2` (ADR-0009);
+        // the two width-boundary draws are filtered, so CasesRun may be < 20.
         Assert.Equal(ConjectureSampler.Outcome.Verified, r.Outcome);
-        Assert.Equal(20, r.CasesRun);
+        Assert.InRange(r.CasesRun, 1, 20);
     }
 
     // ----------------------------------------------------------------------
@@ -1353,7 +1363,7 @@ pure F(n: Integer): List<Integer>
 module T
 
 pure Abs(n: Integer): Integer
-  conjecture ""abs is non-negative"" forall (n) {
+  conjecture ""abs is non-negative"" forall (n) where n >= -1000 && n <= 1000 {
     (n) >= 0
   }
 {

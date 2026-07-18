@@ -39,7 +39,7 @@ module T
 type Quantity: Integer check value > 0 rejects Inv(Integer)
 
 pure Bump(q: Quantity): Integer
-  proof ""bumped quantity is at least two"" forall (q) {
+  proof ""bumped quantity is at least two"" forall (q) where q <= 1000000000 {
     (q) >= 2
   }
 {
@@ -108,7 +108,7 @@ module App
 import Lib
 
 pure Bump(q: Quantity): Integer
-  proof ""bumped quantity is at least two"" forall (q) {
+  proof ""bumped quantity is at least two"" forall (q) where q <= 1000000000 {
     (q) >= 2
   }
 {
@@ -138,7 +138,7 @@ module T
 type Quantity: Integer check value > 0 rejects Inv(Integer)
 
 pure Bump(q: Quantity): Integer
-  conjecture ""bumped quantity is at least two"" forall (q) {
+  conjecture ""bumped quantity is at least two"" forall (q) where q <= 1000000000 {
     (q) >= 2
   }
 {

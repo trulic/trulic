@@ -34,6 +34,45 @@ public class PropertyVerificationIntegrationTests : IDisposable
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 
     [Fact]
+    public void RejectionCompleteness_WitnessedByPassingVerifyRow_EndToEnd()
+    {
+        // ADR-0010: the driver executes the verify row first, then discharges
+        // the module VC witness-first. The passing `(0) rejects E.Bad` row is a
+        // concrete witness, so the rejection-completeness VC for E.Bad is
+        // Verified with reason `witness` — no solver, and no false dead.
+        WriteSource("test.trulic", """
+            module Test.Reject
+
+            error E { Bad }
+
+            pure SafeDiv(b: Integer): Integer
+              rejects E
+              verify "passes through" {
+                (5) == 5
+              }
+              verify "rejects zero" {
+                (0) rejects E.Bad
+              }
+              check b != 0 rejects E.Bad
+            {
+              return b;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var dump = string.Join("\n",
+            run.Diagnostics.Select(d => $"  DIAG {d.Code}: {d.Message}")
+                .Concat(run.Results.Select(r => $"  RES {r.EntryName} claim={r.Claim} = {r.State} ({r.Message})")));
+        var rejectVc = run.Results.FirstOrDefault(r =>
+            r.Claim == ModuleVcClaim.RejectionCompleteness
+            && r.EntryName.Contains("Bad", StringComparison.Ordinal));
+        Assert.True(rejectVc is not null, "no rejection VC found:\n" + dump);
+        Assert.Equal(VerificationState.Verified, rejectVc.State);
+        Assert.Contains("witness", rejectVc.Message);
+    }
+
+    [Fact]
     public void Proof_And_Verify_Coexist_And_Both_Verified()
     {
         WriteSource("test.trulic", """
@@ -43,7 +82,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "concrete" {
                 (3) == 6
               }
-              proof "double is plus self" forall (n) {
+              proof "double is plus self" forall (n) where n >= -1000000000 && n <= 1000000000 {
                 (n) == n + n
               }
             {
@@ -124,7 +163,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "concrete" {
                 (3) == 6
               }
-              conjecture "double is plus self" forall (n) {
+              conjecture "double is plus self" forall (n) where n >= -1000000000 && n <= 1000000000 {
                 (n) == n + n
               }
             {
@@ -394,7 +433,7 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "quad" {
                 (2) == 8
               }
-              proof "quad is double-then-double" forall (n) {
+              proof "quad is double-then-double" forall (n) where n >= -1000000000 && n <= 1000000000 {
                 (n) == n.Double().Double()
               }
             {
@@ -429,10 +468,10 @@ public class PropertyVerificationIntegrationTests : IDisposable
               verify "shared" {
                 (3) == 6
               }
-              proof "shared" forall (n) {
+              proof "shared" forall (n) where n >= -1000000000 && n <= 1000000000 {
                 (n) == n + n
               }
-              conjecture "shared" forall (n) {
+              conjecture "shared" forall (n) where n >= -1000000000 && n <= 1000000000 {
                 (n) == n + n
               }
             {

@@ -1,0 +1,77 @@
+using System.Linq;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Smt;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+/// <summary>
+/// ADR-0010 tier 1: a passing verify row that executes a rejection kind is a
+/// concrete witness. <see cref="RejectionWitnessIndex"/> joins executed verify
+/// results back to the AST assertions that produced them.
+/// </summary>
+public class RejectionWitnessIndexTests
+{
+    private const string Source = @"
+module M
+
+error E { Bad }
+
+pure F(b: Integer): Integer
+  rejects E
+  verify ""rejects zero"" {
+    (0) rejects E.Bad
+  }
+  check b != 0 rejects E.Bad
+{
+  return b;
+}
+";
+
+    private static VerificationResult VerifyRow(ModuleDecl module, VerificationState state)
+    {
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var block = fn.VerifyBlocks.Single();
+        var entryName = VerifyEntryNaming.EntryName(fn.Name, block.Name, 0, block.Assertions.Count);
+        return new VerificationResult(
+            EntryName: entryName,
+            SourceFile: "m.trulic",
+            Line: 1,
+            Column: 1,
+            State: state,
+            TargetFunction: "M.F");
+    }
+
+    [Fact]
+    public void PassingRejectsRow_WitnessesTheVariant()
+    {
+        var module = TrulicParser.Parse(Source);
+        var witnesses = RejectionWitnessIndex.Build(
+            new[] { module }, new[] { VerifyRow(module, VerificationState.Verified) });
+
+        Assert.Contains("M.F::E.Bad", witnesses);
+    }
+
+    [Fact]
+    public void FailingRejectsRow_DoesNotWitness()
+    {
+        var module = TrulicParser.Parse(Source);
+        var witnesses = RejectionWitnessIndex.Build(
+            new[] { module }, new[] { VerifyRow(module, VerificationState.Failed) });
+
+        Assert.DoesNotContain("M.F::E.Bad", witnesses);
+        Assert.Empty(witnesses);
+    }
+
+    [Fact]
+    public void NoExecutedRows_YieldsNoWitnesses()
+    {
+        var module = TrulicParser.Parse(Source);
+        var witnesses = RejectionWitnessIndex.Build(
+            new[] { module }, System.Array.Empty<VerificationResult>());
+
+        Assert.Empty(witnesses);
+    }
+}

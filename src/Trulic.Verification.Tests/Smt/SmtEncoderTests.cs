@@ -307,7 +307,7 @@ pure SubZero(n: Integer): Integer
 module T
 
 pure Mul(a: Integer, b: Integer): Integer
-  proof ""mul commutes"" forall (a, b) {
+  proof ""mul commutes"" forall (a, b) where a >= -1000 && a <= 1000 && b >= -1000 && b <= 1000 {
     (a, b) == b * a
   }
 {
@@ -324,7 +324,7 @@ pure Mul(a: Integer, b: Integer): Integer
 module T
 
 pure Bump(n: Integer): Integer
-  proof ""successor is distinct"" forall (n) {
+  proof ""successor is distinct"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) != n
   }
 {
@@ -341,7 +341,7 @@ pure Bump(n: Integer): Integer
 module T
 
 pure Bump(n: Integer): Integer
-  proof ""successor is greater"" forall (n) {
+  proof ""successor is greater"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) > n
   }
 {
@@ -413,7 +413,7 @@ pure Either(a: Boolean, b: Boolean): Boolean
 module T
 
 pure DoubleNeg(n: Integer): Integer
-  proof ""double negation is identity"" forall (n) {
+  proof ""double negation is identity"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n
   }
 {
@@ -468,7 +468,7 @@ pure Clamp(x: Integer): Integer
 module T
 
 pure DoublePlus(n: Integer): Integer
-  proof ""double-via-let equals plus self"" forall (n) {
+  proof ""double-via-let equals plus self"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n
   }
 {
@@ -488,7 +488,7 @@ pure DoublePlus(n: Integer): Integer
 module T
 
 pure Abs(n: Integer): Integer
-  proof ""abs is non-negative"" forall (n) {
+  proof ""abs is non-negative"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) >= 0
   }
 {
@@ -511,7 +511,7 @@ module T
 pure Helper(n: Integer): Integer { return n + n; }
 
 pure Outer(n: Integer): Integer
-  proof ""outer matches helper"" forall (n) {
+  proof ""outer matches helper"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n
   }
 {
@@ -982,7 +982,7 @@ pure F(a: Integer): Integer
 module T
 
 pure Dec(n: Integer): Integer
-  proof ""predecessor is less"" forall (n) {
+  proof ""predecessor is less"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) < n
   }
 {
@@ -1071,7 +1071,7 @@ pure Id(n: Integer): Integer
 module T
 
 pure Abs(n: Integer): Integer
-  proof ""abs is non-negative"" forall (n) {
+  proof ""abs is non-negative"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) >= 0
   }
 {
@@ -1115,7 +1115,7 @@ pure Idem(b: Boolean): Boolean
 module T
 
 pure F(n: Integer): Integer
-  proof ""multiple"" forall (n) {
+  proof ""multiple"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n
     (n) >= n
     (n) <= n
@@ -1143,7 +1143,7 @@ pure Identity(n: Integer): Integer { return n; }
 pure DoubleIt(n: Integer): Integer { return n + n; }
 
 pure Wrapper(n: Integer): Integer
-  proof ""wrapper"" forall (n) {
+  proof ""wrapper"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n
   }
 {
@@ -1233,7 +1233,7 @@ pure Pass(n: Integer): Integer
 module T
 
 pure Pass(a: Integer, b: Integer): Integer
-  proof ""both bounded"" forall (a, b) where a >= 0 && b >= 0 {
+  proof ""both bounded"" forall (a, b) where a >= 0 && a <= 1000000000 && b >= 0 && b <= 1000000000 {
     (a, b) >= 0
   }
 {
@@ -1333,7 +1333,7 @@ pure Inner(n: Integer): Integer { return n + 1; }
 pure Outer(n: Integer): Integer { return Inner(n) + Inner(n); }
 
 pure Wrap(n: Integer): Integer
-  proof ""wrap"" forall (n) {
+  proof ""wrap"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n + 2
   }
 {

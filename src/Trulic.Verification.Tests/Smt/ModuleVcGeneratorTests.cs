@@ -457,7 +457,11 @@ pure SafeDiv(a: Integer, b: Integer): Integer
         var rcVcs = output.Results.Where(r => r.Claim == ModuleVcClaim.RejectionCompleteness).ToList();
         Assert.Single(rcVcs);
         Assert.Equal(VerificationState.Verified, rcVcs[0].State);
-        Assert.Equal(VcTier.Instant, rcVcs[0].Tier);
+        // ADR-0010: with no passing verify-row witness supplied, the VC is
+        // discharged symbolically — `¬(b != 0)` (i.e. b == 0) is SAT — so the
+        // tier is Fast and the reason reads `symbolic`, not a syntactic match.
+        Assert.Equal(VcTier.Fast, rcVcs[0].Tier);
+        Assert.Contains("symbolic", rcVcs[0].Message);
     }
 
     [Fact]
