@@ -397,7 +397,7 @@ public static class Lexer
 
                 // `__`-prefixed names are reserved; report and recover as an
                 // identifier so downstream parsing continues (#483).
-                if (word.Length >= 2 && word[0] == '_' && word[1] == '_')
+                if (word.StartsWith("__", StringComparison.Ordinal))
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.DoubleUnderscoreIdentifier,
