@@ -58,7 +58,14 @@ public class DocsSnippetsCompilationTests
 
     private static IEnumerable<string> DocMarkdownFiles(string root)
     {
-        var docs = Directory.EnumerateFiles(Path.Combine(root, "docs"), "*.md", SearchOption.AllDirectories);
+        // docs/generated/** is machine-emitted from real .trulic sources that
+        // already pass the compiler, and is separately pinned by the docs-drift
+        // gate. Its per-declaration pages are fragments by construction (a shape
+        // without its dependencies), so exclude it — this gate is for the
+        // hand-authored reference and guides.
+        var generated = Path.Combine(root, "docs", "generated") + Path.DirectorySeparatorChar;
+        var docs = Directory.EnumerateFiles(Path.Combine(root, "docs"), "*.md", SearchOption.AllDirectories)
+            .Where(p => !p.StartsWith(generated, StringComparison.Ordinal));
         var readme = Path.Combine(root, "README.md");
         return File.Exists(readme) ? docs.Append(readme) : docs;
     }

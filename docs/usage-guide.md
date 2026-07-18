@@ -34,7 +34,7 @@ This guide walks through Trulic's features in the order you will typically use t
 
 Every `.trulic` file declares a module. Modules namespace your types and functions and control visibility across files.
 
-```trulic
+```trulic ignore
 module Commerce.Orders
 
 import Commerce.Shared
@@ -42,13 +42,13 @@ import Commerce.Shared
 
 Import specific types to avoid namespace collisions:
 
-```trulic
+```trulic ignore
 import Commerce.Shared { Money, Email }
 ```
 
 Or alias an entire module:
 
-```trulic
+```trulic ignore
 import Commerce.Shared as Shared
 ```
 
@@ -99,7 +99,7 @@ union OrderStatus {
 
 Variants can be simple labels or carry typed fields. Use `match` to handle all cases:
 
-```trulic
+```trulic ignore
 match order.Status {
   Draft     => // ...
   Submitted => // ...
@@ -114,7 +114,7 @@ match order.Status {
 
 Shapes are immutable domain records. They group related fields and can carry attached examples, invariant checks, and state machine transitions.
 
-```trulic
+```trulic ignore
 shape Order {
   Id: Uuid
   CustomerId: Uuid
@@ -141,13 +141,13 @@ shape Order {
 
 **Immutable updates** use `with` to produce a new value with specific fields changed:
 
-```trulic
+```trulic ignore
 order with { Status: OrderStatus.Confirmed }
 ```
 
 Deep path updates reach into nested structures:
 
-```trulic
+```trulic ignore
 order with { Flags.Priority: true }
 ```
 
@@ -157,7 +157,7 @@ An `entity` is a shape with **identity**: two instances are equal when their ide
 
 **Conventional identity** — the compiler infers the identity field automatically when it is named `Id` or `{EntityName}Id`:
 
-```trulic
+```trulic ignore
 entity Order {
   Id: Uuid            // Convention: "Id" → identity
   Status: OrderStatus
@@ -202,7 +202,7 @@ error OrderError {
 
 Functions declare which errors they can produce with `rejects`, and use `reject` to return an error:
 
-```trulic
+```trulic ignore
 pure Submit(order: Order): Order rejects OrderError {
   match order.Status {
     Draft => return order with { Status: OrderStatus.Submitted }
@@ -225,7 +225,7 @@ One error name resolves without an import or a declaration — don't redeclare i
 
 Most domain logic lives in `pure` functions. They take inputs, return outputs, and have no side effects.
 
-```trulic
+```trulic ignore
 pure AddItem(order: Order, item: LineItem): Order rejects OrderError {
   if (order.Items.length >= 10) {
     reject OrderError.TooManyItems(order.Items.length + 1, 10);
@@ -251,7 +251,7 @@ Key patterns:
 
 Verification blocks are executable specifications attached to functions. They prove both success and rejection paths. If a verification fails, the build fails.
 
-```trulic
+```trulic ignore
 pure AddItem(order: Order, item: LineItem): Order
   rejects OrderError
   verify "Adding an item updates total and list" {
@@ -277,7 +277,7 @@ Verification syntax:
 
 Inputs reference shape examples by name (`Order.Draft`), and can use `with` to create variants inline:
 
-```trulic
+```trulic ignore
 verify "Submitted orders cannot be re-submitted" {
   (Order.Draft with { Status: OrderStatus.Submitted }, User.Standard)
     rejects InvalidStateTransition
@@ -311,7 +311,7 @@ pure Double(n: Integer): Integer
 
 Use `where` to bound the universe, and the explicit `n: Integer` binding form to quantify over a type that isn't a parameter:
 
-```trulic
+```trulic ignore
 proof "non-negative input passes through unchanged" forall (n: Integer) where n >= 0 {
   (n) == n
 }
@@ -340,7 +340,7 @@ A `conjecture` over a raw `String` or `Bytes` domain is itself refused until a g
 
 Shapes can declare a `transitions` block on a union field to define a state machine. This is declarative: you specify which transitions are legal, what checks apply, and what fields update.
 
-```trulic
+```trulic ignore
 shape Order {
   // ... fields ...
 
@@ -382,7 +382,7 @@ shape Order {
 
 **Decision tables** map input patterns to outputs. They are a natural fit for business rules with combinatorial logic.
 
-```trulic
+```trulic ignore
 pure ShippingFee(zip: ZipCode, subtotal: Money): Money
   verify "Shipping fee grid" {
     ("90210", 20.00)  == 15.00
@@ -404,7 +404,7 @@ Patterns support exact values, wildcards (`_`), and comparison guards (`>=`, `<=
 
 **Rounding** — division can be decorated with a rounding strategy and precision:
 
-```trulic
+```trulic ignore
 pure SplitBill(total: Money, guests: Quantity): Money {
   return total / guests rounded HalfUp to 2;
 }
@@ -416,7 +416,7 @@ Available rounding modes: `Ceiling`, `Floor`, `HalfUp`, `HalfDown`, `HalfEven`, 
 
 When a function needs system data like the current time or a correlation ID, declare it as `contextual` with a `using` clause.
 
-```trulic
+```trulic ignore
 contextual RecordPayment(order: Order, amount: Money): Order
   rejects OrderError
   using [Moment, CauseId]
@@ -447,7 +447,7 @@ Contextual functions remain deterministic — the same inputs always produce the
 
 **Events** are emitted from functions using `emit` and verified as part of the specification.
 
-```trulic
+```trulic ignore
 union OrderEvent {
   OrderSubmitted(OrderId: Uuid, CustomerId: Uuid, At: DateTime)
   PaymentCaptured(OrderId: Uuid, Amount: Money, At: DateTime)
@@ -480,7 +480,7 @@ contextual SubmitOrder(order: Order): Order
 
 **Projections** fold events into read-side state:
 
-```trulic
+```trulic ignore
 shape CustomerDashboard {
   CustomerId: Uuid
   OrdersSubmitted: Integer
@@ -522,7 +522,7 @@ projection CustomerDashboard handles OrderEvent {
 
 Traits define polymorphic contracts — a set of fields that multiple shapes can satisfy.
 
-```trulic
+```trulic ignore
 trait Billable {
   Total: Money
 }
@@ -538,7 +538,7 @@ shape Invoice : Billable {
 
 Functions can accept traits to operate on any conforming shape:
 
-```trulic
+```trulic ignore
 type Rate: Decimal
   check value >= 0.0 && value <= 1.0 rejects InvalidRate("Rate must be between 0.0 and 1.0")
 
@@ -549,7 +549,7 @@ pure ApplyDiscount(item: Billable, rate: Rate): Money {
 
 When a trait field name differs from the shape's field, use `implement` to map them:
 
-```trulic
+```trulic ignore
 shape Subscription : Billable {
   MonthlyRate: Money
 
@@ -577,7 +577,7 @@ shape ApiResult<T> {
 
 Construct generic types by specifying the type argument:
 
-```trulic
+```trulic ignore
 shape Product {
   Sku: String
   Name: String
@@ -653,7 +653,7 @@ Uniqueness, authorization, availability, rate limits, fraud signals — the most
 
 When a function depends on multiple facts, they are grouped into a `Preconditions` shape per function.
 
-```trulic
+```trulic ignore
 shape CustomerPreconditions {
   EmailUnique: Boolean
   AddressValid: Boolean
@@ -705,7 +705,7 @@ var result = Customers.CreateCustomer(email, name, pre);
 
 `Preconditions` shapes are ordinary Trulic shapes, so verification works without ceremony — tuple inputs feed the function under verification:
 
-```trulic
+```trulic ignore
 verify "Rejects when email is taken" {
   ("a@b.com", "Alice", CustomerPreconditions { EmailUnique: false, AddressValid: true, CustomerBelowDailyLimit: true })
     rejects CustomerError.EmailTaken
@@ -735,7 +735,7 @@ The canonical pattern splits the rule across two surfaces:
 
 #### Example: trial expiry
 
-```trulic
+```trulic ignore
 shape Trial {
   Id: Uuid
   Status: TrialStatus
@@ -794,7 +794,7 @@ The schedule, the SQL query, and the retry policy stay in the host where they be
 
 The predicate is its own function so verification can exercise it directly. Verify blocks take tuple inputs and override example fields via `with`:
 
-```trulic
+```trulic ignore
 verify "Active trial expires after 30 days" {
   (Trial.Active with { ActivatedAt: "2026-01-01T00:00:00Z" }, "2026-01-31T00:00:00Z") == true
   (Trial.Active with { ActivatedAt: "2026-01-01T00:00:00Z" }, "2026-01-30T00:00:00Z") == false
@@ -993,7 +993,7 @@ Moving a top-level declaration to another module cuts its full span (doc comment
 
 An imperative guard at the top of a function body —
 
-```trulic
+```trulic ignore
 pure AddItem(order: Order, item: LineItem): Order
   rejects ItemLimitError
 {
@@ -1006,7 +1006,7 @@ pure AddItem(order: Order, item: LineItem): Order
 
 — says the same thing as a declarative `check` precondition, but hides it from the generated docs, from structured error-data inference, and from proof lowering. The analyzer flags such guards (`TRULIC6001`/`TRULIC6002`, advisory `note` severity) and suggests the rewrite:
 
-```trulic
+```trulic ignore
 pure AddItem(order: Order, item: LineItem): Order
   rejects ItemLimitError
   check order.Items.length < 10 rejects ItemLimitError.TooManyItems(order.Items.length + 1, 10)

@@ -1,0 +1,100 @@
+using System.Text;
+using Trulic.Compiler.Analysis;
+
+namespace Trulic.Compiler.Tests.CodeGen;
+
+/// <summary>
+/// Pins the intrinsic-member table in <c>docs/language-reference.md</c> §3.12 to
+/// the compiler's <see cref="IntrinsicMemberCalls"/> set (ADR-0017 truthfulness).
+/// The table is generated from the real intrinsic names, so a member documented
+/// as shipped must be a real intrinsic, and a new intrinsic must be documented —
+/// either drift fails the build. Regenerate with <c>UPDATE_GOLDENS=1</c>.
+/// </summary>
+public class IntrinsicReferenceTableTests
+{
+    private const string BeginMarker = "<!-- BEGIN GENERATED: intrinsic-members (IntrinsicReferenceTableTests) -->";
+    private const string EndMarker = "<!-- END GENERATED: intrinsic-members -->";
+
+    /// <summary>
+    /// One documentation row per intrinsic member: receiver and a one-line
+    /// meaning. Keyed by the exact name in <see cref="IntrinsicMemberCalls"/>.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, (string Receiver, string Meaning)> Catalog =
+        new Dictionary<string, (string, string)>(StringComparer.Ordinal)
+        {
+            ["add"] = ("List / Map", "Append an element / insert an entry, returning a new collection"),
+            ["contains"] = ("List", "Membership test → `Boolean`"),
+            ["containsKey"] = ("Map", "Key-presence test → `Boolean`"),
+            ["get"] = ("Map", "Look up a key → `Option<V>`"),
+            ["set"] = ("List / Map", "Replace at an index / key, returning a new collection"),
+            ["map"] = ("List", "Transform each element → `List`"),
+            ["filter"] = ("List", "Keep elements matching a predicate → `List`"),
+            ["sort"] = ("List", "Order by a key selector → `List`"),
+            ["split"] = ("String", "Split on a separator → `List<String>`"),
+            ["fold"] = ("List", "Left fold with a seed → scalar"),
+            ["reduce"] = ("List", "Left fold without a seed → scalar"),
+            ["any"] = ("List", "Some element matches a predicate → `Boolean`"),
+            ["exists"] = ("List", "Alias of `any`"),
+            ["some"] = ("List", "Alias of `any`"),
+            ["all"] = ("List", "Every element matches a predicate → `Boolean`"),
+            ["forall"] = ("List", "Alias of `all`"),
+            ["every"] = ("List", "Alias of `all`"),
+            ["head"] = ("List", "First element → `Option<T>`"),
+            ["firstOrNone"] = ("List", "Alias of `head`"),
+        };
+
+    [Fact]
+    public void Catalog_CoversExactlyTheIntrinsicSet()
+    {
+        var intrinsics = IntrinsicMemberCalls.All.ToHashSet(StringComparer.Ordinal);
+        var documented = Catalog.Keys.ToHashSet(StringComparer.Ordinal);
+
+        var undocumented = intrinsics.Except(documented).OrderBy(n => n).ToList();
+        var stale = documented.Except(intrinsics).OrderBy(n => n).ToList();
+
+        Assert.True(
+            undocumented.Count == 0 && stale.Count == 0,
+            $"Intrinsic doc catalog drifted from IntrinsicMemberCalls.\n" +
+            $"  intrinsics missing a catalog row: {string.Join(", ", undocumented)}\n" +
+            $"  catalog rows for non-intrinsics: {string.Join(", ", stale)}");
+    }
+
+    [Fact]
+    public void ReferenceDoc_IntrinsicTable_MatchesGeneratedTable()
+    {
+        var docPath = Path.Combine(GoldenFile.RepoRoot(), "docs", "language-reference.md");
+        var doc = File.ReadAllText(docPath).Replace("\r\n", "\n");
+
+        var begin = doc.IndexOf(BeginMarker, StringComparison.Ordinal);
+        var end = doc.IndexOf(EndMarker, StringComparison.Ordinal);
+        Assert.True(begin >= 0 && end > begin,
+            $"Intrinsic-table markers not found in {docPath}.");
+
+        var generated = BuildTable();
+        var newRegion = BeginMarker + "\n\n" + generated + "\n" + EndMarker;
+        var updated = doc[..begin] + newRegion + doc[(end + EndMarker.Length)..];
+
+        if (GoldenFile.UpdateGoldens)
+        {
+            File.WriteAllText(docPath, updated);
+            return;
+        }
+
+        Assert.True(doc == updated,
+            "docs/language-reference.md §3.12 intrinsic table is out of sync with " +
+            "IntrinsicMemberCalls. Regenerate with UPDATE_GOLDENS=1 dotnet test.");
+    }
+
+    private static string BuildTable()
+    {
+        var sb = new StringBuilder();
+        sb.Append("| Member | Receiver | Meaning |\n");
+        sb.Append("| :----- | :------- | :------ |\n");
+        foreach (var name in IntrinsicMemberCalls.All.OrderBy(n => n, StringComparer.Ordinal))
+        {
+            var (receiver, meaning) = Catalog[name];
+            sb.Append($"| `{name}` | {receiver} | {meaning} |\n");
+        }
+        return sb.ToString().TrimEnd('\n');
+    }
+}
