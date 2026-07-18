@@ -922,7 +922,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "DiagnosticChoice.Emit(\"TRULIC3006\", DiagnosticSeverity.Warning)"
+                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3006\", Severity: DiagnosticSeverity.Warning }"
                   }
                 },
                 {
@@ -948,7 +948,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "DiagnosticChoice.Emit(\"TRULIC3008\", DiagnosticSeverity.Warning)"
+                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3008\", Severity: DiagnosticSeverity.Warning }"
                   }
                 },
                 {
@@ -961,7 +961,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "DiagnosticChoice.Emit(\"TRULIC3013\", DiagnosticSeverity.Error)"
+                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3013\", Severity: DiagnosticSeverity.Error }"
                   }
                 },
                 {
@@ -974,7 +974,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "DiagnosticChoice.Emit(\"TRULIC3007\", DiagnosticSeverity.Error)"
+                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3007\", Severity: DiagnosticSeverity.Error }"
                   }
                 },
                 {
@@ -987,7 +987,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "DiagnosticChoice.Emit(\"TRULIC3015\", DiagnosticSeverity.Warning)"
+                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3015\", Severity: DiagnosticSeverity.Warning }"
                   }
                 },
                 {
@@ -1000,7 +1000,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "DiagnosticChoice.Emit(\"TRULIC3015\", DiagnosticSeverity.Warning)"
+                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3015\", Severity: DiagnosticSeverity.Warning }"
                   }
                 },
                 {
@@ -1026,7 +1026,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "DiagnosticChoice.Emit(\"TRULIC3010\", DiagnosticSeverity.Error)"
+                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3010\", Severity: DiagnosticSeverity.Error }"
                   }
                 }
               ]

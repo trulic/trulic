@@ -162,7 +162,7 @@ public class VerifyRunnerTests : IDisposable
             pure Build(): Order
               verify "constraints" {
                 () is {
-                  Total > 50.00,
+                  Total: > 50.00,
                   Status: "Submitted",
                   Items.contains("widget"),
                 }
@@ -237,7 +237,7 @@ public class VerifyRunnerTests : IDisposable
             pure Build(): Order
               verify "too cheap" {
                 () is {
-                  Total > 50.00,
+                  Total: > 50.00,
                 }
               }
             {
@@ -597,7 +597,7 @@ public class VerifyRunnerTests : IDisposable
                 Draft => {
                   return o with { Status: OrderStatus.Submitted };
                 }
-                _ => reject OrderError.InvalidStateTransition(o.Status, OrderStatus.Submitted)
+                _ => reject OrderError.InvalidStateTransition { From: o.Status, To: OrderStatus.Submitted }
               };
             }
             """);

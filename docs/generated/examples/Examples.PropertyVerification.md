@@ -53,7 +53,7 @@ is the additive identity. Both proofs are dispatched without a
 **Proofs:**
 
 - **addition commutes** _[verified]_ — `forall (a, b)`
-  - `(a, b)` == b + a
+  - `(a, b)` == it(b, a)
 - **zero is the additive identity** _[verified]_ — `forall (a)`
   - `(a, 0.0)` == a
 

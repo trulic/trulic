@@ -75,11 +75,11 @@ public class IfRejectPreconditionE2ETests
             (MoneyValue.TenUsd, MoneyValue.TenUsd) is { Amount: 20.00, Currency: "USD" }
           }
           verify "Different currency rejects" {
-            (MoneyValue.TenUsd, MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch("USD", "EUR")
+            (MoneyValue.TenUsd, MoneyValue.FiveEur) rejects MoneyError.CurrencyMismatch { Expected: "USD", Actual: "EUR" }
           }
         {
           if (a.Currency != b.Currency) {
-            reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+            reject MoneyError.CurrencyMismatch { Expected: a.Currency, Actual: b.Currency };
           }
           return MoneyValue {
             Amount: a.Amount + b.Amount,
@@ -94,7 +94,7 @@ public class IfRejectPreconditionE2ETests
         var result = IfRejectRewriter.Rewrite(GuardedModule);
 
         Assert.Equal(1, result.Applied);
-        Assert.Contains("check a.Currency == b.Currency rejects MoneyError.CurrencyMismatch(a.Currency, b.Currency)", result.Output);
+        Assert.Contains("check a.Currency == b.Currency rejects MoneyError.CurrencyMismatch { Expected: a.Currency, Actual: b.Currency }", result.Output);
 
         // The rewritten source parses and analyzes without errors and without
         // leaving any residual TRULIC6xxx suggestion.
