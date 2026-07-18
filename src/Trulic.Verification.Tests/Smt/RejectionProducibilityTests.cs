@@ -333,6 +333,29 @@ pure F(x: Integer): Integer
     }
 
     [Fact]
+    public void LeadingCheckThatCannotBeEncoded_RefusesRatherThanFalselyProducible()
+    {
+        // A body `reject E.Bad` is reachable only when the leading check passed.
+        // When that check cannot be encoded, reachability is undecidable — the
+        // honest verdict is Refused, never a Verified that omits the gate (which
+        // would call a possibly-dead member live).
+        var vc = RejectVc(@"
+module Test.Rej
+
+error E { Bad, Other }
+
+pure F(name: String): Integer
+  rejects E
+  check name == ""ok"" rejects E.Other
+{
+  reject E.Bad;
+}
+", "Bad");
+        Assert.NotEqual(VerificationState.Verified, vc.State);
+        Assert.NotEqual(VerificationState.Failed, vc.State);
+    }
+
+    [Fact]
     public void LeadingSatisfiableCheck_LeavesBodyRejectProducible()
     {
         // Control fidelity in the other direction: when the preceding check CAN

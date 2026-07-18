@@ -181,25 +181,17 @@ internal static class RejectionProducibility
 
     // Assumes the first <paramref name="count"/> check conditions hold: a site
     // is reached only when every earlier `check` passed (its condition is true).
-    // A leading check the encoder or Z3 cannot translate is dropped — weaker
-    // constraints keep the site MORE producible, never falsely dead.
+    // A leading check that cannot be encoded is NOT dropped — omitting it would
+    // weaken the reachability antecedent and let a site that never passes the
+    // real precondition look producible (hiding a dead contract member). Instead
+    // the encode failure propagates, and the caller records the site as unknown
+    // (Refused) — the honest verdict when reachability can't be established.
     private static void AssumeLeadingChecks(
         SmtExprEncoder enc, List<AstNode> conds, int count,
         IReadOnlyDictionary<string, Expr> env, List<BoolExpr> into)
     {
         for (var i = 0; i < count; i++)
-        {
-            try
-            {
-                into.Add(enc.EncodeBool(conds[i], env));
-            }
-            catch (EncoderUnknownException)
-            {
-            }
-            catch (Z3Exception)
-            {
-            }
-        }
+            into.Add(enc.EncodeBool(conds[i], env));
     }
 
     private static BoolExpr EncodePath(
