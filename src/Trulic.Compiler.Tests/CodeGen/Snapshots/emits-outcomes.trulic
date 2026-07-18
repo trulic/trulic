@@ -44,7 +44,7 @@ pure Submit(orderId: String, total: Integer): String
     ("ORD-2", 5) == "ORD-2"
   }
 {
-  emit OrderEvent.Submitted(orderId, total);
+  emit OrderEvent.Submitted { OrderId: orderId, Total: total };
   return orderId;
 }
 
@@ -55,7 +55,7 @@ pure BuildReceipt(orderId: String, total: Integer): Receipt
     ("ORD-3", 7) is { OrderId: "ORD-3", Total: 7 }
   }
 {
-  emit OrderEvent.Submitted(orderId, total);
+  emit OrderEvent.Submitted { OrderId: orderId, Total: total };
   return Receipt { OrderId: orderId, Total: total };
 }
 
@@ -76,7 +76,7 @@ pure Confirm(orderId: String, isDraft: Boolean): String
     ("ORD-5", false) rejects OrderError.NotDraft
   }
 {
-  emit OrderEvent.Submitted(orderId, 0);
+  emit OrderEvent.Submitted { OrderId: orderId, Total: 0 };
   return orderId;
 }
 
@@ -86,6 +86,6 @@ pure Reserve(orderId: String, qty: Quantity): String
     ("ORD-7", 3) == "ORD-7"
   }
 {
-  emit OrderEvent.Submitted(orderId, qty);
+  emit OrderEvent.Submitted { OrderId: orderId, Total: qty };
   return orderId;
 }

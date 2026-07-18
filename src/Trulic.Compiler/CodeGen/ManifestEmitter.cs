@@ -1231,6 +1231,10 @@ public static class ManifestEmitter
             case NoneExpr:
             case IdentifierExpr:
             case QualifiedIdentifierExpr:
+            // `it` (ADR-0012) is the subject application and is lowered to a
+            // concrete call before predicate rewriting; it carries no subject
+            // member to root, so it passes through unchanged.
+            case ItExpr:
                 return node;
 
             default:

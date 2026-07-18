@@ -350,6 +350,7 @@ ModuleDecl @1:1-188:3
                 ComparisonOp: "=="
                 TrailingComma: false
                 NotTagged: false
+              SubjectExplicit: false
             [1] VerifyAssertion @121:5-121:32
               Inputs: [1]
                 [0] QualifiedIdentifierExpr @121:6-121:22
@@ -365,6 +366,7 @@ ModuleDecl @1:1-188:3
                 ComparisonOp: "=="
                 TrailingComma: false
                 NotTagged: false
+              SubjectExplicit: false
           Fulfills: []
       Body: Block @123:1-129:2
         Statements: []
@@ -473,21 +475,27 @@ ModuleDecl @1:1-188:3
                             Parts: ["OrderStatus", "Confirmed"]
                       TrailingComma: false
                 TrailingExpr: <null>
-            [1] MatchArm @145:5-145:75
+            [1] MatchArm @145:5-145:88
               Pattern: IdentifierExpr @145:5-145:6
                 Name: "_"
               Guard: <null>
-              Body: RejectStatement @145:10-145:75
-                Error: CallExpr @145:17-145:75
-                  Target: QualifiedIdentifierExpr @145:17-145:50
-                    Parts: ["OrderError", "InvalidStateTransition"]
-                  Arguments: [2]
-                    [0] LiteralExpr @145:51-145:61
-                      Kind: String
-                      RawValue: "NonDraft"
-                    [1] LiteralExpr @145:63-145:74
-                      Kind: String
-                      RawValue: "Confirmed"
+              Body: RejectStatement @145:10-145:88
+                Error: ConstructExpr @145:17-145:88
+                  Type: TypeRef @145:17-145:50
+                    Name: "OrderError.InvalidStateTransition"
+                    TypeArgs: []
+                  Assignments: [2]
+                    [0] FieldAssignment @145:53-145:69
+                      Path: ["From"]
+                      Value: LiteralExpr @145:59-145:69
+                        Kind: String
+                        RawValue: "NonDraft"
+                    [1] FieldAssignment @145:71-145:86
+                      Path: ["To"]
+                      Value: LiteralExpr @145:75-145:86
+                        Kind: String
+                        RawValue: "Confirmed"
+                  TrailingComma: false
       Doc: DocComment @135:1-135:55
         Text: "Submits a draft order, emitting a tracking event."
       Fulfills: []
@@ -566,6 +574,7 @@ ModuleDecl @1:1-188:3
                 ComparisonOp: "=="
                 TrailingComma: false
                 NotTagged: true
+              SubjectExplicit: false
           Fulfills: []
       Body: Block @164:1-166:2
         Statements: [1]
@@ -675,12 +684,15 @@ ModuleDecl @1:1-188:3
                         Kind: Integer
                         RawValue: "1"
                     Predicate: <null>
+                    ColonBound: true
+                    BoundPath: <null>
                 RejectsValue: <null>
                 EmitsValues: <null>
                 TaggedWith: <null>
                 ComparisonOp: "=="
                 TrailingComma: false
                 NotTagged: false
+              SubjectExplicit: false
           Fulfills: []
   Rationale: RationaleBlock @8:1-12:2
     Text: "Full-coverage fixture for the documentation pipeline.\nEvery construct declared below should round-trip through the emitter\nwith its docs, fields, and verify assertions intact."

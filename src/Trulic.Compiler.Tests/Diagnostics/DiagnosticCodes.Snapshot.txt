@@ -76,6 +76,8 @@ TRULIC2063	UnsupportedTagFieldType
 TRULIC2064	ExternCheckRequiresResultReturn
 TRULIC2065	InvalidTransitionTargetField
 TRULIC2066	UnrecognizedTransitionTarget
+TRULIC2067	PositionalVariantConstruction
+TRULIC2068	ColonlessFieldComparison
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember
