@@ -43,12 +43,16 @@ public class VerifySubjectKeywordTests : IDisposable
     [Fact]
     public void CommutativityProof_WithIt_IsVerified()
     {
+        // Decimal is encoded over the Reals, so `+` is overflow-free and the
+        // commutativity proof holds over the entire domain without a `where`
+        // bound (ADR-0009 defect-freedom side-condition); an Integer `+` would
+        // be refused as overflow-reachable.
         var run = Run("""
             module Test.Commute
 
-            pure Sum(a: Integer, b: Integer): Integer
+            pure Sum(a: Decimal, b: Decimal): Decimal
               verify "concrete" {
-                it(2, 3) == 5
+                it(2.0, 3.0) == 5.0
               }
               proof "addition commutes" forall (a, b) {
                 it(a, b) == it(b, a)

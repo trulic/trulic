@@ -935,7 +935,7 @@
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "DiagnosticChoice.Emit(\"TRULIC3016\", DiagnosticSeverity.Warning)"
+                    "value": "DiagnosticChoice.Emit { Code: \"TRULIC3016\", Severity: DiagnosticSeverity.Warning }"
                   }
                 },
                 {
