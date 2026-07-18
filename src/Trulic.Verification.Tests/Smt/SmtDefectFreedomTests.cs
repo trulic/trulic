@@ -252,4 +252,97 @@ pure Id(n: Integer): Integer
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
     }
+
+    // ----------------------------------------------------------------------
+    // Per-node width: an `if` result carries the width of its branches, so an
+    // Int32 flowing through one branch keeps the ITE result 32-bit and its
+    // downstream `* 2` overflows Int32. A single conjecture-wide width would
+    // widen the ITE to Int64 and miss the narrow overflow (false Verified).
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void IteResult_KeepsBranchWidth_RefusingNarrowOverflow()
+    {
+        var r = Discharge(@"
+module T
+
+pure F(n: Int32): Int32
+  proof ""p"" forall (n) {
+    (n) >= 0
+  }
+{
+  return (if (n > 0) { n } else { 0 }) * 2;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+        Assert.Contains("overflow", r.Detail);
+        Assert.Contains("Int32", r.Detail);
+    }
+
+    // ----------------------------------------------------------------------
+    // A `check`'s own condition is an evaluated runtime expression: `check
+    // n + 1 < n` computes `n + 1`, which overflows at Int64.MaxValue. That
+    // obligation must be discharged under the checks that PRECEDE it, not under
+    // its own (unsatisfiable) precondition — otherwise the overflow is
+    // vacuously hidden and the proof falsely Verifies.
+    // ----------------------------------------------------------------------
+
+    // ----------------------------------------------------------------------
+    // The same vacuous-excuse guard, one level down: an inlined callee's body
+    // arithmetic is discharged under the callee's checks, but the callee CHECK
+    // condition's own arithmetic is not — so `check n + 1 < 100` cannot excuse
+    // the `n + 1` overflow the check itself evaluates.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void CalleeCheckConditionOverflow_IsNotExcusedByItsOwnCheck()
+    {
+        var r = Discharge(@"
+module T
+
+error E { Bad }
+
+pure Guarded(n: Integer): Integer
+  rejects E
+  check n + 1 < 100 rejects E.Bad
+{
+  return n;
+}
+
+pure Outer(n: Integer): Integer
+  proof ""delegates"" forall (n) {
+    (n) == n
+  }
+{
+  return Guarded(n);
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+        Assert.Contains("overflow", r.Detail);
+    }
+
+    [Fact]
+    public void CheckConditionOverflow_IsNotVacuouslyHidden()
+    {
+        var r = Discharge(@"
+module T
+
+error E { Bad }
+
+pure F(n: Integer): Integer
+  rejects E
+  check n + 1 < n rejects E.Bad
+  proof ""p"" forall (n) {
+    (n) == n
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.DefectFreedomUnproven, r.Reason);
+        Assert.Contains("overflow", r.Detail);
+    }
 }

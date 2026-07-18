@@ -273,7 +273,21 @@ internal sealed class SmtExprEncoder
         }
         var thenE = Encode(ife.ThenBranch, env);
         var elseE = Encode(ife.ElseBranch, env);
-        return _ctx.MkITE(bcond, thenE, elseE);
+        return Ite(bcond, thenE, elseE);
+    }
+
+    /// <summary>
+    /// Build a conditional (ITE) whose integer width is propagated from its
+    /// branches (ADR-0009): an <c>Int32</c> flowing through one branch keeps the
+    /// result 32-bit, so later arithmetic on it is checked at the right width
+    /// instead of defaulting to 64-bit and missing the overflow. Callers that
+    /// lower an if-statement to a value (SmtEncoder) route through here too.
+    /// </summary>
+    public Expr Ite(BoolExpr cond, Expr thenBranch, Expr elseBranch)
+    {
+        var result = _ctx.MkITE(cond, thenBranch, elseBranch);
+        SeedIntWidth(result, CombineWidth(WidthOf(thenBranch), WidthOf(elseBranch)));
+        return result;
     }
 
     private Expr EncodeQualifiedProjection(

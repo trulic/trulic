@@ -143,8 +143,8 @@ public sealed class ConjectureSampler
         // and the seed-reproducibility contract would be observable
         // only up to half its bits.
         var rng = new Random(unchecked((int)(seed ^ (seed >> 32))));
-        var overflowWidth = DetermineOverflowWidth(bindings, enclosingFunction, analysis);
-        var interpreter = new Interpreter(enclosingFunction, functionsByName, overflowWidth);
+        var widthMap = SamplerWidthMap.Build(enclosingFunction, conjecture, bindings, functionsByName, analysis);
+        var interpreter = new Interpreter(enclosingFunction, functionsByName, widthMap);
 
         var casesRun = 0;
         for (int caseIdx = 0; caseIdx < caseCount; caseIdx++)
@@ -410,32 +410,6 @@ public sealed class ConjectureSampler
     private static string WidthName(SmtExprEncoder.IntWidth width) =>
         width == SmtExprEncoder.IntWidth.Bits32 ? "Int32" : "Int64";
 
-    // The runtime width overflow is checked at for this conjecture. Integer
-    // arithmetic between different widths is not valid Trulic, so the bindings
-    // and parameters share one width in practice; a mixed set resolves to the
-    // widest (Bits64) so a legal 64-bit intermediate is never falsely flagged
-    // as a narrow overflow.
-    private static SmtExprEncoder.IntWidth DetermineOverflowWidth(
-        List<(string Name, string TypeName, IReadOnlyList<CheckClause> AliasChecks)> bindings,
-        FunctionDecl enclosingFunction,
-        ModuleAnalysis analysis)
-    {
-        SmtExprEncoder.IntWidth? width = null;
-        void Consider(SmtExprEncoder.IntWidth w)
-        {
-            if (w == SmtExprEncoder.IntWidth.Unset) return;
-            if (width is null) width = w;
-            else if (width != w) width = SmtExprEncoder.IntWidth.Bits64; // mixed → widest
-        }
-
-        foreach (var b in bindings)
-            Consider(SmtExprEncoder.WidthForBaseType(b.TypeName));
-        foreach (var p in enclosingFunction.Params)
-            Consider(SmtExprEncoder.WidthForBaseType(analysis.ResolveBaseTypeName(p.Type.Name)));
-
-        return width ?? SmtExprEncoder.IntWidth.Bits64;
-    }
-
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
     private static object Sample(string typeName, Random rng, int caseIdx, int bindingIdx)
@@ -520,19 +494,20 @@ public sealed class ConjectureSampler
     {
         private readonly FunctionDecl _enclosing;
         private readonly IReadOnlyDictionary<string, FunctionDecl> _functionsByName;
-        // Runtime width every integer `+ - *` (and unary `-`) result is checked
-        // at (ADR-0009). A result outside [MIN_w, MAX_w] is a reachable overflow
-        // defect, surfaced as a DefectException the sample loop maps to Failed.
-        private readonly SmtExprEncoder.IntWidth _overflowWidth;
+        // Per-operation runtime width (ADR-0009): each integer `+ - *` (and
+        // unary `-`) node is range-checked against ITS OWN operands' width, so
+        // a mixed-width signature or an aliased Int32 never widens an operation
+        // and hides its overflow.
+        private readonly SamplerWidthMap _widthMap;
 
         public Interpreter(
             FunctionDecl enclosing,
             IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-            SmtExprEncoder.IntWidth overflowWidth)
+            SamplerWidthMap widthMap)
         {
             _enclosing = enclosing;
             _functionsByName = functionsByName;
-            _overflowWidth = overflowWidth;
+            _widthMap = widthMap;
         }
 
         public object Eval(AstNode node, Dictionary<string, object> env)
@@ -634,9 +609,9 @@ public sealed class ConjectureSampler
 
             switch (b.Operator)
             {
-                case "+": return Add(left, right);
-                case "-": return Sub(left, right);
-                case "*": return Mul(left, right);
+                case "+": return Add(b, left, right);
+                case "-": return Sub(b, left, right);
+                case "*": return Mul(b, left, right);
                 case "/": return Div(left, right);  // may raise a division-by-zero defect
                 case "==": return ValueEquals(left, right);
                 case "!=": return !ValueEquals(left, right);
@@ -653,7 +628,7 @@ public sealed class ConjectureSampler
             var v = Eval(u.Operand, env);
             return u.Operator switch
             {
-                "-" => Neg(v),
+                "-" => Neg(u, v),
                 "!" or "not" => v is bool bb ? !bb : throw new InterpreterUnknownException("non-bool !"),
                 _ => throw new InterpreterUnknownException($"unary `{u.Operator}`"),
             };
@@ -730,23 +705,23 @@ public sealed class ConjectureSampler
         // treated as a true mathematical property. Decimal operands stay decimal.
         [SuppressMessage("Performance", "CA1859",
             Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
-        private object Add(object a, object b)
+        private object Add(AstNode node, object a, object b)
         {
-            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(ba + bb);
+            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(node, ba + bb);
             return ToDecimal(a) + ToDecimal(b);
         }
         [SuppressMessage("Performance", "CA1859",
             Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
-        private object Sub(object a, object b)
+        private object Sub(AstNode node, object a, object b)
         {
-            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(ba - bb);
+            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(node, ba - bb);
             return ToDecimal(a) - ToDecimal(b);
         }
         [SuppressMessage("Performance", "CA1859",
             Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
-        private object Mul(object a, object b)
+        private object Mul(AstNode node, object a, object b)
         {
-            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(ba * bb);
+            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(node, ba * bb);
             return ToDecimal(a) * ToDecimal(b);
         }
         private static object Div(object a, object b)
@@ -761,21 +736,23 @@ public sealed class ConjectureSampler
         }
         [SuppressMessage("Performance", "CA1859",
             Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
-        private object Neg(object v)
+        private object Neg(UnaryExpr node, object v)
         {
-            if (v is BigInteger bi) return GuardOverflow(-bi);
+            if (v is BigInteger bi) return GuardOverflow(node, -bi);
             if (v is decimal d) return -d;
             throw new InterpreterUnknownException($"cannot negate {v.GetType().Name}");
         }
 
-        // Range-check an integer arithmetic result against the runtime width.
-        private BigInteger GuardOverflow(BigInteger result)
+        // Range-check an integer arithmetic result against the node's runtime
+        // width (ADR-0009).
+        private BigInteger GuardOverflow(AstNode node, BigInteger result)
         {
-            var (min, max) = WidthBounds(_overflowWidth);
+            var width = _widthMap.WidthOf(node);
+            var (min, max) = WidthBounds(width);
             if (result < min || result > max)
             {
                 throw new DefectException(DefectKind.ArithmeticOverflow,
-                    $"result {result} exceeds the {WidthName(_overflowWidth)} range");
+                    $"result {result} exceeds the {WidthName(width)} range");
             }
             return result;
         }
