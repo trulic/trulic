@@ -76,6 +76,43 @@ public class VerifyGrammarRewriterTests
     }
 
     [Fact]
+    public void ParseError_ReturnsNullOutput()
+    {
+        var result = VerifyGrammarRewriter.Rewrite("module Test\npure Broken(:");
+        Assert.Null(result.Output);
+        Assert.Equal(0, result.Applied);
+        Assert.NotEmpty(result.Diagnostics);
+    }
+
+    [Fact]
+    public void BothMigrations_InOneFile_AreAppliedTogether()
+    {
+        var source = """
+            module Test
+            error OrderError {
+              InvalidPayment(Expected: Integer, Received: Integer)
+            }
+            shape Order {
+              Total: Decimal
+              Items: List<Integer>
+            }
+            pure Check(o: Order): Order
+              rejects OrderError
+              check o.Total > 0.00 rejects OrderError.InvalidPayment(1, 2)
+              verify "bad" {
+                (Order { Total: 40.00, Items: [1] }) is { Total > 30.00 }
+              }
+            {
+              return o;
+            }
+            """;
+        var result = VerifyGrammarRewriter.Rewrite(source);
+        Assert.Equal(2, result.Applied);
+        Assert.Contains("OrderError.InvalidPayment { Expected: 1, Received: 2 }", result.Output);
+        Assert.Contains("is { Total: > 30.00 }", result.Output);
+    }
+
+    [Fact]
     public void NothingToMigrate_ReturnsSourceUnchanged()
     {
         var source = """

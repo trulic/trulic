@@ -75,6 +75,43 @@ public class VerifyExpectationAnalyzerTests
     }
 
     [Fact]
+    public void ColonlessDottedFieldComparison_IsRejected()
+    {
+        // A dotted field path (`Result.Total`) colon-less comparison is a field
+        // comparison too — the QualifiedIdentifierExpr branch of IsFieldPath.
+        var diags = Analyze(Header + """
+
+            pure Check(o: Order): Order
+              verify "bad" {
+                (Order { Total: 40.00, Items: [1] }) is { Items.length > 0 }
+              }
+            {
+              return o;
+            }
+            """);
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ColonlessFieldComparison, d.Code);
+    }
+
+    [Fact]
+    public void MethodCallPredicate_IsNotFlagged()
+    {
+        // A comparison whose LHS is not a bare field path (a method call) is a
+        // whole-subject predicate, left bare.
+        var diags = Analyze(Header + """
+
+            pure Check(o: Order): Order
+              verify "ok" {
+                (Order { Total: 40.00, Items: [1] }) is { Items.length + 1 > 1 }
+              }
+            {
+              return o;
+            }
+            """);
+        Assert.Empty(diags);
+    }
+
+    [Fact]
     public void ColonValueEquality_IsAccepted()
     {
         var diags = Analyze(Header + """

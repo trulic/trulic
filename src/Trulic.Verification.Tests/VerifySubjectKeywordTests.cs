@@ -160,6 +160,141 @@ public class VerifySubjectKeywordTests : IDisposable
     }
 
     [Fact]
+    public void BareNameNamedRejection_IsReachable_AndVerifies()
+    {
+        // A bare (unqualified) named-record rejection exercises the bare-name arm
+        // of the rejection-completeness reachability collector and the named
+        // construction in a `check … rejects` clause.
+        var run = Run("""
+            module Test.BareReject
+
+            error VaultError {
+              WrongCode(Expected: Integer, Received: Integer)
+            }
+
+            pure Open(code: Integer, attempt: Integer): Integer
+              rejects VaultError
+              check attempt == code rejects WrongCode { Expected: code, Received: attempt }
+              verify "wrong code rejects" {
+                (10, 20) rejects VaultError.WrongCode
+              }
+              verify "right code opens" {
+                (10, 10) == 10
+              }
+            {
+              return code;
+            }
+            """);
+
+        Assert.False(run.HasFailures, Detail(run));
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    [Fact]
+    public void TransitionNamedRejection_Verifies()
+    {
+        // A transition arrow rejecting via named construction exercises the
+        // ConstructExpr arm of the transition error-type inference.
+        var run = Run("""
+            module Test.TransReject
+
+            union Status {
+              Draft
+              Open
+            }
+
+            error GateError {
+              WrongKey(Expected: Integer, Given: Integer)
+            }
+
+            entity Vault(Id) {
+              Id: Integer
+              Status: Status
+              Key: Integer
+
+              transitions on Status {
+                Unlock(given: Integer) {
+                  Draft => Open
+                    check given == Key rejects GateError.WrongKey { Expected: Key, Given: given }
+                }
+
+                verify "unlock rejects wrong key" {
+                  Unlock(Vault { Id: 1, Status: Status.Draft, Key: 7 }, 9)
+                    rejects GateError.WrongKey
+                }
+                verify "unlock opens with right key" {
+                  Unlock(Vault { Id: 1, Status: Status.Draft, Key: 7 }, 7)
+                    is { Status: Status.Open }
+                }
+              }
+            }
+            """);
+
+        Assert.False(run.HasFailures, Detail(run));
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    [Fact]
+    public void ColonChain_WithDisjunction_And_NestedBlock_Execute()
+    {
+        var run = Run("""
+            module Test.Chain
+
+            shape Line {
+              Qty: Integer
+              Price: Decimal
+            }
+            shape Order {
+              Total: Decimal
+              Head: Line
+            }
+
+            pure Tag(order: Order): Order
+              verify "chain and nested" {
+                (Order { Total: 40.00, Head: Line { Qty: 2, Price: 5.00 } }) is {
+                  Total: < 10.00 || > 30.00,
+                  Head: { Qty: 2, Price: > 0.00 },
+                }
+              }
+            {
+              return order;
+            }
+            """);
+
+        Assert.False(run.HasFailures, Detail(run));
+        var r = Assert.Single(run.Results);
+        Assert.Equal(VerificationState.Verified, r.State);
+    }
+
+    [Fact]
+    public void BareNameNamedConstruction_And_WildcardDestructure_Execute()
+    {
+        var run = Run("""
+            module Test.Bare
+
+            union Shape {
+              Rect(Width: Integer, Height: Integer)
+              Dot
+            }
+
+            pure WidthOf(s: Shape): Integer
+              verify "bare-name construction and wildcard bind" {
+                it(Rect { Width: 7, Height: 9 }) == 7
+              }
+            {
+              return match s {
+                Rect { Width: w, Height: _ } => w,
+                Dot => 0,
+              };
+            }
+            """);
+
+        Assert.False(run.HasFailures, Detail(run));
+        var r = Assert.Single(run.Results);
+        Assert.Equal(VerificationState.Verified, r.State);
+    }
+
+    [Fact]
     public void NamedRecordDestructure_InMatch_Executes()
     {
         // ADR-0013: a >=2-field variant destructures by name in a match arm; the

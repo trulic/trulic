@@ -112,6 +112,61 @@ public class VariantConstructionAnalyzerTests
     }
 
     [Fact]
+    public void PositionalUnionConstruction_AtTwoFields_IsRejected()
+    {
+        var diags = Analyze("""
+            module Test
+            union Shape {
+              Rect(Width: Integer, Height: Integer)
+              Dot
+            }
+            pure Make(n: Integer): Shape {
+              return Shape.Rect(n, n);
+            }
+            """);
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.PositionalVariantConstruction, d.Code);
+        Assert.Contains("Rect", d.Message);
+    }
+
+    [Fact]
+    public void AmbiguousBareVariantName_IsNotFlagged()
+    {
+        // Two unions each declare a >=2-field variant named `Pair`; a bare
+        // `Pair(...)` cannot be resolved unambiguously, so the analyzer leaves it
+        // to the type checker rather than guessing.
+        var diags = Analyze("""
+            module Test
+            union A { Pair(X: Integer, Y: Integer) }
+            union B { Pair(P: Integer, Q: Integer) }
+            pure Make(n: Integer): A {
+              return Pair(n, n);
+            }
+            """);
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void PositionalConstruction_InProjectionAndExample_IsReported()
+    {
+        var diags = Analyze("""
+            module Test
+            union Ev {
+              Seen(Who: Integer, When: Integer)
+            }
+            shape Order {
+              Total: Integer
+              example Big { Total: 100 }
+            }
+            pure Emit(n: Integer): Ev {
+              return Ev.Seen(n, n);
+            }
+            """);
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.PositionalVariantConstruction, d.Code);
+    }
+
+    [Fact]
     public void PositionalDestructure_InMatchPattern_AtTwoFields_IsRejected()
     {
         // A match arm that destructures a >=2-field variant positionally is the
