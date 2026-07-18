@@ -1,0 +1,64 @@
+# Verification-Result Schema Changelog
+
+Changes to the `VerificationResult` shape produced by the unified verification
+runtime (`Trulic.Verification`, ADR-0002) and locked in
+`docs/spec/verification-result.schema.json`. Property names and enum values
+mirror the C# record verbatim, matching the runtime's `System.Text.Json`
+serialization. External consumers — the equivalence harness, the TRX / JUnit
+exporters, editor / CI integrations that read `compile verify` output, and
+#207's proof-apply round-trip — can rely on the contract for a given version;
+anything not listed in the schema or this changelog is not part of the stable
+contract.
+
+The schema is **hand-maintained** (the established `doc-artifact` /
+`parse-result` model — the record has no generator). `VerificationResultSchemaTests`
+is the CI drift gate: it reflects over the record and its enums and asserts an
+exact bijection with the schema's properties, `required` set, and enum members,
+then validates real serialized instances against the schema. A record change
+that is not reflected here fails that test.
+
+When the shape changes:
+
+1. Bump `schemaVersion` in `docs/spec/verification-result.schema.json`.
+2. Update the schema to describe the new shape.
+3. Add an entry below describing what changed and why.
+4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
+
+## 0.1 — 2026-07 (current)
+
+### 2026-07 — Initial pinned VerificationResult contract (#293)
+
+First locked version. Freezes the shape that shipped as a C# record only
+through v0.2 (ADR-0002 deferred the schema during the churn window). Covers the
+full record:
+
+- **Four-state model** — `State` is one of `Verified`, `Failed`, `Unverified`,
+  `Refused` (locked from #200's grilling). Severity rendering (exit codes,
+  warning vs error) happens at diagnostic emission, not in the record.
+- **Location + identity** — `EntryName`, `SourceFile`, `Line`, `Column`,
+  `TargetFunction` (all always present).
+- **Failure detail** — `Message`, `Actual`, `Expected` (rendered for `Failed`
+  rows), and `Reason` (`verificationFailureReason`), set on every non-`Verified`
+  outcome. The reason vocabulary includes ADR-0009's `DefectFreedomUnproven`
+  (overflow-freedom not established over the domain → `Refused`) and ADR-0010's
+  `RejectionProducibilityUnknown` (guard satisfiability undecided → `Refused`).
+- **Module-VC metadata (ADR-0003)** — `Claim` (`moduleVcClaim`, `None` on
+  verify / proof / conjecture rows), `Tier` (`vcTier`), `Witness`
+  (`witnessModel` — the SAT-failure counter-example tree), and `ConsumedSymbols`
+  / `ConsumedProofs` (`consumedRef` multi-sets, #207 cache-key inputs).
+- **Trace data** — `TraceHashes` (#42 distinct-trace fingerprints), `BranchPath`
+  (source-coverage branch steps), and `Trace` (#344 value-level execution trace;
+  diagnostic-only, excluded from record equality).
+
+Serialization contract: PascalCase property names (no naming policy) and
+string-valued enums, the form the committed `proof-status.json` sidecar already
+emits. Enum spellings are the C# member names verbatim; the four non-`None`
+`moduleVcClaim` members intentionally match the doc-artifact schema's
+`moduleVcClaim` (there rendered camelCase for the documentation surface).
+
+**Deferred — provenance fields (#207).** The record does not yet carry the
+`@from-proof(run-id, encoder-version, solver-result)` provenance triple the
+proof-apply counter-example workflow needs. Those are not invented here: they
+will be added, with a `schemaVersion` bump and a changelog entry, when #207's
+proof-apply round-trip stabilizes. `ConsumedSymbols` / `ConsumedProofs` are the
+only #207 cache inputs present today.

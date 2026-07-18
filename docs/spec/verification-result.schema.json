@@ -1,0 +1,251 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trulic.dev/spec/verification-result.schema.json",
+  "title": "Trulic Verification Result",
+  "description": "Schema for the `VerificationResult` record produced by the unified verification runtime (`Trulic.Verification`, ADR-0002). One record per executed verify assertion, per proof / conjecture claim, and per whole-module verification condition (ADR-0003). Property names and enum values mirror the C# record verbatim, matching the runtime's `System.Text.Json` serialization (PascalCase property names, string-valued enums — the form the committed `proof-status.json` sidecar already emits). Frozen at schemaVersion 0.1; external consumers (the equivalence harness, the TRX / JUnit exporters, editor / CI integrations that read `compile verify` output, and #207's proof-apply round-trip) can rely on the shape described here. Any change MUST bump `schemaVersion` and add an entry to the accompanying CHANGELOG (`verification-result.CHANGELOG.md`).",
+  "schemaVersion": "0.1",
+  "type": "object",
+  "required": ["EntryName", "SourceFile", "Line", "Column", "State", "TargetFunction", "Claim"],
+  "additionalProperties": false,
+  "properties": {
+    "EntryName": {
+      "type": "string",
+      "description": "Manifest entry name — the function or transition plus its verify-block label."
+    },
+    "SourceFile": {
+      "type": "string",
+      "description": "Path to the originating `.trulic` source file."
+    },
+    "Line": {
+      "type": "integer",
+      "description": "Source line of the verify block / assertion."
+    },
+    "Column": {
+      "type": "integer",
+      "description": "Source column of the verify block / assertion."
+    },
+    "State": {
+      "$ref": "#/$defs/verificationState",
+      "description": "The four-state outcome. Severity rendering (exit codes, warning vs error) happens at diagnostic emission, not here."
+    },
+    "Message": {
+      "type": ["string", "null"],
+      "description": "Optional human-readable detail (failure reason, refusal cause, etc.). Non-contract text that may change between versions. Null when absent."
+    },
+    "Actual": {
+      "type": ["string", "null"],
+      "description": "Actual value rendered for `Failed` outcomes; null otherwise."
+    },
+    "Expected": {
+      "type": ["string", "null"],
+      "description": "Expected value rendered for `Failed` outcomes; null otherwise."
+    },
+    "TraceHashes": {
+      "type": ["array", "null"],
+      "items": { "type": "integer", "minimum": 0 },
+      "description": "xxHash64 trace hashes recorded during execution (#42), as an ordered sequence — execution order is part of the trace's identity. Null when the run emitted no branch records (a straight-line body, or a verify that triggered no branch). xxHash64 values are unsigned 64-bit; a strict consumer should read them as `UInt64`."
+    },
+    "TargetFunction": {
+      "type": "string",
+      "description": "Module-qualified name of the function under verification. Empty string on rows with no distinct target."
+    },
+    "Claim": {
+      "$ref": "#/$defs/moduleVcClaim",
+      "description": "Module-VC claim family this row belongs to (ADR-0003). `None` for verify / proof / conjecture rows."
+    },
+    "Reason": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/verificationFailureReason" }
+      ],
+      "description": "Why a non-`Verified` outcome occurred. Null on `Verified`. Populated by both the unified runtime (refused / unverified paths) and the module-VC generator (every failure / refusal / encoder error)."
+    },
+    "Witness": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/witnessModel" }
+      ],
+      "description": "Counter-example value on SAT-failure (invariant violated, match input uncovered). Null on UNSAT-failures and on verified / refused rows."
+    },
+    "ConsumedSymbols": {
+      "type": ["array", "null"],
+      "items": { "$ref": "#/$defs/consumedRef" },
+      "description": "Symbols whose definition the discharge consumed; null on rows that did not enter the Z3 path (verify-block rows). Populated on every discharged module VC regardless of outcome — input to #207's cache key. Compared as a multi-set."
+    },
+    "ConsumedProofs": {
+      "type": ["array", "null"],
+      "items": { "$ref": "#/$defs/consumedRef" },
+      "description": "Verified proofs whose conclusions were asserted as axioms during this discharge (ADR-0003 — proofs as axioms, verified only). Compared as a multi-set."
+    },
+    "Tier": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/vcTier" }
+      ],
+      "description": "Tier classification metadata for #276's scheduler. Null on rows the scheduler does not tier."
+    },
+    "BranchPath": {
+      "type": ["array", "null"],
+      "items": { "$ref": "#/$defs/branchStep" },
+      "description": "The ordered (BranchId, OutcomeId) sequence recorded while this entry's run executed; null when no branch fired (straight-line body) or the row never executed (cache hit, refused)."
+    },
+    "Trace": {
+      "oneOf": [
+        { "type": "null" },
+        { "$ref": "#/$defs/executionTrace" }
+      ],
+      "description": "Value-level execution trace (#344) — the branch path taken and the rendered binding values captured during an on-failure re-run. Null on normal runs (capture is paid only when re-running a failed entry). Diagnostic-only: excluded from record equality so a captured trace never perturbs the #42 distinct-trace dedup or #207's cache identity."
+    }
+  },
+  "$defs": {
+    "verificationState": {
+      "type": "string",
+      "enum": ["Verified", "Failed", "Unverified", "Refused"],
+      "description": "The locked four-state outcome model (ADR-0002, from #200's grilling). `Verified`: runner executed and the assertion held. `Failed`: runner executed and the assertion did not hold. `Unverified`: runner timeout, a runtime defect inside an assertion body, or an undischargeable proof. `Refused`: the encoder or runner deliberately declined (e.g. Decimal rounding refusal, raw-`String` conjecture refusal, defect-freedom unproven)."
+    },
+    "moduleVcClaim": {
+      "type": "string",
+      "enum": ["None", "RejectionCompleteness", "InvariantPreservation", "CheckSatisfiability", "MatchExhaustivenessUnderGuards"],
+      "description": "Whole-module VC claim families (ADR-0003). `None` on verify / proof / conjecture rows; the rest are set by the module-VC generator. The four non-`None` members mirror the doc-artifact schema's `moduleVcClaim` (there rendered camelCase for the documentation surface)."
+    },
+    "vcTier": {
+      "type": "string",
+      "enum": ["Instant", "Fast", "Background"],
+      "description": "Per-VC tier classification (ADR-0003), metadata for #276's scheduler. `Instant`: closes without invoking Z3. `Fast`: linear arithmetic / booleans / datatypes, solver time on the order of milliseconds. `Background`: nonlinear arithmetic, sequence theory, or anything Z3 may take seconds on."
+    },
+    "verificationFailureReason": {
+      "type": "string",
+      "enum": [
+        "RejectionVariantDead",
+        "RejectionProducibilityUnknown",
+        "InvariantViolated",
+        "TypeUninhabited",
+        "MatchInputUncovered",
+        "ProofDisproven",
+        "TimeoutInDischarge",
+        "SolverIncomplete",
+        "RefusedOperator",
+        "CallDepthExceeded",
+        "EncoderError",
+        "DefectFreedomUnproven",
+        "DischargeDeferred",
+        "ExternTaint"
+      ],
+      "description": "Why a non-`Verified` outcome occurred, set on every result whose `State` is not `Verified`. Notable members: `RejectionProducibilityUnknown` (rejection-completeness discharged symbolically but the solver could not decide the guard's satisfiability — Refused, ADR-0010); `SolverIncomplete` (Z3 `unknown` from an incomplete fragment, a stable property of the goal, distinct from the transient `TimeoutInDischarge`); `DefectFreedomUnproven` (a proof holds over unbounded ℤ but overflow-freedom could not be established over the domain — Refused, ADR-0009); `ExternTaint` (a proof transitively reaches an `extern` the SMT encoder cannot see through — Unverified, TRULIC3013)."
+    },
+    "consumedRef": {
+      "type": "object",
+      "required": ["Symbol", "ContentHash"],
+      "additionalProperties": false,
+      "properties": {
+        "Symbol": {
+          "type": "string",
+          "description": "The consumed symbol's identity."
+        },
+        "ContentHash": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "xxHash64 of the symbol's canonical source text (unsigned 64-bit; the exact algorithm is implementation-deferred per ADR-0003). Input to #207's cache-key invalidation."
+        }
+      },
+      "description": "A reference to a symbol or proof a VC's discharge depended on."
+    },
+    "branchStep": {
+      "type": "object",
+      "required": ["BranchId", "OutcomeId"],
+      "additionalProperties": false,
+      "properties": {
+        "BranchId": {
+          "type": "integer",
+          "description": "Branch site id, assigned in AST order (mirroring `BranchSites.Enumerate`)."
+        },
+        "OutcomeId": {
+          "type": "integer",
+          "description": "Which arm / path was taken at the branch site."
+        }
+      },
+      "description": "One branch decision taken during execution (#344)."
+    },
+    "bindingValue": {
+      "type": "object",
+      "required": ["BindingId", "Name", "RenderedValue", "Pii"],
+      "additionalProperties": false,
+      "properties": {
+        "BindingId": {
+          "type": "integer",
+          "description": "Binding site id."
+        },
+        "Name": {
+          "type": "string",
+          "description": "The binding's source name (parameter or `let`)."
+        },
+        "RenderedValue": {
+          "type": "string",
+          "description": "The value formatted at capture time."
+        },
+        "Pii": {
+          "type": "boolean",
+          "description": "True when the binding's source carries an `@PII` tag. In a verify trace the value is still shown in clear — verify inputs are authored, synthetic data — so this is an awareness annotation, not a redaction trigger."
+        }
+      },
+      "description": "A `let` / parameter binding captured during a value-level execution trace (#344)."
+    },
+    "witnessKind": {
+      "type": "string",
+      "enum": ["Primitive", "Shape", "Variant", "List"],
+      "description": "Discriminator for `witnessModel`. `Primitive`: Integer / Decimal / Boolean / String literal rendered as text. `Shape`: shape or entity instance, field assignments in `Fields`. `Variant`: union variant, tag in `VariantName`, payload in `Fields`. `List`: bounded list, elements in `Elements`."
+    },
+    "witnessModel": {
+      "type": "object",
+      "required": ["Kind"],
+      "additionalProperties": false,
+      "properties": {
+        "Kind": {
+          "$ref": "#/$defs/witnessKind",
+          "description": "Determines which payload field is meaningful; consumers pattern-match on it."
+        },
+        "PrimitiveValue": {
+          "type": ["string", "null"],
+          "description": "Rendered literal text. Meaningful when `Kind` is `Primitive`; null otherwise."
+        },
+        "VariantName": {
+          "type": ["string", "null"],
+          "description": "Union variant tag. Meaningful when `Kind` is `Variant`; null otherwise."
+        },
+        "Fields": {
+          "type": ["object", "null"],
+          "additionalProperties": { "$ref": "#/$defs/witnessModel" },
+          "description": "Field name to sub-witness map. Meaningful when `Kind` is `Shape` or `Variant`; null otherwise."
+        },
+        "Elements": {
+          "type": ["array", "null"],
+          "items": { "$ref": "#/$defs/witnessModel" },
+          "description": "Ordered element witnesses. Meaningful when `Kind` is `List`; null otherwise."
+        }
+      },
+      "description": "A counter-example value the solver returned on SAT-failure. A discriminated union encoded as a kind tag plus optional payload fields."
+    },
+    "executionTrace": {
+      "type": "object",
+      "required": ["Bindings", "Branches", "IsEmpty"],
+      "additionalProperties": false,
+      "properties": {
+        "Bindings": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/bindingValue" },
+          "description": "The ordered binding values captured on the failure re-run — the headline 'why did this produce that'."
+        },
+        "Branches": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/branchStep" },
+          "description": "The ordered branch path taken. Ids only; the binding values above are self-describing."
+        },
+        "IsEmpty": {
+          "type": "boolean",
+          "description": "Exactly `Bindings.length == 0 && Branches.length == 0`. A derived convenience flag (nothing was captured); redundant with the two arrays but always serialized, so it is pinned."
+        }
+      },
+      "description": "The value-level execution trace captured when a verify entry is re-run on failure (#344)."
+    }
+  }
+}

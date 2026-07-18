@@ -18,6 +18,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **Pinned `VerificationResult` schema** (#293). The four-state
+  (`Verified` / `Failed` / `Unverified` / `Refused`) verification-result shape
+  produced by `Trulic.Verification` is now frozen at
+  `docs/spec/verification-result.schema.json` (schemaVersion 0.1) with a
+  companion `verification-result.CHANGELOG.md`, following the `doc-artifact` /
+  `parse-result` discipline. The schema mirrors the C# record verbatim;
+  `VerificationResultSchemaTests` is the CI drift gate (reflection bijection
+  over fields + enums, plus serialized-instance conformance) that fails if the
+  record and schema diverge. External consumers can parse `compile verify`
+  output against a versioned contract. The #207 `@from-proof` provenance triple
+  is explicitly deferred until proof-apply stabilizes.
+
 - **Pattern library: `patterns/money.trulic`** (#434, #395). The reconciled
   Money template: signed amounts (the dead `NegativeAmount` contract is
   deleted), currency-guarded comparisons rejecting `CurrencyMismatch`, and
