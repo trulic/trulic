@@ -113,6 +113,7 @@
 | TRULIC3013 | ProofTaintedByExtern |
 | TRULIC3014 | ExternMissingTestVectors |
 | TRULIC3015 | ProofDischargeTimedOut |
+| TRULIC3016 | ProofRefusedDefectReachable |
 
 ## 4xxx — Configuration (trulic.json)
 

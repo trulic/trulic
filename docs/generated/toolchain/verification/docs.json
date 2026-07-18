@@ -244,6 +244,42 @@
               "name": "ExternTaint"
             }
           ]
+        },
+        {
+          "name": "Producibility",
+          "docs": "Symbolic producibility of a declared rejection variant (ADR-0010, tier 2):\nSAT over the guard/path condition is Producible, UNSAT is Dead (a dead\ncontract member), and an undecided solver result is Unknown.",
+          "variants": [
+            {
+              "name": "Producible"
+            },
+            {
+              "name": "Dead"
+            },
+            {
+              "name": "Unknown"
+            }
+          ]
+        },
+        {
+          "name": "RejectionDischarge",
+          "docs": "The discharge form for one rejection-completeness variant (ADR-0010),\nwitness-first then symbolic. Witnessed and SymbolicLive are Verified; the\ntwo Dead forms are Failed (\"No Dead Contract Members\"); RefusedUnknown is\nRefused. The form is retained so consumers can tell a witnessed VC from a\nsymbolic one, and a syntactically-dead variant from a UNSAT-dead one.",
+          "variants": [
+            {
+              "name": "Witnessed"
+            },
+            {
+              "name": "SymbolicLive"
+            },
+            {
+              "name": "DeadNoSite"
+            },
+            {
+              "name": "DeadUnsat"
+            },
+            {
+              "name": "RefusedUnknown"
+            }
+          ]
         }
       ],
       "errors": [],
@@ -820,7 +856,7 @@
         },
         {
           "name": "DiagnosticFor",
-          "docs": "Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015).\nVerified outcomes and module-VC rows surface nothing here: Verified is a\nnon-event, and module-VC diagnostics are owned by the VC generator.\nFailed proofs and conjectures render through the result-failure path.\n`transient` splits an Unverified caused by a Z3 resource/time abort\n(retriable — reported at warning as TRULIC3015) from a genuinely\nundischarged proof (error, TRULIC3007). Extern taint dominates both.",
+          "docs": "Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015/3016).\nVerified outcomes and module-VC rows surface nothing here: Verified is a\nnon-event, and module-VC diagnostics are owned by the VC generator.\nFailed proofs and conjectures render through the result-failure path.\n`transient` splits an Unverified caused by a Z3 resource/time abort\n(retriable — reported at warning as TRULIC3015) from a genuinely\nundischarged proof (error, TRULIC3007). Extern taint dominates both.\n`defectReachable` splits a proof Refused because defect-freedom could not\nbe established (ADR-0009 — TRULIC3016, bound-the-input hint) from an\nordinary non-exact-operation refusal (TRULIC3006).",
           "kind": "pure",
           "returns": "DiagnosticChoice",
           "params": [
@@ -839,6 +875,10 @@
             {
               "name": "transient",
               "type": "Boolean"
+            },
+            {
+              "name": "defectReachable",
+              "type": "Boolean"
             }
           ],
           "verifications": [
@@ -850,6 +890,7 @@
                   "inputs": [
                     "ClaimKind.Proof",
                     "VerificationState.Verified",
+                    "false",
                     "false",
                     "false"
                   ],
@@ -863,6 +904,7 @@
                     "ClaimKind.ModuleVc",
                     "VerificationState.Failed",
                     "false",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -875,6 +917,7 @@
                     "ClaimKind.Proof",
                     "VerificationState.Refused",
                     "false",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -884,8 +927,22 @@
                 },
                 {
                   "inputs": [
+                    "ClaimKind.Proof",
+                    "VerificationState.Refused",
+                    "false",
+                    "false",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "DiagnosticChoice.Emit(\"TRULIC3016\", DiagnosticSeverity.Warning)"
+                  }
+                },
+                {
+                  "inputs": [
                     "ClaimKind.Conjecture",
                     "VerificationState.Refused",
+                    "false",
                     "false",
                     "false"
                   ],
@@ -899,6 +956,7 @@
                     "ClaimKind.Proof",
                     "VerificationState.Unverified",
                     "true",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -910,6 +968,7 @@
                   "inputs": [
                     "ClaimKind.Proof",
                     "VerificationState.Unverified",
+                    "false",
                     "false",
                     "false"
                   ],
@@ -923,7 +982,8 @@
                     "ClaimKind.Proof",
                     "VerificationState.Unverified",
                     "false",
-                    "true"
+                    "true",
+                    "false"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -935,7 +995,8 @@
                     "ClaimKind.Conjecture",
                     "VerificationState.Unverified",
                     "false",
-                    "true"
+                    "true",
+                    "false"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -946,6 +1007,7 @@
                   "inputs": [
                     "ClaimKind.Proof",
                     "VerificationState.Failed",
+                    "false",
                     "false",
                     "false"
                   ],
@@ -959,11 +1021,171 @@
                     "ClaimKind.Verify",
                     "VerificationState.Failed",
                     "false",
+                    "false",
                     "false"
                   ],
                   "expected": {
                     "kind": "equality",
                     "value": "DiagnosticChoice.Emit(\"TRULIC3010\", DiagnosticSeverity.Error)"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "RejectionVerdict",
+          "docs": "Classify a rejection-completeness variant. A passing verify row that\nexecutes the kind is a concrete witness (no solver). Otherwise: a missing\nconstruction site is dead by the always-sound syntactic pre-pass; a present\nsite is discharged symbolically — SAT is live, UNSAT is a dead contract\nmember, unknown is refused with the reason recorded.",
+          "kind": "pure",
+          "returns": "RejectionDischarge",
+          "params": [
+            {
+              "name": "hasWitness",
+              "type": "Boolean"
+            },
+            {
+              "name": "hasSite",
+              "type": "Boolean"
+            },
+            {
+              "name": "prod",
+              "type": "Producibility"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Rejection discharge tiers",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "true",
+                    "true",
+                    "Producibility.Producible"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RejectionDischarge.Witnessed"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "false",
+                    "Producibility.Dead"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RejectionDischarge.Witnessed"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "Producibility.Dead"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RejectionDischarge.DeadNoSite"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "true",
+                    "Producibility.Producible"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RejectionDischarge.SymbolicLive"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "true",
+                    "Producibility.Dead"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RejectionDischarge.DeadUnsat"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "true",
+                    "Producibility.Unknown"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RejectionDischarge.RefusedUnknown"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "RejectionState",
+          "docs": "The four-state verification outcome for a rejection discharge form.",
+          "kind": "pure",
+          "returns": "VerificationState",
+          "params": [
+            {
+              "name": "discharge",
+              "type": "RejectionDischarge"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Rejection discharge state",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "RejectionDischarge.Witnessed"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "VerificationState.Verified"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RejectionDischarge.SymbolicLive"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "VerificationState.Verified"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RejectionDischarge.DeadNoSite"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "VerificationState.Failed"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RejectionDischarge.DeadUnsat"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "VerificationState.Failed"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RejectionDischarge.RefusedUnknown"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "VerificationState.Refused"
                   }
                 }
               ]

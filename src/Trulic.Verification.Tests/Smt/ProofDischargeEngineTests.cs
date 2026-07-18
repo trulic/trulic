@@ -32,7 +32,7 @@ public class ProofDischargeEngineTests
 module Test.Discharge
 
 pure Double(n: Integer): Integer
-  proof ""double is plus self"" forall (n) {
+  proof ""double is plus self"" forall (n) where n >= -1000000000 && n <= 1000000000 {
     (n) == n + n
   }
 {

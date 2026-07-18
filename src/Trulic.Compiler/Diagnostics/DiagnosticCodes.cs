@@ -179,6 +179,23 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ProofDischargeTimedOut = "TRULIC3015";
 
+    /// <summary>
+    /// A <c>proof</c> holds over unbounded ℤ but the discharge engine cannot
+    /// establish <em>defect-freedom</em> over the quantified domain: an integer
+    /// <c>+ - *</c> intermediate can exceed its runtime width (arithmetic
+    /// overflow), a divisor can be zero, or an index can fall out of bounds
+    /// (ADR-0009's closed defect list). Because generated code checks these and
+    /// <em>throws</em>, a bare <c>Verified</c> would over-claim — the runtime
+    /// traps for large inputs the proof silently accepted. The engine
+    /// <c>Refuses</c> (widenable "can't-yet") carrying
+    /// <c>Reason.DefectFreedomUnproven</c>, and the message points the author at
+    /// bounding the input with a <c>where</c> clause or <c>check</c> precondition.
+    /// Distinct from <see cref="ProofRefusedNonExactOperation"/> (TRULIC3006, a
+    /// non-exact Decimal operation). Default severity <c>warning</c>;
+    /// overridable per #194.
+    /// </summary>
+    public const string ProofRefusedDefectReachable = "TRULIC3016";
+
     // Transition warnings (TRULIC2xxx)
     public const string TransitionNotExhaustive = "TRULIC2011";
 

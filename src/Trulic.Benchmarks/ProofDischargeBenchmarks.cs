@@ -167,7 +167,7 @@ public class ProofDischargeBenchmarks : IDisposable
         module Bench.Proofs
 
         pure Double(n: Integer): Integer
-          proof "doubling equals self addition" forall (n) {
+          proof "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
           }
         {

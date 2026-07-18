@@ -161,7 +161,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
               verify "basic" {
                 (3) == 9
               }
-              proof "scaling dominates doubling" forall (n) where n >= {{_proofFeedbackCounter}} {
+              proof "scaling dominates doubling" forall (n) where n >= {{_proofFeedbackCounter}} && n <= 1000000000 {
                 (n) >= n + n
               }
             {
@@ -292,7 +292,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
               verify "Double basic" {
                 (3) == 6
               }
-              proof "Double sums itself" forall (n) {
+              proof "Double sums itself" forall (n) where n >= -1000000000 && n <= 1000000000 {
                 (n) == n + n
               }
             {
@@ -317,7 +317,7 @@ public class LspLiveVerificationBenchmarks : IDisposable
               verify "basic" {
                 (3) == 9
               }
-              proof "scaling dominates doubling" forall (n) where n >= 0 {
+              proof "scaling dominates doubling" forall (n) where n >= 0 && n <= 1000000000 {
                 (n) >= n + n
               }
             {

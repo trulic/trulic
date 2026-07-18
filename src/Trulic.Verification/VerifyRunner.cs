@@ -232,10 +232,15 @@ public static class VerifyRunner
         // index lets each claim family cite proof conclusions as axioms
         // (ADR-0003 §Proofs as axioms — verified only).
         var verifiedProofs = BuildVerifiedProofIndex(propertyOutput.Results);
+        // ADR-0010: rejection-completeness discharges witness-first. Row
+        // execution (phases 6-8 above) has already run, so the passing verify
+        // rows in `results` are available as concrete witnesses here.
+        var witnessedVariants = RejectionWitnessIndex.Build(parsedModules, results);
         // Cold runner generates VCs for the whole workspace, so no
         // limitToModules filter — pass the token by name past the new parameter.
         var moduleVcOutput = ModuleVcGenerator.Run(
-            parsedModules, modulePaths, verifiedProofs, cancellationToken: cancellationToken);
+            parsedModules, modulePaths, verifiedProofs,
+            witnessedVariants: witnessedVariants, cancellationToken: cancellationToken);
         AddDiagnostics(null, moduleVcOutput.Diagnostics);
         if (moduleVcOutput.Results.Count > 0)
         {

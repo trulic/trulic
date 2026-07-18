@@ -45,6 +45,13 @@ internal sealed class SmtEncoder : IDisposable
     // (see <see cref="_assumeCalleeChecks"/>).
     private readonly List<BoolExpr> _calleeCheckAssumptions = new();
 
+    // Parallel to _calleeCheckAssumptions: the overflow-obligation index at which
+    // each callee check becomes assumable — the count of obligations right AFTER
+    // its own condition was encoded. A callee body obligation (index ≥ floor) is
+    // guarded by the check; the check condition's own arithmetic (index < floor)
+    // is not, so an overflow in the condition cannot vacuously excuse itself.
+    private readonly List<int> _calleeCheckFloors = new();
+
     // Whether a callee's `check` precondition may be assumed as a global
     // antecedent. Sound only when every call in the enclosing function's
     // inlining closure is reached unconditionally — a call gated by a branch
@@ -52,6 +59,15 @@ internal sealed class SmtEncoder : IDisposable
     // everywhere could mask a real counter-example in the sibling branch
     // (#499). Computed once per discharge.
     private bool _assumeCalleeChecks;
+
+    // Runtime-width bounds (MIN_w ≤ x ≤ MAX_w) for every integer parameter /
+    // forall binding. A parameter is already a valid `long`/`int` at runtime,
+    // so an operation reading it back (`x - 0`) cannot overflow relative to it —
+    // Z3 models it as unbounded ℤ and would otherwise report a spurious
+    // overflow. These bounds are assumed ONLY for the defect-freedom discharge
+    // (ADR-0009), never for the main goal, whose quantification stays over ℤ
+    // (ADR-0008). Rebuilt per discharge.
+    private readonly List<BoolExpr> _inputWidthBounds = new();
 
     public SmtEncoder(FunctionDecl function, ModuleDecl module)
         : this(function, module, ModuleAnalysis.Build(module)) { }
@@ -104,6 +120,17 @@ internal sealed class SmtEncoder : IDisposable
         Verified,
         Failed,
         Unverified,
+
+        /// <summary>
+        /// The claim holds over unbounded ℤ, but the engine could not establish
+        /// <em>defect-freedom</em> over the quantified domain (ADR-0009): an
+        /// integer arithmetic intermediate can overflow its runtime width, a
+        /// divisor can be zero, or an index can fall out of bounds. Because the
+        /// runtime <em>throws</em> on these, a <c>Verified</c> would over-claim,
+        /// so the engine refuses with a bound-the-input hint. Carried downstream
+        /// as <c>Refused</c> / TRULIC3016.
+        /// </summary>
+        Refused,
     }
 
     /// <summary>
@@ -140,6 +167,8 @@ internal sealed class SmtEncoder : IDisposable
         // (The expression encoder's domain axioms are universally-true facts
         // and de-duplicated, so they carry over safely.)
         _calleeCheckAssumptions.Clear();
+        _calleeCheckFloors.Clear();
+        _inputWidthBounds.Clear();
 
         // Decide up front whether inlined callees' preconditions can be assumed
         // (sound only if every call in the closure is reached unconditionally).
@@ -157,6 +186,9 @@ internal sealed class SmtEncoder : IDisposable
             }
             var sort = SortForType(resolvedType);
             var z3Const = _ctx.MkConst(_ctx.MkSymbol(binding.Name), sort);
+            var bindWidth = WidthForType(resolvedType);
+            _exprEncoder.SeedIntWidth(z3Const, bindWidth);
+            AddInputWidthBound(z3Const, bindWidth);
             env.Bind(binding.Name, z3Const);
         }
 
@@ -169,6 +201,9 @@ internal sealed class SmtEncoder : IDisposable
             if (env.Has(param.Name)) continue;
             var sort = SortForType(param.Type);
             var z3Const = _ctx.MkConst(_ctx.MkSymbol(param.Name), sort);
+            var paramWidth = WidthForType(param.Type);
+            _exprEncoder.SeedIntWidth(z3Const, paramWidth);
+            AddInputWidthBound(z3Const, paramWidth);
             env.Bind(param.Name, z3Const);
         }
 
@@ -195,13 +230,23 @@ internal sealed class SmtEncoder : IDisposable
         // `q = -1` the type excludes.
         AssumeBindingAliasChecks(proof, env, assumptions);
 
+        // Overflow obligations generated so far (encoding `where` and the alias
+        // checks) are global-scope: they hold for every row, so they are
+        // discharged under the global antecedent. Everything a row's encoding
+        // adds beyond this mark is scoped to that row's preconditions (ADR-0009,
+        // avoiding cross-row precondition leakage).
+        var globalObEnd = _exprEncoder.OverflowObligations.Count;
+
         // Conjoin all assertion goals; the proof holds iff every row holds
-        // under the universal envelope.
-        var goals = new List<BoolExpr>();
+        // under the universal envelope. Each row also carries its precondition
+        // set and the obligation slice its encoding produced, for the
+        // defect-freedom side-conditions.
+        var rows = new List<RowEncoding>(proof.Assertions.Count);
         foreach (var assertion in proof.Assertions)
         {
-            goals.Add(EncodeAssertion(assertion, env));
+            rows.Add(EncodeAssertion(assertion, env));
         }
+        var goals = rows.Select(r => r.Goal).ToList();
 
         BoolExpr conjunction = goals.Count switch
         {
@@ -247,7 +292,12 @@ internal sealed class SmtEncoder : IDisposable
 
         return status switch
         {
-            Status.UNSATISFIABLE => new DischargeResult(DischargeStatus.Verified, null),
+            // The claim holds over ℤ — but `Verified` must also mean
+            // defect-free (ADR-0009). Discharge the overflow side-conditions
+            // before promising it; a reachable defect downgrades to Refused.
+            Status.UNSATISFIABLE =>
+                DischargeDefectFreedom(assumptions, rows, globalObEnd)
+                    ?? new DischargeResult(DischargeStatus.Verified, null),
             Status.SATISFIABLE => BuildFailure(solver.Model, goals, proof),
             // #482 — distinguish a transient resource/time abort (retriable)
             // from the solver genuinely being unable to decide the goal, and
@@ -258,6 +308,155 @@ internal sealed class SmtEncoder : IDisposable
                 SolverUnknown.Classify(solver.ReasonUnknown)),
         };
     }
+
+    /// <summary>Per-row encoding: the goal, the row's assumed preconditions, and
+    /// the half-open slice of <see cref="SmtExprEncoder.OverflowObligations"/>
+    /// this row's encoding produced.</summary>
+    private readonly record struct RowEncoding(
+        BoolExpr Goal, IReadOnlyList<DefectRegion> Regions);
+
+    /// <summary>A half-open slice of the overflow obligations plus the antecedent
+    /// under which that slice's expressions are actually <em>evaluated</em> at
+    /// runtime (ADR-0009). An obligation must be discharged under its evaluation
+    /// condition, NOT the row's reject-precondition: a check condition's own
+    /// arithmetic is evaluated under the EARLIER checks only (assuming the check
+    /// itself would let an unsatisfiable check vacuously excuse the overflow the
+    /// runtime throws on), while the body runs only once every check passed.
+    /// <para><see cref="Extra"/> holds always-on antecedents for the whole slice;
+    /// <see cref="Gated"/> holds inlined-callee checks that guard only the
+    /// obligations at or past their floor (the callee body), never the check
+    /// condition's own arithmetic — the same vacuous-excuse guard, one level
+    /// down.</para></summary>
+    private readonly record struct DefectRegion(
+        int Start, int End, IReadOnlyList<BoolExpr> Extra, IReadOnlyList<GatedCheck> Gated);
+
+    /// <summary>A callee <c>check</c> assumed only for obligations at index ≥
+    /// <see cref="Floor"/>.</summary>
+    private readonly record struct GatedCheck(int Floor, BoolExpr Condition);
+
+    // ADR-0009: a `Verified` quantified claim asserts the claim holds AND no
+    // defect is reachable over the quantified domain. Overflow is the defect
+    // the SMT tier's accept set can actually reach: `/` over Decimal is already
+    // refused by ProofRefusalPredicate and integer indexing is not encoded, so
+    // division-by-zero and out-of-bounds indexing have no encoded site here —
+    // the conjecture sampler covers their executable side. For each integer
+    // `+ - *` (or unary `-`) intermediate, prove MIN ≤ term ≤ MAX under the
+    // obligation's runtime width and evaluation condition; a reachable violation
+    // (SAT) or an undecidable bound (unknown) refuses with a bound-the-input
+    // hint rather than silently passing.
+    private DischargeResult? DischargeDefectFreedom(
+        IReadOnlyList<BoolExpr> globalAssumptions,
+        IReadOnlyList<RowEncoding> rows,
+        int globalObEnd)
+    {
+        if (_exprEncoder.OverflowObligations.Count == 0) return null;
+
+        // Base antecedent for every scope: the global assumptions plus the
+        // runtime-width bounds on the inputs (a parameter is a valid long/int,
+        // so reading it back cannot overflow — Z3 needs telling).
+        var baseAssumptions = new List<BoolExpr>(globalAssumptions);
+        baseAssumptions.AddRange(_inputWidthBounds);
+
+        var noGated = System.Array.Empty<GatedCheck>();
+        var globalScope = CheckOverflowSlice(0, globalObEnd, baseAssumptions, noGated);
+        if (globalScope is not null) return globalScope;
+
+        foreach (var row in rows)
+        {
+            foreach (var region in row.Regions)
+            {
+                var antecedent = new List<BoolExpr>(baseAssumptions);
+                antecedent.AddRange(region.Extra);
+                var rowScope = CheckOverflowSlice(region.Start, region.End, antecedent, region.Gated);
+                if (rowScope is not null) return rowScope;
+            }
+        }
+        return null;
+    }
+
+    // Assume MIN_w ≤ const ≤ MAX_w for an integer input, so the defect-freedom
+    // discharge models it as a valid runtime value rather than an unbounded ℤ.
+    private void AddInputWidthBound(Expr z3Const, SmtExprEncoder.IntWidth width)
+    {
+        if (z3Const is not IntExpr intConst) return;
+        var (min, max, _) = BoundsFor(width);
+        _inputWidthBounds.Add(_ctx.MkGe(intConst, min));
+        _inputWidthBounds.Add(_ctx.MkLe(intConst, max));
+    }
+
+    private DischargeResult? CheckOverflowSlice(
+        int start, int end, List<BoolExpr> antecedent, IReadOnlyList<GatedCheck> gated)
+    {
+        if (start >= end) return null;
+        var obligations = _exprEncoder.OverflowObligations;
+
+        using var solver = _ctx.MkSolver();
+        using (var p = _ctx.MkParams())
+        {
+            p.Add("timeout", 5000U);
+            solver.Parameters = p;
+        }
+        if (antecedent.Count > 0) solver.Assert(_ctx.MkAnd(antecedent.ToArray()));
+
+        // Per-scope dedup: identical terms reached under the same antecedent
+        // check once. Keyed by the hash-consed Z3 AST id (stable, allocation-
+        // free) plus the width. Dedup is deliberately NOT shared across scopes
+        // so a sibling row's precondition can't excuse this term. Gated callee
+        // checks are monotonic in the obligation index (a check joins at its
+        // floor and never leaves), so the first — least-assumed — check of a
+        // repeated term is the strictest; keeping it is sound.
+        // The path guard is part of the key: the same term reached under two
+        // different `if`-branch paths is a distinct obligation (one branch may
+        // overflow where the other cannot), so it must not be deduped away.
+        var seen = new HashSet<(SmtExprEncoder.IntWidth Width, uint TermId, uint GuardId)>();
+        for (int i = start; i < end; i++)
+        {
+            var ob = obligations[i];
+            var guardId = ob.PathGuard is null ? 0u : ob.PathGuard.Id;
+            if (!seen.Add((ob.Width, ob.Term.Id, guardId))) continue;
+
+            var (min, max, widthName) = BoundsFor(ob.Width);
+            var violation = _ctx.MkOr(_ctx.MkLt(ob.Term, min), _ctx.MkGt(ob.Term, max));
+
+            solver.Push();
+            // A callee check guards this obligation only once its own condition
+            // is fully encoded (index ≥ floor) — so it constrains the callee body
+            // without excusing an overflow in the check condition itself.
+            foreach (var g in gated)
+                if (i >= g.Floor) solver.Assert(g.Condition);
+            // The term is only evaluated at runtime when its `if`-branch path
+            // holds; assume that path so an unreachable branch's overflow is
+            // discharged vacuously (composes with the region antecedent above —
+            // the path guards reachability, the antecedent the row precondition).
+            if (ob.PathGuard is not null) solver.Assert(ob.PathGuard);
+            solver.Assert(violation);
+            var s = solver.Check();
+            solver.Pop();
+
+            if (s == Status.SATISFIABLE)
+            {
+                return DefectRefusal(
+                    $"arithmetic overflow is reachable — an integer `+`/`-`/`*` intermediate can exceed the {widthName} range over the quantified domain");
+            }
+            if (s != Status.UNSATISFIABLE)
+            {
+                return DefectRefusal(
+                    $"defect-freedom could not be established — the solver could not bound an integer intermediate to the {widthName} range");
+            }
+        }
+        return null;
+    }
+
+    private (IntExpr Min, IntExpr Max, string Name) BoundsFor(SmtExprEncoder.IntWidth width) =>
+        width == SmtExprEncoder.IntWidth.Bits32
+            ? ((IntExpr)_ctx.MkInt(int.MinValue), (IntExpr)_ctx.MkInt(int.MaxValue), "Int32")
+            // Unset (pure-literal / untyped) resolves to the 64-bit Integer default.
+            : ((IntExpr)_ctx.MkInt(long.MinValue), (IntExpr)_ctx.MkInt(long.MaxValue), "Int64");
+
+    private static DischargeResult DefectRefusal(string detail) =>
+        new(DischargeStatus.Refused,
+            detail + "; bound the input with a `where` clause on the proof or a `check` precondition so `Verified` can promise defect-freedom (ADR-0009)",
+            VerificationFailureReason.DefectFreedomUnproven);
 
     // Build the Failed result from a SAT model: name the disproven assertion
     // row (#482 — a conjoined multi-row goal previously reported neither which
@@ -321,7 +520,8 @@ internal sealed class SmtEncoder : IDisposable
     // Unverified — the refusal predicate already screens out the non-exact and
     // out-of-module constructs a precondition might contain.
     private void AssumeChecks(
-        IReadOnlyList<CheckClause> checks, Environment env, List<BoolExpr> assumptions)
+        IReadOnlyList<CheckClause> checks, Environment env, List<BoolExpr> assumptions,
+        List<int>? floors = null)
     {
         foreach (var check in checks)
         {
@@ -332,6 +532,10 @@ internal sealed class SmtEncoder : IDisposable
                     "`check` precondition did not encode as Boolean");
             }
             assumptions.Add(b);
+            // Floor = obligation count AFTER this condition's arithmetic, so the
+            // check guards everything encoded later (later checks, the body) but
+            // not its own condition.
+            floors?.Add(_exprEncoder.OverflowObligations.Count);
         }
     }
 
@@ -363,7 +567,7 @@ internal sealed class SmtEncoder : IDisposable
         }
     }
 
-    private BoolExpr EncodeAssertion(VerifyAssertion assertion, Environment env)
+    private RowEncoding EncodeAssertion(VerifyAssertion assertion, Environment env)
     {
         // The implicit LHS is `EnclosingFunction(tuple)`. We inline the
         // function's body with each parameter substituted by the
@@ -375,73 +579,104 @@ internal sealed class SmtEncoder : IDisposable
                 $"assertion tuple has {assertion.Inputs.Count} input(s) but function expects {paramCount}");
         }
 
-        // Callee-check assumptions generated while encoding THIS row (tuple
-        // inputs, the inlined body, the expectation) scope to this row's
-        // implication — a mark records where this row's additions begin so
-        // they can be moved off the global list afterwards. Row semantics:
-        // each row's claim is vacuous where its own invocations reject, but
-        // one row's precondition must never restrict a sibling row's domain.
+        var regions = new List<DefectRegion>();
+        var empty = System.Array.Empty<BoolExpr>();
+        var emptyGated = System.Array.Empty<GatedCheck>();
+
         var calleeMark = _calleeCheckAssumptions.Count;
 
-        // Tuple inputs are encoded in the proof's `env` (so bare names like
-        // `n` resolve to their forall Z3 const). The enclosing function's
-        // body is then inlined in a FRESH environment that contains only
-        // its own parameters — lexical scoping forbids the function body
-        // from seeing the proof's forall bindings or any other proof-level
-        // names, which would let an unrelated identifier silently bind to
-        // a caller value.
+        // Tuple inputs are the arguments — evaluated before any check, so their
+        // arithmetic is checked under the global antecedent only. Encoded in the
+        // proof's `env` (bare `n` resolves to its forall const); the body is then
+        // inlined in a FRESH environment of only the function's own parameters
+        // (lexical scoping).
+        var tupleStart = _exprEncoder.OverflowObligations.Count;
         var callEnv = new Environment();
         for (int i = 0; i < paramCount; i++)
         {
             var inputExpr = Encode(assertion.Inputs[i], env);
+            // The body computes with the parameter as its DECLARED type, so seed
+            // that width onto the bound argument (ADR-0009). Without this a literal
+            // row input like `(2147483647)` for an `Int32` param stays Unset →
+            // 64-bit, and `n + 1` in the body misses the Int32 overflow the
+            // generated `checked int` throws on — a false Verified.
+            _exprEncoder.SeedIntWidth(inputExpr, WidthForType(_function.Params[i].Type));
             callEnv.Bind(_function.Params[i].Name, inputExpr);
         }
+        regions.Add(new DefectRegion(tupleStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
 
-        // #499 — assume the enclosing function's `check … rejects`
-        // preconditions for THIS row's inputs. The function only returns for
-        // arguments satisfying every check, so the row's claim is only about
-        // that sub-domain. The checks are encoded in callEnv — parameter
-        // names bound to the row's tuple expressions — so a transformed input
-        // like `(n + 10)` constrains `n + 10`, not the raw binding: assuming
-        // over the binding would shrink the domain and could falsely verify.
-        // The refusal predicate has already walked these conditions, so a
-        // refusing construct never reaches here.
+        // #499 — the enclosing function's `check … rejects` preconditions are
+        // assumed as the row's antecedent for THIS row's inputs (encoded in
+        // callEnv). But each check's OWN arithmetic is evaluated at runtime, so
+        // its overflow obligations are checked under the EARLIER checks only —
+        // not under itself (an unsatisfiable check would vacuously excuse the
+        // overflow the runtime throws on) and not under later checks. The
+        // refusal predicate already screened these conditions.
         var rowPreconditions = new List<BoolExpr>();
-        AssumeChecks(_function.Checks, callEnv, rowPreconditions);
+        foreach (var check in _function.Checks)
+        {
+            var earlier = new List<BoolExpr>(rowPreconditions);
+            var cStart = _exprEncoder.OverflowObligations.Count;
+            var encoded = Encode(check.Condition, callEnv);
+            if (encoded is not BoolExpr b)
+            {
+                throw new EncoderUnknownException("`check` precondition did not encode as Boolean");
+            }
+            regions.Add(new DefectRegion(cStart, _exprEncoder.OverflowObligations.Count, earlier, emptyGated));
+            rowPreconditions.Add(b);
+        }
 
+        // The body runs only when every check passed, so its arithmetic is
+        // checked under all the function's checks. Inlined callees' preconditions
+        // are assumed too — a callee body only runs for arguments its own checks
+        // admit — but as GATED assumptions: each guards only the obligations at or
+        // past its floor (the callee body), never its own condition's arithmetic,
+        // so a callee `check` cannot vacuously excuse an overflow in the check
+        // itself (the R2 guard, one level down).
+        var bodyAntecedent = new List<BoolExpr>(rowPreconditions);
+        var bodyStart = _exprEncoder.OverflowObligations.Count;
         var lhsValue = EncodeFunctionBody(_function, callEnv);
-        var expectation = assertion.Expected;
+        var bodyGated = new List<GatedCheck>();
+        for (int i = calleeMark; i < _calleeCheckAssumptions.Count; i++)
+            bodyGated.Add(new GatedCheck(_calleeCheckFloors[i], _calleeCheckAssumptions[i]));
+        regions.Add(new DefectRegion(
+            bodyStart, _exprEncoder.OverflowObligations.Count, bodyAntecedent, bodyGated));
 
+        var expectation = assertion.Expected;
         if (expectation.RejectsValue is not null)
         {
             // The day-one encoder does not represent the partiality of
             // rejecting functions; treat such assertions as undischarged.
             throw new EncoderUnknownException("`rejects` expectations are not yet encoded by the SMT tier");
         }
-
         if (expectation.EqualityValue is null)
         {
             throw new EncoderUnknownException("expectation has no comparable value");
         }
 
+        var rhsStart = _exprEncoder.OverflowObligations.Count;
         var rhsValue = Encode(expectation.EqualityValue, env);
+        regions.Add(new DefectRegion(rhsStart, _exprEncoder.OverflowObligations.Count, empty, emptyGated));
 
-        // Fold this row's callee preconditions into the row guard and drop
-        // them from the global list — see the calleeMark comment above.
+        // Fold this row's callee preconditions into the row GOAL (not the defect
+        // antecedents) and drop them — and their parallel floors — from the
+        // global lists so they don't leak into a sibling row or the where clause.
         if (_calleeCheckAssumptions.Count > calleeMark)
         {
             rowPreconditions.AddRange(
                 _calleeCheckAssumptions.GetRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark));
             _calleeCheckAssumptions.RemoveRange(calleeMark, _calleeCheckAssumptions.Count - calleeMark);
+            _calleeCheckFloors.RemoveRange(calleeMark, _calleeCheckFloors.Count - calleeMark);
         }
 
         var comparison = BuildComparison(lhsValue, rhsValue, expectation.ComparisonOp);
-        return rowPreconditions.Count switch
+        var goal = rowPreconditions.Count switch
         {
             0 => comparison,
             1 => _ctx.MkImplies(rowPreconditions[0], comparison),
             _ => _ctx.MkImplies(_ctx.MkAnd(rowPreconditions.ToArray()), comparison),
         };
+        return new RowEncoding(goal, regions);
     }
 
     private BoolExpr BuildComparison(Expr lhs, Expr rhs, string op)
@@ -490,16 +725,31 @@ internal sealed class SmtEncoder : IDisposable
                     // as a value-producing if-then-else, by requiring both
                     // branches to be Block expressions whose tail value is
                     // returned.
+                    // Condition first (outside the branch guards), so its own
+                    // arithmetic is not guarded by itself.
                     var cond = Encode(ifs.Condition, localEnv);
                     if (cond is not BoolExpr bcond)
                     {
                         throw new EncoderUnknownException("if condition is not Boolean");
                     }
-                    var thenE = EncodeBlock(ifs.ThenBlock, localEnv);
-                    var elseE = ifs.ElseBlock is null
-                        ? throw new EncoderUnknownException("if without else cannot be encoded")
-                        : EncodeBlock(ifs.ElseBlock, localEnv);
-                    return _ctx.MkITE(bcond, thenE, elseE);
+                    if (ifs.ElseBlock is null)
+                        throw new EncoderUnknownException("if without else cannot be encoded");
+                    // Guard each branch's overflow obligations by its reachability
+                    // condition so an unreachable branch's arithmetic can't refuse a
+                    // real proof (ADR-0009); mirrors EncodeIfExpr.
+                    _exprEncoder.PushPathGuard(bcond);
+                    Expr thenE;
+                    try { thenE = EncodeBlock(ifs.ThenBlock, localEnv); }
+                    finally { _exprEncoder.PopPathGuard(); }
+
+                    _exprEncoder.PushPathGuard((BoolExpr)_ctx.MkNot(bcond));
+                    Expr elseE;
+                    try { elseE = EncodeBlock(ifs.ElseBlock, localEnv); }
+                    finally { _exprEncoder.PopPathGuard(); }
+
+                    // Propagate the branches' integer width to the ITE result so
+                    // arithmetic on it is checked at the right width (ADR-0009).
+                    return _exprEncoder.Ite(bcond, thenE, elseE);
                 default:
                     // Other statement kinds (reject, emit, expr) are
                     // out-of-day-one and produce an unknown.
@@ -569,7 +819,12 @@ internal sealed class SmtEncoder : IDisposable
         var callEnv = new Environment();
         for (int i = 0; i < callee.Params.Count; i++)
         {
-            callEnv.Bind(callee.Params[i].Name, Encode(call.Arguments[i], env));
+            var argExpr = Encode(call.Arguments[i], env);
+            // The callee body computes with its parameter as the DECLARED type;
+            // seed that width so inlined arithmetic is checked at the callee's
+            // width, not the caller argument's (ADR-0009).
+            _exprEncoder.SeedIntWidth(argExpr, WidthForType(callee.Params[i].Type));
+            callEnv.Bind(callee.Params[i].Name, argExpr);
         }
 
         // #499 — the callee only returns for arguments satisfying its own
@@ -578,7 +833,7 @@ internal sealed class SmtEncoder : IDisposable
         // when the call is reached unconditionally.
         if (_assumeCalleeChecks)
         {
-            AssumeChecks(callee.Checks, callEnv, _calleeCheckAssumptions);
+            AssumeChecks(callee.Checks, callEnv, _calleeCheckAssumptions, _calleeCheckFloors);
         }
 
         return EncodeFunctionBody(callee, callEnv);
@@ -693,6 +948,12 @@ internal sealed class SmtEncoder : IDisposable
         var baseName = _analysis.ResolveBaseTypeName(typeRef.Name);
         return SmtTypeMapping.SortFor(_ctx, baseName);
     }
+
+    // Runtime integer width of a binding / parameter type (ADR-0009). Resolved
+    // through the alias chain so `type Count: Int32` carries the 32-bit bound
+    // and `type Quantity: Integer` the 64-bit bound.
+    private SmtExprEncoder.IntWidth WidthForType(TypeRef typeRef)
+        => SmtExprEncoder.WidthForBaseType(_analysis.ResolveBaseTypeName(typeRef.Name));
 
     // Cap the rendered bindings so a wide counter-example doesn't flood the
     // diagnostic, but make the truncation visible: a silently-dropped binding

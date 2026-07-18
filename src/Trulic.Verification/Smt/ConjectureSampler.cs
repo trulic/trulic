@@ -143,7 +143,8 @@ public sealed class ConjectureSampler
         // and the seed-reproducibility contract would be observable
         // only up to half its bits.
         var rng = new Random(unchecked((int)(seed ^ (seed >> 32))));
-        var interpreter = new Interpreter(enclosingFunction, functionsByName);
+        var widthMap = SamplerWidthMap.Build(enclosingFunction, conjecture, bindings, functionsByName, analysis);
+        var interpreter = new Interpreter(enclosingFunction, functionsByName, widthMap);
 
         var casesRun = 0;
         for (int caseIdx = 0; caseIdx < caseCount; caseIdx++)
@@ -158,18 +159,32 @@ public sealed class ConjectureSampler
             var counted = false;
             try
             {
-                // #458(b) — a sampled value the binding's refined-alias
-                // constraints exclude is not a legal inhabitant of the type;
-                // skip it exactly like a failed `where` filter.
-                if (!SatisfiesAliasChecks(bindings, assignment, interpreter)) continue;
-
-                // Where clause acts as a filter: skip samples that don't
-                // satisfy it. Report only samples that actually reach the
-                // assertions so vacuous filters cannot masquerade as coverage.
-                if (conjecture.Where is not null)
+                // Evaluating the DOMAIN FILTER (refined-alias checks + `where`).
+                // A defect raised here (an overflow inside the filter predicate,
+                // e.g. `where n == n + 1` at n = long.MaxValue) means the domain
+                // predicate is ill-defined for this sample, so the sample is not
+                // admitted — skip it, exactly like a false filter. Only a defect
+                // raised later, evaluating the CLAIM itself, is a counter-example
+                // (ADR-0009); that one falls through to the Failed handler below.
+                try
                 {
-                    var w = interpreter.Eval(conjecture.Where, assignment);
-                    if (w is not bool wb || !wb) continue;
+                    // #458(b) — a sampled value the binding's refined-alias
+                    // constraints exclude is not a legal inhabitant of the type;
+                    // skip it exactly like a failed `where` filter.
+                    if (!SatisfiesAliasChecks(bindings, assignment, interpreter)) continue;
+
+                    // Where clause acts as a filter: skip samples that don't
+                    // satisfy it. Report only samples that actually reach the
+                    // assertions so vacuous filters cannot masquerade as coverage.
+                    if (conjecture.Where is not null)
+                    {
+                        var w = interpreter.Eval(conjecture.Where, assignment);
+                        if (w is not bool wb || !wb) continue;
+                    }
+                }
+                catch (DefectException)
+                {
+                    continue;
                 }
 
                 casesRun++;
@@ -214,6 +229,18 @@ public sealed class ConjectureSampler
                 // exactly like a false `where`.
                 if (counted) casesRun--;
                 continue;
+            }
+            catch (DefectException dex)
+            {
+                // ADR-0009: a sampled input reached a defect (overflow, divide
+                // by zero, out-of-bounds). The generated code throws for it, so
+                // the conjecture has a concrete counter-example — Failed, with
+                // the defect named. Report the count including this case, as the
+                // `!holds` path does.
+                var counterCases = counted ? casesRun : casesRun + 1;
+                return new Result(Outcome.Failed,
+                    $"defect ({dex.Kind.Label()}) at case {caseIdx}: {dex.Message}; " + FormatAssignment(assignment),
+                    seed, counterCases);
             }
             catch (InterpreterUnknownException ex)
             {
@@ -373,6 +400,16 @@ public sealed class ConjectureSampler
         catch (OverflowException) { throw new InterpreterUnknownException($"value {value} is outside the Decimal range"); }
     }
 
+    private static (BigInteger Min, BigInteger Max) WidthBounds(SmtExprEncoder.IntWidth width) =>
+        width == SmtExprEncoder.IntWidth.Bits32
+            ? (int.MinValue, int.MaxValue)
+            // Unset (a conjecture with no integer binding, or a mixed-width one)
+            // resolves to the 64-bit Integer default.
+            : ((BigInteger)long.MinValue, long.MaxValue);
+
+    private static string WidthName(SmtExprEncoder.IntWidth width) =>
+        width == SmtExprEncoder.IntWidth.Bits32 ? "Int32" : "Int64";
+
     [SuppressMessage("Security", "CA5394:Do not use insecure randomness",
         Justification = "Conjecture sampling generates property-test inputs to hunt counter-examples; it is not a security context. The seed is reported for reproducibility.")]
     private static object Sample(string typeName, Random rng, int caseIdx, int bindingIdx)
@@ -396,13 +433,18 @@ public sealed class ConjectureSampler
             // `Integer` and its explicit 64-bit spelling `Int64` share the wide
             // boundary set; `Int32` uses the narrower 32-bit boundaries so a
             // sampled value stays faithful to the declared width.
+            // The width boundaries are the FULL runtime extremes (ADR-0009):
+            // the earlier half-max clamps were engineered so even doubling a
+            // sample couldn't overflow, which made the overflow defect
+            // unwitnessable. Sampling `long.MaxValue` lets `n + n` / `n * 2`
+            // surface the trap as a `Failed` counter-example.
             "Integer" or "Int64" => boundaryIdx switch
             {
                 0 => (BigInteger)0,
                 1 => (BigInteger)1,
                 2 => (BigInteger)(-1),
-                3 => (BigInteger)(long.MaxValue / 2),
-                4 => (BigInteger)(long.MinValue / 2),
+                3 => (BigInteger)long.MaxValue,
+                4 => (BigInteger)long.MinValue,
                 _ => (BigInteger)(rng.Next(-1024, 1025)),
             },
             "Int32" => boundaryIdx switch
@@ -410,8 +452,8 @@ public sealed class ConjectureSampler
                 0 => (BigInteger)0,
                 1 => (BigInteger)1,
                 2 => (BigInteger)(-1),
-                3 => (BigInteger)(int.MaxValue / 2),
-                4 => (BigInteger)(int.MinValue / 2),
+                3 => (BigInteger)int.MaxValue,
+                4 => (BigInteger)int.MinValue,
                 _ => (BigInteger)(rng.Next(-1024, 1025)),
             },
             "Decimal" => boundaryIdx switch
@@ -452,11 +494,20 @@ public sealed class ConjectureSampler
     {
         private readonly FunctionDecl _enclosing;
         private readonly IReadOnlyDictionary<string, FunctionDecl> _functionsByName;
+        // Per-operation runtime width (ADR-0009): each integer `+ - *` (and
+        // unary `-`) node is range-checked against ITS OWN operands' width, so
+        // a mixed-width signature or an aliased Int32 never widens an operation
+        // and hides its overflow.
+        private readonly SamplerWidthMap _widthMap;
 
-        public Interpreter(FunctionDecl enclosing, IReadOnlyDictionary<string, FunctionDecl> functionsByName)
+        public Interpreter(
+            FunctionDecl enclosing,
+            IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+            SamplerWidthMap widthMap)
         {
             _enclosing = enclosing;
             _functionsByName = functionsByName;
+            _widthMap = widthMap;
         }
 
         public object Eval(AstNode node, Dictionary<string, object> env)
@@ -558,10 +609,10 @@ public sealed class ConjectureSampler
 
             switch (b.Operator)
             {
-                case "+": return Add(left, right);
-                case "-": return Sub(left, right);
-                case "*": return Mul(left, right);
-                case "/": return Div(left, right);
+                case "+": return Add(b, left, right);
+                case "-": return Sub(b, left, right);
+                case "*": return Mul(b, left, right);
+                case "/": return Div(left, right);  // may raise a division-by-zero defect
                 case "==": return ValueEquals(left, right);
                 case "!=": return !ValueEquals(left, right);
                 case "<": return ValueCompare(left, right) < 0;
@@ -577,7 +628,7 @@ public sealed class ConjectureSampler
             var v = Eval(u.Operand, env);
             return u.Operator switch
             {
-                "-" => Neg(v),
+                "-" => Neg(u, v),
                 "!" or "not" => v is bool bb ? !bb : throw new InterpreterUnknownException("non-bool !"),
                 _ => throw new InterpreterUnknownException($"unary `{u.Operator}`"),
             };
@@ -647,40 +698,63 @@ public sealed class ConjectureSampler
             }
         }
 
-        private static object Add(object a, object b)
+        // Integer arithmetic is computed in unbounded BigInteger but then
+        // range-checked against the runtime width (ADR-0009): a result the
+        // generated `checked` code would throw on is a reachable overflow
+        // defect, reported as a Failed counter-example rather than silently
+        // treated as a true mathematical property. Decimal operands stay decimal.
+        [SuppressMessage("Performance", "CA1859",
+            Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
+        private object Add(AstNode node, object a, object b)
         {
-            // `Integer` is unbounded BigInteger (#358), so integer arithmetic
-            // never overflows — the conjecture is checked as a pure mathematical
-            // property, matching the proof tier. Decimal operands stay decimal.
-            if (a is BigInteger ba && b is BigInteger bb) return ba + bb;
+            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(node, ba + bb);
             return ToDecimal(a) + ToDecimal(b);
         }
-        private static object Sub(object a, object b)
+        [SuppressMessage("Performance", "CA1859",
+            Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
+        private object Sub(AstNode node, object a, object b)
         {
-            if (a is BigInteger ba && b is BigInteger bb) return ba - bb;
+            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(node, ba - bb);
             return ToDecimal(a) - ToDecimal(b);
         }
-        private static object Mul(object a, object b)
+        [SuppressMessage("Performance", "CA1859",
+            Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
+        private object Mul(AstNode node, object a, object b)
         {
-            if (a is BigInteger ba && b is BigInteger bb) return ba * bb;
+            if (a is BigInteger ba && b is BigInteger bb) return GuardOverflow(node, ba * bb);
             return ToDecimal(a) * ToDecimal(b);
         }
         private static object Div(object a, object b)
         {
             // Exact division in Trulic always yields a Decimal regardless of
-            // operand kinds (language reference §4.8.7: `5 / 2 == 2.5`,
-            // not `2`). A previous version short-circuited `long / long` to
-            // C# integer division, which silently truncated and produced
-            // wrong conjecture outcomes for any property involving `/`.
+            // operand kinds (language reference §4.8.7: `5 / 2 == 2.5`, not `2`).
+            // A zero divisor is a defect (ADR-0009): the generated code throws
+            // DivideByZeroException, so the sampled input is a counter-example.
             var db = ToDecimal(b);
-            if (db == 0) throw new InterpreterUnknownException("division by zero");
+            if (db == 0) throw new DefectException(DefectKind.DivisionByZero, "divisor is zero");
             return ToDecimal(a) / db;
         }
-        private static object Neg(object v)
+        [SuppressMessage("Performance", "CA1859",
+            Justification = "Returns BigInteger for Integer operands and decimal for Decimal operands; object is the intentional common return type.")]
+        private object Neg(UnaryExpr node, object v)
         {
-            if (v is BigInteger bi) return -bi;
+            if (v is BigInteger bi) return GuardOverflow(node, -bi);
             if (v is decimal d) return -d;
             throw new InterpreterUnknownException($"cannot negate {v.GetType().Name}");
+        }
+
+        // Range-check an integer arithmetic result against the node's runtime
+        // width (ADR-0009).
+        private BigInteger GuardOverflow(AstNode node, BigInteger result)
+        {
+            var width = _widthMap.WidthOf(node);
+            var (min, max) = WidthBounds(width);
+            if (result < min || result > max)
+            {
+                throw new DefectException(DefectKind.ArithmeticOverflow,
+                    $"result {result} exceeds the {WidthName(width)} range");
+            }
+            return result;
         }
     }
 }
@@ -688,6 +762,42 @@ public sealed class ConjectureSampler
 internal sealed class InterpreterUnknownException : Exception
 {
     public InterpreterUnknownException(string message) : base(message) { }
+}
+
+/// <summary>The closed defect category (ADR-0009): a partial operation the
+/// runtime <em>throws</em> on. A sampled input that triggers one renders the
+/// conjecture <c>Failed</c> with the defect named as the counter-example.</summary>
+internal enum DefectKind
+{
+    ArithmeticOverflow,
+    DivisionByZero,
+    OutOfBoundsIndex,
+}
+
+internal static class DefectKindExtensions
+{
+    public static string Label(this DefectKind kind) => kind switch
+    {
+        DefectKind.ArithmeticOverflow => "arithmetic overflow",
+        DefectKind.DivisionByZero => "division by zero",
+        DefectKind.OutOfBoundsIndex => "out-of-bounds indexing",
+        _ => "defect",
+    };
+}
+
+/// <summary>
+/// Control-flow signal for the conjecture sampler: evaluating a sampled input
+/// reached a defect (ADR-0009) — an integer arithmetic intermediate exceeded
+/// its runtime width, or a divisor / index was invalid. The generated code
+/// throws on these, so the conjecture is a genuine counter-example, not an
+/// interpreter limitation.
+/// </summary>
+internal sealed class DefectException : Exception
+{
+    public DefectException(DefectKind kind, string detail)
+        : base(detail) => Kind = kind;
+
+    public DefectKind Kind { get; }
 }
 
 /// <summary>

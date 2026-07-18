@@ -59,4 +59,41 @@ public class DiagnosticSeveritySplitTests
         Assert.Equal(DiagnosticCodes.ProofUndischarged, diag!.Code);
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
     }
+
+    private static VerificationResult RefusedProof(VerificationFailureReason? reason) =>
+        new(
+            EntryName: "proof_F_p",
+            SourceFile: "f.trulic",
+            Line: 3,
+            Column: 1,
+            State: VerificationState.Refused,
+            Message: "refusal detail",
+            TargetFunction: "M.F",
+            Reason: reason);
+
+    [Fact]
+    public void DefectFreedomRefusal_IsAWarning_WithDefectReachableCode()
+    {
+        // ADR-0009: a proof Refused because defect-freedom could not be
+        // established maps to TRULIC3016 at warning severity.
+        var diag = ProofConjectureDispatcher.DiagnosticFor(
+            RefusedProof(VerificationFailureReason.DefectFreedomUnproven), "p");
+
+        Assert.NotNull(diag);
+        Assert.Equal(DiagnosticCodes.ProofRefusedDefectReachable, diag!.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+    }
+
+    [Fact]
+    public void OrdinaryOperatorRefusal_StaysTRULIC3006()
+    {
+        // A non-defect refusal (a non-exact Decimal operation) keeps the
+        // original code — the defectReachable flag alone splits 3006 from 3016.
+        var diag = ProofConjectureDispatcher.DiagnosticFor(
+            RefusedProof(VerificationFailureReason.RefusedOperator), "p");
+
+        Assert.NotNull(diag);
+        Assert.Equal(DiagnosticCodes.ProofRefusedNonExactOperation, diag!.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+    }
 }

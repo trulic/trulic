@@ -43,10 +43,10 @@ public sealed class ProofCacheIntegrationTests : IDisposable
 
         pure Double(n: Integer): Integer
           verify "concrete" { (3) == 6 }
-          proof "double is plus self" forall (n) {
+          proof "double is plus self" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
           }
-          conjecture "double sampled" forall (n) {
+          conjecture "double sampled" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
           }
         {
@@ -106,10 +106,10 @@ public sealed class ProofCacheIntegrationTests : IDisposable
 
             pure Double(n: Integer): Integer
               verify "concrete" { (3) == 6 }
-              proof "matches spec" forall (n) {
+              proof "matches spec" forall (n) where n >= -1000000000 && n <= 1000000000 {
                 (n) == Spec(n)
               }
-              conjecture "matches spec sampled" forall (n) {
+              conjecture "matches spec sampled" forall (n) where n >= -1000000000 && n <= 1000000000 {
                 (n) == Spec(n)
               }
             {
