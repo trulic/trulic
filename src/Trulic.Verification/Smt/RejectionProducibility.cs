@@ -343,9 +343,15 @@ internal static class RejectionProducibility
                     // Same as match: a decision-table result carries a row's
                     // pattern condition the encoder does not model. Missing this
                     // case previously let a table-constructed rejection reach an
-                    // empty body-path set and be falsely reported dead.
+                    // empty body-path set and be falsely reported dead. Patterns
+                    // are covered too (the syntactic pre-pass flags a variant
+                    // named in one), also as unanalysable.
                     foreach (var iv in te.InputVars) Walk(iv, guards);
-                    foreach (var row in te.Rows) WalkUnanalysable(row.Result);
+                    foreach (var row in te.Rows)
+                    {
+                        foreach (var p in row.Patterns) WalkUnanalysable(p);
+                        WalkUnanalysable(row.Result);
+                    }
                     break;
                 case LambdaExpr la:
                     // A construction inside a lambda body is not reached directly
