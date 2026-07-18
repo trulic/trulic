@@ -2155,6 +2155,104 @@ pure Greet(user: User): String
     }
 
     // -----------------------------------------------------------------------
+    // #495: a `with { … }` on a transition arrow is always the transition's
+    // own with-clause, regardless of whether it sits on the same line as the
+    // target or the next. The two forms must produce one identical AST — the
+    // target is the variant, and the update lands in WithUpdates (never folded
+    // into the target as an expression `with`-suffix WithExpr).
+    // -----------------------------------------------------------------------
+
+    private static TransitionArrow SingleArrow(string source)
+    {
+        var module = Parse(source);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var entry = Assert.Single(shape.Transitions!.Entries);
+        return Assert.Single(entry.Arrows);
+    }
+
+    private const string WithArrowShape = """
+        module Test.WithArrow
+
+        union Status {
+          Draft
+          Submitted
+        }
+
+        shape Doc {
+          Status: Status
+          UpdatedAt: Option<String>
+          transitions on Status {
+            Submit() {
+              {ARROW}
+            }
+          }
+        }
+        """;
+
+    [Fact]
+    public void TransitionArrow_SameLineWith_TargetIsVariant_UpdateInWithUpdates()
+    {
+        var arrow = SingleArrow(
+            WithArrowShape.Replace("{ARROW}", """Draft => Submitted with { UpdatedAt: Some("x") }""", StringComparison.Ordinal));
+
+        var target = Assert.IsType<IdentifierExpr>(arrow.TargetVariant);
+        Assert.Equal("Submitted", target.Name);
+        var update = Assert.Single(arrow.WithUpdates);
+        Assert.Equal(["UpdatedAt"], update.Path);
+    }
+
+    [Fact]
+    public void TransitionArrow_NextLineWith_ProducesIdenticalAst_ToSameLine()
+    {
+        var sameLine = SingleArrow(
+            WithArrowShape.Replace("{ARROW}", """Draft => Submitted with { UpdatedAt: Some("x") }""", StringComparison.Ordinal));
+        var nextLine = SingleArrow(
+            WithArrowShape.Replace("{ARROW}", "Draft => Submitted\n        with { UpdatedAt: Some(\"x\") }", StringComparison.Ordinal));
+
+        // The line break must not change the AST shape (#495): both are an
+        // IdentifierExpr target with exactly one with-update, never a WithExpr.
+        Assert.IsType<IdentifierExpr>(sameLine.TargetVariant);
+        Assert.IsType<IdentifierExpr>(nextLine.TargetVariant);
+        Assert.Equal(
+            ((IdentifierExpr)sameLine.TargetVariant).Name,
+            ((IdentifierExpr)nextLine.TargetVariant).Name);
+        Assert.Single(sameLine.WithUpdates);
+        Assert.Single(nextLine.WithUpdates);
+        Assert.Equal(
+            sameLine.WithUpdates[0].Path,
+            nextLine.WithUpdates[0].Path);
+    }
+
+    [Fact]
+    public void TransitionArrow_PayloadCarryingTarget_SameLineWith_TargetIsCall()
+    {
+        var arrow = SingleArrow("""
+            module Test.WithArrow
+
+            union Status {
+              Draft
+              Cancelled(Reason: String)
+            }
+
+            shape Doc {
+              Status: Status
+              UpdatedAt: Option<String>
+              transitions on Status {
+                Cancel(reason: String) {
+                  Draft => Cancelled(reason) with { UpdatedAt: Some("x") }
+                }
+              }
+            }
+            """);
+
+        // A payload-carrying target parses as a CallExpr, and the with-update is
+        // still the transition's clause — not swallowed into the target.
+        var call = Assert.IsType<CallExpr>(arrow.TargetVariant);
+        Assert.Equal("Cancelled", Assert.IsType<IdentifierExpr>(call.Target).Name);
+        Assert.Single(arrow.WithUpdates);
+    }
+
+    // -----------------------------------------------------------------------
     // v0.4: Fulfills on functions and transitions
     // -----------------------------------------------------------------------
 

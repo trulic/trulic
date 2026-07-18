@@ -265,6 +265,74 @@ public class CodeGenCompilationTests
             """);
     }
 
+    // #495: a same-line `with { … }` on a transition arrow is the transition's
+    // update clause. It must emit compilable C# (the qualified target variant plus
+    // the field update applied to the shape, not to the union variant), matching
+    // the next-line form. Before the fix the target parsed as a WithExpr and the
+    // emitter produced `self with { Status = Submitted with { … } }` — CS0103 on
+    // an unqualified `Submitted` and a field update on the wrong subject.
+    [Fact]
+    public void TransitionArrow_SameLineWith_EmitsCompilableCSharp()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.WithTransition
+
+            union OrderStatus {
+              Draft
+              Submitted
+            }
+
+            shape Order {
+              Status: OrderStatus
+              UpdatedAt: Option<String>
+              transitions on Status {
+                Submit() {
+                  Draft => Submitted with { UpdatedAt: Some("now") }
+                }
+                verify "submit" {
+                  Submit(Order.Draft) is { Status: OrderStatus.Submitted }
+                }
+              }
+
+              example Draft {
+                Status: OrderStatus.Draft
+                UpdatedAt: None
+              }
+            }
+            """);
+    }
+
+    // #495: the same-line with-update must be visible to ContractValidator so the
+    // TRULIC3001 happy-path obligation fires (the transition has with-update logic
+    // but no verify). Before the fix the update folded into the target as a
+    // WithExpr, `WithUpdates` stayed empty, and a line break silently disabled the
+    // enforcement gate.
+    [Fact]
+    public void TransitionArrow_SameLineWith_TriggersHappyPathObligation()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.WithTransition
+
+            union OrderStatus {
+              Draft
+              Submitted
+            }
+
+            shape Order {
+              Status: OrderStatus
+              UpdatedAt: Option<String>
+              transitions on Status {
+                Submit() {
+                  Draft => Submitted with { UpdatedAt: Some("now") }
+                }
+              }
+            }
+            """);
+        var diagnostics = Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics;
+        Assert.Contains(diagnostics, d =>
+            d.Code == Diagnostics.DiagnosticCodes.MissingHappyPathVerification);
+    }
+
     [Fact]
     public void Shape_WithChecks_Compiles()
     {
