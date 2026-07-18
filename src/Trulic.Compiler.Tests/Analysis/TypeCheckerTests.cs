@@ -917,6 +917,84 @@ public class TypeCheckerTests
     }
 
     [Fact]
+    public void Function_CallReachedThroughIfExpr_IsAnalyzedForRejection()
+    {
+        // #468 (follow-up): the call-graph walk must reach every expression
+        // form. A rejecter reached only through an if-expression branch
+        // `if (x > 0) Risky(x) else 0` previously escaped TRULIC2027.
+        var error = MakeError("OrderError",
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
+
+        var child = new FunctionDecl(
+            FunctionKind.Pure, "Risky",
+            [MakeParam("x", "Integer")],
+            TypeRef.Simple("Integer"),
+            TypeRef.Simple("OrderError"),
+            [], [], [], EmptyBlock(), null, [], Loc);
+
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "Caller",
+            [MakeParam("x", "Integer")],
+            TypeRef.Simple("Integer"),
+            null,
+            [], [], [],
+            new Block([
+                new LetStatement("y", null,
+                    new IfExpr(
+                        new BinaryExpr(new IdentifierExpr("x", Loc), ">",
+                            new LiteralExpr(LiteralKind.Integer, "0", Loc), Loc),
+                        new CallExpr(new IdentifierExpr("Risky", Loc),
+                            [new IdentifierExpr("x", Loc)], Loc),
+                        new LiteralExpr(LiteralKind.Integer, "0", Loc),
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, [], Loc);
+
+        var diagnostics = CheckModule(error, child, parent);
+
+        Assert.Contains(diagnostics, d =>
+            d.Code == DiagnosticCodes.UnhandledRejection && d.Message.Contains("Risky"));
+    }
+
+    [Fact]
+    public void Function_CallReachedThroughListLiteral_IsAnalyzedForRejection()
+    {
+        // A second expression form (a list element) confirms the walk is
+        // complete rather than special-cased to if-expressions.
+        var error = MakeError("OrderError",
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
+
+        var child = new FunctionDecl(
+            FunctionKind.Pure, "Risky",
+            [MakeParam("x", "Integer")],
+            TypeRef.Simple("Integer"),
+            TypeRef.Simple("OrderError"),
+            [], [], [], EmptyBlock(), null, [], Loc);
+
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "Caller",
+            [MakeParam("x", "Integer")],
+            TypeRef.Simple("Integer"),
+            null,
+            [], [], [],
+            new Block([
+                new LetStatement("items", null,
+                    new ListExpr(
+                        [new CallExpr(new IdentifierExpr("Risky", Loc),
+                            [new IdentifierExpr("x", Loc)], Loc)],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, [], Loc);
+
+        var diagnostics = CheckModule(error, child, parent);
+
+        Assert.Contains(diagnostics, d =>
+            d.Code == DiagnosticCodes.UnhandledRejection && d.Message.Contains("Risky"));
+    }
+
+    [Fact]
     public void Function_LambdaBodyWithExpression_ValidatesFieldNames()
     {
         // A with-expression inside a lambda body must be reachable by
