@@ -1,5 +1,4 @@
-module CliPolicy
-namespace Trulic.Cli
+module Trulic.Cli.CliPolicy
 
 rationale {
   Single source of truth for the CLI's pure command-surface decisions:

@@ -1,5 +1,4 @@
-module LspPolicy
-namespace Trulic.Lsp
+module Trulic.Lsp.LspPolicy
 
 rationale {
   Single source of truth for how Trulic's symbol vocabulary renders in

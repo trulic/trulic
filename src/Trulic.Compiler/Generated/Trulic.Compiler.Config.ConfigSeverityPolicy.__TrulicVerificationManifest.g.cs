@@ -16,7 +16,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ParseSeverityToken_Recognized_tokens_Case1",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 47,
+            Line: 46,
             Column: 5,
             Block: "Recognized tokens",
             LogicHash: 11035391762608403978UL,
@@ -42,11 +42,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.ParseSeverityToken"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"),
         new VerifyEntry(
             Name: "ParseSeverityToken_Recognized_tokens_Case2",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 48,
+            Line: 47,
             Column: 5,
             Block: "Recognized tokens",
             LogicHash: 11035391762608403978UL,
@@ -72,11 +72,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.ParseSeverityToken"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"),
         new VerifyEntry(
             Name: "ParseSeverityToken_Recognized_tokens_Case3",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 49,
+            Line: 48,
             Column: 5,
             Block: "Recognized tokens",
             LogicHash: 11035391762608403978UL,
@@ -102,11 +102,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.ParseSeverityToken"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"),
         new VerifyEntry(
             Name: "ParseSeverityToken_Recognized_tokens_Case4",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 50,
+            Line: 49,
             Column: 5,
             Block: "Recognized tokens",
             LogicHash: 11035391762608403978UL,
@@ -132,11 +132,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.ParseSeverityToken"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"),
         new VerifyEntry(
             Name: "ParseSeverityToken_Recognized_tokens_Case5",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 51,
+            Line: 50,
             Column: 5,
             Block: "Recognized tokens",
             LogicHash: 11035391762608403978UL,
@@ -162,11 +162,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.ParseSeverityToken"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ParseSeverityToken"),
         new VerifyEntry(
             Name: "RenderSeverity_Severity_rendering_Case1",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 68,
+            Line: 67,
             Column: 5,
             Block: "Severity rendering",
             LogicHash: 13403912651046757255UL,
@@ -192,11 +192,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.RenderSeverity"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity"),
         new VerifyEntry(
             Name: "RenderSeverity_Severity_rendering_Case2",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 69,
+            Line: 68,
             Column: 5,
             Block: "Severity rendering",
             LogicHash: 13403912651046757255UL,
@@ -222,11 +222,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.RenderSeverity"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity"),
         new VerifyEntry(
             Name: "RenderSeverity_Severity_rendering_Case3",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 70,
+            Line: 69,
             Column: 5,
             Block: "Severity rendering",
             LogicHash: 13403912651046757255UL,
@@ -252,11 +252,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.RenderSeverity"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity"),
         new VerifyEntry(
             Name: "RenderSeverity_Severity_rendering_Case4",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 71,
+            Line: 70,
             Column: 5,
             Block: "Severity rendering",
             LogicHash: 13403912651046757255UL,
@@ -282,11 +282,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.RenderSeverity"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.RenderSeverity"),
         new VerifyEntry(
             Name: "ApplyOverride_Override_effect_Case1",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 84,
+            Line: 83,
             Column: 5,
             Block: "Override effect",
             LogicHash: 15199217767200476891UL,
@@ -312,11 +312,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.ApplyOverride"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"),
         new VerifyEntry(
             Name: "ApplyOverride_Override_effect_Case2",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 85,
+            Line: 84,
             Column: 5,
             Block: "Override effect",
             LogicHash: 15199217767200476891UL,
@@ -342,11 +342,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.ApplyOverride"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"),
         new VerifyEntry(
             Name: "ApplyOverride_Override_effect_Case3",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 86,
+            Line: 85,
             Column: 5,
             Block: "Override effect",
             LogicHash: 15199217767200476891UL,
@@ -372,11 +372,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.ApplyOverride"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"),
         new VerifyEntry(
             Name: "ApplyOverride_Override_effect_Case4",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 87,
+            Line: 86,
             Column: 5,
             Block: "Override effect",
             LogicHash: 15199217767200476891UL,
@@ -402,11 +402,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.ApplyOverride"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.ApplyOverride"),
         new VerifyEntry(
             Name: "IsOverridable_Override_bands_Case1",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 104,
+            Line: 103,
             Column: 5,
             Block: "Override bands",
             LogicHash: 12333237912822730190UL,
@@ -432,11 +432,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.IsOverridable"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
         new VerifyEntry(
             Name: "IsOverridable_Override_bands_Case2",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 105,
+            Line: 104,
             Column: 5,
             Block: "Override bands",
             LogicHash: 12333237912822730190UL,
@@ -462,11 +462,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.IsOverridable"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
         new VerifyEntry(
             Name: "IsOverridable_Override_bands_Case3",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 106,
+            Line: 105,
             Column: 5,
             Block: "Override bands",
             LogicHash: 12333237912822730190UL,
@@ -492,11 +492,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.IsOverridable"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
         new VerifyEntry(
             Name: "IsOverridable_Override_bands_Case4",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 107,
+            Line: 106,
             Column: 5,
             Block: "Override bands",
             LogicHash: 12333237912822730190UL,
@@ -522,11 +522,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.IsOverridable"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
         new VerifyEntry(
             Name: "IsOverridable_Override_bands_Case5",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 108,
+            Line: 107,
             Column: 5,
             Block: "Override bands",
             LogicHash: 12333237912822730190UL,
@@ -552,11 +552,11 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.IsOverridable"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
         new VerifyEntry(
             Name: "IsOverridable_Override_bands_Case6",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 109,
+            Line: 108,
             Column: 5,
             Block: "Override bands",
             LogicHash: 12333237912822730190UL,
@@ -582,6 +582,6 @@ internal static class __TrulicVerificationManifest
                     Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
                 }
             },
-            TargetFunction: "ConfigSeverityPolicy.IsOverridable"),
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
     };
 }

@@ -263,3 +263,18 @@ describe("grammar coverage (drift regression)", () => {
     expect(mods).toContain("private");
   });
 });
+
+describe("removed namespace clause (ADR-0014)", () => {
+  it("does not highlight 'namespace' as a keyword", () => {
+    // The `namespace` clause was removed from the language; the grammar must
+    // not carry a namespace-keyword rule, so the word tokenizes as ordinary
+    // source rather than a declaration keyword.
+    const lines = tokenize(["module Refunds", "namespace Acme.Billing"].join("\n"));
+    const namespaceScopes = lines
+      .flat()
+      .filter((t) => t.text.trim() === "namespace")
+      .flatMap((t) => t.scopes);
+    expect(namespaceScopes).not.toContain("keyword.declaration.namespace.trulic");
+    expect(namespaceScopes.some((s) => s.startsWith("keyword"))).toBe(false);
+  });
+});

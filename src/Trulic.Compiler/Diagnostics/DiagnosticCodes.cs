@@ -36,6 +36,16 @@ public static class DiagnosticCodes
     /// </summary>
     public const string UnterminatedBlockComment = "TRULIC1009";
 
+    /// <summary>
+    /// A source file carries a file-level <c>namespace</c> clause, which has
+    /// been removed from the language (ADR-0014). The emit namespace is now a
+    /// host-binding concern configured only in <c>trulic.json</c>
+    /// (<c>namespace_prefix</c>, ADR-0006) — it never was, and is not, part of
+    /// a module's identity. <c>compile fix</c> strips the clause; move its
+    /// value to <c>namespace_prefix</c> if the emit placement mattered.
+    /// </summary>
+    public const string NamespaceClauseRemoved = "TRULIC1010";
+
     // Semantic errors (TRULIC2xxx)
     public const string UndefinedType = "TRULIC2001";
     public const string UndefinedSymbol = "TRULIC2002";
@@ -558,6 +568,32 @@ public static class DiagnosticCodes
     /// </summary>
     public const string InvalidVariantConstructionField = "TRULIC2070";
 
+    /// <summary>
+    /// Under folder-derived module names (<c>module_names.mode: "folders"</c>,
+    /// ADR-0014) a <c>.trulic</c> file lies outside the configured
+    /// <c>root</c>, so no folder path relative to the root can supply its
+    /// name prefix. Move the file under <c>root</c> or widen <c>root</c>.
+    /// </summary>
+    public const string ModuleFileOutsideRoot = "TRULIC2071";
+
+    /// <summary>
+    /// Under folder-derived module names a folder segment between <c>root</c>
+    /// and the file cannot map to a name segment: after the sole
+    /// <c>-</c> → <c>_</c> mapping it is empty or is not a legal identifier
+    /// (ADR-0014 maps segments verbatim, with no case normalization). Rename
+    /// the folder to a legal identifier.
+    /// </summary>
+    public const string UnmappableFolderSegment = "TRULIC2072";
+
+    /// <summary>
+    /// Under folder-derived module names two sibling folders differ only by
+    /// letter case or by separator-vs-underscore, so a case-insensitive
+    /// filesystem could silently merge what a case-sensitive one keeps
+    /// distinct. Refused on every OS (ADR-0014) so derived identity is
+    /// portable; rename one sibling to differ by more than case/separators.
+    /// </summary>
+    public const string AmbiguousFolderCasing = "TRULIC2073";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
@@ -575,6 +611,16 @@ public static class DiagnosticCodes
     /// each module name to form the emit namespace (#306, ADR-0006).
     /// </summary>
     public const string ConfigInvalidNamespacePrefix = "TRULIC4008";
+
+    /// <summary>
+    /// The <c>module_names</c> section of <c>trulic.json</c> is malformed
+    /// (ADR-0014): <c>mode</c> is missing or is not <c>"declared"</c> /
+    /// <c>"folders"</c>, a field has the wrong JSON type, or <c>prefix</c> is
+    /// not a valid dotted identifier. <c>module_names</c> selects how a
+    /// module's identity is formed, so a malformed value is a hard error
+    /// rather than a silent fallback to <c>declared</c>.
+    /// </summary>
+    public const string ConfigInvalidModuleNames = "TRULIC4009";
 
     // LSP refactoring refusals (TRULIC5xxx) — emitted by the rename / move /
     // extract engines when an edit cannot be applied safely. A refusal never
@@ -660,6 +706,17 @@ public static class DiagnosticCodes
     /// sub-conditions are a judgement call). Default severity <c>info</c>.
     /// </summary>
     public const string IfRejectChainShouldBePreconditions = "TRULIC6004";
+
+    /// <summary>
+    /// Under folder-derived module names (<c>module_names.mode: "folders"</c>,
+    /// ADR-0014) a file's declared leaf name differs from its filename stem
+    /// (<c>module Orders</c> in <c>invoice.trulic</c>). The declaration is the
+    /// truth — the filename is advisory — so this is a lint, not an error.
+    /// <c>compile fix</c> is not offered (renaming a file is a workspace
+    /// operation); the LSP surfaces a rename-file quick-fix. Default severity
+    /// <c>warning</c>; overridable via <c>trulic.json</c>.
+    /// </summary>
+    public const string FilenameDoesNotMatchModuleLeaf = "TRULIC6005";
 
     // Tool-internal errors (TRULIC0xxx) — the generated-code channel, distinct
     // from the encoder channel (8xxx). Reported when the C# the compiler emitted

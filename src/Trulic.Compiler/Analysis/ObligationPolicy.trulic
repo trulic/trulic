@@ -1,5 +1,4 @@
-module ObligationPolicy
-namespace Trulic.Compiler.Analysis
+module Trulic.Compiler.Analysis.ObligationPolicy
 
 rationale {
   Single source of truth for the verification-obligation arithmetic (#42):

@@ -111,7 +111,12 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
         // owning file rather than a bare (line,col) that is ambiguous across a
         // multi-file project (diagnostic locations carry no file identity).
         var moduleFiles = new Dictionary<string, string>(StringComparer.Ordinal);
+        var relativeNames = new List<string>();
+        var absolutePaths = new List<string>();
         var hasErrors = false;
+
+        var configFilePath = settings.ConfigPath ?? TrulicProjectConfigLoader.FindConfigFile(settings.InputDir);
+        var configDirectory = configFilePath is not null ? Path.GetDirectoryName(configFilePath) : null;
 
         // Phase 1 — Parse
         foreach (var filePath in files)
@@ -127,7 +132,8 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             if (module is not null)
             {
                 parsedModules.Add(module);
-                moduleFiles[module.Name] = fileName;
+                relativeNames.Add(fileName);
+                absolutePaths.Add(Path.GetFullPath(filePath));
                 if (settings.Verbose)
                     // File names may contain '[' / ']', which Spectre would
                     // treat as markup. Always escape before interpolating.
@@ -147,8 +153,13 @@ public sealed class CompileDocsCommand : Command<CompileDocsCommand.Settings>
             return 1;
         }
 
-        // Phase 2 — Analyze (whole-project, so cross-module references resolve)
-        var result = SemanticAnalyzer.Analyze(parsedModules, config);
+        // Phase 2 — Analyze (whole-project, so cross-module references resolve).
+        // Docs are emitted from the resolved identities (folder mode rewrites
+        // names, ADR-0014), so consume result.Modules downstream.
+        var result = SemanticAnalyzer.Analyze(parsedModules, config, absolutePaths, configDirectory);
+        parsedModules = result.Modules.ToList();
+        for (var i = 0; i < parsedModules.Count && i < relativeNames.Count; i++)
+            moduleFiles[parsedModules[i].Name] = relativeNames[i];
         var effectiveDiagnostics = TrulicProjectConfigLoader.ApplyOverrides(result.ModuleDiagnostics, config);
         foreach (var moduleDiag in effectiveDiagnostics)
         {

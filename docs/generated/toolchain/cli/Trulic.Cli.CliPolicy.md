@@ -1,6 +1,4 @@
-# Module: CliPolicy
-
-_Emit namespace: `Trulic.Cli.CliPolicy`_
+# Module: Trulic.Cli.CliPolicy
 
 ## Rationale
 

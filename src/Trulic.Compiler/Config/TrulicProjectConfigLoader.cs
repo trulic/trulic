@@ -163,6 +163,7 @@ public static class TrulicProjectConfigLoader
         VerifyConfig? verify = null;
         string? namespacePrefix = null;
         FormattingOptions? formatting = null;
+        ModuleNamesConfig? moduleNames = null;
 
         foreach (var prop in root.EnumerateObject())
         {
@@ -195,6 +196,10 @@ public static class TrulicProjectConfigLoader
                     namespacePrefix = ParseNamespacePrefix(prop.Value, configPath, diagnostics);
                     break;
 
+                case "module_names":
+                    moduleNames = ParseModuleNames(prop.Value, configPath, diagnostics);
+                    break;
+
                 default:
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.ConfigUnknownField,
@@ -205,7 +210,100 @@ public static class TrulicProjectConfigLoader
             }
         }
 
-        return new TrulicProjectConfig(trackerMap, severityMap, trulicLang, verify, namespacePrefix, formatting);
+        return new TrulicProjectConfig(trackerMap, severityMap, trulicLang, verify, namespacePrefix, formatting, moduleNames);
+    }
+
+    /// <summary>
+    /// Parses the <c>module_names</c> section (ADR-0014). <c>mode</c> is
+    /// required and must be <c>"declared"</c> or <c>"folders"</c>. <c>root</c>
+    /// and <c>prefix</c> are optional strings (<c>prefix</c> must be a valid
+    /// dotted identifier). Because the section selects how module identity is
+    /// formed, any malformation is a hard error (TRULIC4009) — the section
+    /// yields null (declared behavior) so the rest of the config still loads,
+    /// but the error gates the build.
+    /// </summary>
+    private static ModuleNamesConfig? ParseModuleNames(
+        JsonElement element,
+        string configPath,
+        List<Diagnostic> diagnostics)
+    {
+        void Invalid(string message) => diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ConfigInvalidModuleNames,
+            $"{message} in '{configPath}'.",
+            DiagnosticSeverity.Error,
+            FileLocation));
+
+        if (element.ValueKind != JsonValueKind.Object)
+        {
+            Invalid("'module_names' must be an object with a 'mode' of \"declared\" or \"folders\"");
+            return null;
+        }
+
+        ModuleNamesMode? mode = null;
+        string? root = null;
+        string? prefix = null;
+
+        foreach (var prop in element.EnumerateObject())
+        {
+            switch (prop.Name)
+            {
+                case "mode":
+                    if (prop.Value.ValueKind != JsonValueKind.String)
+                    {
+                        Invalid("'module_names.mode' must be a string (\"declared\" or \"folders\")");
+                        return null;
+                    }
+                    switch (prop.Value.GetString())
+                    {
+                        case "declared":
+                            mode = ModuleNamesMode.Declared;
+                            break;
+                        case "folders":
+                            mode = ModuleNamesMode.Folders;
+                            break;
+                        case var other:
+                            Invalid($"Invalid module_names.mode '{other}'. Expected \"declared\" or \"folders\"");
+                            return null;
+                    }
+                    break;
+
+                case "root":
+                    if (prop.Value.ValueKind != JsonValueKind.String)
+                    {
+                        Invalid("'module_names.root' must be a string");
+                        return null;
+                    }
+                    root = prop.Value.GetString();
+                    break;
+
+                case "prefix":
+                    if (prop.Value.ValueKind != JsonValueKind.String)
+                    {
+                        Invalid("'module_names.prefix' must be a string");
+                        return null;
+                    }
+                    prefix = prop.Value.GetString();
+                    if (!IsValidNamespacePrefix(prefix!))
+                    {
+                        Invalid($"Invalid module_names.prefix '{prefix}'. Expected dot-separated " +
+                            "identifier segments matching [A-Za-z_][A-Za-z0-9_]*");
+                        return null;
+                    }
+                    break;
+
+                default:
+                    Invalid($"Unknown field 'module_names.{prop.Name}'");
+                    return null;
+            }
+        }
+
+        if (mode is null)
+        {
+            Invalid("'module_names' requires a 'mode' of \"declared\" or \"folders\"");
+            return null;
+        }
+
+        return new ModuleNamesConfig(mode.Value, root, prefix);
     }
 
     /// <summary>

@@ -1,5 +1,4 @@
-module TypeMappingPolicy
-namespace Trulic.Compiler.CodeGen
+module Trulic.Compiler.CodeGen.TypeMappingPolicy
 
 rationale {
   The ABI contract for scalar types: which C# type each Trulic scalar

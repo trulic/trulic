@@ -17,8 +17,12 @@ public static class EmitNamespaceCollisionAnalyzer
     /// <summary>
     /// One emitted top-level C# type: its emitted name, the module that emits
     /// it, and the source location of the declaration responsible for it.
+    /// Internal so the full declaration-kind → emitted-name mapping can be
+    /// asserted directly (post-ADR-0014 two non-extern modules can no longer
+    /// share an emit namespace, so the mapping can't be exercised purely
+    /// through cross-module collisions).
     /// </summary>
-    private readonly record struct EmittedType(string Name, ModuleDecl Module, SourceLocation Location);
+    internal readonly record struct EmittedType(string Name, ModuleDecl Module, SourceLocation Location);
 
     public static IReadOnlyList<ModuleDiagnostic> Analyze(
         IReadOnlyList<ModuleDecl> modules,
@@ -72,7 +76,7 @@ public static class EmitNamespaceCollisionAnalyzer
     /// <see cref="EmittedTypeNames"/> helpers the emitters themselves use —
     /// detection and emission share one set of naming rules by construction.
     /// </summary>
-    private static void CollectEmittedTypeNames(ModuleDecl module, List<EmittedType> emitted)
+    internal static void CollectEmittedTypeNames(ModuleDecl module, List<EmittedType> emitted)
     {
         foreach (var decl in module.Declarations)
         {

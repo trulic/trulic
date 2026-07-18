@@ -183,11 +183,11 @@ The canonical CLI command that emits domain code (if stale) and executes every v
 The CLI command that emits the JSON + Markdown documentation artifacts. The JSON shape is pinned to `docs/spec/doc-artifact.schema.json` for stable downstream consumption.
 
 **Emit namespace**:
-The C# namespace a module's generated code lands in. Resolved per module as: file-level `namespace` clause prefix, else `trulic.json` `namespace_prefix`, else the module name unchanged. Always `{prefix}.{ModuleName}` — the module name is the immutable suffix, never replaced. A host-binding concern only: imports, `fulfills`, doc-artifact identity, and verification grouping keep using the Trulic module name. See [ADR-0006](docs/adr/0006-emit-namespace-prefix-not-replacement.md).
+The C# namespace a module's generated code lands in. Resolved per module as: `trulic.json` `namespace_prefix`, else the resolved module name unchanged. Always `{prefix}.{ModuleName}` — the module name is the immutable suffix, never replaced. A host-binding concern only: imports, `fulfills`, doc-artifact identity, and verification grouping keep using the Trulic module name. There is no file-level `namespace` clause — it was removed (ADR-0014). See [ADR-0006](docs/adr/0006-emit-namespace-prefix-not-replacement.md).
 _Avoid_: output namespace, C# namespace (when the resolution rules matter), target namespace.
 
 **Namespace prefix**:
-The dotted identifier prepended to a module name to form its emit namespace — supplied by the file-level `namespace` clause (per module) or `trulic.json`'s `namespace_prefix` (project-wide; ignored by extern modules, whose bundled `impl` C# pins their namespace). File-level wins over json; the two never stack. Malformed json prefixes are `TRULIC4008`; emitted-type collisions across modules sharing an emit namespace are `TRULIC2045`.
+The dotted identifier prepended to a module name to form its emit namespace — supplied only by `trulic.json`'s `namespace_prefix` (project-wide; ignored by extern modules, whose bundled `impl` C# pins their namespace). A deployment/host knob that never touches module identity (ADR-0014). Malformed json prefixes are `TRULIC4008`; emitted-type collisions across modules sharing an emit namespace are `TRULIC2045`.
 _Avoid_: namespace override, namespace replacement (it never replaces).
 
 **Incremental driver**:

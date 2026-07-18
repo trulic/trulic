@@ -1,6 +1,4 @@
-# Module: VerificationPolicy
-
-_Emit namespace: `Trulic.Verification.VerificationPolicy`_
+# Module: Trulic.Verification.VerificationPolicy
 
 ## Rationale
 

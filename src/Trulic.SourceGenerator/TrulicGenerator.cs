@@ -143,12 +143,18 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             // AdditionalFiles the first wins (matching the loader's
             // walk-up-and-stop-at-the-first discovery semantics).
             Trulic.Compiler.Config.TrulicProjectConfig? config = null;
+            string? configDirectory = null;
             foreach (var entry in configEntries)
             {
                 foreach (var diag in entry.Diagnostics)
                     allDiagnostics.Add((diag, entry.Path, entry.Text));
                 if (config == null && entry.Config != null)
+                {
                     config = entry.Config;
+                    // The directory holding trulic.json anchors a relative
+                    // module_names root (ADR-0014).
+                    configDirectory = System.IO.Path.GetDirectoryName(entry.Path);
+                }
             }
 
             foreach (var entry in modules)
@@ -163,10 +169,14 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             }
 
             // Run semantic analysis. These diagnostics span the analysed module
-            // set rather than one file, so they carry no path/text.
+            // set rather than one file, so they carry no path/text. Analysis
+            // resolves module identities (ADR-0014); emit consumes the resolved
+            // modules so the source generator and CLI agree byte-for-byte.
+            var modulesToEmit = (System.Collections.Generic.IReadOnlyList<ModuleDecl>)parsedModules;
             if (parsedModules.Count > 0)
             {
-                var result = SemanticAnalyzer.Analyze(parsedModules, config);
+                var result = SemanticAnalyzer.Analyze(parsedModules, config, modulePaths, configDirectory);
+                modulesToEmit = result.Modules;
                 foreach (var diag in result.Diagnostics)
                     allDiagnostics.Add((diag, null, null));
             }
@@ -200,7 +210,7 @@ public sealed class TrulicGenerator : IIncrementalGenerator
             // originating .trulic paths (for #344/#345 source mapping) flow in
             // via modulePaths.
             foreach (var (hintName, sourceText) in
-                CodeGenPipeline.EmitProject(parsedModules, modulePaths, config))
+                CodeGenPipeline.EmitProject(modulesToEmit, modulePaths, config))
             {
                 spc.AddSource(hintName, sourceText);
             }

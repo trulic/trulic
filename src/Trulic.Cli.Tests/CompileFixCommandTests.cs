@@ -123,4 +123,59 @@ public sealed class CompileFixCommandTests : IDisposable
         var (exit, _) = RunFix("--input", _dir);
         Assert.Equal(0, exit);
     }
+
+    // ADR-0014: `compile fix` strips a removed `namespace` clause, which is
+    // otherwise a fatal parse error the parse-dependent rewriters can't touch.
+
+    [Fact]
+    public void StripsRemovedNamespaceClause_InPlace()
+    {
+        var path = Write("m.trulic", "module M\nnamespace Acme.Billing\n\nshape S {\n  Id: String\n}\n");
+        var (exit, output) = RunFix("--input", _dir);
+
+        Assert.Equal(0, exit);
+        Assert.Contains("fixed", output);
+        var result = File.ReadAllText(path);
+        Assert.DoesNotContain("namespace Acme.Billing", result);
+        Assert.Contains("module M", result);
+        Assert.Contains("shape S", result);
+    }
+
+    [Fact]
+    public void StripsNamespaceClause_Check_ExitsOne_AndDoesNotWrite()
+    {
+        var original = "module M\nnamespace Acme\n\nshape S {\n  Id: String\n}\n";
+        var path = Write("m.trulic", original);
+        var (exit, output) = RunFix("--input", _dir, "--check");
+
+        Assert.Equal(1, exit);
+        Assert.Contains("would fix", output);
+        Assert.Equal(original, File.ReadAllText(path)); // untouched
+    }
+
+    [Fact]
+    public void StripsNamespaceClause_ThenAppliesIfRejectRewrite()
+    {
+        // Both fixes apply in one pass: the clause is removed and the guard
+        // below it becomes a precondition check.
+        var path = Write("m.trulic", """
+            module M
+            namespace Acme
+
+            pure Add(a: MoneyValue, b: MoneyValue): MoneyValue
+                rejects MoneyError
+            {
+                if (a.Currency != b.Currency) {
+                    reject MoneyError.CurrencyMismatch(a.Currency, b.Currency);
+                }
+                return a;
+            }
+            """);
+        var (exit, _) = RunFix("--input", _dir);
+
+        Assert.Equal(0, exit);
+        var result = File.ReadAllText(path);
+        Assert.DoesNotContain("namespace Acme", result);
+        Assert.Contains("check", result);
+    }
 }

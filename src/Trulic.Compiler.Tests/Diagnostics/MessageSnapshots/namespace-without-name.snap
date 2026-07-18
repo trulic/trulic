@@ -1,7 +1,7 @@
-error[TRULIC1001]: expected a name after `namespace` for the emit-namespace prefix, found end of file
-  --> namespace-without-name.trulic:2:10
+error[TRULIC1010]: the `namespace` clause has been removed from the language; the emit namespace is configured only in trulic.json (`namespace_prefix`)
+  --> namespace-without-name.trulic:2:1
   |
 2 | namespace
-  |          ^ expected a dotted name here
+  | ^ removed `namespace` clause
   |
-help: the namespace clause takes a dotted prefix: `namespace Acme.Billing`
+help: delete the clause, or move its value to `namespace_prefix` in trulic.json; `compile fix` strips it automatically

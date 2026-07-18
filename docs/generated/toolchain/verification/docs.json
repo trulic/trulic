@@ -2,9 +2,8 @@
   "version": "0.12",
   "modules": [
     {
-      "name": "SmtEncodingPolicy",
+      "name": "Trulic.Verification.SmtEncodingPolicy",
       "isExtern": false,
-      "emitNamespace": "Trulic.Verification.SmtEncodingPolicy",
       "rationale": "The #268 proof-encoding contract: which SMT sort family each Trulic\ntype name is discharged under. Integer widths share the unbounded Int\nsort; Decimal and Money encode as Real (Money's currency tag rides on\nthe Trulic type system, so the day-one encoder reasons about the\namount only); everything else — strings, shapes, traits, lists — is a\nper-name uninterpreted sort reasoned about by structural equality.\nThe encoder calls the function generated from this module; widening\nthe mapping (datatype encodings for unions, sequence theory for\nlists) means changing this file.",
       "imports": [],
       "tags": [],
@@ -130,9 +129,8 @@
       "projections": []
     },
     {
-      "name": "VerificationPolicy",
+      "name": "Trulic.Verification.VerificationPolicy",
       "isExtern": false,
-      "emitNamespace": "Trulic.Verification.VerificationPolicy",
       "rationale": "Single source of truth for how the four-state verification outcome model\n(ADR-0002) is folded, exported, and rendered by the toolchain: TRX and\nJUnit export outcomes, documentation badges, worst-outcome precedence,\nproof-engine outcome classification, diagnostic selection, proof-cache\neligibility, and the CLI exit-code decision. The exporters, converters,\nand commands call the functions generated from this module instead of\nre-implementing the policy — the toolchain is its own first adopter.",
       "imports": [],
       "tags": [],

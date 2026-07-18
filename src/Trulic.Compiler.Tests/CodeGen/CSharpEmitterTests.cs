@@ -841,20 +841,6 @@ public class CSharpEmitterTests
     }
 
     [Fact]
-    public void FileNamespaceClause_EmitsPrefixedNamespace()
-    {
-        var output = EmitCombined("""
-            module Refunds
-            namespace Acme.Billing.Domain
-
-            shape Refund { Id: String }
-            """);
-
-        Assert.Contains("namespace Acme.Billing.Domain.Refunds;", output);
-        Assert.DoesNotContain("namespace Refunds;", output);
-    }
-
-    [Fact]
     public void ConfigNamespacePrefix_EmitsPrefixedNamespace()
     {
         var module = TrulicParser.Parse("""
@@ -872,29 +858,10 @@ public class CSharpEmitterTests
     }
 
     [Fact]
-    public void FileNamespaceClause_WinsOverConfigPrefix_WithoutStacking()
-    {
-        var module = TrulicParser.Parse("""
-            module Refunds
-            namespace Acme.Billing
-
-            shape Refund { Id: String }
-            """);
-
-        var output = string.Join("\n",
-            CSharpEmitter.Emit(module, config: ConfigWithPrefix("Other.Corp"))
-                .Select(o => o.SourceText));
-
-        Assert.Contains("namespace Acme.Billing.Refunds;", output);
-        Assert.DoesNotContain("Other.Corp", output);
-    }
-
-    [Fact]
-    public void ImportedModuleWithNamespaceClause_UsingAndQualifiersUseResolvedNamespace()
+    public void ImportedModuleWithConfigPrefix_UsingAndQualifiersUseResolvedNamespace()
     {
         var shared = TrulicParser.Parse("""
             module Lib.Shared
-            namespace Acme
 
             pure Clamp(value: Integer, min: Integer, max: Integer): Integer {
               return value;
@@ -911,10 +878,12 @@ public class CSharpEmitterTests
             """);
 
         var output = string.Join("\n",
-            CSharpEmitter.Emit(consumer, [shared, consumer]).Select(o => o.SourceText));
+            CSharpEmitter.Emit(consumer, [shared, consumer], config: ConfigWithPrefix("Acme"))
+                .Select(o => o.SourceText));
 
         // The using directive and the qualified Functions reference must both
-        // target the imported module's *resolved* emit namespace.
+        // target the imported module's *resolved* emit namespace (the config
+        // prefix folded onto the imported module name).
         Assert.Contains("using Acme.Lib.Shared;", output);
         Assert.Contains("Acme.Lib.Shared.SharedFunctions.Clamp(raw, 0, 10)", output);
         Assert.DoesNotContain("using Lib.Shared;", output);
@@ -956,16 +925,16 @@ public class CSharpEmitterTests
         // Importing a module that co-locates into this module's own emit
         // namespace must not produce a `using` of that namespace — types
         // resolve without it, and a self-using is noise in generated code.
+        // A shared config prefix folds both modules into the same namespace.
         var library = TrulicParser.Parse("""
             module Refunds
-            namespace Acme
 
             shape Receipt {
               Id: String
             }
             """);
         var consumer = TrulicParser.Parse("""
-            module Acme.Refunds
+            module Refunds
 
             import Refunds { Receipt }
 
@@ -976,7 +945,8 @@ public class CSharpEmitterTests
             """);
 
         var output = string.Join("\n",
-            CSharpEmitter.Emit(consumer, [library, consumer]).Select(o => o.SourceText));
+            CSharpEmitter.Emit(consumer, [library, consumer], config: ConfigWithPrefix("Acme"))
+                .Select(o => o.SourceText));
 
         // Both modules resolve to namespace Acme.Refunds.
         Assert.Contains("namespace Acme.Refunds;", output);

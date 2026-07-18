@@ -85,8 +85,14 @@ public sealed class CompileEmitCommand : Command<CompileEmitCommand.Settings>
             return 1;
         }
 
+        var configFilePath = settings.ConfigPath ?? TrulicProjectConfigLoader.FindConfigFile(settings.InputDir);
+        var configDirectory = configFilePath is not null ? Path.GetDirectoryName(configFilePath) : null;
         var modules = new List<ModuleDecl>();
         var modulePaths = new List<string>();
+        // Absolute paths anchor folder-mode identity derivation (ADR-0014),
+        // independent of the working directory; the manifest keeps the
+        // normalized (source-mapping) paths in modulePaths.
+        var absolutePaths = new List<string>();
         var hasErrors = false;
         foreach (var path in files)
         {
@@ -101,12 +107,15 @@ public sealed class CompileEmitCommand : Command<CompileEmitCommand.Settings>
             {
                 modules.Add(module);
                 modulePaths.Add(NormalizeSourcePath(path));
+                absolutePaths.Add(Path.GetFullPath(path));
             }
         }
 
+        IReadOnlyList<ModuleDecl> emitModules = modules;
         if (modules.Count > 0)
         {
-            var analysis = SemanticAnalyzer.Analyze(modules, config);
+            var analysis = SemanticAnalyzer.Analyze(modules, config, absolutePaths, configDirectory);
+            emitModules = analysis.Modules;
             foreach (var diag in analysis.Diagnostics)
             {
                 DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
@@ -120,7 +129,7 @@ public sealed class CompileEmitCommand : Command<CompileEmitCommand.Settings>
             return 1;
         }
 
-        var sources = CodeGenPipeline.EmitProject(modules, modulePaths, config);
+        var sources = CodeGenPipeline.EmitProject(emitModules, modulePaths, config);
 
         Directory.CreateDirectory(settings.OutputDir);
         // Replace, don't accumulate: a renamed module must not leave its old

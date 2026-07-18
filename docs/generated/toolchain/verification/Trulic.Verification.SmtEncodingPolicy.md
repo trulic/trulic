@@ -1,6 +1,4 @@
-# Module: SmtEncodingPolicy
-
-_Emit namespace: `Trulic.Verification.SmtEncodingPolicy`_
+# Module: Trulic.Verification.SmtEncodingPolicy
 
 ## Rationale
 

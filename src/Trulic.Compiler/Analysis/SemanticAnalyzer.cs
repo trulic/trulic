@@ -5,10 +5,18 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>Result of semantic analysis.</summary>
+/// <param name="Modules">
+/// The analysed modules, with identities resolved (ADR-0014). In folder mode
+/// each <see cref="ModuleDecl.Name"/> is the derived FQN; in declared mode
+/// this is the input list unchanged. Emit and doc generation must consume this
+/// list, not the pre-analysis input, so they key on the same identity analysis
+/// used.
+/// </param>
 public record AnalysisResult(
     SymbolTable SymbolTable,
     IReadOnlyList<Diagnostic> Diagnostics,
-    IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics);
+    IReadOnlyList<ModuleDiagnostic> ModuleDiagnostics,
+    IReadOnlyList<ModuleDecl> Modules);
 
 /// <summary>A semantic diagnostic with the module that produced it, when known.</summary>
 public record ModuleDiagnostic(string? ModuleName, Diagnostic Diagnostic);
@@ -22,12 +30,18 @@ public sealed class SemanticAnalyzer
     /// Run semantic analysis over one or more modules.
     /// Returns the combined symbol table and diagnostics.
     /// <paramref name="config"/> supplies project-wide settings the analysis
-    /// depends on — today only the <c>namespace_prefix</c> (#306) feeding the
-    /// emit-namespace collision check.
+    /// depends on: the <c>namespace_prefix</c> (#306) feeding the emit-namespace
+    /// collision check, and <c>module_names</c> (ADR-0014) governing identity
+    /// derivation. <paramref name="modulePaths"/> (positionally aligned with
+    /// <paramref name="modules"/>) and <paramref name="configDirectory"/> (the
+    /// directory holding <c>trulic.json</c>) are consumed only by folder-mode
+    /// derivation; both may be null in declared mode.
     /// </summary>
     public static AnalysisResult Analyze(
         IReadOnlyList<ModuleDecl> modules,
-        Config.TrulicProjectConfig? config = null)
+        Config.TrulicProjectConfig? config = null,
+        IReadOnlyList<string>? modulePaths = null,
+        string? configDirectory = null)
     {
         var diagnostics = new List<Diagnostic>();
         var moduleDiagnostics = new List<ModuleDiagnostic>();
@@ -39,6 +53,21 @@ public sealed class SemanticAnalyzer
                 diagnostics.Add(diagnostic);
                 moduleDiagnostics.Add(new ModuleDiagnostic(moduleName, diagnostic));
             }
+        }
+
+        // Phase -1: resolve module identities before any pass keys on a name
+        // (ADR-0014). In declared mode this is a pass-through; in folder mode it
+        // rewrites each module's Name to its derived FQN, so TRULIC2060, import
+        // resolution, the emit namespace base, and doc identity all operate on
+        // the derived name with no special cases. Derivation is a pure function
+        // of (mode × source tree), independent of module order (#469).
+        var (resolvedModules, identityDiagnostics) =
+            ModuleIdentityResolver.Resolve(modules, modulePaths ?? System.Array.Empty<string>(), config, configDirectory);
+        modules = resolvedModules;
+        foreach (var md in identityDiagnostics)
+        {
+            diagnostics.Add(md.Diagnostic);
+            moduleDiagnostics.Add(md);
         }
 
         // Cross-module analyzers already attribute each diagnostic to the module
@@ -115,11 +144,23 @@ public sealed class SemanticAnalyzer
                 }
                 else
                 {
-                    AddModuleDiagnostics(module.Name, [new Diagnostic(
+                    // Moved-module hint (ADR-0014): an unresolved import whose
+                    // leaf and requested names match an existing module usually
+                    // means the module moved (folder-derived rename, or a manual
+                    // move outside the editor). Point at the likely new path.
+                    var diag = new Diagnostic(
                         DiagnosticCodes.UnresolvedImport,
                         $"Module '{import.ModulePath}' not found",
                         DiagnosticSeverity.Error,
-                        import.Location)]);
+                        import.Location);
+                    var movedTo = FindMovedModule(import, modules, tables);
+                    if (movedTo is not null)
+                        diag = diag with
+                        {
+                            Help = $"did it move to `{movedTo}`? update the import to " +
+                                $"`import {movedTo}`",
+                        };
+                    AddModuleDiagnostics(module.Name, [diag]);
                 }
             }
 
@@ -349,6 +390,47 @@ public sealed class SemanticAnalyzer
         var primaryTable = modules.Count > 0
             ? tables[modules[0].Name]
             : new SymbolTable("");
-        return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics);
+        return new AnalysisResult(primaryTable, diagnostics, moduleDiagnostics, modules);
+    }
+
+    /// <summary>
+    /// Best-effort "did it move?" match for an unresolved import (ADR-0014): an
+    /// existing module whose leaf (last dotted segment) equals the import's leaf
+    /// and which declares every explicitly-imported name. Returns the derived
+    /// FQN of the match, or null. Candidates are ordered by name so the result
+    /// is independent of module-processing order (#469).
+    /// </summary>
+    private static string? FindMovedModule(
+        Ast.ImportDecl import,
+        IReadOnlyList<ModuleDecl> modules,
+        Dictionary<string, SymbolTable> tables)
+    {
+        var leaf = import.ModulePath.Split('.')[^1];
+
+        string? best = null;
+        foreach (var module in modules)
+        {
+            if (string.Equals(module.Name, import.ModulePath, System.StringComparison.Ordinal))
+                continue;
+            if (!string.Equals(module.Name.Split('.')[^1], leaf, System.StringComparison.Ordinal))
+                continue;
+
+            // Declaration-shape match: the candidate must own every name the
+            // import explicitly requests (a wildcard import matches on leaf
+            // alone).
+            if (import.TypeList.Count > 0 && tables.TryGetValue(module.Name, out var table))
+            {
+                var declaresAll = import.TypeList.All(n =>
+                    table.ResolveOwnType(n) is not null || table.ResolveOwnFunction(n) is not null);
+                if (!declaresAll)
+                    continue;
+            }
+
+            // Keep the lexicographically smallest match for determinism.
+            if (best is null || string.CompareOrdinal(module.Name, best) < 0)
+                best = module.Name;
+        }
+
+        return best;
     }
 }

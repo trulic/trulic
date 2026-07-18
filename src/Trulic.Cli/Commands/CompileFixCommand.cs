@@ -10,12 +10,13 @@ namespace Trulic.Cli.Commands;
 
 /// <summary>
 /// <c>compile fix</c> — applies the auto-applicable refactoring suggestions
-/// (#209) across a source tree. Today that is the <c>if</c>-reject → <c>check</c>
-/// precondition rewrite (TRULIC6001 / TRULIC6002); advisory-only suggestions
-/// (conjunctions, chains) are reported by <c>compile check</c> and left for the
-/// author. In-place by default; <c>--check</c> reports what would change without
-/// writing. Parse errors bail; a file whose rewrite would drop a comment is left
-/// untouched and reported.
+/// (#209) across a source tree: the removed-<c>namespace</c>-clause strip
+/// (TRULIC1010, ADR-0014) and the <c>if</c>-reject → <c>check</c> precondition
+/// rewrite (TRULIC6001 / TRULIC6002); advisory-only suggestions (conjunctions,
+/// chains) are reported by <c>compile check</c> and left for the author.
+/// In-place by default; <c>--check</c> reports what would change without
+/// writing. Parse errors bail; a file whose rewrite would drop a comment is
+/// left untouched and reported.
 /// </summary>
 public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
 {
@@ -77,6 +78,13 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             var fileName = Path.GetRelativePath(settings.InputDir, filePath);
             var source = File.ReadAllText(filePath);
 
+            // Strip any removed `namespace` clause first (ADR-0014). It is a
+            // parse error, so the parse-dependent rewriters below could not run
+            // until it is gone. Purely textual (removes the flagged line), so it
+            // works on the otherwise-unparseable file.
+            var (strippedSource, namespaceStripped) = StripNamespaceClauses(source);
+            source = strippedSource;
+
             var result = IfRejectRewriter.Rewrite(source, options);
 
             if (result.Output is null)
@@ -110,6 +118,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             }
             applied += grammar.Applied;
             output = grammar.Output;
+            applied += namespaceStripped;
 
             if (applied == 0)
                 continue;
@@ -143,5 +152,41 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
             ? $"[green]Nothing to fix across {files.Length} file(s).[/]"
             : $"[green]Applied {totalApplied} change(s) across {filesChanged} file(s).[/]");
         return 0;
+    }
+
+    /// <summary>
+    /// Removes every removed-<c>namespace</c> clause (ADR-0014) from
+    /// <paramref name="source"/>, returning the stripped text and the count
+    /// removed. Each pass re-parses and deletes the line the parser flags with
+    /// TRULIC1010, so it needs no clause-position assumptions and tolerates the
+    /// clause being an otherwise-fatal parse error.
+    /// </summary>
+    private static (string Output, int Applied) StripNamespaceClauses(string source)
+    {
+        var applied = 0;
+        while (applied < 64)
+        {
+            var (_, diagnostics) = Trulic.Compiler.Syntax.TrulicParser.TryParse(source);
+            var clause = diagnostics.FirstOrDefault(
+                d => d.Code == DiagnosticCodes.NamespaceClauseRemoved);
+            if (clause is null)
+                break;
+            source = RemoveLine(source, clause.Location.Line);
+            applied++;
+        }
+        return (source, applied);
+    }
+
+    private static string RemoveLine(string source, int oneBasedLine)
+    {
+        var lines = source.Split('\n');
+        var index = oneBasedLine - 1;
+        if (index < 0 || index >= lines.Length)
+            return source;
+        var kept = new List<string>(lines.Length - 1);
+        for (var i = 0; i < lines.Length; i++)
+            if (i != index)
+                kept.Add(lines[i]);
+        return string.Join("\n", kept);
     }
 }

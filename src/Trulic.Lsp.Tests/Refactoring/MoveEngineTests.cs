@@ -431,9 +431,8 @@ public class MoveEngineTests
         }
         """;
 
-    private const string NamespacedTarget = """
+    private const string PlainTarget = """
         module Mv.Dst
-        namespace Acme.Billing
 
         shape Existing {
           X: Integer
@@ -441,11 +440,11 @@ public class MoveEngineTests
         """;
 
     [Fact]
-    public void Move_IntoNamespacedTargetWithoutImports_InsertsImportAfterNamespace()
+    public void Move_IntoTargetWithoutImports_InsertsImportAfterModuleHeader()
     {
         var workspace = new TrulicWorkspace();
         workspace.OpenDocument("file:///src.trulic", DepSource);
-        workspace.OpenDocument("file:///dst.trulic", NamespacedTarget);
+        workspace.OpenDocument("file:///dst.trulic", PlainTarget);
 
         // Cursor on "Moved" (line 5)
         var outcome = MoveEngine.Move(workspace, "file:///src.trulic", 5, 8, "Mv.Dst");
@@ -456,17 +455,17 @@ public class MoveEngineTests
         // The generated import references the dependency the moved shape needs.
         var importEdit = outcome.Edits.Single(
             e => e.Uri == "file:///dst.trulic" && e.NewText.Contains("import Mv.Src"));
-        // It must be inserted below the namespace clause (line 2), never above it.
-        Assert.True(importEdit.StartLine >= 3,
-            $"import must go after the namespace clause, got line {importEdit.StartLine}");
+        // It must be inserted below the module header (line 1), never above it.
+        Assert.True(importEdit.StartLine >= 2,
+            $"import must go after the module header, got line {importEdit.StartLine}");
 
-        var target = ApplyFor(NamespacedTarget, outcome.Edits, "file:///dst.trulic");
+        var target = ApplyFor(PlainTarget, outcome.Edits, "file:///dst.trulic");
         Assert.Contains("import Mv.Src { Dep }", target);
-        // namespace still precedes the import in the rewritten file.
+        // The module header still precedes the inserted import.
         Assert.True(
-            target.IndexOf("namespace Acme.Billing", StringComparison.Ordinal)
+            target.IndexOf("module Mv.Dst", StringComparison.Ordinal)
                 < target.IndexOf("import Mv.Src", StringComparison.Ordinal),
-            "namespace clause must precede the inserted import");
+            "module header must precede the inserted import");
         AssertParses(target);
     }
 

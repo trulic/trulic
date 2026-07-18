@@ -67,12 +67,21 @@ public class LexerTests
     [InlineData("or", TokenKind.Or)]
     [InlineData("forall", TokenKind.Forall)]
     [InlineData("exists", TokenKind.Exists)]
-    [InlineData("namespace", TokenKind.Namespace)]
     public void Keyword_TokenizesCorrectly(string keyword, TokenKind expected)
     {
         var token = FirstNonNewline(keyword);
         Assert.Equal(expected, token.Kind);
         Assert.Equal(keyword, token.Value);
+    }
+
+    [Fact]
+    public void Namespace_IsNoLongerAKeyword_LexesAsIdentifier()
+    {
+        // The `namespace` clause was removed from the language (ADR-0014); the
+        // word is now an ordinary identifier, not a reserved keyword.
+        var token = FirstNonNewline("namespace");
+        Assert.Equal(TokenKind.Identifier, token.Kind);
+        Assert.Equal("namespace", token.Value);
     }
 
     // --- PascalCase keywords ---

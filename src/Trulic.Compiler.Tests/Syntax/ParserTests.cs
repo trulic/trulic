@@ -1,4 +1,5 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Syntax;
@@ -111,69 +112,69 @@ extern Sha256(data: Bytes): Bytes
     }
 
     // -----------------------------------------------------------------------
-    // #306: optional `namespace` clause after the module header
+    // ADR-0014: the `namespace` clause was removed from the language. A file
+    // still carrying one is reported (TRULIC1010) and the clause is skipped so
+    // the rest of the file still parses.
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void Module_WithoutNamespaceClause_NamespacePrefixIsNull()
+    public void NamespaceClause_Removed_ReportsTRULIC1010()
     {
-        var module = Parse("module Examples.Core");
-        Assert.Null(module.NamespacePrefix);
-    }
-
-    [Fact]
-    public void NamespaceClause_ParsesSingleSegmentPrefix()
-    {
-        var module = Parse(@"
-module Refunds
-namespace Acme
-");
-        Assert.Equal("Refunds", module.Name);
-        Assert.Equal("Acme", module.NamespacePrefix);
-    }
-
-    [Fact]
-    public void NamespaceClause_ParsesDottedPrefix()
-    {
-        var module = Parse(@"
+        // The migration diagnostic is an error, so (like any parse error) the
+        // module is withheld and the file must be fixed. Its position points at
+        // the clause and the help names the trulic.json home for the value.
+        var (module, diagnostics) = TrulicParser.TryParse(@"
 module Refunds
 namespace Acme.Billing.Domain
 ");
-        Assert.Equal("Refunds", module.Name);
-        Assert.Equal("Acme.Billing.Domain", module.NamespacePrefix);
+        Assert.Null(module);
+        var diag = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.NamespaceClauseRemoved, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(3, diag.Location.Line);
+        Assert.Contains("namespace_prefix", diag.Help);
     }
 
     [Fact]
-    public void NamespaceClause_BeforeImportsAndDeclarations_Parses()
+    public void NamespaceClause_Removed_RecoversAndReportsLaterErrors()
     {
-        var module = Parse(@"
+        // The parser skips the clause rather than bailing, so an independent
+        // error further down is still reported — one parse, every error.
+        var (_, diagnostics) = TrulicParser.TryParse(@"
 module Test.Orders
 namespace Acme.Sales
 
 import Test.Shared
 
 shape Order {
-  Id: String
+  Id:
 }
 ");
-        Assert.Equal("Acme.Sales", module.NamespacePrefix);
-        Assert.Single(module.Imports);
-        Assert.Equal("Test.Shared", module.Imports[0].ModulePath);
-        Assert.Single(module.Declarations);
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.NamespaceClauseRemoved);
+        // A malformed field type below the clause is still surfaced.
+        Assert.Contains(diagnostics, d => d.Location.Line > 3);
+        Assert.True(diagnostics.Count >= 2);
     }
 
     [Fact]
-    public void NamespaceClause_OnExternModule_Parses()
+    public void NamespaceClause_Removed_OnExternModule_Reports()
     {
-        var module = Parse(@"
+        var (_, diagnostics) = TrulicParser.TryParse(@"
 extern module Standard.Security impl ""Security.impl.cs""
 namespace Acme.Crypto
 
 extern Sha256(data: Bytes): Bytes
 ");
-        Assert.True(module.IsExtern);
-        Assert.Equal("Acme.Crypto", module.NamespacePrefix);
-        Assert.Equal(new[] { "Security.impl.cs" }, module.ImplPaths);
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.NamespaceClauseRemoved);
+    }
+
+    [Fact]
+    public void ModuleWithoutNamespaceClause_ParsesCleanly()
+    {
+        var (module, diagnostics) = TrulicParser.TryParse("module Examples.Core");
+        Assert.NotNull(module);
+        Assert.Equal("Examples.Core", module!.Name);
+        Assert.Empty(diagnostics);
     }
 
     [Fact]

@@ -107,20 +107,6 @@ public class DocumentationMarkdownEmitterTests
     // =========================================================================
 
     [Fact]
-    public void EmitNamespace_FileLevelClause_Rendered()
-    {
-        var md = EmitMarkdown("""
-            module Refunds
-            namespace Acme.Billing
-            """);
-
-        // The header keeps the Trulic module name; the resolved emit
-        // namespace is surfaced as a separate annotation.
-        Assert.Contains("# Module: Refunds", md);
-        Assert.Contains("Acme.Billing.Refunds", md);
-    }
-
-    [Fact]
     public void EmitNamespace_NoPrefix_NotRendered()
     {
         var md = EmitMarkdown("module Test.Plain");
@@ -139,6 +125,9 @@ public class DocumentationMarkdownEmitterTests
 
         var md = DocumentationMarkdownEmitter.Emit(module, config, out _);
 
+        // The header keeps the Trulic module name; the resolved emit
+        // namespace is surfaced as a separate annotation.
+        Assert.Contains("# Module: Test.Plain", md);
         Assert.Contains("Acme.Test.Plain", md);
     }
 

@@ -141,20 +141,23 @@ public class DocArtifactSchemaTests
     [Fact]
     public void NamespacePrefixedArtifact_ConformsToSchema()
     {
-        // #306: a module with a file-level `namespace` clause carries the
-        // optional `emitNamespace` field — the schema must accept it
+        // #306: a module resolved under a trulic.json namespace prefix carries
+        // the optional `emitNamespace` field — the schema must accept it
         // (additionalProperties is false, so a missing schema entry rejects
         // the artifact outright).
         var module = TrulicParser.Parse("""
             module Test.Prefixed
-            namespace Acme.Billing
 
             shape Item {
               Id: String
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);
-        var json = DocumentationJsonEmitter.Emit([module], result);
+        var config = new Trulic.Compiler.Config.TrulicProjectConfig(
+            new Dictionary<string, string>(),
+            new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>(),
+            NamespacePrefix: "Acme.Billing");
+        var json = DocumentationJsonEmitter.Emit([module], result, config: config);
 
         AssertConformsToSchema(json);
     }

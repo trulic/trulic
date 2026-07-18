@@ -1,7 +1,7 @@
-error[TRULIC1001]: expected a name after `.`, found end of line
-  --> namespace-trailing-dot.trulic:2:16
+error[TRULIC1010]: the `namespace` clause has been removed from the language; the emit namespace is configured only in trulic.json (`namespace_prefix`)
+  --> namespace-trailing-dot.trulic:2:1
   |
 2 | namespace Acme.
-  |                ^
+  | ^ removed `namespace` clause
   |
-help: remove the trailing `.` or complete the dotted name
+help: delete the clause, or move its value to `namespace_prefix` in trulic.json; `compile fix` strips it automatically

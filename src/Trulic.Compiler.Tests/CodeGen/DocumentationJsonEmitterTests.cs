@@ -146,24 +146,6 @@ public class DocumentationJsonEmitterTests
     }
 
     [Fact]
-    public void EmitNamespace_FileLevelClause_Surfaced()
-    {
-        var json = EmitJson("""
-            module Refunds
-            namespace Acme.Billing
-
-            shape Refund {
-              Id: String
-            }
-            """);
-        var module = ParseJson(json).RootElement.GetProperty("modules")[0];
-
-        Assert.Equal("Acme.Billing.Refunds", module.GetProperty("emitNamespace").GetString());
-        // Doc-artifact identity stays the Trulic module name.
-        Assert.Equal("Refunds", module.GetProperty("name").GetString());
-    }
-
-    [Fact]
     public void EmitNamespace_NoPrefix_Omitted()
     {
         var json = EmitJson("module Test.Plain");

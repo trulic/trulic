@@ -1,6 +1,4 @@
-# Module: ConfigSeverityPolicy
-
-_Emit namespace: `Trulic.Compiler.Config.ConfigSeverityPolicy`_
+# Module: Trulic.Compiler.Config.ConfigSeverityPolicy
 
 ## Rationale
 

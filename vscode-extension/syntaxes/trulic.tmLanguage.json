@@ -24,9 +24,6 @@
       "include": "#module"
     },
     {
-      "include": "#namespaceClause"
-    },
-    {
       "include": "#import"
     },
     {
@@ -217,18 +214,6 @@
       "captures": {
         "1": {
           "name": "keyword.control.import.trulic"
-        },
-        "2": {
-          "name": "entity.name.namespace.trulic"
-        }
-      }
-    },
-    "namespaceClause": {
-      "name": "meta.namespace.trulic",
-      "match": "^\\s*(namespace)\\s+([A-Za-z_][A-Za-z0-9_.]*)",
-      "captures": {
-        "1": {
-          "name": "keyword.declaration.namespace.trulic"
         },
         "2": {
           "name": "entity.name.namespace.trulic"

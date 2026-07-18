@@ -2,9 +2,8 @@
   "version": "0.12",
   "modules": [
     {
-      "name": "CliPolicy",
+      "name": "Trulic.Cli.CliPolicy",
       "isExtern": false,
-      "emitNamespace": "Trulic.Cli.CliPolicy",
       "rationale": "Single source of truth for the CLI's pure command-surface decisions:\nwhich --logger selections are usable and how a cached proof claim is\nlabelled by `compile proof status`. The commands call the functions\ngenerated from this module instead of re-implementing the rules — the\ntoolchain is its own first adopter.",
       "imports": [],
       "tags": [],
