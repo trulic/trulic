@@ -152,6 +152,17 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ExternMissingTestVectors = "TRULIC3014";
 
+    /// <summary>
+    /// A <c>proof</c> / <c>conjecture</c> discharge aborted under Z3's
+    /// resource / time bound rather than being decided — a transient,
+    /// load-dependent <c>Unverified</c> (<c>Reason.TimeoutInDischarge</c>) that
+    /// a retry on an idle machine may clear. Reported at <c>warning</c> severity
+    /// to distinguish it from a genuinely undischarged proof
+    /// (<see cref="ProofUndischarged"/>, TRULIC3007, error): a flaky timeout
+    /// should not read as a hard "the encoder cannot decide this" failure.
+    /// </summary>
+    public const string ProofDischargeTimedOut = "TRULIC3015";
+
     // Transition warnings (TRULIC2xxx)
     public const string TransitionNotExhaustive = "TRULIC2011";
 

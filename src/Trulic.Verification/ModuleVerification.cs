@@ -44,6 +44,17 @@ public enum VerificationFailureReason
     MatchInputUncovered,
     ProofDisproven,
     TimeoutInDischarge,
+
+    /// <summary>
+    /// Z3 returned <c>unknown</c> for a reason other than a resource / time
+    /// bound — the solver genuinely could not decide the goal (nonlinear
+    /// arithmetic, quantifier reasoning outside its complete fragment, an
+    /// incomplete tactic). Distinct from <see cref="TimeoutInDischarge"/>,
+    /// which is a transient, load-dependent abort a retry may clear: an
+    /// incomplete result is a stable property of the goal, not the machine.
+    /// </summary>
+    SolverIncomplete,
+
     RefusedOperator,
     CallDepthExceeded,
     EncoderError,

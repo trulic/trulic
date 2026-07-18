@@ -180,9 +180,14 @@ public static class ProofConjectureDispatcher
                     {
                         var dischargeResult = ProofDischargeEngine.Discharge(proof, fn, module, analysis, externTaint);
                         var state = MapProofOutcome(dischargeResult.Outcome);
+                        // Extern taint owns its reason (it is not a discharge
+                        // outcome); otherwise carry the engine's classification —
+                        // ProofDisproven on Failed, and timeout / incomplete /
+                        // encoder-error on Unverified (#482), which DiagnosticFor
+                        // reads to pick the transient-vs-hard severity.
                         var reason = dischargeResult.Outcome == ProofDischargeEngine.Outcome.ExternTainted
-                            ? (VerificationFailureReason?)VerificationFailureReason.ExternTaint
-                            : null;
+                            ? VerificationFailureReason.ExternTaint
+                            : dischargeResult.Reason;
                         result = new VerificationResult(
                             EntryName: entryName,
                             SourceFile: sourceFile,
@@ -191,7 +196,8 @@ public static class ProofConjectureDispatcher
                             State: state,
                             Message: dischargeResult.Detail,
                             TargetFunction: targetFunction,
-                            Reason: reason);
+                            Reason: reason,
+                            Witness: dischargeResult.Witness);
                         if (IsCacheable(result.State))
                             cache?.PutClaim(module.Name, claimKey, ToCache(result, blockName));
                     }
@@ -318,7 +324,9 @@ public static class ProofConjectureDispatcher
         // (VerificationPolicy.trulic, DiagnosticFor); the message wording per
         // selected code stays presentation-side here.
         var choice = VerificationStatePolicy.ClaimKindOf(r).DiagnosticFor(
-            r.State.ToPolicy(), r.Reason == VerificationFailureReason.ExternTaint);
+            r.State.ToPolicy(),
+            r.Reason == VerificationFailureReason.ExternTaint,
+            r.Reason == VerificationFailureReason.TimeoutInDischarge);
         if (choice is not VerificationPolicy.DiagnosticChoice.Variants.Emit emit)
             return null;
 
@@ -329,6 +337,8 @@ public static class ProofConjectureDispatcher
             // pointing the author at verify / conjecture.
             DiagnosticCodes.ProofTaintedByExtern => "cannot be discharged",
             DiagnosticCodes.ProofUndischarged => "undischarged",
+            // A transient resource/time abort, not a can't-decide (#482).
+            DiagnosticCodes.ProofDischargeTimedOut => "timed out",
             _ => "refused",
         };
         return new Diagnostic(

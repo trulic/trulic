@@ -87,6 +87,7 @@ TRULIC3011	ImpureExternImplementation
 TRULIC3012	ExternImplFileNotFound
 TRULIC3013	ProofTaintedByExtern
 TRULIC3014	ExternMissingTestVectors
+TRULIC3015	ProofDischargeTimedOut
 TRULIC4001	ConfigJsonParseError
 TRULIC4002	ConfigUnknownField
 TRULIC4003	ConfigTrackerMissingIdPlaceholder

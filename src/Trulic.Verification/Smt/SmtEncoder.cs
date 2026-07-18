@@ -86,9 +86,18 @@ internal sealed class SmtEncoder : IDisposable
 
     /// <summary>
     /// Discharge attempt result. <see cref="Status"/> mirrors the four-state
-    /// model used across the verification cluster.
+    /// model used across the verification cluster. <see cref="Reason"/> is the
+    /// failure classification for non-<c>Verified</c> outcomes (why the proof
+    /// was disproven / could not be discharged); <see cref="Witness"/> is the
+    /// structured counter-example on <see cref="DischargeStatus.Failed"/>,
+    /// rendered by <see cref="WitnessPrettyPrinter"/> for the LSP / CLI failure
+    /// surfaces. Both are null on <see cref="DischargeStatus.Verified"/>.
     /// </summary>
-    public readonly record struct DischargeResult(DischargeStatus Status, string? Detail);
+    public readonly record struct DischargeResult(
+        DischargeStatus Status,
+        string? Detail,
+        VerificationFailureReason? Reason = null,
+        WitnessModel? Witness = null);
 
     public enum DischargeStatus
     {
@@ -113,12 +122,14 @@ internal sealed class SmtEncoder : IDisposable
         catch (EncoderUnknownException ex)
         {
             return new DischargeResult(DischargeStatus.Unverified,
-                $"encoder could not translate construct: {ex.Message}");
+                $"encoder could not translate construct: {ex.Message}",
+                VerificationFailureReason.EncoderError);
         }
         catch (Z3Exception ex)
         {
             return new DischargeResult(DischargeStatus.Unverified,
-                $"Z3 reported error: {ex.Message}");
+                $"Z3 reported error: {ex.Message}",
+                VerificationFailureReason.EncoderError);
         }
     }
 
@@ -237,9 +248,66 @@ internal sealed class SmtEncoder : IDisposable
         return status switch
         {
             Status.UNSATISFIABLE => new DischargeResult(DischargeStatus.Verified, null),
-            Status.SATISFIABLE => new DischargeResult(DischargeStatus.Failed, FormatModel(solver.Model)),
-            _ => new DischargeResult(DischargeStatus.Unverified, "solver returned unknown"),
+            Status.SATISFIABLE => BuildFailure(solver.Model, goals, proof),
+            // #482 — distinguish a transient resource/time abort (retriable)
+            // from the solver genuinely being unable to decide the goal, and
+            // carry Z3's own reason string so the two are visible downstream.
+            _ => new DischargeResult(
+                DischargeStatus.Unverified,
+                $"solver returned unknown ({solver.ReasonUnknown})",
+                SolverUnknown.Classify(solver.ReasonUnknown)),
         };
+    }
+
+    // Build the Failed result from a SAT model: name the disproven assertion
+    // row (#482 — a conjoined multi-row goal previously reported neither which
+    // row failed nor where it is) and attach the structured counter-example so
+    // WitnessPrettyPrinter renders it on the LSP / CLI surfaces.
+    private static DischargeResult BuildFailure(Model model, IReadOnlyList<BoolExpr> goals, ProofBlock proof)
+    {
+        var bindings = ExtractBindings(model);
+        var (rowIndex, rowLine) = FindFailingRow(model, goals, proof);
+        var rowLabel = rowIndex >= 0
+            ? $"assertion row {rowIndex + 1} (line {rowLine})"
+            : "assertion";
+
+        string detail;
+        if (bindings.Count == 0)
+        {
+            // The claim is false for every input (the model assigns nothing);
+            // naming the row is the only locator we can offer.
+            detail = $"{rowLabel} is falsifiable — counter-example (no named witnesses)";
+        }
+        else
+        {
+            var shown = bindings.Take(MaxModelBindings).ToList();
+            var omitted = bindings.Count - shown.Count;
+            var joined = string.Join(", ", shown.Select(b => $"{b.Name} = {b.Value}"));
+            var tail = omitted == 0
+                ? string.Empty
+                : $" … and {omitted} more binding{(omitted == 1 ? "" : "s")}";
+            detail = $"{rowLabel} is falsifiable — counter-example: {joined}{tail}";
+        }
+
+        return new DischargeResult(
+            DischargeStatus.Failed, detail,
+            VerificationFailureReason.ProofDisproven,
+            BuildWitness(bindings));
+    }
+
+    // The failing row is the first goal the model falsifies. Each goal is a
+    // row's `precondition => comparison`, so a row whose own precondition the
+    // model violates evaluates true (vacuous) and is correctly skipped — the
+    // reported row is one whose comparison actually fails.
+    private static (int Index, int Line) FindFailingRow(
+        Model model, IReadOnlyList<BoolExpr> goals, ProofBlock proof)
+    {
+        for (int i = 0; i < goals.Count; i++)
+        {
+            if (model.Eval(goals[i], true) is BoolExpr b && b.IsFalse)
+                return (i, proof.Assertions[i].Location.Line);
+        }
+        return (-1, 0);
     }
 
     // Encode each check condition against the given environment and append it
@@ -627,44 +695,59 @@ internal sealed class SmtEncoder : IDisposable
     // (#424), so the omitted count is appended rather than vanishing.
     private const int MaxModelBindings = 8;
 
-    private static string FormatModel(Model model)
+    // Pull the model's witnesses into an ordered (name, value) list, cleaned of
+    // Z3-render noise. Sorted by name (Ordinal) so the counter-example renders
+    // identically across runs and processes — the same determinism contract
+    // WitnessPrettyPrinter holds for the structured witness.
+    private static List<(string Name, string Value)> ExtractBindings(Model model)
     {
-        var all = new List<string>();
+        var bindings = new List<(string Name, string Value)>();
         // Zero-arity decls are plain constants (the forall-bound witnesses).
         foreach (var c in model.ConstDecls)
-            all.Add($"{c.Name} = {model.ConstInterp(c)}");
+            bindings.Add((c.Name.ToString(), CleanValue(model.ConstInterp(c))));
         // Member projections are encoded as uninterpreted functions; their
         // model is a FunctionInterpretation, so calling ConstInterp on them
         // throws ("Non-zero arity functions have FunctionInterpretations").
         // Render the interpretation instead — that's where a witness value
         // like `Field_Rate(o) = 1/2` actually lives. Z3 can return a null
         // interpretation for a decl that carries none; guard so a counter-example
-        // render degrades to a placeholder rather than throwing on a failed proof.
+        // degrades to a placeholder rather than throwing on a failed proof.
         foreach (var f in model.FuncDecls)
         {
             var interp = model.FuncInterp(f);
-            all.Add($"{f.Name} = {(interp is null ? "<unknown>" : FormatFuncInterp(interp))}");
+            bindings.Add((f.Name.ToString(), interp is null ? "<unknown>" : CleanFuncInterp(interp)));
         }
-
-        if (all.Count == 0) return "counter-example (no named witnesses)";
-
-        var shown = all.Take(MaxModelBindings).ToList();
-        var rendered = "counter-example: " + string.Join(", ", shown);
-        var omitted = all.Count - shown.Count;
-        return omitted == 0
-            ? rendered
-            : $"{rendered} … and {omitted} more binding{(omitted == 1 ? "" : "s")}";
+        bindings.Sort((a, b) => string.CompareOrdinal(a.Name, b.Name));
+        return bindings;
     }
 
-    private static string FormatFuncInterp(FuncInterp interp)
+    private static string CleanValue(Expr? value) => value?.ToString() ?? "?";
+
+    private static string CleanFuncInterp(FuncInterp interp)
     {
-        // A projection over a single witness usually collapses to the `else`
-        // value; explicit point entries (if any) are rendered first.
+        // A projection over a single witness collapses to the `else` value;
+        // render it bare (dropping the `else` keyword that made the raw output
+        // read as Z3 syntax) since there is nothing to disambiguate it from.
+        if (interp.Entries.Length == 0)
+            return interp.Else?.ToString() ?? "?";
+        // Rare: explicit point entries. Render them, then the fallback value.
         var parts = interp.Entries
             .Select(e => $"({string.Join(", ", e.Args.Select(a => a.ToString()))}) -> {e.Value}")
             .ToList();
         parts.Add($"else {interp.Else}");
         return string.Join(" ", parts);
+    }
+
+    // Structured counter-example: a Shape whose fields are the named witnesses,
+    // so WitnessPrettyPrinter (the #276 / #204 failure renderer) can present it
+    // on the LSP diff surface and `trulic why` instead of the raw model string.
+    private static WitnessModel? BuildWitness(List<(string Name, string Value)> bindings)
+    {
+        if (bindings.Count == 0) return null;
+        var fields = new Dictionary<string, WitnessModel>(StringComparer.Ordinal);
+        foreach (var (name, value) in bindings)
+            fields[name] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: value);
+        return new WitnessModel(WitnessKind.Shape, Fields: fields);
     }
 
     public void Dispose() => _ctx.Dispose();

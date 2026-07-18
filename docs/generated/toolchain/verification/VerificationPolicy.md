@@ -208,24 +208,29 @@ until the logic changes (#392).
   - `VerificationState.Refused` == true
   - `VerificationState.Unverified` == false
 
-### `pure DiagnosticFor(kind: ClaimKind, state: VerificationState, externTaint: Boolean): DiagnosticChoice`
+### `pure DiagnosticFor(kind: ClaimKind, state: VerificationState, externTaint: Boolean, transient: Boolean): DiagnosticChoice`
 
-Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013).
+Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015).
 Verified outcomes and module-VC rows surface nothing here: Verified is a
 non-event, and module-VC diagnostics are owned by the VC generator.
 Failed proofs and conjectures render through the result-failure path.
+`transient` splits an Unverified caused by a Z3 resource/time abort
+(retriable — reported at warning as TRULIC3015) from a genuinely
+undischarged proof (error, TRULIC3007). Extern taint dominates both.
 
 **Verified behaviors:**
 
 - **Diagnostic selection** _[verified]_
-  - `(ClaimKind.Proof, VerificationState.Verified, false)` == DiagnosticChoice.NoDiagnostic
-  - `(ClaimKind.ModuleVc, VerificationState.Failed, false)` == DiagnosticChoice.NoDiagnostic
-  - `(ClaimKind.Proof, VerificationState.Refused, false)` == DiagnosticChoice.Emit("TRULIC3006", DiagnosticSeverity.Warning)
-  - `(ClaimKind.Conjecture, VerificationState.Refused, false)` == DiagnosticChoice.Emit("TRULIC3008", DiagnosticSeverity.Warning)
-  - `(ClaimKind.Proof, VerificationState.Unverified, true)` == DiagnosticChoice.Emit("TRULIC3013", DiagnosticSeverity.Error)
-  - `(ClaimKind.Proof, VerificationState.Unverified, false)` == DiagnosticChoice.Emit("TRULIC3007", DiagnosticSeverity.Error)
-  - `(ClaimKind.Proof, VerificationState.Failed, false)` == DiagnosticChoice.NoDiagnostic
-  - `(ClaimKind.Verify, VerificationState.Failed, false)` == DiagnosticChoice.Emit("TRULIC3010", DiagnosticSeverity.Error)
+  - `(ClaimKind.Proof, VerificationState.Verified, false, false)` == DiagnosticChoice.NoDiagnostic
+  - `(ClaimKind.ModuleVc, VerificationState.Failed, false, false)` == DiagnosticChoice.NoDiagnostic
+  - `(ClaimKind.Proof, VerificationState.Refused, false, false)` == DiagnosticChoice.Emit("TRULIC3006", DiagnosticSeverity.Warning)
+  - `(ClaimKind.Conjecture, VerificationState.Refused, false, false)` == DiagnosticChoice.Emit("TRULIC3008", DiagnosticSeverity.Warning)
+  - `(ClaimKind.Proof, VerificationState.Unverified, true, false)` == DiagnosticChoice.Emit("TRULIC3013", DiagnosticSeverity.Error)
+  - `(ClaimKind.Proof, VerificationState.Unverified, false, false)` == DiagnosticChoice.Emit("TRULIC3007", DiagnosticSeverity.Error)
+  - `(ClaimKind.Proof, VerificationState.Unverified, false, true)` == DiagnosticChoice.Emit("TRULIC3015", DiagnosticSeverity.Warning)
+  - `(ClaimKind.Conjecture, VerificationState.Unverified, false, true)` == DiagnosticChoice.Emit("TRULIC3015", DiagnosticSeverity.Warning)
+  - `(ClaimKind.Proof, VerificationState.Failed, false, false)` == DiagnosticChoice.NoDiagnostic
+  - `(ClaimKind.Verify, VerificationState.Failed, false, false)` == DiagnosticChoice.Emit("TRULIC3010", DiagnosticSeverity.Error)
 
 ### `pure FailingCount(failed: Integer, unverified: Integer, refused: Integer, failOnFailed: Boolean, failOnUnverified: Boolean, failOnRefused: Boolean): Integer`
 
