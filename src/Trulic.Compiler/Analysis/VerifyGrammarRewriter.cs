@@ -39,14 +39,50 @@ public static class VerifyGrammarRewriter
     {
         if (source is null) throw new ArgumentNullException(nameof(source));
 
-        var lex = Lexer.Tokenize(source);
-        if (lex.Diagnostics.Count > 0)
-            return new RewriteResult(null, 0, lex.Diagnostics);
+        // Migrations can nest: a positional construction may hold another
+        // positional construction (`Outer(Inner(1, 2), 3)`) or a colon-less
+        // comparison in its arguments. A single back-to-front pass would slice
+        // each edit's replacement text from the ORIGINAL source, so an outer
+        // edit would overwrite an already-migrated inner one. Instead, iterate to
+        // a fixpoint: each pass re-parses the current text and applies only the
+        // innermost, non-overlapping edits (whose spans enclose no other edit),
+        // whose replacement text therefore contains no un-migrated site. An outer
+        // site becomes innermost — and is migrated — once its children are done.
+        var current = source;
+        var applied = 0;
+        while (true)
+        {
+            var lex = Lexer.Tokenize(current);
+            if (lex.Diagnostics.Count > 0)
+                return new RewriteResult(null, applied, lex.Diagnostics);
 
-        var (module, parseDiagnostics) = Syntax.Parsing.Parser.ParseModule(lex.Tokens);
-        if (module is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
-            return new RewriteResult(null, 0, parseDiagnostics);
+            var (module, parseDiagnostics) = Syntax.Parsing.Parser.ParseModule(lex.Tokens);
+            if (module is null || parseDiagnostics.Any(d => d.Severity == DiagnosticSeverity.Error))
+                return new RewriteResult(null, applied, parseDiagnostics);
 
+            var edits = CollectEdits(current, module);
+            if (edits.Count == 0)
+                break;
+
+            // An edit is innermost when it encloses no other edit; its
+            // replacement text is then sliced from a region with no pending site.
+            var innermost = edits
+                .Where(e => !edits.Any(o => !o.Equals(e) && e.Start <= o.Start && o.End <= e.End))
+                .ToList();
+            if (innermost.Count == 0)
+                break; // defensive: no progress possible, avoid a spin
+
+            current = Apply(current, innermost);
+            applied += innermost.Count;
+        }
+
+        return applied == 0
+            ? new RewriteResult(source, 0, Array.Empty<Diagnostic>())
+            : new RewriteResult(current, applied, Array.Empty<Diagnostic>());
+    }
+
+    private static List<Edit> CollectEdits(string source, Ast.ModuleDecl module)
+    {
         var lineStarts = LineStartOffsets(source);
         var edits = new List<Edit>();
 
@@ -65,10 +101,7 @@ public static class VerifyGrammarRewriter
             edits.Add(new Edit(at, at, ":"));
         }
 
-        if (edits.Count == 0)
-            return new RewriteResult(source, 0, Array.Empty<Diagnostic>());
-
-        return new RewriteResult(Apply(source, edits), edits.Count, Array.Empty<Diagnostic>());
+        return edits;
     }
 
     private static Edit? PositionalToNamed(

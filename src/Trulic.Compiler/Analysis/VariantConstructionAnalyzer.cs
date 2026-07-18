@@ -23,9 +23,10 @@ public static class VariantConstructionAnalyzer
     /// owning union/error name.</summary>
     public sealed record Site(CallExpr Call, UnionVariant Variant, string OwnerName);
 
-    public static IEnumerable<Diagnostic> Analyze(ModuleDecl module)
+    public static IEnumerable<Diagnostic> Analyze(
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules = null)
     {
-        foreach (var site in CollectSites(module))
+        foreach (var site in CollectSites(module, importedModules))
         {
             var fieldList = string.Join(", ", site.Variant.Fields.Select(f => $"{f.Name}: …"));
             yield return new Diagnostic(
@@ -41,11 +42,16 @@ public static class VariantConstructionAnalyzer
     /// <summary>
     /// Collects every positional construction / destructure of a variant with
     /// two or more payload fields, in declaration order over the module. Shared
-    /// by <see cref="Analyze"/> and the <c>compile fix</c> rewriter.
+    /// by <see cref="Analyze"/> and the <c>compile fix</c> rewriter. Imported
+    /// modules are indexed too (ADR-0013 covers every <em>visible</em> variant),
+    /// so a positionally-constructed imported variant is still flagged; when they
+    /// are unavailable (a single-file <c>compile fix</c>) only local variants are
+    /// resolved.
     /// </summary>
-    public static IReadOnlyList<Site> CollectSites(ModuleDecl module)
+    public static IReadOnlyList<Site> CollectSites(
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules = null)
     {
-        var variants = BuildVariantIndex(module);
+        var variants = BuildVariantIndex(module, importedModules);
         var sites = new List<Site>();
         foreach (var root in RootNodes(module))
         {
@@ -78,28 +84,36 @@ public static class VariantConstructionAnalyzer
         public Dictionary<string, List<VariantRef>> ByName { get; } = new(System.StringComparer.Ordinal);
     }
 
-    private static VariantIndex BuildVariantIndex(ModuleDecl module)
+    private static VariantIndex BuildVariantIndex(
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules)
     {
         var index = new VariantIndex();
         void Add(string owner, UnionVariant v)
         {
-            index.ByQualified[$"{owner}.{v.Name}"] = new VariantRef(v, owner);
+            var key = $"{owner}.{v.Name}";
+            if (!index.ByQualified.ContainsKey(key)) // first owner wins
+                index.ByQualified[key] = new VariantRef(v, owner);
             if (!index.ByName.TryGetValue(v.Name, out var list))
                 index.ByName[v.Name] = list = new List<VariantRef>();
             list.Add(new VariantRef(v, owner));
         }
-        foreach (var decl in module.Declarations)
-        {
-            switch (decl)
+        // Index the module first, then imports — ADR-0013 covers every visible
+        // variant. A same-named union in an import does not shadow the local one
+        // (first owner wins on a qualified-name collision; both contribute to the
+        // bare-name ambiguity guard).
+        foreach (var m in new[] { module }.Concat(importedModules ?? System.Array.Empty<ModuleDecl>()))
+            foreach (var decl in m.Declarations)
             {
-                case UnionDecl u:
-                    foreach (var v in u.Variants) Add(u.Name, v);
-                    break;
-                case ErrorDecl e:
-                    foreach (var v in e.Variants) Add(e.Name, v);
-                    break;
+                switch (decl)
+                {
+                    case UnionDecl u:
+                        foreach (var v in u.Variants) Add(u.Name, v);
+                        break;
+                    case ErrorDecl e:
+                        foreach (var v in e.Variants) Add(e.Name, v);
+                        break;
+                }
             }
-        }
         return index;
     }
 

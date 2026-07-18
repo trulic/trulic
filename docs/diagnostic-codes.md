@@ -95,6 +95,7 @@
 | TRULIC2066 | UnrecognizedTransitionTarget |
 | TRULIC2067 | PositionalVariantConstruction |
 | TRULIC2068 | ColonlessFieldComparison |
+| TRULIC2069 | SubjectKeywordOutsideVerify |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

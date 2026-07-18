@@ -1,4 +1,6 @@
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
@@ -110,6 +112,35 @@ public class VerifyGrammarRewriterTests
         Assert.Equal(2, result.Applied);
         Assert.Contains("OrderError.InvalidPayment { Expected: 1, Received: 2 }", result.Output);
         Assert.Contains("is { Total: > 30.00 }", result.Output);
+    }
+
+    [Fact]
+    public void NestedPositionalConstruction_IsFullyMigrated_AndReparses()
+    {
+        // A positional construction nested in another's args: a single back-to-
+        // front pass would slice the outer replacement from the original source
+        // and lose the inner migration. The fixpoint loop migrates both.
+        var source = """
+            module Test
+            union Nest {
+              Outer(A: Integer, B: Integer)
+              Inner(X: Integer, Y: Integer)
+            }
+            pure Make(): Nest {
+              return Nest.Outer(Nest.Inner(1, 2), 3);
+            }
+            """;
+        var result = VerifyGrammarRewriter.Rewrite(source);
+
+        Assert.Equal(2, result.Applied);
+        Assert.Contains("Nest.Outer { A: Nest.Inner { X: 1, Y: 2 }, B: 3 }", result.Output);
+        Assert.DoesNotContain("Inner(1, 2)", result.Output);
+        Assert.DoesNotContain("Outer(Nest", result.Output);
+
+        // The migrated output must be syntactically valid Trulic.
+        var (module, diagnostics) = TrulicParser.TryParse(result.Output!);
+        Assert.NotNull(module);
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
     [Fact]

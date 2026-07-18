@@ -250,6 +250,22 @@ public static class ExpressionEmitter
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>>? fieldsByTypeName) =>
         _constructFieldTypes = fieldsByTypeName;
 
+    /// <summary>
+    /// Clears the ThreadStatic construct-field and variant registries, releasing
+    /// the module AST they hold. Called by <see cref="CodeGenPipeline.EmitProject"/>
+    /// once a whole-project emit finishes — the registries are a cross-<c>Emit</c>
+    /// resource owned by the pipeline, so it clears them after the last emit
+    /// rather than any single (lazy, interleaved) emitter iterator doing so.
+    /// </summary>
+    public static void ClearRegistries()
+    {
+        _constructFieldTypes = null;
+        _variantFactories = null;
+    }
+
+    /// <summary>Test hook: true when both AST-holding registries are cleared.</summary>
+    internal static bool RegistriesCleared => _constructFieldTypes is null && _variantFactories is null;
+
     /// <summary>The declared type of <paramref name="fieldName"/> on the
     /// visible shape/entity <paramref name="typeName"/>, or <c>null</c>.</summary>
     internal static TypeRef? LookupFieldType(string typeName, string fieldName) =>
@@ -1322,7 +1338,11 @@ public static class ExpressionEmitter
         // fields into declaration order (the factory's parameter order) and
         // coercing each to its declared field type. The factory keeps the variant
         // name free while the backing record lives under `E.Variants.Variant`.
-        if (ResolveVariantFactory(ctor.Type.Name) is { } vf)
+        // A bare name shared with a shape/entity constructs that shape, not the
+        // variant — `Rect { … }` builds `shape Rect` even when a `union Shape`
+        // declares a `Rect` variant; qualify (`Shape.Rect { … }`) for the variant.
+        var isKnownShapeOrEntity = _constructFieldTypes?.ContainsKey(ctor.Type.Name) ?? false;
+        if (!isKnownShapeOrEntity && ResolveVariantFactory(ctor.Type.Name) is { } vf)
         {
             var byName = new Dictionary<string, AstNode>(StringComparer.Ordinal);
             foreach (var a in ctor.Assignments)

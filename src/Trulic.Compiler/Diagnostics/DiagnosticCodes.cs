@@ -538,6 +538,17 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ColonlessFieldComparison = "TRULIC2068";
 
+    /// <summary>
+    /// The subject keyword <c>it</c> (ADR-0012) appears outside a verify / proof
+    /// / conjecture subject row — in a function body, a <c>check</c>, a field
+    /// default, a transition arrow, a projection handler, or a transition /
+    /// projection verify row (whose subject is named explicitly, not <c>it</c>).
+    /// <c>it</c> only denotes the attached function's subject inside its own
+    /// verify / proof / conjecture rows; anywhere else it is an unresolved
+    /// reference (and would otherwise reach codegen as an internal error).
+    /// </summary>
+    public const string SubjectKeywordOutsideVerify = "TRULIC2069";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

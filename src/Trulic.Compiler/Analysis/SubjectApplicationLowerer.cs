@@ -107,34 +107,11 @@ public static class SubjectApplicationLowerer
         || (e.PatternItems is not null && e.PatternItems.Any(p =>
             (p.Field is not null && ContainsIt(p.Field)) || (p.Predicate is not null && ContainsIt(p.Predicate))));
 
-    private static bool ContainsIt(AstNode node) => node switch
-    {
-        ItExpr => true,
-        _ => Children(node).Any(ContainsIt),
-    };
-
-    private static IEnumerable<AstNode> Children(AstNode node) => node switch
-    {
-        CallExpr c => new[] { c.Target }.Concat(c.Arguments),
-        BinaryExpr b => new[] { b.Left, b.Right },
-        UnaryExpr u => new[] { u.Operand },
-        MemberAccessExpr m => new[] { m.Object },
-        IndexExpr i => new[] { i.Collection, i.Index },
-        ListExpr l => l.Elements,
-        IfExpr f => new[] { f.Condition, f.ThenBranch, f.ElseBranch },
-        SomeExpr s => new[] { s.Value },
-        RoundedDivisionExpr r => r.Increment is null ? new[] { r.Left, r.Right } : new[] { r.Left, r.Right, r.Increment },
-        LambdaExpr la => new[] { la.Body },
-        WithExpr w => new[] { w.Base }.Concat(w.Assignments),
-        ConstructExpr con => con.Assignments,
-        FieldAssignment fa => new[] { fa.Value },
-        MatchExpr ma => new[] { ma.Subject }.Concat(ma.Arms.SelectMany(ArmChildren)),
-        TableExpr t => t.InputVars.Concat(t.Rows.SelectMany(row => row.Patterns.Append(row.Result))),
-        _ => Array.Empty<AstNode>(),
-    };
-
-    private static IEnumerable<AstNode> ArmChildren(MatchArm arm) =>
-        arm.Guard is null ? new[] { arm.Body } : new[] { arm.Guard, arm.Body };
+    // The subject keyword occurs anywhere `it` sits under a node. Reuse the
+    // shared AstWalk.Children traversal so a new AST node kind can never be
+    // silently omitted from the search (the omission class behind #534).
+    private static bool ContainsIt(AstNode node) =>
+        node is ItExpr || AstWalk.Children(node).Any(ContainsIt);
 
     /// <summary>
     /// Structurally rewrites <paramref name="node"/>, replacing each
@@ -212,6 +189,16 @@ public static class SubjectApplicationLowerer
             case FieldAssignment fa:
                 return fa with { Value = Rewrite(fa.Value, mk) };
 
+            case IndexedFieldAssignment ifa:
+                // A deep-path `with` update (`Items[i].Qty: it(1)`) carries `it`
+                // in an index expression or the assigned value.
+                return ifa with
+                {
+                    Segments = ifa.Segments
+                        .Select(s => s.Index is null ? s : s with { Index = Rewrite(s.Index, mk) }).ToList(),
+                    Value = Rewrite(ifa.Value, mk),
+                };
+
             case MatchExpr match:
                 return match with
                 {
@@ -229,6 +216,40 @@ public static class SubjectApplicationLowerer
                     InputVars = table.InputVars.Select(v => Rewrite(v, mk)).ToList(),
                     Rows = table.Rows.Select(row => row with { Result = Rewrite(row.Result, mk) }).ToList(),
                 };
+
+            // Statement forms a match-arm body / block can wrap an expression in
+            // (an arm body parses to an ExprStatement or ReturnStatement). Kept
+            // in lockstep with the AstWalk.Children set ContainsIt walks so an
+            // `it` can never be detected but left un-rewritten.
+            case Block block:
+                return block with
+                {
+                    Statements = block.Statements.Select(s => Rewrite(s, mk)).ToList(),
+                    TrailingExpr = block.TrailingExpr is null ? null : Rewrite(block.TrailingExpr, mk),
+                };
+
+            case ExprStatement exprStmt:
+                return exprStmt with { Expression = Rewrite(exprStmt.Expression, mk) };
+
+            case ReturnStatement ret:
+                return ret with { Value = Rewrite(ret.Value, mk) };
+
+            case LetStatement let:
+                return let with { Value = Rewrite(let.Value, mk) };
+
+            case IfStatement ifs:
+                return ifs with
+                {
+                    Condition = Rewrite(ifs.Condition, mk),
+                    ThenBlock = (Block)Rewrite(ifs.ThenBlock, mk),
+                    ElseBlock = ifs.ElseBlock is null ? null : (Block)Rewrite(ifs.ElseBlock, mk),
+                };
+
+            case EmitStatement emit:
+                return emit with { Event = Rewrite(emit.Event, mk) };
+
+            case RejectStatement rej:
+                return rej with { Error = Rewrite(rej.Error, mk) };
 
             // Leaves with no `it` to rewrite.
             default:

@@ -41,6 +41,11 @@ public class SubjectApplicationLowererTests
     [InlineData("it")]                            // bare ItExpr (zero-arg subject)
     [InlineData("it(it(1))")]                     // nested it application
     [InlineData("table (x) { (_) => it(2) }")] // TableExpr (result position)
+    [InlineData("match it(1) { _ => reject it(2) }")]      // RejectStatement arm body
+    [InlineData("match it(1) { _ => emit it(2) }")]        // EmitStatement arm body
+    [InlineData("match it(1) { _ => { let x = it(2); return x; } }")] // Block + Let + Return arm body
+    [InlineData("match it(1) { _ => { if (it(2) > 0) { return it(3); } return it(4); } }")]           // IfStatement (no else)
+    [InlineData("match it(1) { _ => { if (it(2) > 0) { return it(3); } else { return it(4); } } }")]  // IfStatement (with else)
     public void Lower_RewritesEveryItOccurrence(string expr)
     {
         var assertion = AssertionWithExpected(expr);
@@ -49,6 +54,28 @@ public class SubjectApplicationLowererTests
         var lowered = SubjectApplicationLowerer.Lower(assertion, Target);
 
         Assert.False(SubjectApplicationLowerer.ContainsIt(lowered), "no `it` may survive lowering");
+    }
+
+    [Fact]
+    public void Lower_HandlesIndexedFieldAssignment_InWith_WithoutThrowing()
+    {
+        // A deep-path `with` update carries an IndexedFieldAssignment; `it` in its
+        // value (or index) must be lowered, and the node kind must not crash the
+        // rewriter.
+        var value = TrulicParser.ParseExpression("rec with { Items[0].Qty: it(1) }");
+        var expectation = new VerifyExpectation(value, null, null, null, null, Loc);
+        var assertion = new VerifyAssertion([new LiteralExpr(LiteralKind.Integer, "1", Loc)], expectation, Loc);
+
+        Assert.True(SubjectApplicationLowerer.ContainsIt(assertion));
+
+        var lowered = SubjectApplicationLowerer.Lower(assertion, Target);
+
+        Assert.False(SubjectApplicationLowerer.ContainsIt(lowered));
+        // The indexed assignment's value is now a concrete subject call, not ItExpr.
+        var with = Assert.IsType<WithExpr>(lowered.Expected.EqualityValue);
+        var ifa = Assert.IsType<IndexedFieldAssignment>(with.Assignments[0]);
+        var call = Assert.IsType<CallExpr>(ifa.Value);
+        Assert.IsType<IdentifierExpr>(call.Target);
     }
 
     [Fact]

@@ -167,6 +167,53 @@ public class VariantConstructionAnalyzerTests
     }
 
     [Fact]
+    public void ImportedVariant_ConstructedPositionally_IsRejected()
+    {
+        // ADR-0013 covers every VISIBLE variant: an imported ≥2-field variant
+        // constructed positionally must still be flagged.
+        var provider = TrulicParser.Parse("""
+            module Lib.Errors
+            error LibError {
+              TwoField(A: Integer, B: Integer)
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module App
+            import Lib.Errors { LibError }
+            pure Use(n: Integer): Integer
+              rejects LibError
+              check n > 0 rejects LibError.TwoField(1, 2)
+            {
+              return n;
+            }
+            """);
+
+        var diags = VariantConstructionAnalyzer.Analyze(consumer, new[] { provider }).ToList();
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.PositionalVariantConstruction, d.Code);
+        Assert.Contains("TwoField", d.Message);
+    }
+
+    [Fact]
+    public void ImportedVariant_WithoutImportContext_IsNotResolved()
+    {
+        // A single-file compile fix has no imported modules; the local index
+        // cannot resolve the imported variant, so nothing is collected (the
+        // full-context analyzer still flags it — see the test above).
+        var consumer = TrulicParser.Parse("""
+            module App
+            import Lib.Errors { LibError }
+            pure Use(n: Integer): Integer
+              rejects LibError
+              check n > 0 rejects LibError.TwoField(1, 2)
+            {
+              return n;
+            }
+            """);
+        Assert.Empty(VariantConstructionAnalyzer.CollectSites(consumer));
+    }
+
+    [Fact]
     public void PositionalDestructure_InMatchPattern_AtTwoFields_IsRejected()
     {
         // A match arm that destructures a >=2-field variant positionally is the
