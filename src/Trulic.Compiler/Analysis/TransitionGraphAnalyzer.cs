@@ -53,19 +53,32 @@ public static class TransitionGraphAnalyzer
         foreach (var variant in allVariants)
             graph[variant] = [];
 
-        // Collect source → target edges from transition arrows
+        // Collect source → target edges from transition arrows. The set of
+        // targeted variants is computed once here and threaded through the
+        // individual checks — recomputing it (as dead-end analysis once did)
+        // reintroduces the same target-resolution blind spot in a second place.
         var targetedVariants = new HashSet<string>();
         foreach (var transitionEntry in transitions.Entries)
         {
             foreach (var arrow in transitionEntry.Arrows)
             {
-                var targetName = arrow.TargetVariant switch
+                var targetName = ResolveTargetVariantName(arrow.TargetVariant);
+                if (targetName is null)
                 {
-                    IdentifierExpr id => id.Name,
-                    QualifiedIdentifierExpr qid => qid.Parts[^1],
-                    _ => null
-                };
-                if (targetName is null) continue;
+                    // A target the graph cannot place (e.g. an arithmetic or
+                    // otherwise non-variant expression) would silently drop its
+                    // edge, voiding forbidden-path / reachability analysis. Report
+                    // it instead of dropping it (#494).
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.UnrecognizedTransitionTarget,
+                        $"Transition target in {declarationKind} '{declarationName}' is not a " +
+                            "variant reference: expected a variant name (`Confirmed`), a qualified " +
+                            "name (`Status.Confirmed`), or a payload-carrying variant call " +
+                            "(`Cancelled(reason)`)",
+                        DiagnosticSeverity.Error,
+                        arrow.TargetVariant.Location));
+                    continue;
+                }
 
                 targetedVariants.Add(targetName);
                 foreach (var source in arrow.SourceVariants)
@@ -83,13 +96,30 @@ public static class TransitionGraphAnalyzer
         CheckUnreachableStates(allVariants, targetedVariants, transitions, declarationName, declarationKind, diagnostics);
 
         // Check dead-end states: non-terminal states with no outgoing transitions
-        CheckDeadEndStates(allVariants, graph, transitions, declarationName, declarationKind, diagnostics);
+        CheckDeadEndStates(allVariants, targetedVariants, graph, transitions, declarationName, declarationKind, diagnostics);
 
         // Check transitive forbidden paths
         CheckTransitiveForbiddenPaths(transitions, graph, diagnostics);
 
         return diagnostics;
     }
+
+    /// <summary>
+    /// Resolves a transition arrow's target expression to the variant name it
+    /// enters, or <c>null</c> when the target is not a variant reference. A bare
+    /// name (<c>Confirmed</c>), a qualified name (<c>Status.Confirmed</c>), and a
+    /// payload-carrying variant call (<c>Cancelled(reason)</c> — parsed as a
+    /// <see cref="CallExpr"/>) all name a variant and must feed the graph;
+    /// resolving only the first two silently drops payload-carrying edges (#494).
+    /// </summary>
+    private static string? ResolveTargetVariantName(AstNode target) => target switch
+    {
+        IdentifierExpr id => id.Name,
+        QualifiedIdentifierExpr qid => qid.Parts[^1],
+        CallExpr { Target: IdentifierExpr id } => id.Name,
+        CallExpr { Target: QualifiedIdentifierExpr qid } => qid.Parts[^1],
+        _ => null
+    };
 
     private static void CheckForbiddenPaths(
         TransitionsBlock transitions,
@@ -148,6 +178,7 @@ public static class TransitionGraphAnalyzer
 
     private static void CheckDeadEndStates(
         HashSet<string> allVariants,
+        HashSet<string> enteredStates,
         Dictionary<string, HashSet<string>> graph,
         TransitionsBlock transitions,
         string declarationName,
@@ -161,33 +192,37 @@ public static class TransitionGraphAnalyzer
         // If no state has outgoing transitions, there's nothing to check
         if (statesWithOutgoing.Count == 0) return;
 
-        // Collect states that are entered (targeted by arrows)
-        var enteredStates = new HashSet<string>();
-        foreach (var entry in transitions.Entries)
-            foreach (var arrow in entry.Arrows)
-            {
-                var targetName = arrow.TargetVariant switch
-                {
-                    IdentifierExpr id => id.Name,
-                    QualifiedIdentifierExpr qid => qid.Parts[^1],
-                    _ => null
-                };
-                if (targetName is not null)
-                    enteredStates.Add(targetName);
-            }
+        // `enteredStates` (the set of variants any arrow targets) is computed once
+        // by the caller — see AnalyzeCore. Resolving targets here independently is
+        // what let payload-carrying variants slip the dead-end analysis (#494).
+
+        // A state named as a source in a `forbidden` clause is an intended
+        // terminal: the author has explicitly reasoned about its outgoing
+        // transitions and constrained them. Flagging such a state as a suspect
+        // dead-end second-guesses that decision, and it is what made removing the
+        // payload-target blind spot (#494) surface two legitimate terminals
+        // (Shipped, Cancelled) as dead ends. Exclude them from the heuristic.
+        var intendedTerminals = new HashSet<string>();
+        foreach (var forbidden in transitions.Forbidden)
+            foreach (var source in forbidden.SourceVariants)
+                intendedTerminals.Add(source);
+
+        static bool IsDeadEnd(string state, Dictionary<string, HashSet<string>> g) =>
+            !g.TryGetValue(state, out var outgoing) || outgoing.Count == 0;
 
         // Heuristic: a single dead-end state is treated as a natural terminal
         // (e.g., Completed, Cancelled). Only warn when multiple dead-ends exist,
         // indicating at least one is likely unintentional. A future `terminal`
         // annotation on union variants would replace this heuristic.
         var deadEndCount = enteredStates.Count(e =>
-            !graph.TryGetValue(e, out var t) || t.Count == 0);
+            !intendedTerminals.Contains(e) && IsDeadEnd(e, graph));
 
         foreach (var variant in allVariants)
         {
             if (deadEndCount > 1 &&
                 enteredStates.Contains(variant) &&
-                (!graph.TryGetValue(variant, out var targets) || targets.Count == 0))
+                !intendedTerminals.Contains(variant) &&
+                IsDeadEnd(variant, graph))
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DeadEndState,
