@@ -789,65 +789,17 @@ public sealed class TypeChecker
     /// <c>match</c> — these are explicitly handled. Yields the call node itself
     /// (not its name), so the caller keys handled state on site identity, and
     /// regardless of whether the subject was written bare (<c>Parse(x)</c>) or
-    /// qualified (<c>E1.Parse(x)</c>).
+    /// qualified (<c>E1.Parse(x)</c>). The traversal recurses through the shared
+    /// <see cref="AstWalk.Children"/> surface, so a match nested in any
+    /// expression form is reached.
     /// </summary>
     private static IEnumerable<CallExpr> FindMatchSubjectCallSites(AstNode node)
     {
-        switch (node)
-        {
-            case Block block:
-                foreach (var stmt in block.Statements)
-                    foreach (var target in FindMatchSubjectCallSites(stmt))
-                        yield return target;
-                if (block.TrailingExpr is not null)
-                    foreach (var target in FindMatchSubjectCallSites(block.TrailingExpr))
-                        yield return target;
-                break;
-            case ExprStatement expr:
-                foreach (var target in FindMatchSubjectCallSites(expr.Expression))
-                    yield return target;
-                break;
-            case ReturnStatement ret:
-                foreach (var target in FindMatchSubjectCallSites(ret.Value))
-                    yield return target;
-                break;
-            case LetStatement let:
-                foreach (var target in FindMatchSubjectCallSites(let.Value))
-                    yield return target;
-                break;
-            case IfStatement ifs:
-                foreach (var target in FindMatchSubjectCallSites(ifs.Condition))
-                    yield return target;
-                foreach (var target in FindMatchSubjectCallSites(ifs.ThenBlock))
-                    yield return target;
-                if (ifs.ElseBlock is not null)
-                    foreach (var target in FindMatchSubjectCallSites(ifs.ElseBlock))
-                        yield return target;
-                break;
-            case MatchExpr match:
-                // The subject call itself is "handled", whatever its target kind.
-                if (match.Subject is CallExpr call)
-                    yield return call;
-                // Walk the match subject expression tree for nested match-subject
-                // calls (e.g. inside `match outer(inner(...)) { ... }`).
-                foreach (var target in FindMatchSubjectCallSites(match.Subject))
-                    yield return target;
-                foreach (var arm in match.Arms)
-                    foreach (var target in FindMatchSubjectCallSites(arm.Body))
-                        yield return target;
-                break;
-            case CallExpr callExpr:
-                // Don't yield the call itself — only match-subject calls are
-                // "handled". Just traverse arguments to find nested matches.
-                foreach (var arg in callExpr.Arguments)
-                    foreach (var target in FindMatchSubjectCallSites(arg))
-                        yield return target;
-                break;
-            case LambdaExpr lambda:
-                foreach (var target in FindMatchSubjectCallSites(lambda.Body))
-                    yield return target;
-                break;
-        }
+        if (node is MatchExpr { Subject: CallExpr subjectCall })
+            yield return subjectCall;
+        foreach (var child in AstWalk.Children(node))
+            foreach (var site in FindMatchSubjectCallSites(child))
+                yield return site;
     }
 
     /// <summary>
@@ -857,112 +809,35 @@ public sealed class TypeChecker
     /// were previously invisible, so an alias-qualified rejecter escaped the
     /// call-graph obligations entirely (#468(b)). UFCS member calls are lowered
     /// to bare static calls before this runs, so member-access targets carry no
-    /// resolvable rejection callee and are skipped.
+    /// resolvable rejection callee.
+    /// <para>
+    /// The walk recurses through the shared <see cref="AstWalk.Children"/>
+    /// surface — including the call's own children (target and arguments) — so
+    /// a rejecter reached through any expression form (if-expression branch,
+    /// list element, unary/index/table position, …) is seen, closing the
+    /// hand-enumerated-node-kinds hole in the #468 follow-up.
+    /// </para>
     /// </summary>
     private static IEnumerable<RejectionCallSite> FindCallSites(AstNode node)
     {
-        switch (node)
+        if (node is CallExpr call)
         {
-            case Block block:
-                foreach (var stmt in block.Statements)
-                    foreach (var site in FindCallSites(stmt))
-                        yield return site;
-                if (block.TrailingExpr is not null)
-                    foreach (var site in FindCallSites(block.TrailingExpr))
-                        yield return site;
-                break;
-            case ExprStatement expr:
-                foreach (var site in FindCallSites(expr.Expression))
-                    yield return site;
-                break;
-            case ReturnStatement ret:
-                foreach (var site in FindCallSites(ret.Value))
-                    yield return site;
-                break;
-            case LetStatement let:
-                foreach (var site in FindCallSites(let.Value))
-                    yield return site;
-                break;
-            case IfStatement ifs:
-                foreach (var site in FindCallSites(ifs.Condition))
-                    yield return site;
-                foreach (var site in FindCallSites(ifs.ThenBlock))
-                    yield return site;
-                if (ifs.ElseBlock is not null)
-                    foreach (var site in FindCallSites(ifs.ElseBlock))
-                        yield return site;
-                break;
-            case CallExpr call:
-                switch (call.Target)
-                {
-                    case IdentifierExpr id:
-                        yield return new RejectionCallSite(call, null, id.Name);
-                        break;
-                    case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
-                        yield return new RejectionCallSite(
-                            call,
-                            string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)),
-                            qid.Parts[^1]);
-                        break;
-                }
-                foreach (var arg in call.Arguments)
-                    foreach (var site in FindCallSites(arg))
-                        yield return site;
-                break;
-            case BinaryExpr bin:
-                foreach (var site in FindCallSites(bin.Left))
-                    yield return site;
-                foreach (var site in FindCallSites(bin.Right))
-                    yield return site;
-                break;
-            case WithExpr with:
-                foreach (var site in FindCallSites(with.Base))
-                    yield return site;
-                foreach (var assignment in with.Assignments)
-                    foreach (var site in FindCallSites(assignment))
-                        yield return site;
-                break;
-            case FieldAssignment field:
-                foreach (var site in FindCallSites(field.Value))
-                    yield return site;
-                break;
-            case IndexedFieldAssignment indexed:
-                foreach (var seg in indexed.Segments)
-                    if (seg.Index is not null)
-                        foreach (var site in FindCallSites(seg.Index))
-                            yield return site;
-                foreach (var site in FindCallSites(indexed.Value))
-                    yield return site;
-                break;
-            case ConstructExpr ctor:
-                foreach (var assignment in ctor.Assignments)
-                    foreach (var site in FindCallSites(assignment.Value))
-                        yield return site;
-                break;
-            case EmitStatement emit:
-                foreach (var site in FindCallSites(emit.Event))
-                    yield return site;
-                break;
-            case RejectStatement rej:
-                foreach (var site in FindCallSites(rej.Error))
-                    yield return site;
-                break;
-            case MatchExpr match:
-                foreach (var site in FindCallSites(match.Subject))
-                    yield return site;
-                foreach (var arm in match.Arms)
-                {
-                    foreach (var site in FindCallSites(arm.Body))
-                        yield return site;
-                    if (arm.Guard is not null)
-                        foreach (var site in FindCallSites(arm.Guard))
-                            yield return site;
-                }
-                break;
-            case LambdaExpr lambda:
-                foreach (var site in FindCallSites(lambda.Body))
-                    yield return site;
-                break;
+            switch (call.Target)
+            {
+                case IdentifierExpr id:
+                    yield return new RejectionCallSite(call, null, id.Name);
+                    break;
+                case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
+                    yield return new RejectionCallSite(
+                        call,
+                        string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)),
+                        qid.Parts[^1]);
+                    break;
+            }
         }
+
+        foreach (var child in AstWalk.Children(node))
+            foreach (var site in FindCallSites(child))
+                yield return site;
     }
 }
