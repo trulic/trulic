@@ -25,9 +25,9 @@ namespace Trulic.Runtime.Verification;
 /// <param name="Block">The verify block's title (the string after the <c>verify</c> keyword).</param>
 /// <param name="LogicHash">
 /// Per-entry hash for <c>{logicHash, trulicVersion}</c> cache keys
-/// (ADR-0002). Population is owned by #207; in v0.2 the source
-/// generator emits <c>0UL</c> as a placeholder, the manifest contract
-/// is locked.
+/// (ADR-0002). The source generator emits the real per-entry logic
+/// hash when the module context is available; <c>0UL</c> is only the
+/// fallback for an entry whose target could not be resolved.
 /// </param>
 /// <param name="Run">
 /// Invokes the verification: calls the function under test, evaluates

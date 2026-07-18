@@ -317,9 +317,10 @@ rationale {
 }
 
 /// Calculates discount rate for guest users
-pure CalculateDiscount(amount: Money, tier: Tier): Money
+pure CalculateDiscount(amount: MoneyValue, tier: Tier): MoneyValue
   verify {
-    (Money(100.00, "USD"), Tier.Guest) == Money(5.00, "USD")
+    (MoneyValue { Amount: 100.00, Currency: "USD" }, Tier.Guest)
+      is { Amount: 5.00, Currency: "USD" }
   }
 {
   // ...

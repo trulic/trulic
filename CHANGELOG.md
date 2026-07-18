@@ -260,8 +260,9 @@ verification conditions, and live verification in the editor.
     `trulic-verify://` virtual-document side-by-side diff editor for
     failed-assertion `actual` vs `expected` payloads of any size.
   - `Trulic.Verification.WitnessPrettyPrinter` — single rendering of
-    `WitnessModel` + `Actual` / `Expected` payloads. Two consumers: the IDE
-    diff editor surface and #204 `trulic why`'s terminal output. Resolves
+    `WitnessModel` + `Actual` / `Expected` payloads. Its shipped consumer is
+    the IDE diff editor surface; the second intended consumer, #204
+    `trulic why`'s terminal output, is deferred with #204. Resolves
     ADR-0003's deferred pretty-printer question.
   - `trulic.json` gains a `verify.maxParallelSmt` knob; the JSON schema in
     `vscode-extension/schemas/` is updated so editors validate the field

@@ -81,6 +81,8 @@ pure Submit(order: Order, actor: User): Order rejects OrderError
 - **`pure Submit`** — a pure function with an inline `verify` block proving both the success path and error path
 - **`with { Status: OrderStatus.Submitted }`** — immutable update syntax
 
+Beyond the row-by-row `verify` shown here, Trulic has two further verification tiers — `proof` (SMT-checked over a whole input domain) and `conjecture` (sampled) — with a refusal model that never reports a green proof it did not establish. See [Beyond `verify`: `proof` and `conjecture`](usage-guide.md#7a-beyond-verify-proof-and-conjecture) in the usage guide.
+
 ## Source Generator (Recommended)
 
 The primary way to use Trulic is as a **.NET Source Generator**. Add it to your C# project and `.trulic` files are compiled into C# automatically during build — no separate CLI step needed.
@@ -111,7 +113,9 @@ The source generator cannot read the filesystem, so `trulic.json` only reaches i
 
 3. Build your project — the generator parses each `.trulic` file, runs semantic analysis, and emits:
    - **Domain code** — C# classes implementing your types, shapes, and functions
-   - **Test suite** — xUnit tests derived from your `verify` blocks (requires `xunit` and `xunit.runner.visualstudio` package references)
+   - **Verification manifest** — the per-module metadata the verification runtime executes for your `verify`, `proof`, and `conjecture` blocks
+
+`dotnet build` emits code and the manifest; it does **not** run your verifications (ADR-0016). Verification reaches you through two channels: the LSP as you edit (see [IDE Integration](#ide-integration)) and `trulic compile verify` in CI (see [Standalone CLI](#standalone-cli)).
 
 Compiler errors and warnings from `.trulic` files appear as standard build diagnostics in your IDE and build output.
 
@@ -228,4 +232,3 @@ The repository includes focused examples in the `examples/` directory:
 - [Language Reference](language-reference.md) — full syntax and type system specification
 - [Design Philosophy](design-philosophy.md) — core principles and design decisions
 - [Architecture & Tooling](architecture.md) — compiler pipeline and host integration
-- [Priorities & What's Next](../README.md#priorities) — tier-labelled backlog and curated near-term work

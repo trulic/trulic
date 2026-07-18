@@ -14,6 +14,7 @@ This guide walks through Trulic's features in the order you will typically use t
 - [5. Errors](#5-errors)
 - [6. Pure Functions](#6-pure-functions)
 - [7. Verification Blocks](#7-verification-blocks)
+- [7a. Beyond `verify`: `proof` and `conjecture`](#7a-beyond-verify-proof-and-conjecture)
 - [8. State Machines](#8-state-machines)
 - [9. Decision Tables & Rounding](#9-decision-tables--rounding)
 - [10. Contextual Functions & Capabilities](#10-contextual-functions--capabilities)
@@ -212,6 +213,14 @@ pure Submit(order: Order): Order rejects OrderError {
 
 The compiler enforces a closed rejection set — a function cannot reject with an error it did not declare.
 
+### Built-in error types
+
+One error name resolves without an import or a declaration — don't redeclare it:
+
+- **`ExternFault`** — the built-in error union every `extern` function carries, with the single variant `Unexpected(Extern: String, ExceptionType: String, Detail: String)`. When an extern's host implementation throws, the generated wrapper converts the exception into `ExternFault.Unexpected(...)`, so callers handle or propagate it exactly like any declared rejection. A bare-return extern like `Sha256(data: Bytes): Bytes` therefore has the effective contract `Result<Bytes, ExternFault>` (see the language reference for externs).
+
+`DivisionError` is **not** a built-in. Division by zero — like arithmetic overflow and out-of-bounds indexing — is a **defect** (ADR-0009): it throws at runtime, never appears in a `rejects` contract, and has no error-union representation. Defects are programmer errors, disjoint from domain rejections; the verification tiers prove them unreachable rather than modelling them as outcomes.
+
 ## 6. Pure Functions
 
 Most domain logic lives in `pure` functions. They take inputs, return outputs, and have no side effects.
@@ -276,6 +285,56 @@ verify "Submitted orders cannot be re-submitted" {
 ```
 
 **Verification obligations** — every function requires at least one happy-path verification (scaled by complexity). Functions with a `rejects` clause additionally need a verification per rejection kind; missing rejection-kind verifications are reported as warnings.
+
+## 7a. Beyond `verify`: `proof` and `conjecture`
+
+`verify` checks named rows — specific inputs against expected results. Trulic has two further tiers that state a claim over a **whole input domain** with a `forall`, discharged differently:
+
+| Tier | Discharge | A pass means |
+|------|-----------|--------------|
+| `verify` | Executes each row against the compiled code | These enumerated cases hold |
+| `proof` | Dispatched to the SMT solver (Z3), encoding `Integer → Int`, `Decimal → Real` | The claim holds for **every** input in the domain |
+| `conjecture` | Dispatched to a deterministic seeded sampler | No counter-example was found in the sampled cases — evidence, never proof |
+
+Both `proof` and `conjecture` attach to a function like `verify` and quantify over its inputs. A `forall (...)` — on the same line as the block title — names the quantified variables; an optional `where` clause narrows the domain:
+
+```trulic
+pure Double(n: Integer): Integer
+  verify "concrete case" { (3) == 6 }
+  proof "doubling equals self addition" forall (n) {
+    (n) == n + n
+  }
+{
+  return n * 2;
+}
+```
+
+Use `where` to bound the universe, and the explicit `n: Integer` binding form to quantify over a type that isn't a parameter:
+
+```trulic
+proof "non-negative input passes through unchanged" forall (n: Integer) where n >= 0 {
+  (n) == n
+}
+```
+
+### Refusal — "Refuse Rather Than Pretend"
+
+The SMT tier only encodes what it can encode exactly. When a `proof` body reaches an operation outside that tier — rounded or `Decimal` division, an opaque `extern` call, an unbounded collection fold, or a defect side-condition it cannot discharge — the claim is **`refused`**, not silently passed. `refused` is the fourth verification state (alongside `verified` / `failed` / `unverified`), warning-level by default. This is the "Refuse Rather Than Pretend" rule: Trulic never reports a green proof it did not actually establish.
+
+A refused `proof` is the signal to either bound the input — a `where` clause or a precondition that lands the claim back inside the tier — or drop to a `conjecture`, which samples the same `forall` claim instead of proving it:
+
+```trulic
+pure ApplyDiscount(amount: Decimal, rate: Decimal): Decimal
+  verify "10% off 100" { (100.00, 0.10) == 90.00 }
+  conjecture "non-negative rate never inflates a non-negative amount" forall (amount, rate) where amount >= 0.0 && rate >= 0.0 && rate <= 1.0 {
+    (amount, rate) <= amount
+  }
+{
+  return amount * (1.0 - rate);
+}
+```
+
+A `conjecture` over a raw `String` or `Bytes` domain is itself refused until a generator for those types exists. See [`examples/PropertyVerification.trulic`](../examples/PropertyVerification.trulic) and language-reference §6.9–6.10 for the full surface.
 
 ## 8. State Machines
 

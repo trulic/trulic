@@ -5,6 +5,21 @@ date: 2026-05-28
 
 # Live verification: LSP integration on top of the unified runtime
 
+> **Correction (2026-07-17).** Three consequences below name mechanisms the
+> shipped system does not (yet) provide, recorded so the ADR reads honestly
+> against HEAD:
+> - **`trulic why` does not exist.** #204 is an open, deferred proposal; no
+>   `why` command is registered. The CodeLens click drives
+>   `trulic.showObligationDetails`, not `trulic why`. Every "`#204 trulic why`"
+>   reference below is aspirational.
+> - **The CI SLO numbers are not asserted.** The only benchmark CI touchpoint is
+>   the `--smoke` gate (each `[Benchmark]` run once, failing only on throw); no
+>   workflow or test asserts any percentile. The "asserts the SLO numbers"
+>   consequence is unkept.
+> - **No `PublicAPI.*.txt` for `Trulic.Verification`.** `IncrementalDriver` and
+>   `EntryDescriptor` do not ship with analyzer-guarded public-API baselines;
+>   `PublicApiAnalyzers` is referenced only by `Trulic.Runtime`.
+
 ADR-0002 committed `Trulic.Verification` to a single in-process verification
 runtime. ADR-0003 locked the whole-module VC claim catalog and the per-VC
 `Tier` metadata channel. This ADR locks the LSP-facing surface (#276) that
