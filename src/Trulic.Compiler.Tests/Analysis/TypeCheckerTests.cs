@@ -806,6 +806,195 @@ public class TypeCheckerTests
     }
 
     [Fact]
+    public void Function_TwoCallsSameRejecter_OneMatchHandled_OtherStillFlagged()
+    {
+        // #468(a): match-handling must be tracked per call *site*, not by
+        // callee name. One handled `match ValidateOrder(a)` must not suppress a
+        // separate, genuinely unhandled `ValidateOrder(b)` in the same function.
+        var error = MakeError("OrderError",
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
+
+        var child = new FunctionDecl(
+            FunctionKind.Pure, "ValidateOrder",
+            [MakeParam("order", "String")],
+            TypeRef.Simple("String"),
+            TypeRef.Simple("OrderError"),
+            [], [], [], EmptyBlock(), null, [], Loc);
+
+        // Parent has no rejects clause. First call is a match subject (handled);
+        // second is a bare let-binding (unhandled).
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "ProcessOrder",
+            [MakeParam("a", "String"), MakeParam("b", "String")],
+            TypeRef.Simple("String"),
+            null,
+            [], [], [],
+            new Block([
+                new LetStatement("handled", null,
+                    new MatchExpr(
+                        new CallExpr(
+                            new IdentifierExpr("ValidateOrder", Loc),
+                            [new IdentifierExpr("a", Loc)],
+                            Loc),
+                        [new MatchArm(
+                            new IdentifierExpr("_", Loc),
+                            null,
+                            new LiteralExpr(LiteralKind.String, "ok", Loc),
+                            Loc)],
+                        Loc),
+                    Loc),
+                new LetStatement("unhandled", null,
+                    new CallExpr(
+                        new IdentifierExpr("ValidateOrder", Loc),
+                        [new IdentifierExpr("b", Loc)],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, [], Loc);
+
+        var diagnostics = CheckModule(error, child, parent);
+
+        // Exactly one unhandled-rejection diagnostic — for the second call.
+        var unhandled = Assert.Single(diagnostics, d =>
+            d.Code == DiagnosticCodes.UnhandledRejection);
+        Assert.Contains("ValidateOrder", unhandled.Message);
+        Assert.Contains("OrderError", unhandled.Message);
+    }
+
+    [Fact]
+    public void Function_MatchSubjectRejecter_SecondUnhandledDifferentType_ProducesTRULIC2028()
+    {
+        // Same per-site principle for the incompatible-type diagnostic: a
+        // handled `match Charge(a)` must not mask an unhandled `Charge(b)`
+        // whose rejection type differs from the caller's declared rejects.
+        var errorA = MakeError("OrderError",
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
+        var errorB = MakeError("PaymentError",
+            new UnionVariant("Declined", [MakeField("Msg", "String")], null, Loc));
+
+        var child = new FunctionDecl(
+            FunctionKind.Pure, "Charge",
+            [MakeParam("amount", "Integer")],
+            TypeRef.Simple("String"),
+            TypeRef.Simple("PaymentError"),
+            [], [], [], EmptyBlock(), null, [], Loc);
+
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "ProcessOrder",
+            [MakeParam("a", "Integer"), MakeParam("b", "Integer")],
+            TypeRef.Simple("String"),
+            TypeRef.Simple("OrderError"),
+            [], [], [],
+            new Block([
+                new LetStatement("handled", null,
+                    new MatchExpr(
+                        new CallExpr(
+                            new IdentifierExpr("Charge", Loc),
+                            [new IdentifierExpr("a", Loc)],
+                            Loc),
+                        [new MatchArm(
+                            new IdentifierExpr("_", Loc),
+                            null,
+                            new LiteralExpr(LiteralKind.String, "ok", Loc),
+                            Loc)],
+                        Loc),
+                    Loc),
+                new LetStatement("unhandled", null,
+                    new CallExpr(
+                        new IdentifierExpr("Charge", Loc),
+                        [new IdentifierExpr("b", Loc)],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, [], Loc);
+
+        var diagnostics = CheckModule(errorA, errorB, child, parent);
+
+        var incompatible = Assert.Single(diagnostics, d =>
+            d.Code == DiagnosticCodes.IncompatibleRejection);
+        Assert.Contains("Charge", incompatible.Message);
+        Assert.Contains("PaymentError", incompatible.Message);
+    }
+
+    [Fact]
+    public void Function_CallReachedThroughIfExpr_IsAnalyzedForRejection()
+    {
+        // #468 (follow-up): the call-graph walk must reach every expression
+        // form. A rejecter reached only through an if-expression branch
+        // `if (x > 0) Risky(x) else 0` previously escaped TRULIC2027.
+        var error = MakeError("OrderError",
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
+
+        var child = new FunctionDecl(
+            FunctionKind.Pure, "Risky",
+            [MakeParam("x", "Integer")],
+            TypeRef.Simple("Integer"),
+            TypeRef.Simple("OrderError"),
+            [], [], [], EmptyBlock(), null, [], Loc);
+
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "Caller",
+            [MakeParam("x", "Integer")],
+            TypeRef.Simple("Integer"),
+            null,
+            [], [], [],
+            new Block([
+                new LetStatement("y", null,
+                    new IfExpr(
+                        new BinaryExpr(new IdentifierExpr("x", Loc), ">",
+                            new LiteralExpr(LiteralKind.Integer, "0", Loc), Loc),
+                        new CallExpr(new IdentifierExpr("Risky", Loc),
+                            [new IdentifierExpr("x", Loc)], Loc),
+                        new LiteralExpr(LiteralKind.Integer, "0", Loc),
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, [], Loc);
+
+        var diagnostics = CheckModule(error, child, parent);
+
+        Assert.Contains(diagnostics, d =>
+            d.Code == DiagnosticCodes.UnhandledRejection && d.Message.Contains("Risky"));
+    }
+
+    [Fact]
+    public void Function_CallReachedThroughListLiteral_IsAnalyzedForRejection()
+    {
+        // A second expression form (a list element) confirms the walk is
+        // complete rather than special-cased to if-expressions.
+        var error = MakeError("OrderError",
+            new UnionVariant("TooMany", [MakeField("Msg", "String")], null, Loc));
+
+        var child = new FunctionDecl(
+            FunctionKind.Pure, "Risky",
+            [MakeParam("x", "Integer")],
+            TypeRef.Simple("Integer"),
+            TypeRef.Simple("OrderError"),
+            [], [], [], EmptyBlock(), null, [], Loc);
+
+        var parent = new FunctionDecl(
+            FunctionKind.Pure, "Caller",
+            [MakeParam("x", "Integer")],
+            TypeRef.Simple("Integer"),
+            null,
+            [], [], [],
+            new Block([
+                new LetStatement("items", null,
+                    new ListExpr(
+                        [new CallExpr(new IdentifierExpr("Risky", Loc),
+                            [new IdentifierExpr("x", Loc)], Loc)],
+                        Loc),
+                    Loc)
+            ], null, Loc),
+            null, [], Loc);
+
+        var diagnostics = CheckModule(error, child, parent);
+
+        Assert.Contains(diagnostics, d =>
+            d.Code == DiagnosticCodes.UnhandledRejection && d.Message.Contains("Risky"));
+    }
+
+    [Fact]
     public void Function_LambdaBodyWithExpression_ValidatesFieldNames()
     {
         // A with-expression inside a lambda body must be reachable by

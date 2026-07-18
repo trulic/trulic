@@ -674,6 +674,12 @@ public sealed class TypeChecker
     // Rejection call-graph analysis
     // -----------------------------------------------------------------------
 
+    /// <summary>A resolvable call written in a function body: the call node
+    /// (its identity distinguishes sites that share a callee name), the
+    /// optional qualifier written before the name (an import alias or module
+    /// path), and the short callee name.</summary>
+    private readonly record struct RejectionCallSite(CallExpr Call, string? Qualifier, string Name);
+
     private void CheckRejectionCallGraph(ModuleDecl module)
     {
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
@@ -686,23 +692,24 @@ public sealed class TypeChecker
         {
             if (func.Body is null) continue;
 
-            // Collect calls that appear as direct match subjects — these are explicitly handled
-            var handledCalls = new HashSet<string>(FindMatchSubjectCallTargets(func.Body));
+            // Calls whose result is the subject of an enclosing `match` are
+            // explicitly handled. Tracked per call *site* (reference identity),
+            // not by callee name — one handled `match Parse(x)` must not
+            // suppress a different, unhandled `Parse(x)` elsewhere in the same
+            // function (#468(a)).
+            var handledSites = new HashSet<CallExpr>(ReferenceComparer<CallExpr>.Instance);
+            foreach (var site in FindMatchSubjectCallSites(func.Body))
+                handledSites.Add(site);
 
-            foreach (var calleeName in FindCallTargets(func.Body))
+            foreach (var site in FindCallSites(func.Body))
             {
-                // Skip calls that are explicitly handled via match
-                if (handledCalls.Contains(calleeName))
+                if (handledSites.Contains(site.Call))
                     continue;
 
-                FunctionDecl? callee = null;
-                if (functionsByName.TryGetValue(calleeName, out var local))
-                    callee = local;
-                else if (_symbols.ResolveFunction(calleeName)?.Declaration is FunctionDecl resolved)
-                    callee = resolved;
-
-                // Unresolved call target (e.g. a typo) — leave it to undefined-
-                // symbol diagnostics rather than crashing on a null callee.
+                // Unresolved call target (e.g. a typo, or a variant
+                // constructor) — leave it to undefined-symbol diagnostics
+                // rather than crashing on a null callee.
+                var callee = ResolveCallee(site.Qualifier, site.Name, functionsByName);
                 if (callee is null)
                     continue;
 
@@ -710,11 +717,13 @@ public sealed class TypeChecker
                 if (calleeRejects is null)
                     continue;
 
+                var written = site.Qualifier is null ? site.Name : site.Qualifier + "." + site.Name;
+
                 if (func.Rejects is null)
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.UnhandledRejection,
-                        $"Function '{func.Name}' calls '{calleeName}' which rejects '{calleeRejects.Name}', but '{func.Name}' does not declare a rejects clause",
+                        $"Function '{func.Name}' calls '{written}' which rejects '{calleeRejects.Name}', but '{func.Name}' does not declare a rejects clause",
                         DiagnosticSeverity.Error,
                         func.Location));
                 }
@@ -722,7 +731,7 @@ public sealed class TypeChecker
                 {
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.IncompatibleRejection,
-                        $"Function '{func.Name}' rejects '{func.Rejects.Name}' but calls '{calleeName}' which rejects '{calleeRejects.Name}'; use match to handle the rejection",
+                        $"Function '{func.Name}' rejects '{func.Rejects.Name}' but calls '{written}' which rejects '{calleeRejects.Name}'; use match to handle the rejection",
                         DiagnosticSeverity.Error,
                         func.Location));
                 }
@@ -731,162 +740,104 @@ public sealed class TypeChecker
     }
 
     /// <summary>
-    /// Finds call target names that appear as direct subjects of match expressions.
-    /// These calls are explicitly handled by the user and should not trigger rejection diagnostics.
+    /// Resolve a written call target to its declaring function. Bare names
+    /// prefer a module-local function, then any imported one. A qualified
+    /// target (<c>E1.Risky</c>) resolves through the alias-qualified name the
+    /// symbol table registers on import (<c>"{alias}.{name}"</c>), falling back
+    /// to the qualifier's last segment for a direct module-path call
+    /// (<c>Lib.Validation.Risky</c>). Returns <c>null</c> when nothing resolves
+    /// — a variant constructor or an out-of-scope name.
     /// </summary>
-    private static IEnumerable<string> FindMatchSubjectCallTargets(AstNode node)
+    private FunctionDecl? ResolveCallee(string? qualifier, string name, Dictionary<string, FunctionDecl> functionsByName)
     {
-        switch (node)
+        if (qualifier is null)
         {
-            case Block block:
-                foreach (var stmt in block.Statements)
-                    foreach (var target in FindMatchSubjectCallTargets(stmt))
-                        yield return target;
-                if (block.TrailingExpr is not null)
-                    foreach (var target in FindMatchSubjectCallTargets(block.TrailingExpr))
-                        yield return target;
-                break;
-            case ExprStatement expr:
-                foreach (var target in FindMatchSubjectCallTargets(expr.Expression))
-                    yield return target;
-                break;
-            case ReturnStatement ret:
-                foreach (var target in FindMatchSubjectCallTargets(ret.Value))
-                    yield return target;
-                break;
-            case LetStatement let:
-                foreach (var target in FindMatchSubjectCallTargets(let.Value))
-                    yield return target;
-                break;
-            case IfStatement ifs:
-                foreach (var target in FindMatchSubjectCallTargets(ifs.Condition))
-                    yield return target;
-                foreach (var target in FindMatchSubjectCallTargets(ifs.ThenBlock))
-                    yield return target;
-                if (ifs.ElseBlock is not null)
-                    foreach (var target in FindMatchSubjectCallTargets(ifs.ElseBlock))
-                        yield return target;
-                break;
-            case MatchExpr match:
-                // The subject call itself is "handled"
-                if (match.Subject is CallExpr call && call.Target is IdentifierExpr id)
-                    yield return id.Name;
-                // Walk the match subject expression tree for nested match-subject
-                // calls (e.g. inside `match outer(inner(...)) { ... }`).
-                foreach (var target in FindMatchSubjectCallTargets(match.Subject))
-                    yield return target;
-                foreach (var arm in match.Arms)
-                    foreach (var target in FindMatchSubjectCallTargets(arm.Body))
-                        yield return target;
-                break;
-            case CallExpr callExpr:
-                // Don't yield the call target itself — only match-subject calls
-                // are "handled". Just traverse arguments to find nested matches.
-                foreach (var arg in callExpr.Arguments)
-                    foreach (var target in FindMatchSubjectCallTargets(arg))
-                        yield return target;
-                break;
-            case LambdaExpr lambda:
-                foreach (var target in FindMatchSubjectCallTargets(lambda.Body))
-                    yield return target;
-                break;
+            if (functionsByName.TryGetValue(name, out var local))
+                return local;
+            return _symbols.ResolveFunction(name)?.Declaration as FunctionDecl;
         }
+
+        if (_symbols.ResolveFunction(qualifier + "." + name)?.Declaration is FunctionDecl direct)
+            return direct;
+
+        var lastSegment = LastSegment(qualifier);
+        if (!string.Equals(lastSegment, qualifier, StringComparison.Ordinal)
+            && _symbols.ResolveFunction(lastSegment + "." + name)?.Declaration is FunctionDecl viaLastSegment)
+            return viaLastSegment;
+
+        return null;
     }
 
-    private static IEnumerable<string> FindCallTargets(AstNode node)
+    private static string LastSegment(string qualified)
     {
-        switch (node)
+        var idx = qualified.LastIndexOf('.');
+        return idx < 0 ? qualified : qualified.Substring(idx + 1);
+    }
+
+    /// <summary>Reference-identity comparer so a value-equality record (every
+    /// AST node) can key a set on node identity rather than structural
+    /// equality.</summary>
+    private sealed class ReferenceComparer<T> : IEqualityComparer<T> where T : class
+    {
+        public static readonly ReferenceComparer<T> Instance = new();
+        public bool Equals(T? a, T? b) => ReferenceEquals(a, b);
+        public int GetHashCode(T obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+
+    /// <summary>
+    /// Yields every <see cref="CallExpr"/> that is the direct subject of a
+    /// <c>match</c> — these are explicitly handled. Yields the call node itself
+    /// (not its name), so the caller keys handled state on site identity, and
+    /// regardless of whether the subject was written bare (<c>Parse(x)</c>) or
+    /// qualified (<c>E1.Parse(x)</c>). The traversal recurses through the shared
+    /// <see cref="AstWalk.Children"/> surface, so a match nested in any
+    /// expression form is reached.
+    /// </summary>
+    private static IEnumerable<CallExpr> FindMatchSubjectCallSites(AstNode node)
+    {
+        if (node is MatchExpr { Subject: CallExpr subjectCall })
+            yield return subjectCall;
+        foreach (var child in AstWalk.Children(node))
+            foreach (var site in FindMatchSubjectCallSites(child))
+                yield return site;
+    }
+
+    /// <summary>
+    /// Yields every resolvable call site in an expression tree: calls whose
+    /// target is a bare identifier (<c>Fn(x)</c>) or a qualified identifier
+    /// (<c>E1.Fn(x)</c> — an import alias or module path). Qualified targets
+    /// were previously invisible, so an alias-qualified rejecter escaped the
+    /// call-graph obligations entirely (#468(b)). UFCS member calls are lowered
+    /// to bare static calls before this runs, so member-access targets carry no
+    /// resolvable rejection callee.
+    /// <para>
+    /// The walk recurses through the shared <see cref="AstWalk.Children"/>
+    /// surface — including the call's own children (target and arguments) — so
+    /// a rejecter reached through any expression form (if-expression branch,
+    /// list element, unary/index/table position, …) is seen, closing the
+    /// hand-enumerated-node-kinds hole in the #468 follow-up.
+    /// </para>
+    /// </summary>
+    private static IEnumerable<RejectionCallSite> FindCallSites(AstNode node)
+    {
+        if (node is CallExpr call)
         {
-            case Block block:
-                foreach (var stmt in block.Statements)
-                    foreach (var target in FindCallTargets(stmt))
-                        yield return target;
-                if (block.TrailingExpr is not null)
-                    foreach (var target in FindCallTargets(block.TrailingExpr))
-                        yield return target;
-                break;
-            case ExprStatement expr:
-                foreach (var target in FindCallTargets(expr.Expression))
-                    yield return target;
-                break;
-            case ReturnStatement ret:
-                foreach (var target in FindCallTargets(ret.Value))
-                    yield return target;
-                break;
-            case LetStatement let:
-                foreach (var target in FindCallTargets(let.Value))
-                    yield return target;
-                break;
-            case IfStatement ifs:
-                foreach (var target in FindCallTargets(ifs.Condition))
-                    yield return target;
-                foreach (var target in FindCallTargets(ifs.ThenBlock))
-                    yield return target;
-                if (ifs.ElseBlock is not null)
-                    foreach (var target in FindCallTargets(ifs.ElseBlock))
-                        yield return target;
-                break;
-            case CallExpr call:
-                if (call.Target is IdentifierExpr id)
-                    yield return id.Name;
-                foreach (var arg in call.Arguments)
-                    foreach (var target in FindCallTargets(arg))
-                        yield return target;
-                break;
-            case BinaryExpr bin:
-                foreach (var target in FindCallTargets(bin.Left))
-                    yield return target;
-                foreach (var target in FindCallTargets(bin.Right))
-                    yield return target;
-                break;
-            case WithExpr with:
-                foreach (var target in FindCallTargets(with.Base))
-                    yield return target;
-                foreach (var assignment in with.Assignments)
-                    foreach (var target in FindCallTargets(assignment))
-                        yield return target;
-                break;
-            case FieldAssignment field:
-                foreach (var target in FindCallTargets(field.Value))
-                    yield return target;
-                break;
-            case IndexedFieldAssignment indexed:
-                foreach (var seg in indexed.Segments)
-                    if (seg.Index is not null)
-                        foreach (var target in FindCallTargets(seg.Index))
-                            yield return target;
-                foreach (var target in FindCallTargets(indexed.Value))
-                    yield return target;
-                break;
-            case ConstructExpr ctor:
-                foreach (var assignment in ctor.Assignments)
-                    foreach (var target in FindCallTargets(assignment.Value))
-                        yield return target;
-                break;
-            case EmitStatement emit:
-                foreach (var target in FindCallTargets(emit.Event))
-                    yield return target;
-                break;
-            case RejectStatement rej:
-                foreach (var target in FindCallTargets(rej.Error))
-                    yield return target;
-                break;
-            case MatchExpr match:
-                foreach (var target in FindCallTargets(match.Subject))
-                    yield return target;
-                foreach (var arm in match.Arms)
-                {
-                    foreach (var target in FindCallTargets(arm.Body))
-                        yield return target;
-                    if (arm.Guard is not null)
-                        foreach (var target in FindCallTargets(arm.Guard))
-                            yield return target;
-                }
-                break;
-            case LambdaExpr lambda:
-                foreach (var target in FindCallTargets(lambda.Body))
-                    yield return target;
-                break;
+            switch (call.Target)
+            {
+                case IdentifierExpr id:
+                    yield return new RejectionCallSite(call, null, id.Name);
+                    break;
+                case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
+                    yield return new RejectionCallSite(
+                        call,
+                        string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)),
+                        qid.Parts[^1]);
+                    break;
+            }
         }
+
+        foreach (var child in AstWalk.Children(node))
+            foreach (var site in FindCallSites(child))
+                yield return site;
     }
 }

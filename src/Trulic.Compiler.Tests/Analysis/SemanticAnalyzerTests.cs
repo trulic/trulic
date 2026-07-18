@@ -860,4 +860,134 @@ public class SemanticAnalyzerTests
 
         Assert.DoesNotContain(result.Diagnostics, d => d.Code == DiagnosticCodes.UnsupportedTagFieldType);
     }
+
+    // =========================================================================
+    // #468(b): alias-qualified calls participate in rejection analysis. A call
+    // written `E1.Risky(x)` parses as a qualified target; the call-graph walk
+    // must see it so the same TRULIC2027/2028 obligations apply as for a bare
+    // `Risky(x)`.
+    // =========================================================================
+
+    private static ModuleDecl RejecterLibModule() => ParseModule("""
+        module Lib.Validation
+
+        error EErr {
+          Bad
+        }
+
+        pure Risky(x: Integer): Integer
+          rejects EErr
+          verify "rejects" {
+            (0) rejects EErr.Bad
+          }
+        {
+          reject EErr.Bad;
+        }
+        """);
+
+    [Fact]
+    public void AliasQualifiedCall_ToRejecter_WithoutRejects_ProducesTRULIC2027()
+    {
+        var lib = RejecterLibModule();
+        var app = ParseModule("""
+            module App.Main
+
+            import Lib.Validation as E1 { Risky }
+
+            pure Caller(x: Integer): Integer {
+              let r = E1.Risky(x);
+              return r;
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([lib, app]);
+
+        var unhandled = Assert.Single(result.Diagnostics, d =>
+            d.Code == DiagnosticCodes.UnhandledRejection && d.Message.Contains("Risky"));
+        Assert.Contains("EErr", unhandled.Message);
+    }
+
+    [Fact]
+    public void AliasQualifiedCall_ToRejecter_WithDifferentRejects_ProducesTRULIC2028()
+    {
+        var lib = RejecterLibModule();
+        var app = ParseModule("""
+            module App.Main
+
+            import Lib.Validation as E1 { Risky }
+
+            error AppErr {
+              Nope
+            }
+
+            pure Caller(x: Integer): Integer
+              rejects AppErr
+              verify "rejects" {
+                (0) rejects AppErr.Nope
+              }
+            {
+              let r = E1.Risky(x);
+              return r;
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([lib, app]);
+
+        Assert.Contains(result.Diagnostics, d =>
+            d.Code == DiagnosticCodes.IncompatibleRejection && d.Message.Contains("Risky"));
+    }
+
+    [Fact]
+    public void AliasQualifiedCall_ToRejecter_SameRejects_NoDiagnostic()
+    {
+        // Auto-propagation: a caller that declares the same rejects type as the
+        // alias-qualified callee needs no match — no false TRULIC2027/2028.
+        var lib = RejecterLibModule();
+        var app = ParseModule("""
+            module App.Main
+
+            import Lib.Validation as E1 { Risky, EErr }
+
+            pure Caller(x: Integer): Integer
+              rejects EErr
+              verify "rejects" {
+                (0) rejects EErr.Bad
+              }
+            {
+              let r = E1.Risky(x);
+              return r;
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([lib, app]);
+
+        Assert.DoesNotContain(result.Diagnostics, d =>
+            d.Code == DiagnosticCodes.UnhandledRejection
+            || d.Code == DiagnosticCodes.IncompatibleRejection);
+    }
+
+    [Fact]
+    public void AliasQualifiedCall_HandledByMatch_NoUnhandledDiagnostic()
+    {
+        // A qualified match subject `match E1.Risky(x) { ... }` is handled just
+        // like a bare one — the per-site handled set must recognize it.
+        var lib = RejecterLibModule();
+        var app = ParseModule("""
+            module App.Main
+
+            import Lib.Validation as E1 { Risky }
+
+            pure Caller(x: Integer): Integer {
+              let r = match E1.Risky(x) {
+                _ => 0
+              };
+              return r;
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze([lib, app]);
+
+        Assert.DoesNotContain(result.Diagnostics, d =>
+            d.Code == DiagnosticCodes.UnhandledRejection);
+    }
 }
