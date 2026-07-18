@@ -247,6 +247,27 @@ public sealed class ProofCacheTests : IDisposable
     }
 
     [Fact]
+    public void Flush_PurgesLegacyNamedOrphanFiles()
+    {
+        // A cache written before the collision-free naming change uses
+        // `<sanitized>.json` with no hash suffix. Left in place it would be read
+        // by LoadAllEntries forever (a reintroduced #427 phantom), so the next
+        // flush purges it while keeping current-scheme files.
+        var dir = Path.Combine(_root, ".trulic", "proof-cache");
+        Directory.CreateDirectory(dir);
+        File.WriteAllText(Path.Combine(dir, "Legacy.json"),
+            """{ "version": "1.0.0", "entries": {} }""");
+
+        var cache = ProofCache.ForRoot(_root, "1.0.0");
+        cache.PutClaim("Fresh", 1UL, Claim("proof_fresh"));
+        cache.Flush();
+
+        var names = Directory.GetFiles(dir, "*.json").Select(Path.GetFileName).ToList();
+        Assert.DoesNotContain("Legacy.json", names);
+        Assert.Contains(names, f => f!.StartsWith("Fresh-", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public void ModuleNames_DifferingOnlyInCase_DoNotShareOneCacheFile()
     {
         // On a case-insensitive filesystem "Orders" and "orders" collide under

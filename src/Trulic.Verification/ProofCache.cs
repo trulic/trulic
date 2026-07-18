@@ -200,12 +200,61 @@ public sealed class ProofCache
                 File.WriteAllText(path, JsonSerializer.Serialize(_modules[moduleName], JsonOptions));
             }
             _dirtyModules.Clear();
+            PurgeLegacyFiles();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or System.Security.SecurityException or JsonException)
         {
             // A cache write failure (disk full, locked file, permission issue)
             // must never break the build — the cache is best-effort.
         }
+    }
+
+    // Remove cache files written under the pre-collision-free naming scheme
+    // (`<sanitized>.json`, no `-<16hex>` suffix). A developer with a cache from
+    // before that change would otherwise keep those orphans forever: they hold
+    // a module's entries under a now-unused path, so LoadAllEntries would read
+    // them alongside the new-scheme file and `compile proof status` would report
+    // their (soon-stale) entries indefinitely — the very phantom #427 fixes.
+    // The purged modules simply re-discharge on the next run (best-effort cache).
+    // One-time in practice: after the first flush no legacy-named file remains.
+    private void PurgeLegacyFiles()
+    {
+        string[] files;
+        try
+        {
+            files = Directory.GetFiles(_cacheDir, "*.json");
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or DirectoryNotFoundException)
+        {
+            return;
+        }
+
+        foreach (var path in files)
+        {
+            if (IsCurrentSchemeName(Path.GetFileName(path))) continue;
+            try { File.Delete(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* best-effort */ }
+        }
+    }
+
+    // A current-scheme file name ends with `-<16 lowercase-hex>.json` (the
+    // StableHash suffix CacheFileName appends). Anything else is legacy or
+    // foreign and is safe to purge — only this class writes the cache dir.
+    private static bool IsCurrentSchemeName(string fileName)
+    {
+        const string ext = ".json";
+        if (!fileName.EndsWith(ext, StringComparison.Ordinal)) return false;
+        var baseName = fileName.Substring(0, fileName.Length - ext.Length);
+        // "<prefix>-" + 16 hex digits → prefix can be empty, so length >= 17.
+        if (baseName.Length < 17) return false;
+        if (baseName[baseName.Length - 17] != '-') return false;
+        for (int i = baseName.Length - 16; i < baseName.Length; i++)
+        {
+            var c = baseName[i];
+            var isHex = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f');
+            if (!isHex) return false;
+        }
+        return true;
     }
 
     /// <summary>
