@@ -177,16 +177,19 @@ internal static class MatchExhaustivenessGenerator
                         Tier: VcTier.Fast));
                     break;
                 default:
+                    // #482 — classify the UNKNOWN rather than labelling every
+                    // one a timeout: a genuine incompleteness is a stable
+                    // property of the VC, not a transient load-dependent abort.
                     results.Add(new VerificationResult(
                         EntryName: entryName,
                         SourceFile: sourceFile,
                         Line: match.Location.Line,
                         Column: match.Location.Column,
                         State: VerificationState.Unverified,
-                        Message: "solver returned unknown for match exhaustiveness",
+                        Message: $"solver returned unknown for match exhaustiveness{SolverUnknown.Describe(solver.ReasonUnknown)}",
                         TargetFunction: target,
                         Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
-                        Reason: VerificationFailureReason.TimeoutInDischarge,
+                        Reason: SolverUnknown.Classify(solver.ReasonUnknown),
                         Tier: VcTier.Fast));
                     break;
             }

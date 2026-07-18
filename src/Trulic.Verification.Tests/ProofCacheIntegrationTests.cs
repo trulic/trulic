@@ -137,6 +137,32 @@ public sealed class ProofCacheIntegrationTests : IDisposable
     }
 
     [Fact]
+    public void DischargeRun_PrunesPhantomStaleEntry_LeftByAnotherProcess()
+    {
+        // A prior process left a superseded entry (a since-renamed / drifted
+        // claim under a key no longer in the source) whose identity PutClaim's
+        // per-write prune never revisits, so `compile proof status` would report
+        // it stale forever (#427). A later discharge run reconciles the module
+        // against its live claims and clears it — cross-process.
+        var files = WriteSource(ProofSource);
+        _ = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
+
+        // Simulate the other process: inject a phantom entry into Test.Cache's
+        // on-disk file under a key that no current claim maps to.
+        const ulong phantomKey = 0xDEADBEEFUL;
+        var injector = ProofCache.ForRoot(_tempDir);
+        injector.PutClaim("Test.Cache", phantomKey,
+            new CachedClaim("proof_Double_deleted", files[0], 1, 1, VerificationState.Verified, null, "Test.Cache.Double"));
+        injector.Flush();
+        Assert.Contains(ProofCache.LoadAllEntries(_tempDir), e => e.ClaimKey == phantomKey);
+
+        // A second discharge run reconciles and persists the prune.
+        _ = VerifyRunner.RunFiles(files, cacheRoot: _tempDir);
+
+        Assert.DoesNotContain(ProofCache.LoadAllEntries(_tempDir), e => e.ClaimKey == phantomKey);
+    }
+
+    [Fact]
     public void CacheHit_AfterLineShift_ReportsCurrentLocation_NotCachedOne()
     {
         // The Logic Hash strips source locations, so prepending blank lines

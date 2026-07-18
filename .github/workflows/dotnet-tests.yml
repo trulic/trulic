@@ -5,12 +5,22 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # Manual re-run so a transient native test-host crash (#524) can be retried
+  # without pushing a content-identical amended head to retrigger.
+  workflow_dispatch:
 
 env:
   DOTNET_NOLOGO: true
   DOTNET_CLI_TELEMETRY_OPTOUT: true
   MIN_LINE_COVERAGE: 97
   MIN_BRANCH_COVERAGE: 92.5
+  # Capture a crash dump when the runtime/test host aborts on a native fault —
+  # the recurring Z3-load segfault (exit 139) otherwise dies with no stack
+  # (#524). createdump handles SIGSEGV too when this is set, so a native Z3
+  # crash in the test host yields a triage dump uploaded below on failure.
+  DOTNET_DbgEnableMiniDump: '1'
+  DOTNET_DbgMiniDumpType: '2'
+  DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
 
 jobs:
   test:
@@ -36,6 +46,11 @@ jobs:
 
       - name: Create coverage directory
         run: mkdir -p coverage
+
+      - name: Create crash-dump directory
+        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
+        # target directory to exist before a native test-host fault (#524).
+        run: mkdir -p dumps
 
       - name: Restore dependencies
         run: dotnet restore src/Trulic.sln
@@ -102,6 +117,21 @@ jobs:
         # a broken one (e.g. setup reading a path never written) would be
         # invisible. Not coverage-collected: it's a harness, not product code.
         run: dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj --no-build -c Release -- --smoke
+
+      - name: Upload crash dumps
+        # On a native test-host / benchmark crash (the recurring Z3-load
+        # segfault, exit 139 — #524), surface any captured dump so the next
+        # occurrence yields a stack instead of a bare non-zero exit. Runs on
+        # failure only; ignored when the run was clean.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-dumps-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dumps/**
+            **/*.dmp
+          if-no-files-found: ignore
+          retention-days: 7
 
       - name: Merge coverage reports
         run: dotnet-coverage merge coverage/*.xml -f cobertura -o coverage/merged.xml

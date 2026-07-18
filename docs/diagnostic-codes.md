@@ -111,6 +111,7 @@
 | TRULIC3012 | ExternImplFileNotFound |
 | TRULIC3013 | ProofTaintedByExtern |
 | TRULIC3014 | ExternMissingTestVectors |
+| TRULIC3015 | ProofDischargeTimedOut |
 
 ## 4xxx — Configuration (trulic.json)
 

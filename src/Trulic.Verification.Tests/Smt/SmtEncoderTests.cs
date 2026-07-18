@@ -169,6 +169,14 @@ pure Sum9(a: Integer, b: Integer, c: Integer, d: Integer, e: Integer, f: Integer
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
         Assert.Contains("more binding", r.Detail);
+        // The structured witness is bounded to the same cap as the detail
+        // string (8 shown + a visible "…" truncation marker), so a wide model
+        // can't produce an unbounded LSP / diagnostic payload.
+        Assert.NotNull(r.Witness);
+        Assert.NotNull(r.Witness!.Fields);
+        Assert.True(r.Witness.Fields!.Count <= 9);
+        Assert.Contains("…", r.Witness.Fields.Keys);
+        Assert.Contains("omitted", r.Witness.Fields["…"].PrimitiveValue);
     }
 
     [Fact]
@@ -653,7 +661,7 @@ pure Pair(a: Integer, b: Integer): Integer
     }
 
     // ----------------------------------------------------------------------
-    // FormatModel: counter-example details are non-empty.
+    // Counter-example rendering: failure details are non-empty.
     // ----------------------------------------------------------------------
 
     [Fact]
@@ -673,6 +681,64 @@ pure Bump(n: Integer): Integer
         Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
         Assert.NotNull(r.Detail);
         Assert.Contains("counter-example", r.Detail!);
+    }
+
+    // ----------------------------------------------------------------------
+    // #482: a failed proof identifies which assertion row was disproven,
+    // carries the ProofDisproven reason, and attaches a structured witness
+    // that WitnessPrettyPrinter can render (rather than a raw Z3 model string).
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void FailedProof_NamesTheDisprovenRow()
+    {
+        // Row 1 holds (5 == 5), row 2 is false (5 == 6) under `where n == 5`,
+        // so the conjoined goal fails on the second row — which must be named
+        // rather than reporting a bare model.
+        var r = Discharge(@"
+module T
+
+pure Echo(n: Integer): Integer
+  proof ""rows"" forall (n) where n == 5 {
+    (n) == 5
+    (n) == 6
+  }
+{
+  return n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
+        Assert.Contains("row 2", r.Detail);
+        Assert.Equal(VerificationFailureReason.ProofDisproven, r.Reason);
+    }
+
+    [Fact]
+    public void FailedProof_AttachesRenderableWitness()
+    {
+        // `n + n != 4` is false only at n = 2, so the SAT model must bind `n` —
+        // giving a named witness (unlike a tautologically-false claim, which
+        // assigns nothing).
+        var r = Discharge(@"
+module T
+
+pure Double(n: Integer): Integer
+  proof ""double is never four"" forall (n) {
+    (n) != 4
+  }
+{
+  return n + n;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
+        Assert.Contains("row 1", r.Detail);
+        Assert.NotNull(r.Witness);
+        Assert.Equal(WitnessKind.Shape, r.Witness!.Kind);
+        Assert.NotNull(r.Witness.Fields);
+        Assert.Contains("n", r.Witness.Fields!.Keys);
+        // The structured witness renders through the shared pretty-printer —
+        // the path #482 flagged as existing but unused for proof failures.
+        var rendered = WitnessPrettyPrinter.Format(r.Witness);
+        Assert.Contains("n:", rendered);
     }
 
     // ----------------------------------------------------------------------

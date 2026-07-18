@@ -229,16 +229,19 @@ internal static class CheckSatisfiabilityGenerator
                 Claim: ModuleVcClaim.CheckSatisfiability,
                 Reason: VerificationFailureReason.TypeUninhabited,
                 Tier: tier),
+            // #482 — a genuine incompleteness is distinct from a transient
+            // resource/time abort; classify from Z3's reason rather than
+            // hard-coding a timeout label.
             _ => new VerificationResult(
                 EntryName: entryName,
                 SourceFile: sourceFile,
                 Line: location.Line,
                 Column: location.Column,
                 State: VerificationState.Unverified,
-                Message: "solver returned unknown for check satisfiability",
+                Message: $"solver returned unknown for check satisfiability{SolverUnknown.Describe(solver.ReasonUnknown)}",
                 TargetFunction: target,
                 Claim: ModuleVcClaim.CheckSatisfiability,
-                Reason: VerificationFailureReason.TimeoutInDischarge,
+                Reason: SolverUnknown.Classify(solver.ReasonUnknown),
                 Tier: tier),
         };
     }

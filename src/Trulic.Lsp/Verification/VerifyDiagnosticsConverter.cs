@@ -28,14 +28,16 @@ public static class VerifyDiagnosticsConverter
         ArgumentNullException.ThrowIfNull(result);
         if (result.Line <= 0) return null;
 
-        // The (kind, state, extern-taint) → (code, severity) decision lives in
-        // VerificationPolicy.trulic (DiagnosticFor) — the same policy the
-        // dispatcher renders in CI, so the Problems panel and `compile verify`
-        // can never disagree on a code. Verified rows and module-VC rows come
-        // back NoDiagnostic (decoration channel / VC-generator ownership).
+        // The (kind, state, extern-taint, transient) → (code, severity) decision
+        // lives in VerificationPolicy.trulic (DiagnosticFor) — the same policy
+        // the dispatcher renders in CI, so the Problems panel and `compile
+        // verify` can never disagree on a code. Verified rows and module-VC rows
+        // come back NoDiagnostic (decoration channel / VC-generator ownership).
+        // A transient Z3 timeout (#482) surfaces as a warning, not a hard error.
         var choice = VerificationStatePolicy.ClaimKindOf(result).DiagnosticFor(
             result.State.ToPolicy(),
-            result.Reason == VerificationFailureReason.ExternTaint);
+            result.Reason == VerificationFailureReason.ExternTaint,
+            result.Reason == VerificationFailureReason.TimeoutInDischarge);
         if (choice is not DiagnosticChoice.Variants.Emit emit) return null;
 
         return new CompilerDiagnostic(

@@ -35,7 +35,13 @@ public static class ProofDischargeEngine
         ExternTainted,
     }
 
-    public readonly record struct Result(Outcome Outcome, string? Detail, SourceLocation? RefusedAt, string? ReachedExtern = null);
+    public readonly record struct Result(
+        Outcome Outcome,
+        string? Detail,
+        SourceLocation? RefusedAt,
+        string? ReachedExtern = null,
+        VerificationFailureReason? Reason = null,
+        WitnessModel? Witness = null);
 
     public static Result Discharge(ProofBlock proof, FunctionDecl enclosingFunction, ModuleDecl module)
         => Discharge(proof, enclosingFunction, module, ModuleAnalysis.Build(module));
@@ -79,8 +85,13 @@ public static class ProofDischargeEngine
         return discharge.Status switch
         {
             SmtEncoder.DischargeStatus.Verified => new Result(Outcome.Verified, null, null),
-            SmtEncoder.DischargeStatus.Failed => new Result(Outcome.Failed, discharge.Detail, null),
-            _ => new Result(Outcome.Unverified, discharge.Detail, null),
+            SmtEncoder.DischargeStatus.Failed => new Result(
+                Outcome.Failed, discharge.Detail, null,
+                Reason: discharge.Reason, Witness: discharge.Witness),
+            // Unverified carries the timeout / incomplete / encoder-error reason
+            // the encoder classified (#482) so the dispatcher can pick the right
+            // diagnostic severity rather than flattening every case to an error.
+            _ => new Result(Outcome.Unverified, discharge.Detail, null, Reason: discharge.Reason),
         };
     }
 }

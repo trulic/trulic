@@ -86,6 +86,20 @@ public static class VerificationExecutor
         {
             entry.Run(ctx);
         }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            // In-flight cancellation is neither a refused nor an unattempted
+            // claim — it is aborted work. Recording it as an `Unverified` row
+            // (carrying the OCE stack trace) mislabels a cancelled discharge as
+            // a real outcome, which on the LSP path could be published as one
+            // (#482). Propagate instead: a cancelled entry produces no result
+            // row, and the caller (scheduler / driver) discards the partial run,
+            // which is the honest representation of "not completed". The guard
+            // scopes this to OUR cancellation — an unrelated OperationCanceled
+            // (e.g. one raised by user code with a foreign token) still falls
+            // through to the last-line-of-defense catch below.
+            throw;
+        }
         catch (Exception ex)
         {
             // Last-line-of-defense: emitted Run delegates have their own

@@ -820,7 +820,7 @@
         },
         {
           "name": "DiagnosticFor",
-          "docs": "Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013).\nVerified outcomes and module-VC rows surface nothing here: Verified is a\nnon-event, and module-VC diagnostics are owned by the VC generator.\nFailed proofs and conjectures render through the result-failure path.",
+          "docs": "Which diagnostic a claim outcome surfaces (TRULIC3006/3007/3008/3010/3013/3015).\nVerified outcomes and module-VC rows surface nothing here: Verified is a\nnon-event, and module-VC diagnostics are owned by the VC generator.\nFailed proofs and conjectures render through the result-failure path.\n`transient` splits an Unverified caused by a Z3 resource/time abort\n(retriable — reported at warning as TRULIC3015) from a genuinely\nundischarged proof (error, TRULIC3007). Extern taint dominates both.",
           "kind": "pure",
           "returns": "DiagnosticChoice",
           "params": [
@@ -835,6 +835,10 @@
             {
               "name": "externTaint",
               "type": "Boolean"
+            },
+            {
+              "name": "transient",
+              "type": "Boolean"
             }
           ],
           "verifications": [
@@ -846,6 +850,7 @@
                   "inputs": [
                     "ClaimKind.Proof",
                     "VerificationState.Verified",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -857,6 +862,7 @@
                   "inputs": [
                     "ClaimKind.ModuleVc",
                     "VerificationState.Failed",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -868,6 +874,7 @@
                   "inputs": [
                     "ClaimKind.Proof",
                     "VerificationState.Refused",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -879,6 +886,7 @@
                   "inputs": [
                     "ClaimKind.Conjecture",
                     "VerificationState.Refused",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -890,7 +898,8 @@
                   "inputs": [
                     "ClaimKind.Proof",
                     "VerificationState.Unverified",
-                    "true"
+                    "true",
+                    "false"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -901,6 +910,7 @@
                   "inputs": [
                     "ClaimKind.Proof",
                     "VerificationState.Unverified",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -911,7 +921,32 @@
                 {
                   "inputs": [
                     "ClaimKind.Proof",
+                    "VerificationState.Unverified",
+                    "false",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "DiagnosticChoice.Emit(\"TRULIC3015\", DiagnosticSeverity.Warning)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ClaimKind.Conjecture",
+                    "VerificationState.Unverified",
+                    "false",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "DiagnosticChoice.Emit(\"TRULIC3015\", DiagnosticSeverity.Warning)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ClaimKind.Proof",
                     "VerificationState.Failed",
+                    "false",
                     "false"
                   ],
                   "expected": {
@@ -923,6 +958,7 @@
                   "inputs": [
                     "ClaimKind.Verify",
                     "VerificationState.Failed",
+                    "false",
                     "false"
                   ],
                   "expected": {

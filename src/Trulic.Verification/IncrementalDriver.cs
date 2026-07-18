@@ -207,6 +207,13 @@ public sealed class IncrementalDriver : IIncrementalDriver
         // requested targets' FQNs (Module.Member → Module).
         var requestedModules = new HashSet<string>(
             requestedList.Select(d => ModuleOf(d.TargetFunction)), StringComparer.Ordinal);
+        // The requested target FQNs themselves (Module.Member). Module-VC rows
+        // (Phase E) are not enumerated as descriptors, so they can't be matched
+        // by the (Name, Target) requestedKeys used for verify/proof/conjecture
+        // rows; instead they are scoped to targets the caller requested via
+        // TargetCoveredBy below.
+        var requestedTargets = new HashSet<string>(
+            requestedList.Select(d => d.TargetFunction), StringComparer.Ordinal);
         // The Instant lane requests verify rows only. Skip the cold
         // proof/conjecture (phase D) and module-VC (phase E) work entirely
         // for such a batch so a cold SMT/proof load never blocks the edit
@@ -295,8 +302,10 @@ public sealed class IncrementalDriver : IIncrementalDriver
             // the requested modules, so an edit to one module pays only its own
             // proof/conjecture cost. Its own cache hits (ProofCache)
             // short-circuit re-discharge when the entry's transitive Logic Hash
-            // is unchanged. The token is observed between claims so a superseded
-            // background cycle stops promptly.
+            // is unchanged. The token is observed between individual claims
+            // (#425), not only between functions/modules, so a superseded
+            // background cycle stops promptly instead of running out the rest of
+            // the current function's proofs.
             var cache = _cacheRoot is not null ? ProofCache.ForRoot(_cacheRoot) : null;
             var propOutput = ProofConjectureDispatcher.Run(
                 moduleList, pathList, cache, _targetHashes, requestedModules, cancellationToken);
@@ -317,7 +326,17 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 var moduleOutput = ModuleVcGenerator.Run(
                     moduleList, pathList, verifiedProofs, requestedModules, cancellationToken);
                 diagnostics.AddRange(moduleOutput.Diagnostics);
-                results.AddRange(moduleOutput.Results);
+                // Filter Phase E results to the requested targets, mirroring the
+                // Phase D filter above (#426). Synthesis is whole-module (a VC
+                // over a field aliased from a sibling module needs full context),
+                // so without this a targeted re-verify of one function would
+                // surface module-VC rows for every other function/shape in the
+                // same module — decorating unrelated lines and confusing the
+                // scheduler's per-entry result reconciliation. Diagnostics stay
+                // unfiltered: TRULIC8001 encoder failures are pipeline-level and
+                // surfaced through the run-diagnostics channel, not per target.
+                results.AddRange(moduleOutput.Results.Where(
+                    r => TargetCoveredBy(r.TargetFunction, requestedTargets)));
             }
         }
 
@@ -330,6 +349,26 @@ public sealed class IncrementalDriver : IIncrementalDriver
     {
         var lastDot = targetFunction.LastIndexOf('.');
         return lastDot > 0 ? targetFunction.Substring(0, lastDot) : targetFunction;
+    }
+
+    // Whether a module-VC row's target is covered by the requested target set.
+    // A VC is in scope when its target equals a requested target
+    // (match-exhaustiveness / rejection-completeness on `Module.Fn`) or is
+    // nested under one on a '.' boundary (invariant-preservation on
+    // `Module.Shape.Transformer` under a requested `Module.Shape` transition).
+    // Type-level check-satisfiability VCs target a type (`Module.Type`) which is
+    // never itself a requested descriptor, so they are consequently scoped to
+    // the whole-workspace cold `compile verify` path rather than the incremental
+    // live path; per-VC descriptor enumeration (the #201 follow-up) will let them
+    // be requested and reconciled individually.
+    private static bool TargetCoveredBy(string vcTarget, HashSet<string> requestedTargets)
+    {
+        if (requestedTargets.Contains(vcTarget)) return true;
+        foreach (var target in requestedTargets)
+        {
+            if (vcTarget.StartsWith(target + ".", StringComparison.Ordinal)) return true;
+        }
+        return false;
     }
 
     private static Dictionary<string, VerificationResult> BuildVerifiedProofIndex(
