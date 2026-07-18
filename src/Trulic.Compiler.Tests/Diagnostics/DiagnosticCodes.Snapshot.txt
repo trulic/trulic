@@ -27,8 +27,6 @@ TRULIC2013	UnreachableTableRow
 TRULIC2014	NonExhaustiveTable
 TRULIC2015	InvalidTraitFieldAlias
 TRULIC2016	MissingImplementBlock
-TRULIC2017	InvalidUnitLiteral
-TRULIC2018	UnitTypeMismatch
 TRULIC2019	GenericArityMismatch
 TRULIC2020	ForbiddenTransition
 TRULIC2021	UnreachableState

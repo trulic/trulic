@@ -32,7 +32,7 @@ public class DiagnosticCodeContractTests
     {
         [0] = "Tool-internal — generated-code compile failures",
         [1] = "Syntax (lexer, parser, structural token-stream errors)",
-        [2] = "Semantic analysis (types, traits, transitions, entities, units)",
+        [2] = "Semantic analysis (types, traits, transitions, entities)",
         [3] = "Verification & contracts (obligations, proof, conjecture, extern purity)",
         [4] = "Configuration (trulic.json)",
         [5] = "Refactoring refusals (rename / move / extract)",
@@ -47,7 +47,7 @@ public class DiagnosticCodeContractTests
     /// Keep in sync with emission; retire (never reuse) the number if dropped.
     /// </summary>
     private static readonly HashSet<string> ReservedCodes =
-        ["TRULIC2007", "TRULIC2016", "TRULIC2017", "TRULIC2018"];
+        ["TRULIC2007", "TRULIC2016"];
 
     // Reflection over DiagnosticCodes is deterministic; compute once and reuse.
     private static readonly List<(string Name, string Code)> AllCodes =

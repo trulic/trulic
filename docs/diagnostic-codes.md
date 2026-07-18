@@ -25,7 +25,7 @@
 | TRULIC1009 | UnterminatedBlockComment |
 | TRULIC1010 | NamespaceClauseRemoved |
 
-## 2xxx — Semantic analysis (types, traits, transitions, entities, units)
+## 2xxx — Semantic analysis (types, traits, transitions, entities)
 
 | Code | Name |
 | ---- | ---- |
@@ -44,8 +44,6 @@
 | TRULIC2014 | NonExhaustiveTable |
 | TRULIC2015 | InvalidTraitFieldAlias |
 | TRULIC2016 | MissingImplementBlock _(reserved — no emit site yet)_ |
-| TRULIC2017 | InvalidUnitLiteral _(reserved — no emit site yet)_ |
-| TRULIC2018 | UnitTypeMismatch _(reserved — no emit site yet)_ |
 | TRULIC2019 | GenericArityMismatch |
 | TRULIC2020 | ForbiddenTransition |
 | TRULIC2021 | UnreachableState |
