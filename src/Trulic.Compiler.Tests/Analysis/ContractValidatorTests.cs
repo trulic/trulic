@@ -887,4 +887,113 @@ public class ContractValidatorTests
         Assert.Contains(diagnostics, d =>
             d.Code == DiagnosticCodes.DeadContractMember && d.Message.Contains("Unused"));
     }
+
+    // =========================================================================
+    // used-variant detection — construct-form reject (#468(c) / #496).
+    // `reject GuardError.TooSmall { ... }` parses as a ConstructExpr whose
+    // Type.Name is the *dotted* "GuardError.TooSmall". The variant name is the
+    // last segment ("TooSmall") — extracting the dotted string verbatim
+    // fabricates a closed-set violation (TRULIC3004) and a dead-member warning
+    // (TRULIC3003) on the real variant, and misnames the rejection-verify
+    // obligation (TRULIC3002).
+    // =========================================================================
+
+    /// <summary>A <c>reject Error.Variant { ... }</c> in construct form.</summary>
+    private static RejectStatement ConstructFormReject(string errorType, string variant) =>
+        new(new ConstructExpr(new TypeRef($"{errorType}.{variant}", [], Loc), [], Loc), Loc);
+
+    [Fact]
+    public void ConstructFormReject_DeclaredVariant_NoFalseDiagnostics()
+    {
+        var error = MakeError("GuardError", "TooSmall");
+        var body = BlockWithStatements(
+            ConstructFormReject("GuardError", "TooSmall"),
+            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
+        var func = MakeFunction("Guarded",
+            TypeRef.Simple("GuardError"),
+            body,
+            [MakeVerifyBlock("both",
+                MakeHappyPathAssertion(),
+                MakeRejectionAssertion("TooSmall"))]);
+
+        var diagnostics = ValidateModule(error, func);
+
+        // The variant IS declared and verified — no dead member, no closed-set
+        // violation, no missing rejection verify.
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.DeadContractMember);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ClosedRejectionSetViolation);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
+    }
+
+    [Fact]
+    public void ConstructFormReject_UndeclaredVariant_ProducesTRULIC3004_WithBareName()
+    {
+        var error = MakeError("GuardError", "TooSmall");
+        var body = BlockWithStatements(
+            ConstructFormReject("GuardError", "Nonexistent"),
+            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
+        var func = MakeFunction("Guarded",
+            TypeRef.Simple("GuardError"),
+            body,
+            [MakeVerifyBlock("both",
+                MakeHappyPathAssertion(),
+                MakeRejectionAssertion("Nonexistent"))]);
+
+        var diagnostics = ValidateModule(error, func);
+
+        var closedSet = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.ClosedRejectionSetViolation);
+        Assert.Equal(DiagnosticSeverity.Error, closedSet.Severity);
+        // The message names the bare variant, never the dotted "GuardError.Nonexistent".
+        Assert.Contains("'Nonexistent'", closedSet.Message);
+        Assert.DoesNotContain("GuardError.Nonexistent", closedSet.Message);
+    }
+
+    [Fact]
+    public void ConstructFormReject_Unverified_ProducesTRULIC3002_WithBareName_AndNoDeadMember()
+    {
+        var error = MakeError("GuardError", "TooSmall");
+        var body = BlockWithStatements(
+            ConstructFormReject("GuardError", "TooSmall"),
+            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
+        var func = MakeFunction("Guarded",
+            TypeRef.Simple("GuardError"),
+            body,
+            [MakeVerifyBlock("happy-only", MakeHappyPathAssertion())]);
+
+        var diagnostics = ValidateModule(error, func);
+
+        var missing = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
+        Assert.Contains("'TooSmall'", missing.Message);
+        // The construct-form reject uses the variant, so it is neither a dead
+        // member nor a closed-set violation.
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.DeadContractMember);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ClosedRejectionSetViolation);
+    }
+
+    [Fact]
+    public void ConstructFormCheckClause_DeclaredVariant_NotDead_ButRequiresRejectionVerify()
+    {
+        var error = MakeError("GuardError", "TooSmall");
+        var check = new CheckClause(
+            new BinaryExpr(new IdentifierExpr("n", Loc), ">=",
+                new LiteralExpr(LiteralKind.Integer, "10", Loc), Loc),
+            new ConstructExpr(new TypeRef("GuardError.TooSmall", [], Loc), [], Loc),
+            null, Loc);
+        var body = BlockWithStatements(
+            new ReturnStatement(new LiteralExpr(LiteralKind.String, "ok", Loc), Loc));
+        var func = new FunctionDecl(
+            FunctionKind.Pure, "Guarded", [], TypeRef.Simple("String"),
+            TypeRef.Simple("GuardError"), [], [check],
+            [MakeVerifyBlock("happy-only", MakeHappyPathAssertion())],
+            body, null, [], Loc);
+
+        var diagnostics = ValidateModule(error, func);
+
+        // A construct-form check clause produces the variant just like the
+        // call form: not dead, but still owes a rejection verify row named by
+        // the bare variant.
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.DeadContractMember);
+        var missing = Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.MissingRejectionVerification);
+        Assert.Contains("'TooSmall'", missing.Message);
+    }
 }
