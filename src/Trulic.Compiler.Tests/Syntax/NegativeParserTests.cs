@@ -1526,4 +1526,74 @@ namespace Acme.
             d.Code == DiagnosticCodes.UnexpectedToken &&
             d.Severity == DiagnosticSeverity.Error);
     }
+
+    // =========================================================================
+    // Verify-surface grammar (ADR-0012): malformed `it` / `is { … }`
+    // =========================================================================
+
+    [Fact]
+    public void SubjectKeyword_It_WithoutApplication_Fails()
+    {
+        // `it` names the subject and must be applied — `it(args)`; a bare `it`
+        // at row start with no `(` is a malformed subject application.
+        AssertParseFailure("""
+            module Test
+            pure Sum(a: Integer, b: Integer): Integer
+              verify "bad" {
+                it == 5
+              }
+            {
+              return a + b;
+            }
+            """);
+    }
+
+    [Fact]
+    public void ColonBoundField_WithNoExpectation_Fails()
+    {
+        AssertParseFailure("""
+            module Test
+            shape Order { Total: Decimal }
+            pure Check(o: Order): Order
+              verify "bad" {
+                (Order { Total: 1.00 }) is { Total: }
+              }
+            {
+              return o;
+            }
+            """);
+    }
+
+    [Fact]
+    public void ColonBoundComparison_WithNoRightOperand_Fails()
+    {
+        AssertParseFailure("""
+            module Test
+            shape Order { Total: Decimal }
+            pure Check(o: Order): Order
+              verify "bad" {
+                (Order { Total: 1.00 }) is { Total: > }
+              }
+            {
+              return o;
+            }
+            """);
+    }
+
+    [Fact]
+    public void NestedFieldExpectation_Empty_Fails()
+    {
+        AssertParseFailure("""
+            module Test
+            shape Line { Qty: Integer }
+            shape Order { Line: Line }
+            pure Check(o: Order): Order
+              verify "bad" {
+                (Order { Line: Line { Qty: 1 } }) is { Line: { } }
+              }
+            {
+              return o;
+            }
+            """);
+    }
 }
