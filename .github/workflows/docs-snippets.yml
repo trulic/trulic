@@ -1,0 +1,49 @@
+name: Docs Snippets Gate
+
+# Extracts every fenced ```trulic block in docs/** (and the top-level README)
+# and runs the `compile check` pipeline (parse + semantic analysis) over each,
+# failing the build on any diagnostic that says the demonstrated construct is
+# not implemented (ADR-0017). This is the mechanical enforcement of "nothing is
+# documented as shipped unless it is implemented".
+#
+# Verification-obligation and formatting diagnostics are ignored — a doc snippet
+# need not carry a full verify suite or be `compile format` output to be true.
+#
+# An illustrative fragment, a deliberately-invalid example, or pseudo-code opts
+# out per-block with an `ignore` flag on its info string: ```trulic ignore.
+#
+# To resolve a failure locally:
+#   dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj \
+#     -c Release --filter FullyQualifiedName~DocsSnippetsCompilationTests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  DOTNET_NOLOGO: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  docs-snippets:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore dependencies
+        run: dotnet restore src/Trulic.sln
+
+      - name: Docs snippets gate
+        run: |
+          dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj -c Release \
+            --filter 'FullyQualifiedName~DocSnippetGateTests|FullyQualifiedName~DocsSnippetsCompilationTests'
