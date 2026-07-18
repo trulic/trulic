@@ -1516,14 +1516,12 @@ public class CodeGenCompilationTests
     [Fact]
     public void MultiModule_NamespacePrefixes_EmittedCode_Compiles()
     {
-        // #306: a library module pinned with a file-level `namespace` clause,
-        // a consumer picking up a project-wide `namespace_prefix`, and a
-        // cross-module call between them. The emitted set must compile —
-        // namespace lines, `using` directives, and qualified Functions
-        // references all have to agree on the resolved emit namespaces.
+        // #306: a library module and a consumer both picking up a project-wide
+        // `namespace_prefix`, with a cross-module call between them. The emitted
+        // set must compile — namespace lines, `using` directives, and qualified
+        // Functions references all have to agree on the resolved emit namespaces.
         var shared = TrulicParser.Parse("""
             module Lib.Shared
-            namespace Acme.Platform
 
             shape Money {
               Amount: Decimal
@@ -1567,7 +1565,7 @@ public class CodeGenCompilationTests
             "Semantic analysis reported errors:\n" + string.Join(
                 Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
 
-        // The consumer module gets its prefix from trulic.json.
+        // Both modules get the prefix from trulic.json (uniformly, ADR-0014).
         var config = new Trulic.Compiler.Config.TrulicProjectConfig(
             new Dictionary<string, string>(),
             new Dictionary<string, Trulic.Compiler.Config.ConfigSeverityOverride>(),
@@ -1579,7 +1577,7 @@ public class CodeGenCompilationTests
         Assert.NotEmpty(emitted);
 
         var combined = string.Join("\n", emitted.Select(e => e.SourceText));
-        Assert.Contains("namespace Acme.Platform.Lib.Shared;", combined);
+        Assert.Contains("namespace Acme.Apps.Lib.Shared;", combined);
         Assert.Contains("namespace Acme.Apps.App.Orders;", combined);
 
         var syntaxTrees = emitted
