@@ -38,6 +38,11 @@ public static class TrulicProjectConfigLoader
     /// </summary>
     public static string? FindConfigFile(string startPath)
     {
+        // Guard an empty/null start: Path.GetFullPath would throw on it, and
+        // "no start path" simply means "no config discoverable".
+        if (string.IsNullOrEmpty(startPath))
+            return null;
+
         // Normalize to an absolute path first. A relative start (e.g. `--input .`)
         // otherwise breaks the walk-up: Path.GetDirectoryName(".") is "" then
         // null, so discovery never leaves the input directory and a parent

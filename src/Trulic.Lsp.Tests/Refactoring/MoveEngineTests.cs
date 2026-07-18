@@ -496,6 +496,74 @@ public class MoveEngineTests
         }
         """;
 
+    // #529 review: rewriting/merging an aliased selective import must preserve
+    // the `as <Alias>` clause. An aliased selective import registers both the
+    // bare and the alias-qualified name, so dropping the alias breaks every
+    // `Alias.Name` reference — the corruption class this PR exists to fix.
+    private const string AliasTarget = """
+        module Mv.Dst
+
+        pure Anchor(): Integer {
+          return 1;
+        }
+        """;
+
+    private const string AliasSource = """
+        module Mv.Src
+
+        import Mv.Dst as D { Anchor }
+
+        pure Helper(): Integer {
+          return 2;
+        }
+
+        shape Moved {
+          Tag: String
+        }
+
+        pure Keeper(m: Moved): Integer {
+          return D.Anchor();
+        }
+        """;
+
+    private const string AliasReferrer = """
+        module Mv.Ref
+
+        import Mv.Src as S { Moved, Helper }
+
+        pure Consume(m: Moved): Integer {
+          return S.Helper();
+        }
+        """;
+
+    [Fact]
+    public void Move_PreservesAliasWhenMergingAndWhenStrippingSelectiveImports()
+    {
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///dst.trulic", AliasTarget);
+        workspace.OpenDocument("file:///src.trulic", AliasSource);
+        workspace.OpenDocument("file:///ref.trulic", AliasReferrer);
+
+        // Cursor on "Moved" (line 9 of src)
+        var outcome = MoveEngine.Move(workspace, "file:///src.trulic", 9, 8, "Mv.Dst");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // (a) Source still uses Moved (Keeper's param) and already imports the
+        //     target aliased — the moved name merges INTO that aliased import,
+        //     alias kept, so the `D.Anchor()` call still resolves.
+        var source = ApplyFor(AliasSource, outcome.Edits, "file:///src.trulic");
+        Assert.Contains("import Mv.Dst as D { Anchor, Moved }", source);
+        AssertParses(source);
+
+        // (b) The referrer's aliased source import has Moved stripped out, alias
+        //     kept, so the `S.Helper()` call still resolves.
+        var referrer = ApplyFor(AliasReferrer, outcome.Edits, "file:///ref.trulic");
+        Assert.Contains("import Mv.Src as S { Helper }", referrer);
+        AssertParses(referrer);
+    }
+
     [Fact]
     public void Move_SourceStillUsesMoved_MergesIntoExistingSelectiveImport()
     {

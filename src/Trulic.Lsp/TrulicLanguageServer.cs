@@ -32,11 +32,10 @@ public static class TrulicLanguageServer
         LiveVerificationCoordinator? coordinator = null;
         var capabilities = new LspCapabilityState();
 
-        // The workspace root and the loader diagnostics for its trulic.json,
-        // captured at initialize and surfaced once the client is ready (#479).
-        // Publishing diagnostics from OnInitialize races the initialize response,
-        // so it's deferred to OnStarted.
-        string? workspaceRoot = null;
+        // The loader diagnostics for the workspace's trulic.json, captured at
+        // initialize and surfaced once the client is ready (#479). Publishing
+        // diagnostics from OnInitialize races the initialize response, so it's
+        // deferred to OnStarted.
         string? initialConfigUri = null;
         IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> initialConfigDiagnostics =
             Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>();
@@ -79,7 +78,6 @@ public static class TrulicLanguageServer
                     // so VS Code still picks up verify.maxParallelSmt and shares
                     // the proof cache under <root>/.trulic/proof-cache.
                     var rootPath = ResolveWorkspaceRoot(request);
-                    workspaceRoot = rootPath;
                     // Feed trulic.json into workspace analysis (#306) so
                     // config-dependent diagnostics (namespace_prefix collisions,
                     // TRULIC2045) appear in the editor, not just in CI. Set

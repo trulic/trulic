@@ -227,15 +227,7 @@ public static class MoveEngine
             var invalidImport = targetModule!.Imports.FirstOrDefault(
                 i => i.ModulePath == sourceModule.Name && i.TypeList.Contains(declName));
             if (invalidImport is not null)
-            {
-                var remaining = invalidImport.TypeList.Where(n => n != declName).ToList();
-                edits.Add(remaining.Count > 0
-                    ? new RangeEdit(
-                        targetUri!, invalidImport.Location.Line, 1, invalidImport.Location.Line + 1, 1,
-                        $"import {sourceModule.Name} {{ {string.Join(", ", remaining)} }}\n")
-                    : new RangeEdit(
-                        targetUri!, invalidImport.Location.Line, 1, invalidImport.Location.Line + 1, 1, ""));
-            }
+                edits.Add(RewriteWithout(targetUri!, invalidImport, declName));
 
             // Imports go right after the target's module/namespace/import header,
             // merging into existing selective imports where present.
@@ -287,10 +279,12 @@ public static class MoveEngine
             {
                 // Selective import, no existing target import: split the moved
                 // name out into its own import kept next to the source import.
+                // The source import keeps its `as <Alias>` so the remaining
+                // names' alias-qualified references keep resolving (#529 review).
                 var remaining = sourceImport!.TypeList.Where(n => n != declName).ToList();
                 var newImportText = $"import {targetModuleName} {{ {declName} }}";
                 var rewritten = remaining.Count > 0
-                    ? $"import {sourceModule.Name} {{ {string.Join(", ", remaining)} }}\n{newImportText}\n"
+                    ? $"{FormatSelectiveImport(sourceModule.Name, sourceImport.Alias, remaining)}\n{newImportText}\n"
                     : $"{newImportText}\n";
 
                 edits.Add(new RangeEdit(
@@ -570,20 +564,27 @@ public static class MoveEngine
             if (merged.Count == existing.TypeList.Count)
                 return null; // every wanted name is already imported
 
+            // Preserve the existing import's `as <Alias>` when rewriting the
+            // merged line: an aliased selective import registers both the bare
+            // and the alias-qualified name, so the newly merged (bare-referenced)
+            // name still resolves while existing `Alias.Name` references keep
+            // working. Dropping the alias would break them (#529 review).
             return new RangeEdit(
                 uri, existing.Location.Line, 1, existing.Location.Line + 1, 1,
-                $"import {moduleName} {{ {string.Join(", ", merged)} }}\n");
+                FormatSelectiveImport(moduleName, existing.Alias, merged) + "\n");
         }
 
         var line = ImportInsertionLine(module, tokens);
         return new RangeEdit(
             uri, line, 1, line, 1,
-            $"import {moduleName} {{ {string.Join(", ", wanted.OrderBy(n => n, StringComparer.Ordinal))} }}\n");
+            FormatSelectiveImport(moduleName, null, wanted.OrderBy(n => n, StringComparer.Ordinal)) + "\n");
     }
 
     /// <summary>
     /// Rewrites a selective import with one name removed — deleting the whole
-    /// line when it was the only name.
+    /// line when it was the only name. Preserves any <c>as &lt;Alias&gt;</c>
+    /// clause so the remaining names' alias-qualified references keep resolving
+    /// (#529 review).
     /// </summary>
     private static RangeEdit RewriteWithout(string uri, ImportDecl import, string name)
     {
@@ -591,8 +592,15 @@ public static class MoveEngine
         return remaining.Count > 0
             ? new RangeEdit(
                 uri, import.Location.Line, 1, import.Location.Line + 1, 1,
-                $"import {import.ModulePath} {{ {string.Join(", ", remaining)} }}\n")
+                FormatSelectiveImport(import.ModulePath, import.Alias, remaining) + "\n")
             : new RangeEdit(uri, import.Location.Line, 1, import.Location.Line + 1, 1, "");
+    }
+
+    /// <summary>Renders a selective import line, preserving an optional alias.</summary>
+    private static string FormatSelectiveImport(string modulePath, string? alias, IEnumerable<string> names)
+    {
+        var aliasClause = string.IsNullOrEmpty(alias) ? "" : $" as {alias}";
+        return $"import {modulePath}{aliasClause} {{ {string.Join(", ", names)} }}";
     }
 
     private static string[] SplitLines(string content) =>
