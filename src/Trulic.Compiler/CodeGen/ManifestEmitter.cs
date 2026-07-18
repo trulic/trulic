@@ -94,6 +94,15 @@ public static class ManifestEmitter
         }
         ExpressionEmitter.SetConstructFieldTypes(fieldRegistry);
 
+        // Which functions return DomainOutcome<T> (they emit, directly or
+        // transitively). The verify Run body must unwrap that wrapper before
+        // checking a result equality/pattern — otherwise it compares the whole
+        // outcome against the bare expected value and never matches, or emits
+        // `(decimal)(__actual)` on a DomainOutcome and fails to compile (#501).
+        // Computed on the (UFCS-rewritten) module + imports, matching how
+        // CSharpEmitter/FunctionEmitter decide the emitted return shape.
+        var inferredEmits = IntentInferrer.InferEmits(module, importedModules);
+
         var functions = module.Declarations.OfType<FunctionDecl>()
             .Where(f => f.VerifyBlocks.Count > 0).ToList();
 
@@ -131,7 +140,7 @@ public static class ManifestEmitter
 
         foreach (var func in functions)
         {
-            EmitFunctionEntries(sb, func, module, importedModules, functionsClass, sourceFile, targetHashes, aliasBases);
+            EmitFunctionEntries(sb, func, module, importedModules, functionsClass, sourceFile, targetHashes, aliasBases, inferredEmits);
         }
 
         foreach (var (declName, transitions) in transitionsWithVerify)
@@ -220,10 +229,12 @@ public static class ManifestEmitter
         StringBuilder sb, FunctionDecl func, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
-        IReadOnlyDictionary<string, string> aliasBases)
+        IReadOnlyDictionary<string, string> aliasBases,
+        IReadOnlyDictionary<string, string> inferredEmits)
     {
         var targetFunction = $"{module.Name}.{func.Name}";
         var logicHash = HashFor(targetHashes, targetFunction);
+        var emits = inferredEmits.ContainsKey(func.Name);
         foreach (var block in func.VerifyBlocks)
         {
             for (int i = 0; i < block.Assertions.Count; i++)
@@ -246,7 +257,7 @@ public static class ManifestEmitter
                     // same in different modules don't collide.
                     targetFunction,
                     logicHash,
-                    () => EmitFunctionRunBody(sb, func, assertion, module, importedModules, functionsClass, aliasBases));
+                    () => EmitFunctionRunBody(sb, func, assertion, module, importedModules, functionsClass, aliasBases, emits));
             }
         }
     }
@@ -320,7 +331,7 @@ public static class ManifestEmitter
     private static void EmitFunctionRunBody(
         StringBuilder sb, FunctionDecl func, VerifyAssertion assertion,
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
-        IReadOnlyDictionary<string, string> aliasBases)
+        IReadOnlyDictionary<string, string> aliasBases, bool emits)
     {
         var call = BuildFunctionCall(assertion, func, functionsClass);
         var (returnsResult, successType) = ResolveResultShape(func);
@@ -328,6 +339,9 @@ public static class ManifestEmitter
 
         if (expected.RejectsValue is not null)
         {
+            // The DomainOutcome wrapping lives inside the Result's success arm
+            // (Result<DomainOutcome<T>, E>), so the error channel a rejects row
+            // inspects is unchanged whether or not the function emits.
             EmitRejectsCheck(sb, call, expected.RejectsValue);
         }
         else if (expected.EmitsValues is not null)
@@ -341,17 +355,49 @@ public static class ManifestEmitter
         }
         else if (expected.EqualityValue is not null)
         {
-            EmitEqualityCheck(sb, call, expected.EqualityValue, returnsResult, successType, aliasBases, expected.ComparisonOp);
+            EmitEqualityCheck(sb, call, expected.EqualityValue, returnsResult, emits, successType, aliasBases, expected.ComparisonOp);
         }
         else if (expected.PatternItems is not null)
         {
-            EmitPatternCheck(sb, call, expected.PatternItems, returnsResult, successType, module, importedModules);
+            EmitPatternCheck(sb, call, expected.PatternItems, returnsResult, emits, successType, module, importedModules);
         }
         else
         {
             sb.AppendLine($"                    _ = {call};");
             sb.AppendLine("                    ctx.Pass();");
         }
+    }
+
+    /// <summary>
+    /// Emits the prologue that binds <c>__actual</c> (or another
+    /// <paramref name="subjectVar"/>) to a function's unwrapped success value,
+    /// peeling the two independent wrappers an emitting/rejecting function's
+    /// return type can carry: the <c>Result&lt;…, E&gt;</c> error arm (when
+    /// <paramref name="returnsResult"/>) and the <c>DomainOutcome&lt;T&gt;</c>
+    /// intent bag (when <paramref name="emits"/>). The four combinations map to
+    /// <c>T</c>, <c>Result&lt;T,E&gt;.Value</c>, <c>DomainOutcome&lt;T&gt;.Result</c>,
+    /// and <c>Result&lt;DomainOutcome&lt;T&gt;,E&gt;.Value.Result</c> respectively.
+    /// A rejected Result short-circuits to <c>ctx.Fail</c> + <c>return</c>.
+    /// </summary>
+    private static void EmitUnwrapSuccessValue(
+        StringBuilder sb, string callExpr, bool returnsResult, bool emits, string subjectVar)
+    {
+        sb.AppendLine($"                    var __result = {callExpr};");
+        string inner;
+        if (returnsResult)
+        {
+            sb.AppendLine("                    if (__result.IsError)");
+            sb.AppendLine("                    {");
+            sb.AppendLine("                        ctx.Fail(__result.Error?.ToString() ?? \"<error>\", \"<value>\");");
+            sb.AppendLine("                        return;");
+            sb.AppendLine("                    }");
+            inner = "__result.Value";
+        }
+        else
+        {
+            inner = "__result";
+        }
+        sb.AppendLine($"                    var {subjectVar} = {(emits ? $"{inner}.Result" : inner)};");
     }
 
     /// <summary>
@@ -459,9 +505,16 @@ public static class ManifestEmitter
                         expectedCast = $"(object?){expectedFieldCode}";
                     }
                     var cmpType = castType ?? "object?";
+                    // Render the expected value in the `expected` slot (mirroring
+                    // the top-level result equality check); the field path is the
+                    // location, carried in the message arg — previously the path
+                    // was mis-placed as the expected value, so a failing row showed
+                    // `expected=events[0].Id` instead of the value the row asked
+                    // for (#501). `expectedFieldCode` is a value expression, so it
+                    // renders through the same (object?)?.ToString() path as actual.
                     sb.AppendLine($"                    if (!System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast}))");
                     sb.AppendLine("                    {");
-                    sb.AppendLine($"                        ctx.Fail(((object?)__evt{i}.{fieldPath})?.ToString() ?? \"null\", \"{Escape($"events[{i}].{fieldPath}")}\");");
+                    sb.AppendLine($"                        ctx.Fail(((object?)__evt{i}.{fieldPath})?.ToString() ?? \"null\", ((object?)({expectedFieldCode}))?.ToString() ?? \"null\", \"{Escape($"events[{i}].{fieldPath}")}\");");
                     sb.AppendLine("                        return;");
                     sb.AppendLine("                    }");
                 }
@@ -709,23 +762,10 @@ public static class ManifestEmitter
     }
 
     private static void EmitEqualityCheck(
-        StringBuilder sb, string callExpr, AstNode expectedValue, bool returnsResult, TypeRef successType,
+        StringBuilder sb, string callExpr, AstNode expectedValue, bool returnsResult, bool emits, TypeRef successType,
         IReadOnlyDictionary<string, string> aliasBases, string comparisonOp = "==")
     {
-        sb.AppendLine($"                    var __result = {callExpr};");
-        if (returnsResult)
-        {
-            sb.AppendLine("                    if (__result.IsError)");
-            sb.AppendLine("                    {");
-            sb.AppendLine("                        ctx.Fail(__result.Error?.ToString() ?? \"<error>\", \"<value>\");");
-            sb.AppendLine("                        return;");
-            sb.AppendLine("                    }");
-            sb.AppendLine("                    var __actual = __result.Value;");
-        }
-        else
-        {
-            sb.AppendLine("                    var __actual = __result;");
-        }
+        EmitUnwrapSuccessValue(sb, callExpr, returnsResult, emits, "__actual");
 
         var expectedCode = CoerceExpectation(expectedValue, successType);
         sb.AppendLine($"                    var __expected = {expectedCode};");
@@ -895,23 +935,10 @@ public static class ManifestEmitter
 
     private static void EmitPatternCheck(
         StringBuilder sb, string callExpr, IReadOnlyList<VerifyPatternItem> items,
-        bool returnsResult, TypeRef successType, ModuleDecl module,
+        bool returnsResult, bool emits, TypeRef successType, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules)
     {
-        sb.AppendLine($"                    var __result = {callExpr};");
-        if (returnsResult)
-        {
-            sb.AppendLine("                    if (__result.IsError)");
-            sb.AppendLine("                    {");
-            sb.AppendLine("                        ctx.Fail(__result.Error?.ToString() ?? \"<error>\", \"<value>\");");
-            sb.AppendLine("                        return;");
-            sb.AppendLine("                    }");
-            sb.AppendLine("                    var __value = __result.Value;");
-        }
-        else
-        {
-            sb.AppendLine("                    var __value = __result;");
-        }
+        EmitUnwrapSuccessValue(sb, callExpr, returnsResult, emits, "__value");
 
         // For a Result-returning function the subject is the unwrapped success
         // type (`__value = __result.Value`), not the `Result` wrapper, so root

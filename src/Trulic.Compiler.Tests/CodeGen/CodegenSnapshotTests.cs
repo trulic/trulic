@@ -78,6 +78,7 @@ public class CodegenSnapshotTests
     [InlineData("function-rejects")]
     [InlineData("function-emits")]
     [InlineData("function-rejects-emits")]
+    [InlineData("emits-outcomes")]
     [InlineData("capabilities")]
     [InlineData("example")]
     [InlineData("tag")]

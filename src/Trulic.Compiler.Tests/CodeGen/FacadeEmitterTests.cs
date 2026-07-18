@@ -217,6 +217,64 @@ public class FacadeEmitterTests
         Assert.Contains("Orders.ProcessOrder(", result);
     }
 
+    [Fact]
+    public void Emit_EmittingFunction_WrapsSuccessInDomainOutcome()
+    {
+        // An emitting function returns DomainOutcome<T>, so the facade's success
+        // payload — return type, the validation-failure early return, and the
+        // Ok(...) — must all carry DomainOutcome<T>, never the bare T (#501).
+        var func = MakeFunction();
+        var check = new CheckClause(
+            new LiteralExpr(LiteralKind.Boolean, "true", Loc),
+            new LiteralExpr(LiteralKind.String, "invalid", Loc),
+            null,
+            Loc);
+        var alias = MakeAlias(checks: [check]);
+        var result = FacadeEmitter.Emit([func], [alias], functionsClassName: "Orders",
+            inferredEmits: new Dictionary<string, string> { ["ProcessOrder"] = "OrderEvent" });
+
+        Assert.NotNull(result);
+        Assert.Contains("Result<DomainOutcome<bool>, string> ProcessOrder", result);
+        Assert.Contains("return Result.Error<DomainOutcome<bool>, string>(\"Invalid Money", result);
+        Assert.Contains("return Result.Ok<DomainOutcome<bool>, string>(Orders.ProcessOrder(", result);
+        // The bare Result<bool, …> success shape must not survive anywhere.
+        Assert.DoesNotContain("Result<bool,", result);
+    }
+
+    [Fact]
+    public void Emit_EmittingRejectingFunction_SuccessIsDomainOutcomeOverResultValue()
+    {
+        // A rejecting emitting function returns Result<DomainOutcome<T>, E>;
+        // result.Value is already the DomainOutcome<T> the facade re-wraps.
+        var func = MakeFunction(rejects: TypeRef.Simple("OrderError"));
+        var alias = MakeAlias();
+        var result = FacadeEmitter.Emit([func], [alias],
+            inferredEmits: new Dictionary<string, string> { ["ProcessOrder"] = "OrderEvent" });
+
+        Assert.NotNull(result);
+        Assert.Contains("Result<DomainOutcome<bool>, OrderError>", result);
+        Assert.Contains("return Result.Ok<DomainOutcome<bool>, OrderError>(result.Value);", result);
+        Assert.DoesNotContain("Result<bool,", result);
+    }
+
+    [Fact]
+    public void Emit_NonEmittingFunction_KeepsBareSuccessType()
+    {
+        // Regression guard: absent an inferred-emits entry (or a null map) the
+        // facade keeps the bare T success shape — no spurious DomainOutcome wrap.
+        var func = MakeFunction();
+        var alias = MakeAlias();
+
+        var withEmptyMap = FacadeEmitter.Emit([func], [alias],
+            inferredEmits: new Dictionary<string, string>());
+        var withNullMap = FacadeEmitter.Emit([func], [alias], inferredEmits: null);
+
+        Assert.NotNull(withEmptyMap);
+        Assert.Equal(withNullMap, withEmptyMap);
+        Assert.Contains("Result<bool, string>", withEmptyMap);
+        Assert.DoesNotContain("DomainOutcome", withEmptyMap);
+    }
+
     [Theory]
     [InlineData("Moment", "DateTimeOffset")]
     [InlineData("CauseId", "Guid")]

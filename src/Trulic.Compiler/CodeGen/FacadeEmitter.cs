@@ -13,8 +13,19 @@ public static class FacadeEmitter
     /// Emits a facade class for functions that have typed-alias parameters.
     /// Returns null if no facade is needed.
     /// </summary>
+    /// <param name="inferredEmits">
+    /// The module's function-name → inferred-emit-type map (see
+    /// <see cref="Analysis.IntentInferrer.InferEmits"/>). A function present in
+    /// this map returns <c>DomainOutcome&lt;T&gt;</c> (or
+    /// <c>Result&lt;DomainOutcome&lt;T&gt;, E&gt;</c> when it also rejects), so the
+    /// facade's success payload — and every <c>Result&lt;…&gt;</c> the facade
+    /// constructs — must carry <c>DomainOutcome&lt;T&gt;</c>, not the bare
+    /// <c>T</c>. When null (single-emitter tests) every function is treated as
+    /// non-emitting.
+    /// </param>
     public static string? Emit(IReadOnlyList<FunctionDecl> functions, IReadOnlyList<TypeAliasDecl> typeAliases,
-        string? functionsClassName = null, EmitContext? context = null)
+        string? functionsClassName = null, EmitContext? context = null,
+        IReadOnlyDictionary<string, string>? inferredEmits = null)
     {
         // Build lookup of type alias → base type
         var aliasMap = new Dictionary<string, TypeAliasDecl>();
@@ -53,7 +64,8 @@ public static class FacadeEmitter
                 hasContent = true;
             }
 
-            EmitFacadeMethod(sb, func, aliasParams, aliasMap, functionsClassName, context);
+            var emits = inferredEmits is not null && inferredEmits.ContainsKey(func.Name);
+            EmitFacadeMethod(sb, func, aliasParams, aliasMap, functionsClassName, context, emits);
         }
 
         if (hasContent)
@@ -68,7 +80,8 @@ public static class FacadeEmitter
         List<(ParamDecl Param, TypeAliasDecl Alias)> aliasParams,
         Dictionary<string, TypeAliasDecl> aliasMap,
         string? functionsClassName,
-        EmitContext? context)
+        EmitContext? context,
+        bool emits)
     {
         // Build parameter list — replace alias types with their base types
         var parameters = new List<string>();
@@ -105,13 +118,19 @@ public static class FacadeEmitter
         //    every non-facade consumer's exhaustive matches — see #452 discussion.
         //  * no rejects → validation-only errors, carried as `string`.
         var returnType = CommonEmitter.ResolveType(func.ReturnType, context);
+        // An emitting function returns DomainOutcome<T> (result + intents), so the
+        // facade's success payload is that whole outcome — the host commits the
+        // intents alongside the result (outbox). This is the type carried through
+        // every Result<…> the facade constructs, including the validation-failure
+        // early returns; the bare T never appears in a facade success position.
+        var successType = emits ? $"DomainOutcome<{returnType}>" : returnType;
         var hasValidatedAliasParam = aliasParams.Any(ap => ap.Alias.Checks.Count > 0);
         string errorType;
         if (func.Rejects is not null)
             errorType = hasValidatedAliasParam ? "object" : CommonEmitter.ResolveType(func.Rejects, context);
         else
             errorType = "string";
-        var fullReturnType = $"Result<{returnType}, {errorType}>";
+        var fullReturnType = $"Result<{successType}, {errorType}>";
 
         sb.AppendLine($"    public static {fullReturnType} {func.Name}({string.Join(", ", parameters)})");
         sb.AppendLine("    {");
@@ -125,7 +144,7 @@ public static class FacadeEmitter
             if (alias.Checks.Count > 0)
             {
                 sb.AppendLine($"        if (!{typeName}.Validate({varName}))");
-                sb.AppendLine($"            return Result.Error<{returnType}, {errorType}>(\"Invalid {typeName} for parameter '{varName}'\");");
+                sb.AppendLine($"            return Result.Error<{successType}, {errorType}>(\"Invalid {typeName} for parameter '{varName}'\");");
             }
         }
 
@@ -153,14 +172,17 @@ public static class FacadeEmitter
 
         if (func.Rejects is not null)
         {
+            // A rejecting emitting function returns Result<DomainOutcome<T>, E>, so
+            // result.Value is already the DomainOutcome<T> the facade re-wraps.
             sb.AppendLine($"        var result = {callExpr};");
             sb.AppendLine("        if (result.IsError)");
-            sb.AppendLine($"            return Result.Error<{returnType}, {errorType}>(result.Error);");
-            sb.AppendLine($"        return Result.Ok<{returnType}, {errorType}>(result.Value);");
+            sb.AppendLine($"            return Result.Error<{successType}, {errorType}>(result.Error);");
+            sb.AppendLine($"        return Result.Ok<{successType}, {errorType}>(result.Value);");
         }
         else
         {
-            sb.AppendLine($"        return Result.Ok<{returnType}, {errorType}>({callExpr});");
+            // A non-rejecting emitting function returns DomainOutcome<T> directly.
+            sb.AppendLine($"        return Result.Ok<{successType}, {errorType}>({callExpr});");
         }
 
         sb.AppendLine("    }");
