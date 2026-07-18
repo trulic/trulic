@@ -321,10 +321,30 @@ public sealed class IncrementalDriver : IIncrementalDriver
             // axioms admit only currently-Verified proofs (ADR-0003 §Proofs as
             // axioms).
             var verifiedProofs = BuildVerifiedProofIndex(propOutput.Results);
-            // ADR-0010: witness-first rejection completeness. The verify rows
-            // executed earlier this cycle (in `results`) supply the witnesses;
-            // this orders row execution before the VC as the ADR requires.
-            var witnessedVariants = RejectionWitnessIndex.Build(moduleList, results);
+            // ADR-0010: witness-first rejection completeness. A passing
+            // `(args) rejects Err.V` verify row witnesses V, letting the VC
+            // discharge without the solver. Phase C only executed the rows in
+            // this batch's `requestedKeys`, but the async lane requests VC/proof
+            // descriptors — not verify rows — so `results` alone would miss the
+            // requested modules' witnesses and needlessly degrade every
+            // rejection VC to the symbolic tier. Execute the requested modules'
+            // remaining verify rows now (cache-cheap: the warm assembly is
+            // unchanged) purely to source witnesses. These extra rows feed the
+            // index only; they are NOT added to the returned `results`, so the
+            // scheduler never reconciles or publishes unrequested verify rows.
+            var witnessResults = results;
+            var alreadyExecuted = new HashSet<(string, string)>(
+                filteredVerify.Select(e => (e.Name, e.TargetFunction)));
+            var witnessEntries = manifestEntries
+                .Where(e => requestedModules.Contains(ModuleOf(e.TargetFunction)) &&
+                            !alreadyExecuted.Contains((e.Name, e.TargetFunction)))
+                .ToList();
+            if (witnessEntries.Count > 0)
+            {
+                witnessResults = new List<VerificationResult>(results);
+                witnessResults.AddRange(VerificationExecutor.Run(witnessEntries, cancellationToken));
+            }
+            var witnessedVariants = RejectionWitnessIndex.Build(moduleList, witnessResults);
             if (requestedModules.Count > 0)
             {
                 var moduleOutput = ModuleVcGenerator.Run(

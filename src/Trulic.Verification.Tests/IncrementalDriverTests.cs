@@ -163,6 +163,50 @@ public class IncrementalDriverTests : IDisposable
     }
 
     [Fact]
+    public void ExecuteEntries_AsyncLane_WitnessesRejectionFromUnrequestedVerifyRow()
+    {
+        // ADR-0010 witness-first on the incremental async lane. The Fast batch
+        // requests the conjecture, NOT the verify rows, but a passing
+        // `(-5) rejects E.Bad` row must still witness Bad so its rejection VC
+        // discharges at the witness tier (Instant) — instead of degrading to the
+        // symbolic solver (Fast) just because the row was not in this batch's
+        // requested keys.
+        var module = Parse("""
+            module Test.Wit
+
+            error E { Bad }
+
+            pure F(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Bad
+              verify "happy" {
+                (5) == 5
+              }
+              verify "bad witness" {
+                (0 - 5) rejects E.Bad
+              }
+              conjecture "identity for non-negative" forall (n) where n >= 0 {
+                (n) == n
+              }
+            {
+              return n;
+            }
+            """);
+
+        using var driver = IncrementalDriver.Create(new[] { ("wit.trulic", module) });
+        var conjecture = driver.ListEntries().Single(e => e.Kind == EntryKind.Conjecture);
+
+        var run = driver.ExecuteEntries(new[] { conjecture });
+        var rejectionVc = run.Results.Single(r =>
+            r.Claim == ModuleVcClaim.RejectionCompleteness
+            && r.EntryName.Contains("Bad", StringComparison.Ordinal));
+
+        Assert.Equal(VerificationState.Verified, rejectionVc.State);
+        Assert.Contains("witness", rejectionVc.Message);
+        Assert.Equal(VcTier.Instant, rejectionVc.Tier);
+    }
+
+    [Fact]
     public void ExecuteEntries_ProofDispatchUsesFullModuleContext_ForSharedCache()
     {
         // Phase D must build its cross-module member-type index from the full
