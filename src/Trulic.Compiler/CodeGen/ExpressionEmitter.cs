@@ -323,9 +323,11 @@ public static class ExpressionEmitter
     {
         if (_variantFactories is null) return null;
         if (_variantFactories.TryGetValue(typeName, out var byFull)) return byFull;
+        // Only a qualified name has a distinct bare form worth a second lookup;
+        // for a bare name the first lookup already covered it.
         var lastDot = typeName.LastIndexOf('.');
-        var bare = lastDot < 0 ? typeName : typeName[(lastDot + 1)..];
-        return _variantFactories.TryGetValue(bare, out var byBare) ? byBare : (VariantFactory?)null;
+        if (lastDot < 0) return null;
+        return _variantFactories.TryGetValue(typeName[(lastDot + 1)..], out var byBare) ? byBare : (VariantFactory?)null;
     }
 
     /// <summary>
@@ -1348,11 +1350,17 @@ public static class ExpressionEmitter
             foreach (var a in ctor.Assignments)
                 if (a.Path.Count == 1)
                     byName[a.Path[0]] = a.Value;
-            if (vf.Fields.All(f => byName.ContainsKey(f.Name)))
+            // Reorder into declaration order with one lookup per field; every
+            // declared field must be present for the factory form to apply.
+            var ordered = new List<string>(vf.Fields.Count);
+            var allFound = true;
+            foreach (var f in vf.Fields)
             {
-                var ordered = vf.Fields.Select(f => EmitCoerced(byName[f.Name], f.Type));
-                return $"{vf.OwnerName}.{vf.VariantName}({string.Join(", ", ordered)})";
+                if (!byName.TryGetValue(f.Name, out var value)) { allFound = false; break; }
+                ordered.Add(EmitCoerced(value, f.Type));
             }
+            if (allFound)
+                return $"{vf.OwnerName}.{vf.VariantName}({string.Join(", ", ordered)})";
         }
 
         var typeName = CommonEmitter.ResolveType(ctor.Type);
