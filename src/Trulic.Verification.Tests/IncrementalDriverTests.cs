@@ -817,6 +817,75 @@ public class IncrementalDriverTests : IDisposable
     }
 
     [Fact]
+    public void ExecuteEntries_PhaseEModuleVcs_AreFilteredToRequestedTargets()
+    {
+        // Two functions in one module, each declaring a rejection variant that
+        // synthesises a rejection-completeness module VC (target = the function).
+        // Requesting only one function's claims must not surface the OTHER
+        // function's module VC — Phase E is filtered to requested targets
+        // exactly as Phase D is (#426).
+        var module = Parse("""
+            module Test.Scope
+
+            error E {
+              Bad
+            }
+
+            pure Covered(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Bad
+              verify "ok" { (5) == 6 }
+              verify "rejects negative" { (-1) rejects E.Bad }
+              conjecture "c" forall (n) { (n) == n + 1 }
+            {
+              return n + 1;
+            }
+
+            pure Unrelated(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Bad
+              verify "ok" { (5) == 6 }
+              verify "rejects negative" { (-1) rejects E.Bad }
+            {
+              return n + 1;
+            }
+            """);
+        using var driver = IncrementalDriver.Create(new[] { ("scope.trulic", module) });
+
+        // Request only Covered's claims — its conjecture is Fast-tier, so the
+        // async phases (D proof/conjecture, E module VCs) run for the module
+        // (Instant-only batches skip them entirely).
+        var requested = driver.ListEntries()
+            .Where(e => e.TargetFunction == "Test.Scope.Covered")
+            .ToList();
+        Assert.NotEmpty(requested);
+
+        var run = driver.ExecuteEntries(requested);
+
+        Assert.True(run.Results.Count > 0,
+            "no results; diagnostics: " + string.Join(" | ",
+                run.Diagnostics.Select(d => $"{d.Code}:{d.Severity}:{d.Message}")));
+
+        // No result row — verify / proof / conjecture or module VC — may target
+        // a function the caller did not request: result keys ⊆ requested targets.
+        var requestedTargets = requested
+            .Select(e => e.TargetFunction)
+            .ToHashSet(StringComparer.Ordinal);
+        Assert.All(run.Results, r =>
+            Assert.True(
+                requestedTargets.Contains(r.TargetFunction)
+                    || requestedTargets.Any(t => r.TargetFunction.StartsWith(t + ".", StringComparison.Ordinal)),
+                $"leaked result for unrequested target {r.TargetFunction} ({r.EntryName})"));
+
+        // The requested function's rejection-completeness VC is present; the
+        // unrelated function's is not.
+        Assert.Contains(run.Results, r =>
+            r.Claim == ModuleVcClaim.RejectionCompleteness
+                && r.TargetFunction == "Test.Scope.Covered");
+        Assert.DoesNotContain(run.Results, r => r.TargetFunction == "Test.Scope.Unrelated");
+    }
+
+    [Fact]
     public void Dispose_UnloadsTheAssemblyLoadContext()
     {
         var module = Parse("""
