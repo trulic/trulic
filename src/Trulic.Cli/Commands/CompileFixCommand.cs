@@ -171,7 +171,10 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 d => d.Code == DiagnosticCodes.NamespaceClauseRemoved);
             if (clause is null)
                 break;
-            source = RemoveLine(source, clause.Location.Line);
+            var nextSource = RemoveLine(source, clause.Location.Line);
+            if (nextSource == source)
+                break; // couldn't remove the flagged line (out-of-bounds / line-ending mismatch) — stop instead of spinning to the cap
+            source = nextSource;
             applied++;
         }
         return (source, applied);
