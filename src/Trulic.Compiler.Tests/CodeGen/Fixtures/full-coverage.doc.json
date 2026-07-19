@@ -43,6 +43,7 @@
           "baseType": "Decimal",
           "checks": [
             {
+              "anchor": "#/types/Money/check/0",
               "condition": "value >= 0.0",
               "rejects": "InvalidMoney(\"must be non-negative\")",
               "because": "orders can't be negative"
@@ -54,6 +55,8 @@
           "baseType": "Integer",
           "checks": [
             {
+              "label": "positive",
+              "anchor": "#/types/Quantity/check/positive",
               "condition": "value > 0",
               "rejects": "InvalidQuantity(\"must be positive\")"
             }
