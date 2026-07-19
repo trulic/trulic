@@ -2,6 +2,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using Json.Schema;
 using Trulic.Compiler.Config;
+using Trulic.Testing;
 
 namespace Trulic.Compiler.Tests.Config;
 
@@ -17,25 +18,8 @@ namespace Trulic.Compiler.Tests.Config;
 /// </summary>
 public class TrulicSchemaSelfValidationTests
 {
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            if (Directory.Exists(Path.Combine(dir.FullName, "src"))
-                && Directory.Exists(Path.Combine(dir.FullName, "vscode-extension")))
-            {
-                return dir.FullName;
-            }
-            dir = dir.Parent;
-        }
-
-        throw new InvalidOperationException(
-            "Could not locate repo root (a directory containing both 'src' and 'vscode-extension').");
-    }
-
     private static string SchemaPath() =>
-        Path.Combine(RepoRoot(), "vscode-extension", "schemas", "trulic.schema.json");
+        Path.Combine(TestRepo.RepoRoot(), "vscode-extension", "schemas", "trulic.schema.json");
 
     private static JsonSchema LoadSchema()
     {
@@ -77,7 +61,7 @@ public class TrulicSchemaSelfValidationTests
     {
         // The exact file the issue named: /trulic.json uses "formatting", which
         // the schema previously rejected (additionalProperties: false).
-        var configPath = Path.Combine(RepoRoot(), TrulicProjectConfigLoader.FileName);
+        var configPath = Path.Combine(TestRepo.RepoRoot(), TrulicProjectConfigLoader.FileName);
         Assert.True(File.Exists(configPath), $"repo-root trulic.json not found at {configPath}");
 
         var schema = LoadSchema();

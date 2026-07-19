@@ -1,6 +1,7 @@
 using System.IO;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Testing;
 
 namespace Trulic.Compiler.Tests.Config;
 
@@ -173,7 +174,7 @@ public class TrulicProjectConfigLoaderTests
         // the loader's own vectors through the editor regex so the two
         // implementations cannot drift apart unnoticed.
         var schemaPath = Path.Combine(
-            RepoRoot(), "vscode-extension", "schemas", "trulic.schema.json");
+            TestRepo.RepoRoot(), "vscode-extension", "schemas", "trulic.schema.json");
         Assert.True(File.Exists(schemaPath), $"editor schema not found at {schemaPath}");
 
         using var schema = System.Text.Json.JsonDocument.Parse(File.ReadAllText(schemaPath));
@@ -197,23 +198,6 @@ public class TrulicProjectConfigLoaderTests
             Assert.False(regex.IsMatch(malformed),
                 $"editor schema accepts '{malformed}' but the loader rejects it (TRULIC4008)");
         }
-    }
-
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            if (Directory.Exists(Path.Combine(dir.FullName, "src"))
-                && Directory.Exists(Path.Combine(dir.FullName, "vscode-extension")))
-            {
-                return dir.FullName;
-            }
-            dir = dir.Parent;
-        }
-
-        throw new InvalidOperationException(
-            "Could not locate repo root (a directory containing both 'src' and 'vscode-extension').");
     }
 
     [Fact]

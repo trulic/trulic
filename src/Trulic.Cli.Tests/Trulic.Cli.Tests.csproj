@@ -18,6 +18,11 @@
     <ProjectReference Include="..\Trulic.Cli\Trulic.Cli.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Shared repo-root walker (one definition, linked into each test project
+         that needs it) so the source-tree lookup isn't duplicated per site. -->
+    <Compile Include="..\Trulic.Compiler.Tests\Testing\TestRepo.cs" Link="Testing\TestRepo.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The dogfooded CLI policy module: its verify blocks are executed by
          CliPolicyCorpusTests so the shipped rules stay verified. -->
     <Content Include="..\Trulic.Cli\*.trulic" LinkBase="dogfood" CopyToOutputDirectory="PreserveNewest" />

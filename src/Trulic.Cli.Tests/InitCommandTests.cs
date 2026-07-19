@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Linq;
 using Trulic.Cli.Commands;
+using Trulic.Testing;
 using Xunit;
 
 namespace Trulic.Cli.Tests;
@@ -114,7 +115,7 @@ public sealed class InitCommandTests : IDisposable
         Assert.Equal(0, exit);
 
         var schemaPath = Path.Combine(
-            RepoRoot(), "vscode-extension", "schemas", "trulic.schema.json");
+            TestRepo.RepoRoot(), "vscode-extension", "schemas", "trulic.schema.json");
         Assert.True(File.Exists(schemaPath), $"shipped schema not found at {schemaPath}");
         var schema = Json.Schema.JsonSchema.FromText(File.ReadAllText(schemaPath));
 
@@ -132,23 +133,6 @@ public sealed class InitCommandTests : IDisposable
             Assert.Fail("scaffolded trulic.json failed schema validation:\n"
                 + string.Join("\n", messages));
         }
-    }
-
-    private static string RepoRoot()
-    {
-        var dir = new DirectoryInfo(AppContext.BaseDirectory);
-        while (dir is not null)
-        {
-            if (Directory.Exists(Path.Combine(dir.FullName, "src"))
-                && Directory.Exists(Path.Combine(dir.FullName, "vscode-extension")))
-            {
-                return dir.FullName;
-            }
-            dir = dir.Parent;
-        }
-
-        throw new InvalidOperationException(
-            "Could not locate repo root (a directory containing both 'src' and 'vscode-extension').");
     }
 
     [Fact]
