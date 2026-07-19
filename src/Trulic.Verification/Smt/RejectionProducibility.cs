@@ -84,7 +84,7 @@ internal static class RejectionProducibility
             foreach (var path in bodyPaths)
                 if (path is { Count: 0 }) return Verdict.Producible;
 
-        using var ctx = new Context(new Dictionary<string, string> { ["model"] = "false" });
+        using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "false" });
         var exprEncoder = new SmtExprEncoder(ctx, fallback: null, analysis.MemberBaseTypeName);
 
         // Bind parameters as fresh consts and assume each one's refined-alias

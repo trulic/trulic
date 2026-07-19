@@ -126,7 +126,7 @@ internal static class MatchExhaustivenessGenerator
 
         try
         {
-            using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+            using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
             var sort = SmtTypeMapping.SortFor(ctx, subjectType);
             var subjectConst = ctx.MkConst("__match_subject", sort);
             var encoder = new SmtExprEncoder(ctx, fallback: null, analysis.MemberBaseTypeName);
