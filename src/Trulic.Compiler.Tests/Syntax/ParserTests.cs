@@ -2468,4 +2468,115 @@ pure Greet(user: User): String
         var func = module.Declarations.OfType<FunctionDecl>().Single();
         Assert.Empty(func.Checks);
     }
+
+    // -----------------------------------------------------------------------
+    // Optional check labels (#210) — a leading string literal between `check`
+    // and the condition, on all four check surfaces.
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void CheckLabel_OnTypeAlias_ParsesLabelAndKeepsConditionAndRejects()
+    {
+        var module = Parse("""
+            module Test.Labels
+
+            type Age: Integer
+              check "at-least-18" value >= 18 rejects InvalidAge
+            """);
+        var alias = module.Declarations.OfType<TypeAliasDecl>().Single();
+        var check = Assert.Single(alias.Checks);
+        Assert.Equal("at-least-18", check.Label);
+        Assert.IsType<BinaryExpr>(check.Condition);
+        Assert.IsType<IdentifierExpr>(check.RejectsExpr);
+        Assert.Null(check.Because);
+    }
+
+    [Fact]
+    public void CheckLabel_OnShape_ParsesLabel()
+    {
+        var module = Parse("""
+            module Test.Labels
+
+            shape Order {
+              Items: List
+              check "non-empty" Items.length > 0 rejects EmptyOrder
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var check = Assert.Single(shape.Checks);
+        Assert.Equal("non-empty", check.Label);
+    }
+
+    [Fact]
+    public void CheckLabel_OnFunctionPrecondition_ParsesLabelAndBecause()
+    {
+        var module = Parse("""
+            module Test.Labels
+
+            error OrderError {
+              TooManyItems(Actual: Integer, Max: Integer)
+            }
+
+            pure AddItem(order: String, item: String): String
+              rejects OrderError
+              check "within-cap" order.length < 10
+                rejects OrderError.TooManyItems(order.length + 1, 10)
+                because "Orders are capped at 10 line items"
+            {
+              return order;
+            }
+            """);
+        var func = module.Declarations.OfType<FunctionDecl>().Single();
+        var check = Assert.Single(func.Checks);
+        Assert.Equal("within-cap", check.Label);
+        Assert.Equal("Orders are capped at 10 line items", check.Because);
+    }
+
+    [Fact]
+    public void CheckLabel_OnTransitionArrow_ParsesLabel()
+    {
+        var module = Parse("""
+            module Test.Labels
+
+            shape Doc {
+              State: DocState
+              transitions on State {
+                Submit(user: User) {
+                  Draft => Submitted
+                    check "active-user" user.IsActive rejects OrderError.Unauthorized
+                }
+              }
+            }
+            """);
+        var shape = module.Declarations.OfType<ShapeDecl>().Single();
+        var arrow = shape.Transitions!.Entries.Single().Arrows.Single();
+        var check = Assert.Single(arrow.Checks);
+        Assert.Equal("active-user", check.Label);
+    }
+
+    [Fact]
+    public void CheckWithoutLabel_HasNullLabel()
+    {
+        var module = Parse("""
+            module Test.Labels
+
+            type Age: Integer
+              check value >= 18 rejects InvalidAge
+            """);
+        var alias = module.Declarations.OfType<TypeAliasDecl>().Single();
+        Assert.Null(Assert.Single(alias.Checks).Label);
+    }
+
+    [Fact]
+    public void CheckLabel_SnakeCase_ParsesLabel()
+    {
+        var module = Parse("""
+            module Test.Labels
+
+            type Age: Integer
+              check "at_least_18" value >= 18 rejects InvalidAge
+            """);
+        var alias = module.Declarations.OfType<TypeAliasDecl>().Single();
+        Assert.Equal("at_least_18", Assert.Single(alias.Checks).Label);
+    }
 }

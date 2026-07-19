@@ -1573,4 +1573,35 @@ module Test.Orders
             }
             """);
     }
+
+    // =========================================================================
+    // Check labels (#210) — a leading label must still be followed by a
+    // condition and a `rejects` clause; a label alone is not a valid check.
+    // =========================================================================
+
+    [Fact]
+    public void CheckLabel_WithoutCondition_Fails()
+    {
+        // `check "only-label"` with nothing after the label leaves no condition
+        // to parse.
+        AssertParseFailure("""
+            module Test.Labels
+
+            type Age: Integer
+              check "only-label"
+            """);
+    }
+
+    [Fact]
+    public void CheckLabel_WithoutRejects_Fails()
+    {
+        // A labelled check must still name a rejection; the label does not
+        // absolve the `rejects` clause.
+        AssertParseFailure("""
+            module Test.Labels
+
+            type Age: Integer
+              check "at-least-18" value >= 18
+            """);
+    }
 }

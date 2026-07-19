@@ -79,8 +79,11 @@ internal sealed partial class DocBuilder
 
     private Doc BuildCheckClause(CheckClause c)
     {
+        // The optional label (#210) renders as a leading string literal between
+        // `check` and the condition so `compile format` round-trips it.
+        var head = c.Label is null ? T("check ") : T("check " + Quote(c.Label) + " ");
         var main = Doc.Group(Doc.Concat(
-            T("check "),
+            head,
             Expr(c.Condition),
             Doc.Indent(Doc.Concat(Doc.Line, T("rejects "), Expr(c.RejectsExpr)))));
 

@@ -617,6 +617,14 @@ public sealed partial class Parser
         var loc = Loc;
         Advance(); // check
 
+        // Optional label (#210): a leading string literal between `check` and
+        // the condition names the check. A check condition is a Boolean
+        // predicate and never legitimately begins with a bare string literal,
+        // so a leading string is unambiguously the label.
+        string? label = null;
+        if (Kind == TokenKind.StringLiteral)
+            label = Advance().Value;
+
         var condition = ParseExpr();
         SkipNewlines();
 
@@ -641,7 +649,7 @@ public sealed partial class Parser
             _pos = saved;
         }
 
-        return Spanned(new CheckClause(condition, error, because, loc));
+        return Spanned(new CheckClause(label, condition, error, because, loc));
     }
 
     // -------------------------------------------------------------------------

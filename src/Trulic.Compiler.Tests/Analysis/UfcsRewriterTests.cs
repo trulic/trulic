@@ -127,6 +127,7 @@ public class UfcsRewriterTests
             new IdentifierExpr("Paid", Loc),
             [
                 new CheckClause(
+                    Label: null,
                     lambda,
                     new IdentifierExpr("RateError", Loc),
                     null,
@@ -201,6 +202,7 @@ public class UfcsRewriterTests
             new IdentifierExpr("Paid", Loc),
             [
                 new CheckClause(
+                    Label: null,
                     new BinaryExpr(
                         new IdentifierExpr("Total", Loc),
                         ">",

@@ -417,7 +417,24 @@ public record ForallBinding(
 // Check clause
 // ---------------------------------------------------------------------------
 
+/// <summary>
+/// A <c>check &lt;condition&gt; rejects &lt;error&gt; [because "…"]</c> precondition /
+/// invariant clause. Appears on all four check surfaces: type aliases, shapes /
+/// entities, function preconditions, and transition arrows.
+/// </summary>
+/// <param name="Label">
+/// An optional author-chosen identifier for the check (#210), written as a
+/// leading string literal between <c>check</c> and the condition
+/// (<c>check "at-least-18" value &gt;= 18 rejects …</c>). Labels give checks a
+/// stable identity across refactors: doc anchors, cross-references, and
+/// diagnostics address a labelled check by name instead of by line. Optional
+/// everywhere — <c>null</c> when omitted, and omission is never a diagnostic.
+/// When present it is unique within its containing declaration and matches
+/// <c>[a-zA-Z][a-zA-Z0-9_-]*</c> (1–48 chars); validated by
+/// <see cref="T:Trulic.Compiler.Analysis.CheckLabelAnalyzer"/>.
+/// </param>
 public record CheckClause(
+    string? Label,
     AstNode Condition,
     AstNode RejectsExpr,
     string? Because,
