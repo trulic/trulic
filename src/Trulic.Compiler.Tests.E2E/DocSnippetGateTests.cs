@@ -82,4 +82,60 @@ public class DocSnippetGateTests
         var fatal = DocSnippetChecker.Check("module M\n\npure P(n: Integer): Integer {\n  return n;\n}\n");
         Assert.Empty(fatal);
     }
+
+    [Fact]
+    public void Check_AcceptsBlockCommentBeforeModuleHeader()
+    {
+        // #540: a snippet may open with a block comment before its `module`
+        // header. The header must still be detected so the snippet is parsed as
+        // written, not wrapped in a synthetic `module Docs.Snippet` header (which
+        // would put two module headers in the source and fail to parse).
+        var fatal = DocSnippetChecker.Check(
+            "/* Weight is validated on construction. */\n" +
+            "module M\n\n" +
+            "type WeightKg: Decimal\n  check value > 0.0 rejects InvalidWeight(\"must be positive\")\n");
+        Assert.Empty(fatal);
+    }
+
+    [Fact]
+    public void Check_MultiLineBlockCommentContainingModuleWord_StillWrapsHeaderlessSnippet()
+    {
+        // #540: a multi-line block comment whose interior line begins with the
+        // word `module` must not be mistaken for a header. The snippet below is
+        // headerless (its first real declaration is `type`), so the checker must
+        // still supply a synthetic header and the example must validate.
+        var fatal = DocSnippetChecker.Check(
+            "/*\n" +
+            "module WeightKg is the running example.\n" +
+            "*/\n" +
+            "type WeightKg: Decimal\n  check value > 0.0 rejects InvalidWeight(\"must be positive\")\n");
+        Assert.Empty(fatal);
+    }
+
+    [Fact]
+    public void Check_RealDeclarationBeforeAnyModuleLine_TreatedAsHeaderless()
+    {
+        // #540: the module header must be the first declaration. A `module`-word
+        // line appearing only after a real declaration (here, inside a trailing
+        // block comment) does not make the snippet "headed" — it is headerless
+        // and must be wrapped.
+        var fatal = DocSnippetChecker.Check(
+            "type WeightKg: Decimal\n  check value > 0.0 rejects InvalidWeight(\"must be positive\")\n" +
+            "/*\n" +
+            "module WeightKg note\n" +
+            "*/\n");
+        Assert.Empty(fatal);
+    }
+
+    [Fact]
+    public void Check_ReportsRecoveredParseError()
+    {
+        // #540: a snippet whose module header is present but whose body carries a
+        // parse error must still be reported — the parse diagnostics are surfaced
+        // alongside (not in place of) semantic analysis, so a recovered parse
+        // error cannot slip through the gate.
+        var fatal = DocSnippetChecker.Check(
+            "module M\n\ntype A: Integer\n\ntype B: @@@\n");
+        Assert.Contains(fatal, d => d.Code == DiagnosticCodes.UnexpectedToken);
+    }
 }

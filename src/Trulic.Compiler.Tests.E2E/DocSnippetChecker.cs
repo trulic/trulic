@@ -1,3 +1,4 @@
+using System.Text;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Syntax;
@@ -47,8 +48,12 @@ public static class DocSnippetChecker
         if (module is null)
             return Fatal(parseDiagnostics);
 
+        // Report parse and semantic diagnostics together (the toolchain's
+        // `compile check` contract). When TryParse recovers, it returns a module
+        // alongside the parse diagnostics; surfacing only the analysis pass would
+        // silently drop a recovered parse error and let an untrue snippet through.
         var analysis = SemanticAnalyzer.Analyze([module]);
-        return Fatal(analysis.Diagnostics);
+        return Fatal(parseDiagnostics.Concat(analysis.Diagnostics));
     }
 
     private static List<Diagnostic> Fatal(IEnumerable<Diagnostic> diagnostics) =>
@@ -58,14 +63,61 @@ public static class DocSnippetChecker
 
     private static bool HasModuleHeader(string code)
     {
+        // A module header is the first declaration in a file, so the decision is
+        // made on the first line of real code — after skipping leading blank lines
+        // and comments (`//` line comments and `/* ... */` blocks, which may span
+        // lines). Deciding at the first non-comment line, rather than scanning the
+        // whole snippet, means a `module` word inside a comment interior (or on a
+        // line after a real declaration) is never mistaken for the header — which
+        // would drop the synthetic wrap and make a well-formed snippet fail.
+        var inBlockComment = false;
         foreach (var raw in code.Split('\n'))
         {
-            var line = raw.Trim();
-            if (line.Length == 0 || line.StartsWith("//", StringComparison.Ordinal))
+            var line = StripComments(raw, ref inBlockComment).Trim();
+            if (line.Length == 0)
                 continue;
             return line.StartsWith("module ", StringComparison.Ordinal)
                 || line.StartsWith("extern module ", StringComparison.Ordinal);
         }
         return false;
+    }
+
+    /// <summary>
+    /// Returns <paramref name="line"/> with comment text removed, threading
+    /// block-comment state across lines via <paramref name="inBlockComment"/>.
+    /// Handles <c>//</c> line comments and <c>/* ... */</c> blocks (single-line,
+    /// inline, or multi-line). String literals are not tracked — a header keyword
+    /// buried in a string is not a realistic snippet opening.
+    /// </summary>
+    private static string StripComments(string line, ref bool inBlockComment)
+    {
+        var code = new StringBuilder(line.Length);
+        var i = 0;
+        while (i < line.Length)
+        {
+            if (inBlockComment)
+            {
+                var close = line.IndexOf("*/", i, StringComparison.Ordinal);
+                if (close < 0)
+                    return code.ToString(); // block comment runs to end of line
+                inBlockComment = false;
+                i = close + 2;
+                continue;
+            }
+
+            if (i + 1 < line.Length && line[i] == '/' && line[i + 1] == '/')
+                return code.ToString(); // line comment runs to end of line
+
+            if (i + 1 < line.Length && line[i] == '/' && line[i + 1] == '*')
+            {
+                inBlockComment = true;
+                i += 2;
+                continue;
+            }
+
+            code.Append(line[i]);
+            i++;
+        }
+        return code.ToString();
     }
 }
