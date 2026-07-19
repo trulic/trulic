@@ -231,6 +231,78 @@ public class EmittedCodeExecutionTests
         Assert.Equal("stop", (string)advice.Invoke(null, new[] { VariantValue("Red"), (object)true })!);
     }
 
+    /// <summary>
+    /// #531: <c>Integer / Integer</c> narrowed to an <c>Integer</c> return via the
+    /// explicit <c>rounded Floor to 0</c> conversion compiles through Roslyn and
+    /// executes to the truncating-toward-negative-infinity result — the shape that
+    /// replaces the previously-uncompilable implicit narrowing.
+    /// </summary>
+    [Fact]
+    public void IntegerDivision_ExplicitRoundedToZero_CompilesAndExecutes()
+    {
+        var half = LoadFunction("""
+            module Test.Div531
+            pure Half(a: Integer): Integer
+              verify "halves toward negative infinity" { (6) == 3 }
+            { return a / 2 rounded Floor to 0; }
+            """, "Test.Div531.Div531Functions", "Half");
+
+        Assert.Equal(3L, (long)half.Invoke(null, new object[] { 6L })!);
+        Assert.Equal(3L, (long)half.Invoke(null, new object[] { 7L })!);
+        Assert.Equal(-4L, (long)half.Invoke(null, new object[] { -7L })!);
+    }
+
+    /// <summary>
+    /// #531: the narrowing is refused in the analyzer (TRULIC2076), so an implicit
+    /// <c>Integer / Integer</c> narrowed to <c>Integer</c> never reaches codegen —
+    /// it can no longer emit the uncompilable <c>decimal</c> → <c>long</c> return.
+    /// </summary>
+    [Fact]
+    public void IntegerDivision_WithoutExplicitRounding_IsRefusedBeforeCodegen()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Div531Bad
+            pure Div(a: Integer): Integer
+              verify "would halve" { (6) == 3 }
+            { return a / 2; }
+            """);
+
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+
+        Assert.Contains(errors, d =>
+            d.Code == Diagnostics.DiagnosticCodes.DivisionResultRequiresExplicitRounding);
+    }
+
+    /// <summary>
+    /// #531 non-regression: division whose result is genuinely <c>Decimal</c> —
+    /// <c>Integer / Integer</c> (2.5), <c>Integer / Decimal</c>, and
+    /// <c>Decimal / Decimal</c> — still emits valid, executing code. The narrowing
+    /// refusal applies only to a Decimal result forced into an integer position.
+    /// </summary>
+    [Fact]
+    public void Division_DecimalResults_CompileAndExecuteUnchanged()
+    {
+        var asm = LoadAssembly("""
+            module Test.DivMix
+            pure IntRatio(a: Integer): Decimal
+              verify "5/2 = 2.5" { (5) == 2.5 }
+            { return a / 2; }
+            pure IntByDecimal(a: Integer): Decimal
+              verify "1/4.0 = 0.25" { (1) == 0.25 }
+            { return a / 4.0; }
+            pure DecByDecimal(a: Decimal): Decimal
+              verify "1.0/4.0 = 0.25" { (1.0) == 0.25 }
+            { return a / 4.0; }
+            """);
+        var t = asm.GetType("Test.DivMix.DivMixFunctions")!;
+
+        Assert.Equal(2.5m, (decimal)t.GetMethod("IntRatio")!.Invoke(null, new object[] { 5L })!);
+        Assert.Equal(0.25m, (decimal)t.GetMethod("IntByDecimal")!.Invoke(null, new object[] { 1L })!);
+        Assert.Equal(0.25m, (decimal)t.GetMethod("DecByDecimal")!.Invoke(null, new object[] { 1.0m })!);
+    }
+
     private static MethodInfo LoadFunction(string source, string functionsTypeName, string methodName)
     {
         var assembly = LoadAssembly(source);

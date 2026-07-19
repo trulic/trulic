@@ -390,6 +390,16 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, ComparisonOperatorAnalyzer.Analyze(module, tables[module.Name]));
 
+        // Phase 18: refuse a Decimal division result flowing into an integer
+        // position (#531). `/` always yields Decimal and never truncates, so
+        // `return a / b` in an Integer function (or an integer let/field) must
+        // narrow explicitly (`… rounded Floor to 0`) rather than lower to
+        // uncompilable C#. Runs on the rewritten AST that codegen sees, with the
+        // module's symbol table so alias chains (`type Quantity: Integer`) and
+        // construction field types resolve as the emitter resolves them.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name, NumericNarrowingAnalyzer.Analyze(module, tables[module.Name]));
+
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
         // VerifyRunner pass empty lists when the input directory has no

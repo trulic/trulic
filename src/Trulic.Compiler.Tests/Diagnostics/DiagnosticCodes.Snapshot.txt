@@ -84,6 +84,7 @@ TRULIC2072	UnmappableFolderSegment
 TRULIC2073	AmbiguousFolderCasing
 TRULIC2074	DuplicateCheckLabel
 TRULIC2075	InvalidCheckLabelFormat
+TRULIC2076	DivisionResultRequiresExplicitRounding
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

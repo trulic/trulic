@@ -612,6 +612,21 @@ public static class DiagnosticCodes
     /// </summary>
     public const string InvalidCheckLabelFormat = "TRULIC2075";
 
+    /// <summary>
+    /// A division result (always <c>Decimal</c>, to preserve fractional results)
+    /// flows into a position that requires an integer type — the enclosing
+    /// function's <c>Integer</c>/<c>Int64</c>/<c>Int32</c> return type, an
+    /// integer-annotated <c>let</c> binding, or an integer-typed field in a
+    /// construction (#531). Trulic's <c>/</c> never silently truncates, so the
+    /// narrowing is refused here rather than emitted as uncompilable C#
+    /// (<c>decimal</c> → <c>long</c>). The fix is an explicit rounding via
+    /// decorated division — <c>… rounded Floor to 0</c> (truncate toward negative
+    /// infinity) or <c>… rounded HalfUp to 0</c> (nearest) — whose <c>to 0</c>
+    /// whole-number result is usable where an integer is required. The message
+    /// names the required type and points at the conversion.
+    /// </summary>
+    public const string DivisionResultRequiresExplicitRounding = "TRULIC2076";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
