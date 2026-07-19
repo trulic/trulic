@@ -42,13 +42,15 @@ pure Double(n: Integer): Integer
         const int degree = 32;
         var outcomes = new ConcurrentBag<ProofDischargeEngine.Outcome>();
 
+        // Materialize immediately so the enumerable can't be re-iterated —
+        // a second enumeration would re-run Task.Run and spawn duplicate tasks.
         var tasks = Enumerable.Range(0, degree).Select(_ => Task.Run(() =>
         {
             // A fresh discharge per task constructs and disposes its own Z3
             // context, so all `degree` contexts are created concurrently.
             var result = ProofDischargeEngine.Discharge(proof, fn, module);
             outcomes.Add(result.Outcome);
-        }));
+        })).ToArray();
 
         await Task.WhenAll(tasks);
 
@@ -60,7 +62,11 @@ pure Double(n: Integer): Integer
     public void Gate_Returns_A_Usable_Context()
     {
         using var ctx = Z3ContextGate.Create(new System.Collections.Generic.Dictionary<string, string> { ["model"] = "true" });
-        var solver = ctx.MkSolver();
+        using var solver = ctx.MkSolver();
+        // Bound the solve so a pathological formula can never hang the host.
+        using var p = ctx.MkParams();
+        p.Add("timeout", 5000U);
+        solver.Parameters = p;
         solver.Assert(ctx.MkGt((Microsoft.Z3.ArithExpr)ctx.MkIntConst("x"), ctx.MkInt(0)));
         Assert.Equal(Microsoft.Z3.Status.SATISFIABLE, solver.Check());
     }
