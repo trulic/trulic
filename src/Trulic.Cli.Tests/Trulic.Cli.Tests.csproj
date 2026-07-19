@@ -5,6 +5,7 @@
     <RootNamespace>Trulic.Cli.Tests</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="JsonSchema.Net" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="Spectre.Console.Testing" />
     <PackageReference Include="xunit" />
@@ -15,6 +16,11 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Trulic.Cli\Trulic.Cli.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- Shared repo-root walker (one definition, linked into each test project
+         that needs it) so the source-tree lookup isn't duplicated per site. -->
+    <Compile Include="..\Trulic.Compiler.Tests\Testing\TestRepo.cs" Link="Testing\TestRepo.cs" />
   </ItemGroup>
   <ItemGroup>
     <!-- The dogfooded CLI policy module: its verify blocks are executed by
