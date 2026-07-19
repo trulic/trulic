@@ -220,11 +220,11 @@
     },
     "checkClause": {
       "type": "object",
-      "required": ["anchor", "condition", "rejects"],
+      "required": ["condition", "rejects"],
       "additionalProperties": false,
       "properties": {
         "label": { "type": "string", "description": "Optional author-chosen label for the check (#210), written as a leading string literal between `check` and the condition. Unique within its containing declaration, matches `[a-zA-Z][a-zA-Z0-9_-]*` (1–48 chars). Omitted when the check carries no label." },
-        "anchor": { "type": "string", "description": "Stable anchor fragment addressing this check. A labelled check anchors on its label (`#/types/Age/check/at-least-18`); an unlabelled check falls back to its positional index within its scope (`#/types/Age/check/0`)." },
+        "anchor": { "type": "string", "description": "Stable anchor fragment addressing this check (#210). Always emitted, but not required so `0.12` consumers predating it stay valid. A labelled check anchors on its label (`#/types/Age/check/at-least-18`); an unlabelled check falls back to its positional index within its scope (`#/types/Age/check/0`)." },
         "condition": { "type": "string", "description": "Source-like expression text for the guard." },
         "rejects": { "type": "string", "description": "Source-like expression text for the rejection value." },
         "because": { "type": "string", "description": "Optional rationale attached to the clause via `because \"...\"`." }

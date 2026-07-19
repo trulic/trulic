@@ -2579,4 +2579,56 @@ pure Greet(user: User): String
         var alias = module.Declarations.OfType<TypeAliasDecl>().Single();
         Assert.Equal("at_least_18", Assert.Single(alias.Checks).Label);
     }
+
+    // A `check` condition can itself begin with a string literal (string-vs-field
+    // comparison, or an intrinsic on a string). Such a leading string is the
+    // start of the condition, NOT a label — the label rule only fires when the
+    // token after the string cannot continue an expression.
+
+    [Fact]
+    public void CheckCondition_StringEquality_IsNotAlabel()
+    {
+        var module = Parse("""
+            module Test.Labels
+
+            pure Ship(Country: String): String
+              rejects OrderError
+              check "US" == Country rejects OrderError.BadCountry
+            {
+              return Country;
+            }
+            """);
+        var check = Assert.Single(module.Declarations.OfType<FunctionDecl>().Single().Checks);
+        Assert.Null(check.Label);
+        var cond = Assert.IsType<BinaryExpr>(check.Condition);
+        Assert.Equal("==", cond.Operator);
+    }
+
+    [Fact]
+    public void CheckCondition_StringIntrinsic_IsNotAlabel()
+    {
+        var module = Parse("""
+            module Test.Labels
+
+            type Code: String
+              check "x".length > 0 rejects InvalidCode
+            """);
+        var check = Assert.Single(module.Declarations.OfType<TypeAliasDecl>().Single().Checks);
+        Assert.Null(check.Label);
+        var cond = Assert.IsType<BinaryExpr>(check.Condition);
+        Assert.Equal(">", cond.Operator);
+    }
+
+    [Fact]
+    public void CheckCondition_StringMemberCall_IsNotAlabel()
+    {
+        var module = Parse("""
+            module Test.Labels
+
+            type Code: String
+              check "x".contains(value) rejects InvalidCode
+            """);
+        var check = Assert.Single(module.Declarations.OfType<TypeAliasDecl>().Single().Checks);
+        Assert.Null(check.Label);
+    }
 }
