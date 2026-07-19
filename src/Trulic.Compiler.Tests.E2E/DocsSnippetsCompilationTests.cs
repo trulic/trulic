@@ -56,6 +56,12 @@ public class DocsSnippetsCompilationTests
             $"an illustrative fragment with ```trulic ignore.\n\n{failures}");
     }
 
+    // Filesystem path case behavior: Linux paths are case-sensitive, Windows and
+    // macOS are case-insensitive. Match the host so the docs/generated exclusion
+    // holds regardless of how the enumerated path's case happens to be reported.
+    private static readonly StringComparison PathPrefixComparison =
+        OperatingSystem.IsLinux() ? StringComparison.Ordinal : StringComparison.OrdinalIgnoreCase;
+
     private static IEnumerable<string> DocMarkdownFiles(string root)
     {
         // docs/generated/** is machine-emitted from real .trulic sources that
@@ -65,7 +71,7 @@ public class DocsSnippetsCompilationTests
         // hand-authored reference and guides.
         var generated = Path.Combine(root, "docs", "generated") + Path.DirectorySeparatorChar;
         var docs = Directory.EnumerateFiles(Path.Combine(root, "docs"), "*.md", SearchOption.AllDirectories)
-            .Where(p => !p.StartsWith(generated, StringComparison.Ordinal));
+            .Where(p => !p.StartsWith(generated, PathPrefixComparison));
         var readme = Path.Combine(root, "README.md");
         return File.Exists(readme) ? docs.Append(readme) : docs;
     }

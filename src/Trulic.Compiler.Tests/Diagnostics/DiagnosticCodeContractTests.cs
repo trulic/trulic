@@ -49,6 +49,15 @@ public class DiagnosticCodeContractTests
     private static readonly HashSet<string> ReservedCodes =
         ["TRULIC2007", "TRULIC2016"];
 
+    /// <summary>
+    /// Codes that were assigned, shipped, and later retired with the feature that
+    /// emitted them. Their numbers are burned: append-only means a retired code is
+    /// never renumbered onto a different meaning. See <c>DiagnosticCodes.cs</c>
+    /// (e.g. TRULIC2017/2018, the physical-unit diagnostics retired by ADR-0017).
+    /// </summary>
+    private static readonly HashSet<string> RetiredCodes =
+        ["TRULIC2017", "TRULIC2018"];
+
     // Reflection over DiagnosticCodes is deterministic; compute once and reuse.
     private static readonly List<(string Name, string Code)> AllCodes =
         typeof(DiagnosticCodes)
@@ -150,6 +159,25 @@ public class DiagnosticCodeContractTests
         Assert.True(live.Count == 0,
             "Codes marked reserved but now emitted — remove them from ReservedCodes: "
             + string.Join(", ", live));
+    }
+
+    [Fact]
+    public void RetiredCodes_AreNotReusedByAnActiveConstant()
+    {
+        // Append-only: a retired code's number is burned and must never be
+        // renumbered onto a live DiagnosticCodes constant. The snapshot catches
+        // drift generically; this pins the specific contract so a reused number
+        // fails with a message that names the collision.
+        var reused = AllCodes
+            .Where(c => RetiredCodes.Contains(c.Code))
+            .Select(c => $"{c.Name} ({c.Code})")
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(reused.Count == 0,
+            "Retired diagnostic codes reused by an active constant (numbers are "
+            + "burned, never reused — see docs/diagnostics.md): "
+            + string.Join(", ", reused));
     }
 
     [Fact]

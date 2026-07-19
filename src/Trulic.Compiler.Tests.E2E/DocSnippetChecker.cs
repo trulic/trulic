@@ -47,8 +47,12 @@ public static class DocSnippetChecker
         if (module is null)
             return Fatal(parseDiagnostics);
 
+        // Report parse and semantic diagnostics together (the toolchain's
+        // `compile check` contract). When TryParse recovers, it returns a module
+        // alongside the parse diagnostics; surfacing only the analysis pass would
+        // silently drop a recovered parse error and let an untrue snippet through.
         var analysis = SemanticAnalyzer.Analyze([module]);
-        return Fatal(analysis.Diagnostics);
+        return Fatal(parseDiagnostics.Concat(analysis.Diagnostics));
     }
 
     private static List<Diagnostic> Fatal(IEnumerable<Diagnostic> diagnostics) =>
@@ -58,13 +62,17 @@ public static class DocSnippetChecker
 
     private static bool HasModuleHeader(string code)
     {
+        // Scan every line for a module header rather than bailing on the first
+        // non-comment line: a snippet may open with a block comment (`/* ... */`)
+        // or other framing before its `module`/`extern module` line, and treating
+        // that as "headerless" would wrap it in a synthetic header — producing a
+        // spurious parser error where the snippet was in fact well-formed.
         foreach (var raw in code.Split('\n'))
         {
             var line = raw.Trim();
-            if (line.Length == 0 || line.StartsWith("//", StringComparison.Ordinal))
-                continue;
-            return line.StartsWith("module ", StringComparison.Ordinal)
-                || line.StartsWith("extern module ", StringComparison.Ordinal);
+            if (line.StartsWith("module ", StringComparison.Ordinal)
+                || line.StartsWith("extern module ", StringComparison.Ordinal))
+                return true;
         }
         return false;
     }
