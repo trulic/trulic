@@ -335,12 +335,12 @@ public sealed class LiveVerificationCoordinator : IDisposable
     private bool PruneDecorationsLocked(string filePath, HashSet<string> liveNames)
     {
         if (!_decorationsByFile.TryGetValue(filePath, out var map)) return false;
-        // Mirror VerificationStateStore.RetainForFile: don't prune module-VC
-        // decorations, which aren't enumerated in the scheduler's descriptor
-        // list and would otherwise vanish on every edit.
+        // Mirror VerificationStateStore.RetainForFile: any decoration whose
+        // entry name no longer exists in the live descriptor list is stale.
+        // Module-VC decorations are enumerated (EntryKind.ModuleVc, #311), so
+        // they reconcile here like every other kind — no claim-based exemption.
         var stale = map.Keys
             .Where(name => !liveNames.Contains(name))
-            .Where(name => _store.TryGet(filePath, name)?.Claim is null or ModuleVcClaim.None)
             .ToList();
         foreach (var name in stale)
             map.Remove(name);

@@ -29,6 +29,27 @@ internal static class MatchExhaustivenessGenerator
         List<VerificationResult> results,
         List<Diagnostic> diagnostics)
     {
+        var ctx = new ModuleVcDischargeContext(verifiedProofs, EmptyWitnesses, diagnostics);
+        foreach (var subject in CollectSubjects(module, sourceFile, analysis))
+            results.Add(subject.Discharge(subject, ctx));
+    }
+
+    private static readonly IReadOnlySet<string> EmptyWitnesses = new HashSet<string>(0);
+
+    /// <summary>
+    /// Enumerate the match-exhaustiveness-under-guards obligations for
+    /// <paramref name="module"/> without invoking Z3 — one per guarded
+    /// integer/decimal match with no wildcard arm. The wildcard / sort /
+    /// guard gating is Z3-free, so a subject is produced only for sites the
+    /// discharge would actually solve; a site the gate rejects yields no
+    /// subject at all (#311).
+    /// </summary>
+    public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
+        ModuleDecl module,
+        string sourceFile,
+        ModuleAnalysis analysis)
+    {
+        var subjects = new List<ModuleVcSubject>();
         foreach (var decl in module.Declarations)
         {
             if (decl is not FunctionDecl fn) continue;
@@ -39,19 +60,19 @@ internal static class MatchExhaustivenessGenerator
 
             foreach (var site in collector.Sites)
             {
-                TryEncodeMatch(module, sourceFile, analysis, fn, site, results, diagnostics);
+                CollectMatch(module, sourceFile, analysis, fn, site, subjects);
             }
         }
+        return subjects;
     }
 
-    private static void TryEncodeMatch(
+    private static void CollectMatch(
         ModuleDecl module,
         string sourceFile,
         ModuleAnalysis analysis,
         FunctionDecl fn,
         MatchSiteCollector.Site site,
-        List<VerificationResult> results,
-        List<Diagnostic> diagnostics)
+        List<ModuleVcSubject> subjects)
     {
         var match = site.Match;
 
@@ -78,8 +99,30 @@ internal static class MatchExhaustivenessGenerator
         }
         if (!anyGuard) return;
 
-        var entryName = $"vc.match.{fn.Name}.{match.Location.Line}_{match.Location.Column}";
-        var target = $"{module.Name}.{fn.Name}";
+        subjects.Add(new ModuleVcSubject(
+            EntryName: $"vc.match.{fn.Name}.{match.Location.Line}_{match.Location.Column}",
+            SourceFile: sourceFile,
+            Line: match.Location.Line,
+            Column: match.Location.Column,
+            TargetFunction: $"{module.Name}.{fn.Name}",
+            Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
+            Tier: VcTier.Fast,
+            Discharge: (s, ctx) => DischargeMatch(s, analysis, fn, match, subjectType, declaredTypeName, ctx.Diagnostics)));
+    }
+
+    private static VerificationResult DischargeMatch(
+        ModuleVcSubject subject,
+        ModuleAnalysis analysis,
+        FunctionDecl fn,
+        MatchExpr match,
+        string subjectType,
+        string? declaredTypeName,
+        List<Diagnostic> diagnostics)
+    {
+        var entryName = subject.EntryName;
+        var sourceFile = subject.SourceFile;
+        var target = subject.TargetFunction;
+        VerificationResult? result = null;
 
         try
         {
@@ -153,77 +196,79 @@ internal static class MatchExhaustivenessGenerator
             switch (status)
             {
                 case Status.UNSATISFIABLE:
-                    results.Add(new VerificationResult(
+                    result = new VerificationResult(
                         EntryName: entryName,
                         SourceFile: sourceFile,
-                        Line: match.Location.Line,
-                        Column: match.Location.Column,
+                        Line: subject.Line,
+                        Column: subject.Column,
                         State: VerificationState.Verified,
                         TargetFunction: target,
                         Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
-                        Tier: VcTier.Fast));
+                        Tier: VcTier.Fast);
                     break;
                 case Status.SATISFIABLE:
-                    results.Add(new VerificationResult(
+                    result = new VerificationResult(
                         EntryName: entryName,
                         SourceFile: sourceFile,
-                        Line: match.Location.Line,
-                        Column: match.Location.Column,
+                        Line: subject.Line,
+                        Column: subject.Column,
                         State: VerificationState.Failed,
                         Message: $"match in `{fn.Name}` has uncovered input under guards (subject: {subjectType})",
                         TargetFunction: target,
                         Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
                         Reason: VerificationFailureReason.MatchInputUncovered,
-                        Tier: VcTier.Fast));
+                        Tier: VcTier.Fast);
                     break;
                 default:
                     // #482 — classify the UNKNOWN rather than labelling every
                     // one a timeout: a genuine incompleteness is a stable
                     // property of the VC, not a transient load-dependent abort.
-                    results.Add(new VerificationResult(
+                    result = new VerificationResult(
                         EntryName: entryName,
                         SourceFile: sourceFile,
-                        Line: match.Location.Line,
-                        Column: match.Location.Column,
+                        Line: subject.Line,
+                        Column: subject.Column,
                         State: VerificationState.Unverified,
                         Message: $"solver returned unknown for match exhaustiveness{SolverUnknown.Describe(solver.ReasonUnknown)}",
                         TargetFunction: target,
                         Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
                         Reason: SolverUnknown.Classify(solver.ReasonUnknown),
-                        Tier: VcTier.Fast));
+                        Tier: VcTier.Fast);
                     break;
             }
         }
         catch (EncoderUnknownException ex)
         {
-            results.Add(new VerificationResult(
+            result = new VerificationResult(
                 EntryName: entryName,
                 SourceFile: sourceFile,
-                Line: match.Location.Line,
-                Column: match.Location.Column,
+                Line: subject.Line,
+                Column: subject.Column,
                 State: VerificationState.Refused,
                 Message: $"refused by match-exhaustiveness encoder: {ex.Message}",
                 TargetFunction: target,
                 Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
                 Reason: VerificationFailureReason.RefusedOperator,
-                Tier: VcTier.Fast));
+                Tier: VcTier.Fast);
         }
         catch (System.Exception ex)
         {
-            results.Add(new VerificationResult(
+            result = new VerificationResult(
                 EntryName: entryName,
                 SourceFile: sourceFile,
-                Line: match.Location.Line,
-                Column: match.Location.Column,
+                Line: subject.Line,
+                Column: subject.Column,
                 State: VerificationState.Unverified,
                 Message: $"encoder failure: {ex.Message}",
                 TargetFunction: target,
                 Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
                 Reason: VerificationFailureReason.EncoderError,
-                Tier: VcTier.Fast));
+                Tier: VcTier.Fast);
             diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
                 "match exhaustiveness", target, ex.Message, match.Location));
         }
+
+        return result!;
     }
 
     private static bool HasUnconditionalArm(MatchExpr match)

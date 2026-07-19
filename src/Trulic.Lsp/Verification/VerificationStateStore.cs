@@ -46,15 +46,15 @@ public sealed class VerificationStateStore
     /// <summary>
     /// Drop every cached result for <paramref name="sourceFile"/> whose
     /// entry name is not in <paramref name="liveEntryNames"/>. Called on
-    /// each edit so a deleted or renamed verify / proof / conjecture block
-    /// stops republishing its stale last result. Returns <c>true</c> if
-    /// anything was removed.
+    /// each edit so a deleted or renamed verify / proof / conjecture block —
+    /// or whole-module VC — stops republishing its stale last result. Returns
+    /// <c>true</c> if anything was removed.
     ///
-    /// <para>Module-VC rows (<see cref="VerificationResult.Claim"/> ≠
-    /// <see cref="ModuleVcClaim.None"/>) are never pruned here: they are not
-    /// enumerated in the scheduler's descriptor list, so they would always
-    /// look "stale" and vanish on the next edit. They're reconciled by the
-    /// next whole-module discharge instead.</para>
+    /// <para>Module VCs are enumerated in the scheduler's descriptor list
+    /// (<see cref="EntryKind.ModuleVc"/>, #311), so their entry names appear in
+    /// <paramref name="liveEntryNames"/> while their subject exists and are
+    /// pruned here exactly like every other kind once the subject is gone — no
+    /// claim-based exemption.</para>
     /// </summary>
     public bool RetainForFile(string sourceFile, ISet<string> liveEntryNames)
     {
@@ -64,7 +64,6 @@ public sealed class VerificationStateStore
         foreach (var kv in _byEntry)
         {
             if (string.Equals(kv.Key.SourceFile, sourceFile, StringComparison.Ordinal) &&
-                kv.Value.Claim == ModuleVcClaim.None &&
                 !liveEntryNames.Contains(kv.Key.EntryName))
             {
                 removed |= _byEntry.TryRemove(kv.Key, out _);

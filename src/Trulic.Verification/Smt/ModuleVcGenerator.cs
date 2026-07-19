@@ -54,6 +54,36 @@ public static class ModuleVcGenerator
         IReadOnlySet<string>? limitToModules = null,
         IReadOnlySet<string>? witnessedVariants = null,
         CancellationToken cancellationToken = default)
+        // Enumerate every requested subject then discharge them all — the two
+        // halves compose to the original whole-module behaviour, so callers of
+        // Run see byte-identical results (#311).
+        => Discharge(
+            CollectSubjects(modules, modulePaths, limitToModules, cancellationToken),
+            verifiedProofs, witnessedVariants, cancellationToken);
+
+    /// <summary>
+    /// Enumerate the whole-module VC obligations for every requested module
+    /// <b>without invoking Z3</b>. Walks the same subjects the four generators'
+    /// discharge does — one per rejection variant, (transformer × check),
+    /// checkable type, and guarded match — and yields each subject's identity
+    /// (entry name, source file, location), target FQN, claim family, and
+    /// scheduling tier. The heavy SMT work stays behind each
+    /// <see cref="ModuleVcSubject.Discharge"/> closure, so a caller can list a
+    /// VC's identity (or filter to a subset) before paying any discharge cost.
+    /// <para>
+    /// <paramref name="limitToModules"/> restricts which modules subjects are
+    /// enumerated for, without narrowing the context used to build them: each
+    /// module's <see cref="ModuleAnalysis"/> is always built over the full
+    /// <paramref name="modules"/> set, so a field whose type is an alias
+    /// imported from a sibling module resolves to its base sort. Supplying
+    /// <c>null</c> enumerates every module.
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyList<ModuleVcSubject> CollectSubjects(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        IReadOnlySet<string>? limitToModules = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(modulePaths);
@@ -63,23 +93,17 @@ public static class ModuleVcGenerator
                 "modules and modulePaths must have identical length.", nameof(modulePaths));
         }
 
-        // Empty index keeps the per-claim Run signatures uniform — they
-        // each receive a real dictionary they can read from once their
-        // discharge path is wired (the proofs-as-axioms slice).
-        verifiedProofs ??= EmptyVerifiedProofs;
-
-        var results = new List<VerificationResult>();
-        var diagnostics = new List<Diagnostic>();
-
+        var subjects = new List<ModuleVcSubject>();
         for (int i = 0; i < modules.Count; i++)
         {
-            // Observe cancellation between modules so a superseded background
-            // cycle stops synthesising/discharging VCs and releases the driver
-            // lock instead of blocking the next edit for the whole batch.
+            // Enumeration runs under the driver lock, so observe cancellation
+            // between modules — a superseded background cycle bails here instead
+            // of building every module's analysis before the discharge loop can
+            // see the token (#311 review).
             cancellationToken.ThrowIfCancellationRequested();
-            // Skip generation for modules outside the requested subset. The
+            // Skip enumeration for modules outside the requested subset. The
             // analysis below is still built over the full `modules` set, so an
-            // imported alias field on a generated module resolves correctly;
+            // imported alias field on an enumerated module resolves correctly;
             // only the synthesis/discharge cost is narrowed to the subset.
             if (limitToModules is not null && !limitToModules.Contains(modules[i].Name))
                 continue;
@@ -91,17 +115,56 @@ public static class ModuleVcGenerator
             // encoders fall back to an uninterpreted sort and refuse.
             var analysis = ModuleAnalysis.Build(module, modules);
 
-            CheckSatisfiabilityGenerator.Run(module, sourceFile, analysis, verifiedProofs, results, diagnostics);
-            RejectionCompletenessGenerator.Run(module, sourceFile, analysis, verifiedProofs, results, diagnostics, witnessedVariants);
-            MatchExhaustivenessGenerator.Run(module, sourceFile, analysis, verifiedProofs, results, diagnostics);
-            InvariantPreservationGenerator.Run(module, sourceFile, analysis, verifiedProofs, results, diagnostics);
+            // Order preserved from the original per-module Run so composed
+            // output stays byte-identical: check-sat, rejection, match, invariant.
+            subjects.AddRange(CheckSatisfiabilityGenerator.CollectSubjects(module, sourceFile, analysis));
+            subjects.AddRange(RejectionCompletenessGenerator.CollectSubjects(module, sourceFile, analysis));
+            subjects.AddRange(MatchExhaustivenessGenerator.CollectSubjects(module, sourceFile, analysis));
+            subjects.AddRange(InvariantPreservationGenerator.CollectSubjects(module, sourceFile, analysis));
+        }
+        return subjects;
+    }
+
+    /// <summary>
+    /// Discharge the given (already-filtered) <paramref name="subjects"/>,
+    /// producing one <see cref="VerificationResult"/> per subject plus any
+    /// encoder-failure diagnostics. This is the moved SMT logic — each
+    /// subject's <see cref="ModuleVcSubject.Discharge"/> closure runs the
+    /// claim family's original discharge verbatim.
+    /// </summary>
+    internal static Output Discharge(
+        IReadOnlyList<ModuleVcSubject> subjects,
+        IReadOnlyDictionary<string, VerificationResult>? verifiedProofs = null,
+        IReadOnlySet<string>? witnessedVariants = null,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(subjects);
+
+        // Empty indexes keep the per-claim discharge signatures uniform — they
+        // each receive a real collection they can read from (proofs-as-axioms,
+        // witness-first) even when the caller supplies neither.
+        var ctx = new ModuleVcDischargeContext(
+            verifiedProofs ?? EmptyVerifiedProofs,
+            witnessedVariants ?? EmptyWitnesses,
+            new List<Diagnostic>());
+
+        var results = new List<VerificationResult>(subjects.Count);
+        foreach (var subject in subjects)
+        {
+            // Observe cancellation between subjects so a superseded background
+            // cycle stops discharging VCs and releases the driver lock instead
+            // of blocking the next edit for the whole batch.
+            cancellationToken.ThrowIfCancellationRequested();
+            results.Add(subject.Discharge(subject, ctx));
         }
 
-        return new Output(results, diagnostics);
+        return new Output(results, ctx.Diagnostics);
     }
 
     private static readonly IReadOnlyDictionary<string, VerificationResult> EmptyVerifiedProofs
         = new Dictionary<string, VerificationResult>(0);
+
+    private static readonly IReadOnlySet<string> EmptyWitnesses = new HashSet<string>(0);
 
     /// <summary>
     /// Build the standard <c>TRULIC8001</c> diagnostic for an encoder

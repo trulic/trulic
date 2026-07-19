@@ -576,6 +576,48 @@ public class LiveVerificationCoordinatorTests
         Assert.Equal("trulic/liveDecorations", LiveDecorationsMethod.Name);
     }
 
+    [Fact]
+    public async Task OnDocumentChanged_MultiArrowInvariant_ReconcilesWithoutThrowing()
+    {
+        // #311 P1 regression: an invariant transition entry with two arrows +
+        // a check enumerates two module VCs. Before the arrow discriminator they
+        // shared an EntryName, and RepositionDecorationsLocked's
+        // ToDictionary(e => e.Name) threw the moment this file was reconciled.
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+        var module = Parse("""
+            module Coord.MultiArrow
+
+            union S { Pending, Active, Closed }
+
+            shape Account {
+              Balance: Integer
+              Status: S
+
+              transitions on Status {
+                Reopen() {
+                  Closed => Active
+                  Pending => Active
+                }
+              }
+
+              check Balance >= 0 rejects Bad("neg")
+            }
+            """);
+
+        // First edit reconciles (would throw pre-fix); the second exercises the
+        // reposition path against existing decorations.
+        await coordinator.OnDocumentChangedAsync("ma.trulic", module);
+        await coordinator.OnDocumentChangedAsync("ma.trulic", module);
+
+        var invNames = coordinator.States.Snapshot()
+            .Where(r => r.Claim == ModuleVcClaim.InvariantPreservation)
+            .Select(r => r.EntryName)
+            .ToList();
+        Assert.Equal(2, invNames.Count);
+        Assert.Equal(2, invNames.Distinct(StringComparer.Ordinal).Count());
+    }
+
     private static ModuleDecl Parse(string source)
     {
         var (module, _) = TrulicParser.TryParse(source);
