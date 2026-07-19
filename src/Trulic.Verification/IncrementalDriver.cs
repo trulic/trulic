@@ -204,10 +204,27 @@ public sealed class IncrementalDriver : IIncrementalDriver
         // same-named row from an unrelated module.
         var requestedKeys = new HashSet<(string Name, string Target)>(
             requestedList.Select(d => (d.Name, d.TargetFunction)));
-        // Module names whose proof / conjecture rows are in scope this cycle,
-        // derived from the requested targets' FQNs (Module.Member → Module).
+        // Owning module of every requested descriptor, resolved by SOURCE FILE
+        // (one module per file), never by stripping the target FQN. `ModuleOf`
+        // is right for the 2-segment `Module.Fn` / `Module.Type` targets of
+        // verify / proof / conjecture / rejection / match / check-sat rows, but
+        // an invariant VC targets `Module.Shape.Transformer` (3 segments) — so
+        // `ModuleOf` there yields a bogus `Module.Shape`. That bogus name
+        // narrows both this set and `requestedVcModules` below to a module that
+        // doesn't exist; for a module-VC-only batch it would leave phase D with
+        // no real module and starve proofs-as-axioms (#311 review). The file map
+        // is exact for every kind, so use it uniformly (falling back to ModuleOf
+        // only if a descriptor's file is somehow unknown to the driver).
+        var moduleByFile = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var snapshot in _modules)
+            moduleByFile[snapshot.FilePath] = snapshot.Module.Name;
+        string ModuleForDescriptor(EntryDescriptor descriptor) =>
+            moduleByFile.TryGetValue(descriptor.SourceFile, out var name)
+                ? name : ModuleOf(descriptor.TargetFunction);
+
+        // Module names whose proof / conjecture rows are in scope this cycle.
         var requestedModules = new HashSet<string>(
-            requestedList.Select(d => ModuleOf(d.TargetFunction)), StringComparer.Ordinal);
+            requestedList.Select(ModuleForDescriptor), StringComparer.Ordinal);
         // The requested module-VC descriptors, identified like every other kind
         // by (EntryName, TargetFunction). Phase E discharges exactly these —
         // not the whole affected module — so an edit re-discharges only the
@@ -215,19 +232,9 @@ public sealed class IncrementalDriver : IIncrementalDriver
         var requestedModuleVcKeys = new HashSet<(string Name, string Target)>(
             requestedList.Where(d => d.Kind == EntryKind.ModuleVc)
                 .Select(d => (d.Name, d.TargetFunction)));
-        // Resolve each requested VC's owning module by its source file, not by
-        // stripping its target FQN: an invariant VC targets Module.Shape.Transformer,
-        // so ModuleOf (which drops one segment) would yield Module.Shape and
-        // narrow enumeration to a module that doesn't exist. One module per file
-        // makes the file → name map exact.
-        var moduleByFile = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var snapshot in _modules)
-            moduleByFile[snapshot.FilePath] = snapshot.Module.Name;
-        var requestedVcModules = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var descriptor in requestedList)
-            if (descriptor.Kind == EntryKind.ModuleVc &&
-                moduleByFile.TryGetValue(descriptor.SourceFile, out var moduleName))
-                requestedVcModules.Add(moduleName);
+        var requestedVcModules = new HashSet<string>(
+            requestedList.Where(d => d.Kind == EntryKind.ModuleVc).Select(ModuleForDescriptor),
+            StringComparer.Ordinal);
         // An Instant-only batch never runs the cold proof / conjecture phase
         // (phase D), so a cold SMT/proof load never blocks the edit path —
         // those run on the Fast/Background lane. Instant-tier module VCs

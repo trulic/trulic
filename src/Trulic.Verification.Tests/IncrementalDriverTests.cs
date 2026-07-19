@@ -1092,6 +1092,63 @@ public class IncrementalDriverTests : IDisposable
     }
 
     [Fact]
+    public void ExecuteEntries_ModuleVcOnlyBatch_ScopesProofDischargeToOwningModule()
+    {
+        // #311 review: for a module-VC-ONLY batch, phase D must scope to the
+        // VC's REAL owning module so the module's verified proofs are available
+        // as axioms (proofs-as-axioms). The owning module is resolved by source
+        // file — ModuleOf on a 3-segment invariant target (Module.Shape.Transformer)
+        // yields a bogus Module.Shape that scopes phase D to nothing. Observable
+        // via the proof cache: the module's proof discharges even though only the
+        // invariant VC was requested.
+        var source = """
+            module Test.ReqMod
+
+            union S { Pending, Active }
+
+            shape Account {
+              Balance: Integer
+              Status: S
+
+              transitions on Status {
+                Deposit(amount: Integer) {
+                  Active => Active
+                    with { Balance: Balance + amount }
+                }
+
+                verify "deposit adds" {
+                  Deposit(Account { Balance: 5, Status: S.Active }, 3) is { Balance: 8 }
+                }
+              }
+
+              check Balance >= 0 rejects Bad("neg")
+            }
+
+            pure Twice(n: Integer): Integer
+              verify "sample" { (2) == 4 }
+              proof "twice is plus self" forall (n) { (n) == n + n }
+            {
+              return n * 2;
+            }
+            """;
+        var path = Path.Combine(_tempDir, "reqmod.trulic");
+        File.WriteAllText(path, source);
+        var cacheRoot = Path.Combine(_tempDir, "cache");
+        using var driver = IncrementalDriver.Create(new[] { (path, Parse(source)) }, cacheRoot);
+
+        var invVc = driver.ListEntries().Single(e =>
+            e.Kind == EntryKind.ModuleVc && e.Claim == ModuleVcClaim.InvariantPreservation);
+        // Overlapping (Deposit writes Balance, check reads Balance) → Background,
+        // so the async lane runs phase D.
+        Assert.Equal(VcTier.Background, invVc.Tier);
+
+        driver.ExecuteEntries(new[] { invVc });
+
+        var cached = ProofCache.LoadAllEntries(cacheRoot);
+        Assert.Contains(cached, e => e.Claim.TargetFunction == "Test.ReqMod.Twice");
+    }
+
+    [Fact]
     public void ApplyEdit_MovesRejectionVcHash_WhenOnlyWitnessVerifyChanges()
     {
         // #311 review: a rejection VC discharges witness-first — a passing
