@@ -406,17 +406,32 @@ public class LexerTests
         Assert.Equal(expected, token.Value);
     }
 
+    // The single message emitted by Lexer.SeparatorDiagnostic for every illegal
+    // digit-separator placement. Pinned in full (not by substring) so a wording
+    // mutation is caught.
+    private const string SeparatorMessage =
+        "Digit separator '_' may not lead, trail, double up, or sit next to the decimal point";
+
     [Theory]
-    [InlineData("1_")]     // trailing separator
-    [InlineData("1__0")]   // doubled separator
-    [InlineData("1_.5")]   // separator before the decimal point
-    [InlineData("3._5")]   // separator after the decimal point (fraction-leading, #512)
+    [InlineData("1_")]       // trailing separator
+    [InlineData("1__0")]     // doubled separator
+    [InlineData("1_.5")]     // separator before the decimal point
+    [InlineData("3._5")]     // separator after the decimal point (fraction-leading, #512)
     [InlineData("3._000_5")] // separator leading the fraction group (#512)
-    [InlineData("0x_FF")]  // leading separator in hex digits
+    [InlineData("0x_FF")]    // leading separator in hex digits
     public void NumericLiteral_WithBadSeparator_ReportsDiagnostic(string input)
     {
         var result = Lexer.Tokenize(input);
-        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.InvalidLiteral);
+
+        // Exactly one diagnostic: the whole set, not merely "contains one". Each
+        // bare literal starts at column 1, so the caret pins to (1,1). This keeps
+        // a later added input from masking a regressed or extra diagnostic.
+        var diag = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.InvalidLiteral, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(SeparatorMessage, diag.Message);
+        Assert.Equal(1, diag.Location.Line);
+        Assert.Equal(1, diag.Location.Column);
     }
 
     [Fact]
@@ -431,14 +446,22 @@ public class LexerTests
         var diag = Assert.Single(result.Diagnostics);
         Assert.Equal(DiagnosticCodes.InvalidLiteral, diag.Code);
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
-        Assert.Contains("next to the decimal point", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(SeparatorMessage, diag.Message);
         Assert.Equal(1, diag.Location.Line);
         Assert.Equal(8, diag.Location.Column); // the `3`, one-based, after `return `
 
+        // The whole token stream: `return`, the recovered `3.5` decimal, `;`, EOF.
         // The `.` and `_5` never surface as a Dot + identifier member access.
-        Assert.DoesNotContain(result.Tokens, t => t.Kind == TokenKind.Dot);
-        Assert.DoesNotContain(result.Tokens, t => t.Kind == TokenKind.Identifier && t.Value == "_5");
-        Assert.Contains(result.Tokens, t => t.Kind == TokenKind.DecimalLiteral);
+        Assert.Equal(
+            new[]
+            {
+                TokenKind.Return,
+                TokenKind.DecimalLiteral,
+                TokenKind.Semicolon,
+                TokenKind.Eof,
+            },
+            result.Tokens.Select(t => t.Kind).ToArray());
+        Assert.Equal("3.5", result.Tokens[1].Value);
     }
 
     [Fact]
