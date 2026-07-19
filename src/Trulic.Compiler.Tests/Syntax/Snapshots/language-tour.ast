@@ -32,6 +32,7 @@ ModuleDecl @1:1-188:3
         TypeArgs: []
       Checks: [1]
         [0] CheckClause @31:3-31:101
+          Label: <null>
           Condition: BinaryExpr @31:9-31:21
             Left: IdentifierExpr @31:9-31:14
               Name: "value"
@@ -50,25 +51,26 @@ ModuleDecl @1:1-188:3
       RejectsType: <null>
       Doc: DocComment @29:1-29:35
         Text: "Non-negative monetary amount."
-    [4] TypeAliasDecl @33:1-34:63
+    [4] TypeAliasDecl @33:1-34:74
       Name: "Quantity"
       BaseType: TypeRef @33:16-33:23
         Name: "Integer"
         TypeArgs: []
       Checks: [1]
-        [0] CheckClause @34:3-34:62
-          Condition: BinaryExpr @34:9-34:18
-            Left: IdentifierExpr @34:9-34:14
+        [0] CheckClause @34:3-34:73
+          Label: "positive"
+          Condition: BinaryExpr @34:20-34:29
+            Left: IdentifierExpr @34:20-34:25
               Name: "value"
             Operator: ">"
-            Right: LiteralExpr @34:17-34:18
+            Right: LiteralExpr @34:28-34:29
               Kind: Integer
               RawValue: "0"
-          RejectsExpr: CallExpr @34:27-34:62
-            Target: IdentifierExpr @34:27-34:42
+          RejectsExpr: CallExpr @34:38-34:73
+            Target: IdentifierExpr @34:38-34:53
               Name: "InvalidQuantity"
             Arguments: [1]
-              [0] LiteralExpr @34:43-34:61
+              [0] LiteralExpr @34:54-34:72
                 Kind: String
                 RawValue: "must be positive"
           Because: <null>

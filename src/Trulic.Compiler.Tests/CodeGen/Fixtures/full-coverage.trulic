@@ -32,7 +32,7 @@ type Money: Decimal
   check value >= 0.0 rejects InvalidMoney("must be non-negative") because "orders can't be negative"
 
 type Quantity: Integer
-  check value > 0 rejects InvalidQuantity("must be positive")
+  check "positive" value > 0 rejects InvalidQuantity("must be positive")
 
 // -----------------------------------------------------------------------------
 // Traits

@@ -378,19 +378,27 @@ public static class DocumentationJsonEmitter
         if (t.RejectsType is not null)
             w.WriteString("rejects", t.RejectsType.Format());
         if (t.Checks.Count > 0)
-            WriteChecksArray(w, t.Checks);
+            WriteChecksArray(w, t.Checks, "/types/" + t.Name);
         w.WriteEndObject();
     }
 
     /// <summary>
-    /// Writes a check clause object: the formatted condition expression, the
-    /// rejection expression, and (when present) the <c>because</c> rationale
-    /// string. Shared between type alias checks and (future) shape/entity
-    /// checks.
+    /// Writes a check clause object: the optional label (#210), a stable anchor
+    /// fragment, the formatted condition expression, the rejection expression,
+    /// and (when present) the <c>because</c> rationale string. Shared across all
+    /// four check surfaces. <paramref name="anchorBase"/> is the containing
+    /// declaration's fragment (e.g. <c>/types/Age</c>) and
+    /// <paramref name="index"/> the check's position within its scope; a
+    /// labelled check anchors on its label (<c>#/types/Age/check/at-least-18</c>)
+    /// and an unlabelled one falls back to its position
+    /// (<c>#/types/Age/check/0</c>).
     /// </summary>
-    private static void WriteCheckClause(Utf8JsonWriter w, CheckClause check)
+    private static void WriteCheckClause(Utf8JsonWriter w, CheckClause check, string anchorBase, int index)
     {
         w.WriteStartObject();
+        if (check.Label is not null)
+            w.WriteString("label", check.Label);
+        w.WriteString("anchor", CheckAnchor.Fragment(anchorBase, check.Label, index));
         w.WriteString("condition", TrulicExpressionFormatter.Format(check.Condition));
         w.WriteString("rejects", TrulicExpressionFormatter.Format(check.RejectsExpr));
         if (check.Because is not null)
@@ -654,7 +662,7 @@ public static class DocumentationJsonEmitter
         // `because` rationale — mirrors the type-alias check shape so
         // renderers can treat them uniformly.
         if (shape.Checks.Count > 0)
-            WriteChecksArray(w, shape.Checks);
+            WriteChecksArray(w, shape.Checks, "/shapes/" + shape.Name);
 
         // `implement` blocks (#408): the trait-field alias mapping that shows
         // how the shape satisfies a trait's contract.
@@ -668,7 +676,7 @@ public static class DocumentationJsonEmitter
 
         // Transition graph
         if (shape.Transitions is not null)
-            WriteTransitionGraph(w, shape.Transitions);
+            WriteTransitionGraph(w, shape.Transitions, "/shapes/" + shape.Name);
         else
             w.WriteNull("transitionGraph");
 
@@ -710,7 +718,7 @@ public static class DocumentationJsonEmitter
         // Top-level invariants (entity-wide checks). Same shape as type-alias
         // and shape checks so downstream renderers stay uniform.
         if (entity.Checks.Count > 0)
-            WriteChecksArray(w, entity.Checks);
+            WriteChecksArray(w, entity.Checks, "/entities/" + entity.Name);
 
         // `implement` blocks (#408).
         WriteImplementBlocks(w, entity.ImplementBlocks);
@@ -723,7 +731,7 @@ public static class DocumentationJsonEmitter
 
         // Transition graph
         if (entity.Transitions is not null)
-            WriteTransitionGraph(w, entity.Transitions);
+            WriteTransitionGraph(w, entity.Transitions, "/entities/" + entity.Name);
         else
             w.WriteNull("transitionGraph");
 
@@ -779,15 +787,15 @@ public static class DocumentationJsonEmitter
     /// a <c>check ... because ...</c> is declared round-trips through the
     /// documentation pipeline with identical shape.
     /// </summary>
-    private static void WriteChecksArray(Utf8JsonWriter w, IReadOnlyList<CheckClause> checks)
+    private static void WriteChecksArray(Utf8JsonWriter w, IReadOnlyList<CheckClause> checks, string anchorBase)
     {
         w.WriteStartArray("checks");
-        foreach (var check in checks)
-            WriteCheckClause(w, check);
+        for (var i = 0; i < checks.Count; i++)
+            WriteCheckClause(w, checks[i], anchorBase, i);
         w.WriteEndArray();
     }
 
-    private static void WriteTransitionGraph(Utf8JsonWriter w, TransitionsBlock transitions)
+    private static void WriteTransitionGraph(Utf8JsonWriter w, TransitionsBlock transitions, string anchorOwnerBase)
     {
         w.WriteStartObject("transitionGraph");
 
@@ -818,8 +826,12 @@ public static class DocumentationJsonEmitter
                     // Arrow-level guards carry any `because` rationale
                     // attached to a transition check. Emit them alongside
                     // the edge so consumers can show "why" next to "what".
+                    // The anchor base names the edge so each rendered guard is
+                    // addressable within the transitions-block label scope.
                     if (arrow.Checks.Count > 0)
-                        WriteChecksArray(w, arrow.Checks);
+                        WriteChecksArray(
+                            w, arrow.Checks,
+                            $"{anchorOwnerBase}/transitions/{entry.Name}/{source}-{target}");
                     if (arrow.Fulfills.Count > 0)
                     {
                         w.WriteStartArray("fulfills");
@@ -954,7 +966,7 @@ public static class DocumentationJsonEmitter
 
         // Preconditions (check ... rejects ...)
         if (func.Checks.Count > 0)
-            WriteChecksArray(w, func.Checks);
+            WriteChecksArray(w, func.Checks, "/functions/" + func.Name);
 
         // Fulfills from function, verify, proof, and conjecture blocks. All
         // four sites round-trip into the function-level `fulfills` so a

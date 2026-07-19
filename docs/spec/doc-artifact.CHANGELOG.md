@@ -16,7 +16,15 @@ When the shape changes:
 
 ## 0.12 — 2026-07 (current)
 
-### 2026-07 — Transition verifies, shape/entity tags, implement blocks, `@Secret` redaction (#504, #408, #406)
+### 2026-07 — Optional check labels + stable check anchors (#210)
+
+- `checkClause` objects gain two optional properties: `label` — the author's
+  chosen label when a check is written `check "at-least-18" value >= 18 …` — and
+  `anchor` — a stable fragment addressing the check (`#/types/Age/check/at-least-18`
+  when labelled, `#/types/Age/check/0` positionally when not). `anchor` is
+  always emitted; both are kept **optional** (not `required`) so artifacts and
+  consumers predating this addition stay valid under `0.12`. `label` is omitted
+  when the check carries none. Additive and non-breaking — no version bump.
 
 - `transitionGraph` gains two optional properties (#504): `capabilities` — the
   transitions block's `using [...]` clause — and `verifications` — its

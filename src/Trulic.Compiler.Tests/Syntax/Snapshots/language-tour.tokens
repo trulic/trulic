@@ -54,15 +54,16 @@ Colon            ":" @ 33:14-33:15
 TypeIdentifier   "Integer" @ 33:16-33:23
 Newline          "\n" @ 33:23-33:24
 Check            "check" @ 34:3-34:8
-Identifier       "value" @ 34:9-34:14
-GreaterThan      ">" @ 34:15-34:16
-IntegerLiteral   "0" @ 34:17-34:18
-Rejects          "rejects" @ 34:19-34:26
-TypeIdentifier   "InvalidQuantity" @ 34:27-34:42
-LParen           "(" @ 34:42-34:43
-StringLiteral    "must be positive" @ 34:43-34:61
-RParen           ")" @ 34:61-34:62
-Newline          "\n" @ 34:62-34:63
+StringLiteral    "positive" @ 34:9-34:19
+Identifier       "value" @ 34:20-34:25
+GreaterThan      ">" @ 34:26-34:27
+IntegerLiteral   "0" @ 34:28-34:29
+Rejects          "rejects" @ 34:30-34:37
+TypeIdentifier   "InvalidQuantity" @ 34:38-34:53
+LParen           "(" @ 34:53-34:54
+StringLiteral    "must be positive" @ 34:54-34:72
+RParen           ")" @ 34:72-34:73
+Newline          "\n" @ 34:73-34:74
 DocComment       "Anything priceable carries a monetary total." @ 40:1-40:49
 Newline          "\n" @ 40:49-40:50
 Trait            "trait" @ 41:1-41:6

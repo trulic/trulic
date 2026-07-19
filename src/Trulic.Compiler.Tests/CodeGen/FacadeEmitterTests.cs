@@ -137,6 +137,7 @@ public class FacadeEmitterTests
         // A validated alias param introduces a second, heterogeneous error
         // source (the validation string), so the channel stays `object`.
         var check = new CheckClause(
+            Label: null,
             new LiteralExpr(LiteralKind.Boolean, "true", Loc),
             new LiteralExpr(LiteralKind.String, "invalid", Loc),
             null,
@@ -166,6 +167,7 @@ public class FacadeEmitterTests
     public void Emit_AliasWithChecks_EmitsValidation()
     {
         var check = new CheckClause(
+            Label: null,
             new LiteralExpr(LiteralKind.Boolean, "true", Loc),
             new LiteralExpr(LiteralKind.String, "invalid", Loc),
             null,
@@ -225,6 +227,7 @@ public class FacadeEmitterTests
         // Ok(...) — must all carry DomainOutcome<T>, never the bare T (#501).
         var func = MakeFunction();
         var check = new CheckClause(
+            Label: null,
             new LiteralExpr(LiteralKind.Boolean, "true", Loc),
             new LiteralExpr(LiteralKind.String, "invalid", Loc),
             null,

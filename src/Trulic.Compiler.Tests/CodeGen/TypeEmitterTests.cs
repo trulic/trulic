@@ -51,6 +51,7 @@ public class TypeEmitterTests
             new List<CheckClause>
             {
                 new(
+                    null,
                     new BinaryExpr(
                         new IdentifierExpr("value", new SourceLocation(0, 0)),
                         ">=",

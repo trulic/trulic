@@ -195,7 +195,7 @@ public static class IfRejectPreconditionAnalyzer
             ? DiagnosticCodes.LetBoundIfRejectShouldBePrecondition
             : DiagnosticCodes.IfRejectShouldBePrecondition;
 
-        var newCheck = new CheckClause(negated, inlinedError, Because: null, ifs.Location);
+        var newCheck = new CheckClause(Label: null, negated, inlinedError, Because: null, ifs.Location);
         var toRemove = inlinedLets.Cast<AstNode>().Append(ifs).ToList();
         var rewrite = new PreconditionRewrite(func, ifs, toRemove, newCheck);
 

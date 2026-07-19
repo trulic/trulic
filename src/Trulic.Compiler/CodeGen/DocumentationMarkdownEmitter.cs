@@ -319,8 +319,8 @@ public static class DocumentationMarkdownEmitter
             if (t.Checks.Count > 0)
             {
                 sb.Append("**Constraints:**\n\n");
-                foreach (var check in t.Checks)
-                    WriteCheckClauseBullet(sb, check, config);
+                for (var i = 0; i < t.Checks.Count; i++)
+                    WriteCheckClauseBullet(sb, t.Checks[i], config, "/types/" + t.Name, i);
                 sb.Append('\n');
             }
         }
@@ -331,11 +331,23 @@ public static class DocumentationMarkdownEmitter
     /// <c>- `condition` rejects `rejects-expr`</c> optionally followed by
     /// <c>— &lt;because&gt;</c> when the check carries a rationale.
     /// </summary>
-    private static void WriteCheckClauseBullet(StringBuilder sb, CheckClause check, TrulicProjectConfig config)
+    private static void WriteCheckClauseBullet(
+        StringBuilder sb, CheckClause check, TrulicProjectConfig config, string anchorBase, int index)
     {
         var condition = EscapeCell(TrulicExpressionFormatter.Format(check.Condition));
         var rejects = EscapeCell(TrulicExpressionFormatter.Format(check.RejectsExpr));
-        sb.Append("- `").Append(condition).Append("` rejects `").Append(rejects).Append('`');
+        sb.Append("- ");
+        if (check.Label is not null)
+        {
+            // #210: a labelled check surfaces its label and carries a stable
+            // anchor (the fragment minus its leading `#`, since an HTML id has
+            // no `#`) so it can be linked and referenced by name across
+            // refactors. Unlabelled checks keep the plain bullet.
+            var fragment = CheckAnchor.Fragment(anchorBase, check.Label, index);
+            sb.Append("<a id=\"").Append(fragment.Substring(1)).Append("\"></a>")
+              .Append('`').Append(check.Label).Append("` ");
+        }
+        sb.Append('`').Append(condition).Append("` rejects `").Append(rejects).Append('`');
         if (check.Because is not null)
         {
             var because = TrackerLinkSubstitution.Apply(check.Because, config.Trackers);
@@ -403,7 +415,7 @@ public static class DocumentationMarkdownEmitter
             if (s.Fields.Count > 0)
                 WriteFieldsTable(sb, s.Fields);
             if (s.Checks.Count > 0)
-                WriteInvariantsSection(sb, s.Checks, config);
+                WriteInvariantsSection(sb, s.Checks, config, "/shapes/" + s.Name);
             WriteImplementBlocks(sb, s.ImplementBlocks);
             if (s.Examples.Count > 0)
                 WriteExamplesSection(sb, s.Examples, s.Fields, redactingTagNames);
@@ -430,7 +442,7 @@ public static class DocumentationMarkdownEmitter
             if (e.Fields.Count > 0)
                 WriteFieldsTable(sb, e.Fields);
             if (e.Checks.Count > 0)
-                WriteInvariantsSection(sb, e.Checks, config);
+                WriteInvariantsSection(sb, e.Checks, config, "/entities/" + e.Name);
             WriteImplementBlocks(sb, e.ImplementBlocks);
             if (e.Examples.Count > 0)
                 WriteExamplesSection(sb, e.Examples, e.Fields, redactingTagNames);
@@ -476,11 +488,12 @@ public static class DocumentationMarkdownEmitter
     /// <c>**Constraints:**</c> list; named differently because shapes declare
     /// invariants over composed state rather than simple value constraints.
     /// </summary>
-    private static void WriteInvariantsSection(StringBuilder sb, IReadOnlyList<CheckClause> checks, TrulicProjectConfig config)
+    private static void WriteInvariantsSection(
+        StringBuilder sb, IReadOnlyList<CheckClause> checks, TrulicProjectConfig config, string anchorBase)
     {
         sb.Append("**Invariants:**\n\n");
-        foreach (var check in checks)
-            WriteCheckClauseBullet(sb, check, config);
+        for (var i = 0; i < checks.Count; i++)
+            WriteCheckClauseBullet(sb, checks[i], config, anchorBase, i);
         sb.Append('\n');
     }
 
@@ -535,8 +548,8 @@ public static class DocumentationMarkdownEmitter
             if (f.Checks.Count > 0)
             {
                 sb.Append("**Preconditions:**\n\n");
-                foreach (var check in f.Checks)
-                    WriteCheckClauseBullet(sb, check, config);
+                for (var i = 0; i < f.Checks.Count; i++)
+                    WriteCheckClauseBullet(sb, f.Checks[i], config, "/functions/" + f.Name, i);
                 sb.Append('\n');
             }
 

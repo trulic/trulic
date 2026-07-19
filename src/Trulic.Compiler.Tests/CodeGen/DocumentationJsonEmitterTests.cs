@@ -2471,4 +2471,71 @@ public class DocumentationJsonEmitterTests
         Assert.Equal(0, tag.GetProperty("declaredIn").GetArrayLength());
         Assert.Equal(1, tag.GetProperty("appliedTo").GetArrayLength());
     }
+
+    // =========================================================================
+    // #210 — check labels and stable anchors
+    // =========================================================================
+
+    [Fact]
+    public void LabelledCheck_EmitsLabelAndLabelAnchor()
+    {
+        var json = EmitJson("""
+            module Demo.Labels
+
+            type Age: Integer
+              check "at-least-18" value >= 18 rejects InvalidAge
+            """);
+        var doc = ParseJson(json);
+        var check = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("types")[0].GetProperty("checks")[0];
+
+        Assert.Equal("at-least-18", check.GetProperty("label").GetString());
+        Assert.Equal("#/types/Age/check/at-least-18", check.GetProperty("anchor").GetString());
+    }
+
+    [Fact]
+    public void UnlabelledCheck_OmitsLabel_AndAnchorsPositionally()
+    {
+        var json = EmitJson("""
+            module Demo.Labels
+
+            type Age: Integer
+              check value >= 18 rejects InvalidAge
+              check value <= 130 rejects InvalidAge
+            """);
+        var doc = ParseJson(json);
+        var checks = doc.RootElement.GetProperty("modules")[0]
+            .GetProperty("types")[0].GetProperty("checks");
+
+        Assert.False(checks[0].TryGetProperty("label", out _));
+        Assert.Equal("#/types/Age/check/0", checks[0].GetProperty("anchor").GetString());
+        Assert.Equal("#/types/Age/check/1", checks[1].GetProperty("anchor").GetString());
+    }
+
+    [Fact]
+    public void CheckAnchor_UsesSurfaceSpecificBase_PerDeclarationKind()
+    {
+        var json = EmitJson("""
+            module Demo.Labels
+
+            shape Order {
+              Items: List
+              check "non-empty" Items.length > 0 rejects EmptyOrder
+            }
+
+            pure AddItem(order: String): String
+              rejects OrderError
+              check "within-cap" order.length < 10 rejects OrderError.TooMany
+            {
+              return order;
+            }
+            """);
+        var doc = ParseJson(json);
+        var module = doc.RootElement.GetProperty("modules")[0];
+        var shapeCheck = module.GetProperty("shapes")[0].GetProperty("checks")[0];
+        var funcCheck = module.GetProperty("functions")[0].GetProperty("checks")[0];
+
+        Assert.Equal("#/shapes/Order/check/non-empty", shapeCheck.GetProperty("anchor").GetString());
+        Assert.Equal("#/functions/AddItem/check/within-cap", funcCheck.GetProperty("anchor").GetString());
+    }
 }

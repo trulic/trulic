@@ -99,6 +99,13 @@ public sealed class SemanticAnalyzer
         foreach (var module in modules)
             AddModuleDiagnostics(module.Name, ReservedVariantNameAnalyzer.Analyze(module));
 
+        // Phase 0.25: validate optional check-clause labels (#210, TRULIC2074/
+        // TRULIC2075) — uniqueness within the containing declaration and label
+        // format. Runs on the original AST: labels are surface syntax, unaffected
+        // by UFCS lowering, and omitting a label is never a diagnostic.
+        foreach (var module in modules)
+            AddModuleDiagnostics(module.Name, CheckLabelAnalyzer.Analyze(module));
+
         // Phase 0.3: reject duplicate module names (TRULIC2060). Module name is
         // the identity every later pass keys on — the symbol-table map, import
         // resolution, and the emit namespace — so two modules sharing a name

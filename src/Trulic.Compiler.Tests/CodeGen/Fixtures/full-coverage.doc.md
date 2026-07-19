@@ -33,7 +33,7 @@ Non-negative monetary amount.
 
 **Constraints:**
 
-- `value > 0` rejects `InvalidQuantity("must be positive")`
+- <a id="/types/Quantity/check/positive"></a>`positive` `value > 0` rejects `InvalidQuantity("must be positive")`
 
 ## Traits
 

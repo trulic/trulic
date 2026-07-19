@@ -426,6 +426,7 @@ public class ContractValidatorTests
             ["Draft"],
             new IdentifierExpr("Active", Loc),
             [new CheckClause(
+                Label: null,
                 new IdentifierExpr("ok", Loc),
                 new QualifiedIdentifierExpr(["OrderError", "InvalidPayment"], Loc),
                 null, Loc)],
@@ -544,6 +545,7 @@ public class ContractValidatorTests
             ["Draft"],
             new IdentifierExpr("Active", Loc),
             [new CheckClause(
+                Label: null,
                 new IdentifierExpr("ok", Loc),
                 new QualifiedIdentifierExpr(["OrderError", "InvalidPayment"], rejectsLoc),
                 null, Loc)],
@@ -975,6 +977,7 @@ public class ContractValidatorTests
     {
         var error = MakeError("GuardError", "TooSmall");
         var check = new CheckClause(
+            Label: null,
             new BinaryExpr(new IdentifierExpr("n", Loc), ">=",
                 new LiteralExpr(LiteralKind.Integer, "10", Loc), Loc),
             new ConstructExpr(new TypeRef("GuardError.TooSmall", [], Loc), [], Loc),

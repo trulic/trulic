@@ -652,10 +652,12 @@
           "rejects": "SecurityError",
           "checks": [
             {
+              "anchor": "#/functions/Pbkdf2/check/0",
               "condition": "salt.length >= 8",
               "rejects": "SecurityError.WeakSalt { ActualLength: salt.length, MinimumLength: 8 }"
             },
             {
+              "anchor": "#/functions/Pbkdf2/check/1",
               "condition": "iterations >= 100000",
               "rejects": "SecurityError.WeakIterations { Actual: iterations, Minimum: 100000 }"
             }
@@ -750,10 +752,12 @@
           "rejects": "SecurityError",
           "checks": [
             {
+              "anchor": "#/functions/Pbkdf2Bytes/check/0",
               "condition": "salt.length >= 8",
               "rejects": "SecurityError.WeakSalt { ActualLength: salt.length, MinimumLength: 8 }"
             },
             {
+              "anchor": "#/functions/Pbkdf2Bytes/check/1",
               "condition": "iterations >= 100000",
               "rejects": "SecurityError.WeakIterations { Actual: iterations, Minimum: 100000 }"
             }

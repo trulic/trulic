@@ -617,6 +617,18 @@ public sealed partial class Parser
         var loc = Loc;
         Advance(); // check
 
+        // Optional label (#210): a leading string literal between `check` and
+        // the condition names the check. But a condition can itself begin with a
+        // string literal — `check "US" == country …`, `check "x".length > 0 …`,
+        // `check "x".contains(v) …` — where the string is the left operand. So a
+        // leading string is the label only when the token after it cannot
+        // continue an expression; an infix operator, a `.`/`(`/`[` postfix, or a
+        // `rejects` (an empty-looking condition) means the string starts the
+        // condition instead.
+        string? label = null;
+        if (Kind == TokenKind.StringLiteral && !StringContinuesAsCondition(Peek().Kind))
+            label = Advance().Value;
+
         var condition = ParseExpr();
         SkipNewlines();
 
@@ -641,8 +653,25 @@ public sealed partial class Parser
             _pos = saved;
         }
 
-        return Spanned(new CheckClause(condition, error, because, loc));
+        return Spanned(new CheckClause(label, condition, error, because, loc));
     }
+
+    /// <summary>
+    /// True when a token immediately following a leading string literal in a
+    /// <c>check</c> clause makes that string the start of the <em>condition</em>
+    /// (its left operand or an empty-looking condition), not a label (#210): an
+    /// infix operator, a <c>.</c>/<c>(</c>/<c>[</c> postfix continuation, or the
+    /// <c>rejects</c> keyword. Any other following token (an identifier, literal,
+    /// etc.) begins a fresh condition, so the string is the label.
+    /// </summary>
+    private static bool StringContinuesAsCondition(TokenKind afterString) => afterString is
+        TokenKind.OrOr or TokenKind.AndAnd
+        or TokenKind.EqualEqual or TokenKind.NotEqual
+        or TokenKind.LessThan or TokenKind.GreaterThan
+        or TokenKind.LessEqual or TokenKind.GreaterEqual
+        or TokenKind.Plus or TokenKind.Minus or TokenKind.Star or TokenKind.Slash
+        or TokenKind.Dot or TokenKind.LParen or TokenKind.LBracket
+        or TokenKind.Rejects;
 
     // -------------------------------------------------------------------------
     // Trait
