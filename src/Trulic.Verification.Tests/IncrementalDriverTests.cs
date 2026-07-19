@@ -1092,6 +1092,60 @@ public class IncrementalDriverTests : IDisposable
     }
 
     [Fact]
+    public void ApplyEdit_MovesRejectionVcHash_WhenOnlyWitnessVerifyChanges()
+    {
+        // #311 review: a rejection VC discharges witness-first — a passing
+        // `(args) rejects E.V` verify row on the target function witnesses the
+        // variant (Instant) vs the symbolic solver (Fast). Verify blocks are
+        // excluded from the function's transitive Logic Hash, so editing only a
+        // witness row (body unchanged) must still move the rejection VC's
+        // descriptor hash, or the LSP keeps publishing the stale result.
+        var before = Parse("""
+            module Test.WitEdit
+
+            error E { Bad }
+
+            pure F(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Bad
+              verify "ok" { (5) == 5 }
+              verify "bad witness" { (0 - 1) rejects E.Bad }
+            {
+              return n;
+            }
+            """);
+        var after = Parse("""
+            module Test.WitEdit
+
+            error E { Bad }
+
+            pure F(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Bad
+              verify "ok" { (5) == 5 }
+              verify "bad witness" { (0 - 2) rejects E.Bad }
+            {
+              return n;
+            }
+            """);
+        using var driver = IncrementalDriver.Create(new[] { ("we.trulic", before) });
+        ulong RejectHash() => driver.ListEntries()
+            .Single(e => e.Kind == EntryKind.ModuleVc
+                && e.Claim == ModuleVcClaim.RejectionCompleteness
+                && e.Name.Contains("Bad", StringComparison.Ordinal))
+            .LogicHash;
+        var targetBefore = driver.CurrentTargetHashes()["Test.WitEdit.F"];
+        var hashBefore = RejectHash();
+
+        driver.ApplyEdit("we.trulic", after);
+
+        // Function body logic is unchanged → target hash unchanged.
+        Assert.Equal(targetBefore, driver.CurrentTargetHashes()["Test.WitEdit.F"]);
+        // The witness verify changed → the rejection VC must be re-dirtied.
+        Assert.NotEqual(hashBefore, RejectHash());
+    }
+
+    [Fact]
     public void ListEntries_MultiArrowInvariantEntry_ProducesDistinctEntryNames()
     {
         // #311 P1: an invariant transition entry with >1 arrow and ≥1 check

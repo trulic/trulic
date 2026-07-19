@@ -486,8 +486,23 @@ public sealed class IncrementalDriver : IIncrementalDriver
         {
             var moduleList = modules.Select(m => m.Module).ToList();
             var pathList = modules.Select(m => m.FilePath).ToList();
+            // Per-function witness-verify content hash. A rejection VC
+            // discharges witness-first (ADR-0010): a passing `(args) rejects E.V`
+            // verify row on the target function decides whether the VC closes at
+            // the Instant witness tier or the symbolic solver. Those verify
+            // blocks are excluded from the function's transitive Logic Hash, so
+            // an edit to a witness row (body unchanged) would leave the VC's
+            // descriptor hash untouched and the LSP would keep publishing the
+            // stale result — fold the verify content in for rejection VCs.
+            var witnessVerifyHashes = BuildFunctionVerifyHashes(modules);
             foreach (var subject in ModuleVcGenerator.CollectSubjects(moduleList, pathList))
             {
+                var logicHash = ResolveModuleVcHash(subject.TargetFunction, targetHashes);
+                if (subject.Claim == ModuleVcClaim.RejectionCompleteness &&
+                    witnessVerifyHashes.TryGetValue(subject.TargetFunction, out var witnessHash))
+                {
+                    logicHash = LogicHasher.Combine(logicHash, witnessHash);
+                }
                 entries.Add(new EntryDescriptor(
                     Name: subject.EntryName,
                     SourceFile: subject.SourceFile,
@@ -496,7 +511,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                     TargetFunction: subject.TargetFunction,
                     Kind: EntryKind.ModuleVc,
                     Tier: subject.Tier,
-                    LogicHash: ResolveModuleVcHash(subject.TargetFunction, targetHashes),
+                    LogicHash: logicHash,
                     Claim: subject.Claim));
             }
         }
@@ -508,6 +523,30 @@ public sealed class IncrementalDriver : IIncrementalDriver
             // cycle. Their absence prunes stale rows via the normal
             // reconciliation path until the source analyses cleanly again.
         }
+    }
+
+    // Content hash of every function's verify blocks, keyed by Module.Fn. The
+    // assertions (not the block labels) carry the witness expectation
+    // `(args) rejects E.V`, so hashing them per assertion — mirroring the verify
+    // descriptor's own hashing — moves the key whenever a witness row is added,
+    // removed, or its expectation edited.
+    private static Dictionary<string, ulong> BuildFunctionVerifyHashes(
+        IReadOnlyList<ModuleSnapshot> modules)
+    {
+        var map = new Dictionary<string, ulong>(StringComparer.Ordinal);
+        foreach (var snapshot in modules)
+        {
+            foreach (var decl in snapshot.Module.Declarations)
+            {
+                if (decl is not FunctionDecl fn) continue;
+                ulong hash = 0;
+                foreach (var block in fn.VerifyBlocks)
+                    foreach (var assertion in block.Assertions)
+                        hash = LogicHasher.Combine(hash, LogicHasher.NodeHash(assertion));
+                map[$"{snapshot.Module.Name}.{fn.Name}"] = hash;
+            }
+        }
+        return map;
     }
 
     // A module VC's dirtiness tracks the transitive Logic Hash (#207) of its
