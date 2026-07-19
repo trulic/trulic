@@ -248,4 +248,61 @@ public class CommonEmitterTests
         var typeRef = new TypeRef("MyType", [TypeRef.Simple("String")], new SourceLocation(0, 0));
         Assert.Equal("MyType<string>", CommonEmitter.ResolveType(typeRef));
     }
+
+    // =========================================================================
+    // Tag attributes (#417): parameter tags emit the same attribute payload as
+    // field tags, differing only in the C# attribute target.
+    // =========================================================================
+
+    private static readonly SourceLocation Zero = new(0, 0);
+
+    [Fact]
+    public void EmitParameterTagAttributes_MirrorsFieldTagAttributes_ExceptTarget()
+    {
+        List<TagApplication> tags = [new("PII", [], Zero)];
+        Dictionary<string, TagDecl> decls = new()
+        {
+            ["PII"] = new TagDecl("PII", Propagates: true, Blocks: [], Fields: [], Zero),
+        };
+
+        var fieldForm = CommonEmitter.EmitFieldTagAttributes(tags, decls);
+        var paramForm = CommonEmitter.EmitParameterTagAttributes(tags, decls);
+
+        // Exact bytes for each target.
+        Assert.Equal("[property: TrulicTag(\"PII\", Propagates = true)] [property: PII] ", fieldForm);
+        Assert.Equal("[param: TrulicTag(\"PII\", Propagates = true)] [param: PII] ", paramForm);
+
+        // Byte-consistent: identical payload, only the attribute target differs.
+        Assert.Equal(fieldForm.Replace("property:", "param:"), paramForm);
+    }
+
+    [Fact]
+    public void EmitParameterTagAttributes_WithBlocks_EmitsBlocksArray()
+    {
+        List<TagApplication> tags = [new("Secret", [], Zero)];
+        Dictionary<string, TagDecl> decls = new()
+        {
+            ["Secret"] = new TagDecl("Secret", Propagates: true, Blocks: ["Logging"], Fields: [], Zero),
+        };
+
+        Assert.Equal(
+            "[param: TrulicTag(\"Secret\", Propagates = true, Blocks = new[] { \"Logging\" })] [param: Secret] ",
+            CommonEmitter.EmitParameterTagAttributes(tags, decls));
+    }
+
+    [Fact]
+    public void EmitParameterTagAttributes_UnknownTag_EmitsNameOnly()
+    {
+        List<TagApplication> tags = [new("External", [], Zero)];
+
+        Assert.Equal(
+            "[param: TrulicTag(\"External\")] [param: External] ",
+            CommonEmitter.EmitParameterTagAttributes(tags));
+    }
+
+    [Fact]
+    public void EmitParameterTagAttributes_NoTags_ReturnsEmpty()
+    {
+        Assert.Equal("", CommonEmitter.EmitParameterTagAttributes([]));
+    }
 }

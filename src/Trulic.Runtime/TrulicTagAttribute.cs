@@ -3,10 +3,13 @@ using System;
 namespace Trulic.Runtime;
 
 /// <summary>
-/// Applied to generated properties to carry Trulic tag metadata at runtime.
-/// Enables reflection-based governance checks and compliance tooling.
+/// Applied to generated properties and parameters to carry Trulic tag metadata
+/// at runtime. Enables reflection-based governance checks and compliance
+/// tooling — over shape/entity fields (properties) and over function/transition
+/// parameters alike (#417), so parameter-level governance (e.g. <c>@PII</c>) is
+/// as introspectable as field-level governance.
 /// </summary>
-[AttributeUsage(AttributeTargets.Property, AllowMultiple = true)]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter, AllowMultiple = true)]
 public sealed class TrulicTagAttribute : Attribute
 {
     /// <param name="name">The tag name as declared in the Trulic source.</param>

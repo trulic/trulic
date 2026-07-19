@@ -67,6 +67,31 @@ public class FacadeEmitterTests
     }
 
     [Fact]
+    public void Emit_TaggedAliasParam_EmitsParameterTagAttribute()
+    {
+        // #417: the facade is the public boundary surface a host reflects over
+        // for governance. A `@PII`-tagged parameter must carry the same
+        // attribute(s) on the facade method as on the underlying function —
+        // even though the facade parameter is primitive-bound (here `decimal`).
+        var piiTag = new TagApplication("PII", [], Loc);
+        var func = MakeFunction(
+            parameters: [new ParamDecl("Amount", TypeRef.Simple("Money"), [piiTag], Loc)]);
+        var context = new EmitContext(
+            new HashSet<string>(),
+            new Dictionary<string, TagDecl>
+            {
+                ["PII"] = new TagDecl("PII", Propagates: true, Blocks: [], Fields: [], Loc),
+            });
+
+        var result = FacadeEmitter.Emit([func], [MakeAlias()], context: context);
+
+        Assert.NotNull(result);
+        Assert.Contains(
+            "[param: TrulicTag(\"PII\", Propagates = true)] [param: PII] decimal amount",
+            result);
+    }
+
+    [Fact]
     public void Emit_WithFunctionsClassName_UsesPrefixedFacadeName()
     {
         var func = MakeFunction();

@@ -465,15 +465,52 @@ public static class CommonEmitter
         string.IsNullOrEmpty(name) ? name : char.ToUpperInvariant(name[0]) + name[1..];
 
     /// <summary>
-    /// Emits C# attribute syntax for a list of Trulic tags applied to a field.
-    /// Produces a unified <c>[property: TrulicTag("Name", Propagates=..., Blocks=...)]</c>
-    /// attribute (for runtime governance inspection) plus a per-tag attribute instance
-    /// for typed construction. Used by both shape and entity emitters so tagged fields
-    /// carry identical metadata regardless of whether the host type is a shape or entity.
+    /// Emits C# attribute syntax for a list of Trulic tags applied to a
+    /// <b>shape/entity field</b> (a record positional parameter). Produces a
+    /// unified <c>[property: TrulicTag("Name", Propagates=..., Blocks=...)]</c>
+    /// attribute (for runtime governance inspection) plus a per-tag attribute
+    /// instance for typed construction. Used by both shape and entity emitters
+    /// so tagged fields carry identical metadata regardless of whether the host
+    /// type is a shape or entity.
+    /// <para>
+    /// The <c>property:</c> target is required: the field lowers to a record
+    /// positional parameter where a bare attribute would bind to the parameter
+    /// (not the generated property), and the tag attribute is not valid there.
+    /// </para>
     /// </summary>
     public static string EmitFieldTagAttributes(
         IReadOnlyList<TagApplication> tags,
-        IReadOnlyDictionary<string, TagDecl>? tagDecls = null)
+        IReadOnlyDictionary<string, TagDecl>? tagDecls = null) =>
+        EmitTagAttributes(tags, tagDecls, "property");
+
+    /// <summary>
+    /// Emits C# attribute syntax for a list of Trulic tags applied to a
+    /// <b>function/transition parameter</b> (#417). Governance-relevant tags
+    /// (e.g. <c>@PII</c>) were previously surfaced only on shape fields, so a
+    /// host enforcing PII handling could reflect over field attributes but not
+    /// over parameter attributes — the "surface in host artifacts" contract was
+    /// half-met. This emits the <b>same</b> attribute payload as
+    /// <see cref="EmitFieldTagAttributes"/>, differing only in the attribute
+    /// target (<c>param:</c> — a method parameter is not a positional record
+    /// property), so field and parameter governance metadata stay byte-for-byte
+    /// consistent.
+    /// </summary>
+    public static string EmitParameterTagAttributes(
+        IReadOnlyList<TagApplication> tags,
+        IReadOnlyDictionary<string, TagDecl>? tagDecls = null) =>
+        EmitTagAttributes(tags, tagDecls, "param");
+
+    /// <summary>
+    /// Shared core for <see cref="EmitFieldTagAttributes"/> and
+    /// <see cref="EmitParameterTagAttributes"/>. <paramref name="target"/> is
+    /// the C# attribute-target keyword (<c>property</c> for record fields,
+    /// <c>param</c> for method parameters); it is the only difference between
+    /// the two emissions, keeping the governance payload identical.
+    /// </summary>
+    private static string EmitTagAttributes(
+        IReadOnlyList<TagApplication> tags,
+        IReadOnlyDictionary<string, TagDecl>? tagDecls,
+        string target)
     {
         if (tags.Count == 0) return "";
         var parts = new List<string>();
@@ -490,16 +527,13 @@ public static class CommonEmitter
                     trulicArgs.Add($"Blocks = new[] {{ {blocksLiteral} }}");
                 }
             }
-            parts.Add($"[property: TrulicTag({string.Join(", ", trulicArgs)})]");
+            parts.Add($"[{target}: TrulicTag({string.Join(", ", trulicArgs)})]");
 
-            // `property:` target: the field lowers to a record positional
-            // parameter, where a bare attribute would bind to the parameter
-            // (not the generated property) and the tag attribute is not valid.
             // The tag name is escaped so a tag named after a C# keyword still
             // emits a valid attribute usage.
             var attrName = EscapeCSharpIdentifier(t.Name);
             if (t.Args.Count == 0)
-                parts.Add($"[property: {attrName}]");
+                parts.Add($"[{target}: {attrName}]");
             else
             {
                 // #502: the emitted tag attribute declares a primary
@@ -518,7 +552,7 @@ public static class CommonEmitter
                         : t.Args;
                 var args = string.Join(", ",
                     ordered.Select(a => ExpressionEmitter.Emit(a.Value)));
-                parts.Add($"[property: {attrName}({args})]");
+                parts.Add($"[{target}: {attrName}({args})]");
             }
         }
         return string.Join(" ", parts) + " ";
