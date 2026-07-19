@@ -317,6 +317,10 @@ internal static class CheckSatisfiabilityGenerator
         };
     }
 
+    // Both error paths carry the subject's enumerated tier, not a hardcoded
+    // Fast: a Background-enumerated subject (uninterpreted base sort) that
+    // refuses or throws must still report Background, or the descriptor and the
+    // discharged row disagree on tier (#311 review).
     private static VerificationResult RefusedResult(ModuleVcSubject subject, string detail)
         => new(
             EntryName: subject.EntryName,
@@ -328,7 +332,7 @@ internal static class CheckSatisfiabilityGenerator
             TargetFunction: subject.TargetFunction,
             Claim: ModuleVcClaim.CheckSatisfiability,
             Reason: VerificationFailureReason.RefusedOperator,
-            Tier: VcTier.Fast);
+            Tier: subject.Tier);
 
     private static VerificationResult EncoderErrorResult(ModuleVcSubject subject, string detail)
         => new(
@@ -341,7 +345,7 @@ internal static class CheckSatisfiabilityGenerator
             TargetFunction: subject.TargetFunction,
             Claim: ModuleVcClaim.CheckSatisfiability,
             Reason: VerificationFailureReason.EncoderError,
-            Tier: VcTier.Fast);
+            Tier: subject.Tier);
 
     private static bool IsUninterpreted(Context ctx, Sort sort)
         => sort != ctx.IntSort && sort != ctx.RealSort && sort != ctx.BoolSort;

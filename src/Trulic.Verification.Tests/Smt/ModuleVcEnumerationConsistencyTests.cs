@@ -140,6 +140,27 @@ shape Account {
     }
 
     [Fact]
+    public void RefusedDischarge_OverBackgroundSubject_KeepsEnumeratedTier()
+    {
+        // #311 review: RefusedResult / EncoderErrorResult must carry the
+        // subject's enumerated tier, not a hardcoded Fast. A String refined
+        // alias is enumerated Background (uninterpreted sort); a check the
+        // encoder refuses (`value / 2` over that sort) must still discharge at
+        // Background so the enumerate/discharge tier-identity holds.
+        var subjects = ModuleVcGenerator.CollectSubjects(
+            new[] { TrulicParser.Parse("module T\n\ntype BadStr: String check value / 2 == 0 rejects Bad(\"x\")\n") },
+            new[] { "t.trulic" });
+        var subject = subjects.Single(s =>
+            s.Claim == ModuleVcClaim.CheckSatisfiability && s.TargetFunction == "T.BadStr");
+        Assert.Equal(VcTier.Background, subject.Tier);
+
+        var output = ModuleVcGenerator.Discharge(new[] { subject });
+        var row = Assert.Single(output.Results);
+        Assert.Equal(VerificationState.Refused, row.State);
+        Assert.Equal(subject.Tier, row.Tier);
+    }
+
+    [Fact]
     public void WitnessedRejection_IsEnumeratedFast_ButDischargesToInstantWitnessTier()
     {
         // The single inherent enumeration/discharge tier divergence (#311):
