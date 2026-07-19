@@ -87,8 +87,9 @@ internal static class InvariantPreservationGenerator
 
         foreach (var entry in transitions.Entries)
         {
-            foreach (var arrow in entry.Arrows)
+            for (int arrowIndex = 0; arrowIndex < entry.Arrows.Count; arrowIndex++)
             {
+                var arrow = entry.Arrows[arrowIndex];
                 // Every arrow assigns the target-field (the field the
                 // transitions block is keyed on). Anything else the arrow
                 // touches is in WithUpdates.
@@ -106,7 +107,14 @@ internal static class InvariantPreservationGenerator
                     var disjoint = !hasCall && !assigned.Overlaps(referenced);
 
                     subjects.Add(new ModuleVcSubject(
-                        EntryName: $"vc.invariant.{shapeName}.{entry.Name}.{checkIndex}",
+                        // The arrow index discriminates the VCs of a transformer
+                        // with more than one arrow (`A => C` and `B => C` under
+                        // one `T()`), which otherwise collide on the same
+                        // `{shape}.{transformer}.{check}` name and crash the LSP's
+                        // per-name reconcile (#311). It is stable across
+                        // location-only edits, so a shifted arrow repositions
+                        // rather than churning identity.
+                        EntryName: $"vc.invariant.{shapeName}.{entry.Name}.{arrowIndex}.{checkIndex}",
                         SourceFile: sourceFile,
                         Line: arrow.Location.Line,
                         Column: arrow.Location.Column,

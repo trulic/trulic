@@ -1092,6 +1092,45 @@ public class IncrementalDriverTests : IDisposable
     }
 
     [Fact]
+    public void ListEntries_MultiArrowInvariantEntry_ProducesDistinctEntryNames()
+    {
+        // #311 P1: an invariant transition entry with >1 arrow and ≥1 check
+        // must yield one uniquely-named VC per (arrow, check). Without an arrow
+        // discriminator both arrows collapsed to the same EntryName, and the
+        // LSP's ToDictionary(e => e.Name) reconcile threw on the first edit.
+        var module = Parse("""
+            module Test.MultiArrow
+
+            union S { Pending, Active, Closed }
+
+            shape Account {
+              Balance: Integer
+              Status: S
+
+              transitions on Status {
+                Reopen() {
+                  Closed => Active
+                  Pending => Active
+                }
+              }
+
+              check Balance >= 0 rejects Bad("neg")
+            }
+            """);
+        using var driver = IncrementalDriver.Create(new[] { ("ma.trulic", module) });
+        var invVcs = driver.ListEntries()
+            .Where(e => e.Kind == EntryKind.ModuleVc && e.Claim == ModuleVcClaim.InvariantPreservation)
+            .ToList();
+
+        // Two arrows × one check = two invariant VCs, with distinct names.
+        Assert.Equal(2, invVcs.Count);
+        Assert.Equal(2, invVcs.Select(e => e.Name).Distinct(StringComparer.Ordinal).Count());
+        // Reproduces the exact throwing operation from RepositionDecorationsLocked.
+        var byName = invVcs.ToDictionary(e => e.Name, StringComparer.Ordinal);
+        Assert.Equal(2, byName.Count);
+    }
+
+    [Fact]
     public void Dispose_UnloadsTheAssemblyLoadContext()
     {
         var module = Parse("""
