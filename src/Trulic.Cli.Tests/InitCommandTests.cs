@@ -104,6 +104,54 @@ public sealed class InitCommandTests : IDisposable
     }
 
     [Fact]
+    public void StarterConfig_ValidatesAgainstShippedSchema()
+    {
+        // The config `trulic init` writes references the shipped schema by URL;
+        // it must actually validate against that schema, or the editor flags the
+        // very file the tool just scaffolded (#479 — the schema previously had no
+        // `formatting` property under additionalProperties:false).
+        var (exit, _) = RunInit(_dir);
+        Assert.Equal(0, exit);
+
+        var schemaPath = Path.Combine(
+            RepoRoot(), "vscode-extension", "schemas", "trulic.schema.json");
+        Assert.True(File.Exists(schemaPath), $"shipped schema not found at {schemaPath}");
+        var schema = Json.Schema.JsonSchema.FromText(File.ReadAllText(schemaPath));
+
+        var node = System.Text.Json.Nodes.JsonNode.Parse(ReadFile("trulic.json"));
+        var result = schema.Evaluate(node, new Json.Schema.EvaluationOptions
+        {
+            OutputFormat = Json.Schema.OutputFormat.List,
+        });
+
+        if (!result.IsValid)
+        {
+            var messages = result.Details
+                .Where(d => !d.IsValid && d.Errors is not null)
+                .SelectMany(d => d.Errors!.Select(e => $"  {d.InstanceLocation} ({e.Key}): {e.Value}"));
+            Assert.Fail("scaffolded trulic.json failed schema validation:\n"
+                + string.Join("\n", messages));
+        }
+    }
+
+    private static string RepoRoot()
+    {
+        var dir = new DirectoryInfo(AppContext.BaseDirectory);
+        while (dir is not null)
+        {
+            if (Directory.Exists(Path.Combine(dir.FullName, "src"))
+                && Directory.Exists(Path.Combine(dir.FullName, "vscode-extension")))
+            {
+                return dir.FullName;
+            }
+            dir = dir.Parent;
+        }
+
+        throw new InvalidOperationException(
+            "Could not locate repo root (a directory containing both 'src' and 'vscode-extension').");
+    }
+
+    [Fact]
     public void StarterModule_PassesCompileVerify()
     {
         // The acceptance path: the scaffolded domain must verify green so the
