@@ -8,13 +8,29 @@ namespace Trulic.Compiler.Analysis;
 /// <summary>
 /// Refuses a <c>Decimal</c> division result flowing into an integer-typed
 /// position (#531). Trulic's <c>/</c> always yields a <c>Decimal</c> — it never
-/// silently truncates — so <c>return a / b</c> in an <c>Integer</c>-returning
-/// function, an integer-annotated <c>let</c>, or an integer-typed construction
-/// field is a narrowing the author must make explicit. Left implicit it lowered
+/// silently truncates — so a division reaching an integer landing site (an
+/// <c>Integer</c>/<c>Int64</c>/<c>Int32</c> return, an integer-annotated
+/// <c>let</c>, an integer-typed construction field, or an integer parameter of a
+/// call) is a narrowing the author must make explicit. Left implicit it lowered
 /// to uncompilable C# (<c>decimal</c> assigned to a <c>long</c>); flagged here it
 /// is a located <see cref="DiagnosticCodes.DivisionResultRequiresExplicitRounding"/>
 /// pointing at decorated division (<c>… rounded Floor to 0</c>), whose <c>to 0</c>
 /// whole-number result is usable where an integer is required.
+///
+/// <para>
+/// <b>Soundness goal.</b> No plain <c>/</c> whose <c>Decimal</c> result lands in
+/// an integer-typed position may reach codegen unflagged. Return positions are
+/// walked with the shared <see cref="BlockReturnSemantics"/> rule so the analyzer
+/// sees exactly the expressions the emitter turns into <c>return …;</c> —
+/// including nested <c>if</c>-expression branches and match-arm bodies (which the
+/// parser stores as <c>ExprStatement</c> wrappers). The other integer landing
+/// sites are found directly: an integer-annotated <c>let</c>, a call argument
+/// bound to an integer parameter, and integer-typed fields assigned in a
+/// construction, an <c>example</c>, a transition <c>with</c> update, or a field
+/// default. Bare trailing-expression block values (a block-valued <c>if</c>/match
+/// branch) are handled defensively but are not producible from valid source — the
+/// parser requires an explicit <c>return</c>.
+/// </para>
 ///
 /// <para>
 /// The analyzer stands up the minimum numeric-type inference the rule needs: a
@@ -40,130 +56,284 @@ public static class NumericNarrowingAnalyzer
 
         var diagnostics = new List<Diagnostic>();
 
-        foreach (var func in module.Declarations.OfType<FunctionDecl>())
+        // Module-local functions, for resolving a call's parameter types (first
+        // declaration wins on a duplicate name, matching symbol registration).
+        var functionsByName = new Dictionary<string, FunctionDecl>();
+        foreach (var f in module.Declarations.OfType<FunctionDecl>())
+            if (!functionsByName.ContainsKey(f.Name))
+                functionsByName[f.Name] = f;
+
+        var ctx = new Context(symbols, functionsByName, diagnostics);
+
+        foreach (var decl in module.Declarations)
         {
-            if (func.Body is not { } body)
-                continue;
+            switch (decl)
+            {
+                case FunctionDecl { Body: { } body } func:
+                    // Return sites: every expression the emitter lowers into
+                    // `return …;`, checked against the declared return type.
+                    WalkReturns(body, func.ReturnType, isReturnPosition: true, ctx);
+                    // Construction-field and call-argument landing sites anywhere
+                    // in the body's expression tree.
+                    WalkValueSites(body, ctx);
+                    break;
 
-            // Return sites: every `return <expr>` and the body's trailing
-            // expression yield the function's declared (success) return type.
-            WalkFunctionBody(body, func.ReturnType, symbols, diagnostics);
+                case ShapeDecl s:
+                    WalkStructureMembers(s.Fields, s.Examples, s.Transitions, ctx);
+                    break;
 
-            // Construction field-init sites (`Type { Field: <expr> }`) reachable
-            // in the body. Seeded from the body block — AstWalk does not descend
-            // through declaration nodes, only through the statement/expression
-            // tree beneath them.
-            WalkForConstructions(body, symbols, diagnostics);
+                case EntityDecl e:
+                    WalkStructureMembers(e.Fields, e.Examples, e.Transitions, ctx);
+                    break;
+
+                case ProjectionDecl p:
+                    // A projection builds its state through constructions / calls;
+                    // those field/argument landing sites are the reachable
+                    // integer narrowing positions in a handler.
+                    WalkValueSites(p.InitBlock, ctx);
+                    foreach (var handler in p.Handlers)
+                        WalkValueSites(handler.Body, ctx);
+                    break;
+            }
         }
-
-        // Field defaults can also hold a construction with an integer field.
-        foreach (var field in module.Declarations.SelectMany(FieldsWithDefaults))
-            WalkForConstructions(field.Default!, symbols, diagnostics);
 
         return diagnostics;
     }
 
+    /// <summary>Threaded state — the symbol table (alias / field / callee
+    /// resolution), the module's functions, and the diagnostic sink.</summary>
+    private sealed record Context(
+        SymbolTable Symbols,
+        IReadOnlyDictionary<string, FunctionDecl> Functions,
+        List<Diagnostic> Diagnostics);
+
     // -------------------------------------------------------------------------
-    // Return / let sites
+    // Return positions (mirrors BlockReturnSemantics / TaintAnalyzer)
     // -------------------------------------------------------------------------
 
-    private static void WalkFunctionBody(
-        Block body, TypeRef returnType, SymbolTable symbols, List<Diagnostic> diagnostics)
+    private static void WalkReturns(Block block, TypeRef returnType, bool isReturnPosition, Context ctx)
     {
-        WalkStatementsForReturns(body.Statements, returnType, symbols, diagnostics);
-
-        // The body's trailing expression is the function's return value.
-        if (body.TrailingExpr is not null)
-            CheckValueAgainstType(body.TrailingExpr, returnType, symbols, diagnostics);
-    }
-
-    private static void WalkStatementsForReturns(
-        IReadOnlyList<AstNode> statements, TypeRef returnType, SymbolTable symbols, List<Diagnostic> diagnostics)
-    {
-        foreach (var stmt in statements)
+        foreach (var stmt in block.Statements)
         {
             switch (stmt)
             {
                 case ReturnStatement ret:
-                    CheckValueAgainstType(ret.Value, returnType, symbols, diagnostics);
+                    CheckValue(ret.Value, returnType, ctx);
                     break;
+
                 case LetStatement { TypeAnnotation: { } annotation } let:
-                    CheckValueAgainstType(let.Value, annotation, symbols, diagnostics);
+                    CheckValue(let.Value, annotation, ctx);
                     break;
+
                 case IfStatement ifs:
-                    // A `return` nested in either branch still targets the
-                    // function's return type; a trailing expression of a
-                    // statement-position branch is reached instead through the
-                    // enclosing return/let site (as an if-expression value).
-                    WalkStatementsForReturns(ifs.ThenBlock.Statements, returnType, symbols, diagnostics);
+                    // Each branch inherits the enclosing return position: in tail
+                    // position the branch's trailing expression is emitted as a
+                    // `return …;` (BlockReturnSemantics / EmitBlock).
+                    WalkReturns(ifs.ThenBlock, returnType, isReturnPosition, ctx);
                     if (ifs.ElseBlock is { } elseBlock)
-                        WalkStatementsForReturns(elseBlock.Statements, returnType, symbols, diagnostics);
+                        WalkReturns(elseBlock, returnType, isReturnPosition, ctx);
+                    break;
+
+                case ExprStatement { Expression: MatchExpr match } when BlockReturnSemantics.IsStatementShaped(match):
+                    WalkMatchReturns(match, returnType, isReturnPosition: true, ctx);
+                    break;
+            }
+        }
+
+        if (block.TrailingExpr is null)
+            return;
+
+        // A statement-shaped trailing match lowers to a switch statement whose
+        // arms return themselves; every other trailing expression returns its
+        // own value.
+        if (block.TrailingExpr is MatchExpr trailingMatch && BlockReturnSemantics.IsStatementShaped(trailingMatch))
+        {
+            WalkMatchReturns(trailingMatch, returnType, isReturnPosition, ctx);
+            return;
+        }
+
+        if (isReturnPosition)
+            CheckValue(block.TrailingExpr, returnType, ctx);
+    }
+
+    private static void WalkMatchReturns(MatchExpr match, TypeRef returnType, bool isReturnPosition, Context ctx)
+    {
+        foreach (var arm in match.Arms)
+        {
+            switch (arm.Body)
+            {
+                case Block armBlock:
+                    WalkReturns(armBlock, returnType, isReturnPosition, ctx);
+                    break;
+                case ReturnStatement ret:
+                    CheckValue(ret.Value, returnType, ctx);
+                    break;
+                default:
+                    // An expression arm of a statement-shaped match lowers to
+                    // `case …: return <expr>;` in return position.
+                    if (isReturnPosition)
+                        CheckValue(arm.Body, returnType, ctx);
                     break;
             }
         }
     }
 
     /// <summary>
-    /// Checks a value expression against a required type. If-expression branches
-    /// and match-arm bodies each produce the value, so the requirement flows into
-    /// them; every other form is tested directly for a narrowing division.
+    /// Checks a value expression against a required type. If-expression branches,
+    /// match-arm bodies, and a block's trailing expression each produce the
+    /// value, so the requirement flows into them; an <c>ExprStatement</c> wrapper
+    /// (how a plain match arm body is stored) is unwrapped first; every other form
+    /// is tested directly for a narrowing division.
     /// </summary>
-    private static void CheckValueAgainstType(
-        AstNode value, TypeRef requiredType, SymbolTable symbols, List<Diagnostic> diagnostics)
+    private static void CheckValue(AstNode value, TypeRef requiredType, Context ctx)
     {
-        switch (value)
+        switch (Unwrap(value))
         {
             case IfExpr ife:
-                CheckValueAgainstType(ife.ThenBranch, requiredType, symbols, diagnostics);
-                CheckValueAgainstType(ife.ElseBranch, requiredType, symbols, diagnostics);
+                CheckValue(ife.ThenBranch, requiredType, ctx);
+                CheckValue(ife.ElseBranch, requiredType, ctx);
                 return;
             case MatchExpr match:
                 foreach (var arm in match.Arms)
-                    CheckValueAgainstType(arm.Body, requiredType, symbols, diagnostics);
+                    CheckValue(arm.Body, requiredType, ctx);
                 return;
-            default:
-                ReportIfNarrowing(value, requiredType, symbols, diagnostics);
+            case Block block when block.TrailingExpr is not null:
+                CheckValue(block.TrailingExpr, requiredType, ctx);
+                return;
+            case var unwrapped:
+                ReportIfNarrowing(unwrapped, requiredType, ctx);
                 return;
         }
     }
 
+    /// <summary>Unwraps the <c>ExprStatement</c> a plain match-arm body is stored
+    /// in, so its inner expression is classified rather than the wrapper.</summary>
+    private static AstNode Unwrap(AstNode node) =>
+        node is ExprStatement es ? Unwrap(es.Expression) : node;
+
     // -------------------------------------------------------------------------
-    // Construction field-init sites
+    // Shape / entity member landing sites: field defaults, example assignments,
+    // and transition `with` updates all assign into the declaring type's fields.
     // -------------------------------------------------------------------------
 
-    private static void WalkForConstructions(
-        AstNode node, SymbolTable symbols, List<Diagnostic> diagnostics)
+    private static void WalkStructureMembers(
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<ExampleBlock> examples,
+        TransitionsBlock? transitions,
+        Context ctx)
     {
-        if (node is ConstructExpr construct)
+        // Field defaults narrow to the field's own type.
+        foreach (var field in fields)
         {
-            var declFields = FieldsOf(construct.Type.Name, symbols);
-            if (declFields is not null)
+            if (field.Default is not { } def)
+                continue;
+            CheckValue(def, field.Type, ctx);
+            WalkValueSites(def, ctx);
+        }
+
+        foreach (var example in examples)
+            foreach (var assignment in example.Assignments)
+                CheckFieldAssignment(assignment, fields, ctx);
+
+        if (transitions is not null)
+        {
+            foreach (var arrow in transitions.Entries.SelectMany(e => e.Arrows))
             {
-                foreach (var assignment in construct.Assignments)
+                foreach (var update in arrow.WithUpdates)
+                    CheckFieldAssignment(update, fields, ctx);
+                // A check condition or the target variant can carry a division
+                // into a call / construction argument.
+                foreach (var check in arrow.Checks)
+                    WalkValueSites(check.Condition, ctx);
+                WalkValueSites(arrow.TargetVariant, ctx);
+            }
+        }
+    }
+
+    /// <summary>Checks a field assignment (an example row or a transition
+    /// <c>with</c> update) against the declared field's type, then walks its
+    /// value for nested construction / call landing sites. Deep-path assignments
+    /// (<c>a.b: …</c>) are left to codegen's construct-field coercion, matching
+    /// the construction-field handling.</summary>
+    private static void CheckFieldAssignment(
+        FieldAssignment assignment, IReadOnlyList<FieldDecl> fields, Context ctx)
+    {
+        if (assignment.Path.Count == 1 &&
+            fields.FirstOrDefault(f => f.Name == assignment.Path[0]) is { } field)
+        {
+            CheckValue(assignment.Value, field.Type, ctx);
+        }
+        WalkValueSites(assignment.Value, ctx);
+    }
+
+    // -------------------------------------------------------------------------
+    // Construction-field and call-argument landing sites
+    // -------------------------------------------------------------------------
+
+    private static void WalkValueSites(AstNode node, Context ctx)
+    {
+        switch (node)
+        {
+            case ConstructExpr construct:
+            {
+                var declFields = FieldsOf(construct.Type.Name, ctx.Symbols);
+                if (declFields is not null)
                 {
-                    // Root-field assignments (`Field: <expr>`) carry a directly
-                    // resolvable declared type; deep paths are left to the
-                    // construct-field coercion in codegen.
-                    if (assignment.Path.Count != 1)
-                        continue;
-                    var field = declFields.FirstOrDefault(f => f.Name == assignment.Path[0]);
-                    if (field is not null)
-                        ReportIfNarrowing(assignment.Value, field.Type, symbols, diagnostics);
+                    foreach (var assignment in construct.Assignments)
+                    {
+                        // Root-field assignments (`Field: <expr>`) carry a directly
+                        // resolvable declared type; deep paths are left to the
+                        // construct-field coercion in codegen.
+                        if (assignment.Path.Count != 1)
+                            continue;
+                        var field = declFields.FirstOrDefault(f => f.Name == assignment.Path[0]);
+                        if (field is not null)
+                            CheckValue(assignment.Value, field.Type, ctx);
+                    }
                 }
+                break;
+            }
+
+            case CallExpr call when ResolveCallee(call.Target, ctx) is { } callee
+                                    && callee.Params.Count == call.Arguments.Count:
+            {
+                for (var i = 0; i < call.Arguments.Count; i++)
+                    CheckValue(call.Arguments[i], callee.Params[i].Type, ctx);
+                break;
             }
         }
 
         foreach (var child in AstWalk.Children(node))
-            WalkForConstructions(child, symbols, diagnostics);
+            WalkValueSites(child, ctx);
     }
 
-    private static IEnumerable<FieldDecl> FieldsWithDefaults(AstNode decl) =>
-        (decl switch
+    /// <summary>Resolves a call target to its declaring function (module-local
+    /// first, then imported / alias-qualified). Non-function targets — variant
+    /// constructors, intrinsics, unresolved names — return <c>null</c> and are
+    /// not argument-checked.</summary>
+    private static FunctionDecl? ResolveCallee(AstNode target, Context ctx)
+    {
+        switch (target)
         {
-            ShapeDecl s => s.Fields,
-            EntityDecl e => e.Fields,
-            _ => (IReadOnlyList<FieldDecl>)System.Array.Empty<FieldDecl>(),
-        }).Where(f => f.Default is not null);
+            case IdentifierExpr id:
+                if (ctx.Functions.TryGetValue(id.Name, out var local))
+                    return local;
+                return ctx.Symbols.ResolveFunction(id.Name)?.Declaration as FunctionDecl;
+
+            case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
+            {
+                var name = qid.Parts[^1];
+                var qualifier = string.Join(".", qid.Parts.Take(qid.Parts.Count - 1));
+                if (ctx.Symbols.ResolveFunction(qualifier + "." + name)?.Declaration is FunctionDecl direct)
+                    return direct;
+                var last = qid.Parts[^2];
+                return ctx.Symbols.ResolveFunction(last + "." + name)?.Declaration as FunctionDecl;
+            }
+
+            default:
+                return null;
+        }
+    }
 
     private static IReadOnlyList<FieldDecl>? FieldsOf(string typeName, SymbolTable symbols) =>
         symbols.ResolveType(typeName)?.Declaration switch
@@ -177,10 +347,9 @@ public static class NumericNarrowingAnalyzer
     // Narrowing test
     // -------------------------------------------------------------------------
 
-    private static void ReportIfNarrowing(
-        AstNode value, TypeRef requiredType, SymbolTable symbols, List<Diagnostic> diagnostics)
+    private static void ReportIfNarrowing(AstNode value, TypeRef requiredType, Context ctx)
     {
-        if (ClassifyType(requiredType, symbols) != NumericClass.Integer)
+        if (ClassifyType(requiredType, ctx.Symbols) != NumericClass.Integer)
             return;
         if (ClassifyExpr(value) != NumericClass.Decimal)
             return;
@@ -189,7 +358,7 @@ public static class NumericNarrowingAnalyzer
         if (!ContainsPlainDivision(value))
             return;
 
-        diagnostics.Add(new Diagnostic(
+        ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.DivisionResultRequiresExplicitRounding,
             $"this division produces a Decimal, but a value of type '{requiredType.Format()}' is " +
             "required here; `/` never truncates, so the narrowing must be explicit",

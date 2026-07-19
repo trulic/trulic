@@ -137,6 +137,214 @@ public class NumericNarrowingAnalyzerTests
         Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
     }
 
+    // --- Completeness gaps (review round: gemini / Codex / coordinator) -------
+
+    [Fact]
+    public void Gap1_DivisionInNestedIfExpression_ReturnedAsInteger_IsError()
+    {
+        // A value flows through nested if-expression branches; the requirement
+        // must recurse into every branch, not stop at the outer if-expression.
+        var diags = Analyze("""
+            module Test.Narrow
+            pure Div(a: Integer, flag: Boolean): Integer
+            {
+              return if (flag) { if (flag) { a / 2 } else { a } } else { a };
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+    }
+
+    [Fact]
+    public void Gap5_DivisionInExplicitReturnInsideIfStatementBranch_IsError()
+    {
+        // An explicit `return` inside an if-statement branch targets the function
+        // return type; the return-position walk must descend into the branch.
+        var diags = Analyze("""
+            module Test.Narrow
+            pure Div(a: Integer, flag: Boolean): Integer
+            {
+              if (flag) {
+                return a / 2;
+              }
+              return a;
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+    }
+
+    [Fact]
+    public void Gap6_DivisionInMatchArm_ReturnedAsInteger_IsError()
+    {
+        // Match arm bodies are ExprStatement-wrapped; the wrapper must be
+        // unwrapped before classifying the arm value.
+        var diags = Analyze("""
+            module Test.Narrow
+            pure Div(a: Integer, flag: Boolean): Integer
+            {
+              return match (flag) {
+                true => a / 2
+                _ => a
+              };
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+    }
+
+    [Fact]
+    public void Gap2_DivisionInConstructionField_ThroughIfExpression_IsError()
+    {
+        // A construction field whose value is an if-expression must route through
+        // the value-checking path, not classify the whole if-expression.
+        var diags = Analyze("""
+            module Test.Narrow
+            shape Split { Count: Integer, Rate: Decimal }
+            pure Make(a: Integer, flag: Boolean): Split
+            {
+              return Split { Count: if (flag) { a / 2 } else { a }, Rate: 0.5 };
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+    }
+
+    [Fact]
+    public void Gap3_DivisionAsIntegerCallArgument_IsError()
+    {
+        // A call argument narrows to the callee's parameter type: `Sink(a / 2)`
+        // where `Sink` takes an Integer would otherwise emit `(decimal)…` into a
+        // `long` parameter.
+        var diags = Analyze("""
+            module Test.Narrow
+            pure Sink(n: Integer): Integer { return n; }
+            pure Caller(a: Integer): Decimal { return Sink(a / 2) + 0.0; }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Contains("'Integer'", d.Message);
+    }
+
+    [Fact]
+    public void Gap4_DivisionInExampleField_IsError()
+    {
+        // An example lowers to the record constructor; a division into an integer
+        // field would emit `(decimal)…` into a `long` constructor argument.
+        var diags = Analyze("""
+            module Test.Narrow
+            shape S {
+              Count: Integer
+              example X {
+                Count: 6 / 2
+              }
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Contains("'Integer'", d.Message);
+    }
+
+    [Fact]
+    public void Gap4_DivisionInTransitionWithUpdate_IsError()
+    {
+        // A transition `with { IntegerField: a / b }` update assigns into the
+        // entity's integer field — the same narrowing as a construction field.
+        var diags = Analyze("""
+            module Test.Narrow
+            union St {
+              Draft
+              Done
+            }
+            entity E {
+              Id: Uuid
+              Status: St
+              Count: Integer
+              transitions on Status {
+                Go(a: Integer) {
+                  Draft => Done
+                    with { Count: a / 2 }
+                }
+              }
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+        Assert.Contains("'Integer'", d.Message);
+    }
+
+    [Fact]
+    public void Gap2b_DivisionInMatchExpression_InConstructionField_IsError()
+    {
+        var diags = Analyze("""
+            module Test.Narrow
+            shape S { Count: Integer, Rate: Decimal }
+            pure Make(a: Integer, flag: Boolean): S
+            {
+              return S {
+                Count: match (flag) { true => a / 2
+                  _ => a },
+                Rate: 0.5
+              };
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DivisionResultRequiresExplicitRounding, d.Code);
+    }
+
+    // --- Guardrails: these must NOT be flagged --------------------------------
+
+    [Fact]
+    public void Gap6Neg_MatchArm_DivisionConsumedByCall_IsAccepted()
+    {
+        // The arm value is a call (Unknown class); the division is an argument to
+        // a Decimal parameter, so neither the arm nor the argument narrows.
+        Assert.Empty(Analyze("""
+            module Test.Narrow
+            pure Wrap(x: Decimal): Decimal { return x; }
+            pure P(a: Integer, flag: Boolean): Decimal
+            {
+              return match (flag) {
+                true => Wrap(a / 2)
+                _ => 1.0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void Neg_DivisionInsideCheckClauseComparison_IsAccepted()
+    {
+        // A `check` is a Boolean predicate — `a / 2 > 0` is a comparison, not a
+        // narrowing to an integer landing position.
+        Assert.Empty(Analyze("""
+            module Test.Narrow
+            error E { Bad }
+            pure F(a: Integer): Decimal
+              rejects E
+              check a / 2 > 0.0 rejects E.Bad
+            { return a / 2; }
+            """));
+    }
+
+    [Fact]
+    public void Neg_DivisionAsDecimalCallArgument_IsAccepted()
+    {
+        Assert.Empty(Analyze("""
+            module Test.Narrow
+            pure Sink(x: Decimal): Decimal { return x; }
+            pure Caller(a: Integer): Decimal { return Sink(a / 2); }
+            """));
+    }
+
     // --- Happy path -----------------------------------------------------------
 
     [Fact]

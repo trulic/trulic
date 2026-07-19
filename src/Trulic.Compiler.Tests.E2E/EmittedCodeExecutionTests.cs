@@ -303,6 +303,38 @@ public class EmittedCodeExecutionTests
         Assert.Equal(0.25m, (decimal)t.GetMethod("DecByDecimal")!.Invoke(null, new object[] { 1.0m })!);
     }
 
+    /// <summary>
+    /// #531 completeness (call-argument landing site): a division narrowed to an
+    /// integer parameter is refused before codegen (TRULIC2076), and the explicit
+    /// `rounded Floor to 0` form compiles through Roslyn and executes.
+    /// </summary>
+    [Fact]
+    public void IntegerCallArgumentDivision_ImplicitRefused_ExplicitCompilesAndExecutes()
+    {
+        var implicitErrors = SemanticAnalyzer.Analyze([TrulicParser.Parse("""
+            module Test.Arg531
+            pure Sink(n: Integer): Integer
+              verify "identity" { (3) == 3 }
+            { return n; }
+            pure Caller(a: Integer): Integer
+              verify "halves via sink" { (6) == 3 }
+            { return Sink(a / 2); }
+            """)]).Diagnostics.Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error).ToList();
+        Assert.Contains(implicitErrors, d =>
+            d.Code == Diagnostics.DiagnosticCodes.DivisionResultRequiresExplicitRounding);
+
+        var caller = LoadFunction("""
+            module Test.Arg531
+            pure Sink(n: Integer): Integer
+              verify "identity" { (3) == 3 }
+            { return n; }
+            pure Caller(a: Integer): Integer
+              verify "halves via sink" { (6) == 3 }
+            { return Sink(a / 2 rounded Floor to 0); }
+            """, "Test.Arg531.Arg531Functions", "Caller");
+        Assert.Equal(3L, (long)caller.Invoke(null, new object[] { 6L })!);
+    }
+
     private static MethodInfo LoadFunction(string source, string functionsTypeName, string methodName)
     {
         var assembly = LoadAssembly(source);
