@@ -58,7 +58,7 @@ public static class ModuleVcGenerator
         // halves compose to the original whole-module behaviour, so callers of
         // Run see byte-identical results (#311).
         => Discharge(
-            CollectSubjects(modules, modulePaths, limitToModules),
+            CollectSubjects(modules, modulePaths, limitToModules, cancellationToken),
             verifiedProofs, witnessedVariants, cancellationToken);
 
     /// <summary>
@@ -82,7 +82,8 @@ public static class ModuleVcGenerator
     internal static IReadOnlyList<ModuleVcSubject> CollectSubjects(
         IReadOnlyList<ModuleDecl> modules,
         IReadOnlyList<string> modulePaths,
-        IReadOnlySet<string>? limitToModules = null)
+        IReadOnlySet<string>? limitToModules = null,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(modules);
         ArgumentNullException.ThrowIfNull(modulePaths);
@@ -95,6 +96,11 @@ public static class ModuleVcGenerator
         var subjects = new List<ModuleVcSubject>();
         for (int i = 0; i < modules.Count; i++)
         {
+            // Enumeration runs under the driver lock, so observe cancellation
+            // between modules — a superseded background cycle bails here instead
+            // of building every module's analysis before the discharge loop can
+            // see the token (#311 review).
+            cancellationToken.ThrowIfCancellationRequested();
             // Skip enumeration for modules outside the requested subset. The
             // analysis below is still built over the full `modules` set, so an
             // imported alias field on an enumerated module resolves correctly;

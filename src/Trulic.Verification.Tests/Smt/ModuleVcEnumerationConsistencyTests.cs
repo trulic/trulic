@@ -140,6 +140,19 @@ shape Account {
     }
 
     [Fact]
+    public void CollectSubjects_ObservesCancellation()
+    {
+        // #311 review: enumeration runs under the driver lock, so a superseded
+        // background cycle must be able to bail during CollectSubjects too.
+        using var cts = new System.Threading.CancellationTokenSource();
+        cts.Cancel();
+        Assert.ThrowsAny<System.OperationCanceledException>(() =>
+            ModuleVcGenerator.CollectSubjects(
+                new[] { TrulicParser.Parse(Source) }, new[] { "c.trulic" },
+                cancellationToken: cts.Token));
+    }
+
+    [Fact]
     public void RefusedDischarge_OverBackgroundSubject_KeepsEnumeratedTier()
     {
         // #311 review: RefusedResult / EncoderErrorResult must carry the

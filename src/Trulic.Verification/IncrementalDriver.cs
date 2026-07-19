@@ -320,7 +320,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
             IReadOnlySet<string>? witnessedVariants = null)
         {
             var subjects = ModuleVcGenerator
-                .CollectSubjects(moduleList, pathList, requestedVcModules)
+                .CollectSubjects(moduleList, pathList, requestedVcModules, cancellationToken)
                 .Where(s => requestedModuleVcKeys.Contains((s.EntryName, s.TargetFunction)))
                 .ToList();
             if (subjects.Count == 0) return;
