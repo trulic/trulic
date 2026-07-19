@@ -186,6 +186,59 @@ public class MessageSnapshotTests
                   Weird note about { characters.
                 }
                 """,
+
+            // The missing-`;` caret must anchor one column past the closing
+            // quote, not inside the string literal (`Value` drops the quotes),
+            // so the rendered caret sits after `"hello"` (#483).
+            ["caret-after-string-literal"] = "module Test.Bad\n"
+                + "pure Greet(): String\n"
+                + "{\n"
+                + "  return \"hello\"\n"
+                + "}\n",
+
+            // A leading comparison operator outside a pattern position is a
+            // missing left-hand operand, not a comparison pattern (#483).
+            ["comparison-pattern-in-expression"] = """
+                module Test.Bad
+
+                pure F(x: Integer): Integer
+                {
+                  let y = >= 5;
+                  return y;
+                }
+                """,
+
+            // Constructor fields need commas; a newline between them must name
+            // the missing comma rather than cascade on the next field (#483).
+            ["constructor-missing-comma"] = """
+                module Test.Bad
+
+                pure Make(): Money
+                {
+                  return Money {
+                    Amount: 1
+                    Currency: "USD"
+                  };
+                }
+                """,
+
+            // A `/*` with no closing `*/` reports an error at the opener instead
+            // of silently swallowing the rest of the file (#483).
+            ["unterminated-block-comment"] = """
+                module Test.Bad
+                /* note that never closes
+                """,
+
+            // `__foo` is one reserved identifier, diagnosed at the opener, not a
+            // `_` wildcard split from `_foo` (#483).
+            ["double-underscore-identifier"] = """
+                module Test.Bad
+
+                pure F(__x: Integer): Integer
+                {
+                  return __x;
+                }
+                """,
         };
 
     [Theory]
