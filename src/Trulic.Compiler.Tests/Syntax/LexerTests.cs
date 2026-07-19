@@ -178,6 +178,60 @@ public class LexerTests
         Assert.Equal("my_var", token.Value);
     }
 
+    [Fact]
+    public void SingleLeadingUnderscoreIdentifier_IsAllowedWithoutDiagnostic()
+    {
+        // Only a *double* leading underscore is reserved; `_foo` is a normal
+        // identifier and must not be diagnosed (boundary for #483).
+        var result = Lexer.Tokenize("_foo");
+        Assert.Empty(result.Diagnostics);
+        var token = result.Tokens.First(t => t.Kind != TokenKind.Newline);
+        Assert.Equal(TokenKind.Identifier, token.Kind);
+        Assert.Equal("_foo", token.Value);
+    }
+
+    [Fact]
+    public void DoubleUnderscoreIdentifier_LexesAsSingleReservedIdentifier()
+    {
+        // `__foo` must scan as ONE identifier token with a reserved-name
+        // diagnostic — not split into a `_` wildcard plus `_foo` identifier,
+        // which produced a baffling downstream error (#483).
+        var result = Lexer.Tokenize("__foo");
+
+        var content = result.Tokens
+            .Where(t => t.Kind != TokenKind.Newline && t.Kind != TokenKind.Eof)
+            .ToList();
+        var token = Assert.Single(content);
+        Assert.Equal(TokenKind.Identifier, token.Kind);
+        Assert.Equal("__foo", token.Value);
+        Assert.Equal(1, token.Line);
+        Assert.Equal(1, token.Column);
+        Assert.Equal(6, token.EndColumn); // spans all five characters (`__foo`)
+
+        var diag = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.DoubleUnderscoreIdentifier, diag.Code);
+        Assert.Equal(
+            "Identifier '__foo' may not start with a double underscore", diag.Message);
+        Assert.Equal(1, diag.Location.Line);
+        Assert.Equal(1, diag.Location.Column);
+        Assert.Equal("double underscore is reserved", diag.Label);
+        Assert.Equal(
+            "use a single leading underscore (`_name`) or rename the binding", diag.Help);
+    }
+
+    [Fact]
+    public void BareDoubleUnderscore_IsAReservedIdentifier_NotTwoWildcards()
+    {
+        // `__` alone is caught by the same rule (the `_`-followed-by-`_` branch),
+        // so it never leaks two `Underscore` wildcard tokens.
+        var result = Lexer.Tokenize("__");
+        var token = Assert.Single(
+            result.Tokens, t => t.Kind != TokenKind.Newline && t.Kind != TokenKind.Eof);
+        Assert.Equal(TokenKind.Identifier, token.Kind);
+        Assert.Equal("__", token.Value);
+        Assert.Equal(DiagnosticCodes.DoubleUnderscoreIdentifier, Assert.Single(result.Diagnostics).Code);
+    }
+
     // -----------------------------------------------------------------------
     // String literals
     // -----------------------------------------------------------------------
@@ -283,6 +337,46 @@ public class LexerTests
     {
         var result = Lexer.Tokenize("\"hello\"");
         Assert.Empty(result.Diagnostics);
+    }
+
+    [Fact]
+    public void BackslashBeforeNewline_EndsStringAndKeepsLineNumbersInSync()
+    {
+        // A `\` immediately before a line terminator is NOT a continuation
+        // escape: the newline ends the (unterminated) string and must still
+        // increment `line`, so every later token keeps its true line number.
+        // The bug consumed the newline as part of a `\<newline>` escape,
+        // desyncing every subsequent span by one line (#483).
+        var result = Lexer.Tokenize("\"ab\\\nx");
+
+        Assert.Equal(DiagnosticCodes.UnterminatedString, Assert.Single(result.Diagnostics).Code);
+
+        var str = result.Tokens.First(t => t.Kind == TokenKind.StringLiteral);
+        Assert.Equal("ab\\", str.Value); // trailing backslash kept; newline not swallowed
+        Assert.Equal(1, str.Line);
+
+        // The identifier after the newline must report line 2, column 1 — with
+        // the desync bug it landed on line 1 (or the whole line was swallowed).
+        var ident = result.Tokens.First(t => t.Kind == TokenKind.Identifier);
+        Assert.Equal("x", ident.Value);
+        Assert.Equal(2, ident.Line);
+        Assert.Equal(1, ident.Column);
+
+        var eof = result.Tokens[^1];
+        Assert.Equal(TokenKind.Eof, eof.Kind);
+        Assert.Equal(2, eof.Line);
+    }
+
+    [Fact]
+    public void BackslashBeforeNewline_DoesNotSwallowTheFollowingLine()
+    {
+        // The unterminated-variant regression: the content after the newline
+        // must be tokenized as source, not absorbed into the string (#483).
+        var result = Lexer.Tokenize("\"ab\\\n42\n");
+        Assert.Equal(DiagnosticCodes.UnterminatedString, Assert.Single(result.Diagnostics).Code);
+        var number = result.Tokens.First(t => t.Kind == TokenKind.IntegerLiteral);
+        Assert.Equal("42", number.Value);
+        Assert.Equal(2, number.Line);
     }
 
     // -----------------------------------------------------------------------
@@ -730,6 +824,39 @@ public class LexerTests
         Assert.Equal(" unterminated", entry.Value);
         // The trailing character must not leak back into the token stream.
         Assert.Equal(TokenKind.Eof, Assert.Single(result.Tokens).Kind);
+    }
+
+    [Fact]
+    public void UnterminatedBlockComment_ReportsDiagnosticAtCommentStart()
+    {
+        // A `/*` with no closing `*/` must not silently swallow the rest of the
+        // file — it reports an error anchored at the opener (#483).
+        var result = Lexer.Tokenize("/* unterminated");
+        var diag = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnterminatedBlockComment, diag.Code);
+        Assert.Equal("Unterminated block comment", diag.Message);
+        Assert.Equal(1, diag.Location.Line);
+        Assert.Equal(1, diag.Location.Column);
+        Assert.Equal("block comment opened here is never closed", diag.Label);
+        Assert.Equal("close the comment with `*/`", diag.Help);
+    }
+
+    [Fact]
+    public void UnterminatedBlockComment_MultiLine_AnchorsAtOpenerNotEof()
+    {
+        // The comment opens partway through line 2; the diagnostic must point at
+        // the `/*`, not wherever EOF lands after the swallowed tail (#483).
+        var result = Lexer.Tokenize("entity\n  /* note\nmore text");
+        var diag = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.UnterminatedBlockComment, diag.Code);
+        Assert.Equal(2, diag.Location.Line);
+        Assert.Equal(3, diag.Location.Column);
+    }
+
+    [Fact]
+    public void TerminatedBlockComment_NoDiagnostic()
+    {
+        Assert.Empty(Lexer.Tokenize("/* closed */").Diagnostics);
     }
 
     [Fact]

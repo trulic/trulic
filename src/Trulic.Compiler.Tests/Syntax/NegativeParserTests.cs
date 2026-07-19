@@ -1626,4 +1626,81 @@ module Test.Orders
               check "at-least-18" value >= 18
             """);
     }
+
+    // =========================================================================
+    // Caret anchoring — a missing terminator after a string literal must anchor
+    // the caret one column past the closing quote, not inside the string (#483).
+    // =========================================================================
+
+    [Fact]
+    public void MissingSemicolonAfterStringLiteral_AnchorsCaretAfterClosingQuote()
+    {
+        // `  return "hello"` — the closing quote is column 16, so the caret must
+        // land at column 17. The bug used Column + Value.Length (10 + 5 = 15),
+        // landing inside the literal because `Value` excludes the quotes.
+        const string source = "module Test.Bad\n"
+            + "pure Greet(): String\n"
+            + "{\n"
+            + "  return \"hello\"\n"
+            + "}\n";
+        var diagnostics = AssertParseFailureWithDiagnostics(source);
+        var diag = diagnostics.First(d => d.Code == DiagnosticCodes.UnexpectedToken);
+        Assert.Equal(4, diag.Location.Line);
+        Assert.Equal(17, diag.Location.Column);
+        Assert.Equal(1, diag.Length);
+    }
+
+    // =========================================================================
+    // Comparison patterns are only valid in pattern positions (#483). In an
+    // ordinary expression a leading relational operator is a missing operand.
+    // =========================================================================
+
+    [Fact]
+    public void ComparisonPattern_InExpressionPosition_IsRejected()
+    {
+        const string source = """
+            module Test.Bad
+
+            pure F(x: Integer): Integer
+            {
+              let y = >= 5;
+              return y;
+            }
+            """;
+        var diagnostics = AssertParseFailureWithDiagnostics(source);
+        var diag = diagnostics.First(d => d.Code == DiagnosticCodes.UnexpectedToken);
+        Assert.Equal("expected an expression, found `>=`", diag.Message);
+        Assert.Equal(
+            "comparison patterns like `>= 5` are only valid in match arms, "
+            + "table rows, and `is { ... }` patterns; a comparison here needs a "
+            + "left-hand operand (e.g. `a >= 5`)",
+            diag.Help);
+    }
+
+    // =========================================================================
+    // Constructor/`with` blocks separate fields with commas; a bare newline
+    // between fields must name the missing comma, not cascade (#483).
+    // =========================================================================
+
+    [Fact]
+    public void ConstructorFields_NewlineWithoutComma_ReportsMissingComma()
+    {
+        const string source = """
+            module Test.Bad
+
+            pure Make(): Money
+            {
+              return Money {
+                Amount: 1
+                Currency: "USD"
+              };
+            }
+            """;
+        var diagnostics = AssertParseFailureWithDiagnostics(source);
+        var diag = diagnostics.First(d => d.Code == DiagnosticCodes.UnexpectedToken);
+        Assert.Equal(
+            "expected `,` between constructor fields, found `Currency`", diag.Message);
+        Assert.Equal(
+            "separate constructor fields with commas: `{ A: 1, B: 2 }`", diag.Help);
+    }
 }
