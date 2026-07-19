@@ -30,6 +30,8 @@ module Test.Consistency
 
 type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
 
+type Ratio: Decimal check value > 0.0 rejects InvalidRatio(""non-positive"")
+
 type Sku: String check value.length > 0 rejects InvalidSku(""empty"")
 
 error E {
