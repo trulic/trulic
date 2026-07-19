@@ -248,6 +248,55 @@ public class VerificationSchedulerConcurrencyTests
         Assert.Equal(1, redispatch.Count(e => e.Name == "B_proof"));
     }
 
+    [Fact]
+    public async Task EditingModule_DoesNotRedischargeItsUnaffectedModuleVcs()
+    {
+        // #311 regression: two module VCs live in the same module A, on
+        // different targets. Editing one target must re-dispatch only that
+        // target's VC — NOT the module's other VC. Before per-descriptor
+        // enumeration, phase E ran per-module, so any edit to A re-discharged
+        // every VC in A.
+        var fake = new GatedFakeDriver();
+        var vcAffected = ModuleVc("vc.reject.T1.X", "a.trulic", "M.A.T1") with { LogicHash = 1UL };
+        var vcUnaffected = ModuleVc("vc.reject.T2.Y", "a.trulic", "M.A.T2") with { LogicHash = 2UL };
+        fake.SetEntries(vcAffected, vcUnaffected);
+
+        var published = new List<VerificationResult>();
+        var publishLock = new object();
+        using var scheduler = VerificationScheduler.Create(
+            fake, publishResult: r => { lock (publishLock) published.Add(r); });
+
+        // First edit is the baseline: both VCs are new, so both dispatch. Let
+        // the cycle run to completion so nothing is left in flight to salvage.
+        fake.SetAffected("M.A.T1", "M.A.T2");
+        var firstEdit = scheduler.ApplyEditAsync("a.trulic", Module("M.A"));
+        Assert.True(await fake.WaitForExecuteEnteredAsync(), "Baseline discharge never started.");
+        fake.ReleaseGate();
+        await firstEdit;
+        await WaitUntilAsync(() => { lock (publishLock) return published.Count >= 2; });
+        // The publish loop precedes the cycle's finally-removal by a few
+        // synchronous statements; give it a beat to drain so the second edit
+        // has no in-flight cycle whose unaffected descriptors it would salvage.
+        await Task.Delay(200);
+
+        // Second edit changes only T1's logic.
+        fake.SetAffected("M.A.T1");
+        var secondEdit = scheduler.ApplyEditAsync("a.trulic", Module("M.A"));
+        Assert.True(await fake.WaitForExecuteEnteredAsync(), "Targeted re-discharge never started.");
+        fake.ReleaseGate();
+        await secondEdit;
+        await WaitUntilAsync(() => fake.AsyncBatches.Count >= 2);
+
+        var redispatch = fake.AsyncBatches[^1];
+        Assert.Equal(1, redispatch.Count(e => e.Name == "vc.reject.T1.X"));
+        Assert.Equal(0, redispatch.Count(e => e.Name == "vc.reject.T2.Y"));
+    }
+
+    private static EntryDescriptor ModuleVc(string name, string file, string target) =>
+        new(name, file, Line: 1, Column: 1, TargetFunction: target,
+            Kind: EntryKind.ModuleVc, Tier: VcTier.Fast, LogicHash: 0,
+            Claim: ModuleVcClaim.RejectionCompleteness);
+
     private static async Task WaitUntilAsync(Func<bool> condition)
     {
         var deadline = DateTime.UtcNow.AddSeconds(10);
