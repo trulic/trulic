@@ -132,9 +132,9 @@ public static class CodeGenPipeline
         // generator sees AdditionalTexts; the CLI sees Directory.GetFiles).
         // Materialise the sorted module/path lists so the *same* order drives
         // both the emission loop AND the allModules the emitters receive —
-        // order-sensitive emit decisions (e.g. which module synthesises a
-        // built-in DivisionError, chosen via FirstOrDefault over allModules)
-        // would otherwise still depend on discovery order despite the sort (#234).
+        // order-sensitive emit decisions (e.g. cross-module type-collision
+        // reporting, chosen via a stable scan over allModules) would otherwise
+        // still depend on discovery order despite the sort (#234).
         var order = new int[modules.Count];
         for (int i = 0; i < order.Length; i++) order[i] = i;
         System.Array.Sort(order, (a, b) =>

@@ -335,37 +335,35 @@ public class TypeCheckerTests
     }
 
     // =========================================================================
-    // DivisionError scoping — only valid in rejects context
+    // Built-in error scoping — the built-in error ExternFault is valid in a
+    // rejects clause; DivisionError is no longer a built-in (ADR-0009 / #355)
     // =========================================================================
 
     [Fact]
-    public void DivisionError_AsFieldType_ProducesTRULIC2001()
+    public void BuiltInError_InRejectsClause_NoErrors()
     {
         var diagnostics = CheckModule(
-            MakeShape("Order", MakeField("Err", "DivisionError")));
+            MakeFunction("Divide", TypeRef.Simple("Decimal"),
+                rejects: TypeRef.Simple("ExternFault")));
 
-        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch);
     }
 
+    /// <summary>
+    /// ADR-0009 / #355: division by zero is a defect (it throws; the divisor is
+    /// guarded, TRULIC2053) — never a domain rejection — so <c>DivisionError</c>
+    /// is removed from the built-in surface. An undeclared <c>rejects
+    /// DivisionError</c> now resolves like any other typo: an undefined type.
+    /// </summary>
     [Fact]
-    public void DivisionError_AsParamType_ProducesTRULIC2001()
-    {
-        var diagnostics = CheckModule(
-            MakeFunction("Process", TypeRef.Simple("String"),
-                parameters: [MakeParam("err", "DivisionError")]));
-
-        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
-    }
-
-    [Fact]
-    public void DivisionError_InRejectsClause_NoErrors()
+    public void DivisionError_IsNoLongerBuiltIn_InRejectsClause_ProducesTRULIC2001()
     {
         var diagnostics = CheckModule(
             MakeFunction("Divide", TypeRef.Simple("Decimal"),
                 rejects: TypeRef.Simple("DivisionError")));
 
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
-        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TypeMismatch);
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UndefinedType);
     }
 
     // =========================================================================

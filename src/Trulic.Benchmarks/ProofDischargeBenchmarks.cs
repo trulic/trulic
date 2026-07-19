@@ -166,6 +166,8 @@ public class ProofDischargeBenchmarks : IDisposable
     private const string ProofModuleSource = """
         module Bench.Proofs
 
+        error MathError { DivideByZero }
+
         pure Double(n: Integer): Integer
           proof "doubling equals self addition" forall (n) where n >= -1000000000 && n <= 1000000000 {
             (n) == n + n
@@ -186,8 +188,8 @@ public class ProofDischargeBenchmarks : IDisposable
         }
 
         pure SplitBill(total: Decimal, parts: Integer): Decimal
-          rejects DivisionError
-          check parts != 0 rejects DivisionError.DivideByZero
+          rejects MathError
+          check parts != 0 rejects MathError.DivideByZero
           proof "splitting never increases the total" forall (total) where total >= 0.0 {
             (total, 2) <= total
           }

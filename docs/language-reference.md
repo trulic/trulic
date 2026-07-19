@@ -1993,11 +1993,11 @@ Arms evaluate top-down — the first match wins — so order them most-specific 
 
 ## 4.8 Arithmetic Division (Safe & Decorated Strategies)
 
-Trulic formalizes arithmetic division to eliminate "penny-shaving" bugs and enforce domain correctness. Division uses a **Multi-Mode Division Model** with three strategies:
+Trulic's `/` is always **real division**: it computes the exact fractional result to `Decimal` precision and **never silently truncates or rounds**. Two rules keep it safe, and a decorated form gives explicit control over rounding:
 
-1. **Exact Division**: Guarantees remainder-free operations (checked at runtime)
-2. **Ratio Division**: High-precision unitless ratios when dividing same-unit types
-3. **Decorated Division**: Explicit rounding strategies with scale or increment targets
+1. A divisor must be **provably non-zero** — division by zero is a *defect*, not a domain outcome (§4.8.3).
+2. Narrowing a division result to an **integer** must be **explicit** (§4.8.4).
+3. To land the result on a specific grid (cents, N places, an increment), use **Decorated Division** (§4.8.5).
 
 ### 4.8.1 Single Division Rule
 
@@ -2017,47 +2017,23 @@ let ratio2 = c / d
 let result = ratio1 * ratio2
 ```
 
-### 4.8.2 Division Matrix & Type Behavior
+### 4.8.2 Result Type
 
-The following matrix defines behavior for numeric type combinations:
+`/` yields a `Decimal` whatever the operand types — it preserves the fraction rather than discarding it:
 
-| Numerator   | Denominator | Standard `/` (Exact)                              | Standard `/` (Ratio)                | Decorated `rounded`                | Notes                                                                       |
-| ----------- | ----------- | ------------------------------------------------- | ----------------------------------- | ---------------------------------- | --------------------------------------------------------------------------- |
-| **Money**   | **Integer** | Returns `Money`<br>Rejects if rem ≠ 0             | N/A                                 | Returns `Money`<br>Rounds to cents | Use for splitting amounts                                                   |
-| **Money**   | **Decimal** | Returns `Money`<br>Rejects if rem ≠ 0             | N/A                                 | Returns `Money`                    | Money value divided by decimal                                              |
-| **Money**   | **Money**   | N/A                                               | Returns `Decimal`<br>High precision | Returns `Decimal`<br>Rounds ratio  | Units cancel, returns ratio                                                 |
-| **Decimal** | **Integer** | Returns `Decimal`<br>Rejects if rem ≠ 0           | N/A                                 | Returns `Decimal`                  | Example: `10.5 / 2 = 5.25`                                                  |
-| **Decimal** | **Decimal** | Returns `Decimal`<br>Rejects if rem ≠ 0           | N/A                                 | Returns `Decimal`                  | **GOTCHA**: `1.0 / 3.0` fails Exact Division                                |
-| **Integer** | **Integer** | Returns `Decimal`<br>Rejects if not exact integer | N/A                                 | Returns `Integer` or `Decimal`     | **GOTCHA**: `5 / 2` returns `2.5` but rejects if result expected as Integer |
+| Numerator   | Denominator | `a / b` result             | Example / note                       |
+| ----------- | ----------- | -------------------------- | ------------------------------------ |
+| **Integer** | **Integer** | `Decimal`                  | `5 / 2 == 2.5` — never `2`           |
+| **Integer** | **Decimal** | `Decimal`                  | `5 / 2.0 == 2.5`                     |
+| **Decimal** | **Decimal** | `Decimal`                  | `1.0 / 4.0 == 0.25`                  |
+| **Money**   | **Integer** | `Money` (Decimal-backed)   | splitting an amount evenly           |
+| **Money**   | **Money**   | `Decimal` (unitless ratio) | a progress fraction                  |
 
-**Note on Integer/Integer:** Standard `/` operator on Integer/Integer returns `Decimal` to preserve fractional results. The operation rejects with `DivisionError` only if an exact integer result is expected but cannot be produced. For integer results, use Decorated Division (e.g., `rounded Floor to 0`).
+Because the result is always `Decimal`, a division cannot be used directly where an integer is required — narrow it explicitly (§4.8.4).
 
-### 4.8.3 Exact Division
+### 4.8.3 Divisor guards (no division by zero)
 
-The standard `/` operator defaults to **Exact Division** for compatible operands. Runtime enforces remainder = 0.
-
-**Behavior:**
-
-- If the result is not exact, triggers **Domain Rejection** (`DivisionError`)
-- Functions using this **must declare `rejects DivisionError`**
-
-```trulic
-// Money / Integer (Exact) — divisor is a non-zero literal, so no guard is needed
-pure HalfBill(total: Money): Money
-  rejects DivisionError {
-  return total / 2;  // Rejects if total is 10.01
-}
-
-// Integer / Integer returns Decimal
-pure Average(a: Integer, b: Integer): Decimal
-  rejects DivisionError {
-  return (a + b) / 2;  // Returns 3.0 for (2+4), 2.5 for (2+3)
-}
-```
-
-#### Divisor guards (no implicit division by zero)
-
-A divisor must be **provably non-zero at compile time** — Trulic does not let `/` throw `DivideByZeroException` behind the Result contract. A divisor is accepted when it is a non-zero literal, or when a guard in scope pins it away from zero:
+A divisor must be **provably non-zero at compile time**. Division by zero is a *defect* (ADR-0009), not a domain outcome: Trulic does not make `/` fallible, so it never throws `DivideByZeroException` behind the Result contract. A divisor is accepted when it is a non-zero literal, or when a guard in scope pins it away from zero:
 
 - a function-level precondition — `check d != 0 rejects <Error>`;
 - an enclosing `if` branch whose condition implies `d != 0`;
@@ -2066,26 +2042,33 @@ A divisor must be **provably non-zero at compile time** — Trulic does not let 
 The author chooses the rejection error, so a divisor guard composes with any domain error the function already rejects. An unguarded divisor is a compile-time error (`TRULIC2053`).
 
 ```trulic
-pure SplitEvenly(total: Money, parts: Quantity): Money
-  rejects DivisionError
-  check parts != 0 rejects DivisionError.DivideByZero {
+error SplitError {
+  DivideByZero
+}
+
+pure SplitEvenly(total: Money, parts: Integer): Money
+  rejects SplitError
+  check parts != 0 rejects SplitError.DivideByZero {
   return total / parts;  // `parts` is guaranteed non-zero here
 }
 ```
 
-### 4.8.4 Ratio Division
+### 4.8.4 Narrowing to an Integer is explicit
 
-When dividing same-unit types (e.g., `Money/Money`), the `/` operator produces a **high-precision unitless ratio**.
-
-**Behavior:**
-
-- Units cancel out
-- Returns raw `Decimal` with maximum available precision
-- No rounding is applied
+`/` never truncates, so a `Decimal` division result used where an integer is required — an `Integer`/`Int64`/`Int32` return, an integer-annotated `let`, or an integer-typed construction field — is a compile-time error (`TRULIC2076`). Convert explicitly with Decorated Division (`rounded <Mode> to 0`), whose `to 0` whole-number result is usable as an integer:
 
 ```trulic ignore
-// Progress calculation (ratio)
-let progress = paidAmount / totalAmount  // Returns 0.666... for 2/3
+// ❌ Compile error (TRULIC2076): a Decimal division result is not an Integer
+pure Half(a: Integer): Integer {
+  return a / 2;
+}
+```
+
+```trulic
+// ✅ Explicit narrowing — Floor truncates toward negative infinity
+pure Half(a: Integer): Integer {
+  return a / 2 rounded Floor to 0;
+}
 ```
 
 ### 4.8.5 Decorated Division (Explicit Rounding)
@@ -2130,25 +2113,22 @@ Trulic supports the following rounding modes for Decorated Division. Each maps t
 
 ### 4.8.7 Edge Cases & Gotchas
 
-**Decimal Exactness:**
-`Decimal / Decimal` in Exact Division is strict. `1.0 / 3.0` will reject because the result is non-terminating. Developers must use Decorated Division with rounding.
+**High precision, not exact.**
+`1.0 / 3.0` is `0.3333…` carried to `Decimal` precision — it neither rejects nor collapses to a fixed scale. When the result must sit on a fixed grid, use Decorated Division:
 
 ```trulic ignore
-// ❌ Fails in Exact Division
-let result = 1.0 / 3.0
-
-// ✅ Use Decorated Division
-let result = 1.0 / 3.0 rounded HalfUp to 4
+let ratio = 1.0 / 3.0                          // 0.333… to Decimal precision
+let rounded = 1.0 / 3.0 rounded HalfUp to 4    // 0.3333
 ```
 
-**Integer Truncation:**
-Unlike many languages, `5 / 2` does **not** equal `2`. It equals `2.5` (Decimal) or rejects (if assigned to Integer without rounding).
+**No implicit integer truncation.**
+Unlike many languages, `5 / 2` does **not** equal `2` — it equals `2.5` (a `Decimal`). A whole-number result is opt-in through Decorated Division (§4.8.4); assigning a division to an integer without it is the compile error `TRULIC2076`.
 
 ```trulic ignore
-// ❌ Fails: Cannot assign 2.5 to Integer without rounding
+// ❌ Compile error (TRULIC2076): cannot narrow a Decimal division to Integer
 let result: Integer = 5 / 2
 
-// ✅ Use Decorated Division to get Integer result
+// ✅ Use Decorated Division to get an Integer result
 let result = 5 / 2 rounded Floor to 0  // = 2
 ```
 

@@ -48,9 +48,10 @@ public class SemanticAnalyzerTests
     {
         var module = ParseModule("""
             module Test.Div
+            error MathError { DivideByZero }
             pure Ratio(a: Integer, b: Integer): Decimal
-              rejects DivisionError
-              check b != 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check b != 0 rejects MathError.DivideByZero
             { return a / b; }
             """);
 

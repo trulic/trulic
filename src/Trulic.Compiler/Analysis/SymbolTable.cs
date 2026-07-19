@@ -21,10 +21,11 @@ public sealed class SymbolTable
         "Weight", "Length", "Volume"
     };
 
-    /// <summary>Error types recognised only in rejects clauses, not as general types.</summary>
+    /// <summary>Error types recognised only in rejects clauses, not as general
+    /// types. <c>ExternFault</c> is the synthetic error of a bare extern; division
+    /// by zero is a defect (ADR-0009), so <c>DivisionError</c> is not a built-in.</summary>
     private static readonly HashSet<string> BuiltInErrorNames = new()
     {
-        "DivisionError",
         "ExternFault"
     };
 

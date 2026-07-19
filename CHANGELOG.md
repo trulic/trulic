@@ -54,6 +54,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **`Integer / Integer` no longer emits uncompilable C#** (#531). A `Decimal`
+  division result flowing into an integer position — an `Integer`/`Int64`/`Int32`
+  return, an integer-annotated `let`, or an integer-typed construction field —
+  used to lower to `decimal` assigned to a `long` (a Roslyn error escaping to the
+  user). Trulic's `/` always yields `Decimal` and never silently truncates, so
+  the narrowing is now refused in analysis (`TRULIC2076`) pointing at the
+  explicit conversion `… rounded Floor to 0`. A new `NumericNarrowingAnalyzer`
+  stands up the minimal numeric-type inference the rule needs (arithmetic
+  classification with `/` fixed to `Decimal`, alias chains like
+  `type Quantity: Integer` resolved). The `/` emit form (decimal division) and
+  mixed `Integer`/`Decimal` and `Decimal`/`Decimal` division are unchanged.
+
 - **Check-clause rejections count as used in contract validation.** A
   variant produced only by a `check ... rejects` guard is no longer a false
   dead-contract-member warning (TRULIC3003), and it now correctly owes a
@@ -82,6 +94,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
+- **BREAKING: `DivisionError` is no longer a built-in error** (#355, ADR-0009).
+  Division by zero is a *defect* — it throws at runtime, is never a domain
+  outcome, and carries no error-union representation — so the previously
+  auto-synthesized `DivisionError` is removed from the built-in surface. An
+  unguarded divisor is still the compile error `TRULIC2053`, and a divisor guard
+  now rejects the author's own domain error (`check d != 0 rejects MyError`)
+  rather than a built-in. `rejects DivisionError` referencing the old built-in
+  now resolves like any other undeclared type (`TRULIC2001`); a user may still
+  declare an error named `DivisionError`. The language reference's §4.8 division
+  section is rewritten into one coherent story (real Decimal division, defect
+  divisor guards, explicit integer narrowing).
+
 - **Upgraded Spectre.Console to 0.55.x** (`Spectre.Console` 0.55.2,
   `Spectre.Console.Cli` 0.55.0 — the CLI package now versions separately). The
   command contract gains a `CancellationToken`, now observed across the
@@ -104,9 +128,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   name (not a `.`→`_` sanitisation, which would collapse `Acme.One` and
   `Acme_One`), so the result is collision-proof. Emission is also
   order-independent: modules are emitted in canonical order and that same
-  order is what the emitters see, so the synthesised built-in error (e.g.
-  `DivisionError`) is owned by the canonically-first referencing module and the
-  generator and CLI agree regardless of file-discovery order.
+  order is what the emitters see, so cross-module hint qualification is
+  deterministic and the generator and CLI agree regardless of file-discovery
+  order.
 
 - **Build-time diagnostics now carry their real codes and positions** (#234).
   The source generator previously collapsed every diagnostic to a fixed

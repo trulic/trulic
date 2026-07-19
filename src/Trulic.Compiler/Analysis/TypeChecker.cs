@@ -444,7 +444,7 @@ public sealed class TypeChecker
         // Return type
         CheckTypeRef(func.ReturnType);
 
-        // Rejects must reference an error decl (or built-in error like DivisionError)
+        // Rejects must reference an error decl (or a built-in error like ExternFault)
         if (func.Rejects is not null)
         {
             CheckTypeRef(func.Rejects, includeErrorTypes: true);

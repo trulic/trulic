@@ -430,6 +430,15 @@
               ]
             }
           ]
+        },
+        {
+          "name": "MathError",
+          "docs": "The rejection a divisor guard carries. Division by zero is a defect\n(ADR-0009) — an unguarded divisor is a compile error — so the guard rejects\nthe author's own domain error rather than a built-in.",
+          "variants": [
+            {
+              "name": "DivideByZero"
+            }
+          ]
         }
       ],
       "shapes": [
@@ -939,12 +948,12 @@
               "type": "Integer"
             }
           ],
-          "rejects": "DivisionError",
+          "rejects": "MathError",
           "checks": [
             {
               "anchor": "#/functions/SplitEvenly/check/0",
               "condition": "parts != 0",
-              "rejects": "DivisionError.DivideByZero"
+              "rejects": "MathError.DivideByZero"
             }
           ],
           "verifications": [
@@ -975,7 +984,7 @@
                   ],
                   "expected": {
                     "kind": "rejects",
-                    "value": "DivisionError.DivideByZero"
+                    "value": "MathError.DivideByZero"
                   }
                 }
               ]
@@ -997,12 +1006,12 @@
               "type": "Integer"
             }
           ],
-          "rejects": "DivisionError",
+          "rejects": "MathError",
           "checks": [
             {
               "anchor": "#/functions/CompletionRatio/check/0",
               "condition": "planned != 0",
-              "rejects": "DivisionError.DivideByZero"
+              "rejects": "MathError.DivideByZero"
             }
           ],
           "verifications": [
@@ -1027,7 +1036,7 @@
                   ],
                   "expected": {
                     "kind": "rejects",
-                    "value": "DivisionError.DivideByZero"
+                    "value": "MathError.DivideByZero"
                   }
                 }
               ]
@@ -1048,12 +1057,12 @@
               "type": "Integer"
             }
           ],
-          "rejects": "DivisionError",
+          "rejects": "MathError",
           "checks": [
             {
               "anchor": "#/functions/PageCount/check/0",
               "condition": "itemsPerPage != 0",
-              "rejects": "DivisionError.DivideByZero"
+              "rejects": "MathError.DivideByZero"
             }
           ],
           "verifications": [
@@ -1088,7 +1097,7 @@
                   ],
                   "expected": {
                     "kind": "rejects",
-                    "value": "DivisionError.DivideByZero"
+                    "value": "MathError.DivideByZero"
                   }
                 }
               ]
@@ -1109,12 +1118,12 @@
               "type": "Integer"
             }
           ],
-          "rejects": "DivisionError",
+          "rejects": "MathError",
           "checks": [
             {
               "anchor": "#/functions/SplitBill/check/0",
               "condition": "guestCount != 0",
-              "rejects": "DivisionError.DivideByZero"
+              "rejects": "MathError.DivideByZero"
             }
           ],
           "verifications": [
@@ -1139,7 +1148,7 @@
                   ],
                   "expected": {
                     "kind": "rejects",
-                    "value": "DivisionError.DivideByZero"
+                    "value": "MathError.DivideByZero"
                   }
                 }
               ]

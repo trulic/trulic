@@ -34,14 +34,16 @@ public class FunctionEmitterTests
         var code = EmitFunction("""
             module Test.F
 
+            error MathError { DivideByZero }
+
             pure Divide(a: Integer, b: Integer): Integer
-              rejects DivisionError
+              rejects MathError
             {
-              return a / b;
+              return a / b rounded Floor to 0;
             }
             """);
 
-        Assert.Contains("Result<long, DivisionError>", code);
+        Assert.Contains("Result<long, MathError>", code);
     }
 
     [Fact]

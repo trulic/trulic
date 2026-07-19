@@ -147,9 +147,9 @@ public static class DivisionGuardAnalyzer
             DiagnosticSeverity.Error,
             divisor.Location)
         {
-            Help = $"guard it with a precondition such as `check {rendered} != 0 rejects DivisionError.DivideByZero`, " +
-                   $"or an early return `if {rendered} == 0 {{ reject ... }}` before dividing; " +
-                   "a non-zero literal divisor needs no guard",
+            Help = $"guard it with a precondition such as `check {rendered} != 0 rejects <Error>`, " +
+                   $"or an early return `if {rendered} == 0 {{ reject <Error> }}` before dividing; " +
+                   "the rejection carries your own domain error, and a non-zero literal divisor needs no guard",
         });
     }
 

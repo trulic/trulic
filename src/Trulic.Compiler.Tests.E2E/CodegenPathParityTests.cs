@@ -227,32 +227,10 @@ public class CodegenPathParityTests
         AssertSourcesEqual("dot-vs-underscore", sourceGenerator: sg, cli: cli);
     }
 
-    [Fact]
-    public void Builtin_Error_Owner_Is_Deterministic_Regardless_Of_Input_Order()
-    {
-        // Two modules reject the built-in (undeclared) DivisionError, so exactly
-        // one synthesises `DivisionError.g.cs` — the canonically-first module
-        // (Alpha.M). The owner (and thus the synthetic error's namespace) must
-        // not depend on the order files are handed in, or the generator and CLI
-        // could emit it into different namespaces in production.
-        var alpha = (Path: "/p/Alpha.trulic",
-            Source: "module Alpha.M\n\npure Div(total: Integer, parts: Integer): Decimal\n" +
-                    "  rejects DivisionError\n  check parts != 0 rejects DivisionError.DivideByZero\n  verify \"exact\" {\n    (20, 2) == 10\n  }\n{\n  return total / parts;\n}\n");
-        var zeta = (Path: "/p/Zeta.trulic",
-            Source: "module Zeta.M\n\npure Div(total: Integer, parts: Integer): Decimal\n" +
-                    "  rejects DivisionError\n  check parts != 0 rejects DivisionError.DivideByZero\n  verify \"exact\" {\n    (20, 2) == 10\n  }\n{\n  return total / parts;\n}\n");
-
-        var (forward, fDiags) = RunCliEmit(new[] { alpha, zeta }, config: null);
-        var (reverse, rDiags) = RunCliEmit(new[] { zeta, alpha }, config: null);
-        Assert.DoesNotContain(fDiags, d => d.Severity == CompilerSeverity.Error);
-        Assert.DoesNotContain(rDiags, d => d.Severity == CompilerSeverity.Error);
-
-        Assert.True(forward.ContainsKey("DivisionError.g.cs"));
-        // Byte-identical regardless of input order, and owned by the first module
-        // in canonical order (Alpha.M), not whichever was passed first.
-        Assert.Equal(forward["DivisionError.g.cs"], reverse["DivisionError.g.cs"]);
-        Assert.Contains("namespace Alpha.M", forward["DivisionError.g.cs"]);
-    }
+    // The built-in-DivisionError synthesis-owner determinism test was removed
+    // with the built-in itself (ADR-0009 / #355): division by zero is a defect,
+    // DivisionError is no longer synthesised, and a user error is declared in
+    // exactly one module — there is no cross-module synthesis owner to pin.
 
     [Fact]
     public void Generator_Attaches_Source_File_To_Parse_Diagnostics()

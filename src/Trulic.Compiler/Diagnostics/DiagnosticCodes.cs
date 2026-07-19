@@ -447,8 +447,8 @@ public static class DiagnosticCodes
     public const string ReservedVariantsHolderName = "TRULIC2058";
 
     /// <summary>
-    /// A transition arrow rejects a built-in error type (<c>ExternFault</c>,
-    /// <c>DivisionError</c>) (#415). A transition block's typed channel is
+    /// A transition arrow rejects a built-in error type (<c>ExternFault</c>)
+    /// (#415). A transition block's typed channel is
     /// <c>Result&lt;Shape, U&gt;</c> with a compiler-injected nullary
     /// <c>InvalidState</c> fallback, but the injection only applies to declared
     /// error unions — a built-in runtime error type has no <c>InvalidState</c>

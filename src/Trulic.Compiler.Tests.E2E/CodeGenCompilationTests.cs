@@ -121,8 +121,9 @@ public class CodeGenCompilationTests
     {
         AssertEmittedCodeCompiles("""
             module Test.RoundInt32
+            error MathError { DivideByZero }
             pure Pages(items: Int32, perPage: Int32): Int32
-              rejects DivisionError check perPage != 0 rejects DivisionError.DivideByZero
+              rejects MathError check perPage != 0 rejects MathError.DivideByZero
               verify "page count" { (105, 10) == 11 }
             { return items / perPage rounded Ceiling to 0; }
             """);
@@ -165,36 +166,37 @@ public class CodeGenCompilationTests
         // diverge from the nearest/truncating ones, which would all be 3.33.
         AssertEmittedCodeCompiles("""
             module Test.Rounding
+            error MathError { DivideByZero }
             pure RHalfUp(x: Integer, y: Integer): Decimal
-              rejects DivisionError check y != 0 rejects DivisionError.DivideByZero
+              rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "rounds" { (10, 3) == 3.33 }
             { return x / y rounded HalfUp to 2; }
             pure RHalfEven(x: Integer, y: Integer): Decimal
-              rejects DivisionError check y != 0 rejects DivisionError.DivideByZero
+              rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "rounds" { (10, 3) == 3.33 }
             { return x / y rounded HalfEven to 2; }
             pure RHalfDown(x: Integer, y: Integer): Decimal
-              rejects DivisionError check y != 0 rejects DivisionError.DivideByZero
+              rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "rounds" { (10, 3) == 3.33 }
             { return x / y rounded HalfDown to 2; }
             pure RTruncate(x: Integer, y: Integer): Decimal
-              rejects DivisionError check y != 0 rejects DivisionError.DivideByZero
+              rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "truncates" { (10, 3) == 3.33 }
             { return x / y rounded Truncate to 2; }
             pure RFloor(x: Integer, y: Integer): Decimal
-              rejects DivisionError check y != 0 rejects DivisionError.DivideByZero
+              rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "floors" { (10, 3) == 3.33 }
             { return x / y rounded Floor to 2; }
             pure RCeiling(x: Integer, y: Integer): Decimal
-              rejects DivisionError check y != 0 rejects DivisionError.DivideByZero
+              rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "ceils up" { (10, 3) == 3.34 }
             { return x / y rounded Ceiling to 2; }
             pure RAway(x: Integer, y: Integer): Decimal
-              rejects DivisionError check y != 0 rejects DivisionError.DivideByZero
+              rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "away from zero" { (10, 3) == 3.34 }
             { return x / y rounded Away to 2; }
             pure PageCount(x: Integer, y: Integer): Integer
-              rejects DivisionError check y != 0 rejects DivisionError.DivideByZero
+              rejects MathError check y != 0 rejects MathError.DivideByZero
               verify "page count" { (105, 10) == 11 }
             { return x / y rounded Ceiling to 0; }
             pure NearestNickel(price: Decimal): Decimal
