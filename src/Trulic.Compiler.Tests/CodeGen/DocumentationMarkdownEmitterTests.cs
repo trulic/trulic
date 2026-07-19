@@ -785,4 +785,34 @@ public class DocumentationMarkdownEmitterTests
         // The heading never lands at line start, so it cannot render as markdown.
         Assert.DoesNotContain("\n# Injected heading", md);
     }
+
+    // =========================================================================
+    // #210 — check labels render a stable anchor and the label name
+    // =========================================================================
+
+    [Fact]
+    public void LabelledConstraint_RendersAnchorAndLabel()
+    {
+        var md = EmitMarkdown("""
+            module Demo.Labels
+
+            type Age: Integer
+              check "at-least-18" value >= 18 rejects InvalidAge
+            """);
+        // The anchor id is the fragment without its leading `#`.
+        Assert.Contains("<a id=\"/types/Age/check/at-least-18\"></a>`at-least-18`", md);
+    }
+
+    [Fact]
+    public void UnlabelledConstraint_RendersNoAnchor()
+    {
+        var md = EmitMarkdown("""
+            module Demo.Labels
+
+            type Age: Integer
+              check value >= 18 rejects InvalidAge
+            """);
+        Assert.DoesNotContain("<a id=", md);
+        Assert.Contains("- `value >= 18` rejects `InvalidAge`", md);
+    }
 }

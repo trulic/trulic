@@ -17,6 +17,7 @@
           "baseType": "String",
           "checks": [
             {
+              "anchor": "#/types/UserId/check/0",
               "condition": "value.length > 0",
               "rejects": "InvalidUserId(\"User ID cannot be empty\")"
             }
@@ -684,6 +685,7 @@
                 "name": "Pay",
                 "checks": [
                   {
+                    "anchor": "#/entities/Order/transitions/Pay/Confirmed-Paid/check/0",
                     "condition": "amount == Total",
                     "rejects": "OrderError.InvalidPayment { Expected: Total, Received: amount }",
                     "because": "Payment must exactly match the order total to prevent partial settlements"
@@ -802,6 +804,7 @@
           "rejects": "ItemLimitError",
           "checks": [
             {
+              "anchor": "#/functions/AddItem/check/0",
               "condition": "order.Items.length < 10",
               "rejects": "ItemLimitError.TooManyItems { Current: order.Items.length + 1, Max: 10 }"
             }
@@ -939,6 +942,7 @@
           "rejects": "DivisionError",
           "checks": [
             {
+              "anchor": "#/functions/SplitEvenly/check/0",
               "condition": "parts != 0",
               "rejects": "DivisionError.DivideByZero"
             }
@@ -996,6 +1000,7 @@
           "rejects": "DivisionError",
           "checks": [
             {
+              "anchor": "#/functions/CompletionRatio/check/0",
               "condition": "planned != 0",
               "rejects": "DivisionError.DivideByZero"
             }
@@ -1046,6 +1051,7 @@
           "rejects": "DivisionError",
           "checks": [
             {
+              "anchor": "#/functions/PageCount/check/0",
               "condition": "itemsPerPage != 0",
               "rejects": "DivisionError.DivideByZero"
             }
@@ -1106,6 +1112,7 @@
           "rejects": "DivisionError",
           "checks": [
             {
+              "anchor": "#/functions/SplitBill/check/0",
               "condition": "guestCount != 0",
               "rejects": "DivisionError.DivideByZero"
             }
@@ -2255,6 +2262,7 @@
           "baseType": "Decimal",
           "checks": [
             {
+              "anchor": "#/types/Money/check/0",
               "condition": "value >= 0.0",
               "rejects": "InvalidMoney(\"Money cannot be negative\")"
             }
@@ -2265,6 +2273,7 @@
           "baseType": "Integer",
           "checks": [
             {
+              "anchor": "#/types/Quantity/check/0",
               "condition": "value > 0",
               "rejects": "InvalidQuantity(\"Quantity must be positive\")"
             }
@@ -2275,6 +2284,7 @@
           "baseType": "String",
           "checks": [
             {
+              "anchor": "#/types/Sku/check/0",
               "condition": "value.length > 0",
               "rejects": "InvalidSku(\"SKU cannot be empty\")"
             }
@@ -2285,6 +2295,7 @@
           "baseType": "String",
           "checks": [
             {
+              "anchor": "#/types/Email/check/0",
               "condition": "value.contains(\"@\")",
               "rejects": "InvalidEmail(\"Invalid email format\")"
             }
@@ -2295,6 +2306,7 @@
           "baseType": "String",
           "checks": [
             {
+              "anchor": "#/types/ZipCode/check/0",
               "condition": "value.length == 5",
               "rejects": "InvalidZipCode(\"ZipCode must be 5 characters\")"
             }
@@ -2305,6 +2317,7 @@
           "baseType": "Decimal",
           "checks": [
             {
+              "anchor": "#/types/Rate/check/0",
               "condition": "value >= 0.0 && value <= 1.0",
               "rejects": "InvalidRate(\"Rate must be between 0.0 and 1.0\")"
             }

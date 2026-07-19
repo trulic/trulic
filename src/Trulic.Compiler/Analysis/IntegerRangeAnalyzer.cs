@@ -118,11 +118,15 @@ public static class IntegerRangeAnalyzer
         IReadOnlyDictionary<string, string> scope,
         List<Diagnostic> diagnostics)
     {
+        // Thread the check's optional label (#210) so a diagnostic about a
+        // labelled check names it (`check 'within-cap' …`) rather than pointing
+        // only at a line.
         foreach (var check in checks)
-            Walk(check.Condition, scope, diagnostics);
+            Walk(check.Condition, scope, diagnostics, check.Label);
     }
 
-    private static void Walk(AstNode? node, IReadOnlyDictionary<string, string> scope, List<Diagnostic> diagnostics)
+    private static void Walk(
+        AstNode? node, IReadOnlyDictionary<string, string> scope, List<Diagnostic> diagnostics, string? label)
     {
         switch (node)
         {
@@ -130,19 +134,19 @@ public static class IntegerRangeAnalyzer
                 return;
             case BinaryExpr b:
                 if (IsComparison(b.Operator))
-                    CheckComparison(b, scope, diagnostics);
+                    CheckComparison(b, scope, diagnostics, label);
                 // A comparison's operands are still walked so a nested
                 // comparison (rare, but `&&`/`||` chains are common) is covered.
-                Walk(b.Left, scope, diagnostics);
-                Walk(b.Right, scope, diagnostics);
+                Walk(b.Left, scope, diagnostics, label);
+                Walk(b.Right, scope, diagnostics, label);
                 return;
             case UnaryExpr u:
-                Walk(u.Operand, scope, diagnostics);
+                Walk(u.Operand, scope, diagnostics, label);
                 return;
             case IfExpr ife:
-                Walk(ife.Condition, scope, diagnostics);
-                Walk(ife.ThenBranch, scope, diagnostics);
-                Walk(ife.ElseBranch, scope, diagnostics);
+                Walk(ife.Condition, scope, diagnostics, label);
+                Walk(ife.ThenBranch, scope, diagnostics, label);
+                Walk(ife.ElseBranch, scope, diagnostics, label);
                 return;
             default:
                 // Any other expression form a check condition may contain
@@ -150,7 +154,7 @@ public static class IntegerRangeAnalyzer
                 // is traversed generically so a nested comparison is not
                 // silently skipped.
                 foreach (var child in AstWalk.Children(node))
-                    Walk(child, scope, diagnostics);
+                    Walk(child, scope, diagnostics, label);
                 return;
         }
     }
@@ -159,17 +163,17 @@ public static class IntegerRangeAnalyzer
         op is ">" or ">=" or "<" or "<=" or "==" or "!=";
 
     private static void CheckComparison(
-        BinaryExpr b, IReadOnlyDictionary<string, string> scope, List<Diagnostic> diagnostics)
+        BinaryExpr b, IReadOnlyDictionary<string, string> scope, List<Diagnostic> diagnostics, string? label)
     {
         // Recognise `name OP literal` or `literal OP name`, normalising so the
         // bounded-integer operand is on the left.
         if (TryOperand(b.Left, scope, out var name, out var typeName) && IsIntegerLiteral(b.Right, out var lit))
         {
-            Evaluate(name, typeName, b.Operator, lit, b, diagnostics);
+            Evaluate(name, typeName, b.Operator, lit, b, diagnostics, label);
         }
         else if (TryOperand(b.Right, scope, out name, out typeName) && IsIntegerLiteral(b.Left, out lit))
         {
-            Evaluate(name, typeName, Mirror(b.Operator), lit, b, diagnostics);
+            Evaluate(name, typeName, Mirror(b.Operator), lit, b, diagnostics, label);
         }
     }
 
@@ -227,15 +231,19 @@ public static class IntegerRangeAnalyzer
     };
 
     private static void Evaluate(
-        string name, string typeName, string op, BigInteger lit, BinaryExpr site, List<Diagnostic> diagnostics)
+        string name, string typeName, string op, BigInteger lit, BinaryExpr site,
+        List<Diagnostic> diagnostics, string? label)
     {
         var (lo, hi) = RangeOf(typeName);
+        // A labelled check is named in the diagnostic (#210); the location
+        // column is unchanged.
+        var checkRef = label is null ? "check" : $"check '{label}'";
 
         if (lit > hi || lit < lo)
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.IntegerCheckOutOfRange,
-                $"check compares `{name}` (type `{typeName}`, range [{lo}, {hi}]) against `{lit}`, " +
+                $"{checkRef} compares `{name}` (type `{typeName}`, range [{lo}, {hi}]) against `{lit}`, " +
                 $"which is outside that range — the comparison is constant in the emitted code and the constraint is dead",
                 DiagnosticSeverity.Warning,
                 site.Location));
@@ -249,7 +257,7 @@ public static class IntegerRangeAnalyzer
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.IntegerCheckOutOfRange,
-                $"check `{name} {op} {lit}` can never hold for type `{typeName}` (range [{lo}, {hi}]) — " +
+                $"{checkRef} `{name} {op} {lit}` can never hold for type `{typeName}` (range [{lo}, {hi}]) — " +
                 $"the constraint is dead in the emitted code",
                 DiagnosticSeverity.Warning,
                 site.Location));

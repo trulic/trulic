@@ -34,6 +34,33 @@ type Big: Integer
     }
 
     [Fact]
+    public void LabelledCheck_NamesTheLabelInTheMessage()
+    {
+        // #210: a diagnostic about a labelled check references it by label so
+        // the message is stable across refactors; the location is unchanged.
+        var d = Analyze(@"
+module T
+type Big: Integer
+  check ""upper-bound"" value > 9223372036854775807 rejects E(""x"")
+");
+        var hit = Assert.Single(d);
+        Assert.Equal(DiagnosticCodes.IntegerCheckOutOfRange, hit.Code);
+        Assert.Contains("check 'upper-bound'", hit.Message);
+    }
+
+    [Fact]
+    public void UnlabelledCheck_UsesBarePlainCheckPrefix()
+    {
+        var d = Analyze(@"
+module T
+type Big: Integer
+  check value > 9223372036854775807 rejects E(""x"")
+");
+        var hit = Assert.Single(d);
+        Assert.DoesNotContain("check '", hit.Message);
+    }
+
+    [Fact]
     public void Flags_LiteralBeyondLongRange_AsOutOfRange()
     {
         var d = Analyze(@"
