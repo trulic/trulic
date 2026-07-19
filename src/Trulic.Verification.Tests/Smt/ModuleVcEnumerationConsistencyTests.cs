@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
 using Xunit;
@@ -137,6 +138,44 @@ shape Account {
 
         Assert.Equal(run.Results, composed.Results);
         Assert.Equal(run.Diagnostics, composed.Diagnostics);
+    }
+
+    [Fact]
+    public void CollectSubjects_UnresolvedBaseType_EnumeratesBackground_WithoutThrowing()
+    {
+        // An unresolved base type name (mid-edit `type Foo: Ba…`) is the common
+        // malformed case: it must not throw and falls to the conservative
+        // Background sort.
+        var module = TrulicParser.Parse(
+            "module T\n\ntype Foo: Bar check value > 0 rejects E(\"x\")\n");
+        var subjects = ModuleVcGenerator.CollectSubjects(new[] { module }, new[] { "t.trulic" });
+        var subject = subjects.Single(s => s.Claim == ModuleVcClaim.CheckSatisfiability);
+        Assert.Equal(VcTier.Background, subject.Tier);
+    }
+
+    [Fact]
+    public void CollectSubjects_NullBaseTypeName_DoesNotThrow_EnumeratesBackground()
+    {
+        // #311 review: a null base-type name (a malformed TypeRef reaching the
+        // enumerator) must not throw — ResolveBaseTypeName would fault on a null
+        // dictionary key, and CollectSubjects runs UNGUARDED on the async
+        // discharge lane. It falls to the conservative Background sort instead.
+        var loc = new SourceLocation(1, 1);
+        var alias = new TypeAliasDecl(
+            Name: "Foo",
+            BaseType: new TypeRef(null!, System.Array.Empty<TypeRef>(), loc),
+            Checks: new[] { new CheckClause(TrulicParser.ParseExpression("value > 0"), TrulicParser.ParseExpression("Bad"), null, loc) },
+            RejectsType: null,
+            Doc: null,
+            Location: loc);
+        var module = new ModuleDecl(
+            "T", System.Array.Empty<ImportDecl>(), new AstNode[] { alias }, null, loc);
+
+        var subjects = ModuleVcGenerator.CollectSubjects(new[] { module }, new[] { "t.trulic" });
+
+        var subject = Assert.Single(subjects);
+        Assert.Equal(ModuleVcClaim.CheckSatisfiability, subject.Claim);
+        Assert.Equal(VcTier.Background, subject.Tier);
     }
 
     [Fact]

@@ -59,8 +59,7 @@ internal static class CheckSatisfiabilityGenerator
                 case TypeAliasDecl alias when alias.Checks.Count > 0:
                     // An alias ranges over its resolved base sort; an
                     // uninterpreted base (e.g. String) discharges at Background.
-                    var aliasUninterpreted = IsUninterpretedFamily(
-                        analysis.ResolveBaseTypeName(alias.BaseType.Name));
+                    var aliasUninterpreted = IsUninterpretedBaseSort(analysis, alias.BaseType.Name);
                     subjects.Add(new ModuleVcSubject(
                         EntryName: $"vc.check.{alias.Name}",
                         SourceFile: sourceFile,
@@ -98,7 +97,7 @@ internal static class CheckSatisfiabilityGenerator
         var anyUninterpreted = false;
         foreach (var field in fields)
         {
-            if (IsUninterpretedFamily(analysis.ResolveBaseTypeName(field.Type.Name)))
+            if (IsUninterpretedBaseSort(analysis, field.Type.Name))
             {
                 anyUninterpreted = true;
                 break;
@@ -216,19 +215,32 @@ internal static class CheckSatisfiabilityGenerator
         }
     }
 
-    // The uninterpreted-sort test at enumeration mirrors the discharge's
-    // `IsUninterpreted(ctx, SortFor(ctx, name))` exactly: `SortFor` maps the
-    // name through this same sort-family policy, so a family that is neither
-    // Int, Bool, nor Real is precisely the uninterpreted case — decided here
-    // without allocating a Z3 context.
-    private static bool IsUninterpretedFamily(string baseTypeName) =>
-        SmtEncodingPolicy.SmtEncodingPolicyFunctions.SortFamily(baseTypeName) switch
+    // Whether <paramref name="typeName"/>'s resolved base sort is uninterpreted.
+    // Mirrors the discharge's `IsUninterpreted(ctx, SortFor(ctx, name))` exactly:
+    // `SortFor` maps the name through this same sort-family policy, so a family
+    // that is neither Int, Bool, nor Real is precisely the uninterpreted case —
+    // decided here without allocating a Z3 context.
+    //
+    // A null / empty name is a malformed TypeRef reaching the enumerator mid-edit.
+    // `ResolveBaseTypeName` would fault on a null dictionary key, and this runs
+    // UNGUARDED on the async discharge lane (DischargeRequestedModuleVcs →
+    // CollectSubjects), so a throw would crash the cycle instead of degrading
+    // gracefully. Treat it as the conservative uninterpreted → Background case so
+    // the subject still enumerates (#311 review). An unresolved-but-non-null name
+    // needs no special case: ResolveBaseTypeName returns it unchanged and the
+    // policy already classifies it uninterpreted.
+    private static bool IsUninterpretedBaseSort(ModuleAnalysis analysis, string? typeName)
+    {
+        if (string.IsNullOrEmpty(typeName)) return true;
+        return SmtEncodingPolicy.SmtEncodingPolicyFunctions.SortFamily(
+            analysis.ResolveBaseTypeName(typeName)) switch
         {
             SmtEncodingPolicy.SmtSort.Variants.IntSort => false,
             SmtEncodingPolicy.SmtSort.Variants.BoolSort => false,
             SmtEncodingPolicy.SmtSort.Variants.RealSort => false,
             _ => true,
         };
+    }
 
     private static VerificationResult DischargeExistential(
         ModuleVcSubject subject,
