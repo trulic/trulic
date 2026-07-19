@@ -369,7 +369,7 @@ using Trulic.Runtime;
 
 namespace Snapshot.Parsers;
 
-[AttributeUsage(AttributeTargets.Property | AttributeTargets.Class, AllowMultiple = false)]
+[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter | AttributeTargets.Class, AllowMultiple = false)]
 [System.Diagnostics.CodeAnalysis.ExcludeFromCodeCoverage]
 public sealed class PIIAttribute : Attribute
 {

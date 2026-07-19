@@ -83,13 +83,19 @@ public static class FunctionEmitter
             var paramType = CommonEmitter.ResolveType(p.Type, context);
             var thisPrefix = isFirstParam && canHaveThis && IsEligibleForThisModifier(paramType)
                 ? "this " : "";
+            // #417: governance tags on the parameter (e.g. `@PII`) emit the
+            // same attribute(s) as the equivalent field tags, so a host can
+            // reflect over parameter-level governance exactly as it does over
+            // shape fields. The `param:` target is applied before the
+            // `this`-prefix so the attribute binds to the parameter.
+            var tagAttrs = CommonEmitter.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
             // #465: emit the parameter with its source spelling, keyword-escaped
             // — the same mangling body references get (ExpressionEmitter
             // .EmitIdentifier), so a PascalCase param (`Amount`) and a
             // keyword-named param (`event`) both bind and resolve consistently.
             // Renaming to camelCase here diverged from references and produced
             // CS0103; leaving the site un-escaped produced uncompilable C#.
-            parameters.Add($"{thisPrefix}{paramType} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}");
+            parameters.Add($"{tagAttrs}{thisPrefix}{paramType} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}");
             isFirstParam = false;
         }
 

@@ -109,7 +109,12 @@ public class TagEmitterTests
             tag Public
             """);
 
-        Assert.Contains("AttributeTargets.Property | AttributeTargets.Class", code);
+        // #417: the generated tag attribute is valid on properties (record
+        // fields), parameters (function/transition params), and classes
+        // (type-level tags).
+        Assert.Contains(
+            "[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter | AttributeTargets.Class, AllowMultiple = false)]",
+            code);
     }
 
     [Fact]

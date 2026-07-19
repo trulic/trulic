@@ -204,7 +204,7 @@ public static class CSharpEmitter
                 sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
                 sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
                 sb.AppendLine("{");
-                sb.Append(TransitionEmitter.Emit(decl));
+                sb.Append(TransitionEmitter.Emit(decl, emitContext));
                 sb.AppendLine("}");
             }
 
@@ -227,7 +227,7 @@ public static class CSharpEmitter
                 sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
                 sb.AppendLine($"public static class {EmittedTypeNames.ForTransitions(decl.Name)}");
                 sb.AppendLine("{");
-                sb.Append(TransitionEmitter.Emit(decl));
+                sb.Append(TransitionEmitter.Emit(decl, emitContext));
                 sb.AppendLine("}");
             }
 

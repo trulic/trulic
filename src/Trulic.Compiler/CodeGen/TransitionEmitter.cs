@@ -14,19 +14,20 @@ public static class TransitionEmitter
     /// Emits transition methods for a shape's transitions block.
     /// These are generated as static methods that take the shape and return a Result.
     /// </summary>
-    public static string Emit(ShapeDecl shape) =>
-        EmitCore(shape.Name, shape.Fields, shape.Transitions);
+    public static string Emit(ShapeDecl shape, EmitContext? context = null) =>
+        EmitCore(shape.Name, shape.Fields, shape.Transitions, context);
 
     /// <summary>
     /// Emits transition methods for an entity's transitions block.
     /// </summary>
-    public static string Emit(EntityDecl entity) =>
-        EmitCore(entity.Name, entity.Fields, entity.Transitions);
+    public static string Emit(EntityDecl entity, EmitContext? context = null) =>
+        EmitCore(entity.Name, entity.Fields, entity.Transitions, context);
 
     private static string EmitCore(
         string declName,
         IReadOnlyList<FieldDecl> fields,
-        TransitionsBlock? transitions)
+        TransitionsBlock? transitions,
+        EmitContext? context)
     {
         if (transitions is null) return "";
 
@@ -45,7 +46,7 @@ public static class TransitionEmitter
 
         foreach (var entry in trans.Entries)
         {
-            EmitTransitionMethod(sb, declName, statusField, statusFieldType, errorType, entry, trans.Capabilities);
+            EmitTransitionMethod(sb, declName, statusField, statusFieldType, errorType, entry, trans.Capabilities, context);
         }
 
         return sb.ToString();
@@ -58,15 +59,20 @@ public static class TransitionEmitter
         string statusUnionType,
         string errorType,
         TransitionEntry entry,
-        IReadOnlyList<string> capabilities)
+        IReadOnlyList<string> capabilities,
+        EmitContext? context)
     {
         // Build parameters: first is the shape, then transition params, then capabilities
         var parameters = new List<string> { $"{shapeName} self" };
         foreach (var p in entry.Params)
         {
+            // #417: governance tags on the parameter emit the same attribute(s)
+            // as the equivalent field tags, so parameter-level governance is as
+            // introspectable as field-level governance.
+            var tagAttrs = CommonEmitter.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
             // #465: source spelling, keyword-escaped — matches how the guard /
             // with-update bodies reference the parameter (EmitIdentifier).
-            parameters.Add($"{CommonEmitter.ResolveType(p.Type)} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}");
+            parameters.Add($"{tagAttrs}{CommonEmitter.ResolveType(p.Type)} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}");
         }
         foreach (var cap in capabilities)
             parameters.Add(CommonEmitter.CapabilityParameter(cap));

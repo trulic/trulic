@@ -1722,6 +1722,52 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
+    public void GovernanceTaggedParameter_Compiles()
+    {
+        // #417: a `@PII`/`@Secret`-tagged parameter emits `[param: TrulicTag(...)]`
+        // and `[param: Tag(...)]`. This only compiles once the runtime
+        // `TrulicTagAttribute` and the generated tag attribute classes allow
+        // `AttributeTargets.Parameter` — otherwise the `param:` usage is CS0592.
+        // Covers a plain tag, a `blocks`-bearing tag, and a parameterized tag on
+        // both a pure function parameter and a transition parameter.
+        AssertEmittedCodeCompiles("""
+            module Test.ParamTags
+
+            tag PII propagates
+
+            tag Secret propagates blocks [Logging]
+
+            tag Owner {
+              Team: String
+            }
+
+            union Status {
+              Draft
+              Sent
+            }
+
+            pure Redact(email: @PII String, token: @Secret String, note: @Owner(Team: "Compliance") String): String
+              verify "always redacts" {
+                ("alice@example.com", "tok-1", "note") is "REDACTED"
+              }
+            {
+              return "REDACTED";
+            }
+
+            shape Message {
+              Id: String
+              Status: Status
+
+              transitions on Status {
+                Send(recipient: @PII String) {
+                  Draft => Sent
+                }
+              }
+            }
+            """);
+    }
+
+    [Fact]
     public void WithExpressionAsBinaryOperand_Compiles()
     {
         // #502 item 2: the with-expression operand keeps its grouping.

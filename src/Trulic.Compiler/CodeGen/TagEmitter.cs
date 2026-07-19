@@ -13,7 +13,7 @@ public static class TagEmitter
         var sb = new StringBuilder();
         var name = decl.Name;
 
-        sb.AppendLine("[AttributeUsage(AttributeTargets.Property | AttributeTargets.Class, AllowMultiple = false)]");
+        sb.AppendLine("[AttributeUsage(AttributeTargets.Property | AttributeTargets.Parameter | AttributeTargets.Class, AllowMultiple = false)]");
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
 
         if (decl.Fields.Count > 0)
