@@ -111,22 +111,15 @@ jobs:
         # behavior — the non-TTY plain-output fallback (#325) — is exercised.
         run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release
 
-      - name: Benchmark smoke (all benchmark classes)
-        # Discovers every [Benchmark] class and runs its setup + each method
-        # once, failing on any throw. Benchmarks aren't otherwise run in CI, so
-        # a broken one (e.g. setup reading a path never written) would be
-        # invisible. Not coverage-collected: it's a harness, not product code.
-        run: dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj --no-build -c Release -- --smoke
-
       - name: Upload crash dumps
-        # On a native test-host / benchmark crash (the recurring Z3-load
-        # segfault, exit 139 — #524), surface any captured dump so the next
-        # occurrence yields a stack instead of a bare non-zero exit. Runs on
-        # failure only; ignored when the run was clean.
+        # On a native test-host crash (the recurring Z3-load segfault,
+        # exit 139 — #524), surface any captured dump so the next occurrence
+        # yields a stack instead of a bare non-zero exit. Runs on failure
+        # only; ignored when the run was clean.
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: crash-dumps-${{ github.run_id }}-${{ github.run_attempt }}
+          name: crash-dumps-test-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             dumps/**
             **/*.dmp
@@ -168,3 +161,54 @@ jobs:
             "🧪 Coverage thresholds satisfied" \
             "  Line:   ${LINE_PCT}% (minimum ${MIN_LINE_COVERAGE}%)" \
             "  Branch: ${BRANCH_PCT}% (minimum ${MIN_BRANCH_COVERAGE}%)"
+
+  benchmark-smoke:
+    # Isolated from the test job so a benchmark-smoke process crash (the
+    # recurring Z3-load segfault, exit 139 — #524; occurrences 1 and 3) can no
+    # longer sink the test suites or the coverage gate, and the two Z3-loading
+    # workloads don't share one runner's memory. The Z3ContextGate serializes
+    # native context construction in product code; this split bounds the blast
+    # radius of any residual native fault to the harness that produced it.
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Create crash-dump directory
+        # createdump (enabled via DOTNET_DbgEnableMiniDump above) needs the
+        # target directory to exist before a native fault (#524).
+        run: mkdir -p dumps
+
+      - name: Restore dependencies
+        run: dotnet restore src/Trulic.Benchmarks/Trulic.Benchmarks.csproj
+
+      - name: Build benchmarks
+        run: dotnet build src/Trulic.Benchmarks/Trulic.Benchmarks.csproj --no-restore -c Release
+
+      - name: Benchmark smoke (all benchmark classes)
+        # Discovers every [Benchmark] class and runs its setup + each method
+        # once, failing on any throw. Benchmarks aren't otherwise run in CI, so
+        # a broken one (e.g. setup reading a path never written) would be
+        # invisible. New benchmark classes are gated automatically.
+        run: dotnet run --project src/Trulic.Benchmarks/Trulic.Benchmarks.csproj --no-build -c Release -- --smoke
+
+      - name: Upload crash dumps
+        # On a native benchmark-process crash (the recurring Z3-load segfault,
+        # exit 139 — #524), surface any captured dump so the next occurrence
+        # yields a stack instead of a bare non-zero exit. Runs on failure only.
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-dumps-benchmark-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dumps/**
+            **/*.dmp
+          if-no-files-found: ignore
+          retention-days: 7

@@ -86,7 +86,7 @@ internal sealed class SmtEncoder : IDisposable
 
         _function = function;
         _module = module;
-        _ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
+        _ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
         _functionsByName = new Dictionary<string, FunctionDecl>(analysis.FunctionsByName, StringComparer.Ordinal);
         _analysis = analysis;
 
