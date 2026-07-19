@@ -163,11 +163,12 @@ public sealed class IncrementalDriver : IIncrementalDriver
     }
 
     /// <summary>
-    /// Current per-entry metadata, one row per verify / proof / conjecture
-    /// across every module the driver holds. Module-VC rows are not
-    /// enumerated here for v0.2 — they execute as a batch under
-    /// <see cref="ExecuteEntries"/> when any descriptor is requested
-    /// (a follow-up slice exposes them individually).
+    /// Current per-entry metadata, one row per verify / proof / conjecture and
+    /// per whole-module VC (ADR-0003, #311) across every module the driver
+    /// holds. Module-VC rows carry <see cref="EntryKind.ModuleVc"/> and their
+    /// <see cref="EntryDescriptor.Claim"/> family, so the scheduler routes,
+    /// invalidates, and reconciles them individually — exactly like the other
+    /// kinds — instead of running them as an undifferentiated whole-module batch.
     /// </summary>
     public IReadOnlyList<EntryDescriptor> ListEntries() => _entries;
 
@@ -203,21 +204,36 @@ public sealed class IncrementalDriver : IIncrementalDriver
         // same-named row from an unrelated module.
         var requestedKeys = new HashSet<(string Name, string Target)>(
             requestedList.Select(d => (d.Name, d.TargetFunction)));
-        // Module names whose VCs are in scope this cycle, derived from the
-        // requested targets' FQNs (Module.Member → Module).
+        // Module names whose proof / conjecture rows are in scope this cycle,
+        // derived from the requested targets' FQNs (Module.Member → Module).
         var requestedModules = new HashSet<string>(
             requestedList.Select(d => ModuleOf(d.TargetFunction)), StringComparer.Ordinal);
-        // The requested target FQNs themselves (Module.Member). Module-VC rows
-        // (Phase E) are not enumerated as descriptors, so they can't be matched
-        // by the (Name, Target) requestedKeys used for verify/proof/conjecture
-        // rows; instead they are scoped to targets the caller requested via
-        // TargetCoveredBy below.
-        var requestedTargets = new HashSet<string>(
-            requestedList.Select(d => d.TargetFunction), StringComparer.Ordinal);
-        // The Instant lane requests verify rows only. Skip the cold
-        // proof/conjecture (phase D) and module-VC (phase E) work entirely
-        // for such a batch so a cold SMT/proof load never blocks the edit
-        // path — those phases run on the Fast/Background lane.
+        // The requested module-VC descriptors, identified like every other kind
+        // by (EntryName, TargetFunction). Phase E discharges exactly these —
+        // not the whole affected module — so an edit re-discharges only the
+        // module VCs the scheduler actually dirtied (#311).
+        var requestedModuleVcKeys = new HashSet<(string Name, string Target)>(
+            requestedList.Where(d => d.Kind == EntryKind.ModuleVc)
+                .Select(d => (d.Name, d.TargetFunction)));
+        // Resolve each requested VC's owning module by its source file, not by
+        // stripping its target FQN: an invariant VC targets Module.Shape.Transformer,
+        // so ModuleOf (which drops one segment) would yield Module.Shape and
+        // narrow enumeration to a module that doesn't exist. One module per file
+        // makes the file → name map exact.
+        var moduleByFile = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var snapshot in _modules)
+            moduleByFile[snapshot.FilePath] = snapshot.Module.Name;
+        var requestedVcModules = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var descriptor in requestedList)
+            if (descriptor.Kind == EntryKind.ModuleVc &&
+                moduleByFile.TryGetValue(descriptor.SourceFile, out var moduleName))
+                requestedVcModules.Add(moduleName);
+        // An Instant-only batch never runs the cold proof / conjecture phase
+        // (phase D), so a cold SMT/proof load never blocks the edit path —
+        // those run on the Fast/Background lane. Instant-tier module VCs
+        // (disjoint invariant, no-site rejection) still discharge in phase E,
+        // but their discharge is solver-free by construction, so the edit lane
+        // stays cold-SMT-free (ADR-0004).
         var wantsAsync = requestedList.Any(d => d.Tier != VcTier.Instant);
 
         var diagnostics = new List<CompilerDiagnostic>();
@@ -284,15 +300,36 @@ public sealed class IncrementalDriver : IIncrementalDriver
         // so it is sound on the affected-only incremental path.
         diagnostics.AddRange(TraceCoverageChecker.Check(moduleList, results).Select(t => t.Diagnostic));
 
+        // Phase E discharge, shared by both lanes. Enumerate the requested
+        // modules' subjects with FULL cross-module context (a VC over a field
+        // whose type is an alias imported from a sibling module must resolve to
+        // its base sort), filter to the requested (EntryName, TargetFunction)
+        // keys, and discharge only those — mirroring the per-descriptor filter
+        // the verify / proof / conjecture kinds already use (#311). Diagnostics
+        // stay unfiltered: TRULIC8001 encoder failures are pipeline-level and
+        // surfaced through the run-diagnostics channel, not per target.
+        void DischargeRequestedModuleVcs(
+            IReadOnlyDictionary<string, VerificationResult>? verifiedProofs = null,
+            IReadOnlySet<string>? witnessedVariants = null)
+        {
+            var subjects = ModuleVcGenerator
+                .CollectSubjects(moduleList, pathList, requestedVcModules)
+                .Where(s => requestedModuleVcKeys.Contains((s.EntryName, s.TargetFunction)))
+                .ToList();
+            if (subjects.Count == 0) return;
+            var output = ModuleVcGenerator.Discharge(
+                subjects, verifiedProofs, witnessedVariants, cancellationToken);
+            diagnostics.AddRange(output.Diagnostics);
+            results.AddRange(output.Results);
+        }
+
         if (wantsAsync)
         {
-            // Both phases receive the *full* module set for context but discharge
-            // and report only the modules whose targets were requested this cycle
-            // (via limitToModules), so unaffected modules keep their prior results
-            // in the LSP store, no unrelated module's diagnostics leak into this
-            // run, and an edit to one module never pays another's discharge cost.
-            // (Per-VC descriptor enumeration / individual scheduling remains the
-            // #201 follow-up; this is the module-grained step toward it.)
+            // Phase D + E receive the *full* module set for context but discharge
+            // and report only what was requested this cycle, so unaffected
+            // modules keep their prior results in the LSP store, no unrelated
+            // module's diagnostics leak into this run, and an edit to one module
+            // never pays another's discharge cost.
 
             // Phase D: Proof + conjecture dispatch. The dispatcher reads the
             // full AST set directly so cross-module context (extern-taint and
@@ -313,56 +350,52 @@ public sealed class IncrementalDriver : IIncrementalDriver
             diagnostics.AddRange(propOutput.Diagnostics);
             results.AddRange(propOutput.Results.Where(r => requestedKeys.Contains((r.EntryName, r.TargetFunction))));
 
-            // Phase E: Module-VC synthesis + dispatch. Like Phase D, the full
-            // module set is passed for context (a VC over a field whose type is
-            // an alias imported from a sibling module must resolve to its base
-            // sort) while limitToModules narrows synthesis to the requested set.
-            // The verified-proof index is built from this run's proof results so
-            // axioms admit only currently-Verified proofs (ADR-0003 §Proofs as
-            // axioms).
-            var verifiedProofs = BuildVerifiedProofIndex(propOutput.Results);
-            // ADR-0010: witness-first rejection completeness. A passing
-            // `(args) rejects Err.V` verify row witnesses V, letting the VC
-            // discharge without the solver. Phase C only executed the rows in
-            // this batch's `requestedKeys`, but the async lane requests VC/proof
-            // descriptors — not verify rows — so `results` alone would miss the
-            // requested modules' witnesses and needlessly degrade every
-            // rejection VC to the symbolic tier. Execute the requested modules'
-            // remaining verify rows now (cache-cheap: the warm assembly is
-            // unchanged) purely to source witnesses. These extra rows feed the
-            // index only; they are NOT added to the returned `results`, so the
-            // scheduler never reconciles or publishes unrequested verify rows.
-            var witnessResults = results;
-            var alreadyExecuted = new HashSet<(string, string)>(
-                filteredVerify.Select(e => (e.Name, e.TargetFunction)));
-            var witnessEntries = manifestEntries
-                .Where(e => requestedModules.Contains(ModuleOf(e.TargetFunction)) &&
-                            !alreadyExecuted.Contains((e.Name, e.TargetFunction)))
-                .ToList();
-            if (witnessEntries.Count > 0)
+            // Phase E (async lane): discharge the requested module VCs with full
+            // proof / witness context.
+            if (requestedModuleVcKeys.Count > 0)
             {
-                witnessResults = new List<VerificationResult>(results);
-                witnessResults.AddRange(VerificationExecutor.Run(witnessEntries, cancellationToken));
+                // The verified-proof index is built from this run's proof
+                // results so axioms admit only currently-Verified proofs
+                // (ADR-0003 §Proofs as axioms).
+                var verifiedProofs = BuildVerifiedProofIndex(propOutput.Results);
+                // ADR-0010: witness-first rejection completeness. A passing
+                // `(args) rejects Err.V` verify row witnesses V, letting the VC
+                // discharge without the solver. Phase C only executed the rows
+                // in this batch's `requestedKeys`, but the async lane requests
+                // VC / proof descriptors — not verify rows — so `results` alone
+                // would miss the requested VC modules' witnesses and needlessly
+                // degrade every rejection VC to the symbolic tier. Execute those
+                // modules' remaining verify rows now (cache-cheap: the warm
+                // assembly is unchanged) purely to source witnesses. These extra
+                // rows feed the index only; they are NOT added to the returned
+                // `results`, so the scheduler never reconciles or publishes
+                // unrequested verify rows.
+                var witnessResults = results;
+                var alreadyExecuted = new HashSet<(string, string)>(
+                    filteredVerify.Select(e => (e.Name, e.TargetFunction)));
+                var witnessEntries = manifestEntries
+                    .Where(e => requestedVcModules.Contains(ModuleOf(e.TargetFunction)) &&
+                                !alreadyExecuted.Contains((e.Name, e.TargetFunction)))
+                    .ToList();
+                if (witnessEntries.Count > 0)
+                {
+                    witnessResults = new List<VerificationResult>(results);
+                    witnessResults.AddRange(VerificationExecutor.Run(witnessEntries, cancellationToken));
+                }
+                var witnessedVariants = RejectionWitnessIndex.Build(moduleList, witnessResults);
+                DischargeRequestedModuleVcs(verifiedProofs, witnessedVariants);
             }
-            var witnessedVariants = RejectionWitnessIndex.Build(moduleList, witnessResults);
-            if (requestedModules.Count > 0)
-            {
-                var moduleOutput = ModuleVcGenerator.Run(
-                    moduleList, pathList, verifiedProofs, requestedModules,
-                    witnessedVariants, cancellationToken);
-                diagnostics.AddRange(moduleOutput.Diagnostics);
-                // Filter Phase E results to the requested targets, mirroring the
-                // Phase D filter above (#426). Synthesis is whole-module (a VC
-                // over a field aliased from a sibling module needs full context),
-                // so without this a targeted re-verify of one function would
-                // surface module-VC rows for every other function/shape in the
-                // same module — decorating unrelated lines and confusing the
-                // scheduler's per-entry result reconciliation. Diagnostics stay
-                // unfiltered: TRULIC8001 encoder failures are pipeline-level and
-                // surfaced through the run-diagnostics channel, not per target.
-                results.AddRange(moduleOutput.Results.Where(
-                    r => TargetCoveredBy(r.TargetFunction, requestedTargets)));
-            }
+        }
+        else if (requestedModuleVcKeys.Count > 0)
+        {
+            // Phase E (Instant lane): the scheduler routes only Instant-tier
+            // module VCs here — disjoint invariant preservation and no-site
+            // rejection completeness — which discharge WITHOUT the solver and
+            // without witness / proof context (a no-site variant is Dead
+            // regardless of witnesses; a disjoint transformer is structurally
+            // preserved). Discharging them with empty context keeps the edit
+            // lane cold-SMT-free while still giving these VCs instant feedback.
+            DischargeRequestedModuleVcs();
         }
 
         return new DriverRun(diagnostics, results);
@@ -374,26 +407,6 @@ public sealed class IncrementalDriver : IIncrementalDriver
     {
         var lastDot = targetFunction.LastIndexOf('.');
         return lastDot > 0 ? targetFunction.Substring(0, lastDot) : targetFunction;
-    }
-
-    // Whether a module-VC row's target is covered by the requested target set.
-    // A VC is in scope when its target equals a requested target
-    // (match-exhaustiveness / rejection-completeness on `Module.Fn`) or is
-    // nested under one on a '.' boundary (invariant-preservation on
-    // `Module.Shape.Transformer` under a requested `Module.Shape` transition).
-    // Type-level check-satisfiability VCs target a type (`Module.Type`) which is
-    // never itself a requested descriptor, so they are consequently scoped to
-    // the whole-workspace cold `compile verify` path rather than the incremental
-    // live path; per-VC descriptor enumeration (the #201 follow-up) will let them
-    // be requested and reconciled individually.
-    private static bool TargetCoveredBy(string vcTarget, HashSet<string> requestedTargets)
-    {
-        if (requestedTargets.Contains(vcTarget)) return true;
-        foreach (var target in requestedTargets)
-        {
-            if (vcTarget.StartsWith(target + ".", StringComparison.Ordinal)) return true;
-        }
-        return false;
     }
 
     private static Dictionary<string, VerificationResult> BuildVerifiedProofIndex(
@@ -445,7 +458,77 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 }
             }
         }
+
+        AddModuleVcEntries(entries, modules, targetHashes);
         return entries;
+    }
+
+    /// <summary>
+    /// Enumerate the whole-module VCs (ADR-0003, #311) as first-class
+    /// <see cref="EntryKind.ModuleVc"/> descriptors, using the generators'
+    /// Z3-free <see cref="ModuleVcGenerator.CollectSubjects"/> walk so they can
+    /// be listed, filtered, cancelled and reconciled like verify / proof /
+    /// conjecture rows without discharging any.
+    /// <para>
+    /// Guarded: enumeration runs on every edit, including transient states
+    /// where a module does not yet analyse cleanly. A throw there must not
+    /// crash the edit lane — the descriptors simply reappear on the next cycle
+    /// once the source is well-formed again, exactly as the verify-row walk
+    /// degrades to nothing on a malformed AST.
+    /// </para>
+    /// </summary>
+    private static void AddModuleVcEntries(
+        List<EntryDescriptor> entries,
+        IReadOnlyList<ModuleSnapshot> modules,
+        IReadOnlyDictionary<string, ulong> targetHashes)
+    {
+        try
+        {
+            var moduleList = modules.Select(m => m.Module).ToList();
+            var pathList = modules.Select(m => m.FilePath).ToList();
+            foreach (var subject in ModuleVcGenerator.CollectSubjects(moduleList, pathList))
+            {
+                entries.Add(new EntryDescriptor(
+                    Name: subject.EntryName,
+                    SourceFile: subject.SourceFile,
+                    Line: subject.Line,
+                    Column: subject.Column,
+                    TargetFunction: subject.TargetFunction,
+                    Kind: EntryKind.ModuleVc,
+                    Tier: subject.Tier,
+                    LogicHash: ResolveModuleVcHash(subject.TargetFunction, targetHashes),
+                    Claim: subject.Claim));
+            }
+        }
+#pragma warning disable CA1031 // enumeration must never crash the edit lane; VCs reappear next cycle
+        catch (Exception)
+#pragma warning restore CA1031
+        {
+            // Malformed intermediate AST: emit no module-VC descriptors this
+            // cycle. Their absence prunes stale rows via the normal
+            // reconciliation path until the source analyses cleanly again.
+        }
+    }
+
+    // A module VC's dirtiness tracks the transitive Logic Hash (#207) of its
+    // owning declaration. Rejection / match target a function and check-sat a
+    // type — both direct keys in the target-hash map. Invariant targets
+    // `Module.Shape.Transformer`, whose owning shape is the longest existing
+    // prefix, so strip trailing dotted segments until a key resolves. Folding
+    // this into the descriptor's LogicHash makes an edit to the shape / function
+    // move the VC's per-entry hash even when its (nested) target FQN is not
+    // itself a target-hash key, so the scheduler re-dispatches it.
+    private static ulong ResolveModuleVcHash(
+        string target, IReadOnlyDictionary<string, ulong> targetHashes)
+    {
+        var name = target;
+        while (true)
+        {
+            if (targetHashes.TryGetValue(name, out var hash)) return hash;
+            var dot = name.LastIndexOf('.');
+            if (dot <= 0) return 0UL;
+            name = name.Substring(0, dot);
+        }
     }
 
     private static void AddVerifyEntries(

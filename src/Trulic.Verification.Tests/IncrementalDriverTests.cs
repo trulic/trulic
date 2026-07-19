@@ -166,8 +166,8 @@ public class IncrementalDriverTests : IDisposable
     public void ExecuteEntries_AsyncLane_WitnessesRejectionFromUnrequestedVerifyRow()
     {
         // ADR-0010 witness-first on the incremental async lane. The Fast batch
-        // requests the conjecture, NOT the verify rows, but a passing
-        // `(-5) rejects E.Bad` row must still witness Bad so its rejection VC
+        // requests the rejection VC descriptor, NOT the verify rows, but a
+        // passing `(-5) rejects E.Bad` row must still witness Bad so the VC
         // discharges at the witness tier (Instant) — instead of degrading to the
         // symbolic solver (Fast) just because the row was not in this batch's
         // requested keys.
@@ -194,9 +194,15 @@ public class IncrementalDriverTests : IDisposable
             """);
 
         using var driver = IncrementalDriver.Create(new[] { ("wit.trulic", module) });
-        var conjecture = driver.ListEntries().Single(e => e.Kind == EntryKind.Conjecture);
+        // The rejection VC descriptor for E.Bad is enumerated Fast (it has a
+        // construction site); requesting it drives the async-lane witness path.
+        var rejectionEntry = driver.ListEntries().Single(e =>
+            e.Kind == EntryKind.ModuleVc
+            && e.Claim == ModuleVcClaim.RejectionCompleteness
+            && e.Name.Contains("Bad", StringComparison.Ordinal));
+        Assert.Equal(VcTier.Fast, rejectionEntry.Tier);
 
-        var run = driver.ExecuteEntries(new[] { conjecture });
+        var run = driver.ExecuteEntries(new[] { rejectionEntry });
         var rejectionVc = run.Results.Single(r =>
             r.Claim == ModuleVcClaim.RejectionCompleteness
             && r.EntryName.Contains("Bad", StringComparison.Ordinal));
@@ -927,6 +933,162 @@ public class IncrementalDriverTests : IDisposable
             r.Claim == ModuleVcClaim.RejectionCompleteness
                 && r.TargetFunction == "Test.Scope.Covered");
         Assert.DoesNotContain(run.Results, r => r.TargetFunction == "Test.Scope.Unrelated");
+    }
+
+    [Fact]
+    public void ListEntries_EnumeratesModuleVcDescriptors_MatchingDischargeExactly()
+    {
+        // #311: module VCs are first-class descriptors — Kind = ModuleVc with a
+        // Claim family — and every descriptor's identity (name / location /
+        // target / claim / tier) equals the row its discharge produces.
+        var module = Parse("""
+            module Test.MVc
+
+            type PositiveInt: Integer check value > 0 rejects Inv("not positive")
+
+            error E { Missing }
+
+            pure Guard(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects E.Missing
+              verify "ok" { (5) == 5 }
+            {
+              return n;
+            }
+            """);
+        using var driver = IncrementalDriver.Create(new[] { ("mvc.trulic", module) });
+
+        var vcEntries = driver.ListEntries().Where(e => e.Kind == EntryKind.ModuleVc).ToList();
+        Assert.Contains(vcEntries, e =>
+            e.Claim == ModuleVcClaim.CheckSatisfiability && e.TargetFunction == "Test.MVc.PositiveInt");
+        Assert.Contains(vcEntries, e =>
+            e.Claim == ModuleVcClaim.RejectionCompleteness && e.TargetFunction == "Test.MVc.Guard");
+
+        var run = driver.ExecuteEntries(vcEntries);
+        foreach (var entry in vcEntries)
+        {
+            var row = run.Results.Single(r =>
+                r.EntryName == entry.Name && r.TargetFunction == entry.TargetFunction);
+            Assert.Equal(EntryKind.ModuleVc, entry.Kind);
+            Assert.Equal(entry.Line, row.Line);
+            Assert.Equal(entry.Column, row.Column);
+            Assert.Equal(entry.Claim, row.Claim);
+            Assert.Equal(entry.Tier, row.Tier);
+            Assert.NotEqual(0UL, entry.LogicHash);
+        }
+    }
+
+    [Fact]
+    public void ExecuteEntries_DischargesOnlyRequestedModuleVc_NotSiblingInSameModule()
+    {
+        // Per-descriptor filtering: two check-sat VCs live in one module;
+        // requesting only A's must not discharge B's, even though synthesis is
+        // whole-module for context.
+        var module = Parse("""
+            module Test.Filter
+
+            type A: Integer check value > 0 rejects InvA("bad")
+            type B: Integer check value > 0 rejects InvB("bad")
+            """);
+        using var driver = IncrementalDriver.Create(new[] { ("f.trulic", module) });
+        var vcA = driver.ListEntries().Single(e =>
+            e.Kind == EntryKind.ModuleVc && e.TargetFunction == "Test.Filter.A");
+
+        var run = driver.ExecuteEntries(new[] { vcA });
+
+        Assert.Contains(run.Results, r =>
+            r.Claim == ModuleVcClaim.CheckSatisfiability && r.TargetFunction == "Test.Filter.A");
+        Assert.DoesNotContain(run.Results, r => r.TargetFunction == "Test.Filter.B");
+    }
+
+    [Fact]
+    public void ExecuteEntries_InstantLane_DischargesDisjointInvariantVc_SolverFree()
+    {
+        // A disjoint invariant-preservation VC is enumerated Instant. Requesting
+        // it alone forms an Instant-only batch (wantsAsync = false), yet Phase E
+        // still discharges it — Verified at Instant, without invoking the solver.
+        var module = Parse("""
+            module Test.Inv
+
+            union S { Pending, Active }
+
+            shape Account {
+              Balance: Integer
+              Status: S
+
+              transitions on Status {
+                Activate() { Pending => Active }
+              }
+
+              check Balance >= 0 rejects Bad("neg")
+            }
+            """);
+        using var driver = IncrementalDriver.Create(new[] { ("inv.trulic", module) });
+        var invVc = driver.ListEntries().Single(e =>
+            e.Kind == EntryKind.ModuleVc && e.Claim == ModuleVcClaim.InvariantPreservation);
+        Assert.Equal(VcTier.Instant, invVc.Tier);
+
+        var run = driver.ExecuteEntries(new[] { invVc });
+
+        var row = run.Results.Single(r => r.EntryName == invVc.Name);
+        Assert.Equal(VerificationState.Verified, row.State);
+        Assert.Equal(VcTier.Instant, row.Tier);
+    }
+
+    [Fact]
+    public void ApplyEdit_MovesModuleVcDescriptorHash_WhenOwningShapeChanges()
+    {
+        // The invariant VC targets Module.Shape.Transformer, which is not itself
+        // a target-hash key; its descriptor hash must still move when the owning
+        // shape's logic changes, or the scheduler never re-dispatches it.
+        var before = Parse("""
+            module Test.InvEdit
+
+            union S { Pending, Active }
+
+            shape Account {
+              Balance: Integer
+              Status: S
+
+              transitions on Status {
+                Deposit(amount: Integer) {
+                  Active => Active
+                    with { Balance: Balance + amount }
+                }
+              }
+
+              check Balance >= 0 rejects Bad("neg")
+            }
+            """);
+        var after = Parse("""
+            module Test.InvEdit
+
+            union S { Pending, Active }
+
+            shape Account {
+              Balance: Integer
+              Status: S
+
+              transitions on Status {
+                Deposit(amount: Integer) {
+                  Active => Active
+                    with { Balance: Balance - amount }
+                }
+              }
+
+              check Balance >= 0 rejects Bad("neg")
+            }
+            """);
+        using var driver = IncrementalDriver.Create(new[] { ("ie.trulic", before) });
+        ulong InvHash() => driver.ListEntries()
+            .Single(e => e.Kind == EntryKind.ModuleVc && e.Claim == ModuleVcClaim.InvariantPreservation)
+            .LogicHash;
+        var hashBefore = InvHash();
+        Assert.NotEqual(0UL, hashBefore);
+
+        driver.ApplyEdit("ie.trulic", after);
+
+        Assert.NotEqual(hashBefore, InvHash());
     }
 
     [Fact]
