@@ -30,34 +30,97 @@ internal static class CheckSatisfiabilityGenerator
         List<VerificationResult> results,
         List<Diagnostic> diagnostics)
     {
+        var ctx = new ModuleVcDischargeContext(verifiedProofs, EmptyWitnesses, diagnostics);
+        foreach (var subject in CollectSubjects(module, sourceFile, analysis))
+            results.Add(subject.Discharge(subject, ctx));
+    }
+
+    private static readonly IReadOnlySet<string> EmptyWitnesses = new HashSet<string>(0);
+
+    /// <summary>
+    /// Enumerate the check-satisfiability obligations for
+    /// <paramref name="module"/> without invoking the solver — one per
+    /// refined-type alias / shape / entity carrying <c>check</c> clauses. The
+    /// scheduling tier depends only on whether the type's (or any field's)
+    /// base sort is uninterpreted, which the sort-family policy decides
+    /// without a Z3 context; the existential discharge runs in the closure
+    /// (#311).
+    /// </summary>
+    public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
+        ModuleDecl module,
+        string sourceFile,
+        ModuleAnalysis analysis)
+    {
+        var subjects = new List<ModuleVcSubject>();
         foreach (var decl in module.Declarations)
         {
             switch (decl)
             {
                 case TypeAliasDecl alias when alias.Checks.Count > 0:
-                    EncodeTypeAlias(module, sourceFile, analysis, alias, results, diagnostics);
+                    // An alias ranges over its resolved base sort; an
+                    // uninterpreted base (e.g. String) discharges at Background.
+                    var aliasUninterpreted = IsUninterpretedFamily(
+                        analysis.ResolveBaseTypeName(alias.BaseType.Name));
+                    subjects.Add(new ModuleVcSubject(
+                        EntryName: $"vc.check.{alias.Name}",
+                        SourceFile: sourceFile,
+                        Line: alias.Location.Line,
+                        Column: alias.Location.Column,
+                        TargetFunction: $"{module.Name}.{alias.Name}",
+                        Claim: ModuleVcClaim.CheckSatisfiability,
+                        Tier: aliasUninterpreted ? VcTier.Background : VcTier.Fast,
+                        Discharge: (s, ctx) => DischargeTypeAlias(s, analysis, alias, ctx.Diagnostics)));
                     break;
                 case ShapeDecl shape when shape.Checks.Count > 0:
-                    EncodeShape(module, sourceFile, analysis, shape.Name, shape.Fields, shape.Checks, shape.Location, results, diagnostics);
+                    subjects.Add(CollectShape(module, sourceFile, analysis, shape.Name, shape.Fields, shape.Checks, shape.Location));
                     break;
                 case EntityDecl entity when entity.Checks.Count > 0:
-                    EncodeShape(module, sourceFile, analysis, entity.Name, entity.Fields, entity.Checks, entity.Location, results, diagnostics);
+                    subjects.Add(CollectShape(module, sourceFile, analysis, entity.Name, entity.Fields, entity.Checks, entity.Location));
                     break;
             }
         }
+        return subjects;
     }
 
-    private static void EncodeTypeAlias(
+    private static ModuleVcSubject CollectShape(
         ModuleDecl module,
         string sourceFile,
         ModuleAnalysis analysis,
+        string typeName,
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<CheckClause> checks,
+        SourceLocation location)
+    {
+        // A shape is encoded over Background only when one of its fields'
+        // base sorts is uninterpreted — the same predicate the discharge's
+        // per-field `IsUninterpreted(ctx, sort)` scan computes, decided here
+        // through the sort-family policy so enumeration stays Z3-free.
+        var anyUninterpreted = false;
+        foreach (var field in fields)
+        {
+            if (IsUninterpretedFamily(analysis.ResolveBaseTypeName(field.Type.Name)))
+            {
+                anyUninterpreted = true;
+                break;
+            }
+        }
+        return new ModuleVcSubject(
+            EntryName: $"vc.check.{typeName}",
+            SourceFile: sourceFile,
+            Line: location.Line,
+            Column: location.Column,
+            TargetFunction: $"{module.Name}.{typeName}",
+            Claim: ModuleVcClaim.CheckSatisfiability,
+            Tier: anyUninterpreted ? VcTier.Background : VcTier.Fast,
+            Discharge: (s, ctx) => DischargeShape(s, analysis, fields, checks, ctx.Diagnostics));
+    }
+
+    private static VerificationResult DischargeTypeAlias(
+        ModuleVcSubject subject,
+        ModuleAnalysis analysis,
         TypeAliasDecl alias,
-        List<VerificationResult> results,
         List<Diagnostic> diagnostics)
     {
-        var entryName = $"vc.check.{alias.Name}";
-        var target = $"{module.Name}.{alias.Name}";
-
         try
         {
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
@@ -79,36 +142,29 @@ internal static class CheckSatisfiabilityGenerator
             var allChecks = new List<CheckClause>(alias.Checks);
             allChecks.AddRange(analysis.CollectInheritedChecks(alias.BaseType.Name));
 
-            results.Add(DischargeExistential(
-                ctx, encoder, allChecks, System.Array.Empty<BoolExpr>(), env, alias.Location,
-                entryName, sourceFile, target, sortIsUninterpreted: IsUninterpreted(ctx, sort)));
+            return DischargeExistential(
+                subject, ctx, encoder, allChecks, System.Array.Empty<BoolExpr>(), env,
+                sortIsUninterpreted: IsUninterpreted(ctx, sort));
         }
         catch (EncoderUnknownException ex)
         {
-            results.Add(RefusedResult(entryName, sourceFile, target, alias.Location, ex.Message));
+            return RefusedResult(subject, ex.Message);
         }
         catch (System.Exception ex)
         {
-            results.Add(EncoderErrorResult(entryName, sourceFile, target, alias.Location, ex.Message));
             diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
-                "check satisfiability", target, ex.Message, alias.Location));
+                "check satisfiability", subject.TargetFunction, ex.Message, alias.Location));
+            return EncoderErrorResult(subject, ex.Message);
         }
     }
 
-    private static void EncodeShape(
-        ModuleDecl module,
-        string sourceFile,
+    private static VerificationResult DischargeShape(
+        ModuleVcSubject subject,
         ModuleAnalysis analysis,
-        string typeName,
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<CheckClause> checks,
-        SourceLocation location,
-        List<VerificationResult> results,
         List<Diagnostic> diagnostics)
     {
-        var entryName = $"vc.check.{typeName}";
-        var target = $"{module.Name}.{typeName}";
-
         try
         {
             using var ctx = new Context(new Dictionary<string, string> { ["model"] = "true" });
@@ -143,34 +199,49 @@ internal static class CheckSatisfiabilityGenerator
                 }
             }
 
-            results.Add(DischargeExistential(
-                ctx, encoder, checks, fieldAliasChecks, env, location,
-                entryName, sourceFile, target, sortIsUninterpreted: anyUninterpreted));
+            return DischargeExistential(
+                subject, ctx, encoder, checks, fieldAliasChecks, env,
+                sortIsUninterpreted: anyUninterpreted);
         }
         catch (EncoderUnknownException ex)
         {
-            results.Add(RefusedResult(entryName, sourceFile, target, location, ex.Message));
+            return RefusedResult(subject, ex.Message);
         }
         catch (System.Exception ex)
         {
-            results.Add(EncoderErrorResult(entryName, sourceFile, target, location, ex.Message));
             diagnostics.Add(ModuleVcGenerator.EncoderInternalDiagnostic(
-                "check satisfiability", target, ex.Message, location));
+                "check satisfiability", subject.TargetFunction, ex.Message,
+                new SourceLocation(subject.Line, subject.Column)));
+            return EncoderErrorResult(subject, ex.Message);
         }
     }
 
+    // The uninterpreted-sort test at enumeration mirrors the discharge's
+    // `IsUninterpreted(ctx, SortFor(ctx, name))` exactly: `SortFor` maps the
+    // name through this same sort-family policy, so a family that is neither
+    // Int, Bool, nor Real is precisely the uninterpreted case — decided here
+    // without allocating a Z3 context.
+    private static bool IsUninterpretedFamily(string baseTypeName) =>
+        SmtEncodingPolicy.SmtEncodingPolicyFunctions.SortFamily(baseTypeName) switch
+        {
+            SmtEncodingPolicy.SmtSort.Variants.IntSort => false,
+            SmtEncodingPolicy.SmtSort.Variants.BoolSort => false,
+            SmtEncodingPolicy.SmtSort.Variants.RealSort => false,
+            _ => true,
+        };
+
     private static VerificationResult DischargeExistential(
+        ModuleVcSubject subject,
         Context ctx,
         SmtExprEncoder encoder,
         IReadOnlyList<CheckClause> checks,
         IReadOnlyList<BoolExpr> preEncodedConditions,
         IReadOnlyDictionary<string, Expr> env,
-        SourceLocation location,
-        string entryName,
-        string sourceFile,
-        string target,
         bool sortIsUninterpreted)
     {
+        var entryName = subject.EntryName;
+        var sourceFile = subject.SourceFile;
+        var target = subject.TargetFunction;
         var conditions = new List<BoolExpr>(preEncodedConditions);
         foreach (var clause in checks)
         {
@@ -210,8 +281,8 @@ internal static class CheckSatisfiabilityGenerator
             Status.SATISFIABLE => new VerificationResult(
                 EntryName: entryName,
                 SourceFile: sourceFile,
-                Line: location.Line,
-                Column: location.Column,
+                Line: subject.Line,
+                Column: subject.Column,
                 State: VerificationState.Verified,
                 Message: null,
                 TargetFunction: target,
@@ -221,8 +292,8 @@ internal static class CheckSatisfiabilityGenerator
             Status.UNSATISFIABLE => new VerificationResult(
                 EntryName: entryName,
                 SourceFile: sourceFile,
-                Line: location.Line,
-                Column: location.Column,
+                Line: subject.Line,
+                Column: subject.Column,
                 State: VerificationState.Failed,
                 Message: "type is uninhabited: no value satisfies the check conjunction",
                 TargetFunction: target,
@@ -235,8 +306,8 @@ internal static class CheckSatisfiabilityGenerator
             _ => new VerificationResult(
                 EntryName: entryName,
                 SourceFile: sourceFile,
-                Line: location.Line,
-                Column: location.Column,
+                Line: subject.Line,
+                Column: subject.Column,
                 State: VerificationState.Unverified,
                 Message: $"solver returned unknown for check satisfiability{SolverUnknown.Describe(solver.ReasonUnknown)}",
                 TargetFunction: target,
@@ -246,30 +317,28 @@ internal static class CheckSatisfiabilityGenerator
         };
     }
 
-    private static VerificationResult RefusedResult(
-        string entryName, string sourceFile, string target, SourceLocation location, string detail)
+    private static VerificationResult RefusedResult(ModuleVcSubject subject, string detail)
         => new(
-            EntryName: entryName,
-            SourceFile: sourceFile,
-            Line: location.Line,
-            Column: location.Column,
+            EntryName: subject.EntryName,
+            SourceFile: subject.SourceFile,
+            Line: subject.Line,
+            Column: subject.Column,
             State: VerificationState.Refused,
             Message: $"refused by check-satisfiability encoder: {detail}",
-            TargetFunction: target,
+            TargetFunction: subject.TargetFunction,
             Claim: ModuleVcClaim.CheckSatisfiability,
             Reason: VerificationFailureReason.RefusedOperator,
             Tier: VcTier.Fast);
 
-    private static VerificationResult EncoderErrorResult(
-        string entryName, string sourceFile, string target, SourceLocation location, string detail)
+    private static VerificationResult EncoderErrorResult(ModuleVcSubject subject, string detail)
         => new(
-            EntryName: entryName,
-            SourceFile: sourceFile,
-            Line: location.Line,
-            Column: location.Column,
+            EntryName: subject.EntryName,
+            SourceFile: subject.SourceFile,
+            Line: subject.Line,
+            Column: subject.Column,
             State: VerificationState.Unverified,
             Message: $"encoder failure: {detail}",
-            TargetFunction: target,
+            TargetFunction: subject.TargetFunction,
             Claim: ModuleVcClaim.CheckSatisfiability,
             Reason: VerificationFailureReason.EncoderError,
             Tier: VcTier.Fast);

@@ -38,7 +38,28 @@ internal static class RejectionCompletenessGenerator
         List<Diagnostic> diagnostics,
         IReadOnlySet<string>? witnessedVariants = null)
     {
-        witnessedVariants ??= EmptyWitnesses;
+        var ctx = new ModuleVcDischargeContext(
+            verifiedProofs, witnessedVariants ?? EmptyWitnesses, diagnostics);
+        foreach (var subject in CollectSubjects(module, sourceFile, analysis))
+            results.Add(subject.Discharge(subject, ctx));
+    }
+
+    private static readonly IReadOnlySet<string> EmptyWitnesses = new HashSet<string>(0);
+
+    /// <summary>
+    /// Enumerate the rejection-completeness obligations for
+    /// <paramref name="module"/> without invoking the solver — one per
+    /// declared variant of every <c>pure</c> / <c>contextual</c> function's
+    /// rejects union. The syntactic construction-site scan is Z3-free, so it
+    /// runs here and its per-variant result is captured; the discharge
+    /// closure adds witness lookup + symbolic producibility (#311).
+    /// </summary>
+    public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
+        ModuleDecl module,
+        string sourceFile,
+        ModuleAnalysis analysis)
+    {
+        var subjects = new List<ModuleVcSubject>();
 
         // Build a name → variants lookup once per module so each function's
         // rejects-resolution is O(1).
@@ -56,21 +77,20 @@ internal static class RejectionCompletenessGenerator
                 continue;
             }
 
-            EncodeFunction(module, sourceFile, fn, variants, variantsByErrorOrUnion, analysis, witnessedVariants, results);
+            CollectFunction(module, sourceFile, fn, variants, variantsByErrorOrUnion, analysis, subjects);
         }
+
+        return subjects;
     }
 
-    private static readonly IReadOnlySet<string> EmptyWitnesses = new HashSet<string>(0);
-
-    private static void EncodeFunction(
+    private static void CollectFunction(
         ModuleDecl module,
         string sourceFile,
         FunctionDecl fn,
         IReadOnlyList<UnionVariant> variants,
         IReadOnlyDictionary<string, IReadOnlyList<UnionVariant>> variantsByErrorOrUnion,
         ModuleAnalysis analysis,
-        IReadOnlySet<string> witnessedVariants,
-        List<VerificationResult> results)
+        List<ModuleVcSubject> subjects)
     {
         var constructed = new HashSet<string>(System.StringComparer.Ordinal);
         // The collector consults the per-module union/error registry so
@@ -109,37 +129,66 @@ internal static class RejectionCompletenessGenerator
         var rejectsName = fn.Rejects!.Name;
         foreach (var variant in variants)
         {
-            var entryName = $"vc.reject.{fn.Name}.{variant.Name}";
             // Qualify the lookup so two unions sharing a variant name (e.g.
             // `Foo.Active` and `Bar.Active`) don't cross-contaminate the result.
             var variantKey = $"{rejectsName}.{variant.Name}";
             var hasSite = constructed.Contains(variantKey);
-            var hasWitness = witnessedVariants.Contains($"{target}::{variantKey}");
+            var capturedVariant = variant;
 
-            // Only pay for the solver when the outcome actually depends on it:
-            // a witness short-circuits to Verified, and no-site short-circuits
-            // to Failed (the sound syntactic pre-pass).
-            var producibility = (hasWitness || !hasSite)
-                ? RejectionProducibility.Verdict.Dead
-                : RejectionProducibility.Check(module, fn, rejectsName, variant, analysis);
-
-            var discharge = VerificationPolicyFunctions.RejectionVerdict(
-                hasWitness, hasSite, producibility.ToPolicy());
-            var state = VerificationStatePolicy.FromPolicy(discharge.RejectionState());
-            var (tier, reason, message) = Render(discharge, fn.Name, variant.Name);
-
-            results.Add(new VerificationResult(
-                EntryName: entryName,
+            subjects.Add(new ModuleVcSubject(
+                EntryName: $"vc.reject.{fn.Name}.{variant.Name}",
                 SourceFile: sourceFile,
                 Line: variant.Location.Line,
                 Column: variant.Location.Column,
-                State: state,
-                Message: message,
                 TargetFunction: target,
                 Claim: ModuleVcClaim.RejectionCompleteness,
-                Reason: reason,
-                Tier: tier));
+                // No construction site ⇒ the always-sound pre-pass closes the
+                // VC Dead at Instant (a witness cannot exist without a site
+                // either). A site means the outcome depends on the solver (or a
+                // witness), so schedule it Fast; a passing verify row later
+                // upgrades the discharged row to the Instant witness tier.
+                Tier: hasSite ? VcTier.Fast : VcTier.Instant,
+                Discharge: (s, ctx) => DischargeVariant(
+                    s, module, fn, rejectsName, capturedVariant, analysis, hasSite, ctx)));
         }
+    }
+
+    private static VerificationResult DischargeVariant(
+        ModuleVcSubject subject,
+        ModuleDecl module,
+        FunctionDecl fn,
+        string rejectsName,
+        UnionVariant variant,
+        ModuleAnalysis analysis,
+        bool hasSite,
+        ModuleVcDischargeContext ctx)
+    {
+        var target = subject.TargetFunction;
+        var hasWitness = ctx.WitnessedVariants.Contains($"{target}::{rejectsName}.{variant.Name}");
+
+        // Only pay for the solver when the outcome actually depends on it:
+        // a witness short-circuits to Verified, and no-site short-circuits
+        // to Failed (the sound syntactic pre-pass).
+        var producibility = (hasWitness || !hasSite)
+            ? RejectionProducibility.Verdict.Dead
+            : RejectionProducibility.Check(module, fn, rejectsName, variant, analysis);
+
+        var discharge = VerificationPolicyFunctions.RejectionVerdict(
+            hasWitness, hasSite, producibility.ToPolicy());
+        var state = VerificationStatePolicy.FromPolicy(discharge.RejectionState());
+        var (tier, reason, message) = Render(discharge, fn.Name, variant.Name);
+
+        return new VerificationResult(
+            EntryName: subject.EntryName,
+            SourceFile: subject.SourceFile,
+            Line: subject.Line,
+            Column: subject.Column,
+            State: state,
+            Message: message,
+            TargetFunction: target,
+            Claim: ModuleVcClaim.RejectionCompleteness,
+            Reason: reason,
+            Tier: tier);
     }
 
     // Presentation for each discharge form. Witnessed / no-site verdicts close

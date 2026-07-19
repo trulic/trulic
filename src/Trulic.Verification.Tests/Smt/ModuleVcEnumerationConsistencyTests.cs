@@ -1,0 +1,165 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Syntax;
+using Trulic.Verification.Smt;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Smt;
+
+/// <summary>
+/// The enumerate/discharge split (#311) must not let the identity a
+/// <see cref="ModuleVcSubject"/> publishes drift from the row its discharge
+/// produces. These tests pin that contract: every enumerated subject's
+/// identity — entry name, source file, location, target FQN, claim, tier —
+/// equals the discharged <see cref="VerificationResult"/> byte-for-byte, and
+/// <see cref="ModuleVcGenerator.Run"/> equals discharging what
+/// <see cref="ModuleVcGenerator.CollectSubjects"/> yields.
+/// </summary>
+public class ModuleVcEnumerationConsistencyTests
+{
+    // Exercises all four claim families across both tiers each can carry:
+    //  - check-sat: PositiveInt (Fast/Int), Sku (Background/String),
+    //    Account shape (Background — Status is an uninterpreted union sort)
+    //  - rejection: SafeGuard's E.Bad (Fast — has a construction site),
+    //    E.Dead (Instant — no site)
+    //  - match: Sign (Fast)
+    //  - invariant: Activate×Balance (Instant — disjoint),
+    //    Deposit×Balance (Background — overlapping)
+    private const string Source = @"
+module Test.Consistency
+
+type PositiveInt: Integer check value > 0 rejects InvalidValue(Integer)
+
+type Sku: String check value.length > 0 rejects InvalidSku(""empty"")
+
+error E {
+  Bad
+  Dead
+}
+
+union AccountStatus {
+  Pending
+  Active
+}
+
+pure SafeGuard(n: Integer): Integer
+  rejects E
+  check n >= 0 rejects E.Bad
+{
+  return n;
+}
+
+pure Sign(n: Integer): Integer {
+  return match n {
+    n when n > 0 => 1,
+    n when n < 0 => -1,
+  };
+}
+
+shape Account {
+  Balance: Integer
+  Status: AccountStatus
+
+  transitions on Status {
+    Activate() {
+      Pending => Active
+    }
+    Deposit(amount: Integer) {
+      Active => Active
+        with { Balance: Balance + amount }
+    }
+  }
+
+  check Balance >= 0 rejects InvalidBalance(""negative"")
+}
+";
+
+    private static IReadOnlyList<ModuleVcSubject> Subjects() =>
+        ModuleVcGenerator.CollectSubjects(
+            new[] { TrulicParser.Parse(Source) }, new[] { "c.trulic" });
+
+    [Fact]
+    public void EnumeratedIdentity_MatchesDischargeResult_ByteForByte()
+    {
+        var subjects = Subjects();
+        // Discharge with no witnesses / proofs: this is exactly what
+        // enumeration assumes, so every subject's tier must reproduce.
+        var output = ModuleVcGenerator.Discharge(subjects);
+
+        // Enumeration and discharge are 1:1 and order-preserving.
+        Assert.Equal(subjects.Count, output.Results.Count);
+        Assert.NotEmpty(subjects);
+
+        for (var i = 0; i < subjects.Count; i++)
+        {
+            var subject = subjects[i];
+            var result = output.Results[i];
+            Assert.Equal(subject.EntryName, result.EntryName);
+            Assert.Equal(subject.SourceFile, result.SourceFile);
+            Assert.Equal(subject.Line, result.Line);
+            Assert.Equal(subject.Column, result.Column);
+            Assert.Equal(subject.TargetFunction, result.TargetFunction);
+            Assert.Equal(subject.Claim, result.Claim);
+            Assert.Equal(subject.Tier, result.Tier);
+        }
+    }
+
+    [Fact]
+    public void AllFourClaimFamilies_AndBothTiers_AreEnumerated()
+    {
+        var subjects = Subjects();
+
+        // Every claim family is represented (the corpus deliberately covers all).
+        Assert.Contains(subjects, s => s.Claim == ModuleVcClaim.CheckSatisfiability);
+        Assert.Contains(subjects, s => s.Claim == ModuleVcClaim.RejectionCompleteness);
+        Assert.Contains(subjects, s => s.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Contains(subjects, s => s.Claim == ModuleVcClaim.InvariantPreservation);
+
+        // Both scheduling tiers a subject may be enumerated at appear, so the
+        // identity test above actually exercises the Instant and non-Instant
+        // enumeration paths rather than one of them.
+        Assert.Contains(subjects, s => s.Tier == VcTier.Instant);
+        Assert.Contains(subjects, s => s.Tier == VcTier.Fast);
+        Assert.Contains(subjects, s => s.Tier == VcTier.Background);
+    }
+
+    [Fact]
+    public void Run_EqualsDischargeOfCollectedSubjects()
+    {
+        var modules = new[] { TrulicParser.Parse(Source) };
+        var paths = new[] { "c.trulic" };
+
+        var run = ModuleVcGenerator.Run(modules, paths);
+        var composed = ModuleVcGenerator.Discharge(
+            ModuleVcGenerator.CollectSubjects(modules, paths));
+
+        Assert.Equal(run.Results, composed.Results);
+        Assert.Equal(run.Diagnostics, composed.Diagnostics);
+    }
+
+    [Fact]
+    public void WitnessedRejection_IsEnumeratedFast_ButDischargesToInstantWitnessTier()
+    {
+        // The single inherent enumeration/discharge tier divergence (#311):
+        // a rejection variant WITH a construction site is enumerated Fast
+        // (it may need the symbolic solver), but a passing verify row that
+        // witnesses it discharges the row at the Instant witness tier — a fact
+        // knowable only after executing that row. Enumeration cannot see it,
+        // so the scheduling tier stays the conservative Fast.
+        var subjects = Subjects();
+        var badReject = subjects.Single(s =>
+            s.Claim == ModuleVcClaim.RejectionCompleteness
+            && s.EntryName == "vc.reject.SafeGuard.Bad");
+
+        Assert.Equal(VcTier.Fast, badReject.Tier);
+
+        var witnessed = ModuleVcGenerator.Discharge(
+            new[] { badReject },
+            witnessedVariants: new HashSet<string> { "Test.Consistency.SafeGuard::E.Bad" });
+
+        var row = Assert.Single(witnessed.Results);
+        Assert.Equal(VerificationState.Verified, row.State);
+        Assert.Equal(VcTier.Instant, row.Tier);
+        Assert.Contains("witness", row.Message);
+    }
+}

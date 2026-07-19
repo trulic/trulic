@@ -40,27 +40,48 @@ internal static class InvariantPreservationGenerator
         List<VerificationResult> results,
         List<Diagnostic> diagnostics)
     {
+        var ctx = new ModuleVcDischargeContext(verifiedProofs, EmptyWitnesses, diagnostics);
+        foreach (var subject in CollectSubjects(module, sourceFile, analysis))
+            results.Add(subject.Discharge(subject, ctx));
+    }
+
+    private static readonly IReadOnlySet<string> EmptyWitnesses = new HashSet<string>(0);
+
+    /// <summary>
+    /// Enumerate the invariant-preservation obligations for
+    /// <paramref name="module"/> without discharging any — one per
+    /// (transformer × check clause). The structural disjointness test is
+    /// Z3-free, so it is computed here and captured; the discharge closure
+    /// only renders the row (#311).
+    /// </summary>
+    public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
+        ModuleDecl module,
+        string sourceFile,
+        ModuleAnalysis analysis)
+    {
+        var subjects = new List<ModuleVcSubject>();
         foreach (var decl in module.Declarations)
         {
             switch (decl)
             {
                 case ShapeDecl shape when shape.Checks.Count > 0 && shape.Transitions is not null:
-                    EncodeShape(module, sourceFile, shape.Name, shape.Checks, shape.Transitions, results);
+                    CollectShape(module, sourceFile, shape.Name, shape.Checks, shape.Transitions, subjects);
                     break;
                 case EntityDecl entity when entity.Checks.Count > 0 && entity.Transitions is not null:
-                    EncodeShape(module, sourceFile, entity.Name, entity.Checks, entity.Transitions, results);
+                    CollectShape(module, sourceFile, entity.Name, entity.Checks, entity.Transitions, subjects);
                     break;
             }
         }
+        return subjects;
     }
 
-    private static void EncodeShape(
+    private static void CollectShape(
         ModuleDecl module,
         string sourceFile,
         string shapeName,
         IReadOnlyList<CheckClause> checks,
         TransitionsBlock transitions,
-        List<VerificationResult> results)
+        List<ModuleVcSubject> subjects)
     {
         var targetField = transitions.TargetField;
 
@@ -75,8 +96,8 @@ internal static class InvariantPreservationGenerator
 
                 for (int i = 0; i < checks.Count; i++)
                 {
-                    var check = checks[i];
-                    var (referenced, hasCall) = CollectReferencedFields(check.Condition);
+                    var checkIndex = i;
+                    var (referenced, hasCall) = CollectReferencedFields(checks[i].Condition);
                     // A function call inside a check can transitively read any
                     // field of `Self`, so the assigned/referenced disjointness
                     // test no longer bounds what the post-state actually
@@ -84,48 +105,50 @@ internal static class InvariantPreservationGenerator
                     // (ADR-0003 §Structural short-circuit on invariant preservation).
                     var disjoint = !hasCall && !assigned.Overlaps(referenced);
 
-                    results.Add(BuildResult(
-                        module, sourceFile, shapeName, entry.Name, i, check, arrow, disjoint));
+                    subjects.Add(new ModuleVcSubject(
+                        EntryName: $"vc.invariant.{shapeName}.{entry.Name}.{checkIndex}",
+                        SourceFile: sourceFile,
+                        Line: arrow.Location.Line,
+                        Column: arrow.Location.Column,
+                        TargetFunction: $"{module.Name}.{shapeName}.{entry.Name}",
+                        Claim: ModuleVcClaim.InvariantPreservation,
+                        // Disjoint pairs close structurally without Z3 at Instant;
+                        // overlapping pairs defer to Background (day-1 emits an
+                        // honest Unverified rather than a silent Verified).
+                        Tier: disjoint ? VcTier.Instant : VcTier.Background,
+                        Discharge: (s, _) => BuildResult(s, checkIndex, disjoint)));
                 }
             }
         }
     }
 
     private static VerificationResult BuildResult(
-        ModuleDecl module,
-        string sourceFile,
-        string shapeName,
-        string transformerName,
+        ModuleVcSubject subject,
         int checkIndex,
-        CheckClause check,
-        TransitionArrow arrow,
         bool disjoint)
     {
-        var entryName = $"vc.invariant.{shapeName}.{transformerName}.{checkIndex}";
-        var target = $"{module.Name}.{shapeName}.{transformerName}";
-
         if (disjoint)
         {
             return new VerificationResult(
-                EntryName: entryName,
-                SourceFile: sourceFile,
-                Line: arrow.Location.Line,
-                Column: arrow.Location.Column,
+                EntryName: subject.EntryName,
+                SourceFile: subject.SourceFile,
+                Line: subject.Line,
+                Column: subject.Column,
                 State: VerificationState.Verified,
                 Message: $"transformer assigns no field referenced by check #{checkIndex}",
-                TargetFunction: target,
+                TargetFunction: subject.TargetFunction,
                 Claim: ModuleVcClaim.InvariantPreservation,
                 Tier: VcTier.Instant);
         }
 
         return new VerificationResult(
-            EntryName: entryName,
-            SourceFile: sourceFile,
-            Line: arrow.Location.Line,
-            Column: arrow.Location.Column,
+            EntryName: subject.EntryName,
+            SourceFile: subject.SourceFile,
+            Line: subject.Line,
+            Column: subject.Column,
             State: VerificationState.Unverified,
             Message: "SMT discharge of invariant preservation under field-overlapping updates is pending implementation",
-            TargetFunction: target,
+            TargetFunction: subject.TargetFunction,
             Claim: ModuleVcClaim.InvariantPreservation,
             Reason: VerificationFailureReason.DischargeDeferred,
             Tier: VcTier.Background);
