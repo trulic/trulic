@@ -99,6 +99,8 @@
 | TRULIC2071 | ModuleFileOutsideRoot |
 | TRULIC2072 | UnmappableFolderSegment |
 | TRULIC2073 | AmbiguousFolderCasing |
+| TRULIC2074 | DuplicateCheckLabel |
+| TRULIC2075 | InvalidCheckLabelFormat |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

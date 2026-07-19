@@ -593,6 +593,25 @@ public static class DiagnosticCodes
     /// </summary>
     public const string AmbiguousFolderCasing = "TRULIC2073";
 
+    /// <summary>
+    /// Two or more <c>check</c> clauses in the same containing declaration (a
+    /// type alias, shape/entity, function, or transitions block) carry the same
+    /// optional label (#210). A label is a stable identity used by doc anchors,
+    /// cross-references, and diagnostics, so a duplicate would make the address
+    /// ambiguous. Reported on each colliding clause so every location is named;
+    /// rename one. Labels are optional — omitting them is never a diagnostic.
+    /// </summary>
+    public const string DuplicateCheckLabel = "TRULIC2074";
+
+    /// <summary>
+    /// A <c>check</c> label (#210) is not a legal identifier fragment: it must
+    /// match <c>[a-zA-Z][a-zA-Z0-9_-]*</c> and be 1–48 characters. Labels double
+    /// as documentation anchor fragments and localization keys, so an arbitrary
+    /// string (spaces, punctuation, leading digit) would not survive the round
+    /// trip. Names the offending label.
+    /// </summary>
+    public const string InvalidCheckLabelFormat = "TRULIC2075";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
