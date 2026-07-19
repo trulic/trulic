@@ -972,6 +972,29 @@ transitions on Status {
 
 The `because` string is surfaced in generated documentation alongside each constraint, providing a direct link from code to business policy without requiring the reader to trace external documents.
 
+### 3.6.4 Check Labels
+
+A `check` clause may carry an **optional label**: a single string literal placed between `check` and the condition. A label gives the check a stable identity that survives refactors—generated docs anchor on it (`#/types/Age/check/at-least-18`), diagnostics name it, and localization keys reference it—where a line number would not.
+
+**Syntax:**
+
+```
+check "<label>" <condition> rejects <error> [because "<rationale>"]
+```
+
+```trulic
+type Age: Integer
+  check "at-least-18" value >= 18 rejects InvalidAge
+```
+
+Labels apply uniformly to all four check surfaces (type aliases, shape/entity invariants, function preconditions, and transition arrows).
+
+**Rules:**
+
+- **Optional everywhere.** Omitting a label is never a diagnostic; unlabelled checks fall back to a positional documentation anchor.
+- **Unique within the containing declaration** (a type alias, a shape/entity's invariants, a function's preconditions, or a transitions block as one scope). A duplicate is **`TRULIC2074`**.
+- **Format**: `[a-zA-Z][a-zA-Z0-9_-]*`, 1–48 characters, so a label works as an anchor fragment and a localization key. A malformed label is **`TRULIC2075`**.
+
 ---
 
 ## 3.7 Entities (Identity-Bearing Records)
