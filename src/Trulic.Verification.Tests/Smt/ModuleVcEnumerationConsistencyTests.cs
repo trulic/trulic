@@ -160,16 +160,12 @@ shape Account {
         // enumerator) must not throw — ResolveBaseTypeName would fault on a null
         // dictionary key, and CollectSubjects runs UNGUARDED on the async
         // discharge lane. It falls to the conservative Background sort instead.
-        var loc = new SourceLocation(1, 1);
-        var alias = new TypeAliasDecl(
-            Name: "Foo",
-            BaseType: new TypeRef(null!, System.Array.Empty<TypeRef>(), loc),
-            Checks: new[] { new CheckClause(TrulicParser.ParseExpression("value > 0"), TrulicParser.ParseExpression("Bad"), null, loc) },
-            RejectsType: null,
-            Doc: null,
-            Location: loc);
-        var module = new ModuleDecl(
-            "T", System.Array.Empty<ImportDecl>(), new AstNode[] { alias }, null, loc);
+        // Built entirely by `with` on a parsed alias (no AST constructor calls),
+        // so the test never depends on an AST record's constructor shape.
+        var parsed = TrulicParser.Parse("module T\n\ntype Foo: Integer check value > 0 rejects Bad(\"x\")\n");
+        var realAlias = parsed.Declarations.OfType<TypeAliasDecl>().Single();
+        var alias = realAlias with { BaseType = realAlias.BaseType with { Name = null! } };
+        var module = parsed with { Declarations = new AstNode[] { alias } };
 
         var subjects = ModuleVcGenerator.CollectSubjects(new[] { module }, new[] { "t.trulic" });
 
