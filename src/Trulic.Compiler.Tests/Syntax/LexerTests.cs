@@ -406,15 +406,77 @@ public class LexerTests
         Assert.Equal(expected, token.Value);
     }
 
+    // The single message emitted by Lexer.SeparatorDiagnostic for every illegal
+    // digit-separator placement. Pinned in full (not by substring) so a wording
+    // mutation is caught.
+    private const string SeparatorMessage =
+        "Digit separator '_' may not lead, trail, double up, or sit next to the decimal point";
+
     [Theory]
-    [InlineData("1_")]     // trailing separator
-    [InlineData("1__0")]   // doubled separator
-    [InlineData("1_.5")]   // separator before the decimal point
-    [InlineData("0x_FF")]  // leading separator in hex digits
+    [InlineData("1_")]       // trailing separator
+    [InlineData("1__0")]     // doubled separator
+    [InlineData("1_.5")]     // separator before the decimal point
+    [InlineData("3._5")]     // separator after the decimal point (fraction-leading, #512)
+    [InlineData("3._000_5")] // separator leading the fraction group (#512)
+    [InlineData("0x_FF")]    // leading separator in hex digits
     public void NumericLiteral_WithBadSeparator_ReportsDiagnostic(string input)
     {
         var result = Lexer.Tokenize(input);
-        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.InvalidLiteral);
+
+        // Exactly one diagnostic: the whole set, not merely "contains one". Each
+        // bare literal starts at column 1, so the caret pins to (1,1). This keeps
+        // a later added input from masking a regressed or extra diagnostic.
+        var diag = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.InvalidLiteral, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(SeparatorMessage, diag.Message);
+        Assert.Equal(1, diag.Location.Line);
+        Assert.Equal(1, diag.Location.Column);
+    }
+
+    [Fact]
+    public void FractionLeadingSeparator_ReportsDiagnostic_NotSilentMemberAccess()
+    {
+        // `3._5`: `_5` reads as a digit-separated fraction group, so it must enter
+        // the decimal path and report the separator error at the literal's start —
+        // not silently lex as member access `3 . _5` and slip through to codegen
+        // as invalid C# (#512, docs/language-reference.md §3.1.1).
+        var result = Lexer.Tokenize("return 3._5;");
+
+        var diag = Assert.Single(result.Diagnostics);
+        Assert.Equal(DiagnosticCodes.InvalidLiteral, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(SeparatorMessage, diag.Message);
+        Assert.Equal(1, diag.Location.Line);
+        Assert.Equal(8, diag.Location.Column); // the `3`, one-based, after `return `
+
+        // The whole token stream: `return`, the recovered `3.5` decimal, `;`, EOF.
+        // The `.` and `_5` never surface as a Dot + identifier member access.
+        Assert.Equal(
+            new[]
+            {
+                TokenKind.Return,
+                TokenKind.DecimalLiteral,
+                TokenKind.Semicolon,
+                TokenKind.Eof,
+            },
+            result.Tokens.Select(t => t.Kind).ToArray());
+        Assert.Equal("3.5", result.Tokens[1].Value);
+    }
+
+    [Fact]
+    public void FractionLeadingUnderscore_WithNoDigit_StaysMemberAccess()
+    {
+        // `3._foo` has no digit after the underscore, so it is genuine member/path
+        // access and must stay Integer Dot Identifier — the counterpart to the
+        // fraction-leading case above (#512).
+        var tokens = Lex("3._foo").Where(t => t.Kind != TokenKind.Eof).ToArray();
+        Assert.Equal(TokenKind.IntegerLiteral, tokens[0].Kind);
+        Assert.Equal("3", tokens[0].Value);
+        Assert.Equal(TokenKind.Dot, tokens[1].Kind);
+        Assert.Equal(TokenKind.Identifier, tokens[2].Kind);
+        Assert.Equal("_foo", tokens[2].Value);
+        Assert.Empty(Lexer.Tokenize("3._foo").Diagnostics);
     }
 
     [Fact]
@@ -1081,6 +1143,38 @@ public class LexerTests
         var tokens = Lex("rationale { outer { inner } tail }");
         var text = tokens.Single(t => t.Kind == TokenKind.RationaleText);
         Assert.Equal(" outer { inner } tail ", text.Value);
+    }
+
+    [Fact]
+    public void Rationale_QuotedBraceInBody_StaysBalanced()
+    {
+        // A `{` or `}` inside a quoted string is prose, not structure, so brace
+        // counting must skip it — otherwise the body looks unbalanced, the
+        // pre-scan bails, and the parser later reports an internal token name
+        // where the real cause is the quoted brace (#512).
+        var tokens = Lex("rationale { note about \"{\" characters }");
+        var text = tokens.Single(t => t.Kind == TokenKind.RationaleText);
+        Assert.Equal(" note about \"{\" characters ", text.Value);
+    }
+
+    [Fact]
+    public void Rationale_QuotedClosingBraceInBody_StaysBalanced()
+    {
+        // The closing-brace variant: a lone `}` inside quotes must not close the
+        // block early (#512).
+        var tokens = Lex("rationale { note about \"}\" characters }");
+        var text = tokens.Single(t => t.Kind == TokenKind.RationaleText);
+        Assert.Equal(" note about \"}\" characters ", text.Value);
+    }
+
+    [Fact]
+    public void Rationale_EscapedQuoteInBody_DoesNotEndStringEarly()
+    {
+        // An escaped quote stays inside the string, so a following `}` in prose
+        // remains quoted text and the block still closes on the final `}` (#512).
+        var tokens = Lex("rationale { says \"a \\\" and a }\" here }");
+        var text = tokens.Single(t => t.Kind == TokenKind.RationaleText);
+        Assert.Equal(" says \"a \\\" and a }\" here ", text.Value);
     }
 
     [Fact]

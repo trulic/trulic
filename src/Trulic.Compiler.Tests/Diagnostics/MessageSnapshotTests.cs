@@ -174,6 +174,18 @@ public class MessageSnapshotTests
                 union Status {
                 }
                 """,
+
+            // A lone unquoted `{` in the rationale prose leaves the body
+            // unbalanced, so the lexer bails and the parser reports the missing
+            // rationale body. The message must read "rationale text" — the
+            // human phrasing — never the internal token-kind name (#512).
+            ["rationale-unbalanced-brace"] = """
+                module Test.Rationale
+
+                rationale {
+                  Weird note about { characters.
+                }
+                """,
         };
 
     [Theory]

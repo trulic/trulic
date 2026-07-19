@@ -466,6 +466,73 @@ public class ExpressionParserTests
     }
 
     // -----------------------------------------------------------------------
+    // Generic-argument vs less-than disambiguation (#512)
+    //
+    // A PascalCase name followed by `<` is ambiguous: generic arguments
+    // (`Type<Arg> { ... }`) or a comparison (`A < B`). In expression position
+    // generic args are committed only when a constructor block follows the `>`;
+    // otherwise the `<` must parse as a comparison. Before the fix, a shape like
+    // `A < B, C > x` was misread as generic arguments on `A` and rejected, so
+    // the bug surfaced only when a PascalCase field was compared.
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void PascalCaseComparison_InCallArgs_ParsesAsComparisons_NotGenerics()
+    {
+        // Max2(Total < Cap, Reserve > D): two relational comparisons as call
+        // arguments. `Total <` must not swallow `Cap, Reserve` as generic args.
+        var call = Assert.IsType<CallExpr>(ParseExpr("Max2(Total < Cap, Reserve > D)"));
+        Assert.Equal("Max2", Assert.IsType<IdentifierExpr>(call.Target).Name);
+        Assert.Equal(2, call.Arguments.Count);
+
+        var first = Assert.IsType<BinaryExpr>(call.Arguments[0]);
+        Assert.Equal("<", first.Operator);
+        Assert.Equal("Total", Assert.IsType<IdentifierExpr>(first.Left).Name);
+        Assert.Equal("Cap", Assert.IsType<IdentifierExpr>(first.Right).Name);
+
+        var second = Assert.IsType<BinaryExpr>(call.Arguments[1]);
+        Assert.Equal(">", second.Operator);
+        Assert.Equal("Reserve", Assert.IsType<IdentifierExpr>(second.Left).Name);
+        Assert.Equal("D", Assert.IsType<IdentifierExpr>(second.Right).Name);
+    }
+
+    [Fact]
+    public void PascalCaseLessThan_ParsesAsComparison_NotGenerics()
+    {
+        // `Total < Cap` with no following constructor block is a comparison,
+        // never generic arguments on `Total`.
+        var bin = Assert.IsType<BinaryExpr>(ParseExpr("Total < Cap"));
+        Assert.Equal("<", bin.Operator);
+        Assert.Equal("Total", Assert.IsType<IdentifierExpr>(bin.Left).Name);
+        Assert.Equal("Cap", Assert.IsType<IdentifierExpr>(bin.Right).Name);
+    }
+
+    [Fact]
+    public void GenericConstructor_StillParsesAsGenerics()
+    {
+        // The guard direction: `Page<Product> { ... }` — a `<` followed by a
+        // type-ref list and a constructor block — still commits generic args.
+        var ctor = Assert.IsType<ConstructExpr>(ParseExpr("Page<Product> { Items: xs }"));
+        Assert.Equal("Page", ctor.Type.Name);
+        var arg = Assert.Single(ctor.Type.TypeArgs);
+        Assert.Equal("Product", arg.Name);
+        Assert.Single(ctor.Assignments);
+    }
+
+    [Fact]
+    public void GenericConstructor_MultipleArgs_StillParsesAsGenerics()
+    {
+        // Multiple type args before a constructor block must not be mistaken for
+        // the comparison case they superficially resemble (`Pair<A, B> { ... }`).
+        var ctor = Assert.IsType<ConstructExpr>(ParseExpr("Pair<Left, Right> { First: a, Second: b }"));
+        Assert.Equal("Pair", ctor.Type.Name);
+        Assert.Equal(2, ctor.Type.TypeArgs.Count);
+        Assert.Equal("Left", ctor.Type.TypeArgs[0].Name);
+        Assert.Equal("Right", ctor.Type.TypeArgs[1].Name);
+        Assert.Equal(2, ctor.Assignments.Count);
+    }
+
+    // -----------------------------------------------------------------------
     // Parenthesized expression
     // -----------------------------------------------------------------------
 

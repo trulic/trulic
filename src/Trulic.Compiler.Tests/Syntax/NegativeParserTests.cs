@@ -655,6 +655,28 @@ module Test.Orders
     }
 
     [Fact]
+    public void RationaleWithUnbalancedBrace_ReportsBody_WithoutLeakingInternalTokenName()
+    {
+        // A lone unquoted `{` in the prose leaves the rationale body unbalanced,
+        // so the lexer bails and the parser reports the missing body. The message
+        // must use the human phrasing "rationale text", never the internal
+        // token-kind name "rationaletext" (#512).
+        var diags = AssertParseFailureWithDiagnostics("""
+            module Test.Rationale
+
+            rationale {
+              Weird note about { characters.
+            }
+            """);
+        var error = diags.First(d => d.Code == DiagnosticCodes.UnexpectedToken);
+        Assert.Contains("rationale text", error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("rationaletext", error.Message, StringComparison.Ordinal);
+        // Location is populated and points inside the rationale (line 3+).
+        Assert.True(error.Location.Line >= 3, "Error should point at the rationale block");
+        Assert.True(error.Location.Column > 0, "Error should have a valid column");
+    }
+
+    [Fact]
     public void UnterminatedString_ProducesTRULIC1002_WithMessage()
     {
         var diags = AssertParseFailureWithDiagnostics("""
