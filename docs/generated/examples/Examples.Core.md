@@ -48,6 +48,14 @@ produce — whole-module verification checks this (rejection completeness).
 
 - **`TooManyItems`(Current: Integer, Max: Integer)**
 
+### `MathError`
+
+The rejection a divisor guard carries. Division by zero is a defect
+(ADR-0009) — an unguarded divisor is a compile error — so the guard rejects
+the author's own domain error rather than a built-in.
+
+- **`DivideByZero`**
+
 ## Shapes
 
 ### `Flags`
@@ -212,18 +220,18 @@ stateDiagram-v2
 
 ### `pure SplitEvenly(total: Money, parts: Integer): Money`
 
-**Rejects:** `DivisionError`
+**Rejects:** `MathError`
 
 **Preconditions:**
 
-- `parts != 0` rejects `DivisionError.DivideByZero`
+- `parts != 0` rejects `MathError.DivideByZero`
 
 **Verified behaviors:**
 
 - **Exact division** _[verified]_
   - `(20.00, 2)` == 10.00
 - **Rejects division by zero** _[verified]_
-  - `(20.00, 0)` rejects DivisionError.DivideByZero
+  - `(20.00, 0)` rejects MathError.DivideByZero
 
 ### `pure CompletionRatio(done: Quantity, planned: Integer): Decimal`
 
@@ -232,46 +240,46 @@ Note: Integer/Integer division returns Decimal (0.25 = 1/4).
 A divisor must be guarded against zero (`check planned != 0`); the rejection
 carries the author's chosen error.
 
-**Rejects:** `DivisionError`
+**Rejects:** `MathError`
 
 **Preconditions:**
 
-- `planned != 0` rejects `DivisionError.DivideByZero`
+- `planned != 0` rejects `MathError.DivideByZero`
 
 **Verified behaviors:**
 
 - **Integer division returns Decimal** _[verified]_
   - `(1, 4)` == 0.25
-  - `(1, 0)` rejects DivisionError.DivideByZero
+  - `(1, 0)` rejects MathError.DivideByZero
 
 ### `pure PageCount(totalItems: Quantity, itemsPerPage: Integer): Integer`
 
-**Rejects:** `DivisionError`
+**Rejects:** `MathError`
 
 **Preconditions:**
 
-- `itemsPerPage != 0` rejects `DivisionError.DivideByZero`
+- `itemsPerPage != 0` rejects `MathError.DivideByZero`
 
 **Verified behaviors:**
 
 - **Decorated division with Ceiling** _[verified]_
   - `(105, 10)` == 11
   - `(100, 10)` == 10
-  - `(100, 0)` rejects DivisionError.DivideByZero
+  - `(100, 0)` rejects MathError.DivideByZero
 
 ### `pure SplitBill(totalBill: Money, guestCount: Integer): Money`
 
-**Rejects:** `DivisionError`
+**Rejects:** `MathError`
 
 **Preconditions:**
 
-- `guestCount != 0` rejects `DivisionError.DivideByZero`
+- `guestCount != 0` rejects `MathError.DivideByZero`
 
 **Verified behaviors:**
 
 - **Decorated division with HalfUp** _[verified]_
   - `(10.00, 3)` == 3.33
-  - `(10.00, 0)` rejects DivisionError.DivideByZero
+  - `(10.00, 0)` rejects MathError.DivideByZero
 
 ### `pure ShippingFee(zip: ZipCode, subtotal: Money): Money`
 

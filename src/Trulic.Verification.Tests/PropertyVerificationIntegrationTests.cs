@@ -130,9 +130,11 @@ public class PropertyVerificationIntegrationTests : IDisposable
         WriteSource("test.trulic", """
             module Test.PR
 
+            error MathError { DivideByZero }
+
             pure Round2(x: Decimal, n: Decimal): Decimal
-              rejects DivisionError
-              check n != 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check n != 0 rejects MathError.DivideByZero
               verify "concrete" {
                 (10.0, 3.0) == 3.33
               }

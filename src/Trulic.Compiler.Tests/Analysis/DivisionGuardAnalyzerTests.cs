@@ -73,8 +73,8 @@ public class DivisionGuardAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Div
             pure Snap(a: Decimal, d: Decimal): Decimal
-              rejects DivisionError
-              check d != 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check d != 0 rejects MathError.DivideByZero
             { return a / d rounded HalfUp by 0.05; }
             """));
     }
@@ -87,8 +87,8 @@ public class DivisionGuardAnalyzerTests
         Assert.Single(Analyze("""
             module Test.Div
             pure Ratio(a: Integer, b: Integer, ready: Bool): Decimal
-              rejects DivisionError
-              check ready rejects DivisionError.DivideByZero
+              rejects MathError
+              check ready rejects MathError.DivideByZero
             { return a / b; }
             """));
     }
@@ -100,7 +100,7 @@ public class DivisionGuardAnalyzerTests
         var diags = Analyze("""
             module Test.Div
             pure Ratio(a: Integer, b: Integer): Decimal
-              check b >= 0 rejects DivisionError.DivideByZero
+              check b >= 0 rejects MathError.DivideByZero
             { return a / b; }
             """);
 
@@ -138,8 +138,8 @@ public class DivisionGuardAnalyzerTests
         Assert.Empty(Analyze($$"""
             module Test.Div
             pure Ratio(a: Integer, b: Integer): Decimal
-              rejects DivisionError
-              check {{condition}} rejects DivisionError.DivideByZero
+              rejects MathError
+              check {{condition}} rejects MathError.DivideByZero
             { return a / b; }
             """));
     }
@@ -160,9 +160,9 @@ public class DivisionGuardAnalyzerTests
         Assert.Empty(Analyze($$"""
             module Test.Div
             pure Ratio(a: Integer, b: Integer): Decimal
-              rejects DivisionError
+              rejects MathError
             {
-              if ({{condition}}) { reject DivisionError.DivideByZero; }
+              if ({{condition}}) { reject MathError.DivideByZero; }
               return a / b;
             }
             """));
@@ -176,13 +176,13 @@ public class DivisionGuardAnalyzerTests
         var diags = Analyze("""
             module Test.Div
             pure Trailing(a: Integer, b: Integer): Decimal
-              rejects DivisionError
+              rejects MathError
             {
               if (b == 0) { a; }
               return a / b;
             }
             pure Empty(a: Integer, b: Integer): Decimal
-              rejects DivisionError
+              rejects MathError
             {
               if (b == 0) { }
               return a / b;
@@ -200,10 +200,10 @@ public class DivisionGuardAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Div
             pure Ratio(a: Integer, b: Integer): Decimal
-              rejects DivisionError
+              rejects MathError
             {
               if (b != 0) { return a / b; }
-              reject DivisionError.DivideByZero;
+              reject MathError.DivideByZero;
             }
             """));
     }
@@ -215,7 +215,7 @@ public class DivisionGuardAnalyzerTests
         var diags = Analyze("""
             module Test.Div
             pure Ratio(a: Integer, b: Integer): Decimal
-              rejects DivisionError
+              rejects MathError
             {
               if (b == 0) { return a / b; }
               return a;
@@ -234,8 +234,8 @@ public class DivisionGuardAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Div
             pure Ratio(a: Integer, b: Integer): Decimal
-              rejects DivisionError
-              check b != 0 && a > 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check b != 0 && a > 0 rejects MathError.DivideByZero
             { return a / b; }
             """));
     }
@@ -247,8 +247,8 @@ public class DivisionGuardAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Div
             pure Ratio(a: Integer, b: Integer): Decimal
-              rejects DivisionError
-              check !(b == 0) rejects DivisionError.DivideByZero
+              rejects MathError
+              check !(b == 0) rejects MathError.DivideByZero
             { return a / b; }
             """));
     }
@@ -260,8 +260,8 @@ public class DivisionGuardAnalyzerTests
         Assert.Single(Analyze("""
             module Test.Div
             pure Ratio(a: Integer, b: Integer): Decimal
-              rejects DivisionError
-              check b != 0 || a > 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check b != 0 || a > 0 rejects MathError.DivideByZero
             { return a / b; }
             """));
     }
@@ -273,8 +273,8 @@ public class DivisionGuardAnalyzerTests
         Assert.Single(Analyze("""
             module Test.Div
             pure Ratio(a: Integer, b: Integer): Decimal
-              rejects DivisionError
-              check a != 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check a != 0 rejects MathError.DivideByZero
             { return a / b; }
             """));
     }
@@ -286,9 +286,9 @@ public class DivisionGuardAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Div
             pure Ratio(a: Integer, b: Integer): Decimal
-              rejects DivisionError
+              rejects MathError
             {
-              if (b == 0 || a == 0) { reject DivisionError.DivideByZero; }
+              if (b == 0 || a == 0) { reject MathError.DivideByZero; }
               return a / b;
             }
             """));
@@ -302,11 +302,11 @@ public class DivisionGuardAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Div
             pure Ratio(a: Integer, b: Integer): Decimal
-              rejects DivisionError
+              rejects MathError
             {
               if (b == 0) {
-                if (a > 0) { reject DivisionError.DivideByZero; }
-                else { reject DivisionError.DivideByZero; }
+                if (a > 0) { reject MathError.DivideByZero; }
+                else { reject MathError.DivideByZero; }
               }
               return a / b;
             }
@@ -321,7 +321,7 @@ public class DivisionGuardAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Div
             pure Ratio(a: Integer, b: Integer): Decimal
-              rejects DivisionError
+              rejects MathError
             { return if (b != 0) { a / b } else { 0 }; }
             """));
     }
@@ -333,7 +333,7 @@ public class DivisionGuardAnalyzerTests
         Assert.Single(Analyze("""
             module Test.Div
             pure Ratio(a: Integer, b: Integer): Decimal
-              rejects DivisionError
+              rejects MathError
             { return if (a > 0) { a / b } else { 0 }; }
             """));
     }
@@ -346,24 +346,24 @@ public class DivisionGuardAnalyzerTests
         Assert.Empty(Analyze("""
             module Test.Div
             pure ByMember(cfg: Config, a: Integer): Decimal
-              rejects DivisionError
-              check cfg.size != 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check cfg.size != 0 rejects MathError.DivideByZero
             { return a / cfg.size; }
             pure ByIndex(weights: List<Integer>, a: Integer): Decimal
-              rejects DivisionError
-              check weights[0] != 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check weights[0] != 0 rejects MathError.DivideByZero
             { return a / weights[0]; }
             pure BySum(a: Integer, b: Integer, c: Integer): Decimal
-              rejects DivisionError
-              check (a + b) != 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check (a + b) != 0 rejects MathError.DivideByZero
             { return c / (a + b); }
             pure ByCall(items: List<Integer>, a: Integer): Decimal
-              rejects DivisionError
-              check Count(items) != 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check Count(items) != 0 rejects MathError.DivideByZero
             { return a / Count(items); }
             pure ByNeg(a: Integer, b: Integer): Decimal
-              rejects DivisionError
-              check (-b) != 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check (-b) != 0 rejects MathError.DivideByZero
             { return a / (-b); }
             """));
     }
@@ -376,32 +376,32 @@ public class DivisionGuardAnalyzerTests
         var diags = Analyze("""
             module Test.Div
             pure ByMember(cfg: Config, a: Integer): Decimal
-              rejects DivisionError
-              check cfg.width != 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check cfg.width != 0 rejects MathError.DivideByZero
             { return a / cfg.size; }
             pure ByIndex(weights: List<Integer>, a: Integer): Decimal
-              rejects DivisionError
-              check weights[0] != 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check weights[0] != 0 rejects MathError.DivideByZero
             { return a / weights[1]; }
             pure BySum(a: Integer, b: Integer, c: Integer): Decimal
-              rejects DivisionError
-              check (a + c) != 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check (a + c) != 0 rejects MathError.DivideByZero
             { return c / (a + b); }
             pure ByCall(items: List<Integer>, others: List<Integer>, a: Integer): Decimal
-              rejects DivisionError
-              check Count(items) != 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check Count(items) != 0 rejects MathError.DivideByZero
             { return a / Count(others); }
             pure ByCallArity(items: List<Integer>, a: Integer): Decimal
-              rejects DivisionError
-              check Count(items, a) != 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check Count(items, a) != 0 rejects MathError.DivideByZero
             { return a / Count(items); }
             pure ByCallTarget(items: List<Integer>, a: Integer): Decimal
-              rejects DivisionError
-              check Size(items) != 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check Size(items) != 0 rejects MathError.DivideByZero
             { return a / Count(items); }
             pure ByNeg(a: Integer, b: Integer): Decimal
-              rejects DivisionError
-              check (-a) != 0 rejects DivisionError.DivideByZero
+              rejects MathError
+              check (-a) != 0 rejects MathError.DivideByZero
             { return a / (-b); }
             """);
 
@@ -418,10 +418,10 @@ public class DivisionGuardAnalyzerTests
         var diags = Analyze("""
             module Test.Div
             pure Ratio(a: Integer, b: Integer): Decimal
-              rejects DivisionError
+              rejects MathError
             {
               if (b == 0) {
-                if (a > 0) { reject DivisionError.DivideByZero; }
+                if (a > 0) { reject MathError.DivideByZero; }
                 else { let unused = 1; }
               }
               return a / b;

@@ -55,7 +55,7 @@ public static class TransitionAnalyzer
         {
             var rejected = symbols.ResolveType(unionName, includeErrorTypes: true)?.Declaration;
 
-            // #415: a built-in error type (ExternFault, DivisionError) has no
+            // #415: a built-in error type (ExternFault) has no
             // InvalidState member, and the compiler only injects the nullary
             // fallback into declared error unions — so the generated
             // `<BuiltIn>.InvalidState` would fail to compile. Reject it at
