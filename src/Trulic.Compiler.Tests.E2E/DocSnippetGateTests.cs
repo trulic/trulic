@@ -98,6 +98,36 @@ public class DocSnippetGateTests
     }
 
     [Fact]
+    public void Check_MultiLineBlockCommentContainingModuleWord_StillWrapsHeaderlessSnippet()
+    {
+        // #540: a multi-line block comment whose interior line begins with the
+        // word `module` must not be mistaken for a header. The snippet below is
+        // headerless (its first real declaration is `type`), so the checker must
+        // still supply a synthetic header and the example must validate.
+        var fatal = DocSnippetChecker.Check(
+            "/*\n" +
+            "module WeightKg is the running example.\n" +
+            "*/\n" +
+            "type WeightKg: Decimal\n  check value > 0.0 rejects InvalidWeight(\"must be positive\")\n");
+        Assert.Empty(fatal);
+    }
+
+    [Fact]
+    public void Check_RealDeclarationBeforeAnyModuleLine_TreatedAsHeaderless()
+    {
+        // #540: the module header must be the first declaration. A `module`-word
+        // line appearing only after a real declaration (here, inside a trailing
+        // block comment) does not make the snippet "headed" — it is headerless
+        // and must be wrapped.
+        var fatal = DocSnippetChecker.Check(
+            "type WeightKg: Decimal\n  check value > 0.0 rejects InvalidWeight(\"must be positive\")\n" +
+            "/*\n" +
+            "module WeightKg note\n" +
+            "*/\n");
+        Assert.Empty(fatal);
+    }
+
+    [Fact]
     public void Check_ReportsRecoveredParseError()
     {
         // #540: a snippet whose module header is present but whose body carries a
