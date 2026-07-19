@@ -11,7 +11,7 @@ public class TransitionEmitterTests
         var module = TrulicParser.Parse(source);
         var decl = module.Declarations.OfType<ShapeDecl>()
             .First(s => s.Transitions is not null);
-        return TransitionEmitter.Emit(decl);
+        return TransitionEmitter.Emit(decl, EmitContext.Build([module]));
     }
 
     /// <summary>
@@ -374,5 +374,41 @@ public class TransitionEmitterTests
         Assert.DoesNotContain("??", code);
         Assert.DoesNotContain("__cap_", code);
         Assert.DoesNotContain("UtcNow", code);
+    }
+
+    [Fact]
+    public void TraitTypedParameter_ResolvesToInterfaceForm()
+    {
+        // A trait-typed transition parameter must resolve to the emitted
+        // interface (`IBillable`), not the raw trait name (`Billable`, which is
+        // not a real C# type). This requires the EmitContext to be threaded into
+        // ResolveType for parameter types — the same way FunctionEmitter does.
+        var code = EmitTransitions("""
+            module Test.T
+
+            trait Billable {
+              Total: Decimal
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Item {
+              Id: String
+              Status: Status
+
+              transitions on Status {
+                Activate(charge: Billable) {
+                  Draft => Active
+                }
+              }
+            }
+            """);
+
+        Assert.Contains("IBillable charge", code);
+        // The raw trait name must not survive as a parameter type.
+        Assert.DoesNotContain("Billable charge", code.Replace("IBillable charge", ""));
     }
 }

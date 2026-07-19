@@ -1768,6 +1768,64 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
+    public void GovernanceTaggedFacadeParameter_Compiles()
+    {
+        // #417: a `@PII`-tagged parameter whose type is a validated alias
+        // triggers a facade. Both the underlying `…Functions.Redact(Email)` and
+        // the public `…FunctionsFacade.Redact(string email)` boundary method must
+        // carry `[param: …]` — and the facade's primitive-bound parameter must
+        // still compile with the attribute attached.
+        AssertEmittedCodeCompiles("""
+            module Test.FacadeParamTags
+
+            tag PII propagates
+
+            type Email: String
+
+            pure Redact(email: @PII Email): String
+              verify "always redacts" {
+                ("alice@example.com") is "REDACTED"
+              }
+            {
+              return "REDACTED";
+            }
+            """);
+    }
+
+    [Fact]
+    public void TraitTypedTransitionParameter_Compiles()
+    {
+        // A trait-typed transition parameter must resolve to the emitted
+        // interface (`IBillable`), not the raw trait name — otherwise the
+        // generated signature references a non-existent type (CS0246). Threading
+        // the EmitContext into the transition parameter's ResolveType fixes it,
+        // matching how a trait-typed *function* parameter already resolves.
+        AssertEmittedCodeCompiles("""
+            module Test.TraitTransitionParam
+
+            trait Billable {
+              Total: Decimal
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Item {
+              Id: String
+              Status: Status
+
+              transitions on Status {
+                Activate(charge: Billable) {
+                  Draft => Active
+                }
+              }
+            }
+            """);
+    }
+
+    [Fact]
     public void WithExpressionAsBinaryOperand_Compiles()
     {
         // #502 item 2: the with-expression operand keeps its grouping.

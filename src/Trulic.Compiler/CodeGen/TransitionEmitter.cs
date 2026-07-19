@@ -72,7 +72,11 @@ public static class TransitionEmitter
             var tagAttrs = CommonEmitter.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
             // #465: source spelling, keyword-escaped — matches how the guard /
             // with-update bodies reference the parameter (EmitIdentifier).
-            parameters.Add($"{tagAttrs}{CommonEmitter.ResolveType(p.Type)} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}");
+            // The EmitContext is threaded into ResolveType so a trait-typed
+            // parameter resolves to its emitted interface (`Billable` →
+            // `IBillable`), exactly as FunctionEmitter does — a raw trait name
+            // is not a real C# type and would not compile.
+            parameters.Add($"{tagAttrs}{CommonEmitter.ResolveType(p.Type, context)} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}");
         }
         foreach (var cap in capabilities)
             parameters.Add(CommonEmitter.CapabilityParameter(cap));

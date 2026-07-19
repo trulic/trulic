@@ -221,6 +221,33 @@ public class FunctionEmitterTests
     }
 
     [Fact]
+    public void PureFunction_TraitTypedParameter_ResolvesToInterfaceForm()
+    {
+        // Regression guard paralleling the transition-parameter fix: a
+        // trait-typed function parameter already resolves to the emitted
+        // interface (`IBillable`) because FunctionEmitter threads the
+        // EmitContext into ResolveType. This pins that it stays correct.
+        var module = TrulicParser.Parse("""
+            module Test.F
+
+            trait Billable {
+              Total: Decimal
+            }
+
+            pure Charge(item: Billable): Decimal {
+              return item.Total;
+            }
+            """);
+        var decl = module.Declarations.OfType<FunctionDecl>().Single();
+        var code = FunctionEmitter.Emit(decl, context: EmitContext.Build([module]));
+
+        // First (and only) parameter is trait-typed, so it is also the `this`
+        // extension receiver — but the type must be the interface, not `Billable`.
+        Assert.Contains("this IBillable item", code);
+        Assert.DoesNotContain("Billable item", code.Replace("IBillable item", ""));
+    }
+
+    [Fact]
     public void PureFunction_KeywordNamedParamAndLet_AreEscaped()
     {
         // #465: `event` is a C# keyword — both the parameter declaration and

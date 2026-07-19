@@ -83,20 +83,19 @@ public static class FacadeEmitter
         EmitContext? context,
         bool emits)
     {
-        // Build parameter list — replace alias types with their base types
+        // Build parameter list — replace alias types with their base types.
+        // #417: the facade is the public boundary surface hosts reflect over, so
+        // governance tags on the parameter must carry through here too — even
+        // though the facade parameter is primitive-bound (e.g. `string`/`decimal`).
         var parameters = new List<string>();
         foreach (var p in func.Params)
         {
-            if (aliasMap.TryGetValue(p.Type.Name, out var alias))
-            {
-                var baseType = CommonEmitter.ResolveType(alias.BaseType, context);
-                parameters.Add($"{baseType} {CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(p.Name))}");
-            }
-            else
-            {
-                var paramType = CommonEmitter.ResolveType(p.Type, context);
-                parameters.Add($"{paramType} {CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(p.Name))}");
-            }
+            var tagAttrs = CommonEmitter.EmitParameterTagAttributes(p.Tags, context?.TagDecls);
+            var name = CommonEmitter.EscapeCSharpIdentifier(CommonEmitter.ToCamelCase(p.Name));
+            var paramType = aliasMap.TryGetValue(p.Type.Name, out var alias)
+                ? CommonEmitter.ResolveType(alias.BaseType, context)
+                : CommonEmitter.ResolveType(p.Type, context);
+            parameters.Add($"{tagAttrs}{paramType} {name}");
         }
 
         // Add capability params for contextual functions as required,

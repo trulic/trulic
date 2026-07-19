@@ -31,7 +31,11 @@ public class ParameterGovernanceTagTests
     private static string EmitShape(ModuleDecl module)
     {
         var decl = module.Declarations.OfType<ShapeDecl>().First();
-        var tagDecls = module.Declarations.OfType<TagDecl>().ToDictionary(t => t.Name);
+        // First-declaration-wins, matching CSharpEmitter's tagLookup, so a
+        // duplicate-tag fixture cannot make the test itself throw.
+        var tagDecls = module.Declarations.OfType<TagDecl>()
+            .GroupBy(t => t.Name)
+            .ToDictionary(g => g.Key, g => g.First());
         return ShapeEmitter.Emit(decl, tagDecls: tagDecls);
     }
 
