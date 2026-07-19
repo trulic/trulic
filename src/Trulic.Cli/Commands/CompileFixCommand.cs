@@ -161,7 +161,7 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
     /// TRULIC1010, so it needs no clause-position assumptions and tolerates the
     /// clause being an otherwise-fatal parse error.
     /// </summary>
-    private static (string Output, int Applied) StripNamespaceClauses(string source)
+    internal static (string Output, int Applied) StripNamespaceClauses(string source)
     {
         var applied = 0;
         while (applied < 64)
@@ -171,13 +171,16 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 d => d.Code == DiagnosticCodes.NamespaceClauseRemoved);
             if (clause is null)
                 break;
-            source = RemoveLine(source, clause.Location.Line);
+            var nextSource = RemoveLine(source, clause.Location.Line);
+            if (nextSource == source)
+                break; // couldn't remove the flagged line (out-of-bounds / line-ending mismatch) — stop instead of spinning to the cap
+            source = nextSource;
             applied++;
         }
         return (source, applied);
     }
 
-    private static string RemoveLine(string source, int oneBasedLine)
+    internal static string RemoveLine(string source, int oneBasedLine)
     {
         var lines = source.Split('\n');
         var index = oneBasedLine - 1;

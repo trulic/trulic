@@ -33,6 +33,13 @@ public class VerificationResultSchemaTests
     private static readonly string SchemaPath =
         Path.Combine(AppContext.BaseDirectory, "spec", "verification-result.schema.json");
 
+    // The schema file is read and compiled once per suite, not once per test:
+    // the JSON is immutable during a run, so every test shares the cached text
+    // and the compiled JsonSchema instead of re-reading and re-parsing (#543).
+    private static readonly Lazy<string> SchemaText = new(() => File.ReadAllText(SchemaPath));
+
+    private static readonly Lazy<JsonSchema> ParsedSchema = new(() => JsonSchema.FromText(SchemaText.Value));
+
     /// <summary>
     /// The exact serialization <c>Trulic.Verification</c> uses for these
     /// records: PascalCase property names (no naming policy) and string-valued
@@ -44,9 +51,12 @@ public class VerificationResultSchemaTests
         Converters = { new JsonStringEnumConverter() },
     };
 
-    private static JsonSchema LoadSchema() => JsonSchema.FromText(File.ReadAllText(SchemaPath));
+    // The compiled schema is immutable and safe to share across evaluations.
+    private static JsonSchema LoadSchema() => ParsedSchema.Value;
 
-    private static JsonDocument LoadSchemaDoc() => JsonDocument.Parse(File.ReadAllText(SchemaPath));
+    // A fresh JsonDocument per call (callers own it via `using`), parsed from the
+    // cached text so the disk read is not repeated.
+    private static JsonDocument LoadSchemaDoc() => JsonDocument.Parse(SchemaText.Value);
 
     private static string ToPascalMembers(IEnumerable<string> names) =>
         string.Join(", ", names.OrderBy(n => n, StringComparer.Ordinal));

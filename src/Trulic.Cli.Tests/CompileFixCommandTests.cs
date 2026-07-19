@@ -178,4 +178,46 @@ public sealed class CompileFixCommandTests : IDisposable
         Assert.DoesNotContain("namespace Acme", result);
         Assert.Contains("check", result);
     }
+
+    // #542: the strip loop re-parses and deletes the flagged clause line each
+    // pass. If `RemoveLine` cannot modify the source — an out-of-bounds line
+    // number or a line-ending the textual split does not recognize — it returns
+    // the input unchanged, and the loop must stop instead of spinning to its
+    // 64-iteration cap doing no useful work.
+
+    [Fact]
+    public void StripNamespaceClauses_OnRemovableClause_RemovesLineAndCountsOnce()
+    {
+        var (output, applied) = CompileFixCommand.StripNamespaceClauses(
+            "module M\nnamespace Acme.Billing\n\nshape S {\n  Id: String\n}\n");
+
+        Assert.Equal(1, applied);
+        Assert.DoesNotContain("namespace Acme.Billing", output);
+        Assert.Contains("module M", output);
+        Assert.Contains("shape S", output);
+    }
+
+    [Fact]
+    public void StripNamespaceClauses_WhenLineUnremovable_BreaksInsteadOfSpinning()
+    {
+        // A `\r`-only source: the lexer counts a bare CR as a line break, so the
+        // clause is flagged on line 2, but `RemoveLine` splits on `\n` and sees a
+        // single line — line 2 is out of bounds, so removal is a no-op. Before the
+        // fix the loop re-parsed this unchanged source until the 64-cap; now it
+        // stops immediately, applying nothing and returning the source verbatim.
+        const string source = "module M\rnamespace Acme\r\rshape S {\r  Id: String\r}\r";
+
+        var (output, applied) = CompileFixCommand.StripNamespaceClauses(source);
+
+        Assert.Equal(0, applied);
+        Assert.Equal(source, output); // returned verbatim — no spinning, no partial edit
+    }
+
+    [Fact]
+    public void RemoveLine_OutOfBoundsLine_ReturnsSourceUnchanged()
+    {
+        const string source = "a\nb\nc";
+        Assert.Equal(source, CompileFixCommand.RemoveLine(source, 0));
+        Assert.Equal(source, CompileFixCommand.RemoveLine(source, 99));
+    }
 }
