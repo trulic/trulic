@@ -10,7 +10,9 @@ guardrails; trust the agent on the mechanics.
 
 ```
 Fix issue <ORG>/<REPO>#<N> [+ #<M> if grouped], TEST-FIRST. Read the project's
-CLAUDE.md (or equivalent conventions), then read issue #<N> in full.
+CLAUDE.md (or equivalent conventions), then read issue #<N> in full — and if
+this is a grouped PR, read EVERY issue in the group (#<N>, #<M>, …): confirm,
+disposition, and close each one, not just the first.
 
 Branch off origin/main (currently <SHA>) as `claude/issue<N>-<slug>`.
 
@@ -29,8 +31,8 @@ against the code — some may already be fixed.>
 4. If you add a user-visible construct/diagnostic, update every surface the
    repo's conventions require (grammar/extension, doc emitters, schema, docs).
 5. Open a PR: clear title, body with per-item disposition + test plan, ending
-   `Closes #<N>`. Inline self-review on load-bearing decisions. Do NOT approve
-   or merge.
+   `Closes #<N>` (one `Closes` line per grouped issue). Inline self-review on
+   load-bearing decisions. Do NOT approve or merge.
 
 ## Judgment guardrails
 - Challenge stale premises: if the issue text conflicts with an accepted
@@ -65,7 +67,7 @@ Base: main@<SHA>. Parallelism cap: <N> agents (user-set). Gate: open→subscribe
 squash-merge. Flake <SIG> = re-trigger. Queue (beyond cap): #<...>.
 
 ## <TIER / GROUP>
-- #<N> <title> → <status: BUILDING | PR #<P> OPEN | REVIEWING | MERGED | CLOSED>
+- #<N> <title> → <status: BUILDING | PR #<P> OPEN | REVIEWING | MERGED | CLOSED | BLOCKED | FAILED>
     agent <id>, branch <branch>, head <SHA>. Closes #<N>.
     review: <bot> <thread-id> <finding> → <delegated | replied+resolved | fixed>
     next: <the single next action>
@@ -84,8 +86,9 @@ What a self-wakeup carries so the next fire knows what to do without re-deriving
 Reconcile <plan/phase>. main @ <SHA>. Open PRs: #<P1>(<state>), #<P2>(<state>).
 Agents: <id>(<item>). Held: #<X> until #<Y> merges.
 Process: (1) poll each open PR's CI; if all checks green + findings addressed +
-mergeable → squash-merge + unsubscribe. (2) new bot finding → triage
-(real→delegate owning agent test-first; noise→reply+resolve). (3) when #<Y>
+mergeable → squash-merge + unsubscribe. (2) new bot finding or real CI failure
+→ triage (real→delegate owning agent test-first; noise/flake→reply+resolve or
+re-trigger). (3) when #<Y>
 merges → launch #<X>. (4) flake <SIG> → re-trigger. (5) when ALL merged →
 surface the hand-off tail to the USER for go-ahead (do NOT act without it).
 (6) nothing changed → re-arm ~<delay> silently.

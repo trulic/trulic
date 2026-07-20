@@ -95,9 +95,11 @@ When a PR opens:
 - **Subscribe** to its activity and **request the review bots** (a Copilot
   review + an `@codex` review comment; a third bot auto-reviews). This is a
   standing rule — every PR, even a trivial docs fix.
-- **Poll CI yourself.** CI *success* is not delivered by webhook — only failures
-  are. So you only learn a PR went green by polling. Build that into your
-  reconciles (below).
+- **Poll CI yourself.** In this environment's PR-activity subscription, CI
+  *success* isn't pushed to you — you're woken for failures, comments, and
+  reviews, but a PR *going green* arrives only when you poll. (GitHub's
+  `check_run`/`check_suite` webhooks can carry success in general; this is about
+  what the harness surfaces.) So build a poll into your reconciles (below).
 - **Triage every finding.** For each review comment, verify against the *actual
   code* — don't reflexively forward a bot's output, and don't reflexively
   dismiss it either:
@@ -106,8 +108,10 @@ When a PR opens:
   - **Noise / over-engineering / false-positive** → reply with a concrete
     rationale, and when you're declining a "harden this" suggestion, back it
     with a negative test proving no regression → resolve the thread.
-  - **Stale premise / already-fixed** → say so with evidence (the parse error
-    that proves the case is unreachable; the merged PR that already fixed it).
+  - **Stale premise / already-fixed** → say so with evidence (a concrete
+    demonstration the case can't occur — a compile/parse/type error on the
+    supposed repro, a failing test that no longer fails, the merged change that
+    already fixed it).
   - **Corroboration** — two+ bots (or a bot and you) flagging the same thing —
     is a strong signal it's real. Fix it.
 - **Merge** (squash) only when the three invariants converge. Then unsubscribe.
@@ -125,7 +129,9 @@ When a PR opens:
   (~25–30 min) as a general backstop. Don't schedule tight polls for work that
   will wake you anyway (agent completions, PR webhooks) — the scheduled fire is
   the backstop for states nothing notifies you about: **CI going green** and
-  **mergeability after the base moves**.
+  **mergeability after the base moves**. If a PR falls behind or conflicts once
+  another merges, rebase it (or resume its agent to resolve and re-push) so it
+  re-runs CI on the new base.
 - When a reconcile's framing has gone **stale** (the work moved past what it
   describes), act on current reality, not the stale script. You share context
   across fires, so you always know the true state.
