@@ -63,7 +63,7 @@ a top summary. Update at every state change.
 ```
 # <plan name> — driving to merged
 Base: main@<SHA>. Parallelism cap: <N> agents (user-set). Gate: open→subscribe
-+Copilot+@codex → all findings addressed + all CI green + mergeable clean →
++Copilot+@codex → all findings addressed + all CI green + mergeable-clean →
 squash-merge. Flake <SIG> = re-trigger. Queue (beyond cap): #<...>.
 
 ## <TIER / GROUP>
@@ -86,7 +86,7 @@ What a self-wakeup carries so the next fire knows what to do without re-deriving
 Reconcile <plan/phase>. main @ <SHA>. Open PRs: #<P1>(<state>), #<P2>(<state>).
 Agents: <id>(<item>). Held: #<X> until #<Y> merges.
 Process: (1) poll each open PR's CI; if all checks green + findings addressed +
-mergeable → squash-merge + unsubscribe. (2) new bot finding or real CI failure
+mergeable-clean → squash-merge + unsubscribe. (2) new bot finding or real CI failure
 → triage (real→delegate owning agent test-first; noise/flake→reply+resolve or
 re-trigger; **new owner-level decision** — semantics fork / scope or
 breaking-change jump / unforeseen blocker → grill the owner, don't decide it

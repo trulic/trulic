@@ -27,9 +27,10 @@ resulting PR through a gate that nothing gets past until it's genuinely done.
 Everything below serves these. If you're ever unsure, fall back to them.
 
 1. **Nothing merges until all three converge:** every review finding addressed,
-   *all* CI checks green, and the PR mergeable-clean. Green CI alone is **not**
-   enough — the review bots must be satisfied too. This is what makes the gate
-   trustworthy; skipping it once poisons the whole run.
+   *all* CI checks green, and the PR mergeable-clean (no merge conflicts, a clean
+   merge state against the base). Green CI alone is **not** enough — the review
+   bots must be satisfied too. This is what makes the gate trustworthy; skipping
+   it once poisons the whole run.
 2. **Every change is test-first.** A failing test that reproduces the problem →
    the fix → green. Red-before-green proves the test actually catches the bug.
    For refactors, the *existing* tests passing byte-identically proves behavior
@@ -58,11 +59,14 @@ here:
   didn't foresee that shifts scope, risk, or user-visible semantics — a bug that
   forces a semantics choice, a fix that would become a breaking change, two
   credible designs with materially different tradeoffs, a newly discovered
-  blocker. Then run a **structured questioning step** — an owner "grill" (invoke
-  a dedicated questioning skill if one is available, else `AskUserQuestion`) —
-  that states the finding, **your recommendation first**, and the concrete
-  options, so the owner decides in a single pass instead of an open-ended
-  back-and-forth.
+  blocker. Then run a **structured questioning step** — an owner "grill": invoke
+  the **`grill-me`** skill (or **`grill-with-docs`** when the decision turns on
+  the project's domain vocabulary or documented decisions — it also sharpens the
+  terminology and updates `CONTEXT.md`/ADRs inline). It interviews the owner one
+  question at a time, recommendation-first, down each branch until it's resolved;
+  where no grill skill is available, fall back to `AskUserQuestion`. Either way,
+  lead with **your recommendation** and the concrete options so the owner decides
+  in as few passes as possible.
 
 The bar is *new **and** the owner's to make* — not merely *hard*. A hard call you
 were delegated to make is still yours. The irreversible tail (invariant 3) is the
@@ -209,8 +213,10 @@ tool mapping (adapt to whatever you have):
   `merge_pull_request` (squash), `unsubscribe_pr_activity`.
 - Reconcile → `send_later` / `ScheduleWakeup` (self-wakeups); agent completions
   and `<github-webhook-activity>` events wake you in between.
-- Grill the owner → a dedicated questioning skill if one is enabled, else
-  `AskUserQuestion` — recommendation-first, concrete options, one pass.
+- Grill the owner → the `grill-me` skill (plan interrogation) or
+  `grill-with-docs` (also challenges the domain vocabulary and updates
+  `CONTEXT.md`/ADRs); `AskUserQuestion` where neither is available.
+  Recommendation-first, one question at a time.
 - Tracking → a file in your scratchpad directory.
 
 If the review bots, webhooks, or scheduler aren't available, keep the *shape*
