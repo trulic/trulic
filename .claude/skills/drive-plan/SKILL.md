@@ -95,6 +95,13 @@ regardless of novelty.
   up or down. This cap is a *ceiling*, separate from and overridden by
   collision-sequencing (below): two items that touch the same goldens/files
   never run together even when you're under the cap.
+- **Sort each item by what it *is* — work to build, or a PR that already
+  exists.** Some runs hand you issues/tasks to implement; others hand you
+  **already-open PRs** to drive to green ("babysit these PRs"). For an item
+  that's *already a PR*, **skip delegation** — take it straight into the gate
+  (phase 3): subscribe, request the bots, poll CI, and only spawn or resume an
+  agent **when a fix is actually needed**. Never open a fresh branch for a PR
+  that already exists; that duplicates work and leaves the user's PR unmanaged.
 - **Classify by priority.** Blockers first, polish last. This is the order you
   merge in and how you separate release-critical from nice-to-have.
 - **Group / split by PR.** Bundle related items into one PR when it cuts gate
@@ -111,6 +118,10 @@ regardless of novelty.
   `references/templates.md`.
 
 ### 2 — Delegate
+
+Delegation is for items that need **building**. Items that arrived as open PRs
+skip this phase and go straight to the gate (phase 3) — spawn an agent for one
+only when a fix is needed.
 
 - Spawn agents **up to the parallelism cap** the user set — one per item (or
   group), worktree-isolated so parallel edits don't collide, branched off the
