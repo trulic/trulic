@@ -12,7 +12,7 @@ description: >-
   green", "implement the whole backlog", or "get the release ready". Also use it
   when a single request will clearly fan out into several PRs that each need the
   full review gate. Prefer this over ad-hoc one-off fixes whenever the work is a
-  *program* of changes rather than a single edit.
+  program of changes rather than a single edit.
 ---
 
 # Drive a plan to merged
@@ -62,11 +62,19 @@ here:
   blocker. Then run a **structured questioning step** — an owner "grill": invoke
   the **`grill-me`** skill (or **`grill-with-docs`** when the decision turns on
   the project's domain vocabulary or documented decisions — it also sharpens the
-  terminology and updates `CONTEXT.md`/ADRs inline). It interviews the owner one
+  terminology and updates `CONTEXT.md`/ADRs). It interviews the owner one
   question at a time, recommendation-first, down each branch until it's resolved;
   where no grill skill is available, fall back to `AskUserQuestion`. Either way,
   lead with **your recommendation** and the concrete options so the owner decides
   in as few passes as possible.
+  - **Keep grill outputs inside the gate.** `grill-with-docs` writes
+    `CONTEXT.md`/ADR edits inline as decisions crystallize — but a coordinator
+    runs it *outside* any one PR's workspace, so letting it commit straight to
+    the repo would slip doc changes past test/review/CI (invariant 1). So run it
+    **question-only** here, or capture the resolved decisions and **route the
+    doc edits into a gated PR** (fold them into the PR the decision affects, or
+    delegate a dedicated docs PR) — never land them from the coordinator
+    workspace.
 
 The bar is *new **and** the owner's to make* — not merely *hard*. A hard call you
 were delegated to make is still yours. The irreversible tail (invariant 3) is the

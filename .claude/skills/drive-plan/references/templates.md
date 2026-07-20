@@ -91,8 +91,8 @@ mergeable-clean → squash-merge + unsubscribe. (2) new bot finding or real CI f
 head**→re-pull; noise/flake→reply+resolve or re-trigger; **new owner-level
 decision** — semantics fork / scope or breaking-change jump / unforeseen blocker →
 grill the owner, don't decide it yourself). Keep the fix→push→re-review loop going
-until a full round is clean or only-minor. (3) when #<Y>
-merges → launch #<X>. (4) flake <SIG> → re-trigger. (5) when ALL merged →
+until a full round is clean or only-minor. (3) when #<Y> merges → launch #<X>.
+(4) flake <SIG> → re-trigger. (5) when ALL merged →
 surface the hand-off tail to the USER for go-ahead (do NOT act without it).
 (6) nothing changed → re-arm ~<delay> silently.
 ```
