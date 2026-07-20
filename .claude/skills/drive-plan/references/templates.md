@@ -1,0 +1,92 @@
+# Templates
+
+Reusable scaffolds for delegation and tracking. Adapt freely — these are
+starting points, not forms to fill in rigidly.
+
+## Agent brief
+
+Every delegated item gets a brief shaped like this. Lead with the goal and the
+guardrails; trust the agent on the mechanics.
+
+```
+Fix issue <ORG>/<REPO>#<N> [+ #<M> if grouped], TEST-FIRST. Read the project's
+CLAUDE.md (or equivalent conventions), then read issue #<N> in full.
+
+Branch off origin/main (currently <SHA>) as `claude/issue<N>-<slug>`.
+
+## The problem
+<one-paragraph statement, or the sub-bugs enumerated; tell them to confirm each
+against the code — some may already be fixed.>
+
+## Method (strict)
+1. TEST-FIRST: write a failing test that reproduces each behavior BEFORE fixing.
+   Prefer the repo's strongest pinning (exact golden / round-trip execute /
+   exact diagnostic code+message+location+count — not Contains/existence).
+   Confirm each is RED before the fix (or report "already fixed" with evidence).
+2. Fix minimally and correctly. Watch adjacent cases so you don't regress them.
+3. Full build clean (0 warnings if the repo treats warnings as errors); run the
+   relevant suites; regenerate + INSPECT any goldens.
+4. If you add a user-visible construct/diagnostic, update every surface the
+   repo's conventions require (grammar/extension, doc emitters, schema, docs).
+5. Open a PR: clear title, body with per-item disposition + test plan, ending
+   `Closes #<N>`. Inline self-review on load-bearing decisions. Do NOT approve
+   or merge.
+
+## Judgment guardrails
+- Challenge stale premises: if the issue text conflicts with an accepted
+  decision (ADR/comment) or the code already handles it, say so with evidence
+  rather than implementing the stale ask.
+- Don't over-build: if a "harden this" direction balloons beyond what the bug
+  warrants, stop and message me the tradeoff.
+- Report honestly: real→fixed+test, false-positive→justification, already-fixed
+  →evidence + a regression lock.
+
+Report back: PR #, head SHA, per-finding disposition, and any decision you had
+to make. If a genuine design fork appears, message me instead of guessing.
+
+git push -u origin <branch> (retry with backoff on network errors). Do not push
+elsewhere.
+```
+
+When you send review findings back to an already-run agent, resume it (so it
+keeps context) and give it: your verdict per finding (real / decline / verify),
+the specific fix direction, a test-first requirement, and "don't touch the
+review threads — I'll reply+resolve once you push."
+
+## Tracking file
+
+A durable scratchpad that survives context compaction. One block per item, plus
+a top summary. Update at every state change.
+
+```
+# <plan name> — driving to merged
+Base: main@<SHA>. Parallelism cap: <N> agents (user-set). Gate: open→subscribe
++Copilot+@codex → all findings addressed + all CI green + mergeable clean →
+squash-merge. Flake <SIG> = re-trigger. Queue (beyond cap): #<...>.
+
+## <TIER / GROUP>
+- #<N> <title> → <status: BUILDING | PR #<P> OPEN | REVIEWING | MERGED | CLOSED>
+    agent <id>, branch <branch>, head <SHA>. Closes #<N>.
+    review: <bot> <thread-id> <finding> → <delegated | replied+resolved | fixed>
+    next: <the single next action>
+    notes: <sequencing (held behind #X), conflicts, disposition, residuals>
+
+## HAND-OFF (after all merged, needs USER go-ahead — do NOT act unilaterally)
+- <tag / publish / deploy / external-repo steps>; what I can do vs account-gated.
+- residuals: <mitigated-not-closed items, unbuilt follow-ups>
+```
+
+## Reconcile message
+
+What a self-wakeup carries so the next fire knows what to do without re-deriving:
+
+```
+Reconcile <plan/phase>. main @ <SHA>. Open PRs: #<P1>(<state>), #<P2>(<state>).
+Agents: <id>(<item>). Held: #<X> until #<Y> merges.
+Process: (1) poll each open PR's CI; if all checks green + findings addressed +
+mergeable → squash-merge + unsubscribe. (2) new bot finding → triage
+(real→delegate owning agent test-first; noise→reply+resolve). (3) when #<Y>
+merges → launch #<X>. (4) flake <SIG> → re-trigger. (5) when ALL merged →
+surface the hand-off tail to the USER for go-ahead (do NOT act without it).
+(6) nothing changed → re-arm ~<delay> silently.
+```
