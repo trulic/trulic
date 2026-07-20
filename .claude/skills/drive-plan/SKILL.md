@@ -154,8 +154,11 @@ When a PR opens:
 - **Triage every finding.** For each review comment, verify against the *actual
   code* — don't reflexively forward a bot's output, and don't reflexively
   dismiss it either:
-  - **Real** → delegate a test-first fix to the owning agent (resume it so it
-    keeps its context) → it pushes → re-pull the threads.
+  - **Real** → delegate a test-first fix. If the PR has an owning agent, resume
+    it (so it keeps its context); if it arrived as an **existing PR with no
+    agent** (a babysit run), spawn one **onto the PR's own head branch** — check
+    that branch out, fix, and push *to it* — never a new branch or new PR. Then
+    it pushes → re-pull the threads.
   - **Noise / over-engineering / false-positive** → reply with a concrete
     rationale, and when you're declining a "harden this" suggestion, back it
     with a negative test proving no regression → resolve the thread.
@@ -223,8 +226,12 @@ When a PR opens:
   you're right whether or not your reasoning was.
 - **Test-first is the trust mechanism**, not ceremony. It's how you *know* a
   fix works and a refactor didn't drift, without re-reading everything.
-- **One change per PR through the full gate**, always. The consistency is the
-  point — an exception is how a regression slips into a release.
+- **One cohesive slice per PR, through the full gate.** Keep each PR focused and
+  reviewable — but *finish the job*: land the adjacent tests, docs, and small
+  refactors the change genuinely needs rather than splitting them into follow-up
+  stubs. What stays out is *unrelated* work, not the work that completes this
+  one. The gate itself runs on every PR without exception — that consistency is
+  how a regression is kept out of a release.
 - **Your thinking time is cheap; a wrong merge is expensive.** Take the time to
   triage properly rather than rubber-stamping green.
 

@@ -55,6 +55,20 @@ keeps context) and give it: your verdict per finding (real / decline / verify),
 the specific fix direction, a test-first requirement, and "don't touch the
 review threads — I'll reply+resolve once you push."
 
+**Existing-PR variant** (a babysit run — the PR already exists, no owning agent).
+The brief above branches from `origin/main` and opens a *new* PR; for an
+already-open PR you must instead work on the PR's own head branch. Swap the
+first two lines and the PR step:
+
+```
+Fix a review finding / CI failure on the OPEN PR <ORG>/<REPO>#<P>, TEST-FIRST.
+Check out its head branch `<pr-branch>` (git fetch origin <pr-branch> &&
+checkout) — do NOT branch from main and do NOT open a new PR.
+... (Method + guardrails as above) ...
+Final step: push to `<pr-branch>` so the existing PR updates and re-runs CI.
+Do NOT approve or merge.
+```
+
 ## Tracking file
 
 A durable scratchpad that survives context compaction. One block per item, plus
