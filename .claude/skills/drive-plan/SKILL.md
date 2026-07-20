@@ -41,6 +41,34 @@ Everything below serves these. If you're ever unsure, fall back to them.
    notes, write the runbook, run safe read-only checks); the user *authorizes*
    it.
 
+## Escalate new decisions, decide the rest
+
+You are trusted to make the routine calls yourself. Grilling the owner on every
+small fork defeats the point of delegation; quietly deciding a genuinely new,
+scope-changing question defeats the point of *having* an owner. Draw the line
+here:
+
+- **Decide yourself — act on your own recommendation** — for everything the plan
+  already anticipated or that a competent coordinator owns: how to group PRs,
+  whether a finding is real or noise, how to word a decline, whether a red check
+  is a flake worth a re-trigger, which of two equivalent phrasings to ship. Your
+  judgment *is* the answer here; don't interrupt the owner for it.
+- **Grill the owner — ask before acting** — only when a **new finding or issue
+  surfaces that genuinely warrants the owner's decision**: something the plan
+  didn't foresee that shifts scope, risk, or user-visible semantics — a bug that
+  forces a semantics choice, a fix that would become a breaking change, two
+  credible designs with materially different tradeoffs, a newly discovered
+  blocker. Then run a **structured questioning step** — an owner "grill" (invoke
+  a dedicated questioning skill if one is available, else `AskUserQuestion`) —
+  that states the finding, **your recommendation first**, and the concrete
+  options, so the owner decides in a single pass instead of an open-ended
+  back-and-forth.
+
+The bar is *new **and** the owner's to make* — not merely *hard*. A hard call you
+were delegated to make is still yours. The irreversible tail (invariant 3) is the
+one standing exception: tags, publishes, and deletes always wait for the owner
+regardless of novelty.
+
 ## The loop
 
 ### 1 — Intake & sequence
@@ -114,6 +142,11 @@ When a PR opens:
     already fixed it).
   - **Corroboration** — two+ bots (or a bot and you) flagging the same thing —
     is a strong signal it's real. Fix it.
+  - **Owner-level finding** — a finding that isn't just "fix this" but exposes a
+    *new decision* (a semantics fork, a scope/breaking-change jump, a blocker the
+    plan didn't foresee) → don't resolve it on your own; **grill the owner** per
+    "Escalate new decisions, decide the rest." Everything below that bar you
+    triage and act on yourself.
 - **Merge** (squash) only when the three invariants converge. Then unsubscribe.
 - **Flakes:** a known-flaky check (host crash, `Failed: 0`, infra segfault) is a
   re-trigger, not a real failure. But if the task is "get it green," re-kick
@@ -176,6 +209,8 @@ tool mapping (adapt to whatever you have):
   `merge_pull_request` (squash), `unsubscribe_pr_activity`.
 - Reconcile → `send_later` / `ScheduleWakeup` (self-wakeups); agent completions
   and `<github-webhook-activity>` events wake you in between.
+- Grill the owner → a dedicated questioning skill if one is enabled, else
+  `AskUserQuestion` — recommendation-first, concrete options, one pass.
 - Tracking → a file in your scratchpad directory.
 
 If the review bots, webhooks, or scheduler aren't available, keep the *shape*
