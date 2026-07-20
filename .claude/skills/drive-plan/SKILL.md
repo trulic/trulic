@@ -69,11 +69,12 @@ here:
   in as few passes as possible.
   - **Keep grill outputs inside the gate.** `grill-with-docs` writes
     `CONTEXT.md`/ADR edits inline as decisions crystallize — but a coordinator
-    runs it *outside* any one PR's workspace, so letting it commit straight to
-    the repo would slip doc changes past test/review/CI (invariant 1). So run it
-    **question-only** here, or capture the resolved decisions and **route the
-    doc edits into a gated PR** (fold them into the PR the decision affects, or
-    delegate a dedicated docs PR) — never land them from the coordinator
+    runs it *outside* any one PR's workspace, so letting those land would slip
+    doc changes past test/review/CI (invariant 1). Use it to **interrogate and
+    clarify** the decision, but **don't let its doc edits land outside a gated
+    PR**: capture the resolved decisions (and any drafted `CONTEXT.md`/ADR patch)
+    and **route them into a gated PR** — fold into the PR the decision affects,
+    or delegate a dedicated docs PR. Never commit them from the coordinator
     workspace.
 
 The bar is *new **and** the owner's to make* — not merely *hard*. A hard call you
