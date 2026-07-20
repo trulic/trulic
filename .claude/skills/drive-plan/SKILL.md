@@ -151,6 +151,15 @@ When a PR opens:
     plan didn't foresee) → don't resolve it on your own; **grill the owner** per
     "Escalate new decisions, decide the rest." Everything below that bar you
     triage and act on yourself.
+- **Re-review until the bots converge.** Requesting the bots once is not enough.
+  Every time a fix lands, **re-request the reviews on the new commit** (Copilot +
+  `@codex`; the auto-reviewer re-runs on the push) so they re-examine what
+  changed. Keep the loop running — fix → push → re-review — for as long as *any*
+  bot keeps raising **real high/medium** concerns. Stop only when a full review
+  round comes back clean or with **only minor/nit-level** comments (reply and
+  resolve those). This matters because fixing one finding routinely exposes an
+  adjacent one, and a concern raised again after a partial fix is signal, not
+  noise. Merge on the round where the substantive findings have gone to zero.
 - **Merge** (squash) only when the three invariants converge. Then unsubscribe.
 - **Flakes:** a known-flaky check (host crash, `Failed: 0`, infra segfault) is a
   re-trigger, not a real failure. But if the task is "get it green," re-kick

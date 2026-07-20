@@ -87,10 +87,11 @@ Reconcile <plan/phase>. main @ <SHA>. Open PRs: #<P1>(<state>), #<P2>(<state>).
 Agents: <id>(<item>). Held: #<X> until #<Y> merges.
 Process: (1) poll each open PR's CI; if all checks green + findings addressed +
 mergeable-clean → squash-merge + unsubscribe. (2) new bot finding or real CI failure
-→ triage (real→delegate owning agent test-first; noise/flake→reply+resolve or
-re-trigger; **new owner-level decision** — semantics fork / scope or
-breaking-change jump / unforeseen blocker → grill the owner, don't decide it
-yourself). (3) when #<Y>
+→ triage (real→delegate owning agent test-first→push→**re-request bots on the new
+head**→re-pull; noise/flake→reply+resolve or re-trigger; **new owner-level
+decision** — semantics fork / scope or breaking-change jump / unforeseen blocker →
+grill the owner, don't decide it yourself). Keep the fix→push→re-review loop going
+until a full round is clean or only-minor. (3) when #<Y>
 merges → launch #<X>. (4) flake <SIG> → re-trigger. (5) when ALL merged →
 surface the hand-off tail to the USER for go-ahead (do NOT act without it).
 (6) nothing changed → re-arm ~<delay> silently.
