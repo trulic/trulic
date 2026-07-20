@@ -62,8 +62,9 @@ first two lines and the PR step:
 
 ```
 Fix a review finding / CI failure on the OPEN PR <ORG>/<REPO>#<P>, TEST-FIRST.
-Check out its head branch `<pr-branch>` (git fetch origin <pr-branch> &&
-checkout) — do NOT branch from main and do NOT open a new PR.
+Check out its head branch `<pr-branch>` (`git fetch origin <pr-branch> && git
+checkout -B <pr-branch> origin/<pr-branch>` — works whether or not the branch
+exists locally) — do NOT branch from main and do NOT open a new PR.
 ... (Method + guardrails as above) ...
 Final step: push to `<pr-branch>` so the existing PR updates and re-runs CI.
 Do NOT approve or merge.
