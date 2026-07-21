@@ -437,4 +437,163 @@ public class TraitConformanceIssue397Tests
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
     }
+
+    // Member access whose receiver is itself trait-typed: `a.View` where `a` is a
+    // trait and `View` is a trait-typed field on that trait. Field resolution must
+    // look through TraitDecl fields, or the comparison is missed.
+    [Fact]
+    public void EqualityOnTraitFieldAccessedOffTraitValue_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Inner {
+              Recorded: Integer
+            }
+            trait Outer {
+              View: Inner
+            }
+            pure Cmp(a: Outer, b: Outer): Boolean {
+              return a.View == b.View;
+            }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    [Fact]
+    public void EqualityOnNonTraitFieldAccessedOffTraitValue_NotFlagged()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Outer {
+              Count: Integer
+            }
+            pure Cmp(a: Outer, b: Outer): Boolean {
+              return a.Count == b.Count;
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    // A match-arm pattern binding shadows an outer trait-typed name of the same
+    // name inside that arm; the binding is a local, not the outer trait, so it
+    // must not be flagged (same treatment as lambda parameters).
+    [Fact]
+    public void EqualityInMatchArm_ShadowingOuterTraitBinding_NotFlagged()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Inner {
+              Recorded: Integer
+            }
+            union Maybe {
+              Nothing
+              Just(Value: Integer)
+            }
+            pure F(x: Inner, opt: Maybe): Boolean {
+              return match opt {
+                Maybe.Just(x) => x == 1
+                Maybe.Nothing => false
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    // The arm-binding fix must not over-suppress: a genuine trait `==` in an arm
+    // whose binding does NOT shadow the operands is still flagged.
+    [Fact]
+    public void EqualityInMatchArm_NotShadowed_StillFlagged()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Inner {
+              Recorded: Integer
+            }
+            union Maybe {
+              Nothing
+              Just(Value: Integer)
+            }
+            pure F(a: Inner, b: Inner, opt: Maybe): Boolean {
+              return match opt {
+                Maybe.Just(a) => a == 1
+                Maybe.Nothing => a == b
+              };
+            }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    // A trait value copied through an unannotated local still degrades to
+    // reference equality, so the alias type must be propagated through the let.
+    [Fact]
+    public void EqualityThroughUnannotatedLetAliasOfTrait_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            pure F(a: Auditable, b: Auditable): Boolean {
+              let left = a;
+              let right = b;
+              return left == right;
+            }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    [Fact]
+    public void EqualityThroughUnannotatedLetAliasOfNonTrait_NotFlagged()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            pure F(): Boolean {
+              let x = 1;
+              return x == 2;
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    // Locks the #397 case-1 decision (Copilot suggested gating on field existence;
+    // declined): two traits requiring the same field at incompatible types is
+    // unsatisfiable whether or not the field is declared, so with NO such field
+    // and NO `implement` mapping the correct output is one actionable TRULIC2080
+    // (naming both traits and both types) — never a per-trait missing/mismatch
+    // ping-pong. Gating on existence would reintroduce exactly that ping-pong.
+    [Fact]
+    public void CrossTraitConflict_FieldAbsentAndIncompatible_ReportsSingleConflict_NotPingPong()
+    {
+        var diagnostics = TypeCheck("""
+            module Test.Traits
+            trait Auditable {
+              Recorded: Decimal
+            }
+            trait Scheduled {
+              Recorded: Integer
+            }
+            shape Event : Auditable, Scheduled {
+              Name: String
+            }
+            """);
+
+        var conflict = Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.CrossTraitFieldConflict);
+        Assert.Contains("'Auditable'", conflict.Message);
+        Assert.Contains("'Scheduled'", conflict.Message);
+        Assert.Contains("'Recorded'", conflict.Message);
+        Assert.Contains("Decimal", conflict.Message);
+        Assert.Contains("Integer", conflict.Message);
+
+        // No per-trait ping-pong: the conflict is the only diagnostic for the
+        // shared field — the missing-field TraitNotSatisfied is suppressed.
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+        Assert.Single(diagnostics);
+    }
 }

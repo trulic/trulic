@@ -37,11 +37,6 @@ public static class TraitEqualityAnalyzer
                     var scope = new Dictionary<string, string>(System.StringComparer.Ordinal);
                     foreach (var p in func.Params)
                         scope[p.Name] = p.Type.Name;
-                    // Typed `let` bindings widen the scope for member/identifier
-                    // resolution; names are function-scoped, so a flat union is
-                    // sufficient to recognise a trait-typed operand.
-                    if (func.Body is not null)
-                        CollectTypedLets(func.Body, scope);
 
                     foreach (var check in func.Checks)
                         Walk(check.Condition, scope, table, diagnostics);
@@ -113,51 +108,143 @@ public static class TraitEqualityAnalyzer
         }
     }
 
-    private static void CollectTypedLets(AstNode node, Dictionary<string, string> scope)
-    {
-        if (node is LetStatement { TypeAnnotation: { } t } let && !scope.ContainsKey(let.Name))
-            scope[let.Name] = t.Name;
-        foreach (var child in AstWalk.Children(node))
-            CollectTypedLets(child, scope);
-    }
-
+    /// <summary>
+    /// Walks an expression/statement tree threading a name → type-name scope so a
+    /// trait-typed <c>==</c>/<c>!=</c> operand is recognised. Scope-introducing
+    /// nodes each shadow correctly: a block's <c>let</c> bindings are visible only
+    /// to later statements in that block (propagating the aliased source type of
+    /// an unannotated <c>let x = a</c>); a lambda parameter and a match-arm pattern
+    /// binding drop any outer name of the same name, since those locals are not
+    /// the outer trait-typed value.
+    /// </summary>
     private static void Walk(
         AstNode? node,
         Dictionary<string, string> scope,
         SymbolTable table,
         List<Diagnostic> diagnostics)
     {
-        if (node is null)
-            return;
-
-        // A lambda parameter shadows any outer binding of the same name inside
-        // the lambda body. Lambda parameters are untyped, so the shadowed name
-        // can never be a trait operand — descend with a scope that drops it, so
-        // an outer trait-typed binding does not leak a false positive into the
-        // body (e.g. `items.any(x => x == 1)` where an outer `x` is trait-typed).
-        if (node is LambdaExpr lambda)
+        switch (node)
         {
-            var inner = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
-            inner.Remove(lambda.Parameter);
-            Walk(lambda.Body, inner, table, diagnostics);
-            return;
-        }
+            case null:
+                return;
 
-        if (node is BinaryExpr b && EqualityOperators.Contains(b.Operator))
-        {
-            var trait = TraitOperand(b.Left, scope, table) ?? TraitOperand(b.Right, scope, table);
-            if (trait is not null)
+            case Block block:
             {
-                diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.TraitOperandEquality,
-                    Message(b.Operator, trait),
-                    DiagnosticSeverity.Error,
-                    b.Location));
+                // Block-local scope: a `let` is visible to later statements in
+                // the same block only. An annotated `let` binds its declared
+                // type; an unannotated one propagates the type its initializer
+                // resolves to (so `let left = a` aliases a trait-typed `a`);
+                // anything else drops the name, shadowing an outer binding with
+                // an unknown-typed local.
+                var blockScope = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
+                foreach (var stmt in block.Statements)
+                {
+                    if (stmt is LetStatement let)
+                    {
+                        Walk(let.Value, blockScope, table, diagnostics);
+                        var bound = let.TypeAnnotation?.Name ?? ResolveTypeName(let.Value, blockScope, table);
+                        if (bound is not null)
+                            blockScope[let.Name] = bound;
+                        else
+                            blockScope.Remove(let.Name);
+                    }
+                    else
+                    {
+                        Walk(stmt, blockScope, table, diagnostics);
+                    }
+                }
+                Walk(block.TrailingExpr, blockScope, table, diagnostics);
+                return;
             }
-        }
 
-        foreach (var child in AstWalk.Children(node))
-            Walk(child, scope, table, diagnostics);
+            case LambdaExpr lambda:
+            {
+                // A lambda parameter is untyped and shadows any outer binding of
+                // the same name — drop it so an outer trait-typed binding does not
+                // leak a false positive (e.g. `items.any(x => x == 1)`).
+                var inner = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
+                inner.Remove(lambda.Parameter);
+                Walk(lambda.Body, inner, table, diagnostics);
+                return;
+            }
+
+            case MatchExpr match:
+            {
+                Walk(match.Subject, scope, table, diagnostics);
+                foreach (var arm in match.Arms)
+                {
+                    // Pattern bindings shadow outer names inside the arm; drop
+                    // them so a payload binding is not resolved to an outer
+                    // trait-typed value of the same name.
+                    var armScope = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
+                    var bindings = new HashSet<string>(System.StringComparer.Ordinal);
+                    CollectPatternBindings(arm.Pattern, bindings);
+                    foreach (var name in bindings)
+                        armScope.Remove(name);
+                    Walk(arm.Guard, armScope, table, diagnostics);
+                    Walk(arm.Body, armScope, table, diagnostics);
+                }
+                return;
+            }
+
+            case BinaryExpr b when EqualityOperators.Contains(b.Operator):
+            {
+                var trait = TraitOperand(b.Left, scope, table) ?? TraitOperand(b.Right, scope, table);
+                if (trait is not null)
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.TraitOperandEquality,
+                        Message(b.Operator, trait),
+                        DiagnosticSeverity.Error,
+                        b.Location));
+                }
+                Walk(b.Left, scope, table, diagnostics);
+                Walk(b.Right, scope, table, diagnostics);
+                return;
+            }
+
+            default:
+                foreach (var child in AstWalk.Children(node))
+                    Walk(child, scope, table, diagnostics);
+                return;
+        }
+    }
+
+    /// <summary>
+    /// Collects the names a match-arm pattern binds: the argument identifiers of a
+    /// constructor pattern (<c>Just(x)</c>) and the value identifiers of a
+    /// named-record destructuring pattern (<c>E.V { Field: x }</c>), recursing
+    /// through nested patterns. A bare identifier in pattern position is a variant
+    /// name, not a binding, so it is not collected.
+    /// </summary>
+    private static void CollectPatternBindings(AstNode pattern, HashSet<string> names)
+    {
+        switch (pattern)
+        {
+            case CallExpr call:
+                foreach (var arg in call.Arguments)
+                    CollectBindingOperand(arg, names);
+                break;
+            case ConstructExpr ctor:
+                foreach (var assignment in ctor.Assignments)
+                    if (assignment is FieldAssignment fa)
+                        CollectBindingOperand(fa.Value, names);
+                break;
+        }
+    }
+
+    private static void CollectBindingOperand(AstNode operand, HashSet<string> names)
+    {
+        if (operand is IdentifierExpr id)
+        {
+            if (id.Name != "_")
+                names.Add(id.Name);
+        }
+        else
+        {
+            // A nested pattern (e.g. `Just(Some(x))`) binds through recursion.
+            CollectPatternBindings(operand, names);
+        }
     }
 
     /// <summary>
@@ -233,10 +320,14 @@ public static class TraitEqualityAnalyzer
                 var objectType = ResolveTypeName(member.Object, scope, table);
                 if (objectType is null)
                     return null;
+                // Trait-typed receivers count too: a trait can carry a
+                // trait-typed field, so `a.View` off a trait-typed `a` must
+                // resolve through TraitDecl.Fields, not only shapes/entities.
                 var fields = table.ResolveType(objectType)?.Declaration switch
                 {
                     ShapeDecl s => s.Fields,
                     EntityDecl e => e.Fields,
+                    TraitDecl tr => tr.Fields,
                     _ => null
                 };
                 return fields?.FirstOrDefault(f => f.Name == member.MemberName)?.Type.Name;
