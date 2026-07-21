@@ -82,6 +82,57 @@ public class ComplexityAnalyzerTests
     }
 
     [Fact]
+    public void TCC_MatchWithDeadArm_CountsOnlyLiveArms()
+    {
+        // #377: a statically-dead arm (a duplicate of an earlier unguarded total
+        // variant) is dropped by the emitter, so it must not count toward TCC —
+        // otherwise RequiredDistinctTraces demands more distinct traces than the
+        // emitted code can ever produce and TRULIC3005 becomes unsatisfiable for a
+        // valid (warned) program. The duplicate `Active` arm is excluded, so TCC
+        // matches the 3-live-arm shape (+(3-1) = +2 → 3).
+        var withDead = ParseFunction("""
+            module Test.TCC
+            union Status { Draft, Active, Archived }
+            pure Describe(s: Status): String
+            {
+              return match s {
+                Draft    => "d"
+                Active   => "a"
+                Active   => "dup"
+                Archived => "x"
+              };
+            }
+            """);
+        var withoutDead = ParseFunction("""
+            module Test.TCC
+            union Status { Draft, Active, Archived }
+            pure Describe(s: Status): String
+            {
+              return match s {
+                Draft    => "d"
+                Active   => "a"
+                Archived => "x"
+              };
+            }
+            """);
+
+        Assert.Equal(3, ComplexityAnalyzer.ComputeTCC(withDead));
+        Assert.Equal(
+            ComplexityAnalyzer.ComputeTCC(withoutDead),
+            ComplexityAnalyzer.ComputeTCC(withDead));
+        Assert.Equal(
+            ComplexityAnalyzer.RequiredDistinctTraces(withoutDead),
+            ComplexityAnalyzer.RequiredDistinctTraces(withDead));
+
+        // The branch-site enumeration (which the Site_Count_Aligns_With_ComputeTCC
+        // invariant ties to TCC) must drop the dead arm too, so the two stay
+        // aligned. (siteCount excluding TableRow) + 1 == TCC.
+        var matchArmSites = BranchSites.Enumerate(withDead)
+            .Count(s => s.Kind == BranchKind.MatchArm);
+        Assert.Equal(2, matchArmSites); // 3 live arms → 2 MatchArm sites
+    }
+
+    [Fact]
     public void TCC_MatchWithComparisonPredicates_CountsArmsLikeVariants()
     {
         // #289: predicate-pattern match arms contribute to TCC exactly like

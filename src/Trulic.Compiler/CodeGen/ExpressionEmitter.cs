@@ -83,51 +83,14 @@ public static class ExpressionEmitter
             [.. liveArms.Select(a => new BranchOutcome(a.Index, a.Arm.Location, a.Arm.End))]));
 
     /// <summary>
-    /// The match arms that are actually emitted, dropping statically-unreachable
-    /// ones so the emitted <c>switch</c> compiles: an arm after an unguarded
-    /// wildcard, or an arm whose variant an earlier <b>unguarded</b> arm of the
-    /// same variant already matches in full. These are exactly the arms the
-    /// analyzer reports dead — TRULIC2049 (wildcard-shadowed) and TRULIC2086
-    /// (variant-duplicate) — as warnings, not errors, so codegen must still
-    /// produce valid C# where the host compiler would otherwise reject the
-    /// duplicate/subsumed arm (CS8510). Original arm indices are preserved so
-    /// branch-outcome ids stay stable. Literal collisions are never dropped here:
-    /// they are refused up front (TRULIC2087, fail-closed) because literal
-    /// equality is unspecified.
+    /// The match arms actually emitted, dropping statically-unreachable ones so
+    /// the emitted <c>switch</c> compiles. Delegates to the shared
+    /// <see cref="Analysis.MatchArmSubsumption.LiveArms"/> so emission, the
+    /// TRULIC2086 analyzer, and the verification-obligation counters all reason
+    /// over the same arm set.
     /// </summary>
-    private static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match)
-    {
-        var live = new List<(MatchArm Arm, int Index)>();
-        var sawUnguardedWildcard = false;
-        var coveredVariants = new HashSet<string>(System.StringComparer.Ordinal);
-        for (int i = 0; i < match.Arms.Count; i++)
-        {
-            var arm = match.Arms[i];
-            if (sawUnguardedWildcard)
-                continue;
-
-            var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
-            var variant = Analysis.MatchArmSubsumption.VariantName(arm.Pattern);
-            if (variant is not null && coveredVariants.Contains(variant))
-                continue;
-
-            live.Add((arm, i));
-
-            if (arm.Guard is null)
-            {
-                if (isWildcard)
-                    sawUnguardedWildcard = true;
-                // Only an unguarded *total* variant pattern subsumes later arms;
-                // a partial destructuring (`Rect { Width: 1 }`) matches only its
-                // subset, so a later arm on the same variant is still reachable
-                // and must not be dropped. Shares MatchArmSubsumption with the
-                // TRULIC2086 analyzer so a dropped arm is always a flagged arm.
-                else if (variant is not null && Analysis.MatchArmSubsumption.IsTotalVariantPattern(arm.Pattern))
-                    coveredVariants.Add(variant);
-            }
-        }
-        return live;
-    }
+    private static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
+        Analysis.MatchArmSubsumption.LiveArms(match);
 
     /// <summary>
     /// The originating <c>.trulic</c> source path for the function body
@@ -1247,12 +1210,16 @@ public static class ExpressionEmitter
     }
 
     /// <summary>
-    /// A statement-shaped match always exits when every arm body exits — the
-    /// synthetic <c>default: throw ...</c> emitted when no unguarded wildcard
-    /// is present is itself an exit, so it never re-introduces fall-through.
+    /// A statement-shaped match always exits when every emitted arm body exits —
+    /// the synthetic <c>default: throw ...</c> emitted when no unguarded wildcard
+    /// is present is itself an exit, so it never re-introduces fall-through. Only
+    /// the <see cref="LiveArms"/> are considered: a dropped dead arm is not
+    /// emitted, so a non-exiting body on such an arm must not force a stray
+    /// trailing <c>break;</c> after a switch whose live arms all exit — that break
+    /// would be unreachable (CS0162) and fail the build under TreatWarningsAsErrors.
     /// </summary>
     private static bool MatchAlwaysExits(MatchExpr match) =>
-        match.Arms.All(a => AlwaysExits(a.Body));
+        LiveArms(match).All(a => AlwaysExits(a.Arm.Body));
 
     /// <summary>
     /// Lowers an if-expression to a C# conditional. Under branch tracking it

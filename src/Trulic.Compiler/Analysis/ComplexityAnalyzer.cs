@@ -105,9 +105,17 @@ public static class ComplexityAnalyzer
                     + ComputeNodeComplexity(ifExpr.ElseBranch);
 
             case MatchExpr matchExpr:
-                int mc = matchExpr.Arms.Count > 0 ? matchExpr.Arms.Count - 1 : 0;
+                // Count only the arms codegen emits (#377): a statically-dead arm
+                // (post-wildcard, or a duplicate of an earlier unguarded total
+                // variant) is dropped by the emitter, so counting it would inflate
+                // TCC and demand more distinct traces than the emitted code can
+                // ever produce — TRULIC3005 unsatisfiable for a valid (warned)
+                // program. Shares MatchArmSubsumption with the emitter and
+                // BranchSites so all three see the same arm set.
+                var liveArms = MatchArmSubsumption.LiveArms(matchExpr);
+                int mc = liveArms.Count > 0 ? liveArms.Count - 1 : 0;
                 mc += ComputeNodeComplexity(matchExpr.Subject);
-                foreach (var arm in matchExpr.Arms)
+                foreach (var (arm, _) in liveArms)
                 {
                     if (arm.Guard is not null)
                         mc += 1 + CountBranchingInCondition(arm.Guard);
@@ -254,8 +262,10 @@ public static class ComplexityAnalyzer
                 break;
 
             case MatchExpr match:
+                // Only live arms are emitted, so a table inside a dead arm does
+                // not contribute to table-complexity — mirror LiveArms.
                 CollectTables(match.Subject, tables);
-                foreach (var arm in match.Arms)
+                foreach (var (arm, _) in MatchArmSubsumption.LiveArms(match))
                 {
                     if (arm.Guard is not null) CollectTables(arm.Guard, tables);
                     CollectTables(arm.Body, tables);

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 
@@ -6,12 +7,56 @@ namespace Trulic.Compiler.Analysis;
 /// <summary>
 /// The single source of truth for when one <c>match</c> arm subsumes another by
 /// union variant (#377). Shared by <see cref="TransitionAnalyzer"/>'s
-/// redundant-arm warning (TRULIC2086) and <c>ExpressionEmitter</c>'s dead-arm
-/// drop so the two can never disagree — an arm the emitter drops must be one the
-/// analyzer flags, so codegen never silently deletes a live arm.
+/// redundant-arm warning (TRULIC2086), <c>ExpressionEmitter</c>'s dead-arm drop,
+/// and the verification-obligation counters (<see cref="ComplexityAnalyzer"/> /
+/// <see cref="BranchSites"/>) so all four reason over exactly the arms codegen
+/// executes — an arm the emitter drops must be one the analyzer flags and one the
+/// obligation count excludes, so codegen never silently deletes a live arm and
+/// the trace-coverage requirement never exceeds what the emitted code can produce.
 /// </summary>
 internal static class MatchArmSubsumption
 {
+    /// <summary>
+    /// The arms actually emitted, dropping statically-unreachable ones: an arm
+    /// after an unguarded wildcard, or an arm whose variant an earlier
+    /// <b>unguarded total</b> arm of the same variant already matches in full.
+    /// These are exactly the arms flagged dead by TRULIC2049 (wildcard-shadowed)
+    /// and TRULIC2086 (variant-duplicate). Original arm indices are preserved so
+    /// branch-outcome ids stay stable. Literal collisions are never dropped here
+    /// — they are refused up front (TRULIC2087, fail-closed).
+    /// </summary>
+    public static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match)
+    {
+        var live = new List<(MatchArm Arm, int Index)>();
+        var sawUnguardedWildcard = false;
+        var coveredVariants = new HashSet<string>(System.StringComparer.Ordinal);
+        for (int i = 0; i < match.Arms.Count; i++)
+        {
+            var arm = match.Arms[i];
+            if (sawUnguardedWildcard)
+                continue;
+
+            var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
+            var variant = VariantName(arm.Pattern);
+            if (variant is not null && coveredVariants.Contains(variant))
+                continue;
+
+            live.Add((arm, i));
+
+            if (arm.Guard is null)
+            {
+                if (isWildcard)
+                    sawUnguardedWildcard = true;
+                // Only an unguarded *total* variant pattern subsumes later arms;
+                // a partial destructuring (`Rect { Width: 1 }`) matches only its
+                // subset, so a later arm on the same variant stays reachable.
+                else if (variant is not null && IsTotalVariantPattern(arm.Pattern))
+                    coveredVariants.Add(variant);
+            }
+        }
+        return live;
+    }
+
     /// <summary>
     /// The union variant a match-arm pattern concerns (whether it matches the
     /// whole variant or only a subset), or null for wildcard, comparison, and
