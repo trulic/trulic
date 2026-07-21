@@ -707,6 +707,55 @@ public static class DiagnosticCodes
     /// </summary>
     public const string CrossImportCollision = "TRULIC2082";
 
+    /// <summary>
+    /// A capability (<c>Moment</c>, <c>CauseId</c>) is accessed inside a
+    /// <c>match</c> arm's <c>when</c> guard (#377). Guards are ordinary,
+    /// pure-by-construction expressions over already-bound values: keeping them
+    /// free of capability access is what makes arm order a specification detail
+    /// rather than an observable effect, and keeps guards reorderable and
+    /// SMT-friendly. Forbid-all for v1 — there is no constant-capability
+    /// carve-out (a narrower <c>Moment</c>-in-guard relaxation is a fast-follow
+    /// keyed off #369's constant-vs-derived capability classification; relaxing
+    /// later is non-breaking, tightening later would not be). Fail closed with a
+    /// located diagnostic (the #404 pattern), naming the capability: bind it in
+    /// the function body first (<c>let now = Moment;</c>) and reference the
+    /// binding in the guard. Band-2 non-overridable.
+    /// </summary>
+    public const string GuardCapabilityAccess = "TRULIC2085";
+
+    /// <summary>
+    /// A <c>match</c> arm names a union variant already matched by an earlier
+    /// unguarded arm (#377) — a redundant duplicate that can never fire. Variant
+    /// identity is decidable, so this is reported with certainty and codegen
+    /// drops the dead arm rather than emitting the C# duplicate the host rejects.
+    /// A warning (the reachability tier, matching the "no dead members"
+    /// philosophy) and the one deliberately overridable band-2 code #377 adds:
+    /// strict teams escalate it to an error via <c>trulic.json</c> (the #396
+    /// severity mechanism). Guarded duplicates are exempt — a guarded arm never
+    /// subsumes, so two arms on the same variant with distinct guards are not
+    /// redundant. TRULIC2049 still covers arms shadowed by a wildcard; this is
+    /// the variant-duplicate case. Literal-value subsumption is out of scope
+    /// (gated on #373/#375); this code is variant-only.
+    /// </summary>
+    public const string RedundantVariantMatchArm = "TRULIC2086";
+
+    /// <summary>
+    /// Two <c>match</c> arms carry literal patterns (<c>Decimal</c> or
+    /// <c>String</c>) that the host C# compiler treats as value-equal, so the
+    /// emitted constant patterns collide and Roslyn rejects the second as
+    /// unreachable (CS8510) — a codegen crash shipped to the user (#377). Whether
+    /// Trulic itself considers such literals equal is <b>unspecified</b>, pending
+    /// the Decimal-equality (#373) and String-normalization (#375) decisions, so
+    /// the arms' reachability cannot be determined. Rather than emit uncompilable
+    /// C#, the match is refused at analysis with a located diagnostic (the #404
+    /// fail-closed pattern). This does <b>not</b> assert the second arm is dead —
+    /// that would pre-empt #373/#375; it refuses because the collision's meaning
+    /// is undecided. Band-2 non-overridable. Scoped to the specific
+    /// host-uncompilable case: value-equal <c>Decimal</c> (scale-insensitive) or
+    /// ordinal-equal <c>String</c> constant patterns.
+    /// </summary>
+    public const string LiteralPatternHostCollision = "TRULIC2087";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

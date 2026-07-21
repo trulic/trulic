@@ -555,6 +555,12 @@ public static class TransitionAnalyzer
         // what shadows the later arms.
         CheckMatchReachability(match, diagnostics);
 
+        // Redundant-arm and literal-collision detection also run before the
+        // wildcard early-return: a duplicate variant / colliding literal is a
+        // reachability defect independent of whether the match is exhaustive.
+        CheckDuplicateVariantArms(match, diagnostics);
+        CheckLiteralPatternCollisions(match, diagnostics);
+
         // A wildcard arm makes the match trivially exhaustive only when it
         // has no guard — a guarded `_` can fail to fire (the guard may be
         // false for some inputs), so it does not cover the full domain.
@@ -951,6 +957,155 @@ public static class TransitionAnalyzer
                 match.Arms[i].Location));
         }
     }
+
+    /// <summary>
+    /// Flags a <c>match</c> arm that names a union variant already matched by an
+    /// earlier <b>unguarded</b> arm (#377, TRULIC2086) — a redundant duplicate
+    /// that can never fire. Only an unguarded earlier arm subsumes, so an earlier
+    /// guarded arm (which may fail to fire) never triggers the warning, and a
+    /// guarded duplicate is itself exempt (two arms on the same variant with
+    /// distinct guards are not redundant). Warning severity, escalatable via
+    /// <c>trulic.json</c>. Literal-value subsumption is out of scope
+    /// (TRULIC2087 / wave 2); this is variant-only.
+    /// </summary>
+    private static void CheckDuplicateVariantArms(MatchExpr match, List<Diagnostic> diagnostics)
+    {
+        // Variant name → index of the earliest unguarded *total* arm covering it.
+        // Only a total variant pattern (bare variant, or a destructuring whose
+        // every field binds — no literal/relational sub-pattern) matches the
+        // whole variant and thus subsumes later arms. A partial destructuring
+        // (`Rect { Width: 1 }`, `Rect { Width: > 0 }`) constrains field values, so
+        // two of them on the same variant are not redundant — the later one still
+        // matches its own subset (field-value subsumption is wave-2 territory).
+        var coveredBy = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < match.Arms.Count; i++)
+        {
+            var arm = match.Arms[i];
+            if (arm.Guard is not null)
+                continue;
+            if (IsWildcard(arm.Pattern))
+                continue;
+            var name = ExtractPatternVariantName(arm.Pattern);
+            if (name is null)
+                continue;
+
+            if (coveredBy.TryGetValue(name, out var firstIndex))
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.RedundantVariantMatchArm,
+                    $"Match arm {i + 1} is redundant: variant '{name}' is already matched by " +
+                    $"the unguarded arm {firstIndex + 1}, so this arm can never be reached. " +
+                    "Remove it, or add a distinct 'when' guard if the arms were meant to differ.",
+                    DiagnosticSeverity.Warning,
+                    arm.Location));
+            }
+            else if (IsTotalVariantPattern(arm.Pattern))
+            {
+                coveredBy[name] = i;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Whether a match-arm pattern matches every value of its variant — a bare
+    /// variant (<c>Active</c>, <c>Status.Active</c>) or a destructuring whose
+    /// every present field binds a plain name / discard (<c>Rect(w, h)</c>,
+    /// <c>Rect { Width: w, Height: _ }</c>). A field carrying a literal or
+    /// relational sub-pattern makes the match partial, so it does not subsume.
+    /// </summary>
+    private static bool IsTotalVariantPattern(AstNode pattern) => pattern switch
+    {
+        IdentifierExpr id => id.Name != "_",
+        QualifiedIdentifierExpr => true,
+        CallExpr call => call.Arguments.All(IsBindingSubPattern) && IsTotalVariantPattern(call.Target),
+        ConstructExpr ctor => ctor.Assignments.All(a => a is FieldAssignment fa && IsBindingSubPattern(fa.Value)),
+        _ => false
+    };
+
+    /// <summary>A field/argument sub-pattern that binds rather than constrains: a
+    /// plain identifier or the <c>_</c> discard.</summary>
+    private static bool IsBindingSubPattern(AstNode node) => node is IdentifierExpr;
+
+    /// <summary>
+    /// Refuses a <c>match</c> whose literal arms collide in the host C# compiler
+    /// (#377, TRULIC2087). A later <c>Decimal</c>/<c>String</c> literal arm whose
+    /// value equals an earlier <b>unguarded</b> literal arm's lowers to a C#
+    /// constant pattern Roslyn rejects as unreachable (CS8510) — a codegen crash.
+    /// Whether Trulic itself treats the literals as equal is <b>unspecified</b>
+    /// (gated on #373 Decimal equality / #375 String normalization), so the arms'
+    /// reachability cannot be determined: fail closed with a located diagnostic
+    /// rather than emit uncompilable C#. Only an earlier <b>unguarded</b> literal
+    /// subsumes; two guarded value-equal literals coexist in C# and are exempt.
+    /// The diagnostic does not claim the arm is dead — that would pre-empt the
+    /// equality decision.
+    /// </summary>
+    private static void CheckLiteralPatternCollisions(MatchExpr match, List<Diagnostic> diagnostics)
+    {
+        // Earlier unguarded literal patterns, kept in source order so the message
+        // can name the first colliding partner.
+        var seenUnguarded = new List<(LiteralExpr Lit, int Index)>();
+        for (var j = 0; j < match.Arms.Count; j++)
+        {
+            var arm = match.Arms[j];
+            if (arm.Pattern is not LiteralExpr lit || !IsCollidableLiteral(lit))
+                continue;
+
+            var partner = seenUnguarded.FirstOrDefault(s => LiteralsCollide(s.Lit, lit));
+            if (partner.Lit is not null)
+            {
+                var kind = lit.Kind == LiteralKind.Decimal ? "Decimal" : "String";
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.LiteralPatternHostCollision,
+                    $"Match arms {partner.Index + 1} and {j + 1} use {kind} literal patterns " +
+                    $"({LiteralText(partner.Lit)} and {LiteralText(lit)}) that the host compiler treats " +
+                    "as equal, so the emitted patterns collide (CS8510). Whether Trulic considers these " +
+                    "literals equal is unspecified pending the Decimal-equality (#373) and " +
+                    "String-normalization (#375) decisions, so this match is refused rather than emitted " +
+                    "as C# the host rejects. Make the arms distinct, or defer the match until the " +
+                    "equality rule is decided.",
+                    DiagnosticSeverity.Error,
+                    arm.Location));
+            }
+
+            if (arm.Guard is null)
+                seenUnguarded.Add((lit, j));
+        }
+    }
+
+    /// <summary>
+    /// Literals whose equality is unspecified pending #373/#375 and which lower
+    /// to a host constant pattern: <c>Decimal</c> (value/scale-insensitive) and
+    /// <c>String</c> (ordinal). Integer literals have decided equality and any
+    /// subsumption is deferred to wave-2 literal redundancy, so they are excluded.
+    /// </summary>
+    private static bool IsCollidableLiteral(LiteralExpr lit) =>
+        lit.Kind is LiteralKind.Decimal or LiteralKind.String;
+
+    /// <summary>
+    /// Whether two literal patterns collide as the host C# compiler sees them:
+    /// value-equal (scale-insensitive) decimals or ordinal-equal strings. Only
+    /// same-kind literals can collide.
+    /// </summary>
+    private static bool LiteralsCollide(LiteralExpr a, LiteralExpr b)
+    {
+        if (a.Kind != b.Kind)
+            return false;
+        return a.Kind switch
+        {
+            LiteralKind.String => string.Equals(a.RawValue, b.RawValue, StringComparison.Ordinal),
+            LiteralKind.Decimal =>
+                decimal.TryParse(a.RawValue, System.Globalization.NumberStyles.Number,
+                    System.Globalization.CultureInfo.InvariantCulture, out var da)
+                && decimal.TryParse(b.RawValue, System.Globalization.NumberStyles.Number,
+                    System.Globalization.CultureInfo.InvariantCulture, out var db)
+                && da == db,
+            _ => false
+        };
+    }
+
+    /// <summary>Renders a literal pattern the way it appears in source, for the message.</summary>
+    private static string LiteralText(LiteralExpr lit) =>
+        lit.Kind == LiteralKind.String ? $"\"{lit.RawValue}\"" : lit.RawValue;
 
     /// <summary>
     /// Yields every <see cref="TableExpr"/> reachable from <paramref name="node"/>.

@@ -1680,4 +1680,236 @@ public class TransitionAnalyzerTests
         Assert.Contains(nonExhaustive, d => d.Message.Contains("High") && d.Location.Line == 20);
         Assert.Contains(nonExhaustive, d => d.Message.Contains("High") && d.Location.Line == 27);
     }
+
+    // -----------------------------------------------------------------------
+    // TRULIC2086 — redundant duplicate-variant match arm (#377, wave 1)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Match_DuplicateVariantArm_ProducesTRULIC2086()
+    {
+        // The second, unguarded `Active` arm is subsumed by the first — it can
+        // never be reached. Pins the exact code, warning severity, message
+        // (naming the variant and the shadowing arm), location, and count.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Status { Draft, Active }
+            pure Describe(s: Status): String {
+              return match s {
+                Draft  => "draft"
+                Active => "active"
+                Active => "again"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.RedundantVariantMatchArm);
+        Assert.Equal("TRULIC2086", warning.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Contains("Active", warning.Message);
+        Assert.Equal(7, warning.Location.Line); // the duplicate arm, not the first
+        Assert.True(warning.Location.Column > 0);
+    }
+
+    [Fact]
+    public void Match_TwoGuardedArmsSameVariant_NoTRULIC2086()
+    {
+        // Guarded duplicates are exempt: two arms on the same variant with
+        // distinct guards are not redundant (a guarded arm never subsumes).
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Status { Draft, Active }
+            pure Describe(s: Status, hot: Boolean, cold: Boolean): String {
+              return match s {
+                Active when hot  => "hot"
+                Active when cold => "cold"
+                Draft            => "draft"
+                _                => "other"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.RedundantVariantMatchArm);
+    }
+
+    [Fact]
+    public void Match_GuardedThenUnguardedSameVariant_NoTRULIC2086()
+    {
+        // An earlier *guarded* arm does not subsume, so the later unguarded arm
+        // is the real handler — not a redundant duplicate.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Status { Draft, Active }
+            pure Describe(s: Status, hot: Boolean): String {
+              return match s {
+                Active when hot => "hot"
+                Active          => "active"
+                Draft           => "draft"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.RedundantVariantMatchArm);
+    }
+
+    [Fact]
+    public void Match_PartialDestructuringSameVariant_NoTRULIC2086()
+    {
+        // Two `Rect { ... }` arms with *different field patterns* are not
+        // redundant: each destructuring matches only its own subset of Rect, so
+        // the second still fires for values the first excludes. Only a total
+        // variant pattern (all fields bind) subsumes.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Shape { Rect(Width: Integer, Height: Integer), Dot }
+            pure Classify(s: Shape): Integer {
+              return match s {
+                Rect { Width: 1, Height: 1 } => 1
+                Rect { Width: > 0, Height: h } => 2
+                Dot => 0
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.RedundantVariantMatchArm);
+    }
+
+    [Fact]
+    public void Match_TotalThenPartialSameVariant_ProducesTRULIC2086()
+    {
+        // An all-binding `Rect { Width: w, Height: h }` matches every Rect, so a
+        // following partial `Rect { Width: 1, Height: 1 }` is genuinely dead.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Shape { Rect(Width: Integer, Height: Integer), Dot }
+            pure Classify(s: Shape): Integer {
+              return match s {
+                Rect { Width: w, Height: h } => 1
+                Rect { Width: 1, Height: 1 } => 2
+                Dot => 0
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.RedundantVariantMatchArm);
+        Assert.Contains("Rect", warning.Message);
+    }
+
+    [Fact]
+    public void Match_DuplicateVariantArm_IsOverridableToError()
+    {
+        // TRULIC2086 is the one deliberately overridable band-2 pattern-matching
+        // code — the trulic.json severity mechanism must be able to escalate it.
+        Assert.True(Trulic.Compiler.Config.ConfigSeverityPolicy
+            .ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2086"));
+    }
+
+    // -----------------------------------------------------------------------
+    // TRULIC2087 — literal-pattern host-codegen collision (#377, wave 1)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Match_ValueEqualDecimalLiterals_ProducesTRULIC2087()
+    {
+        // `1.0` and `1.00` are value-equal to the host compiler, so their
+        // constant patterns collide (CS8510). Equality is unspecified pending
+        // #373, so the match is refused (error), not silently accepted.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            pure Classify(d: Decimal): String {
+              return match d {
+                1.0  => "a"
+                1.00 => "b"
+                _    => "c"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.LiteralPatternHostCollision);
+        Assert.Equal("TRULIC2087", error.Code);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("1.0", error.Message);
+        Assert.Contains("1.00", error.Message);
+        Assert.Contains("unspecified", error.Message);
+        Assert.Equal(5, error.Location.Line); // the colliding (second) arm
+        // The message must NOT pre-empt the #373 equality decision by asserting
+        // the arm is dead.
+        Assert.DoesNotContain("dead", error.Message);
+    }
+
+    [Fact]
+    public void Match_ExactDuplicateStringLiterals_ProducesTRULIC2087()
+    {
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            pure Classify(s: String): String {
+              return match s {
+                "yes" => "a"
+                "yes" => "b"
+                _     => "c"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.LiteralPatternHostCollision);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("\"yes\"", error.Message);
+    }
+
+    [Fact]
+    public void Match_DistinctDecimalLiterals_NoTRULIC2087()
+    {
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            pure Classify(d: Decimal): String {
+              return match d {
+                1.0 => "a"
+                2.0 => "b"
+                _   => "c"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.LiteralPatternHostCollision);
+    }
+
+    [Fact]
+    public void Match_GuardedValueEqualDecimalLiterals_NoTRULIC2087()
+    {
+        // Two guarded value-equal literals coexist in the host switch (guards
+        // keep both reachable), so there is no host collision to refuse.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            pure Classify(d: Decimal, hi: Boolean, lo: Boolean): String {
+              return match d {
+                1.0  when hi => "a"
+                1.00 when lo => "b"
+                _            => "c"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.LiteralPatternHostCollision);
+    }
+
+    [Fact]
+    public void Match_DuplicateIntegerLiterals_NoTRULIC2087()
+    {
+        // Integer equality is decided (not gated on #373/#375); integer-literal
+        // subsumption is wave-2 territory, so TRULIC2087 stays out of it.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            pure Classify(n: Integer): String {
+              return match n {
+                1 => "a"
+                2 => "b"
+                _ => "c"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.LiteralPatternHostCollision);
+    }
 }

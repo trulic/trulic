@@ -406,10 +406,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "IsOverridable_Override_bands_Case1",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 106,
+            Line: 107,
             Column: 5,
             Block: "Override bands",
-            LogicHash: 16985006450142165018UL,
+            LogicHash: 3880155904771663969UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -436,10 +436,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "IsOverridable_Override_bands_Case2",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 107,
+            Line: 108,
             Column: 5,
             Block: "Override bands",
-            LogicHash: 16985006450142165018UL,
+            LogicHash: 3880155904771663969UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -466,10 +466,10 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "IsOverridable_Override_bands_Case3",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 108,
+            Line: 109,
             Column: 5,
             Block: "Override bands",
-            LogicHash: 16985006450142165018UL,
+            LogicHash: 3880155904771663969UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -496,10 +496,40 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "IsOverridable_Override_bands_Case4",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 109,
+            Line: 110,
             Column: 5,
             Block: "Override bands",
-            LogicHash: 16985006450142165018UL,
+            LogicHash: 3880155904771663969UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2086");
+                    var __actual = __result;
+                    var __expected = true;
+                    if (System.Collections.Generic.EqualityComparer<bool>.Default.Equals((bool)(__actual), (bool)(__expected)))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
+        new VerifyEntry(
+            Name: "IsOverridable_Override_bands_Case5",
+            SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
+            Line: 111,
+            Column: 5,
+            Block: "Override bands",
+            LogicHash: 3880155904771663969UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -524,12 +554,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
         new VerifyEntry(
-            Name: "IsOverridable_Override_bands_Case5",
+            Name: "IsOverridable_Override_bands_Case6",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 110,
+            Line: 112,
             Column: 5,
             Block: "Override bands",
-            LogicHash: 16985006450142165018UL,
+            LogicHash: 3880155904771663969UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -554,12 +584,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
         new VerifyEntry(
-            Name: "IsOverridable_Override_bands_Case6",
+            Name: "IsOverridable_Override_bands_Case7",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 111,
+            Line: 113,
             Column: 5,
             Block: "Override bands",
-            LogicHash: 16985006450142165018UL,
+            LogicHash: 3880155904771663969UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
@@ -584,12 +614,12 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Config.ConfigSeverityPolicy.IsOverridable"),
         new VerifyEntry(
-            Name: "IsOverridable_Override_bands_Case7",
+            Name: "IsOverridable_Override_bands_Case8",
             SourceFile: "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic",
-            Line: 112,
+            Line: 114,
             Column: 5,
             Block: "Override bands",
-            LogicHash: 16985006450142165018UL,
+            LogicHash: 3880155904771663969UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);

@@ -99,13 +99,14 @@ public static class ConfigSeverityPolicyFunctions
     /// <summary>
     /// Whether a diagnostic code accepts a trulic.json severity override.
     /// Band 1 (syntax) and band 2 (semantic) codes are locked — a program
-    /// either parses and typechecks or it doesn&apos;t. Two band-2 codes are
+    /// either parses and typechecks or it doesn&apos;t. Three band-2 codes are
     /// deliberately overridable: TRULIC2051 (the examples-tier import
-    /// boundary, #277) is a structural boundary an adopter may downgrade, and
+    /// boundary, #277) is a structural boundary an adopter may downgrade,
     /// TRULIC2030 (predicate-match exhaustiveness, #396) is an advisory warning
-    /// over an undecidable domain that strict teams may escalate to an error.
-    /// TRULIC3011 (the ADR-0005 purity gate) is a soundness floor inside the
-    /// otherwise-overridable band 3.
+    /// over an undecidable domain that strict teams may escalate to an error,
+    /// and TRULIC2086 (redundant duplicate-variant match arm, #377) is a
+    /// reachability warning strict teams may escalate. TRULIC3011 (the ADR-0005
+    /// purity gate) is a soundness floor inside the otherwise-overridable band 3.
     /// </summary>
     /// <remarks>
     /// <para><strong>Verified behavior:</strong></para>
@@ -113,6 +114,7 @@ public static class ConfigSeverityPolicyFunctions
     ///   <item><description>Override bands: (1, &quot;TRULIC1001&quot;) == false</description></item>
     ///   <item><description>Override bands: (2, &quot;TRULIC2030&quot;) == true</description></item>
     ///   <item><description>Override bands: (2, &quot;TRULIC2051&quot;) == true</description></item>
+    ///   <item><description>Override bands: (2, &quot;TRULIC2086&quot;) == true</description></item>
     ///   <item><description>Override bands: (2, &quot;TRULIC2038&quot;) == false</description></item>
     ///   <item><description>Override bands: (3, &quot;TRULIC3011&quot;) == false</description></item>
     ///   <item><description>Override bands: (3, &quot;TRULIC3005&quot;) == true</description></item>
@@ -126,15 +128,16 @@ public static class ConfigSeverityPolicyFunctions
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "band", band);
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "code", code);
-        #line 115 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
+        #line 117 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         return (band, code) switch
         {
             (1, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 0, false),
             (2, "TRULIC2030") => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 1, true),
             (2, "TRULIC2051") => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 2, true),
-            (2, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 3, false),
-            (_, "TRULIC3011") => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 4, false),
-            (_, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 5, true),
+            (2, "TRULIC2086") => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 3, true),
+            (2, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 4, false),
+            (_, "TRULIC3011") => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 5, false),
+            (_, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 6, true),
         };
         #line default
     }

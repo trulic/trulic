@@ -78,9 +78,86 @@ public static class ExpressionEmitter
     /// shared by the statement and expression lowerings so both report the
     /// same (branchId → arm span) shape for coverage.
     /// </summary>
-    private static void RecordMatchSite(int branchId, MatchExpr match) =>
+    private static void RecordMatchSite(int branchId, MatchExpr match, List<(MatchArm Arm, int Index)> liveArms) =>
         BranchTableCollector.Record(new EmittedBranchSite(branchId, "match", match.Location,
-            [.. match.Arms.Select((arm, i) => new BranchOutcome(i, arm.Location, arm.End))]));
+            [.. liveArms.Select(a => new BranchOutcome(a.Index, a.Arm.Location, a.Arm.End))]));
+
+    /// <summary>
+    /// The match arms that are actually emitted, dropping statically-unreachable
+    /// ones so the emitted <c>switch</c> compiles: an arm after an unguarded
+    /// wildcard, or an arm whose variant an earlier <b>unguarded</b> arm of the
+    /// same variant already matches in full. These are exactly the arms the
+    /// analyzer reports dead — TRULIC2049 (wildcard-shadowed) and TRULIC2086
+    /// (variant-duplicate) — as warnings, not errors, so codegen must still
+    /// produce valid C# where the host compiler would otherwise reject the
+    /// duplicate/subsumed arm (CS8510). Original arm indices are preserved so
+    /// branch-outcome ids stay stable. Literal collisions are never dropped here:
+    /// they are refused up front (TRULIC2087, fail-closed) because literal
+    /// equality is unspecified.
+    /// </summary>
+    private static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match)
+    {
+        var live = new List<(MatchArm Arm, int Index)>();
+        var sawUnguardedWildcard = false;
+        var coveredVariants = new HashSet<string>(System.StringComparer.Ordinal);
+        for (int i = 0; i < match.Arms.Count; i++)
+        {
+            var arm = match.Arms[i];
+            if (sawUnguardedWildcard)
+                continue;
+
+            var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
+            var variant = MatchArmVariantName(arm.Pattern);
+            if (variant is not null && coveredVariants.Contains(variant))
+                continue;
+
+            live.Add((arm, i));
+
+            if (arm.Guard is null)
+            {
+                if (isWildcard)
+                    sawUnguardedWildcard = true;
+                // Only a *total* variant pattern (all fields bind) matches the
+                // whole variant and subsumes later arms; a partial destructuring
+                // (`Rect { Width: 1 }`) matches only its subset, so a later arm on
+                // the same variant is still reachable and must not be dropped.
+                else if (variant is not null && IsTotalVariantPattern(arm.Pattern))
+                    coveredVariants.Add(variant);
+            }
+        }
+        return live;
+    }
+
+    /// <summary>
+    /// The union variant a match-arm pattern names, or null for wildcard,
+    /// comparison, and literal patterns (which are never variant-deduplicated).
+    /// Mirrors <c>TransitionAnalyzer.ExtractPatternVariantName</c> over the
+    /// rewritten AST the emitter sees (UfcsRewriter qualifies variant patterns to
+    /// <c>Union.Variants.Variant</c>), so the last segment is the variant name.
+    /// </summary>
+    private static string? MatchArmVariantName(AstNode pattern) => pattern switch
+    {
+        IdentifierExpr id when id.Name != "_" => id.Name,
+        QualifiedIdentifierExpr q when q.Parts.Count >= 1 => q.Parts[^1],
+        CallExpr call => MatchArmVariantName(call.Target),
+        ConstructExpr ctor => ctor.Type.Name.Split('.')[^1],
+        _ => null
+    };
+
+    /// <summary>
+    /// Whether a match-arm pattern matches every value of its variant — the
+    /// emitter-side mirror of <c>TransitionAnalyzer.IsTotalVariantPattern</c>. A
+    /// bare variant or an all-binding destructuring is total; a field carrying a
+    /// literal or relational sub-pattern makes it partial (and non-subsuming).
+    /// </summary>
+    private static bool IsTotalVariantPattern(AstNode pattern) => pattern switch
+    {
+        IdentifierExpr id => id.Name != "_",
+        QualifiedIdentifierExpr => true,
+        CallExpr call => call.Arguments.All(a => a is IdentifierExpr) && IsTotalVariantPattern(call.Target),
+        ConstructExpr ctor => ctor.Assignments.All(a => a is FieldAssignment { Value: IdentifierExpr }),
+        _ => false
+    };
 
     /// <summary>
     /// The originating <c>.trulic</c> source path for the function body
@@ -1098,14 +1175,14 @@ public static class ExpressionEmitter
         // arm index. Allocated up-front so any nested branches in the
         // subject or arm bodies get larger IDs.
         var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
-        if (_emitBranchTracking) RecordMatchSite(matchBranchId, match);
+        var liveArms = LiveArms(match);
+        if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
         var sb = new StringBuilder();
         sb.AppendLine($"{indent}switch ({Emit(match.Subject)})");
         sb.AppendLine($"{indent}{{");
         var hasWildcard = false;
-        for (int armIndex = 0; armIndex < match.Arms.Count; armIndex++)
+        foreach (var (arm, armIndex) in liveArms)
         {
-            var arm = match.Arms[armIndex];
             var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
             var hasGuard = arm.Guard is not null;
 
@@ -1240,15 +1317,15 @@ public static class ExpressionEmitter
         // arm index. Allocated before subject emission so nested
         // branching inside the subject gets larger IDs in walker order.
         var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
-        if (_emitBranchTracking) RecordMatchSite(matchBranchId, match);
+        var liveArms = LiveArms(match);
+        if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
         var subject = Emit(match.Subject);
         var sb = new StringBuilder();
         sb.Append($"{subject} switch\n");
         sb.AppendLine("        {");
         var hasWildcard = false;
-        for (int armIndex = 0; armIndex < match.Arms.Count; armIndex++)
+        foreach (var (arm, armIndex) in liveArms)
         {
-            var arm = match.Arms[armIndex];
             var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
             var hasGuard = arm.Guard is not null;
             if (isWildcard && !hasGuard) hasWildcard = true;

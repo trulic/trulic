@@ -91,6 +91,9 @@ TRULIC2079	TraitOperandEquality
 TRULIC2080	CrossTraitFieldConflict
 TRULIC2081	ImportCycle
 TRULIC2082	CrossImportCollision
+TRULIC2085	GuardCapabilityAccess
+TRULIC2086	RedundantVariantMatchArm
+TRULIC2087	LiteralPatternHostCollision
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

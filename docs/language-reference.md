@@ -1981,7 +1981,31 @@ pure DiscountTier(amount: Money): String {
 }
 ```
 
-Arms evaluate top-down — the first match wins — so order them most-specific first.
+**Ordered first-match.** Arms evaluate strictly top-to-bottom and the **first** arm whose pattern matches — and whose guard, if any, holds — wins; no later arm is consulted. This one rule governs *every* arm, guarded or not:
+
+- An arm's **pattern is tested first, then its guard**. A guard (`when cond`) is an ordinary boolean expression over the values the pattern bound; it never re-selects the arm, it only vetoes it.
+- A **guard that evaluates false falls through** to the next arm — exactly as if the pattern had not matched. The subject is then re-tested against the following arms in order.
+- Because order is significant, place the most specific arms first. A guarded arm and an unguarded arm for the same shape are *not* interchangeable: the guarded one may fall through, the unguarded one always commits.
+
+```trulic ignore
+match booking {
+  Confirmed(at) when at > cutoff => "late"   // pattern Confirmed matches, guard decides
+  Confirmed(at)                  => "ontime"  // reached only when the guard above was false
+  Pending                        => "waiting"
+}
+```
+
+Guards are pure functions of already-bound values. **Capability access (`Moment`, `CauseId`) is forbidden inside a guard** — a capability read would make arm order observable and defeat the reorderability the ordered-first-match rule relies on. Bind the capability in the function body first and reference the binding:
+
+```trulic ignore
+let now = Moment;                 // bind once, in the body
+return match booking {
+  Confirmed(at) when at > now => "late"
+  _                           => "ontime"
+};
+```
+
+A capability inside a guard is refused with `TRULIC2085` (fail-closed, non-overridable), naming the capability and pointing at the body binding.
 
 **Exhaustiveness.** A `match` must account for every input, and there are two shapes of the rule:
 
@@ -2000,7 +2024,16 @@ Arms evaluate top-down — the first match wins — so order them most-specific 
 
 `TRULIC2030` is one of the two deliberately overridable band-2 codes (the other is `TRULIC2051`); the `diagnostics` section also accepts `warning`, `info`, or `none`. Escalating it never affects `TRULIC2077` — a raised predicate severity cannot mask a missing variant. When SMT-backed coverage proof lands, *provably*-incomplete predicate matches can be promoted to a hard error without revisiting this default — at that point there are no false positives to force dead arms.
 
-**Reachability.** Any arm after an unguarded wildcard is unreachable and warns `TRULIC2049` — the arm-level analogue of decision-table row shadowing (`TRULIC2013`). A guarded wildcard (`_ when c`) can fail to fire, so it neither satisfies exhaustiveness nor shadows later arms.
+**Reachability.** Ordered first-match makes some arms provably dead:
+
+- Any arm **after an unguarded wildcard** is unreachable and warns `TRULIC2049` — the arm-level analogue of decision-table row shadowing (`TRULIC2013`).
+- An arm naming a **variant already matched by an earlier unguarded arm** is a redundant duplicate and warns `TRULIC2086`. It is the one deliberately overridable band-2 pattern-matching code — strict teams escalate it to an error via `trulic.json` (`{ "diagnostics": { "TRULIC2086": "error" } }`). Guarded duplicates are **exempt**: two arms on the same variant with distinct guards are not redundant (a guarded arm never subsumes).
+
+A guarded wildcard (`_ when c`) can fail to fire, so it neither satisfies exhaustiveness nor shadows later arms — a missing variant after one still warns.
+
+Codegen drops these statically-dead arms so the emitted host `switch` compiles; the warning tells the author to remove the dead source.
+
+**Literal-pattern collisions.** Two arms whose `Decimal` or `String` literal patterns the host compiler treats as equal (`1.0` and `1.00`; two identical strings) would lower to colliding constant patterns the host rejects as unreachable. Whether Trulic itself considers such literals equal is **unspecified** — it depends on the Decimal-equality (#373) and String-normalization (#375) decisions — so the match is **refused** at analysis with `TRULIC2087` (fail-closed, non-overridable) rather than shipped as uncompilable host code. The diagnostic does not claim either arm is dead; it refuses because the collision's meaning is undecided. Make the arms distinct, or defer the match until the equality rule is decided.
 
 **Verification obligations.** Predicate arms contribute to **TCC** exactly like variant arms (`+(arms − 1)`), because the construct is still single-input case analysis. They do **not** use `table`'s TableComplexity metric — that is reserved for the combinatorial grid.
 
@@ -2636,7 +2669,7 @@ Success cases implicitly unwrap `Ok(Value)`, eliminating strict `Result` handlin
 
 ## 6.3 Pattern Matching in Verifications
 
-The `is` operator is the shape-predicate member of Trulic's pattern-matching family — alongside `match` (single-input case analysis) and `table` (§4.7, multi-input combinatorial lookup). Same mental model, distinct mechanisms.
+The `is` operator is the shape-predicate member of Trulic's pattern-matching family — alongside `match` (single-input case analysis) and `table` (§4.7, multi-input combinatorial lookup). Same mental model, distinct mechanisms. A `match` used in a verification row follows the same **ordered first-match** semantics as anywhere else — arms evaluate top-to-bottom, pattern then guard, guard-false falls through, and capabilities are forbidden in guards (§4.7.6).
 
 For complex return types (shapes, unions), you can use pattern matching:
 
