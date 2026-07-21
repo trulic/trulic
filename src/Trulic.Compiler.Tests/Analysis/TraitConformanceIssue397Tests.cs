@@ -682,6 +682,114 @@ public class TraitConformanceIssue397Tests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
     }
 
+    // A `check`'s rejection payload is emitted by FunctionEmitter, so trait `==`
+    // in the rejects expression (not just the condition) must be flagged.
+    [Fact]
+    public void EqualityInCheckRejectsPayload_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            error CmpError {
+              Bad(Flag: Boolean)
+            }
+            pure F(a: Auditable, b: Auditable, n: Integer): Integer
+              rejects CmpError
+              check n > 0 rejects CmpError.Bad { Flag: a == b }
+            {
+              return 0;
+            }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    // A transition arrow's `with`-update value is emitted via ExpressionEmitter,
+    // so trait `==` computed into a with-update must be flagged.
+    [Fact]
+    public void EqualityInTransitionWithUpdate_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            union Status {
+              Draft
+              Active
+            }
+            entity Order {
+              Id: Uuid
+              State: Status
+              Flag: Boolean
+              transitions on State {
+                Go(a: Auditable, b: Auditable) {
+                  Draft => Active
+                    with { Flag: a == b }
+                }
+              }
+            }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    // A transition arrow's target-variant payload is emitted via ExpressionEmitter
+    // too, so trait `==` computed into a target payload must be flagged.
+    [Fact]
+    public void EqualityInTransitionTargetPayload_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            union Status {
+              Draft
+              Done(Flag: Boolean)
+            }
+            entity Order {
+              Id: Uuid
+              State: Status
+              transitions on State {
+                Go(a: Auditable, b: Auditable) {
+                  Draft => Done(a == b)
+                }
+              }
+            }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    // A constrained type alias's `check` is emitted as validation; trait `==`
+    // there (here via trait-returning calls) must be flagged too.
+    [Fact]
+    public void EqualityInTypeAliasCheck_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            shape Log : Auditable {
+              Recorded: Integer
+            }
+            error GateError {
+              Bad(Reason: String)
+            }
+            pure GetA(): Auditable {
+              return Log { Recorded: 0 };
+            }
+            type Gate: Boolean
+              check GetA() == GetA() rejects GateError.Bad { Reason: "bad" }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
     // Locks the #397 case-1 decision (Copilot suggested gating on field existence;
     // declined): two traits requiring the same field at incompatible types is
     // unsatisfiable whether or not the field is declared, so with NO such field

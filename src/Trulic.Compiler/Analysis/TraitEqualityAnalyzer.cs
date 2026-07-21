@@ -38,12 +38,20 @@ public static class TraitEqualityAnalyzer
                     foreach (var p in func.Params)
                         scope[p.Name] = p.Type.Name;
 
-                    foreach (var check in func.Checks)
-                        Walk(check.Condition, scope, table, diagnostics);
+                    WalkChecks(func.Checks, scope, table, diagnostics);
                     if (func.Body is not null)
                         Walk(func.Body, scope, table, diagnostics);
 
                     CheckVerifyRowEquality(func, table, diagnostics);
+                    break;
+                case TypeAliasDecl alias:
+                    // A constrained alias's checks are emitted as validation; the
+                    // implicit subject `value` is typed as the alias base.
+                    var aliasScope = new Dictionary<string, string>(System.StringComparer.Ordinal)
+                    {
+                        ["value"] = alias.BaseType.Name,
+                    };
+                    WalkChecks(alias.Checks, aliasScope, table, diagnostics);
                     break;
                 case ShapeDecl shape:
                     var shapeScope = FieldScope(shape.Fields);
@@ -72,6 +80,12 @@ public static class TraitEqualityAnalyzer
         return scope;
     }
 
+    /// <summary>
+    /// Walks both emitted expressions of every <c>check</c> clause: the condition
+    /// and the rejection payload (<c>rejects E.Bad(a == b)</c>). Both are emitted
+    /// by FunctionEmitter / the shape-entity validators, so trait equality in
+    /// either must be flagged.
+    /// </summary>
     private static void WalkChecks(
         IReadOnlyList<CheckClause> checks,
         Dictionary<string, string> scope,
@@ -79,15 +93,19 @@ public static class TraitEqualityAnalyzer
         List<Diagnostic> diagnostics)
     {
         foreach (var check in checks)
+        {
             Walk(check.Condition, scope, table, diagnostics);
+            Walk(check.RejectsExpr, scope, table, diagnostics);
+        }
     }
 
     /// <summary>
-    /// Walks every transition arrow's <c>check</c> condition. TransitionEmitter
-    /// emits each condition directly into the generated transition method, so a
-    /// trait-typed <c>==</c>/<c>!=</c> there compiles to interface reference
-    /// equality just like one in a function body (#397 case 4). The scope is the
-    /// declaration's fields extended with the transition entry's parameters,
+    /// Walks every expression TransitionEmitter emits for a transition arrow: its
+    /// <c>check</c> conditions and rejection payloads, its target-variant payload,
+    /// and its <c>with</c>-update values — all lowered via <c>ExpressionEmitter</c>,
+    /// so trait-typed <c>==</c>/<c>!=</c> in any of them compiles to interface
+    /// reference equality just like one in a function body (#397 case 4). The scope
+    /// is the declaration's fields extended with the transition entry's parameters,
     /// which shadow same-named fields — matching the emitted method signature.
     /// </summary>
     private static void WalkTransitions(
@@ -106,8 +124,12 @@ public static class TraitEqualityAnalyzer
                 scope[p.Name] = p.Type.Name;
 
             foreach (var arrow in entry.Arrows)
-                foreach (var check in arrow.Checks)
-                    Walk(check.Condition, scope, table, diagnostics);
+            {
+                WalkChecks(arrow.Checks, scope, table, diagnostics);
+                Walk(arrow.TargetVariant, scope, table, diagnostics);
+                foreach (var update in arrow.WithUpdates)
+                    Walk(update, scope, table, diagnostics);
+            }
         }
     }
 
