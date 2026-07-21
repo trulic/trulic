@@ -157,13 +157,10 @@ public sealed class SymbolTable
                 continue;
             }
 
-            if (_types.ContainsKey(name))
+            if (_types.TryGetValue(name, out var existingType))
             {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.DuplicateDeclaration,
-                    $"Imported type '{name}' conflicts with an existing declaration",
-                    DiagnosticSeverity.Error,
-                    location));
+                _diagnostics.Add(CollisionDiagnostic(
+                    "type", name, existingType.ModuleName, sourceModule.ModuleName, location));
                 continue;
             }
 
@@ -213,13 +210,10 @@ public sealed class SymbolTable
                 continue;
             }
 
-            if (_functions.ContainsKey(name))
+            if (_functions.TryGetValue(name, out var existingFunc))
             {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.DuplicateDeclaration,
-                    $"Imported function '{name}' conflicts with an existing declaration",
-                    DiagnosticSeverity.Error,
-                    location));
+                _diagnostics.Add(CollisionDiagnostic(
+                    "function", name, existingFunc.ModuleName, sourceModule.ModuleName, location));
                 continue;
             }
 
@@ -323,6 +317,39 @@ public sealed class SymbolTable
             TransitionRejections.CollectUnions(AllTypes.Select(e => e.Declaration));
 
     // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// The diagnostic for an imported name that collides with a name already in
+    /// this table. A <em>cross-import</em> collision (#401) — both the incumbent
+    /// and the incoming binding come from different <em>other</em> modules — is a
+    /// dedicated hard error naming both exporting modules, resolved by selective
+    /// import. An import that instead shadows this module's own declaration stays
+    /// the generic duplicate-declaration.
+    /// </summary>
+    private Diagnostic CollisionDiagnostic(
+        string kind, string name, string existingModule, string incomingModule, SourceLocation location)
+    {
+        var existingIsForeign = !string.Equals(existingModule, ModuleName, System.StringComparison.Ordinal);
+        var incomingIsForeign = !string.Equals(incomingModule, ModuleName, System.StringComparison.Ordinal);
+        if (existingIsForeign && incomingIsForeign
+            && !string.Equals(existingModule, incomingModule, System.StringComparison.Ordinal))
+        {
+            return new Diagnostic(
+                DiagnosticCodes.CrossImportCollision,
+                $"Name '{name}' is imported from both module '{existingModule}' and module " +
+                $"'{incomingModule}'. Each visible name must have exactly one source: use a " +
+                $"selective import (import {existingModule} {{ … }} / import {incomingModule} {{ … }}) " +
+                "to bring in only the names you need, or rename the declaration at its source.",
+                DiagnosticSeverity.Error,
+                location);
+        }
+
+        return new Diagnostic(
+            DiagnosticCodes.DuplicateDeclaration,
+            $"Imported {kind} '{name}' conflicts with an existing declaration",
+            DiagnosticSeverity.Error,
+            location);
+    }
 
     private void RegisterType(string name, AstNode decl, string moduleName)
     {

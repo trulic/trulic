@@ -627,6 +627,31 @@ public static class DiagnosticCodes
     /// </summary>
     public const string DivisionResultRequiresExplicitRounding = "TRULIC2076";
 
+    /// <summary>
+    /// The module import graph contains a cycle (#401). A module may not import
+    /// itself, directly (<c>import Self</c>) or transitively (A → B → A). The
+    /// import graph is a DAG: acyclicity is an established language value — the
+    /// call graph is already acyclic (<see cref="RecursiveCallGraph"/>,
+    /// TRULIC2038) — and import resolution, emit ordering, and the incremental
+    /// driver's closure partitioning all assume it. The message names the full
+    /// cycle path (<c>A → B → A</c>) so the author can break it at any edge; one
+    /// diagnostic is emitted per module in the cycle, located at that module's
+    /// offending <c>import</c>, so every participating file is pointed at.
+    /// </summary>
+    public const string ImportCycle = "TRULIC2077";
+
+    /// <summary>
+    /// A single module imports the same name from two different modules (#401) —
+    /// e.g. both <c>A</c> and <c>B</c> export <c>Status</c> and the importer
+    /// pulls both. First-import-wins silent shadowing contradicts the
+    /// explicit-contracts philosophy, so the collision is a hard error naming
+    /// both exporting modules. The sanctioned resolution is a selective import
+    /// (<c>import A { … }</c> / <c>import B { … }</c>) so each visible name has
+    /// exactly one source, or renaming the declaration at its source. One
+    /// diagnostic is emitted per colliding name, located at the later import.
+    /// </summary>
+    public const string CrossImportCollision = "TRULIC2078";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

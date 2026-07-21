@@ -102,6 +102,8 @@
 | TRULIC2074 | DuplicateCheckLabel |
 | TRULIC2075 | InvalidCheckLabelFormat |
 | TRULIC2076 | DivisionResultRequiresExplicitRounding |
+| TRULIC2077 | ImportCycle |
+| TRULIC2078 | CrossImportCollision |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

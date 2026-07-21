@@ -145,6 +145,12 @@ public sealed class SemanticAnalyzer
 
             foreach (var import in module.Imports)
             {
+                // Self-import is an import cycle (TRULIC2077, below); the
+                // ImportGraphAnalyzer owns it. Skip the self-registration here so
+                // it doesn't also spew a duplicate-declaration per own type.
+                if (string.Equals(import.ModulePath, module.Name, System.StringComparison.Ordinal))
+                    continue;
+
                 if (tables.TryGetValue(import.ModulePath, out var sourceTable))
                 {
                     table.ImportFrom(sourceTable, import);
@@ -175,6 +181,12 @@ public sealed class SemanticAnalyzer
             for (var i = diagsBefore; i < table.Diagnostics.Count; i++)
                 AddModuleDiagnostics(module.Name, [table.Diagnostics[i]]);
         }
+
+        // Phase 2.05: the module import graph must be acyclic (#401,
+        // TRULIC2077). Runs after import resolution so the graph reflects the
+        // resolved module identities; an import of an unknown module is left to
+        // TRULIC2009 and contributes no edge.
+        AddAttributedDiagnostics(ImportGraphAnalyzer.Analyze(modules));
 
         // Phase 2.1: examples-tier boundary (#277, TRULIC2051). A module
         // outside the Examples.* namespace may not import from it — examples

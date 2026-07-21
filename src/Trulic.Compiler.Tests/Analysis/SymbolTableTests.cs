@@ -223,8 +223,11 @@ public class SymbolTableTests
     }
 
     [Fact]
-    public void ImportSameTypeFromTwoModules_ProducesTRULIC2003()
+    public void ImportSameTypeFromTwoModules_ProducesCrossImportCollision_NamingBothModules()
     {
+        // #401: a cross-import collision (same name from two different source
+        // modules) is a dedicated hard error naming both exporting modules —
+        // not the generic duplicate-declaration used for import-vs-own clashes.
         var sourceA = new SymbolTable("ModuleA");
         sourceA.Register(MakeModule("ModuleA", MakeShape("Money")));
 
@@ -235,9 +238,36 @@ public class SymbolTableTests
         targetTable.AddImportedTypes("A", ["Money"], sourceA);
         targetTable.AddImportedTypes("B", ["Money"], sourceB);
 
-        Assert.Contains(targetTable.Diagnostics, d =>
-            d.Code == DiagnosticCodes.DuplicateDeclaration &&
-            d.Message.Contains("Money"));
+        var diag = Assert.Single(targetTable.Diagnostics,
+            d => d.Code == DiagnosticCodes.CrossImportCollision);
+        Assert.Contains("Money", diag.Message);
+        Assert.Contains("ModuleA", diag.Message);
+        Assert.Contains("ModuleB", diag.Message);
+        // Not double-reported as a generic duplicate declaration.
+        Assert.DoesNotContain(targetTable.Diagnostics,
+            d => d.Code == DiagnosticCodes.DuplicateDeclaration);
+    }
+
+    [Fact]
+    public void ImportSameFunctionFromTwoModules_ProducesCrossImportCollision_NamingBothModules()
+    {
+        var sourceA = new SymbolTable("ModuleA");
+        sourceA.Register(MakeModule("ModuleA", MakeFunction("Clamp")));
+
+        var sourceB = new SymbolTable("ModuleB");
+        sourceB.Register(MakeModule("ModuleB", MakeFunction("Clamp")));
+
+        var targetTable = new SymbolTable("Target");
+        targetTable.AddImportedFunctions("A", ["Clamp"], sourceA);
+        targetTable.AddImportedFunctions("B", ["Clamp"], sourceB);
+
+        var diag = Assert.Single(targetTable.Diagnostics,
+            d => d.Code == DiagnosticCodes.CrossImportCollision);
+        Assert.Contains("Clamp", diag.Message);
+        Assert.Contains("ModuleA", diag.Message);
+        Assert.Contains("ModuleB", diag.Message);
+        Assert.DoesNotContain(targetTable.Diagnostics,
+            d => d.Code == DiagnosticCodes.DuplicateDeclaration);
     }
 
     [Fact]
