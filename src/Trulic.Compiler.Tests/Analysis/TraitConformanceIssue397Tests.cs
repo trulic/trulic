@@ -305,4 +305,84 @@ public class TraitConformanceIssue397Tests
 
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
     }
+
+    // Bug 1 (false negative): a transition arrow `check` condition is emitted
+    // directly by TransitionEmitter, so trait `==`/`!=` there must be flagged
+    // too — with the transition's parameter scope (params + the decl's fields).
+    [Fact]
+    public void EqualityInTransitionArrowCheck_OnTraitTypedParams_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+
+            trait Auditable {
+              Recorded: Integer
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            error FlowError {
+              Bad
+            }
+
+            entity Order {
+              Id: Uuid
+              State: Status
+
+              transitions on State {
+                Go(a: Auditable, b: Auditable) {
+                  Draft => Active
+                    check a != b rejects FlowError.Bad
+                }
+              }
+            }
+            """);
+
+        var diag = Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("Auditable", diag.Message);
+        // Located at the arrow's `check a != b` condition.
+        Assert.Equal(23, diag.Location.Line);
+    }
+
+    // Bug 2 (false positive): a lambda parameter shadows an outer binding of the
+    // same name inside the lambda body. The lambda's `x` is untyped and not the
+    // outer trait-typed `x`, so it must not be flagged.
+    [Fact]
+    public void EqualityInLambdaBody_ShadowingOuterTraitParam_NotFlagged()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            pure F(x: Auditable, items: List<Integer>): Boolean {
+              return items.any(x => x == 1);
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    // The shadowing fix must not over-suppress: a genuine trait `==` in the
+    // enclosing body (not shadowed by any lambda) is still flagged.
+    [Fact]
+    public void EqualityInEnclosingBody_AlongsideShadowingLambda_StillFlagged()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            pure F(a: Auditable, b: Auditable, items: List<Integer>): Boolean {
+              return items.any(x => x == 1) && a == b;
+            }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
 }

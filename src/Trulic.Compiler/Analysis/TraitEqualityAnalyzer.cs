@@ -49,10 +49,14 @@ public static class TraitEqualityAnalyzer
                         Walk(func.Body, scope, table, diagnostics);
                     break;
                 case ShapeDecl shape:
-                    WalkChecks(shape.Checks, FieldScope(shape.Fields), table, diagnostics);
+                    var shapeScope = FieldScope(shape.Fields);
+                    WalkChecks(shape.Checks, shapeScope, table, diagnostics);
+                    WalkTransitions(shape.Transitions, shapeScope, table, diagnostics);
                     break;
                 case EntityDecl entity:
-                    WalkChecks(entity.Checks, FieldScope(entity.Fields), table, diagnostics);
+                    var entityScope = FieldScope(entity.Fields);
+                    WalkChecks(entity.Checks, entityScope, table, diagnostics);
+                    WalkTransitions(entity.Transitions, entityScope, table, diagnostics);
                     break;
             }
         }
@@ -78,6 +82,35 @@ public static class TraitEqualityAnalyzer
             Walk(check.Condition, scope, table, diagnostics);
     }
 
+    /// <summary>
+    /// Walks every transition arrow's <c>check</c> condition. TransitionEmitter
+    /// emits each condition directly into the generated transition method, so a
+    /// trait-typed <c>==</c>/<c>!=</c> there compiles to interface reference
+    /// equality just like one in a function body (#397 case 4). The scope is the
+    /// declaration's fields extended with the transition entry's parameters,
+    /// which shadow same-named fields — matching the emitted method signature.
+    /// </summary>
+    private static void WalkTransitions(
+        TransitionsBlock? transitions,
+        Dictionary<string, string> fieldScope,
+        SymbolTable table,
+        List<Diagnostic> diagnostics)
+    {
+        if (transitions is null)
+            return;
+
+        foreach (var entry in transitions.Entries)
+        {
+            var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
+            foreach (var p in entry.Params)
+                scope[p.Name] = p.Type.Name;
+
+            foreach (var arrow in entry.Arrows)
+                foreach (var check in arrow.Checks)
+                    Walk(check.Condition, scope, table, diagnostics);
+        }
+    }
+
     private static void CollectTypedLets(AstNode node, Dictionary<string, string> scope)
     {
         if (node is LetStatement { TypeAnnotation: { } t } let && !scope.ContainsKey(let.Name))
@@ -94,6 +127,19 @@ public static class TraitEqualityAnalyzer
     {
         if (node is null)
             return;
+
+        // A lambda parameter shadows any outer binding of the same name inside
+        // the lambda body. Lambda parameters are untyped, so the shadowed name
+        // can never be a trait operand — descend with a scope that drops it, so
+        // an outer trait-typed binding does not leak a false positive into the
+        // body (e.g. `items.any(x => x == 1)` where an outer `x` is trait-typed).
+        if (node is LambdaExpr lambda)
+        {
+            var inner = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
+            inner.Remove(lambda.Parameter);
+            Walk(lambda.Body, inner, table, diagnostics);
+            return;
+        }
 
         if (node is BinaryExpr b && EqualityOperators.Contains(b.Operator))
         {
