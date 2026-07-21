@@ -89,7 +89,7 @@ public static class EntityIdentityAnalyzer
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.EntityNoIdentityField,
-                $"entity '{decl.Name}' has no identity field. Declare an 'Id' or '{entityNameBase}Id' field, or specify identity explicitly: 'entity {decl.Name}(FieldName)'",
+                BuildNoIdentityMessage(decl, entityNameBase),
                 DiagnosticSeverity.Error,
                 decl.Location));
             return null;
@@ -149,6 +149,53 @@ public static class EntityIdentityAnalyzer
 
         return ok;
     }
+
+    /// <summary>
+    /// Builds the "no identity field" diagnostic. Explains the exact-match
+    /// convention and, when the body contains substring near-misses (a field that
+    /// looks like it was meant to be the identity but doesn't match exactly, e.g.
+    /// <c>EnrollmentIdentifier</c> for entity <c>Enrollment</c>), lists them and
+    /// suggests declaring one via the explicit identity clause.
+    /// </summary>
+    private static string BuildNoIdentityMessage(EntityDecl decl, string entityNameBase)
+    {
+        var nearMisses = decl.Fields
+            .Select(f => f.Name)
+            .Where(name => IsIdentityNearMiss(name, entityNameBase))
+            .ToList();
+
+        if (nearMisses.Count == 0)
+        {
+            return $"entity '{decl.Name}' has no identity field. Identity is matched by exact "
+                + $"field name: declare 'Id' or '{entityNameBase}Id', or specify it explicitly "
+                + $"with 'entity {decl.Name}(FieldName)'.";
+        }
+
+        var prefix = $"entity '{decl.Name}' has no identity field. Identity is matched by exact "
+            + $"field name ('Id' or '{entityNameBase}Id'). ";
+        var suggestion = $"'entity {decl.Name}({nearMisses[0]})'";
+
+        if (nearMisses.Count == 1)
+        {
+            return prefix + $"Field '{nearMisses[0]}' is a near-miss; declare it explicitly with "
+                + $"{suggestion}, or rename it.";
+        }
+
+        var listed = string.Join(", ", nearMisses.Select(n => $"'{n}'"));
+        return prefix + $"Fields {listed} are near-misses; declare one explicitly with "
+            + $"{suggestion}, or rename it.";
+    }
+
+    /// <summary>
+    /// Whether a non-matching field name looks like it was intended as the entity's
+    /// identity: it either contains <c>Id</c> (case-insensitively — catching casing
+    /// slips like <c>id</c>/<c>ID</c> and derivations like <c>Identifier</c>) or
+    /// begins with the entity's base name. Exact convention matches are filtered
+    /// out before this runs, so only genuine near-misses reach it.
+    /// </summary>
+    private static bool IsIdentityNearMiss(string fieldName, string entityNameBase) =>
+        fieldName.IndexOf("Id", StringComparison.OrdinalIgnoreCase) >= 0
+        || fieldName.StartsWith(entityNameBase, StringComparison.Ordinal);
 
     /// <summary>Strip generic type parameters from entity name for convention matching.</summary>
     private static string StripTypeParams(string name)

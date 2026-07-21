@@ -583,4 +583,103 @@ public class RenameEngineTests
         Assert.Equal(DiagnosticCodes.RenameAmbiguousSymbol, outcome.Refusal.Code);
         Assert.Contains("evt", outcome.Refusal.Message);
     }
+
+    // -------------------------------------------------------------------------
+    // Rename: entity identity-field sync (#386)
+    //
+    // Renaming an entity carries its conventional identity field {Name}Id along,
+    // so equality/hashing semantics don't break invisibly on a routine refactor.
+    // -------------------------------------------------------------------------
+
+    private const string EntityModule = """
+        module Rn.Ent
+
+        entity Product {
+          ProductId: Uuid
+          Name: String
+        }
+
+        pure IdOf(p: Product): Uuid
+        {
+          return p.ProductId;
+        }
+        """;
+
+    [Fact]
+    public void Rename_Entity_AlsoRenamesConventionalIdentityField()
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///ent.trulic", EntityModule);
+
+        // "Product" entity definition at line 3, col 8
+        var outcome = RenameEngine.Rename(workspace, "file:///ent.trulic", 3, 8, "Item");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Entity name: definition (line 3) + parameter type (line 8) = 2 -> "Item"
+        // Identity field: definition (line 4) + member access p.ProductId (line 10) = 2 -> "ItemId"
+        Assert.Equal(4, outcome.Edits.Count);
+        Assert.Equal(2, outcome.Edits.Count(e => e.NewText == "Item" && e.Length == "Product".Length));
+        Assert.Equal(2, outcome.Edits.Count(e => e.NewText == "ItemId" && e.Length == "ProductId".Length));
+
+        // The identity-field definition edit is present at line 4
+        Assert.Contains(outcome.Edits, e => e.NewText == "ItemId" && e.Line == 4);
+        // The member-access reference edit is present at line 10
+        Assert.Contains(outcome.Edits, e => e.NewText == "ItemId" && e.Line == 10);
+    }
+
+    [Fact]
+    public void Rename_Entity_WithBareIdField_LeavesIdUntouched()
+    {
+        // A bare "Id" field is entity-name-independent: an entity rename must not
+        // rewrite it (renaming Product -> Item leaves "Id" as "Id").
+        const string bareId = """
+            module Rn.BareId
+
+            entity Product {
+              Id: Uuid
+              Name: String
+            }
+            """;
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///bareid.trulic", bareId);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///bareid.trulic", 3, 8, "Item");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Only the entity name itself is rewritten; "Id" is never touched.
+        Assert.Single(outcome.Edits);
+        Assert.All(outcome.Edits, e => Assert.Equal("Item", e.NewText));
+    }
+
+    [Fact]
+    public void Rename_Entity_SkipsIdentitySyncWhenTargetFieldNameExists()
+    {
+        // The entity already has an ItemId field; renaming Product -> Item must not
+        // emit a colliding ItemId edit. The primary entity rename still applies.
+        const string collide = """
+            module Rn.Collide
+
+            entity Product {
+              ProductId: Uuid
+              ItemId: Uuid
+              Name: String
+            }
+            """;
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///collide.trulic", collide);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///collide.trulic", 3, 8, "Item");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Only the entity-name definition is rewritten (to "Item"); no ItemId edit.
+        Assert.Single(outcome.Edits);
+        Assert.All(outcome.Edits, e => Assert.Equal("Item", e.NewText));
+        Assert.DoesNotContain(outcome.Edits, e => e.NewText == "ItemId");
+    }
 }

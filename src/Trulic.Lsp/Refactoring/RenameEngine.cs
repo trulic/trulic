@@ -109,10 +109,16 @@ public static class RenameEngine
 
         // Dedup: a span can surface through multiple walks (e.g. qualified
         // names); rename must touch each location exactly once
-        var edits = spans
+        var primaryEdits = spans
             .GroupBy(s => (s.Uri, s.Line, s.Column))
             .Select(g => g.First())
-            .Select(s => new RenameEdit(s.Uri, s.Line, s.Column, s.Length, newName))
+            .Select(s => new RenameEdit(s.Uri, s.Line, s.Column, s.Length, newName));
+
+        // Renaming an entity carries its conventional identity field {Name}Id
+        // along (Product -> Item also renames ProductId -> ItemId) so the
+        // convention that drives equality/hashing doesn't break invisibly (#386).
+        var edits = primaryEdits
+            .Concat(ComputeIdentityFieldEdits(graph, key, newName))
             .OrderBy(e => e.Uri).ThenBy(e => e.Line).ThenBy(e => e.Column)
             .ToList();
 
@@ -159,6 +165,48 @@ public static class RenameEngine
 
         var newUri = oldUri[..(slashIndex + 1)] + newLastSegment + ".trulic";
         return [new FileRename(oldUri, newUri)];
+    }
+
+    /// <summary>
+    /// When an entity is renamed, its conventional identity field <c>{Name}Id</c>
+    /// is renamed to <c>{NewName}Id</c> in the same workspace edit — the field's
+    /// definition and every reference. The bare <c>Id</c> field is
+    /// entity-name-independent and left alone. If a field of the target name
+    /// already exists (or the field is ambiguously declared), the sync is skipped
+    /// so no colliding edit is produced; the primary entity rename still applies.
+    /// </summary>
+    private static List<RenameEdit> ComputeIdentityFieldEdits(
+        SymbolGraph graph, SymbolKey key, string newName)
+    {
+        if (key.Kind != SymbolKind.Type)
+            return [];
+
+        if (graph.GetDefinition(key)?.Declaration is not EntityDecl)
+            return [];
+
+        var oldFieldName = key.Name + "Id";
+        var newFieldName = newName + "Id";
+
+        var fieldKey = new SymbolKey(SymbolKind.Field, key.Module, key.Name, oldFieldName);
+        var fieldDefinition = graph.GetDefinition(fieldKey);
+        if (fieldDefinition is null || graph.HasAmbiguousDefinitions(fieldKey))
+            return [];
+
+        // A field already named {NewName}Id would collide — leave the convention
+        // field untouched rather than emit a conflicting edit.
+        var targetKey = new SymbolKey(SymbolKind.Field, key.Module, key.Name, newFieldName);
+        if (graph.GetDefinition(targetKey) is not null)
+            return [];
+
+        var spans = new List<SymbolSpan> { fieldDefinition.NameSpan };
+        foreach (var reference in graph.GetReferences(fieldKey))
+            spans.Add(reference.Span);
+
+        return spans
+            .GroupBy(s => (s.Uri, s.Line, s.Column))
+            .Select(g => g.First())
+            .Select(s => new RenameEdit(s.Uri, s.Line, s.Column, s.Length, newFieldName))
+            .ToList();
     }
 
     // -------------------------------------------------------------------------
