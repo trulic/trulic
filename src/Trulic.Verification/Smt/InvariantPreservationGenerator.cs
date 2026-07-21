@@ -59,16 +59,26 @@ internal static class InvariantPreservationGenerator
         string sourceFile,
         ModuleAnalysis analysis)
     {
+        // Recursive envelopes (#399 case 2): the SMT encoder maps every envelope
+        // to a single uninterpreted sort, which cannot model a self-referential
+        // structure soundly. Rather than discharge an invariant-preservation VC
+        // against an opaque sort and risk a misleading Verified, obligations whose
+        // subject is a recursive envelope are refused (the honest four-state
+        // outcome, matching the purity-gate precedent). Computed once per module.
+        var recursiveEnvelopes = RecursiveEnvelopeDetector.Collect(module);
+
         var subjects = new List<ModuleVcSubject>();
         foreach (var decl in module.Declarations)
         {
             switch (decl)
             {
                 case ShapeDecl shape when shape.Checks.Count > 0 && shape.Transitions is not null:
-                    CollectShape(module, sourceFile, shape.Name, shape.Checks, shape.Transitions, subjects);
+                    CollectShape(module, sourceFile, shape.Name, shape.Checks, shape.Transitions,
+                        recursiveEnvelopes.Contains(shape.Name), subjects);
                     break;
                 case EntityDecl entity when entity.Checks.Count > 0 && entity.Transitions is not null:
-                    CollectShape(module, sourceFile, entity.Name, entity.Checks, entity.Transitions, subjects);
+                    CollectShape(module, sourceFile, entity.Name, entity.Checks, entity.Transitions,
+                        recursiveEnvelopes.Contains(entity.Name), subjects);
                     break;
             }
         }
@@ -81,6 +91,7 @@ internal static class InvariantPreservationGenerator
         string shapeName,
         IReadOnlyList<CheckClause> checks,
         TransitionsBlock transitions,
+        bool isRecursiveEnvelope,
         List<ModuleVcSubject> subjects)
     {
         var targetField = transitions.TargetField;
@@ -120,11 +131,13 @@ internal static class InvariantPreservationGenerator
                         Column: arrow.Location.Column,
                         TargetFunction: $"{module.Name}.{shapeName}.{entry.Name}",
                         Claim: ModuleVcClaim.InvariantPreservation,
-                        // Disjoint pairs close structurally without Z3 at Instant;
-                        // overlapping pairs defer to Background (day-1 emits an
-                        // honest Unverified rather than a silent Verified).
-                        Tier: disjoint ? VcTier.Instant : VcTier.Background,
-                        Discharge: (s, _) => BuildResult(s, checkIndex, disjoint)));
+                        // A recursive envelope is refused without touching Z3
+                        // (Instant). Otherwise disjoint pairs close structurally
+                        // without Z3 at Instant; overlapping pairs defer to
+                        // Background (day-1 emits an honest Unverified rather than
+                        // a silent Verified).
+                        Tier: isRecursiveEnvelope || disjoint ? VcTier.Instant : VcTier.Background,
+                        Discharge: (s, _) => BuildResult(s, shapeName, checkIndex, disjoint, isRecursiveEnvelope)));
                 }
             }
         }
@@ -132,9 +145,32 @@ internal static class InvariantPreservationGenerator
 
     private static VerificationResult BuildResult(
         ModuleVcSubject subject,
+        string shapeName,
         int checkIndex,
-        bool disjoint)
+        bool disjoint,
+        bool isRecursiveEnvelope)
     {
+        if (isRecursiveEnvelope)
+        {
+            // #399 case 2: the envelope is self-referential, so the encoder's
+            // single-uninterpreted-sort model cannot reason about its structure.
+            // Refuse rather than discharge against an opaque sort — the honest
+            // four-state outcome, never a silent Verified.
+            return new VerificationResult(
+                EntryName: subject.EntryName,
+                SourceFile: subject.SourceFile,
+                Line: subject.Line,
+                Column: subject.Column,
+                State: VerificationState.Refused,
+                Message: $"invariant preservation for recursive envelope '{shapeName}' is refused: a "
+                    + "self-referential type is encoded as an opaque uninterpreted sort, so its structural "
+                    + "obligations are not discharged (recursive types are allowed; their proofs are refused)",
+                TargetFunction: subject.TargetFunction,
+                Claim: ModuleVcClaim.InvariantPreservation,
+                Reason: VerificationFailureReason.RecursiveEnvelope,
+                Tier: VcTier.Instant);
+        }
+
         if (disjoint)
         {
             return new VerificationResult(

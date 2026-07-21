@@ -206,6 +206,57 @@ module Test.Orders
     }
 
     // =========================================================================
+    // Generic functions are forbidden (#399 case 5) — a `<` after a function
+    // name is an attempted type-parameter list, rejected with a dedicated
+    // construct-aware diagnostic (TRULIC2091), not the misleading "expected `(`".
+    // =========================================================================
+
+    [Fact]
+    public void GenericPureFunction_EmitsTRULIC2091()
+    {
+        var diags = AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+
+            pure Process<T>(x: T): T {
+              return x;
+            }
+            """);
+
+        var error = diags.First(d => d.Code == DiagnosticCodes.GenericFunctionForbidden);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("Process", error.Message);
+        Assert.Contains("generic functions are forbidden", error.Message);
+        // The caret sits at the `<`, line 3.
+        Assert.Equal(3, error.Location.Line);
+    }
+
+    [Fact]
+    public void GenericContextualFunction_EmitsTRULIC2091()
+    {
+        var diags = AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+
+            contextual Load<T>(): T {
+              return it;
+            }
+            """);
+
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.GenericFunctionForbidden);
+    }
+
+    [Fact]
+    public void GenericExternFunction_EmitsTRULIC2091()
+    {
+        var diags = AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+
+            extern Convert<T>(x: T): T
+            """);
+
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.GenericFunctionForbidden);
+    }
+
+    // =========================================================================
     // Return-type tag annotation errors (#117)
     // =========================================================================
 

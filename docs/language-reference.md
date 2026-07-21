@@ -1355,6 +1355,18 @@ pure FirstPage(products: List<Product>): Page<Product> {
 }
 ```
 
+**Semantic rules for generic envelopes.** Because a generic envelope is data, not logic, a type parameter `T` is *opaque* — the envelope is defined for every instantiation, so it may not assume any capability a particular `T` might have:
+
+- **Type parameters are opaque in `check` clauses.** A value of type parameter `T` may appear in a check only through type-agnostic operations: equality (`==` / `!=`, which every type has), and container operations whose result is `T`-free (`Items.length`, where the receiver is `List<T>`, not a bare `T`). Ordering, arithmetic, member access, and indexing on a bare-`T` value are rejected as **TRULIC2089**. So `Page<T>`'s `PageNumber >= 1` and `Items.length <= PageSize` are legal, while `Range<T>`'s `Start <= End` (where `Start` / `End` are `T`) is not. There is no constraint system (`T: Comparable`).
+
+- **A generic type may not be an entity's identity.** Identity must be a scalar or an alias key; a type-argument-bearing identity field such as `Id: Wrapper<Uuid>` is rejected as **TRULIC2090**. A bare type parameter (`Id: T`) and a plain alias are permitted.
+
+- **Generic functions are forbidden.** Type parameters are introduced only by `shape` / `union` / `entity` declarations; a function signature may mention only concrete instantiations. `pure Process<T>(...)` is rejected at parse time as **TRULIC2091**.
+
+- **Recursive generic types are allowed.** `shape TreeNode<T> { Left: Option<TreeNode<T>> }` emits a single recursive C# generic record and terminates — code generation does not monomorphize, so there is no per-instantiation expansion to bound. A recursive envelope cannot cross a data boundary, however: its accumulating boundary parser is not generatable (**TRULIC2052**), and verification obligations touching a recursive envelope are **refused** (the honest four-state outcome) rather than discharged against an opaque sort.
+
+Because type parameters are opaque in checks, a generic envelope's check contributes its verification obligations **once per declaration** (with `T` encoded as a single uninterpreted sort), not once per instantiation — the parametric-check rule and the once-per-declaration obligation rule are two sides of the same guarantee.
+
 ### 3.9.6 Working with Generic Types
 
 **Option<T> (Null Safety):** consumed by `match` — there is no `null`.

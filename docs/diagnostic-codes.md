@@ -111,6 +111,9 @@
 | TRULIC2085 | GuardCapabilityAccess |
 | TRULIC2086 | RedundantVariantMatchArm |
 | TRULIC2087 | LiteralPatternHostCollision |
+| TRULIC2089 | TypeParamCheckOperation |
+| TRULIC2090 | GenericIdentityField |
+| TRULIC2091 | GenericFunctionForbidden |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

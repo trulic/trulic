@@ -373,11 +373,19 @@ public static class DocumentationMarkdownEmitter
         sb.Append("## Unions\n\n");
         foreach (var u in unions)
         {
-            sb.Append("### `").Append(u.Name).Append("`\n\n");
+            sb.Append("### `").Append(WithTypeParams(u.Name, u.TypeParams)).Append("`\n\n");
             WriteDoc(sb, u.Doc);
             WriteVariantList(sb, u.Variants);
         }
     }
+
+    /// <summary>
+    /// A declaration name with its generic type parameters appended
+    /// (<c>Page&lt;T&gt;</c>), or the bare name when it has none. Type parameters
+    /// are introduced only by shape/union/entity declarations (§3.9.1).
+    /// </summary>
+    private static string WithTypeParams(string name, IReadOnlyList<string> typeParams) =>
+        typeParams.Count == 0 ? name : $"{name}<{string.Join(", ", typeParams)}>";
 
     private static void WriteErrorsSection(
         StringBuilder sb, string declaringModule, List<ErrorDecl> errors,
@@ -407,7 +415,7 @@ public static class DocumentationMarkdownEmitter
         sb.Append("## Shapes\n\n");
         foreach (var s in shapes)
         {
-            sb.Append("### `").Append(s.Name).Append("`\n\n");
+            sb.Append("### `").Append(WithTypeParams(s.Name, s.TypeParams)).Append("`\n\n");
             WriteDoc(sb, s.Doc);
             WriteTypeLevelTags(sb, s.Tags);
             if (s.TraitImpls.Count > 0)
@@ -429,7 +437,7 @@ public static class DocumentationMarkdownEmitter
         sb.Append("## Entities\n\n");
         foreach (var e in entities)
         {
-            sb.Append("### `").Append(e.Name).Append("`\n\n");
+            sb.Append("### `").Append(WithTypeParams(e.Name, e.TypeParams)).Append("`\n\n");
             WriteDoc(sb, e.Doc);
             WriteTypeLevelTags(sb, e.Tags);
             if (e.TraitImpls.Count > 0)

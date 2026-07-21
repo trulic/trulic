@@ -422,12 +422,23 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, TraitEqualityAnalyzer.Analyze(module, tables[module.Name]));
 
-        // Phase 20: forbid capability access (`Moment`, `CauseId`) inside a
+        // Phase 20: enforce type-parameter parametricity in generic shape/entity
+        // checks (#399 case 1). A value whose declared type is one of the
+        // declaration's type parameters is opaque in a check: ordering,
+        // arithmetic, member access, and indexing on it are TRULIC2089. This is
+        // the load-bearing rule that lets a generic envelope's check discharge its
+        // verification obligation once per declaration (case 4) with T encoded as
+        // one uninterpreted sort. Runs on the rewritten AST that codegen and
+        // verification see, matching the other check-analyzing phases.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name, GenericCheckVisibilityAnalyzer.Analyze(module));
+
+        // Phase 21: forbid capability access (`Moment`, `CauseId`) inside a
         // `match` arm's `when` guard (#377, TRULIC2085). The ratified ordered
         // first-match semantics make arm order a specification detail, which is
         // sound only while guards are pure functions of already-bound values; a
         // capability read inside a guard would make arm order observable. Bind
-        // the capability in the function body first. Runs on the rewritten AST so
+        // the capability in a `let` before the match. Runs on the rewritten AST so
         // guards are analyzed exactly as codegen lowers them.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, GuardCapabilityAnalyzer.Analyze(module));

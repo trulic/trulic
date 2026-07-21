@@ -139,6 +139,56 @@ public class DocArtifactSchemaTests
     }
 
     [Fact]
+    public void GenericDeclarationsArtifact_EmitTypeParams_AndConformToSchema()
+    {
+        // #399: generic shape / entity / union declarations surface their type
+        // parameters in the artifact (previously invisible). Non-generic
+        // declarations omit the field entirely.
+        var module = TrulicParser.Parse("""
+            module Test.Generics
+
+            shape Page<T> {
+              Items: List<T>
+              PageNumber: Integer
+            }
+
+            union AsyncState<T> {
+              Idle
+              Loaded(Data: T)
+            }
+
+            entity Cursor<T> {
+              Id: Integer
+              Value: T
+            }
+
+            shape Plain {
+              Name: String
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var json = DocumentationJsonEmitter.Emit([module], result);
+
+        AssertConformsToSchema(json);
+
+        var root = JsonNode.Parse(json)!;
+        var mod = root["modules"]!.AsArray()[0]!;
+
+        var page = mod["shapes"]!.AsArray().First(s => (string?)s!["name"] == "Page")!;
+        Assert.Equal(new[] { "T" }, page["typeParams"]!.AsArray().Select(n => (string?)n).ToArray());
+
+        var asyncState = mod["unions"]!.AsArray().First(u => (string?)u!["name"] == "AsyncState")!;
+        Assert.Equal(new[] { "T" }, asyncState["typeParams"]!.AsArray().Select(n => (string?)n).ToArray());
+
+        var cursor = mod["entities"]!.AsArray().First(e => (string?)e!["name"] == "Cursor")!;
+        Assert.Equal(new[] { "T" }, cursor["typeParams"]!.AsArray().Select(n => (string?)n).ToArray());
+
+        // A non-generic shape omits the field entirely.
+        var plain = mod["shapes"]!.AsArray().First(s => (string?)s!["name"] == "Plain")!;
+        Assert.Null(plain["typeParams"]);
+    }
+
+    [Fact]
     public void NamespacePrefixedArtifact_ConformsToSchema()
     {
         // #306: a module resolved under a trulic.json namespace prefix carries

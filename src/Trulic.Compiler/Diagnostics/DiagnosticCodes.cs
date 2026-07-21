@@ -758,6 +758,55 @@ public static class DiagnosticCodes
     /// </summary>
     public const string LiteralPatternHostCollision = "TRULIC2087";
 
+    // Codes TRULIC2083/2084 and 2088 stay spare (2085–2087 taken by #377 above;
+    // 2089–2091 by #399 below).
+
+    /// <summary>
+    /// A <c>check</c> on a generic <c>shape</c>/<c>entity</c> applies a
+    /// type-specific operation to a value whose declared type is one of the
+    /// declaration's type parameters (#399 case 1). Generic envelopes are
+    /// "data, not logic" (§3.9.1): a value of type parameter <c>T</c> is
+    /// <em>opaque</em> in a check — parametricity permits only type-agnostic
+    /// operations (equality <c>==</c>/<c>!=</c>, and container operations such
+    /// as <c>.length</c> whose <em>result</em> is <c>T</c>-free). Ordering
+    /// (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>,
+    /// <c>&gt;=</c>), arithmetic (<c>+</c>, <c>-</c>, <c>*</c>, <c>/</c>,
+    /// <c>%</c>), member access, and indexing on a <c>T</c> value assume a
+    /// capability <c>T</c> is not known to have, so they are rejected here.
+    /// This is the load-bearing rule that lets a generic envelope's check
+    /// discharge its verification obligation once per declaration (case 4),
+    /// with <c>T</c> encoded as a single uninterpreted sort. The message names
+    /// the type parameter, the operation, and the offending sub-expression. No
+    /// constraint system (<c>T: Comparable</c>) exists in v1; loosening later
+    /// is non-breaking.
+    /// </summary>
+    public const string TypeParamCheckOperation = "TRULIC2089";
+
+    /// <summary>
+    /// An entity's identity field has a generic (type-argument-bearing) type —
+    /// e.g. <c>Id: Wrapper&lt;Uuid&gt;</c> (#399 case 3). Identity must stay a
+    /// scalar or an alias key: a generic envelope as identity lands on the
+    /// unresolved entity-vs-structural equality algebra (#367) and has no host
+    /// persistence story for a composite wrapper key. Rejected alongside the
+    /// existing optional (TRULIC2034) and collection (TRULIC2035) identity
+    /// restrictions, naming the entity, the field, and its type. Loosening
+    /// later (composite keys, #273) is non-breaking.
+    /// </summary>
+    public const string GenericIdentityField = "TRULIC2090";
+
+    /// <summary>
+    /// A function signature declares its own type parameters —
+    /// <c>pure Process&lt;T&gt;(…)</c> (#399 case 5). Type parameters are
+    /// introduced <em>only</em> by <c>shape</c> / <c>union</c> / <c>entity</c>
+    /// declarations (data); a function signature may mention only concrete
+    /// instantiations. Generic functions are forbidden per §3.9.1's
+    /// data-not-logic rule. Emitted as a dedicated construct-aware parse
+    /// diagnostic — naming the function and pointing at the rule — replacing
+    /// the misleading "expected `(`" the type-parameter <c>&lt;</c> otherwise
+    /// produced.
+    /// </summary>
+    public const string GenericFunctionForbidden = "TRULIC2091";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
