@@ -2022,7 +2022,7 @@ A capability inside a guard is refused with `TRULIC2085` (fail-closed, non-overr
 { "diagnostics": { "TRULIC2030": "error" } }
 ```
 
-`TRULIC2030` is one of the two deliberately overridable band-2 codes (the other is `TRULIC2051`); the `diagnostics` section also accepts `warning`, `info`, or `none`. Escalating it never affects `TRULIC2077` — a raised predicate severity cannot mask a missing variant. When SMT-backed coverage proof lands, *provably*-incomplete predicate matches can be promoted to a hard error without revisiting this default — at that point there are no false positives to force dead arms.
+`TRULIC2030` is one of the three deliberately overridable band-2 codes (the others are `TRULIC2051` and `TRULIC2086`); the `diagnostics` section also accepts `warning`, `info`, or `none`. Escalating it never affects `TRULIC2077` — a raised predicate severity cannot mask a missing variant. When SMT-backed coverage proof lands, *provably*-incomplete predicate matches can be promoted to a hard error without revisiting this default — at that point there are no false positives to force dead arms.
 
 **Reachability.** Ordered first-match makes some arms provably dead:
 

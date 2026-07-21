@@ -107,7 +107,7 @@ public static class ExpressionEmitter
                 continue;
 
             var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
-            var variant = MatchArmVariantName(arm.Pattern);
+            var variant = Analysis.MatchArmSubsumption.VariantName(arm.Pattern);
             if (variant is not null && coveredVariants.Contains(variant))
                 continue;
 
@@ -117,47 +117,17 @@ public static class ExpressionEmitter
             {
                 if (isWildcard)
                     sawUnguardedWildcard = true;
-                // Only a *total* variant pattern (all fields bind) matches the
-                // whole variant and subsumes later arms; a partial destructuring
-                // (`Rect { Width: 1 }`) matches only its subset, so a later arm on
-                // the same variant is still reachable and must not be dropped.
-                else if (variant is not null && IsTotalVariantPattern(arm.Pattern))
+                // Only an unguarded *total* variant pattern subsumes later arms;
+                // a partial destructuring (`Rect { Width: 1 }`) matches only its
+                // subset, so a later arm on the same variant is still reachable
+                // and must not be dropped. Shares MatchArmSubsumption with the
+                // TRULIC2086 analyzer so a dropped arm is always a flagged arm.
+                else if (variant is not null && Analysis.MatchArmSubsumption.IsTotalVariantPattern(arm.Pattern))
                     coveredVariants.Add(variant);
             }
         }
         return live;
     }
-
-    /// <summary>
-    /// The union variant a match-arm pattern names, or null for wildcard,
-    /// comparison, and literal patterns (which are never variant-deduplicated).
-    /// Mirrors <c>TransitionAnalyzer.ExtractPatternVariantName</c> over the
-    /// rewritten AST the emitter sees (UfcsRewriter qualifies variant patterns to
-    /// <c>Union.Variants.Variant</c>), so the last segment is the variant name.
-    /// </summary>
-    private static string? MatchArmVariantName(AstNode pattern) => pattern switch
-    {
-        IdentifierExpr id when id.Name != "_" => id.Name,
-        QualifiedIdentifierExpr q when q.Parts.Count >= 1 => q.Parts[^1],
-        CallExpr call => MatchArmVariantName(call.Target),
-        ConstructExpr ctor => ctor.Type.Name.Split('.')[^1],
-        _ => null
-    };
-
-    /// <summary>
-    /// Whether a match-arm pattern matches every value of its variant — the
-    /// emitter-side mirror of <c>TransitionAnalyzer.IsTotalVariantPattern</c>. A
-    /// bare variant or an all-binding destructuring is total; a field carrying a
-    /// literal or relational sub-pattern makes it partial (and non-subsuming).
-    /// </summary>
-    private static bool IsTotalVariantPattern(AstNode pattern) => pattern switch
-    {
-        IdentifierExpr id => id.Name != "_",
-        QualifiedIdentifierExpr => true,
-        CallExpr call => call.Arguments.All(a => a is IdentifierExpr) && IsTotalVariantPattern(call.Target),
-        ConstructExpr ctor => ctor.Assignments.All(a => a is FieldAssignment { Value: IdentifierExpr }),
-        _ => false
-    };
 
     /// <summary>
     /// The originating <c>.trulic</c> source path for the function body

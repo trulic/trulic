@@ -970,61 +970,50 @@ public static class TransitionAnalyzer
     /// </summary>
     private static void CheckDuplicateVariantArms(MatchExpr match, List<Diagnostic> diagnostics)
     {
-        // Variant name → index of the earliest unguarded *total* arm covering it.
-        // Only a total variant pattern (bare variant, or a destructuring whose
-        // every field binds — no literal/relational sub-pattern) matches the
-        // whole variant and thus subsumes later arms. A partial destructuring
-        // (`Rect { Width: 1 }`, `Rect { Width: > 0 }`) constrains field values, so
-        // two of them on the same variant are not redundant — the later one still
-        // matches its own subset (field-value subsumption is wave-2 territory).
+        // Variant name → index of the earliest *unguarded* total arm covering it.
+        // Subsumer side: only an unguarded total variant pattern (bare variant, or
+        // a destructuring whose every field binds — no literal/relational
+        // sub-pattern) matches the whole variant. A guarded total arm may fail to
+        // fire, so it never covers; a partial destructuring (`Rect { Width: 1 }`)
+        // constrains field values, so two of them are not redundant (field-value
+        // subsumption is wave-2 territory).
+        //
+        // Flagged side: any later arm on that variant — guarded or not — is
+        // unreachable once an unguarded total arm precedes it, and is flagged.
+        // This is the analyzer half of the invariant that codegen must not drop an
+        // arm without a diagnostic: the emitter's dead-arm drop uses the same
+        // subsumption predicate (MatchArmSubsumption).
         var coveredBy = new Dictionary<string, int>(StringComparer.Ordinal);
         for (var i = 0; i < match.Arms.Count; i++)
         {
             var arm = match.Arms[i];
-            if (arm.Guard is not null)
-                continue;
             if (IsWildcard(arm.Pattern))
                 continue;
-            var name = ExtractPatternVariantName(arm.Pattern);
+            var name = MatchArmSubsumption.VariantName(arm.Pattern);
             if (name is null)
                 continue;
 
             if (coveredBy.TryGetValue(name, out var firstIndex))
             {
+                var advice = arm.Guard is not null
+                    // A guard on the later arm cannot rescue it while the earlier
+                    // unguarded arm stands: reorder or remove.
+                    ? $"Move it above arm {firstIndex + 1} if it should take precedence, or remove it."
+                    : $"Remove it, or guard arm {firstIndex + 1} if the earlier match was meant to be conditional.";
+                var shape = arm.Guard is not null ? "guarded arm" : "arm";
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.RedundantVariantMatchArm,
-                    $"Match arm {i + 1} is redundant: variant '{name}' is already matched by " +
-                    $"the unguarded arm {firstIndex + 1}, so this arm can never be reached. " +
-                    "Remove it, or add a distinct 'when' guard if the arms were meant to differ.",
+                    $"Match arm {i + 1} is redundant: the unguarded arm {firstIndex + 1} already " +
+                    $"matches every '{name}', so this {shape} can never be reached. {advice}",
                     DiagnosticSeverity.Warning,
                     arm.Location));
             }
-            else if (IsTotalVariantPattern(arm.Pattern))
+            else if (arm.Guard is null && MatchArmSubsumption.IsTotalVariantPattern(arm.Pattern))
             {
                 coveredBy[name] = i;
             }
         }
     }
-
-    /// <summary>
-    /// Whether a match-arm pattern matches every value of its variant — a bare
-    /// variant (<c>Active</c>, <c>Status.Active</c>) or a destructuring whose
-    /// every present field binds a plain name / discard (<c>Rect(w, h)</c>,
-    /// <c>Rect { Width: w, Height: _ }</c>). A field carrying a literal or
-    /// relational sub-pattern makes the match partial, so it does not subsume.
-    /// </summary>
-    private static bool IsTotalVariantPattern(AstNode pattern) => pattern switch
-    {
-        IdentifierExpr id => id.Name != "_",
-        QualifiedIdentifierExpr => true,
-        CallExpr call => call.Arguments.All(IsBindingSubPattern) && IsTotalVariantPattern(call.Target),
-        ConstructExpr ctor => ctor.Assignments.All(a => a is FieldAssignment fa && IsBindingSubPattern(fa.Value)),
-        _ => false
-    };
-
-    /// <summary>A field/argument sub-pattern that binds rather than constrains: a
-    /// plain identifier or the <c>_</c> discard.</summary>
-    private static bool IsBindingSubPattern(AstNode node) => node is IdentifierExpr;
 
     /// <summary>
     /// Refuses a <c>match</c> whose literal arms collide in the host C# compiler
@@ -1103,9 +1092,14 @@ public static class TransitionAnalyzer
         };
     }
 
-    /// <summary>Renders a literal pattern the way it appears in source, for the message.</summary>
+    /// <summary>Renders a literal pattern for the diagnostic message. A string's
+    /// decoded <c>RawValue</c> is re-escaped (quotes, backslashes, control chars)
+    /// via the shared emitter helper so a literal containing a quote or backslash
+    /// still produces a well-formed message.</summary>
     private static string LiteralText(LiteralExpr lit) =>
-        lit.Kind == LiteralKind.String ? $"\"{lit.RawValue}\"" : lit.RawValue;
+        lit.Kind == LiteralKind.String
+            ? $"\"{CodeGen.CommonEmitter.EscapeStringLiteral(lit.RawValue)}\""
+            : lit.RawValue;
 
     /// <summary>
     /// Yields every <see cref="TableExpr"/> reachable from <paramref name="node"/>.

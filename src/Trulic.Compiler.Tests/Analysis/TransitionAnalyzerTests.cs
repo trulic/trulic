@@ -1686,6 +1686,58 @@ public class TransitionAnalyzerTests
     // -----------------------------------------------------------------------
 
     [Fact]
+    public void Match_GuardedArmAfterUnguardedTotal_ProducesTRULIC2086()
+    {
+        // The unguarded total `Active` arm matches every Active, so the following
+        // *guarded* `Active when cond` can never fire. It must be flagged (not
+        // silently dropped by codegen) — and the advice is reorder/remove, since
+        // no guard on the later arm can rescue it while the earlier unguarded arm
+        // stands.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Status { Draft, Active }
+            pure Describe(s: Status, cond: Boolean): String {
+              return match s {
+                Active            => "active"
+                Active when cond  => "special"
+                Draft             => "draft"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.RedundantVariantMatchArm);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Contains("Active", warning.Message);
+        Assert.Equal(6, warning.Location.Line); // the guarded arm
+        // Advise reorder/remove, never "add a guard" (a guard here cannot help).
+        Assert.Contains("Move it", warning.Message);
+        Assert.DoesNotContain("add a distinct", warning.Message);
+    }
+
+    [Fact]
+    public void Match_LiteralCollisionMessage_EscapesStringLiteral()
+    {
+        // TRULIC2087 renders the colliding literals into its message; a string
+        // literal carrying a quote/backslash must be escaped so the message stays
+        // well-formed (the lexer decodes escapes into RawValue).
+        var (func, symbols) = ParseFunctionWithSymbols(""""
+            module Test.Match
+            pure Classify(s: String): String {
+              return match s {
+                "a\"b\\c" => "x"
+                "a\"b\\c" => "y"
+                _         => "z"
+              };
+            }
+            """");
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.LiteralPatternHostCollision);
+        // Escaped form: backslash-escaped quote and backslash, not the raw chars.
+        Assert.Contains("a\\\"b\\\\c", error.Message);
+    }
+
+    [Fact]
     public void Match_DuplicateVariantArm_ProducesTRULIC2086()
     {
         // The second, unguarded `Active` arm is subsumed by the first — it can

@@ -129,6 +129,33 @@ public class MatchGuardSemanticsE2ETests
     }
 
     [Fact]
+    public void GuardedArmAfterUnguardedTotal_WarnsAndEmitsCompilableCode()
+    {
+        // The guarded `Active when cond` arm is unreachable after the unguarded
+        // total `Active`. The emitter must drop it (else CS8510), and the analyzer
+        // MUST warn it — a dropped-without-a-diagnostic arm would silently delete
+        // the author's code. This locks the analyzer/emitter agreement.
+        var module = TrulicParser.Parse("""
+            module Test.GDup
+            union Status { Draft, Active }
+            pure Describe(s: Status, cond: Boolean): String
+              verify "d" { (Status.Draft, true) == "draft" }
+            {
+              return match s {
+                Active           => "active"
+                Active when cond => "special"
+                Draft            => "draft"
+              };
+            }
+            """);
+        var diags = SemanticAnalyzer.Analyze([module]).Diagnostics;
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.RedundantVariantMatchArm);
+        Assert.DoesNotContain(diags, d => d.Severity == DiagnosticSeverity.Error);
+
+        _ = CompileToAssembly(module);
+    }
+
+    [Fact]
     public void ArmAfterUnguardedWildcard_WarnsButEmitsCompilableCode()
     {
         var module = TrulicParser.Parse("""
