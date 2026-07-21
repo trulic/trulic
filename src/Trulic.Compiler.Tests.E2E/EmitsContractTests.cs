@@ -18,7 +18,8 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <item>No implicit dedup: every <c>emit</c> appends; two identical emits yield two
 /// intents.</item>
 /// <item>Reject ⇒ no events: a rejected operation returns <c>Result.Error</c> with no
-/// intents; events emitted before the <c>reject</c> are absent from the outcome.</item>
+/// intents. A failing <c>check</c> precondition returns before the body runs (no
+/// <c>emit</c> executes); a body <c>reject</c> discards intents emitted before it.</item>
 /// </list>
 /// </summary>
 public class EmitsContractTests
@@ -45,35 +46,38 @@ public class EmitsContractTests
         }
 
         // Guarantee 1 (if): order threads sequential statements and the taken
-        // `if` branch — [A(1), B(2), C(3)] when flag is true.
+        // `if` branch. Emitted in source order C, A, B — deliberately NOT sorted
+        // by variant name or payload, so an emitter that sorted intents would
+        // still fail. Expected [C(3), A(1), B(2)] when flag is true.
         pure OrderedIf(flag: Boolean): Integer
           verify "emits in program order through the taken if branch" {
             (true) == 0
           }
         {
-          emit Ev.A { N: 1 };
-          if (flag) {
-            emit Ev.B { N: 2 };
-          } else {
-            emit Ev.B { N: 99 };
-          }
           emit Ev.C { N: 3 };
+          if (flag) {
+            emit Ev.A { N: 1 };
+          } else {
+            emit Ev.A { N: 99 };
+          }
+          emit Ev.B { N: 2 };
           return 0;
         }
 
         // Guarantee 1 (match): order threads sequential statements and the taken
-        // `match` arm — [A(1), B(2), C(3)] when pick is Left.
+        // `match` arm. Same non-canonical C, A, B source order — [C(3), A(1), B(2)]
+        // when pick is Left.
         pure OrderedMatch(pick: Choice): Integer
           verify "emits in program order through the taken match arm" {
             (Choice.Left) == 0
           }
         {
-          emit Ev.A { N: 1 };
-          match pick {
-            Left => { emit Ev.B { N: 2 }; }
-            _ => { emit Ev.B { N: 99 }; }
-          };
           emit Ev.C { N: 3 };
+          match pick {
+            Left => { emit Ev.A { N: 1 }; }
+            _ => { emit Ev.A { N: 99 }; }
+          };
+          emit Ev.B { N: 2 };
           return 0;
         }
 
@@ -106,6 +110,23 @@ public class EmitsContractTests
           }
           return 0;
         }
+
+        // Guarantee 3 (precondition): a failing `check` returns the error before
+        // the body runs, so the `emit` never executes — the outcome carries no
+        // intents (nothing to discard). A passing check runs the body and emits.
+        pure CheckThenEmit(ok: Boolean): Integer
+          rejects Halt
+          check ok rejects Halt.Stop
+          verify "passing check runs the body and emits" {
+            (true) == 0 emits [ Ev.A { N: 1 } ]
+          }
+          verify "failing check rejects before the body emits" {
+            (false) rejects Halt.Stop
+          }
+        {
+          emit Ev.A { N: 1 };
+          return 0;
+        }
         """;
 
     [Fact]
@@ -114,9 +135,10 @@ public class EmitsContractTests
         var (isError, intents) = Invoke("OrderedIf", true);
 
         Assert.False(isError);
-        // Exact ordered sequence: the leading A, the taken then-branch B, then the
-        // trailing C — and the untaken else-branch B(99) is absent.
-        Assert.Equal([("A", 1L), ("B", 2L), ("C", 3L)], intents);
+        // Exact program-execution order: the leading C, the taken then-branch A,
+        // then the trailing B — the untaken else-branch A(99) is absent. The
+        // sequence is not sorted by name or payload, so a sorting emitter fails.
+        Assert.Equal([("C", 3L), ("A", 1L), ("B", 2L)], intents);
     }
 
     [Fact]
@@ -125,7 +147,7 @@ public class EmitsContractTests
         var (isError, intents) = Invoke("OrderedMatch", ChoiceVariant("Left"));
 
         Assert.False(isError);
-        Assert.Equal([("A", 1L), ("B", 2L), ("C", 3L)], intents);
+        Assert.Equal([("C", 3L), ("A", 1L), ("B", 2L)], intents);
     }
 
     [Fact]
@@ -154,6 +176,26 @@ public class EmitsContractTests
 
         // Reject ⇒ Result.Error, and the intent list carried to the host is empty:
         // the A(1) emitted before the reject never reaches the outcome.
+        Assert.True(isError);
+        Assert.Empty(intents);
+    }
+
+    [Fact]
+    public void PassingCheckPrecondition_RunsTheBodyAndEmits()
+    {
+        var (isError, intents) = Invoke("CheckThenEmit", true);
+
+        Assert.False(isError);
+        Assert.Equal([("A", 1L)], intents);
+    }
+
+    [Fact]
+    public void FailingCheckPrecondition_ReturnsErrorBeforeTheBodyEmits()
+    {
+        var (isError, intents) = Invoke("CheckThenEmit", false);
+
+        // A failing `check` returns the error before the body runs; the body's
+        // `emit` never executes, so the outcome carries no intents.
         Assert.True(isError);
         Assert.Empty(intents);
     }

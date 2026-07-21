@@ -3137,9 +3137,13 @@ The emitted event stream is the **write-side output** of the domain — hosts co
 
 2. **No implicit deduplication.** Every `emit` appends. Two `emit Foo(id)` statements — including one reached in a branch — yield exactly `[Foo, Foo]`; identical events never collapse. Duplicates are meaningful (two facts happened). A host needing idempotency should key on event content or a `CauseId`, not rely on the language to merge events.
 
-3. **Rejection emits nothing.** A rejected operation returns `Result.Error(...)` carrying **no** events. Any events emitted before a `reject` (or a tripped `check` precondition) are absent from the outcome — consistent with the `DomainOutcome` contract that a rejection means nothing was committed. The success path keeps every event emitted before it returns.
+3. **Rejection emits nothing.** A rejected operation returns `Result.Error(...)` carrying **no** events, consistent with the `DomainOutcome` contract that a rejection means nothing was committed. Two distinct paths reach a rejection:
+   - A failing `check` precondition returns the error *before the body runs*, so no `emit` ever executes — there are no intents to observe.
+   - A `reject` statement in the body discards any events emitted before it.
 
-These guarantees are pinned by executing round-trip tests (`EmitsContractTests`): emitted code is compiled, run, and its resulting intent list asserted for exact order, exact multiplicity, and emptiness on the reject path.
+   The success path keeps every event emitted before it returns.
+
+These guarantees are pinned by executing round-trip tests (`EmitsContractTests`): emitted code is compiled, run, and its resulting intent list asserted for exact order, exact multiplicity, emptiness on the `reject` path, and emptiness on the failing-`check` path.
 
 ## 7.3 Declarative Transitions with Events
 
