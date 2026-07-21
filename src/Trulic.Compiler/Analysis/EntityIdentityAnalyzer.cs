@@ -89,7 +89,7 @@ public static class EntityIdentityAnalyzer
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.EntityNoIdentityField,
-                $"entity '{decl.Name}' has no identity field. Declare an 'Id' or '{entityNameBase}Id' field, or specify identity explicitly: 'entity {decl.Name}(FieldName)'",
+                BuildNoIdentityMessage(decl, entityNameBase),
                 DiagnosticSeverity.Error,
                 decl.Location));
             return null;
@@ -149,6 +149,219 @@ public static class EntityIdentityAnalyzer
 
         return ok;
     }
+
+    /// <summary>
+    /// Builds the "no identity field" diagnostic. Explains the exact-match
+    /// convention and, when the body contains substring near-misses (a field that
+    /// looks like it was meant to be the identity but doesn't match exactly, e.g.
+    /// <c>EnrollmentIdentifier</c> for entity <c>Enrollment</c>), lists them and
+    /// suggests declaring one via the explicit identity clause.
+    /// </summary>
+    private static string BuildNoIdentityMessage(EntityDecl decl, string entityNameBase)
+    {
+        // Display name carries the type params so the suggested explicit-identity
+        // clause is valid to paste for a generic entity: `entity Page<T>(...)`.
+        var displayName = decl.Name + FormatTypeParams(decl.TypeParams);
+
+        var nearMisses = decl.Fields
+            .Select(f => f.Name)
+            .Where(name => IsIdentityNearMiss(name, entityNameBase))
+            .Distinct(StringComparer.Ordinal)
+            .ToList();
+
+        if (nearMisses.Count == 0)
+        {
+            return $"entity '{displayName}' has no identity field. Identity is matched by exact "
+                + $"field name: declare 'Id' or '{entityNameBase}Id', or specify it explicitly "
+                + $"with 'entity {displayName}(FieldName)'.";
+        }
+
+        var prefix = $"entity '{displayName}' has no identity field. Identity is matched by exact "
+            + $"field name ('Id' or '{entityNameBase}Id'). ";
+        var suggestion = $"'entity {displayName}({nearMisses[0]})'";
+
+        if (nearMisses.Count == 1)
+        {
+            return prefix + $"Field '{nearMisses[0]}' is a near-miss; declare it explicitly with "
+                + $"{suggestion}, or rename it.";
+        }
+
+        var listed = string.Join(", ", nearMisses.Select(n => $"'{n}'"));
+        return prefix + $"Fields {listed} are near-misses; declare one explicitly with "
+            + $"{suggestion}, or rename it.";
+    }
+
+    /// <summary>
+    /// Whether a non-matching field name looks like it was intended as the entity's
+    /// identity — matched by token/segment, not blanket substring, so mid-word
+    /// letters (<c>Valid</c>, <c>Grid</c>, <c>Middle</c>) are never flagged. A field
+    /// is a near-miss when its final camelCase/snake_case segment is an identity
+    /// token (<c>Id</c>/<c>ID</c>/<c>Identifier</c>, case-insensitive — catching
+    /// casing slips like <c>enrollmentId</c>/<c>UserID</c>), or when it starts with
+    /// the entity's base name at a segment boundary (<c>EnrollmentIdentifier</c>,
+    /// <c>enrollment_key</c>). Exact convention matches are filtered out before this
+    /// runs, so only genuine near-misses reach it.
+    /// </summary>
+    private static bool IsIdentityNearMiss(string fieldName, string entityNameBase)
+    {
+        var segments = SplitSegments(fieldName);
+        if (segments.Count > 0)
+        {
+            var last = segments[^1];
+            if (last.Equals("Id", StringComparison.OrdinalIgnoreCase)
+                || last.Equals("Identifier", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return StartsWithEntityBase(fieldName, entityNameBase);
+    }
+
+    /// <summary>
+    /// True when <paramref name="fieldName"/> begins with <paramref name="entityNameBase"/>
+    /// (case-insensitive) and the base aligns to a segment boundary — i.e. more name
+    /// follows, starting with an underscore, an uppercase letter, or a digit. This
+    /// flags <c>EnrollmentIdentifier</c>/<c>enrollment_key</c> for <c>Enrollment</c>
+    /// without flagging a same-prefixed single word like <c>Ordering</c> for <c>Order</c>.
+    /// </summary>
+    private static bool StartsWithEntityBase(string fieldName, string entityNameBase)
+    {
+        if (entityNameBase.Length == 0 || fieldName.Length <= entityNameBase.Length)
+            return false;
+        if (!fieldName.StartsWith(entityNameBase, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var next = fieldName[entityNameBase.Length];
+        return next == '_' || char.IsUpper(next) || char.IsDigit(next);
+    }
+
+    /// <summary>
+    /// Splits an identifier into camelCase / PascalCase / snake_case segments. A new
+    /// segment starts at an underscore or at a lowercase→uppercase transition; runs
+    /// of uppercase stay together (<c>UserID</c> → <c>User</c>, <c>ID</c>).
+    /// </summary>
+    private static List<string> SplitSegments(string name)
+    {
+        var segments = new List<string>();
+        var current = new System.Text.StringBuilder();
+
+        foreach (var ch in name)
+        {
+            if (ch == '_')
+            {
+                if (current.Length > 0)
+                {
+                    segments.Add(current.ToString());
+                    current.Clear();
+                }
+                continue;
+            }
+
+            if (char.IsUpper(ch) && current.Length > 0 && !char.IsUpper(current[^1]))
+            {
+                segments.Add(current.ToString());
+                current.Clear();
+            }
+
+            current.Append(ch);
+        }
+
+        if (current.Length > 0)
+            segments.Add(current.ToString());
+
+        return segments;
+    }
+
+    /// <summary>
+    /// Every local name bound anywhere in the entity's <c>check</c> clauses and
+    /// transitions — transition parameters, <c>let</c> bindings, lambda parameters,
+    /// and match/pattern payload bindings. Tooling (LSP rename) uses this to detect
+    /// when an identity field name is shadowed by a nested binding, in which case
+    /// the field's bare reads (recorded as fields-as-locals) can't be renamed
+    /// unambiguously. AST-based so it covers binding kinds the symbol graph records
+    /// without a definition (transition parameters), not just those it does.
+    /// </summary>
+    public static ISet<string> CollectCheckAndTransitionBindingNames(EntityDecl entity)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var check in entity.Checks)
+            CollectCheckBindings(check, names);
+
+        if (entity.Transitions is { } transitions)
+        {
+            foreach (var entry in transitions.Entries)
+            {
+                foreach (var param in entry.Params)
+                    names.Add(param.Name);
+
+                foreach (var arrow in entry.Arrows)
+                {
+                    CollectBindings(arrow.TargetVariant, names);
+                    foreach (var check in arrow.Checks)
+                        CollectCheckBindings(check, names);
+                    foreach (var update in arrow.WithUpdates)
+                        CollectBindings(update, names);
+                }
+            }
+        }
+
+        return names;
+    }
+
+    private static void CollectCheckBindings(CheckClause check, ISet<string> names)
+    {
+        CollectBindings(check.Condition, names);
+        CollectBindings(check.RejectsExpr, names);
+    }
+
+    /// <summary>
+    /// Adds every name introduced by a binding construct in <paramref name="node"/>'s
+    /// subtree, recursing over <see cref="AstWalk.Children"/> so a new expression
+    /// form is covered once it is added there.
+    /// </summary>
+    private static void CollectBindings(AstNode node, ISet<string> names)
+    {
+        switch (node)
+        {
+            case LetStatement let:
+                names.Add(let.Name);
+                break;
+            case LambdaExpr lambda:
+                names.Add(lambda.Parameter);
+                break;
+            case MatchExpr match:
+                foreach (var arm in match.Arms)
+                    CollectPatternBindings(arm.Pattern, names);
+                break;
+        }
+
+        foreach (var child in AstWalk.Children(node))
+            CollectBindings(child, names);
+    }
+
+    /// <summary>Adds the payload binding names of a match pattern (e.g. <c>Closed(reason)</c>).</summary>
+    private static void CollectPatternBindings(AstNode pattern, ISet<string> names)
+    {
+        if (pattern is CallExpr { Target: IdentifierExpr } call)
+        {
+            foreach (var arg in call.Arguments)
+            {
+                if (arg is IdentifierExpr id)
+                {
+                    if (id.Name != "_")
+                        names.Add(id.Name);
+                }
+                else
+                {
+                    CollectPatternBindings(arg, names);
+                }
+            }
+        }
+    }
+
+    /// <summary>Render an entity's type parameters as <c>&lt;T, U&gt;</c> (empty when none).</summary>
+    private static string FormatTypeParams(IReadOnlyList<string> typeParams) =>
+        typeParams.Count == 0 ? string.Empty : "<" + string.Join(", ", typeParams) + ">";
 
     /// <summary>Strip generic type parameters from entity name for convention matching.</summary>
     private static string StripTypeParams(string name)

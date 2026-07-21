@@ -91,15 +91,19 @@ What applying a configured override does to a diagnostic.
 
 Whether a diagnostic code accepts a trulic.json severity override.
 Band 1 (syntax) and band 2 (semantic) codes are locked — a program
-either parses and typechecks or it doesn't. TRULIC2051 (the
-examples-tier import boundary, #277) is the one structural exception
-an adopter may deliberately downgrade. TRULIC3011 (the ADR-0005 purity
-gate) is a soundness floor inside the otherwise-overridable band 3.
+either parses and typechecks or it doesn't. Two band-2 codes are
+deliberately overridable: TRULIC2051 (the examples-tier import
+boundary, #277) is a structural boundary an adopter may downgrade, and
+TRULIC2030 (predicate-match exhaustiveness, #396) is an advisory warning
+over an undecidable domain that strict teams may escalate to an error.
+TRULIC3011 (the ADR-0005 purity gate) is a soundness floor inside the
+otherwise-overridable band 3.
 
 **Verified behaviors:**
 
 - **Override bands** _[verified]_
   - `(1, "TRULIC1001")` == false
+  - `(2, "TRULIC2030")` == true
   - `(2, "TRULIC2051")` == true
   - `(2, "TRULIC2038")` == false
   - `(3, "TRULIC3011")` == false

@@ -102,6 +102,10 @@
 | TRULIC2074 | DuplicateCheckLabel |
 | TRULIC2075 | InvalidCheckLabelFormat |
 | TRULIC2076 | DivisionResultRequiresExplicitRounding |
+| TRULIC2077 | NonExhaustiveVariantMatch |
+| TRULIC2078 | TraitAliasShadowsField |
+| TRULIC2079 | TraitOperandEquality |
+| TRULIC2080 | CrossTraitFieldConflict |
 | TRULIC2081 | ImportCycle |
 | TRULIC2082 | CrossImportCollision |
 

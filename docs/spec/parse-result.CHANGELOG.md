@@ -17,7 +17,29 @@ When the contract changes:
 3. Update `docs/parse-codes.md` if the error-code vocabulary changes.
 4. Add an entry below describing what changed and why.
 
-## 0.1 — 2026-06 (current)
+## 0.2 — 2026-07 (current)
+
+### 2026-07 — Draft-mode null-vs-absent tightening; null≡absent≡None affirmed (#379)
+
+Clarifies two boundary semantics that were unspecified; no change to the
+`ParseError` / `ParseResult` shape or the error-code vocabulary.
+
+- **null ≡ absent ≡ `None`** — for an `Option` field, a present-but-null key and
+  an omitted key are indistinguishable and both bind to `None`; for a required
+  field both carry `MissingRequired`. This is the v1 contract, matching how
+  mainstream JSON serializers render an unset optional. (PATCH-style
+  clear-vs-leave-unchanged is deferred to a separate tri-state artifact.)
+- **Draft-mode tightening** — `ParseDraft` still defers `MissingRequired` for a
+  genuinely **absent** required field, but an **explicit `null`** on a required
+  field (including a union variant payload field) is now reported as
+  `MissingRequired` even in draft mode: it is an affirmatively-sent invalid
+  value, not an unfilled one. The `MissingRequired` draft-skip in the 0.1
+  entry below is narrowed accordingly (absent only, not present-null).
+- **`ParseDraft` ⊄ `Validate`** — affirmed as contract: draft success does not
+  imply `Validate` success; completeness and cross-field invariants are deferred
+  by design, so a draft must reach the core only via a full `Parse` / `Validate`.
+
+## 0.1 — 2026-06
 
 ### 2026-06 — Initial accumulating boundary-parser contract (#269)
 

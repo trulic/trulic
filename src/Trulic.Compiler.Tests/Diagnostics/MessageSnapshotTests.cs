@@ -320,6 +320,55 @@ public class MessageSnapshotTests
                   return "x";
                 }
                 """,
+
+            // #397 case 1 — two traits require the same field at incompatible
+            // types; one dedicated conflict diagnostic at the declaration.
+            ["semantic-cross-trait-field-conflict"] = """
+                module Test.Sem
+
+                trait Auditable {
+                  Recorded: Decimal
+                }
+
+                trait Scheduled {
+                  Recorded: Integer
+                }
+
+                shape Event : Auditable, Scheduled {
+                  Recorded: Decimal
+                }
+                """,
+
+            // #397 case 2 — an implement alias shadows a same-named direct
+            // field; the alias wins, flagged as a deliberate shadow (warning).
+            ["semantic-trait-alias-shadows-field"] = """
+                module Test.Sem
+
+                trait Scheduled {
+                  Recorded: Integer
+                }
+
+                shape Event : Scheduled {
+                  Recorded: Decimal
+                  ScheduledAt: Integer
+                  implement Scheduled {
+                    Recorded = ScheduledAt
+                  }
+                }
+                """,
+
+            // #397 case 4 — `==` on trait-typed operands is forbidden.
+            ["semantic-trait-operand-equality"] = """
+                module Test.Sem
+
+                trait Auditable {
+                  Recorded: Integer
+                }
+
+                pure SameAudit(a: Auditable, b: Auditable): Boolean {
+                  return a == b;
+                }
+                """,
         };
 
     public static TheoryData<string> SemanticCaseNames()
@@ -456,6 +505,45 @@ public class MessageSnapshotTests
         var rendered = DiagnosticRenderer.RenderAll(diagnostics, app, "Acme.Billing.trulic");
 
         AssertMatchesSnapshot("semantic-examples-import", rendered);
+    }
+
+    /// <summary>
+    /// Variant-match non-exhaustiveness (#396, TRULIC2077). Filtered to the one
+    /// code — like the examples-import case — so the golden captures the variant
+    /// message alone, not the unrelated happy-path-verification note (TRULIC3001)
+    /// the same pure function also raises. The rendered text must name both the
+    /// union and the uncovered variant.
+    /// </summary>
+    [Fact]
+    public void SemanticDiagnostic_NonExhaustiveVariantMatch_RenderedMessage_MatchesSnapshot()
+    {
+        const string source = """
+            module Test.Sem
+
+            union Status { Draft, Active, Archived }
+
+            pure Describe(s: Status): String {
+              return match s {
+                Draft  => "draft"
+                Active => "active"
+              };
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.Empty(parseDiags);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module! });
+        var diagnostics = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch)
+            .ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(
+            diagnostics, source, "semantic-nonexhaustive-variant-match.trulic");
+
+        AssertMatchesSnapshot("semantic-nonexhaustive-variant-match", rendered);
     }
 
     // -----------------------------------------------------------------------

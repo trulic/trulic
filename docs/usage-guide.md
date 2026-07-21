@@ -828,6 +828,8 @@ A `ParseError` carries a structural **`Path`**, a stable **`Code`**, an optional
 
 **Accumulation order** is deterministic: declaration order of fields, depth-first through nested shapes, index order through lists, lexicographic key order through maps. Cross-field shape-level checks accumulate *after* all per-field checks for that shape.
 
+**Absent vs null.** For an `Option` field, `null` ≡ absent ≡ `None` — a present-but-null key and an omitted key are indistinguishable and both bind to `None`. This is the v1 boundary contract, matching how mainstream JSON serializers render an unset optional as an explicit `null`. (PATCH-style *clear-vs-leave-unchanged* is a distinct concern, not expressible through this collapse.) For a **required** field, `null` and absent likewise carry the same code — `MissingRequired`; they differ only in draft mode (see below).
+
 Consider:
 
 ```trulic
@@ -908,7 +910,9 @@ Note the `@PII` discipline: an error for a PII-tagged field never carries the of
 
 #### Draft mode
 
-`ParseDraft` is for in-progress form input — the user hasn't filled everything yet, but each *filled* field must already be valid. It **skips** `MissingRequired` for absent fields, every cross-field check, and any check on an absent field; it **enforces** every check on present fields, nested-shape validation (recursively in draft), and union discriminator validation.
+`ParseDraft` is for in-progress form input — the user hasn't filled everything yet, but each *filled* field must already be valid. It **skips** `MissingRequired` for **absent** fields, every cross-field check, and any check on an absent field; it **enforces** every check on present fields, nested-shape validation (recursively in draft), and union discriminator validation. An **explicit `null`** on a required field is *not* an unfilled field — it is an affirmatively-sent invalid value, so it is reported as `MissingRequired` even in draft mode.
+
+**`ParseDraft` success does not imply `Validate` success.** Draft mode defers completeness and cross-field invariants by design — Draft ⊄ Valid — so a value it accepts can still fail the fail-fast `Validate`. A draft is a host-layer UX value; it must never reach the domain core without a full `Parse` / `Validate`.
 
 For the partial input `{ Email: "nope" }`, `ParseDraft` reports only the present-field failure — the missing `Items`, `Subtotal`, `Total` and the cross-field check are all silent:
 

@@ -595,6 +595,34 @@ public class CodeGenCompilationTests
     }
 
     [Fact]
+    public void EntityWithAliasShadowingSameNamedField_Compiles()
+    {
+        // #397 case 2 (keystone): an entity has a direct `Recorded` field AND an
+        // `implement` block mapping the trait's `Recorded` onto a differently-typed
+        // field. Analysis now agrees with what EntityEmitter unconditionally emits
+        // (the explicit interface member from the alias) — the shadow is only a
+        // warning, not an error — so the emitted C# must compile through Roslyn.
+        // Regression against the checker/emitter disagreement the decision fixes.
+        AssertEmittedCodeCompiles("""
+            module Test.AliasShadow
+
+            trait Scheduled {
+              Recorded: Integer
+            }
+
+            entity Event : Scheduled {
+              Id: Uuid
+              Recorded: Decimal
+              ScheduledAt: Integer
+
+              implement Scheduled {
+                Recorded = ScheduledAt
+              }
+            }
+            """);
+    }
+
+    [Fact]
     public void MixedDeclarations_Compiles()
     {
         AssertEmittedCodeCompiles("""

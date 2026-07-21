@@ -59,8 +59,8 @@ public abstract record PaymentMethod
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Card");
                 string Last4 = default!;
-                map.TryGetValue("Last4", out var __raw_Last4);
-                if (__raw_Last4 is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Last4"), "MissingRequired")); }
+                var __present_Last4 = map.TryGetValue("Last4", out var __raw_Last4);
+                if (__raw_Last4 is null) { if (!draft || __present_Last4) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Last4"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_Last4, out var __v_0)) { Last4 = __v_0; _ = true; }
@@ -72,16 +72,16 @@ public abstract record PaymentMethod
             {
                 var __vp = __TrulicParseSupport.Combine(path, "BankTransfer");
                 string Iban = default!;
-                map.TryGetValue("Iban", out var __raw_Iban);
-                if (__raw_Iban is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Iban"), "MissingRequired")); }
+                var __present_Iban = map.TryGetValue("Iban", out var __raw_Iban);
+                if (__raw_Iban is null) { if (!draft || __present_Iban) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Iban"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_Iban, out var __v_0)) { Iban = __v_0; _ = true; }
                     else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Iban"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Iban)));
                 }
                 string Reference = default!;
-                map.TryGetValue("Reference", out var __raw_Reference);
-                if (__raw_Reference is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Reference"), "MissingRequired")); }
+                var __present_Reference = map.TryGetValue("Reference", out var __raw_Reference);
+                if (__raw_Reference is null) { if (!draft || __present_Reference) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Reference"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_Reference, out var __v_1)) { Reference = __v_1; _ = true; }

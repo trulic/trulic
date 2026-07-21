@@ -245,7 +245,14 @@ public static class DiagnosticCodes
     // v0.5 — Projection exhaustiveness
     public const string NonExhaustiveProjection = "TRULIC2029";
 
-    // v0.5 — Match expression exhaustiveness
+    // v0.5 — Match expression exhaustiveness.
+    // TRULIC2030 covers the comparison-**predicate** case only — a `match` that
+    // dispatches on `>`/`>=`/`<`/`<=` over an open numeric/string domain and
+    // omits the unguarded `_` catch-all. That domain is undecidable to the
+    // analyzer, so the code is a warning strict teams may escalate via
+    // trulic.json (#396). Variant non-exhaustiveness is decidable and lives
+    // under its own non-overridable code (TRULIC2077) so escalation of the
+    // predicate case can never silence a missing union case.
     public const string NonExhaustiveMatch = "TRULIC2030";
 
     // Entity identity (TRULIC2031–TRULIC2035)
@@ -626,6 +633,54 @@ public static class DiagnosticCodes
     /// names the required type and points at the conversion.
     /// </summary>
     public const string DivisionResultRequiresExplicitRounding = "TRULIC2076";
+
+    /// <summary>
+    /// A `match` on a union subject does not cover one of its variants (#396).
+    /// Variant coverage is decidable — the union enumerates its cases — so this
+    /// is a soundness-adjacent semantic diagnostic that stays band-2
+    /// non-overridable: unlike the predicate-domain case (TRULIC2030), it can
+    /// never be legitimately silenced. Emitted at Warning severity today; the
+    /// message names the union and the uncovered variant.
+    /// </summary>
+    public const string NonExhaustiveVariantMatch = "TRULIC2077";
+
+    /// <summary>
+    /// An <c>implement</c> block maps a trait field to a source path while the
+    /// declaration also has a direct field of the trait field's own name (#397
+    /// case 2). The explicit mapping takes precedence — codegen emits the trait's
+    /// view from the alias, not the same-named direct field — so the shadowing is
+    /// flagged to keep it deliberate. Default severity <c>warning</c>: the code is
+    /// well-defined (the alias wins), but a reader seeing both a <c>Total</c>
+    /// field and <c>implement … { Total = GrandTotal }</c> should be told which
+    /// one the trait sees.
+    /// </summary>
+    public const string TraitAliasShadowsField = "TRULIC2078";
+
+    /// <summary>
+    /// A <c>==</c> / <c>!=</c> comparison has a trait-typed operand (#397 case 4).
+    /// A trait lowers to a bare C# interface with no declared equality, so the
+    /// comparison would silently degrade to reference equality — a third equality,
+    /// neither the entity's identity nor structural. Forbidden with a located
+    /// diagnostic (the #404 fail-closed pattern): composition must never
+    /// introduce an equality the author did not declare. Compare the implementing
+    /// declaration (a shape or entity) instead, whose <c>Equals</c> remains
+    /// available host-side.
+    /// </summary>
+    public const string TraitOperandEquality = "TRULIC2079";
+
+    /// <summary>
+    /// Two traits a shape/entity implements both require a field of the same
+    /// name at structurally incompatible types (#397 case 1). A trait is a pure
+    /// structural view, so a single underlying field cannot satisfy both
+    /// requirements at once — checking each trait in isolation would ping-pong
+    /// the author between the two type demands with no exit. Reported once at the
+    /// declaration site, naming both traits, the field, and the two types, and
+    /// pointing at the resolution: map one requirement onto a distinct field with
+    /// an <c>implement</c> block. The per-trait <c>TraitNotSatisfied</c> that the
+    /// same field would otherwise raise is suppressed, so the conflict is the
+    /// single, actionable diagnostic.
+    /// </summary>
+    public const string CrossTraitFieldConflict = "TRULIC2080";
 
     /// <summary>
     /// The module import graph contains a cycle (#401). A module may not import
