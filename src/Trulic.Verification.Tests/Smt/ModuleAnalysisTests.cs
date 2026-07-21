@@ -176,15 +176,93 @@ public class ModuleAnalysisTests
     }
 
     [Fact]
-    public void VariantIndexing_TransitiveImport_IsVisibleAndPoisons()
+    public void ShapeIndexing_UnrelatedNonImportedShape_DoesNotOccupyVariantKey()
     {
-        // Visibility is the TRANSITIVE closure: A imports B imports C, so C's
-        // differing `Bumped` reaches A and poisons honestly.
+        // #394 review: pass-1 shape/entity indexing is scoped to the import
+        // closure too, so an unrelated non-imported module's shape named like a
+        // visible variant no longer occupies the (variant, field) key and shadow
+        // the real variant field with a wrong sort (the pass-1 twin of the
+        // round-13 pass-2 poison leak).
+        var a = TrulicParser.Parse("module A\nunion Ev {\n  Bumped(Amount: String)\n}");
+        var b = TrulicParser.Parse("module B\nshape Bumped {\n  Amount: Decimal\n}");
+
+        var analysis = ModuleAnalysis.Build(a, new[] { a, b });
+        // B is not imported by A → A's variant Bumped(Amount: String) types the
+        // key, NOT B's unrelated shape field (Decimal).
+        Assert.Equal("String", analysis.MemberDeclaredTypeName("Bumped", "Amount"));
+        Assert.Equal("String", analysis.VariantPayloadTypeName("Bumped", 0));
+    }
+
+    [Fact]
+    public void ImportedShape_StillWinsVariantKey_364Preserved()
+    {
+        // Control: an IMPORTED shape is in the closure, so it still wins the key
+        // (declared aggregate types take precedence) — #364 cross-module shape
+        // typing is preserved; only genuinely non-imported modules drop out.
+        var a = TrulicParser.Parse("module A\nimport B\nunion Ev {\n  Bumped(Amount: String)\n}");
+        var b = TrulicParser.Parse("module B\nshape Bumped {\n  Amount: Decimal\n}");
+
+        var analysis = ModuleAnalysis.Build(a, new[] { a, b });
+        Assert.Equal("Decimal", analysis.MemberDeclaredTypeName("Bumped", "Amount"));
+    }
+
+    [Fact]
+    public void AliasIndexing_UnrelatedNonImportedModule_DoesNotOverwriteBase()
+    {
+        // Coherence: alias-chain indexing is scoped to the closure too, so an
+        // unrelated non-imported module's same-named alias cannot overwrite a
+        // visible alias's base type (the alias twin of the shape/variant leak).
+        var a = TrulicParser.Parse(
+            "module A\ntype Money: Decimal\nshape Bill {\n  Total: Money\n}");
+        var b = TrulicParser.Parse("module B\ntype Money: Integer");
+
+        var analysis = ModuleAnalysis.Build(a, new[] { a, b });
+        // A.Bill.Total resolves through A's Money (Decimal), not B's Money (Integer).
+        Assert.Equal("Decimal", analysis.MemberBaseTypeName("Bill", "Total"));
+    }
+
+    [Fact]
+    public void VariantIndexing_TransitiveNonDirectImport_DoesNotPoison()
+    {
+        // Variant visibility is DIRECT-import only (own-only, #469): A imports B,
+        // B imports C, but A does not import C — A cannot name C's `Bumped`, so
+        // C's differing variant must NOT poison A's own `Bumped`.
         var a = TrulicParser.Parse("module A\nimport B\nunion Ev {\n  Bumped(Amount: Integer)\n}");
         var b = TrulicParser.Parse("module B\nimport C\nunion Evb {\n  Idle\n}");
         var c = TrulicParser.Parse("module C\nunion Evc {\n  Bumped(Amount: String)\n}");
 
         var analysis = ModuleAnalysis.Build(a, new[] { a, b, c });
+        Assert.Equal("Integer", analysis.VariantPayloadTypeName("Bumped", 0));
+    }
+
+    [Fact]
+    public void VariantIndexing_SelectiveImport_NonSelectedUnionDoesNotPoison()
+    {
+        // Codex #394 review: selective imports are honored. A imports only union
+        // `Helper` from B, so B's OTHER (non-imported) union `Other` — which also
+        // declares a `Bumped` — is invisible to A and cannot poison A's own
+        // `Bumped(Integer)`.
+        var a = TrulicParser.Parse(
+            "module A\nimport B { Helper }\nunion Ev {\n  Bumped(Amount: Integer)\n}");
+        var b = TrulicParser.Parse(
+            "module B\nunion Helper {\n  Ping\n}\nunion Other {\n  Bumped(Amount: String)\n}");
+
+        var analysis = ModuleAnalysis.Build(a, new[] { a, b });
+        Assert.Equal("Integer", analysis.MemberDeclaredTypeName("Bumped", "Amount"));
+        Assert.Equal("Integer", analysis.VariantPayloadTypeName("Bumped", 0));
+    }
+
+    [Fact]
+    public void VariantIndexing_SelectivelyImportedDifferingUnion_StillPoisonsHonestly()
+    {
+        // Control: the union IS selectively imported and genuinely differs — so
+        // the collision is real ambiguity and still poisons honestly.
+        var a = TrulicParser.Parse(
+            "module A\nimport B { Other }\nunion Ev {\n  Bumped(Amount: Integer)\n}");
+        var b = TrulicParser.Parse(
+            "module B\nunion Other {\n  Bumped(Amount: String)\n}");
+
+        var analysis = ModuleAnalysis.Build(a, new[] { a, b });
         Assert.Null(analysis.VariantPayloadTypeName("Bumped", 0));
     }
 }

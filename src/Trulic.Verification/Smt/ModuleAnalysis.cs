@@ -67,19 +67,18 @@ internal sealed class ModuleAnalysis
     public static ModuleAnalysis Build(ModuleDecl module) => Build(module, new[] { module });
 
     /// <summary>
-    /// The modules visible to <paramref name="module"/> for variant resolution:
-    /// itself plus every module reachable through its transitive
+    /// The modules visible to <paramref name="module"/> for shape/entity/alias
+    /// member typing: itself plus every module reachable through its transitive
     /// <c>import</c> closure (matched by module name, the same key import
-    /// resolution uses). A module in <paramref name="allModules"/> that
-    /// <paramref name="module"/> does not (transitively) import is excluded, so
-    /// it cannot poison a variant payload type.
+    /// resolution uses). Transitive because a directly-imported shape's field
+    /// may be typed by an alias declared in a module that shape's module imports
+    /// (#364 alias chains). A module <paramref name="module"/> does not
+    /// (transitively) import is excluded, so it cannot interfere with member
+    /// typing across the boundary.
     /// </summary>
     private static List<ModuleDecl> ImportClosure(
-        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
     {
-        var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
-        foreach (var m in allModules)
-            byName[m.Name] = m; // names are unique per run; last-wins is harmless
         var visible = new List<ModuleDecl>();
         var seen = new HashSet<string>(StringComparer.Ordinal) { module.Name };
         var queue = new Queue<ModuleDecl>();
@@ -93,6 +92,35 @@ internal sealed class ModuleAnalysis
                     queue.Enqueue(target);
         }
         return visible;
+    }
+
+    /// <summary>
+    /// The union declarations <paramref name="module"/> can reference in a match
+    /// arm: its OWN unions plus those it DIRECTLY imports, honoring selective
+    /// imports — <c>import B { Ev }</c> exposes only union <c>Ev</c>, a bare
+    /// <c>import B</c> exposes all of B's unions. This is deliberately
+    /// non-transitive and own-only (#469): a module cannot name a variant of a
+    /// union it does not itself import, so a non-imported same-named variant in
+    /// a sibling (or a merely-transitively-reachable) module must not poison it
+    /// (#394 review — selective-import isolation). Reuses the
+    /// <c>UfcsRewriter</c> import-filter idiom, not a new visibility resolver.
+    /// </summary>
+    private static IEnumerable<UnionDecl> VisibleUnions(
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    {
+        foreach (var u in module.Declarations.OfType<UnionDecl>())
+            yield return u;
+        foreach (var import in module.Imports)
+        {
+            if (!byName.TryGetValue(import.ModulePath, out var source))
+                continue;
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null; // bare import → all of the source's own unions
+            foreach (var u in source.Declarations.OfType<UnionDecl>())
+                if (selected is null || selected.Contains(u.Name))
+                    yield return u;
+        }
     }
 
     /// <summary>
@@ -118,16 +146,34 @@ internal sealed class ModuleAnalysis
         var fieldTypes = new Dictionary<(string, string), TypeRef>();
         var fieldAliasBase = new Dictionary<string, string>(StringComparer.Ordinal);
         var allAliases = new Dictionary<string, TypeAliasDecl>(StringComparer.Ordinal);
-        // Shapes/entities index unconditionally (last-wins on a cross-module
-        // name clash, matching the alias table below).
+
+        // Member-typing indexing is scoped to what `module` can actually SEE,
+        // not the whole run — a non-imported module cannot be referenced in valid
+        // Trulic, so excluding it regresses no valid program while stopping
+        // cross-boundary interference (an unrelated shape/entity/alias/variant
+        // sharing a name would otherwise occupy or poison a key). Two visibility
+        // rules, both preserving #364 imported member typing:
+        //  - shapes/entities/aliases use the TRANSITIVE module import closure
+        //    (`visibleModules`) — a directly-imported shape's field alias may live
+        //    in a module that shape's module imports, so the chain needs transit;
+        //  - unions use `VisibleUnions` — self + DIRECT imports honoring selective
+        //    `import B { … }` symbol lists (own-only, #469), since a match arm can
+        //    only name a variant of a union the module itself imports.
+        var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        foreach (var m in allModules)
+            byName[m.Name] = m; // names are unique per run; last-wins is harmless
+        var visibleModules = ImportClosure(module, byName);
+
+        // Shapes/entities index unconditionally within the closure (last-wins on
+        // a name clash, matching the alias table below).
         void Index(string typeName, IReadOnlyList<FieldDecl> fields)
         {
             foreach (var f in fields)
                 fieldTypes[(typeName, f.Name)] = f.Type;
         }
-        // Pass 1 — shapes/entities across every module, so they win any name
+        // Pass 1 — shapes/entities across the closure, so they win any name
         // clash with a variant (declared aggregate types take precedence).
-        foreach (var m in allModules)
+        foreach (var m in visibleModules)
         {
             foreach (var shape in m.Declarations.OfType<ShapeDecl>())
                 Index(shape.Name, shape.Fields);
@@ -144,16 +190,13 @@ internal sealed class ModuleAnalysis
         // reasoning over an unrelated variant's sort. Identical-type duplicates
         // are harmless and keep the entry.
         //
-        // Scope variant indexing to the modules VISIBLE to `module` — itself
-        // plus its transitive import closure — NOT the whole run: an UNRELATED,
-        // non-imported module must not poison a valid variant's payload type
-        // (#394 review). A same-named variant reachable only in some sibling that
-        // `module` never imports is not in scope for `module`'s match arms, so it
-        // cannot make them ambiguous. (Shapes/entities in pass 1 stay
-        // cross-module for #364 imported-field resolution — it is specifically
-        // the variant poison that must not cross a non-import boundary.)
-        var visibleModules = ImportClosure(module, allModules);
-        // Ordered payload-field declared types per variant name, with the same
+        // Variant visibility is `VisibleUnions` (self + DIRECT imports, honoring
+        // selective `import B { … }` lists), NOT the transitive module closure:
+        // a match arm can only name a variant of a union the module itself
+        // imports, so a non-imported same-named variant — in an unrelated
+        // sibling, a merely-transitive module, or a non-selected union of a
+        // selectively-imported module — must not poison it (#394 review).
+        // Ordered payload-field declared types per variant name carry the same
         // poison-on-conflict rule as the by-name index: two unions declaring a
         // same-named variant with a DIFFERENT ordered payload shape (arity or
         // any declared type) poison the entry so a positional bind un-types.
@@ -161,55 +204,59 @@ internal sealed class ModuleAnalysis
         var poisonedPositional = new HashSet<string>(StringComparer.Ordinal);
         var variantFieldType = new Dictionary<(string, string), string>();
         var poisonedVariantKeys = new HashSet<(string, string)>();
-        foreach (var m in visibleModules)
-            foreach (var union in m.Declarations.OfType<UnionDecl>())
-                foreach (var variant in union.Variants)
+        foreach (var union in VisibleUnions(module, byName))
+            foreach (var variant in union.Variants)
+            {
+                if (!poisonedPositional.Contains(variant.Name))
                 {
-                    if (!poisonedPositional.Contains(variant.Name))
+                    var ordered = variant.Fields.Select(f => f.Type.Name).ToList();
+                    if (variantPositional.TryGetValue(variant.Name, out var seen))
                     {
-                        var ordered = variant.Fields.Select(f => f.Type.Name).ToList();
-                        if (variantPositional.TryGetValue(variant.Name, out var seen))
+                        if (!seen.SequenceEqual(ordered, StringComparer.Ordinal))
                         {
-                            if (!seen.SequenceEqual(ordered, StringComparer.Ordinal))
-                            {
-                                variantPositional.Remove(variant.Name);
-                                poisonedPositional.Add(variant.Name);
-                            }
-                        }
-                        else
-                        {
-                            variantPositional[variant.Name] = ordered;
+                            variantPositional.Remove(variant.Name);
+                            poisonedPositional.Add(variant.Name);
                         }
                     }
-                    foreach (var f in variant.Fields)
+                    else
                     {
-                        var key = (variant.Name, f.Name);
-                        if (poisonedVariantKeys.Contains(key))
-                            continue;
-                        if (variantFieldType.TryGetValue(key, out var seenType))
-                        {
-                            // A prior variant already contributed this key. A
-                            // differing declared type is ambiguous → poison.
-                            if (!string.Equals(seenType, f.Type.Name, StringComparison.Ordinal))
-                            {
-                                fieldTypes.Remove(key);
-                                variantFieldType.Remove(key);
-                                poisonedVariantKeys.Add(key);
-                            }
-                        }
-                        else if (!fieldTypes.ContainsKey(key))
-                        {
-                            // Free key (no shape/entity owns it): the variant fills it.
-                            fieldTypes[key] = f.Type;
-                            variantFieldType[key] = f.Type.Name;
-                        }
-                        // else: a shape/entity owns the key — it wins, untouched.
+                        variantPositional[variant.Name] = ordered;
                     }
                 }
-        foreach (var m in allModules)
+                foreach (var f in variant.Fields)
+                {
+                    var key = (variant.Name, f.Name);
+                    if (poisonedVariantKeys.Contains(key))
+                        continue;
+                    if (variantFieldType.TryGetValue(key, out var seenType))
+                    {
+                        // A prior variant already contributed this key. A
+                        // differing declared type is ambiguous → poison.
+                        if (!string.Equals(seenType, f.Type.Name, StringComparison.Ordinal))
+                        {
+                            fieldTypes.Remove(key);
+                            variantFieldType.Remove(key);
+                            poisonedVariantKeys.Add(key);
+                        }
+                    }
+                    else if (!fieldTypes.ContainsKey(key))
+                    {
+                        // Free key (no shape/entity owns it): the variant fills it.
+                        fieldTypes[key] = f.Type;
+                        variantFieldType[key] = f.Type.Name;
+                    }
+                    // else: a shape/entity owns the key — it wins, untouched.
+                }
+            }
+        // Alias chains across the closure (not the whole run): a non-imported
+        // module's same-named alias must not overwrite a visible alias's base
+        // (the same cross-module leak as the shape/variant keys). Imported
+        // aliases stay in the closure, so #364 cross-module alias resolution is
+        // preserved.
+        foreach (var m in visibleModules)
             foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
             {
-                fieldAliasBase[alias.Name] = alias.BaseType.Name; // last-wins on name clash, mirroring the encoder's by-name sorts
+                fieldAliasBase[alias.Name] = alias.BaseType.Name; // last-wins on name clash within the closure
                 allAliases[alias.Name] = alias;
             }
 

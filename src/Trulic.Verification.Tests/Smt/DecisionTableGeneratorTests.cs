@@ -1695,4 +1695,45 @@ union Ev2 {
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
+
+    // ------------------------------------------------------------------
+    // Round-14 Copilot :130 — an unrelated non-imported module's SHAPE named
+    // like a visible variant must not occupy the (variant, field) key (pass-1
+    // shape indexing is scoped to the import closure). A named-payload match arm
+    // over the variant field still types over the VARIANT's sort.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void MatchArmNamedPayload_UnrelatedShapeSameName_TypesVariantField_GapCaught()
+    {
+        var results = RunResultsMulti(
+            @"module Test.A
+
+union Ev {
+  Bumped(Amount: Integer)
+  Reset
+}
+
+pure Handle(evt: Ev): Integer {
+  return match evt {
+    Bumped { Amount: a } => table (a) {
+      (< 0) => 1
+      (>= 10) => 2
+    }
+    Reset => 0
+  };
+}",
+            // Test.B (NOT imported) defines a SHAPE Bumped whose Amount is String.
+            // Pre-fix, pass-1 indexed it whole-run and occupied (Bumped, Amount)
+            // → `a` typed String → the numeric table Refused. Now `a` types over
+            // A's variant field (Integer) and the [0,10) gap is Failed.
+            @"module Test.B
+
+shape Bumped {
+  Amount: String
+}");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
 }
