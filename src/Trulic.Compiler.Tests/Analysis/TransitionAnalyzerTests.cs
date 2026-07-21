@@ -1849,6 +1849,49 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void Match_DuplicateVariantArmAfterWildcard_NoTRULIC2086_Only2049()
+    {
+        // Arms after an unguarded wildcard are already dead (TRULIC2049) and
+        // dropped by codegen. The redundancy scan must stop at the reachable
+        // prefix — it must not ALSO flag them with 2086 (double-diagnosis).
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Status { Draft, Active }
+            pure Describe(s: Status): String {
+              return match s {
+                _      => "other"
+                Active => "a"
+                Active => "b"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.RedundantVariantMatchArm);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.UnreachableMatchArm);
+    }
+
+    [Fact]
+    public void Match_LiteralCollisionAfterWildcard_NoTRULIC2087_Only2049()
+    {
+        // A colliding literal in an already-unreachable post-wildcard arm must not
+        // be escalated into a hard TRULIC2087 error — that would block compilation
+        // of a program whose offending arms are only warnings (2049).
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            pure Classify(d: Decimal): String {
+              return match d {
+                _    => "c"
+                1.0  => "a"
+                1.00 => "b"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.LiteralPatternHostCollision);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.UnreachableMatchArm);
+    }
+
+    [Fact]
     public void Match_DuplicateVariantArm_IsOverridableToError()
     {
         // TRULIC2086 is the one deliberately overridable band-2 pattern-matching

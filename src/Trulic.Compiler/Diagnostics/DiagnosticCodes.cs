@@ -717,9 +717,11 @@ public static class DiagnosticCodes
     /// carve-out (a narrower <c>Moment</c>-in-guard relaxation is a fast-follow
     /// keyed off #369's constant-vs-derived capability classification; relaxing
     /// later is non-breaking, tightening later would not be). Fail closed with a
-    /// located diagnostic (the #404 pattern), naming the capability: bind it in
-    /// the function body first (<c>let now = Moment;</c>) and reference the
-    /// binding in the guard. Band-2 non-overridable.
+    /// located diagnostic (the #404 pattern), naming the capability: bind it in a
+    /// <c>let</c> before the match (<c>let now = Moment;</c>) and reference the
+    /// binding in the guard. The guidance is scope-agnostic — the analyzer also
+    /// runs for shape/entity transition guards, which have no function body.
+    /// Band-2 non-overridable.
     /// </summary>
     public const string GuardCapabilityAccess = "TRULIC2085";
 

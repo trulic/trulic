@@ -983,10 +983,12 @@ public static class TransitionAnalyzer
         // This is the analyzer half of the invariant that codegen must not drop an
         // arm without a diagnostic: the emitter's dead-arm drop uses the same
         // subsumption predicate (MatchArmSubsumption).
+        // Scan only the reachable prefix (up to the first unguarded wildcard):
+        // arms after it are already dead (TRULIC2049) and dropped by codegen, so
+        // flagging them here would double-diagnose an already-unreachable arm.
         var coveredBy = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (var i = 0; i < match.Arms.Count; i++)
+        foreach (var (arm, i) in MatchArmSubsumption.ReachablePrefix(match))
         {
-            var arm = match.Arms[i];
             if (IsWildcard(arm.Pattern))
                 continue;
             var name = MatchArmSubsumption.VariantName(arm.Pattern);
@@ -1031,11 +1033,13 @@ public static class TransitionAnalyzer
     private static void CheckLiteralPatternCollisions(MatchExpr match, List<Diagnostic> diagnostics)
     {
         // Earlier unguarded literal patterns, kept in source order so the message
-        // can name the first colliding partner.
+        // can name the first colliding partner. Only the reachable prefix (up to
+        // the first unguarded wildcard) is scanned: a collision in an
+        // already-unreachable post-wildcard arm is dead (TRULIC2049) and must not
+        // be escalated into a fail-closed error that blocks compilation.
         var seenUnguarded = new List<(LiteralExpr Lit, int Index)>();
-        for (var j = 0; j < match.Arms.Count; j++)
+        foreach (var (arm, j) in MatchArmSubsumption.ReachablePrefix(match))
         {
-            var arm = match.Arms[j];
             if (arm.Pattern is not LiteralExpr lit || !IsCollidableLiteral(lit))
                 continue;
 

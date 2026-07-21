@@ -58,6 +58,26 @@ internal static class MatchArmSubsumption
     }
 
     /// <summary>
+    /// The reachable prefix of a match: every arm up to and <b>including</b> the
+    /// first unguarded wildcard (which catches all remaining values). Arms after
+    /// it are statically dead — already reported by TRULIC2049 and dropped by
+    /// <see cref="LiveArms"/> — so redundancy (TRULIC2086) and literal-collision
+    /// (TRULIC2087) diagnostics scan only this prefix and never double-diagnose an
+    /// already-unreachable arm (nor escalate a warning-only dead arm into a
+    /// fail-closed error). Indices are the arms' positions in the full match.
+    /// </summary>
+    public static IEnumerable<(MatchArm Arm, int Index)> ReachablePrefix(MatchExpr match)
+    {
+        for (int i = 0; i < match.Arms.Count; i++)
+        {
+            var arm = match.Arms[i];
+            yield return (arm, i);
+            if (arm.Guard is null && arm.Pattern is IdentifierExpr { Name: "_" })
+                yield break;
+        }
+    }
+
+    /// <summary>
     /// The union variant a match-arm pattern concerns (whether it matches the
     /// whole variant or only a subset), or null for wildcard, comparison, and
     /// literal patterns. Handles the rewritten AST the emitter sees (UfcsRewriter

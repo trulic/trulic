@@ -34,6 +34,37 @@ public class GuardCapabilityAnalyzerTests
         Assert.Contains("Moment", error.Message);
         Assert.Equal(6, error.Location.Line); // the guard, where Moment is read
         Assert.True(error.Location.Column > 0);
+        // Scope-agnostic guidance — this analyzer also runs for transition
+        // guards, where "function body" would be wrong.
+        Assert.DoesNotContain("function body", error.Message);
+        Assert.Contains("before the match", error.Message);
+    }
+
+    [Fact]
+    public void CapabilityInTransitionGuard_ProducesTRULIC2085_ScopeAgnosticMessage()
+    {
+        // The analyzer also runs for shape/entity transition guards, which have
+        // no function body — the message must not say "function body".
+        var module = TrulicParser.Parse("""
+            module Test.TGuard
+            union Status { Draft, Active }
+            error E { Bad }
+            shape Order {
+              Status: Status
+              Deadline: Moment
+              transitions on Status {
+                using [Moment]
+                Go() {
+                  Draft => Active
+                    with { Deadline: match Status { Active when Deadline > Moment => Deadline, _ => Moment } }
+                }
+              }
+            }
+            """);
+        var diags = GuardCapabilityAnalyzer.Analyze(module);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.GuardCapabilityAccess);
+        Assert.Contains("Moment", error.Message);
+        Assert.DoesNotContain("function body", error.Message);
     }
 
     [Fact]

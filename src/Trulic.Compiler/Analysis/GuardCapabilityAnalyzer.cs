@@ -94,8 +94,9 @@ public static class GuardCapabilityAnalyzer
                             DiagnosticCodes.GuardCapabilityAccess,
                             $"Capability '{access.Name}' is accessed inside a match guard; " +
                             "capabilities are forbidden in guards so arm order stays a specification " +
-                            $"detail and guards stay reorderable. Bind it in the function body first " +
-                            $"(let {Suggest(access.Name)} = {access.Name};) and reference the binding in the guard.",
+                            "detail and guards stay reorderable. Bind it in a `let` before the match, " +
+                            $"outside the guard (let {Suggest(access.Name)} = {access.Name};), and " +
+                            "reference the binding in the guard.",
                             DiagnosticSeverity.Error,
                             access.Location));
                 }
