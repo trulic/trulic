@@ -239,6 +239,18 @@ public class MessageSnapshotTests
                   return __x;
                 }
                 """,
+
+            // #399 case 5 — a `<` after a function name is an attempted
+            // type-parameter list; generic functions are forbidden (TRULIC2091),
+            // named and pointed at the data-not-logic rule rather than dying on
+            // the parameter list's expected `(`.
+            ["generic-function"] = """
+                module Test.Bad
+
+                pure Process<T>(x: T): T {
+                  return x;
+                }
+                """,
         };
 
     [Theory]
@@ -544,6 +556,79 @@ public class MessageSnapshotTests
             diagnostics, source, "semantic-nonexhaustive-variant-match.trulic");
 
         AssertMatchesSnapshot("semantic-nonexhaustive-variant-match", rendered);
+    }
+
+    /// <summary>
+    /// Type-parameter opacity in a generic shape check (#399 case 1, TRULIC2089).
+    /// Filtered to the one code — like the examples-import case — so the golden
+    /// captures the parametricity message alone, not the unrelated undefined-
+    /// rejection-type note the same shape also raises. The rendered text names the
+    /// shape, the operation, and the type parameter.
+    /// </summary>
+    [Fact]
+    public void SemanticDiagnostic_TypeParamCheckOperation_RenderedMessage_MatchesSnapshot()
+    {
+        const string source = """
+            module Test.Sem
+
+            shape Range<T> {
+              Start: T
+              End: T
+              check Start <= End rejects BadRange("order")
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.Empty(parseDiags);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module! });
+        var diagnostics = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.TypeParamCheckOperation)
+            .ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(
+            diagnostics, source, "semantic-generic-check-type-param.trulic");
+
+        AssertMatchesSnapshot("semantic-generic-check-type-param", rendered);
+    }
+
+    /// <summary>
+    /// Generic type as entity identity (#399 case 3, TRULIC2090). Filtered to the
+    /// one code so the golden captures the identity-restriction message alone. The
+    /// rendered text names the entity, the field, and the generic type.
+    /// </summary>
+    [Fact]
+    public void SemanticDiagnostic_GenericIdentityField_RenderedMessage_MatchesSnapshot()
+    {
+        const string source = """
+            module Test.Sem
+
+            shape Wrapper<T> {
+              Inner: T
+            }
+
+            entity Widget {
+              Id: Wrapper<Uuid>
+              Name: String
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.Empty(parseDiags);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module! });
+        var diagnostics = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.GenericIdentityField)
+            .ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(
+            diagnostics, source, "semantic-generic-identity.trulic");
+
+        AssertMatchesSnapshot("semantic-generic-identity", rendered);
     }
 
     // -----------------------------------------------------------------------

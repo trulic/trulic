@@ -17,7 +17,7 @@
 
 ## Shapes
 
-### `Page`
+### `Page<T>`
 
 | Field | Type | Tags | Description |
 |-------|------|------|-------------|
@@ -26,7 +26,7 @@
 | `PageSize` | `Integer` | — | — |
 | `TotalCount` | `Integer` | — | — |
 
-### `ApiResult`
+### `ApiResult<T>`
 
 | Field | Type | Tags | Description |
 |-------|------|------|-------------|

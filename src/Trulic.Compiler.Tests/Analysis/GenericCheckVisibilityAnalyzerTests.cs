@@ -1,0 +1,247 @@
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Xunit;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// Tests for <see cref="GenericCheckVisibilityAnalyzer"/> (#399 case 1): a value
+/// of a declaration's type parameter is opaque inside a <c>check</c>. Type-agnostic
+/// operations (equality, container operations whose result is <c>T</c>-free) are
+/// allowed; ordering, arithmetic, member access, and indexing on a bare-<c>T</c>
+/// value are rejected as TRULIC2089.
+/// </summary>
+public class GenericCheckVisibilityAnalyzerTests
+{
+    private static System.Collections.Generic.IReadOnlyList<Diagnostic> Analyze(string src) =>
+        GenericCheckVisibilityAnalyzer.Analyze(TrulicParser.Parse(src));
+
+    // ------------------------------------------------------------------
+    // Allowed — type-agnostic operations on a generic envelope's checks
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void Page_TypeAgnosticChecks_AreAllowed()
+    {
+        // PageNumber >= 1 is over Integer (no T). Items.length <= PageSize reads
+        // .length off List<T> (receiver is List<T>, not a bare T) — result T-free.
+        var diagnostics = Analyze("""
+            module Test.Page
+
+            shape Page<T> {
+              Items: List<T>
+              PageNumber: Integer
+              PageSize: Integer
+              check PageNumber >= 1 rejects BadPage("num")
+              check Items.length <= PageSize rejects BadPage("size")
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void Equality_OnTypeParameterValue_IsAllowed()
+    {
+        // == / != are parametric — every type has structural equality.
+        var diagnostics = Analyze("""
+            module Test.Eq
+
+            shape Pair<T> {
+              First: T
+              Second: T
+              check First == Second rejects Duplicate("same")
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void NonGenericShape_WithOrdering_IsUnaffected()
+    {
+        // No type parameters: the analyzer must not touch a concrete shape.
+        var diagnostics = Analyze("""
+            module Test.Concrete
+
+            shape Span {
+              Start: Integer
+              End: Integer
+              check Start <= End rejects BadSpan("order")
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
+    // ------------------------------------------------------------------
+    // Rejected — type-specific operations on a bare-T value
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void Range_OrderingOnTypeParameter_IsRejected()
+    {
+        var diagnostics = Analyze("""
+            module Test.Range
+
+            shape Range<T> {
+              Start: T
+              End: T
+              check Start <= End rejects BadRange("order")
+            }
+            """);
+
+        var d = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.TypeParamCheckOperation, d.Code);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+        Assert.Contains("shape 'Range'", d.Message);
+        Assert.Contains("ordering operator `<=`", d.Message);
+        Assert.Contains("'T'", d.Message);
+        // Location points at the offending `Start <= End` expression (line 6).
+        Assert.Equal(6, d.Location.Line);
+    }
+
+    [Theory]
+    [InlineData("<")]
+    [InlineData("<=")]
+    [InlineData(">")]
+    [InlineData(">=")]
+    public void AllOrderingOperators_OnTypeParameter_AreRejected(string op)
+    {
+        var diagnostics = Analyze($$"""
+            module Test.Ord
+
+            shape Range<T> {
+              Start: T
+              End: T
+              check Start {{op}} End rejects BadRange("order")
+            }
+            """);
+
+        var d = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.TypeParamCheckOperation, d.Code);
+        Assert.Contains($"ordering operator `{op}`", d.Message);
+    }
+
+    [Fact]
+    public void ArithmeticOnTypeParameter_IsRejected()
+    {
+        var diagnostics = Analyze("""
+            module Test.Arith
+
+            shape Acc<T> {
+              Left: T
+              Right: T
+              Total: T
+              check Left + Right == Total rejects BadAcc("sum")
+            }
+            """);
+
+        var d = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.TypeParamCheckOperation, d.Code);
+        Assert.Contains("arithmetic operator `+`", d.Message);
+    }
+
+    [Fact]
+    public void MemberAccessOnTypeParameter_IsRejected()
+    {
+        var diagnostics = Analyze("""
+            module Test.Member
+
+            shape Boxed<T> {
+              Value: T
+              check Value.Field == 1 rejects BadBox("member")
+            }
+            """);
+
+        var d = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.TypeParamCheckOperation, d.Code);
+        Assert.Contains("member access `.Field`", d.Message);
+    }
+
+    [Fact]
+    public void LambdaOverElementOfTypeParameter_IsRejected()
+    {
+        // Items is List<T>; the lambda parameter x is bound to a bare-T element,
+        // so `x <= End` orders two T values.
+        var diagnostics = Analyze("""
+            module Test.Lambda
+
+            shape Bounded<T> {
+              Items: List<T>
+              End: T
+              check Items.all(x => x <= End) rejects BadBound("elem")
+            }
+            """);
+
+        var d = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.TypeParamCheckOperation, d.Code);
+        Assert.Contains("ordering operator `<=`", d.Message);
+    }
+
+    [Fact]
+    public void MultipleViolations_AreAllReported()
+    {
+        // Two independent T-specific operations in two checks: both must fire.
+        var diagnostics = Analyze("""
+            module Test.Many
+
+            shape Range<T> {
+              Start: T
+              End: T
+              check Start <= End rejects BadRange("order")
+              check Start + End == End rejects BadRange("sum")
+            }
+            """);
+
+        Assert.Equal(2, diagnostics.Count);
+        Assert.All(diagnostics, d => Assert.Equal(DiagnosticCodes.TypeParamCheckOperation, d.Code));
+        Assert.Contains(diagnostics, d => d.Message.Contains("ordering operator `<=`"));
+        Assert.Contains(diagnostics, d => d.Message.Contains("arithmetic operator `+`"));
+    }
+
+    [Fact]
+    public void GenericEntity_OrderingOnTypeParameter_IsRejected()
+    {
+        // The entity arm of the analyzer.
+        var diagnostics = Analyze("""
+            module Test.Ent
+
+            entity Ordered<T> {
+              Id: Integer
+              Low: T
+              High: T
+              check Low <= High rejects BadOrder("order")
+            }
+            """);
+
+        var d = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.TypeParamCheckOperation, d.Code);
+        Assert.Contains("entity 'Ordered'", d.Message);
+    }
+
+    // ------------------------------------------------------------------
+    // Wiring — the rule fires through the full semantic pipeline
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void Wiring_RejectedThroughSemanticAnalyzer()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Wire
+
+            shape Range<T> {
+              Start: T
+              End: T
+              check Start <= End rejects BadRange("order")
+            }
+            """);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module });
+
+        Assert.Contains(result.Diagnostics,
+            d => d.Code == DiagnosticCodes.TypeParamCheckOperation);
+    }
+}

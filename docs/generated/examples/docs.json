@@ -30,6 +30,9 @@
       "shapes": [
         {
           "name": "Page",
+          "typeParams": [
+            "T"
+          ],
           "fields": [
             {
               "name": "Items",
@@ -53,6 +56,9 @@
         },
         {
           "name": "ApiResult",
+          "typeParams": [
+            "T"
+          ],
           "fields": [
             {
               "name": "Data",

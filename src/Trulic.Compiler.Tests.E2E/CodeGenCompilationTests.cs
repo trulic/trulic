@@ -112,6 +112,59 @@ public class CodeGenCompilationTests
     }
 
     /// <summary>
+    /// #399 case 2 — a recursive generic type emits a single recursive C# generic
+    /// record and compiles, monomorphization-free. `Thing&lt;T&gt;` refers to
+    /// itself through `Option&lt;Thing&lt;Integer&gt;&gt;`; if code generation
+    /// monomorphized, that self-reference at a concrete instantiation would expand
+    /// without end, so the fact that it terminates and compiles under Roslyn is the
+    /// proof there is no per-instantiation expansion phase to bound.
+    /// </summary>
+    [Fact]
+    public void RecursiveGeneric_CompilesMonomorphizationFree()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.RecGen
+            shape Thing<T> {
+              Value: T
+              Next: Option<Thing<Integer>>
+            }
+            """);
+    }
+
+    /// <summary>
+    /// #399 case 2 — a self-recursive generic instantiation (`TreeNode&lt;T&gt;`
+    /// referring to `Option&lt;TreeNode&lt;T&gt;&gt;`) has no generatable
+    /// accumulating boundary parser: its type argument is a bare type parameter,
+    /// which is not composable as an element parser. TRULIC2052 rejects it at the
+    /// source (one diagnostic per recursive field) instead of letting the emitter
+    /// fall back to an opaque host `#error`. Confirms the boundary-parser analyzer
+    /// covers the recursive case; the type itself is still a valid recursive
+    /// record (see <see cref="RecursiveGeneric_CompilesMonomorphizationFree"/>).
+    /// </summary>
+    [Fact]
+    public void RecursiveGeneric_SelfInstantiation_RejectedByBoundaryParser()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.RecReject
+            shape TreeNode<T> {
+              Value: T
+              Left: Option<TreeNode<T>>
+              Right: Option<TreeNode<T>>
+            }
+            """);
+
+        var errors = Analysis.SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+
+        // One TRULIC2052 per recursive field (Left and Right), and nothing else.
+        Assert.Equal(2, errors.Count);
+        Assert.All(errors, d =>
+            Assert.Equal(Diagnostics.DiagnosticCodes.BoundaryParserUnsupportedType, d.Code));
+        Assert.All(errors, d => Assert.Contains("TreeNode<T>", d.Message));
+    }
+
+    /// <summary>
     /// #359: a `rounded ... to 0` whole-number result used in an Int32-returning
     /// function casts to `int`, so the generated method compiles and verifies
     /// rather than emitting a `long` into an `int` method.

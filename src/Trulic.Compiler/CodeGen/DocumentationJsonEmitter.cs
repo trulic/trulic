@@ -605,8 +605,27 @@ public static class DocumentationJsonEmitter
         w.WriteStartObject();
         w.WriteString("name", union.Name);
         WriteDoc(w, union.Doc);
+        WriteTypeParams(w, union.TypeParams);
         WriteVariants(w, union.Variants);
         w.WriteEndObject();
+    }
+
+    /// <summary>
+    /// Writes the generic type-parameter names of a declaration
+    /// (<c>["T"]</c> for <c>shape Page&lt;T&gt;</c>), omitted entirely for a
+    /// non-generic declaration. Type parameters are introduced only by
+    /// <c>shape</c> / <c>union</c> / <c>entity</c> declarations (§3.9.1); a
+    /// function signature never carries them (generic functions are forbidden,
+    /// TRULIC2091), so no function writer emits this.
+    /// </summary>
+    private static void WriteTypeParams(Utf8JsonWriter w, IReadOnlyList<string> typeParams)
+    {
+        if (typeParams.Count == 0)
+            return;
+        w.WriteStartArray("typeParams");
+        foreach (var tp in typeParams)
+            w.WriteStringValue(tp);
+        w.WriteEndArray();
     }
 
     private static void WriteError(
@@ -638,6 +657,7 @@ public static class DocumentationJsonEmitter
         w.WriteStartObject();
         w.WriteString("name", shape.Name);
         WriteDoc(w, shape.Doc);
+        WriteTypeParams(w, shape.TypeParams);
 
         if (shape.TraitImpls.Count > 0)
         {
@@ -689,6 +709,7 @@ public static class DocumentationJsonEmitter
         w.WriteStartObject();
         w.WriteString("name", entity.Name);
         WriteDoc(w, entity.Doc);
+        WriteTypeParams(w, entity.TypeParams);
 
         if (entity.TraitImpls.Count > 0)
         {

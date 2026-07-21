@@ -145,6 +145,23 @@ public static class EntityIdentityAnalyzer
                     field.Location));
                 ok = false;
             }
+            else if (field.Type.TypeArgs.Count > 0)
+            {
+                // A generic envelope as identity — e.g. `Id: Wrapper<Uuid>`
+                // (#399 case 3). Option and the collection containers are handled
+                // above with their own dedicated messages; any other
+                // type-argument-bearing type is a generic envelope. Identity must
+                // stay a scalar or alias key: a composite envelope key lands on
+                // the unresolved entity-vs-structural equality algebra (#367) and
+                // has no host persistence story. Loosening later is non-breaking.
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.GenericIdentityField,
+                    $"entity '{decl.Name}' identity field '{name}' must not be a generic type; "
+                        + $"found '{RenderType(field.Type)}'. Identity must be a scalar or alias key.",
+                    DiagnosticSeverity.Error,
+                    field.Location));
+                ok = false;
+            }
         }
 
         return ok;
@@ -358,6 +375,12 @@ public static class EntityIdentityAnalyzer
             }
         }
     }
+
+    /// <summary>Render a type reference including its generic arguments (<c>Wrapper&lt;Uuid&gt;</c>).</summary>
+    private static string RenderType(TypeRef type) =>
+        type.TypeArgs.Count == 0
+            ? type.Name
+            : $"{type.Name}<{string.Join(", ", type.TypeArgs.Select(RenderType))}>";
 
     /// <summary>Render an entity's type parameters as <c>&lt;T, U&gt;</c> (empty when none).</summary>
     private static string FormatTypeParams(IReadOnlyList<string> typeParams) =>
