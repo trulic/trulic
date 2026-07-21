@@ -244,4 +244,26 @@ public class MatchGuardSemanticsE2ETests
         Assert.True(error.Location.Line > 0 && error.Location.Column > 0,
             "TRULIC2087 must carry a populated source location.");
     }
+
+    [Fact]
+    public void NegativeValueEqualDecimalLiterals_RefusedAtAnalysis_BeforeCodegen()
+    {
+        // Negative decimal patterns parse as UnaryExpr("-", LiteralExpr) and
+        // emit as value-equal C# constant patterns (`-(1.0m)` / `-(1.00m)`) that
+        // collide (CS8510). The fail-closed 2087 guard must fold the sign and
+        // refuse them at analysis, before codegen.
+        var module = TrulicParser.Parse("""
+            module Test.NegLit
+            pure Classify(d: Decimal): String {
+              return match d {
+                -1.0  => "a"
+                -1.00 => "b"
+                _     => "c"
+              };
+            }
+            """);
+        var diags = SemanticAnalyzer.Analyze([module]).Diagnostics;
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.LiteralPatternHostCollision);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+    }
 }

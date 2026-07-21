@@ -1954,6 +1954,48 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void Match_ValueEqualNegativeDecimalLiterals_ProducesTRULIC2087()
+    {
+        // Negative decimal literal patterns parse as `UnaryExpr("-", LiteralExpr)`.
+        // `-1.0` and `-1.00` are value-equal, so their constant patterns collide
+        // (CS8510) — the fail-closed guard must fold the sign and catch them.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            pure Classify(d: Decimal): String {
+              return match d {
+                -1.0  => "a"
+                -1.00 => "b"
+                _     => "c"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.LiteralPatternHostCollision);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        // The sign is rendered in the message.
+        Assert.Contains("-1.0", error.Message);
+        Assert.Contains("-1.00", error.Message);
+    }
+
+    [Fact]
+    public void Match_PositiveVsNegativeDecimalLiteral_NoTRULIC2087()
+    {
+        // `1.0` and `-1.0` are distinct values — both compile, so neither collides.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            pure Classify(d: Decimal): String {
+              return match d {
+                1.0  => "a"
+                -1.0 => "b"
+                _    => "c"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.LiteralPatternHostCollision);
+    }
+
+    [Fact]
     public void Match_DistinctDecimalLiterals_NoTRULIC2087()
     {
         var (func, symbols) = ParseFunctionWithSymbols("""

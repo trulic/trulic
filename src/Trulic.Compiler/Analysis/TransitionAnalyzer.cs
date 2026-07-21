@@ -1037,20 +1037,21 @@ public static class TransitionAnalyzer
         // the first unguarded wildcard) is scanned: a collision in an
         // already-unreachable post-wildcard arm is dead (TRULIC2049) and must not
         // be escalated into a fail-closed error that blocks compilation.
-        var seenUnguarded = new List<(LiteralExpr Lit, int Index)>();
+        var seenUnguarded = new List<(CollidableLiteral Lit, int Index)>();
         foreach (var (arm, j) in MatchArmSubsumption.ReachablePrefix(match))
         {
-            if (arm.Pattern is not LiteralExpr lit || !IsCollidableLiteral(lit))
+            var lit = AsCollidableLiteral(arm.Pattern);
+            if (lit is null)
                 continue;
 
             var partner = seenUnguarded.FirstOrDefault(s => LiteralsCollide(s.Lit, lit));
             if (partner.Lit is not null)
             {
-                var kind = lit.Kind == LiteralKind.Decimal ? "Decimal" : "String";
+                var kind = lit.IsString ? "String" : "Decimal";
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.LiteralPatternHostCollision,
                     $"Match arms {partner.Index + 1} and {j + 1} use {kind} literal patterns " +
-                    $"({LiteralText(partner.Lit)} and {LiteralText(lit)}) that the host compiler treats " +
+                    $"({partner.Lit.Display} and {lit.Display}) that the host compiler treats " +
                     "as equal, so the emitted patterns collide (CS8510). Whether Trulic considers these " +
                     "literals equal is unspecified pending the Decimal-equality (#373) and " +
                     "String-normalization (#375) decisions, so this match is refused rather than emitted " +
@@ -1066,44 +1067,62 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// Literals whose equality is unspecified pending #373/#375 and which lower
-    /// to a host constant pattern: <c>Decimal</c> (value/scale-insensitive) and
-    /// <c>String</c> (ordinal). Integer literals have decided equality and any
-    /// subsumption is deferred to wave-2 literal redundancy, so they are excluded.
+    /// A match-arm literal pattern whose equality is unspecified pending #373/#375
+    /// and which lowers to a host constant pattern: a <c>String</c> (ordinal) or a
+    /// possibly-signed <c>Decimal</c> (value, scale-insensitive). The sign is
+    /// folded into <see cref="DecimalValue"/> so <c>-1.0</c> collides with
+    /// <c>-1.00</c> but not with <c>1.0</c>. <see cref="Display"/> is the source
+    /// rendering used in the diagnostic message.
     /// </summary>
-    private static bool IsCollidableLiteral(LiteralExpr lit) =>
-        lit.Kind is LiteralKind.Decimal or LiteralKind.String;
+    private sealed record CollidableLiteral(bool IsString, string StringValue, decimal DecimalValue, string Display);
+
+    /// <summary>
+    /// Recognises a collidable literal pattern, unwrapping a unary sign on a
+    /// decimal literal (<c>-1.0</c> / <c>+1.0</c> parse as
+    /// <see cref="UnaryExpr"/> over a <see cref="LiteralExpr"/>). Integer literals
+    /// have decided equality (wave-2), and a sign on a non-decimal is not a
+    /// collidable pattern, so both return null.
+    /// </summary>
+    private static CollidableLiteral? AsCollidableLiteral(AstNode pattern)
+    {
+        var negate = false;
+        var node = pattern;
+        if (node is UnaryExpr { Operator: "-" or "+" } u && u.Operand is LiteralExpr)
+        {
+            negate = u.Operator == "-";
+            node = u.Operand;
+        }
+
+        if (node is not LiteralExpr lit)
+            return null;
+
+        switch (lit.Kind)
+        {
+            case LiteralKind.String when node == pattern:
+                // A string literal is never signed; a `-"a"` (if it ever parsed)
+                // is not a collidable constant pattern.
+                return new CollidableLiteral(true, lit.RawValue, 0m,
+                    $"\"{CodeGen.CommonEmitter.EscapeStringLiteral(lit.RawValue)}\"");
+            case LiteralKind.Decimal
+                when decimal.TryParse(lit.RawValue, System.Globalization.NumberStyles.Number,
+                        System.Globalization.CultureInfo.InvariantCulture, out var d):
+                return new CollidableLiteral(false, "", negate ? -d : d,
+                    (negate ? "-" : "") + lit.RawValue);
+            default:
+                return null;
+        }
+    }
 
     /// <summary>
     /// Whether two literal patterns collide as the host C# compiler sees them:
-    /// value-equal (scale-insensitive) decimals or ordinal-equal strings. Only
-    /// same-kind literals can collide.
+    /// value-equal (scale-insensitive, sign-folded) decimals or ordinal-equal
+    /// strings. Only same-kind literals can collide.
     /// </summary>
-    private static bool LiteralsCollide(LiteralExpr a, LiteralExpr b)
-    {
-        if (a.Kind != b.Kind)
-            return false;
-        return a.Kind switch
-        {
-            LiteralKind.String => string.Equals(a.RawValue, b.RawValue, StringComparison.Ordinal),
-            LiteralKind.Decimal =>
-                decimal.TryParse(a.RawValue, System.Globalization.NumberStyles.Number,
-                    System.Globalization.CultureInfo.InvariantCulture, out var da)
-                && decimal.TryParse(b.RawValue, System.Globalization.NumberStyles.Number,
-                    System.Globalization.CultureInfo.InvariantCulture, out var db)
-                && da == db,
-            _ => false
-        };
-    }
-
-    /// <summary>Renders a literal pattern for the diagnostic message. A string's
-    /// decoded <c>RawValue</c> is re-escaped (quotes, backslashes, control chars)
-    /// via the shared emitter helper so a literal containing a quote or backslash
-    /// still produces a well-formed message.</summary>
-    private static string LiteralText(LiteralExpr lit) =>
-        lit.Kind == LiteralKind.String
-            ? $"\"{CodeGen.CommonEmitter.EscapeStringLiteral(lit.RawValue)}\""
-            : lit.RawValue;
+    private static bool LiteralsCollide(CollidableLiteral a, CollidableLiteral b) =>
+        a.IsString == b.IsString
+        && (a.IsString
+            ? string.Equals(a.StringValue, b.StringValue, StringComparison.Ordinal)
+            : a.DecimalValue == b.DecimalValue);
 
     /// <summary>
     /// Yields every <see cref="TableExpr"/> reachable from <paramref name="node"/>.
