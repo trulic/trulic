@@ -3135,7 +3135,7 @@ The emitted event stream is the **write-side output** of the domain — hosts co
 
 1. **Ordering is guaranteed.** Intents appear in **program-execution order**: source order through sequential statements and through the *taken* branch of any `if` or `match`. Trulic is deterministic, so execution order is well-defined given the inputs. A host may rely on this order as an event log.
 
-2. **No implicit deduplication.** Every `emit` appends. Two `emit Foo(id)` statements — including one reached in a branch — yield exactly `[Foo, Foo]`; identical events never collapse. Duplicates are meaningful (two facts happened). A host needing idempotency should key on event content or a `CauseId`, not rely on the language to merge events.
+2. **No implicit deduplication.** Every `emit` appends. Two `emit Foo(id)` statements — including one reached in a branch — yield exactly `[Foo, Foo]`; identical events never collapse. Duplicates are meaningful (two facts happened). Because two intentionally-identical events share both their content and the operation's `CauseId`, neither alone can separate them: a host that needs idempotency must build a key that distinguishes each occurrence — for example by adding the event's occurrence index within the operation's stream, or a host-assigned per-event id — rather than relying on the language to merge events.
 
 3. **Rejection emits nothing.** A rejected operation returns `Result.Error(...)` carrying **no** events, consistent with the `DomainOutcome` contract that a rejection means nothing was committed. Two distinct paths reach a rejection:
    - A failing `check` precondition returns the error *before the body runs*, so no `emit` ever executes — there are no intents to observe.
