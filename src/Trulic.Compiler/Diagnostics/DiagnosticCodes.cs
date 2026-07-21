@@ -717,15 +717,15 @@ public static class DiagnosticCodes
     /// "data, not logic" (§3.9.1): a value of type parameter <c>T</c> is
     /// <em>opaque</em> in a check — parametricity permits only type-agnostic
     /// operations (equality <c>==</c>/<c>!=</c>, and container operations such
-    /// as <c>.length</c> / <c>.isSome()</c> whose <em>result</em> is
-    /// <c>T</c>-free). Ordering (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>,
+    /// as <c>.length</c> whose <em>result</em> is <c>T</c>-free). Ordering
+    /// (<c>&lt;</c>, <c>&lt;=</c>, <c>&gt;</c>,
     /// <c>&gt;=</c>), arithmetic (<c>+</c>, <c>-</c>, <c>*</c>, <c>/</c>,
     /// <c>%</c>), member access, and indexing on a <c>T</c> value assume a
     /// capability <c>T</c> is not known to have, so they are rejected here.
     /// This is the load-bearing rule that lets a generic envelope's check
     /// discharge its verification obligation once per declaration (case 4),
     /// with <c>T</c> encoded as a single uninterpreted sort. The message names
-    /// the type parameter, the offending field, and the operation. No
+    /// the type parameter, the operation, and the offending sub-expression. No
     /// constraint system (<c>T: Comparable</c>) exists in v1; loosening later
     /// is non-breaking.
     /// </summary>

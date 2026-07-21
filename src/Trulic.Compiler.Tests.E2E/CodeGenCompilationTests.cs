@@ -112,6 +112,32 @@ public class CodeGenCompilationTests
     }
 
     /// <summary>
+    /// #399 case 1 — the type-agnostic check the TRULIC2089 message cites as
+    /// allowed (`.length` on a `List&lt;T&gt;` field, result T-free) must pass
+    /// analysis and compile end-to-end, so the shipped example is executable, not
+    /// aspirational.
+    /// </summary>
+    [Fact]
+    public void GenericEnvelope_LengthCheck_CompilesAndPassesAnalysis()
+    {
+        AssertEmittedCodeCompiles("""
+            module Test.GenLength
+
+            error PageError {
+              BadPage(Detail: String)
+            }
+
+            shape Page<T> {
+              Items: List<T>
+              PageNumber: Integer
+              PageSize: Integer
+              check PageNumber >= 1 rejects PageError.BadPage("num")
+              check Items.length <= PageSize rejects PageError.BadPage("size")
+            }
+            """);
+    }
+
+    /// <summary>
     /// #399 case 2 — a recursive generic type emits a single recursive C# generic
     /// record and compiles, monomorphization-free. `Thing&lt;T&gt;` refers to
     /// itself through `Option&lt;Thing&lt;Integer&gt;&gt;`; if code generation

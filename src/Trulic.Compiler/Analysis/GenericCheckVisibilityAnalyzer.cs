@@ -1,7 +1,7 @@
 using System.Collections.Generic;
-using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Formatting;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -12,10 +12,9 @@ namespace Trulic.Compiler.Analysis;
 /// declaration's type parameters — a <em>bare</em> <c>T</c> — is <em>opaque</em>
 /// inside a check. Parametricity permits only type-agnostic operations on it:
 /// equality (<c>==</c> / <c>!=</c>, which every type has) and passing it as an
-/// argument. Container operations such as <c>Items.length</c> or
-/// <c>opt.isSome()</c> are unaffected because their receiver is <c>List&lt;T&gt;</c>
-/// / <c>Option&lt;T&gt;</c>, not a bare <c>T</c>, and their result is
-/// <c>T</c>-free.
+/// argument. Container operations such as <c>Items.length</c> are unaffected
+/// because their receiver is <c>List&lt;T&gt;</c> / <c>Option&lt;T&gt;</c>, not a
+/// bare <c>T</c>, and their result is <c>T</c>-free.
 ///
 /// <para>Any <em>type-specific</em> operation on a bare-<c>T</c> value assumes a
 /// capability <c>T</c> is not known to have and is rejected as
@@ -224,12 +223,13 @@ public static class GenericCheckVisibilityAnalyzer
 
     private static void Report(Context ctx, AstNode at, string operation, string typeParam)
     {
+        var rendered = Formatter.FormatExpression(at);
         ctx.Diagnostics.Add(new Diagnostic(
             DiagnosticCodes.TypeParamCheckOperation,
             $"{ctx.Kind} '{ctx.DeclName}' applies {operation} to a value of type parameter "
-                + $"'{typeParam}' in a check; a type-parameter value is opaque — only type-agnostic "
-                + "operations (equality, and container operations like `.length` / `.isSome()`) are "
-                + "allowed, not ordering, arithmetic, member access, or indexing",
+                + $"'{typeParam}' in `{rendered}`; a type-parameter value is opaque — only type-agnostic "
+                + "operations (equality, and container operations like `.length` whose result is "
+                + "type-parameter-free) are allowed, not ordering, arithmetic, member access, or indexing",
             DiagnosticSeverity.Error,
             at.Location)
         {

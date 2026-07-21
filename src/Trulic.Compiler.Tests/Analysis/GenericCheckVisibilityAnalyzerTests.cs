@@ -43,6 +43,26 @@ public class GenericCheckVisibilityAnalyzerTests
     }
 
     [Fact]
+    public void LengthOnTypeParameterList_IsAllowed()
+    {
+        // `.length` is the canonical allowed type-agnostic operation: the receiver
+        // is List<T> (a container), not a bare T, and the result (Integer) is
+        // T-free. This pins that the example the TRULIC2089 message cites actually
+        // passes the analyzer — it must never be flagged (length is T-agnostic).
+        var diagnostics = Analyze("""
+            module Test.Length
+
+            shape Bag<T> {
+              Items: List<T>
+              Capacity: Integer
+              check Items.length <= Capacity rejects BadBag("over")
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
     public void Equality_OnTypeParameterValue_IsAllowed()
     {
         // == / != are parametric — every type has structural equality.
@@ -98,7 +118,12 @@ public class GenericCheckVisibilityAnalyzerTests
         Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         Assert.Contains("shape 'Range'", d.Message);
         Assert.Contains("ordering operator `<=`", d.Message);
-        Assert.Contains("'T'", d.Message);
+        Assert.Contains("type parameter 'T'", d.Message);
+        // The message names the offending sub-expression for locatability.
+        Assert.Contains("`Start <= End`", d.Message);
+        // The cited allowed operations must be real surface syntax — never `.isSome()`.
+        Assert.Contains("`.length`", d.Message);
+        Assert.DoesNotContain("isSome", d.Message);
         // Location points at the offending `Start <= End` expression (line 6).
         Assert.Equal(6, d.Location.Line);
     }
