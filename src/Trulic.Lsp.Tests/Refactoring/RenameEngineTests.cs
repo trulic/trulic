@@ -583,4 +583,285 @@ public class RenameEngineTests
         Assert.Equal(DiagnosticCodes.RenameAmbiguousSymbol, outcome.Refusal.Code);
         Assert.Contains("evt", outcome.Refusal.Message);
     }
+
+    // -------------------------------------------------------------------------
+    // Rename: entity identity-field sync (#386)
+    //
+    // Renaming an entity carries its conventional identity field {Name}Id along,
+    // so equality/hashing semantics don't break invisibly on a routine refactor.
+    // -------------------------------------------------------------------------
+
+    private const string EntityModule = """
+        module Rn.Ent
+
+        entity Product {
+          ProductId: Uuid
+          Name: String
+        }
+
+        pure IdOf(p: Product): Uuid
+        {
+          return p.ProductId;
+        }
+        """;
+
+    [Fact]
+    public void Rename_Entity_AlsoRenamesConventionalIdentityField()
+    {
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///ent.trulic", EntityModule);
+
+        // "Product" entity definition at line 3, col 8
+        var outcome = RenameEngine.Rename(workspace, "file:///ent.trulic", 3, 8, "Item");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Entity name: definition (line 3) + parameter type (line 8) = 2 -> "Item"
+        // Identity field: definition (line 4) + member access p.ProductId (line 10) = 2 -> "ItemId"
+        Assert.Equal(4, outcome.Edits.Count);
+        Assert.Equal(2, outcome.Edits.Count(e => e.NewText == "Item" && e.Length == "Product".Length));
+        Assert.Equal(2, outcome.Edits.Count(e => e.NewText == "ItemId" && e.Length == "ProductId".Length));
+
+        // The identity-field definition edit is present at line 4
+        Assert.Contains(outcome.Edits, e => e.NewText == "ItemId" && e.Line == 4);
+        // The member-access reference edit is present at line 10
+        Assert.Contains(outcome.Edits, e => e.NewText == "ItemId" && e.Line == 10);
+    }
+
+    [Fact]
+    public void Rename_Entity_AlsoRenamesIdentityFieldReadInChecks()
+    {
+        // A bare read of the identity field inside the entity's own check is
+        // recorded by the graph as a field-as-local, not a field reference. The
+        // sync must still carry it, or the check keeps a dangling `ProductId`.
+        const string withCheck = """
+            module Rn.Chk
+
+            error BadId {
+              Negative
+            }
+
+            entity Product {
+              ProductId: Integer
+              check ProductId > 0 rejects BadId.Negative
+            }
+            """;
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///chk.trulic", withCheck);
+
+        // "Product" entity definition at line 7, col 8
+        var outcome = RenameEngine.Rename(workspace, "file:///chk.trulic", 7, 8, "Item");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Entity name -> "Item" once (the definition); identity field -> "ItemId"
+        // twice: the field declaration (line 8) and the check read (line 9).
+        Assert.Equal(1, outcome.Edits.Count(e => e.NewText == "Item"));
+        Assert.Equal(2, outcome.Edits.Count(e => e.NewText == "ItemId"));
+        Assert.Contains(outcome.Edits, e => e.NewText == "ItemId" && e.Line == 8);
+        Assert.Contains(outcome.Edits, e => e.NewText == "ItemId" && e.Line == 9);
+    }
+
+    [Fact]
+    public void Rename_Entity_RefusedWhenIdentityFieldShadowedByNestedBinding()
+    {
+        // The check reads ProductId (a field-as-local) AND binds a lambda param of
+        // the same name. The graph conflates both under one local key, so the
+        // field reads can't be renamed unambiguously — refuse rather than leave the
+        // outer `ProductId` read dangling against an `ItemId` declaration.
+        const string shadow = """
+            module Rn.Shadow
+
+            error BadId {
+              Negative
+            }
+
+            entity Product {
+              ProductId: Integer
+              Items: List<Integer>
+              check ProductId > 0 && Items.any(ProductId => ProductId > 0) rejects BadId.Negative
+            }
+            """;
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///shadow.trulic", shadow);
+
+        // "Product" entity definition at line 7, col 8
+        var outcome = RenameEngine.Rename(workspace, "file:///shadow.trulic", 7, 8, "Item");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
+        Assert.Contains("ProductId", outcome.Refusal.Message);
+        Assert.Equal("file:///shadow.trulic", outcome.Refusal.Uri);
+        Assert.Equal(7, outcome.Refusal.Line);
+    }
+
+    [Fact]
+    public void Rename_Entity_RefusedWhenIdentityFieldShadowedByTransitionParam()
+    {
+        // A transition parameter named like the identity field shadows it, but the
+        // graph records the param as a read WITHOUT a definition — so a
+        // definition-based shadow check misses it. The refusal must be AST-based.
+        const string txShadow = """
+            module Rn.TxShadow
+
+            union Phase {
+              Draft
+              Active
+            }
+
+            error TxErr {
+              Bad
+            }
+
+            entity Product {
+              ProductId: Uuid
+              Phase: Phase
+              transitions on Phase {
+                Approve(ProductId: Uuid) {
+                  Draft => Active
+                    check ProductId > 0 rejects TxErr.Bad
+                }
+              }
+            }
+            """;
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///txshadow.trulic", txShadow);
+
+        // "Product" entity definition at line 12, col 8
+        var outcome = RenameEngine.Rename(workspace, "file:///txshadow.trulic", 12, 8, "Item");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
+        Assert.Contains("ProductId", outcome.Refusal.Message);
+        Assert.Equal("file:///txshadow.trulic", outcome.Refusal.Uri);
+        Assert.Equal(12, outcome.Refusal.Line);
+    }
+
+    [Fact]
+    public void Rename_Entity_RefusedWhenIdentityFieldShadowedByMatchPattern()
+    {
+        // A match-pattern payload binding named like the identity field shadows it.
+        const string matchShadow = """
+            module Rn.MatchShadow
+
+            union Outcome {
+              Pending
+              Done(Payload: Uuid)
+            }
+
+            error MErr {
+              Bad
+            }
+
+            entity Product {
+              ProductId: Uuid
+              Phase: Outcome
+              check (match Phase { Pending => true, Done(ProductId) => true }) rejects MErr.Bad
+            }
+            """;
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///matchshadow.trulic", matchShadow);
+
+        // "Product" entity definition at line 12, col 8
+        var outcome = RenameEngine.Rename(workspace, "file:///matchshadow.trulic", 12, 8, "Item");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
+        Assert.Contains("ProductId", outcome.Refusal.Message);
+        // The message names the shadowing binding kinds so the user understands why.
+        Assert.Contains("match-pattern", outcome.Refusal.Message);
+        Assert.Contains("transition parameter", outcome.Refusal.Message);
+    }
+
+    [Fact]
+    public void Rename_Entity_WithExplicitIdentityClause_DoesNotRenameThatField()
+    {
+        // An explicit identity clause opts out of the {Name}Id convention: the
+        // identity field is pinned to its explicit name. Renaming the entity must
+        // NOT rewrite it — doing so (clause still says ProductId, field now ItemId)
+        // would break identity resolution (TRULIC2033).
+        const string explicitId = """
+            module Rn.Explicit
+
+            entity Product(ProductId) {
+              ProductId: Uuid
+              Name: String
+            }
+            """;
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///explicit.trulic", explicitId);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///explicit.trulic", 3, 8, "Item");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Only the entity-name occurrence (the "Product" in "entity Product(...)")
+        // is rewritten; the ProductId clause entry and field stay intact.
+        Assert.All(outcome.Edits, e => Assert.Equal("Item", e.NewText));
+        Assert.DoesNotContain(outcome.Edits, e => e.NewText == "ItemId");
+        Assert.DoesNotContain(outcome.Edits, e => e.Length == "ProductId".Length);
+    }
+
+    [Fact]
+    public void Rename_Entity_WithBareIdField_LeavesIdUntouched()
+    {
+        // A bare "Id" field is entity-name-independent: an entity rename must not
+        // rewrite it (renaming Product -> Item leaves "Id" as "Id").
+        const string bareId = """
+            module Rn.BareId
+
+            entity Product {
+              Id: Uuid
+              Name: String
+            }
+            """;
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///bareid.trulic", bareId);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///bareid.trulic", 3, 8, "Item");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Only the entity name itself is rewritten; "Id" is never touched.
+        Assert.Single(outcome.Edits);
+        Assert.All(outcome.Edits, e => Assert.Equal("Item", e.NewText));
+    }
+
+    [Fact]
+    public void Rename_Entity_RefusedWhenIdentityTargetFieldExists()
+    {
+        // ProductId is the conventional identity; an ItemId field already exists.
+        // Renaming Product -> Item would orphan ProductId and silently shift the
+        // {Name}Id convention onto the pre-existing ItemId — the exact footgun #386
+        // guards. The rename must be REFUSED, not partially applied.
+        const string collide = """
+            module Rn.Collide
+
+            entity Product {
+              ProductId: Uuid
+              ItemId: Uuid
+              Name: String
+            }
+            """;
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///collide.trulic", collide);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///collide.trulic", 3, 8, "Item");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
+        // The reason names the colliding target identity field.
+        Assert.Contains("ItemId", outcome.Refusal.Message);
+        // Located at the entity-name occurrence the rename started from (line 3).
+        Assert.Equal("file:///collide.trulic", outcome.Refusal.Uri);
+        Assert.Equal(3, outcome.Refusal.Line);
+    }
 }
