@@ -53,6 +53,50 @@ public class ModuleAnalysisTests
     }
 
     [Fact]
+    public void VariantFieldIndexing_CrossUnionSameNameDifferentType_IsPoisonedToNull()
+    {
+        // #394 review: two `Bumped` variants in different unions with the same
+        // field name but DIFFERENT types are ambiguous — the key is poisoned so
+        // the resolver returns null (column un-types → table Refuses honestly),
+        // never a silent wrong sort from an unrelated variant.
+        var module = TrulicParser.Parse(
+            "module M\n" +
+            "union A {\n  Bumped(Amount: Integer)\n}\n" +
+            "union B {\n  Bumped(Amount: String)\n}\n");
+        var analysis = ModuleAnalysis.Build(module);
+
+        Assert.Null(analysis.MemberDeclaredTypeName("Bumped", "Amount"));
+        Assert.Null(analysis.MemberBaseTypeName("Bumped", "Amount"));
+    }
+
+    [Fact]
+    public void VariantFieldIndexing_CrossUnionSameNameSameType_StillResolves()
+    {
+        // Identical-type duplicates are harmless — no false poison.
+        var module = TrulicParser.Parse(
+            "module M\n" +
+            "union A {\n  Bumped(Amount: Integer)\n}\n" +
+            "union B {\n  Bumped(Amount: Integer)\n}\n");
+        var analysis = ModuleAnalysis.Build(module);
+
+        Assert.Equal("Integer", analysis.MemberDeclaredTypeName("Bumped", "Amount"));
+    }
+
+    [Fact]
+    public void VariantFieldIndexing_UniqueVariant_ResolvesEvenAlongsideAnotherUnion()
+    {
+        // A variant that appears in exactly one union still resolves, even when
+        // an unrelated poisoned collision exists elsewhere.
+        var module = TrulicParser.Parse(
+            "module M\n" +
+            "union A {\n  Zapped(Amount: Integer)\n}\n" +
+            "union B {\n  Other(Amount: String)\n}\n");
+        var analysis = ModuleAnalysis.Build(module);
+
+        Assert.Equal("Integer", analysis.MemberDeclaredTypeName("Zapped", "Amount"));
+    }
+
+    [Fact]
     public void MemberBaseTypeName_ResolvesImportedField_WhenBuiltWithAllModules()
     {
         // #364 cross-module: a field on an imported shape must still type to its

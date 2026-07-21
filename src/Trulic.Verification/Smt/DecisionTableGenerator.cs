@@ -181,26 +181,36 @@ internal static class DecisionTableGenerator
         TableExpr table,
         List<ModuleVcSubject> subjects)
     {
-        // This family owns tables whose classification is numeric/string —
-        // i.e. tables carrying at least one comparison predicate or a
-        // non-Boolean literal threshold. A purely Boolean / union-variant /
-        // wildcard table is a different family's concern (the syntactic
-        // boolean-enumeration and TRULIC2013/2014 tier), so it is not
-        // enumerated here — leaving it out is not a silent pass, that tier
-        // still covers it.
-        if (!IsLiteralThresholdTable(table)) return;
+        // Ownership. A numeric/string literal-threshold table gets the full
+        // treatment (coverage + reachability). A purely-Boolean literal table
+        // is owned for REACHABILITY only: the syntactic tier handles boolean
+        // exhaustiveness (coverage) and all-wildcard shadows (TRULIC2013/2014)
+        // but NOT a duplicate covered row (`(true); (true); (false)` — the
+        // second row is dead with no diagnostic), which is a finite-domain
+        // reachability defect this family closes. A table that is neither is a
+        // different family's concern and is left out (not a silent pass — the
+        // syntactic tier still covers it).
+        var literalThreshold = IsLiteralThresholdTable(table);
+        var booleanLiteral = HasBooleanLiteralPattern(table);
+        if (!literalThreshold && !booleanLiteral) return;
 
-        // Coverage subject — always present for an owned table. When a column
-        // is unencodable the discharge Refuses; otherwise it proves totality.
-        subjects.Add(new ModuleVcSubject(
-            EntryName: $"vc.table.coverage.{context}.{table.Location.Line}_{table.Location.Column}",
-            SourceFile: sourceFile,
-            Line: table.Location.Line,
-            Column: table.Location.Column,
-            TargetFunction: targetFqn,
-            Claim: ModuleVcClaim.DecisionTableCoverage,
-            Tier: VcTier.Fast,
-            Discharge: (s, ctx) => DischargeCoverage(s, analysis, scope, context, table, ctx.Diagnostics)));
+        // Coverage subject — only for numeric/string tables. Boolean coverage
+        // stays with the syntactic exhaustiveness tier (no double-reporting);
+        // a mixed table carrying a Boolean column has its coverage discharge
+        // Refuse for that reason. When a column is unencodable the discharge
+        // Refuses; otherwise it proves totality.
+        if (literalThreshold)
+        {
+            subjects.Add(new ModuleVcSubject(
+                EntryName: $"vc.table.coverage.{context}.{table.Location.Line}_{table.Location.Column}",
+                SourceFile: sourceFile,
+                Line: table.Location.Line,
+                Column: table.Location.Column,
+                TargetFunction: targetFqn,
+                Claim: ModuleVcClaim.DecisionTableCoverage,
+                Tier: VcTier.Fast,
+                Discharge: (s, ctx) => DischargeCoverage(s, analysis, scope, context, table, ctx.Diagnostics)));
+        }
 
         // Reachability subjects — one per row, but only when every column
         // encodes. If a column is unencodable the reachability predicate cannot
@@ -245,6 +255,16 @@ internal static class DecisionTableGenerator
             var columns = PlanColumns(table, scope, analysis)
                 ?? throw new EncoderUnknownException(
                     "table columns could not be resolved to encodable types");
+            // Boolean-column coverage is the syntactic exhaustiveness tier's
+            // job (this family owns booleans for reachability only), and a
+            // Boolean column is not a numeric/string dimension the tail probe
+            // models — so a table carrying one refuses coverage here.
+            foreach (var c in columns)
+            {
+                if (c.Kind == ColKind.Bool)
+                    throw new EncoderUnknownException(
+                        $"Boolean column `{c.Label}` coverage is handled by the syntactic exhaustiveness tier");
+            }
             var enc = new Encoding(ctx, analysis);
             enc.Bind(columns);
 
@@ -394,8 +414,14 @@ internal static class DecisionTableGenerator
                         Line: subject.Line,
                         Column: subject.Column,
                         State: VerificationState.Failed,
-                        Message: $"decision-table row {rowIndex + 1} in `{context}` is unreachable: " +
-                            "earlier rows already match every input it would (first-match shadowing)",
+                        Message: rowIndex == 0
+                            // Row 0 has no priors to shadow it: it is dead only
+                            // because its own patterns can't be satisfied under
+                            // the column refinements.
+                            ? $"decision-table row 1 in `{context}` is unreachable: its patterns are " +
+                              "unsatisfiable under the column refinements (no input can reach it)"
+                            : $"decision-table row {rowIndex + 1} in `{context}` is unreachable: " +
+                              "earlier rows already match every input it would (first-match shadowing)",
                         TargetFunction: subject.TargetFunction,
                         Claim: ModuleVcClaim.DecisionTableReachability,
                         Reason: VerificationFailureReason.TableRowUnreachable,
@@ -424,7 +450,7 @@ internal static class DecisionTableGenerator
     // Column planning
     // ------------------------------------------------------------------
 
-    private enum ColKind { Int, Real, StringHybrid }
+    private enum ColKind { Int, Real, StringHybrid, Bool }
 
     private sealed class Column
     {
@@ -557,6 +583,7 @@ internal static class DecisionTableGenerator
         {
             SmtEncodingPolicy.SmtSort.Variants.IntSort => ColKind.Int,
             SmtEncodingPolicy.SmtSort.Variants.RealSort => ColKind.Real,
+            SmtEncodingPolicy.SmtSort.Variants.BoolSort => ColKind.Bool,
             SmtEncodingPolicy.SmtSort.Variants.Uninterpreted when baseType == "String" => ColKind.StringHybrid,
             _ => null,
         };
@@ -576,6 +603,18 @@ internal static class DecisionTableGenerator
                 if (AsThresholdLiteral(p) is { } lit && lit.Kind != LiteralKind.Boolean) return true;
             }
         }
+        return false;
+    }
+
+    /// <summary>Whether <paramref name="table"/> carries a Boolean literal
+    /// pattern (`(true)` / `(false)`) — the finite-domain case owned for
+    /// reachability so a duplicate covered row is flagged.</summary>
+    private static bool HasBooleanLiteralPattern(TableExpr table)
+    {
+        foreach (var row in table.Rows)
+            foreach (var p in row.Patterns)
+                if (p is LiteralExpr { Kind: LiteralKind.Boolean })
+                    return true;
         return false;
     }
 
@@ -613,6 +652,7 @@ internal static class DecisionTableGenerator
                 {
                     ColKind.Int => (Sort)_ctx.IntSort,
                     ColKind.Real => _ctx.RealSort,
+                    ColKind.Bool => _ctx.BoolSort,
                     // A String column rides on an unbounded integer whose named
                     // points are the distinct string literals.
                     _ => _ctx.IntSort,
@@ -709,6 +749,16 @@ internal static class DecisionTableGenerator
         private BoolExpr EncodePattern(Column col, AstNode pattern)
         {
             if (IsWildcard(pattern)) return _ctx.MkTrue();
+
+            if (col.Kind == ColKind.Bool)
+            {
+                // A Boolean column matches by literal equality; wildcards were
+                // handled above. A comparison / non-Boolean literal is invalid.
+                if (pattern is LiteralExpr { Kind: LiteralKind.Boolean } bl)
+                    return _ctx.MkEq((BoolExpr)col.Const!, (BoolExpr)_encoder.Encode(bl, _empty));
+                throw new EncoderUnknownException(
+                    $"non-Boolean pattern on Boolean column `{col.Label}` is not encoded");
+            }
 
             if (ComparisonPatterns.IsLeadingOperatorPattern(pattern))
             {
@@ -826,7 +876,15 @@ internal static class DecisionTableGenerator
             {
                 var raw = model.Eval(c.Const!, true);
                 var rendered = RenderValue(c, raw);
-                fields[c.Label] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: rendered);
+                // Two columns can share a label (`table (x, x)` parses), so
+                // disambiguate the structured key — first occurrence stays bare,
+                // later ones get `#2`, `#3`, … — so every column contributes a
+                // distinct entry and no part of the counter-example is dropped.
+                // The rendered string already lists each column positionally.
+                var key = c.Label;
+                for (var n = 2; fields.ContainsKey(key); n++)
+                    key = $"{c.Label}#{n}";
+                fields[key] = new WitnessModel(WitnessKind.Primitive, PrimitiveValue: rendered);
                 parts.Add($"{c.Label} = {rendered}");
             }
             var witness = new WitnessModel(WitnessKind.Shape, Fields: fields);

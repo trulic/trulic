@@ -79,40 +79,65 @@ internal sealed class ModuleAnalysis
         var fieldAliasBase = new Dictionary<string, string>(StringComparer.Ordinal);
         var allAliases = new Dictionary<string, TypeAliasDecl>(StringComparer.Ordinal);
         // Shapes/entities index unconditionally (last-wins on a cross-module
-        // name clash, matching the alias table below). Variant fields only fill
-        // gaps — see the guarded call — so a variant that shares a name with a
-        // shape/entity never clobbers the declared field type.
-        void Index(string typeName, IReadOnlyList<FieldDecl> fields, bool overwrite = true)
+        // name clash, matching the alias table below).
+        void Index(string typeName, IReadOnlyList<FieldDecl> fields)
         {
             foreach (var f in fields)
-            {
-                var key = (typeName, f.Name);
-                if (overwrite || !fieldTypes.ContainsKey(key))
-                    fieldTypes[key] = f.Type;
-            }
+                fieldTypes[(typeName, f.Name)] = f.Type;
         }
+        // Pass 1 — shapes/entities across every module, so they win any name
+        // clash with a variant (declared aggregate types take precedence).
         foreach (var m in allModules)
         {
             foreach (var shape in m.Declarations.OfType<ShapeDecl>())
                 Index(shape.Name, shape.Fields);
             foreach (var entity in m.Declarations.OfType<EntityDecl>())
                 Index(entity.Name, entity.Fields);
-            // Union variant payload fields are member-accessible off a bound
-            // variant value (`evt.Amount` in a projection handler), so index
-            // them under the variant name too — otherwise such a projection
-            // column can't type and its table VC refuses (#394). Add-if-absent:
-            // a variant whose name collides with a shape/entity (or a
-            // same-named variant already seen) must not overwrite the declared
-            // field type it would otherwise reason over with the wrong sort.
+        }
+        // Pass 2 — union variant payload fields, so a projection column bound
+        // from an event field (`evt.Amount`) types (#394). Add-if-absent so a
+        // variant never clobbers a shape/entity field. Variant-vs-variant
+        // collisions across unions are POISONED: two same-named variants with
+        // DIFFERENTLY-typed same-named fields are ambiguous, so the key is
+        // removed entirely — `MemberDeclaredTypeName` then returns null and the
+        // column un-types (the table Refuses honestly) rather than silently
+        // reasoning over an unrelated variant's sort. Identical-type duplicates
+        // are harmless and keep the entry.
+        var variantFieldType = new Dictionary<(string, string), string>();
+        var poisonedVariantKeys = new HashSet<(string, string)>();
+        foreach (var m in allModules)
             foreach (var union in m.Declarations.OfType<UnionDecl>())
                 foreach (var variant in union.Variants)
-                    Index(variant.Name, variant.Fields, overwrite: false);
+                    foreach (var f in variant.Fields)
+                    {
+                        var key = (variant.Name, f.Name);
+                        if (poisonedVariantKeys.Contains(key))
+                            continue;
+                        if (variantFieldType.TryGetValue(key, out var seenType))
+                        {
+                            // A prior variant already contributed this key. A
+                            // differing declared type is ambiguous → poison.
+                            if (!string.Equals(seenType, f.Type.Name, StringComparison.Ordinal))
+                            {
+                                fieldTypes.Remove(key);
+                                variantFieldType.Remove(key);
+                                poisonedVariantKeys.Add(key);
+                            }
+                        }
+                        else if (!fieldTypes.ContainsKey(key))
+                        {
+                            // Free key (no shape/entity owns it): the variant fills it.
+                            fieldTypes[key] = f.Type;
+                            variantFieldType[key] = f.Type.Name;
+                        }
+                        // else: a shape/entity owns the key — it wins, untouched.
+                    }
+        foreach (var m in allModules)
             foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
             {
                 fieldAliasBase[alias.Name] = alias.BaseType.Name; // last-wins on name clash, mirroring the encoder's by-name sorts
                 allAliases[alias.Name] = alias;
             }
-        }
 
         return new ModuleAnalysis(functions, aliases, fieldTypes, fieldAliasBase, allAliases);
     }

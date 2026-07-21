@@ -130,6 +130,8 @@ pure Shadow(x: Integer): String {
         Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
         Assert.Contains("row 2", dead.Message);
         Assert.Contains("unreachable", dead.Message);
+        // A row shadowed by an earlier row names first-match shadowing.
+        Assert.Contains("first-match shadowing", dead.Message);
     }
 
     // ------------------------------------------------------------------
@@ -220,12 +222,13 @@ pure Ship(zip: String, sub: Decimal): Decimal {
     }
 
     // ------------------------------------------------------------------
-    // Enumeration gate — a purely Boolean table is left to the syntactic
-    // tier: this family enumerates no subjects for it.
+    // Enumeration gate — a purely Boolean table is owned for REACHABILITY
+    // only (finite-domain duplicate-row detection); its coverage stays with
+    // the syntactic exhaustiveness tier, so no coverage subject is emitted.
     // ------------------------------------------------------------------
 
     [Fact]
-    public void BooleanOnlyTable_IsNotOwnedByThisFamily_NoSubjects()
+    public void BooleanOnlyTable_EmitsReachabilityButNotCoverageSubjects()
     {
         var subjects = Subjects(@"
 module Test.Tables
@@ -237,9 +240,8 @@ pure Flag(a: Boolean): Integer {
   };
 }
 ");
-        Assert.DoesNotContain(subjects, s =>
-            s.Claim == ModuleVcClaim.DecisionTableCoverage
-            || s.Claim == ModuleVcClaim.DecisionTableReachability);
+        Assert.DoesNotContain(subjects, s => s.Claim == ModuleVcClaim.DecisionTableCoverage);
+        Assert.Equal(2, subjects.Count(s => s.Claim == ModuleVcClaim.DecisionTableReachability));
     }
 
     // ------------------------------------------------------------------
@@ -604,6 +606,96 @@ pure First(x: PositiveInt): String {
         var dead = Assert.Single(reach, r => r.State == VerificationState.Failed);
         Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
         Assert.Contains("row 1", dead.Message);
+        // Row 0 has no priors to shadow it — the message must blame the
+        // unsatisfiable refinement, not first-match shadowing.
+        Assert.Contains("unsatisfiable under the column refinements", dead.Message);
+        Assert.DoesNotContain("first-match shadowing", dead.Message);
+        Assert.DoesNotContain("earlier rows", dead.Message);
+    }
+
+    // ------------------------------------------------------------------
+    // Codex — a purely-Boolean table gets per-row reachability (the syntactic
+    // tier catches boolean exhaustiveness but not a duplicate covered row).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void BooleanTable_DuplicateRow_IsFlaggedUnreachable()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Flag(b: Boolean): Integer {
+  return table (b) {
+    (true) => 1
+    (true) => 2
+    (false) => 3
+  };
+}
+");
+        // Coverage stays with the syntactic tier — this family emits no
+        // coverage VC for a boolean-only table.
+        Assert.Empty(Coverage(results));
+
+        // Reachability: row 2 (`true`) is dead — row 1 already matched it.
+        var reach = Reachability(results);
+        Assert.Equal(3, reach.Count);
+        var dead = Assert.Single(reach, r => r.State == VerificationState.Failed);
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
+        Assert.Contains("row 2", dead.Message);
+        Assert.Contains("first-match shadowing", dead.Message);
+    }
+
+    [Fact]
+    public void BooleanTable_NoDuplicate_AllRowsReachable()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Flag(b: Boolean): Integer {
+  return table (b) {
+    (true) => 1
+    (false) => 0
+  };
+}
+");
+        Assert.Empty(Coverage(results));
+        var reach = Reachability(results);
+        Assert.Equal(2, reach.Count);
+        Assert.All(reach, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    // ------------------------------------------------------------------
+    // Copilot review — two columns sharing a label must each contribute a
+    // distinct witness field (no clobbering the counter-example).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void DuplicateColumnLabels_EachContributeADistinctWitnessField()
+    {
+        // `table (x, x)` parses; the two columns share the label `x`. The
+        // uncovered set is a bounded box [100,200) × [100,200), so the gap is
+        // Failed with a two-field witness — and neither field is dropped.
+        var results = RunResults(@"
+module Test.Tables
+
+pure Dup(x: Integer): String {
+  return table (x, x) {
+    (< 100, _) => ""a""
+    (>= 200, _) => ""b""
+    (_, < 100) => ""c""
+    (_, >= 200) => ""d""
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+
+        var witness = Assert.IsType<WitnessModel>(cov.Witness);
+        // Both columns present — the second is disambiguated, not clobbered.
+        Assert.Equal(2, witness.Fields!.Count);
+        Assert.True(witness.Fields.ContainsKey("x"));
+        Assert.True(witness.Fields.ContainsKey("x#2"));
     }
 
     // ------------------------------------------------------------------
