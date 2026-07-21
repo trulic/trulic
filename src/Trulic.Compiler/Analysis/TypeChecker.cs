@@ -333,9 +333,10 @@ public sealed class TypeChecker
             }
         }
 
-        foreach (var source in bySource.Keys.OrderBy(k => k, StringComparer.Ordinal))
+        foreach (var group in bySource.OrderBy(kvp => kvp.Key, StringComparer.Ordinal))
         {
-            var reqs = bySource[source];
+            var source = group.Key;
+            var reqs = group.Value;
             var pair = FindIncompatibleTraitPair(reqs);
             if (pair is null)
                 continue;

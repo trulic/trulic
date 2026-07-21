@@ -385,4 +385,56 @@ public class TraitConformanceIssue397Tests
 
         Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
     }
+
+    // Verify/proof/conjecture row equality (VerifyExpectation.ComparisonOp) is
+    // not a BinaryExpr, so a `== value` row on a trait-returning function escaped
+    // the walk and still degraded to interface reference equality. Now flagged at
+    // the row when the function's success type is a trait.
+    [Fact]
+    public void EqualityInVerifyRow_OnTraitReturningFunction_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+
+            trait Auditable {
+              Recorded: Integer
+            }
+
+            shape Log : Auditable {
+              Recorded: Integer
+            }
+
+            pure MakeAudit(n: Integer): Auditable
+              verify "eq" {
+                (5) == Log { Recorded: 5 }
+              }
+            {
+              return Log { Recorded: n };
+            }
+            """);
+
+        var diag = Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("Auditable", diag.Message);
+        // Located at the verify row.
+        Assert.Equal(13, diag.Location.Line);
+    }
+
+    [Fact]
+    public void EqualityInVerifyRow_OnNonTraitReturningFunction_NotFlagged()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            pure Clamp(v: Integer, lo: Integer, hi: Integer): Integer
+              verify "eq" {
+                (5, 0, 100) == 5
+              }
+            {
+              return v;
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
 }

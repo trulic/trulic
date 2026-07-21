@@ -47,6 +47,8 @@ public static class TraitEqualityAnalyzer
                         Walk(check.Condition, scope, table, diagnostics);
                     if (func.Body is not null)
                         Walk(func.Body, scope, table, diagnostics);
+
+                    CheckVerifyRowEquality(func, table, diagnostics);
                     break;
                 case ShapeDecl shape:
                     var shapeScope = FieldScope(shape.Fields);
@@ -148,9 +150,7 @@ public static class TraitEqualityAnalyzer
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.TraitOperandEquality,
-                    $"operator `{b.Operator}` is not defined on trait-typed operand (trait `{trait}`) — " +
-                    "a trait is a structural view with no declared equality, so `==`/`!=` would fall back to " +
-                    "reference equality. Compare the underlying entity, whose `Equals` is defined, instead",
+                    Message(b.Operator, trait),
                     DiagnosticSeverity.Error,
                     b.Location));
             }
@@ -159,6 +159,56 @@ public static class TraitEqualityAnalyzer
         foreach (var child in AstWalk.Children(node))
             Walk(child, scope, table, diagnostics);
     }
+
+    /// <summary>
+    /// A <c>verify</c> / <c>proof</c> / <c>conjecture</c> row's whole-value
+    /// equality (<c>(inputs) == value</c>) is carried by
+    /// <see cref="VerifyExpectation.ComparisonOp"/>, not a <see cref="BinaryExpr"/>,
+    /// so it bypasses the expression walk. When the verified function's success
+    /// type is a trait, that comparison lowers to interface reference equality
+    /// exactly like a body <c>==</c> — flag it at the row. Only the whole-value
+    /// comparison form is affected; an <c>is { … }</c> field-pattern row projects
+    /// individual fields and is left alone.
+    /// </summary>
+    private static void CheckVerifyRowEquality(
+        FunctionDecl func, SymbolTable table, List<Diagnostic> diagnostics)
+    {
+        var successType = ExternContracts.GetSuccessType(func).Name;
+        if (table.ResolveType(successType)?.Declaration is not TraitDecl)
+            return;
+
+        void CheckRows(IReadOnlyList<VerifyAssertion> assertions)
+        {
+            foreach (var assertion in assertions)
+            {
+                var expected = assertion.Expected;
+                if (expected.EqualityValue is null || !EqualityOperators.Contains(expected.ComparisonOp))
+                    continue;
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.TraitOperandEquality,
+                    Message(expected.ComparisonOp, successType),
+                    DiagnosticSeverity.Error,
+                    assertion.Location));
+            }
+        }
+
+        foreach (var block in func.VerifyBlocks)
+            CheckRows(block.Assertions);
+        foreach (var block in func.ProofBlocks)
+            CheckRows(block.Assertions);
+        foreach (var block in func.ConjectureBlocks)
+            CheckRows(block.Assertions);
+    }
+
+    /// <summary>
+    /// The TRULIC2079 message. A trait can be implemented by a shape or an
+    /// entity, so it points at the implementing declaration generally rather than
+    /// assuming an entity.
+    /// </summary>
+    private static string Message(string op, string trait) =>
+        $"operator `{op}` is not defined on trait-typed operand (trait `{trait}`) — " +
+        "a trait is a structural view with no declared equality, so `==`/`!=` would fall back to " +
+        "reference equality. Compare the implementing declaration (the shape or entity) instead";
 
     /// <summary>
     /// The trait name of a trait-typed operand — a bare identifier or a

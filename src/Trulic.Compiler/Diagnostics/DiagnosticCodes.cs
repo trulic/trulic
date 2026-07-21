@@ -645,8 +645,9 @@ public static class DiagnosticCodes
     /// comparison would silently degrade to reference equality — a third equality,
     /// neither the entity's identity nor structural. Forbidden with a located
     /// diagnostic (the #404 fail-closed pattern): composition must never
-    /// introduce an equality the author did not declare. Compare the underlying
-    /// entity, whose <c>Equals</c> override remains available host-side.
+    /// introduce an equality the author did not declare. Compare the implementing
+    /// declaration (a shape or entity) instead, whose <c>Equals</c> remains
+    /// available host-side.
     /// </summary>
     public const string TraitOperandEquality = "TRULIC2079";
 
