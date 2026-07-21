@@ -106,6 +106,8 @@
 | TRULIC2078 | TraitAliasShadowsField |
 | TRULIC2079 | TraitOperandEquality |
 | TRULIC2080 | CrossTraitFieldConflict |
+| TRULIC2081 | ImportCycle |
+| TRULIC2082 | CrossImportCollision |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

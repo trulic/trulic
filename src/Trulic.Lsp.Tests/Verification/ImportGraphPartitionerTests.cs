@@ -63,6 +63,29 @@ public class ImportGraphPartitionerTests
     }
 
     [Fact]
+    public void Partition_DiamondImports_DedupCommonIntoOneComponent()
+    {
+        // #401 (d): Top -> Left -> Common and Top -> Right -> Common. Two paths
+        // reach Common; the closure must contain Common exactly once, and the
+        // whole diamond is a single component.
+        var common = Parse("module Common\n\npure Base(n: Integer): Integer { return n; }");
+        var left = Parse("module Left\n\nimport Common\n\npure L(n: Integer): Integer { return n; }");
+        var right = Parse("module Right\n\nimport Common\n\npure R(n: Integer): Integer { return n; }");
+        var top = Parse("module Top\n\nimport Left\nimport Right\n\npure T(n: Integer): Integer { return n; }");
+
+        var components = ImportGraphPartitioner.Partition(new[]
+        {
+            ("common.trulic", common), ("left.trulic", left),
+            ("right.trulic", right), ("top.trulic", top),
+        });
+
+        var single = Assert.Single(components);
+        Assert.Equal(4, single.Members.Count);
+        // Common appears once despite two import paths reaching it.
+        Assert.Single(single.Members, m => m.FilePath == "common.trulic");
+    }
+
+    [Fact]
     public void Partition_UnknownImport_AddsNoEdge()
     {
         // App imports a module that isn't in the workspace; it stays alone.

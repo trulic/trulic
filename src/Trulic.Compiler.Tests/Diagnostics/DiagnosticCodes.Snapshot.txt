@@ -89,6 +89,8 @@ TRULIC2077	NonExhaustiveVariantMatch
 TRULIC2078	TraitAliasShadowsField
 TRULIC2079	TraitOperandEquality
 TRULIC2080	CrossTraitFieldConflict
+TRULIC2081	ImportCycle
+TRULIC2082	CrossImportCollision
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

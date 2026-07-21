@@ -111,6 +111,51 @@ public class DriverPoolConcurrencyTests
     }
 
     [Fact]
+    public async Task RemovingTransitivelyImportedModule_InvalidatesDependents()
+    {
+        // #401 case 5: a chain Top -> Mid -> Common is one import closure (one
+        // shard). Removing the transitively-imported leaf (Common) changes the
+        // closure membership, so the shard is superseded — its driver disposed —
+        // and the dependents (Mid, Top) are rebuilt on a fresh driver.
+        var factory = new RecordingDriverFactory(VcTier.Instant);
+        using var pool = NewPool(factory);
+
+        var common = File("common.trulic", "Common");
+        var mid = File("mid.trulic", "Mid", importsModule: "Common");
+        var top = File("top.trulic", "Top", importsModule: "Mid");
+        var all = new[] { common, mid, top };
+
+        await pool.ApplyEditAsync(all, "common.trulic", common.Module, default);
+        await pool.ApplyEditAsync(all, "mid.trulic", mid.Module, default);
+        await pool.ApplyEditAsync(all, "top.trulic", top.Module, default);
+
+        // One shard owns the whole closure.
+        var driverBefore = factory.ForFile("top.trulic");
+        Assert.Same(driverBefore, factory.ForFile("mid.trulic"));
+        Assert.Same(driverBefore, factory.ForFile("common.trulic"));
+        Assert.False(driverBefore.Disposed);
+
+        // Remove the transitively-imported leaf.
+        var remaining = new[] { mid, top };
+        await pool.RemoveModuleAsync(remaining, "common.trulic");
+
+        Assert.True(await SpinUntilAsync(() => driverBefore.Disposed),
+            "Removing a transitively-imported module did not invalidate (dispose) its dependents' shard.");
+
+        // Dependents rebuilt on a fresh, live driver — the invalidation took.
+        // (The rebuilt shard is cold until the next edit runs a cycle on it, so
+        // its live driver, not a scheduler snapshot, is what evidences the rebuild.)
+        var driverAfter = factory.ForFile("top.trulic");
+        Assert.NotSame(driverBefore, driverAfter);
+        Assert.False(driverAfter.Disposed);
+        Assert.Same(driverAfter, factory.ForFile("mid.trulic"));
+        // Exactly one live driver remains (the rebuilt Mid+Top shard); the old
+        // closure's driver is gone. Common no longer participates.
+        Assert.Single(factory.All, d => !d.Disposed);
+        Assert.DoesNotContain("Common", driverAfter.ListEntries().Select(e => e.TargetFunction));
+    }
+
+    [Fact]
     public async Task Dispose_DisposesLiveShards_AndDoesNotThrow()
     {
         var factory = new RecordingDriverFactory(VcTier.Instant);
