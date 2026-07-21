@@ -607,6 +607,42 @@ pure First(x: PositiveInt): String {
     }
 
     // ------------------------------------------------------------------
+    // Review-7 — a `let` with an untypeable initializer that SHADOWS an outer
+    // binding must un-type the name, never inherit the outer (wrong) refined
+    // type, which would produce a false unreachable / gap.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void ShadowingLet_UntypeableInitializer_DoesNotInheritOuterRefinedType()
+    {
+        // The outer `x` is PositiveInt (value > 0); the shadowing `let x` binds
+        // an untypeable arithmetic expression. The column must NOT be typed as
+        // PositiveInt — otherwise `(< 0)` would be falsely flagged unreachable.
+        var results = RunResults(@"
+module Test.Tables
+
+type PositiveInt: Integer check value > 0 rejects NonPositive(""np"")
+
+pure Shadow(x: PositiveInt): String {
+  let x = x + 1;
+  return table (x) {
+    (< 0) => ""neg""
+    (_) => ""rest""
+  };
+}
+");
+        // The column is un-typed, so the table refuses honestly rather than
+        // reasoning over PositiveInt's domain.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+
+        // Crucially, no row is falsely reported unreachable.
+        Assert.DoesNotContain(Reachability(results),
+            r => r.Reason == VerificationFailureReason.TableRowUnreachable);
+    }
+
+    // ------------------------------------------------------------------
     // Finding D — a projection event-payload field column types (union
     // variant fields resolve), so the table discharges instead of refusing.
     // ------------------------------------------------------------------

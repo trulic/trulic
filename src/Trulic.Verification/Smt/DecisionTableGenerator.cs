@@ -44,9 +44,11 @@ namespace Trulic.Verification.Smt;
 ///   uncovered region ⇒ <c>Refused</c>
 ///   (<see cref="VerificationFailureReason.TableDomainOpen"/>), the
 ///   wildcard-required case §4.7.3 keeps a TRULIC2014 warning.</item>
-///   <item><b>Reachability</b> (per row <c>i ≥ 1</c>):
+///   <item><b>Reachability</b> (per row, including row 0):
 ///   <c>rowᵢ ∧ ¬(⋁ rows&lt;ᵢ)</c> UNSAT ⇒ the row is fully shadowed ⇒
-///   <c>Failed</c>. Partial overlap stays SAT and permitted (first-match).</item>
+///   <c>Failed</c> (row 0 has no priors, so it is checked for satisfiability
+///   under the refinement). Partial overlap stays SAT and permitted
+///   (first-match).</item>
 /// </list>
 /// </summary>
 internal static class DecisionTableGenerator
@@ -56,7 +58,7 @@ internal static class DecisionTableGenerator
     /// <summary>
     /// Enumerate the decision-table VC obligations for <paramref name="module"/>
     /// without invoking Z3 — one coverage subject per encodable-or-refusing
-    /// table, plus one reachability subject per row after the first when the
+    /// table, plus one reachability subject per row when the
     /// table's columns all encode. Column-type resolution is Z3-free (it walks
     /// the alias chain via <see cref="ModuleAnalysis"/>), so the subject set a
     /// discharge produces is fixed here.
@@ -988,7 +990,20 @@ internal static class DecisionTableGenerator
                         {
                             Visit(let.Value, local, sites, analysis);
                             var inferred = InferLetType(let, local, analysis);
-                            if (inferred is not null) local[let.Name] = inferred;
+                            if (inferred is not null)
+                            {
+                                local[let.Name] = inferred;
+                            }
+                            else
+                            {
+                                // An untypeable initializer must not leave the
+                                // name bound to an outer (shadowed) type — that
+                                // would type a `table(name)` column with the
+                                // wrong refined domain and produce a false
+                                // unreachable / gap. Drop it so the column is
+                                // untyped and the table Refuses honestly.
+                                local.Remove(let.Name);
+                            }
                         }
                         else
                         {

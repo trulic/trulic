@@ -23,6 +23,36 @@ public class ModuleAnalysisTests
     }
 
     [Fact]
+    public void VariantFieldIndexing_DoesNotClobberACollidingShapeField()
+    {
+        // #394 review: variant fields index add-if-absent, so a variant whose
+        // name collides with a shape (both `Paid`, both field `Amount`, but
+        // different types) must not overwrite the shape's declared field type —
+        // otherwise a downstream VC would reason over the wrong sort.
+        var module = TrulicParser.Parse(
+            "module M\n" +
+            "shape Paid {\n  Amount: Decimal\n}\n" +
+            "union Ev {\n  Paid(Amount: String)\n}\n");
+        var analysis = ModuleAnalysis.Build(module);
+
+        Assert.Equal("Decimal", analysis.MemberDeclaredTypeName("Paid", "Amount"));
+        Assert.Equal("Decimal", analysis.MemberBaseTypeName("Paid", "Amount"));
+    }
+
+    [Fact]
+    public void VariantFieldIndexing_ResolvesANonCollidingVariantField()
+    {
+        // The round-6 fix still works: a variant field whose name collides with
+        // nothing resolves to the variant's declared payload type.
+        var module = TrulicParser.Parse(
+            "module M\nunion Ev {\n  Bumped(Amount: Integer)\n}\n");
+        var analysis = ModuleAnalysis.Build(module);
+
+        Assert.Equal("Integer", analysis.MemberDeclaredTypeName("Bumped", "Amount"));
+        Assert.Equal("Integer", analysis.MemberBaseTypeName("Bumped", "Amount"));
+    }
+
+    [Fact]
     public void MemberBaseTypeName_ResolvesImportedField_WhenBuiltWithAllModules()
     {
         // #364 cross-module: a field on an imported shape must still type to its

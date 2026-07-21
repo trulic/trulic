@@ -78,10 +78,18 @@ internal sealed class ModuleAnalysis
         var fieldTypes = new Dictionary<(string, string), TypeRef>();
         var fieldAliasBase = new Dictionary<string, string>(StringComparer.Ordinal);
         var allAliases = new Dictionary<string, TypeAliasDecl>(StringComparer.Ordinal);
-        void Index(string typeName, IReadOnlyList<FieldDecl> fields)
+        // Shapes/entities index unconditionally (last-wins on a cross-module
+        // name clash, matching the alias table below). Variant fields only fill
+        // gaps — see the guarded call — so a variant that shares a name with a
+        // shape/entity never clobbers the declared field type.
+        void Index(string typeName, IReadOnlyList<FieldDecl> fields, bool overwrite = true)
         {
             foreach (var f in fields)
-                fieldTypes[(typeName, f.Name)] = f.Type;
+            {
+                var key = (typeName, f.Name);
+                if (overwrite || !fieldTypes.ContainsKey(key))
+                    fieldTypes[key] = f.Type;
+            }
         }
         foreach (var m in allModules)
         {
@@ -92,10 +100,13 @@ internal sealed class ModuleAnalysis
             // Union variant payload fields are member-accessible off a bound
             // variant value (`evt.Amount` in a projection handler), so index
             // them under the variant name too — otherwise such a projection
-            // column can't type and its table VC refuses (#394).
+            // column can't type and its table VC refuses (#394). Add-if-absent:
+            // a variant whose name collides with a shape/entity (or a
+            // same-named variant already seen) must not overwrite the declared
+            // field type it would otherwise reason over with the wrong sort.
             foreach (var union in m.Declarations.OfType<UnionDecl>())
                 foreach (var variant in union.Variants)
-                    Index(variant.Name, variant.Fields);
+                    Index(variant.Name, variant.Fields, overwrite: false);
             foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
             {
                 fieldAliasBase[alias.Name] = alias.BaseType.Name; // last-wins on name clash, mirroring the encoder's by-name sorts

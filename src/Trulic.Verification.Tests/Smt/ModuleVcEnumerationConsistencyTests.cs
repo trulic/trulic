@@ -26,7 +26,7 @@ public class ModuleVcEnumerationConsistencyTests
     //  - match: Sign (Fast)
     //  - invariant: Activate×Balance (Instant — disjoint),
     //    Deposit×Balance (Background — overlapping)
-    //  - decision table: Tier coverage (Fast) + row-2 reachability (Fast)
+    //  - decision table: Tier coverage (Fast) + per-row reachability (Fast)
     private const string Source = @"
 module Test.Consistency
 

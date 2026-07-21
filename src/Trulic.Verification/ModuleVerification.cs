@@ -29,7 +29,9 @@ public enum ModuleVcClaim
     /// Decision-table per-row reachability (#394): under first-match
     /// semantics a row must match at least one input no earlier row already
     /// claims (<c>rowᵢ ∧ ¬(⋁ rows&lt;ᵢ)</c> SAT). A fully-shadowed row is dead
-    /// code (Failed). One VC per row after the first.
+    /// code (Failed). One VC per row — including row 0, which under a refined
+    /// column can be dead over the refined domain with no earlier row to
+    /// shadow it.
     /// </summary>
     DecisionTableReachability,
 }
