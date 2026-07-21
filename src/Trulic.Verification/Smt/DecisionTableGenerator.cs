@@ -278,7 +278,7 @@ internal static class DecisionTableGenerator
         // a table is certifiably total without SMT — Refusing it would falsely
         // claim coverage is uncertifiable. Refuse only a wildcard-less
         // unencodable table, whose totality genuinely can't be established here.
-        if (PlanColumns(table, scope, analysis) is null)
+        if (PlanColumns(table, scope, analysis) is not { } columns)
         {
             var wildcardRow = FirstAllWildcardRowIndex(table);
             if (wildcardRow < 0)
@@ -300,16 +300,18 @@ internal static class DecisionTableGenerator
             return;
         }
 
-        // Every column encodes (numeric / string-hybrid / boolean).
-        //  - numeric/string literal-threshold tables: always emit coverage (this
-        //    VC is the real totality proof; the syntactic tier only warns).
-        //  - Boolean-only tables (encode, but no numeric/string threshold): emit
-        //    coverage only where the syntactic tier doesn't already run boolean
-        //    exhaustiveness (alias-check / transition roots), so it isn't
-        //    double-reported.
-        var literalThreshold = IsLiteralThresholdTable(table);
-        var booleanOnly = !literalThreshold;
-        if (literalThreshold || (booleanOnly && !syntacticExhaustiveness))
+        // Every column encodes (numeric / string-hybrid / boolean). Suppress the
+        // coverage subject ONLY for a PURELY-Boolean table on a root the
+        // syntactic exhaustiveness tier already owns (so it isn't double-
+        // reported). "Purely Boolean" is derived from the PLANNED COLUMN KINDS,
+        // not pattern shape: a mixed table whose numeric/string dimension is only
+        // `_`-matched still carries an encodable non-Bool column the solver must
+        // check, so it MUST get a coverage subject even with no numeric literal
+        // pattern (#394 review — else its `flag = false` slice silent-passes).
+        var booleanOnly = true;
+        foreach (var c in columns)
+            if (c.Kind != ColKind.Bool) { booleanOnly = false; break; }
+        if (!(booleanOnly && syntacticExhaustiveness))
             subjects.Add(Coverage());
 
         // Reachability subjects — one per row (row 0 included: under a refinement
@@ -756,24 +758,6 @@ internal static class DecisionTableGenerator
             _ => null,
         };
 
-    /// <summary>
-    /// Whether this family owns <paramref name="table"/>: it carries at least
-    /// one comparison predicate or a non-Boolean (numeric / string) literal
-    /// threshold.
-    /// </summary>
-    private static bool IsLiteralThresholdTable(TableExpr table)
-    {
-        foreach (var row in table.Rows)
-        {
-            foreach (var p in row.Patterns)
-            {
-                if (ComparisonPatterns.IsLeadingOperatorPattern(p)) return true;
-                if (AsThresholdLiteral(p) is { } lit && lit.Kind != LiteralKind.Boolean) return true;
-            }
-        }
-        return false;
-    }
-
     /// <summary>Whether some row matches everything (every pattern is a
     /// wildcard) — coverage is then trivially total, so an unencodable table
     /// with such a catch-all needs no Refused coverage row.</summary>
@@ -796,14 +780,6 @@ internal static class DecisionTableGenerator
             if (allWild) return i;
         }
         return -1;
-    }
-
-    // A literal pattern, unwrapping a unary sign on a numeric literal.
-    private static LiteralExpr? AsThresholdLiteral(AstNode pattern)
-    {
-        var node = pattern;
-        if (node is UnaryExpr { Operator: "-" or "+" } u) node = u.Operand;
-        return node as LiteralExpr;
     }
 
     // ------------------------------------------------------------------

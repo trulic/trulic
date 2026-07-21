@@ -20,6 +20,11 @@ public class DecisionTableGeneratorTests
     private static IReadOnlyList<VerificationResult> RunResults(string source) =>
         ModuleVcGenerator.Run(new[] { TrulicParser.Parse(source) }, new[] { "t.trulic" }).Results;
 
+    private static IReadOnlyList<VerificationResult> RunResultsMulti(params string[] sources) =>
+        ModuleVcGenerator.Run(
+            sources.Select(TrulicParser.Parse).ToArray(),
+            sources.Select((_, i) => $"m{i}.trulic").ToArray()).Results;
+
     private static List<VerificationResult> Coverage(IEnumerable<VerificationResult> rows) =>
         rows.Where(r => r.Claim == ModuleVcClaim.DecisionTableCoverage).ToList();
 
@@ -1578,5 +1583,116 @@ pure Handle(evt: Ev, amount: PositiveInt): Integer {
         // Coverage total via the wildcard; crucially no row is falsely unreachable.
         Assert.DoesNotContain(Reachability(results),
             r => r.State == VerificationState.Failed);
+    }
+
+    // ------------------------------------------------------------------
+    // Round-13 Codex :312 — the coverage-emit gate classifies "purely Boolean"
+    // from the PLANNED COLUMN KINDS, not pattern shape. A mixed table whose
+    // numeric column is only `_`-matched still gets a coverage subject on a
+    // syntactic-tier (function-body) root, so its Boolean/numeric gap can't
+    // silent-pass.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void MixedTable_NumericOnlyWildcardMatched_Exhaustive_OnFunctionRoot_CoverageVerified()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer, flag: Boolean): Integer {
+  return table (x, flag) {
+    (_, true) => 1
+    (_, false) => 0
+  };
+}
+");
+        // No numeric literal/comparison pattern, but `x` is an encodable non-Bool
+        // column — so a coverage subject IS emitted (previously suppressed as
+        // "boolean-only"), and the table is total over flag → Verified.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void MixedTable_NumericOnlyWildcardMatched_Gap_OnFunctionRoot_CoverageFailed_WithBoolWitness()
+    {
+        // A bounded numeric type (Pct) so the missing `flag = false` slice is a
+        // BOUNDED hole (0..100) → Failed with a witness naming flag = false —
+        // not silently skipped. (With an unbounded Integer column the same shape
+        // is a genuinely open domain → Refused; see the report note.)
+        var results = RunResults(@"
+module Test.Tables
+
+type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
+
+pure Route(x: Pct, flag: Boolean): Integer {
+  return table (x, flag) {
+    (_, true) => 1
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+        var witness = Assert.IsType<WitnessModel>(cov.Witness);
+        Assert.Equal("false", witness.Fields!["flag"].PrimitiveValue);
+    }
+
+    [Fact]
+    public void BooleanOnlyTable_OnFunctionRoot_StillEmitsNoCoverageSubject()
+    {
+        // Control: a purely-Boolean table on a syntactic-tier root is still owned
+        // by the syntactic exhaustiveness tier — no coverage subject here, so no
+        // double-report (unchanged by the column-kind reclassification).
+        var subjects = Subjects(@"
+module Test.Tables
+
+pure Flag(a: Boolean, b: Boolean): Integer {
+  return table (a, b) {
+    (true, true) => 1
+    (_, _) => 0
+  };
+}
+");
+        Assert.DoesNotContain(subjects, s => s.Claim == ModuleVcClaim.DecisionTableCoverage);
+    }
+
+    // ------------------------------------------------------------------
+    // Round-13 Codex :127 — a same-named variant in an UNRELATED, non-imported
+    // module must not poison this module's variant payload type: the match-arm
+    // table still types its column and catches its gap (not a false Refuse).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void MatchArmPayload_UnrelatedModuleSameVariant_StillTypes_GapCaught()
+    {
+        var results = RunResultsMulti(
+            @"module Test.A
+
+union Ev {
+  Bumped(Amount: Integer)
+  Reset
+}
+
+pure Handle(evt: Ev): Integer {
+  return match evt {
+    Bumped(amount) => table (amount) {
+      (< 0) => 1
+      (>= 10) => 2
+    }
+    Reset => 0
+  };
+}",
+            // Test.B is NOT imported by Test.A; its differing `Bumped(String)`
+            // must stay invisible so A's positional `amount` still types Integer.
+            @"module Test.B
+
+union Ev2 {
+  Bumped(Label: String)
+  Idle
+}");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
 }

@@ -134,4 +134,57 @@ public class ModuleAnalysisTests
         Assert.Null(analysis.MemberBaseTypeName("Order", "Nope"));
         Assert.Null(analysis.MemberBaseTypeName("Ghost", "Rate"));
     }
+
+    [Fact]
+    public void VariantPayloadTypeName_ResolvesPositionalField()
+    {
+        var module = TrulicParser.Parse(
+            "module M\nunion Ev {\n  Bumped(Amount: Integer)\n}\n");
+        var analysis = ModuleAnalysis.Build(module);
+        Assert.Equal("Integer", analysis.VariantPayloadTypeName("Bumped", 0));
+        Assert.Null(analysis.VariantPayloadTypeName("Bumped", 1)); // out of range
+        Assert.Null(analysis.VariantPayloadTypeName("Ghost", 0));  // unknown variant
+    }
+
+    [Fact]
+    public void VariantIndexing_UnrelatedNonImportedModule_DoesNotPoison()
+    {
+        // #394 review: a same-named variant in a DIFFERENT, non-imported module
+        // must not poison this module's variant payload type. Only `module` and
+        // its import closure are visible for variant indexing, so an unrelated
+        // sibling merely parsed in the same run cannot make A's `Bumped`
+        // ambiguous — a real completeness regression otherwise.
+        var a = TrulicParser.Parse("module A\nunion Ev {\n  Bumped(Amount: Integer)\n}");
+        var b = TrulicParser.Parse("module B\nunion Ev2 {\n  Bumped(Amount: String)\n}");
+
+        var analysis = ModuleAnalysis.Build(a, new[] { a, b });
+        Assert.Equal("Integer", analysis.MemberDeclaredTypeName("Bumped", "Amount"));
+        Assert.Equal("Integer", analysis.VariantPayloadTypeName("Bumped", 0));
+    }
+
+    [Fact]
+    public void VariantIndexing_ImportedDifferingVariant_StillPoisonsHonestly()
+    {
+        // The genuinely-imported case still poisons: A imports B, so B's differing
+        // `Bumped(String)` is visible and the collision is real ambiguity.
+        var a = TrulicParser.Parse("module A\nimport B\nunion Ev {\n  Bumped(Amount: Integer)\n}");
+        var b = TrulicParser.Parse("module B\nunion Ev2 {\n  Bumped(Amount: String)\n}");
+
+        var analysis = ModuleAnalysis.Build(a, new[] { a, b });
+        Assert.Null(analysis.MemberDeclaredTypeName("Bumped", "Amount"));
+        Assert.Null(analysis.VariantPayloadTypeName("Bumped", 0));
+    }
+
+    [Fact]
+    public void VariantIndexing_TransitiveImport_IsVisibleAndPoisons()
+    {
+        // Visibility is the TRANSITIVE closure: A imports B imports C, so C's
+        // differing `Bumped` reaches A and poisons honestly.
+        var a = TrulicParser.Parse("module A\nimport B\nunion Ev {\n  Bumped(Amount: Integer)\n}");
+        var b = TrulicParser.Parse("module B\nimport C\nunion Evb {\n  Idle\n}");
+        var c = TrulicParser.Parse("module C\nunion Evc {\n  Bumped(Amount: String)\n}");
+
+        var analysis = ModuleAnalysis.Build(a, new[] { a, b, c });
+        Assert.Null(analysis.VariantPayloadTypeName("Bumped", 0));
+    }
 }

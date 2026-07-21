@@ -67,6 +67,35 @@ internal sealed class ModuleAnalysis
     public static ModuleAnalysis Build(ModuleDecl module) => Build(module, new[] { module });
 
     /// <summary>
+    /// The modules visible to <paramref name="module"/> for variant resolution:
+    /// itself plus every module reachable through its transitive
+    /// <c>import</c> closure (matched by module name, the same key import
+    /// resolution uses). A module in <paramref name="allModules"/> that
+    /// <paramref name="module"/> does not (transitively) import is excluded, so
+    /// it cannot poison a variant payload type.
+    /// </summary>
+    private static List<ModuleDecl> ImportClosure(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+    {
+        var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        foreach (var m in allModules)
+            byName[m.Name] = m; // names are unique per run; last-wins is harmless
+        var visible = new List<ModuleDecl>();
+        var seen = new HashSet<string>(StringComparer.Ordinal) { module.Name };
+        var queue = new Queue<ModuleDecl>();
+        queue.Enqueue(module);
+        while (queue.Count > 0)
+        {
+            var m = queue.Dequeue();
+            visible.Add(m);
+            foreach (var import in m.Imports)
+                if (seen.Add(import.ModulePath) && byName.TryGetValue(import.ModulePath, out var target))
+                    queue.Enqueue(target);
+        }
+        return visible;
+    }
+
+    /// <summary>
     /// Build per-module analysis. <paramref name="allModules"/> is the full set
     /// in scope: function and alias resolution stays scoped to
     /// <paramref name="module"/> (existing behavior), but member-projection
@@ -114,6 +143,16 @@ internal sealed class ModuleAnalysis
         // column un-types (the table Refuses honestly) rather than silently
         // reasoning over an unrelated variant's sort. Identical-type duplicates
         // are harmless and keep the entry.
+        //
+        // Scope variant indexing to the modules VISIBLE to `module` — itself
+        // plus its transitive import closure — NOT the whole run: an UNRELATED,
+        // non-imported module must not poison a valid variant's payload type
+        // (#394 review). A same-named variant reachable only in some sibling that
+        // `module` never imports is not in scope for `module`'s match arms, so it
+        // cannot make them ambiguous. (Shapes/entities in pass 1 stay
+        // cross-module for #364 imported-field resolution — it is specifically
+        // the variant poison that must not cross a non-import boundary.)
+        var visibleModules = ImportClosure(module, allModules);
         // Ordered payload-field declared types per variant name, with the same
         // poison-on-conflict rule as the by-name index: two unions declaring a
         // same-named variant with a DIFFERENT ordered payload shape (arity or
@@ -122,7 +161,7 @@ internal sealed class ModuleAnalysis
         var poisonedPositional = new HashSet<string>(StringComparer.Ordinal);
         var variantFieldType = new Dictionary<(string, string), string>();
         var poisonedVariantKeys = new HashSet<(string, string)>();
-        foreach (var m in allModules)
+        foreach (var m in visibleModules)
             foreach (var union in m.Declarations.OfType<UnionDecl>())
                 foreach (var variant in union.Variants)
                 {
