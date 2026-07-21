@@ -320,6 +320,55 @@ public class MessageSnapshotTests
                   return "x";
                 }
                 """,
+
+            // #397 case 1 — two traits require the same field at incompatible
+            // types; one dedicated conflict diagnostic at the declaration.
+            ["semantic-cross-trait-field-conflict"] = """
+                module Test.Sem
+
+                trait Auditable {
+                  Recorded: Decimal
+                }
+
+                trait Scheduled {
+                  Recorded: Integer
+                }
+
+                shape Event : Auditable, Scheduled {
+                  Recorded: Decimal
+                }
+                """,
+
+            // #397 case 2 — an implement alias shadows a same-named direct
+            // field; the alias wins, flagged as a deliberate shadow (warning).
+            ["semantic-trait-alias-shadows-field"] = """
+                module Test.Sem
+
+                trait Scheduled {
+                  Recorded: Integer
+                }
+
+                shape Event : Scheduled {
+                  Recorded: Decimal
+                  ScheduledAt: Integer
+                  implement Scheduled {
+                    Recorded = ScheduledAt
+                  }
+                }
+                """,
+
+            // #397 case 4 — `==` on trait-typed operands is forbidden.
+            ["semantic-trait-operand-equality"] = """
+                module Test.Sem
+
+                trait Auditable {
+                  Recorded: Integer
+                }
+
+                pure SameAudit(a: Auditable, b: Auditable): Boolean {
+                  return a == b;
+                }
+                """,
         };
 
     public static TheoryData<string> SemanticCaseNames()

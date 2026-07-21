@@ -400,6 +400,16 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, NumericNarrowingAnalyzer.Analyze(module, tables[module.Name]));
 
+        // Phase 19: forbid `==` / `!=` on a trait-typed operand (#397 case 4).
+        // Traits lower to bare interfaces with no declared equality, so the
+        // comparison would silently degrade to reference equality — a third
+        // equality the author never declared. Surfaced as a located TRULIC2079
+        // (the #404 fail-closed pattern) rather than shipping the surprise. Runs
+        // on the rewritten AST with the module's symbol table so operand types
+        // resolve as codegen sees them.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name, TraitEqualityAnalyzer.Analyze(module, tables[module.Name]));
+
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
         // VerifyRunner pass empty lists when the input directory has no

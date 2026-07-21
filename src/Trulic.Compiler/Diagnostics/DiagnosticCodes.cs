@@ -627,6 +627,43 @@ public static class DiagnosticCodes
     /// </summary>
     public const string DivisionResultRequiresExplicitRounding = "TRULIC2076";
 
+    /// <summary>
+    /// Two traits a shape/entity implements both require a field of the same
+    /// name at structurally incompatible types (#397 case 1). A trait is a pure
+    /// structural view, so a single underlying field cannot satisfy both
+    /// requirements at once — checking each trait in isolation would ping-pong
+    /// the author between the two type demands with no exit. Reported once at the
+    /// declaration site, naming both traits, the field, and the two types, and
+    /// pointing at the resolution: map one requirement onto a distinct field with
+    /// an <c>implement</c> block. The per-trait <c>TraitNotSatisfied</c> that the
+    /// same field would otherwise raise is suppressed, so the conflict is the
+    /// single, actionable diagnostic.
+    /// </summary>
+    public const string CrossTraitFieldConflict = "TRULIC2077";
+
+    /// <summary>
+    /// An <c>implement</c> block maps a trait field to a source path while the
+    /// declaration also has a direct field of the trait field's own name (#397
+    /// case 2). The explicit mapping takes precedence — codegen emits the trait's
+    /// view from the alias, not the same-named direct field — so the shadowing is
+    /// flagged to keep it deliberate. Default severity <c>warning</c>: the code is
+    /// well-defined (the alias wins), but a reader seeing both a <c>Total</c>
+    /// field and <c>implement … { Total = GrandTotal }</c> should be told which
+    /// one the trait sees.
+    /// </summary>
+    public const string TraitAliasShadowsField = "TRULIC2078";
+
+    /// <summary>
+    /// A <c>==</c> / <c>!=</c> comparison has a trait-typed operand (#397 case 4).
+    /// A trait lowers to a bare C# interface with no declared equality, so the
+    /// comparison would silently degrade to reference equality — a third equality,
+    /// neither the entity's identity nor structural. Forbidden with a located
+    /// diagnostic (the #404 fail-closed pattern): composition must never
+    /// introduce an equality the author did not declare. Compare the underlying
+    /// entity, whose <c>Equals</c> override remains available host-side.
+    /// </summary>
+    public const string TraitOperandEquality = "TRULIC2079";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

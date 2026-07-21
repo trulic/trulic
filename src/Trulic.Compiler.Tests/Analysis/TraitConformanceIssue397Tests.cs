@@ -1,0 +1,308 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// #397 — trait conformance across cross-cutting interactions. The ratified
+/// decision keeps a trait a pure structural view: cross-trait conflicts and
+/// alias shadowing get explicit diagnostics, while transitions and equality
+/// stay owned by the implementing declaration.
+/// </summary>
+public class TraitConformanceIssue397Tests
+{
+    // Case 1 & 2 run through the type checker in isolation (matching the other
+    // trait-conformance tests); case 3 & 4 run through the full analyzer so the
+    // transition phase and the equality analyzer are wired exactly as shipped.
+    private static IReadOnlyList<Diagnostic> TypeCheck(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        return new TypeChecker(symbols).Check(module);
+    }
+
+    private static IReadOnlyList<Diagnostic> Analyze(string source) =>
+        SemanticAnalyzer.Analyze(new[] { TrulicParser.Parse(source) }).Diagnostics;
+
+    // =====================================================================
+    // Case 1 — cross-trait field conflict (TRULIC2077)
+    // =====================================================================
+
+    [Fact]
+    public void CrossTrait_SameField_IncompatibleTypes_ProducesTRULIC2077_AtDeclaration()
+    {
+        var diagnostics = TypeCheck("""
+            module Test.Traits
+            trait Auditable {
+              Recorded: Decimal
+            }
+            trait Scheduled {
+              Recorded: Integer
+            }
+            shape Event : Auditable, Scheduled {
+              Recorded: Decimal
+            }
+            """);
+
+        var conflict = Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.CrossTraitFieldConflict);
+        Assert.Equal(DiagnosticSeverity.Error, conflict.Severity);
+        Assert.Contains("'Auditable'", conflict.Message);
+        Assert.Contains("'Scheduled'", conflict.Message);
+        Assert.Contains("'Recorded'", conflict.Message);
+        Assert.Contains("Decimal", conflict.Message);
+        Assert.Contains("Integer", conflict.Message);
+        Assert.Contains("implement", conflict.Message);
+        // Located at the shape declaration (line 8), pointing at the composite.
+        Assert.Equal(8, conflict.Location.Line);
+
+        // The ping-pong per-trait TraitNotSatisfied is suppressed: the conflict
+        // is the single, actionable diagnostic (no exit → one exit).
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+        Assert.Single(diagnostics);
+    }
+
+    [Fact]
+    public void CrossTrait_SameField_CompatibleTypes_NoConflict()
+    {
+        var diagnostics = TypeCheck("""
+            module Test.Traits
+            trait Auditable {
+              Recorded: Integer
+            }
+            trait Scheduled {
+              Recorded: Integer
+            }
+            shape Event : Auditable, Scheduled {
+              Recorded: Integer
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.CrossTraitFieldConflict);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+    }
+
+    [Fact]
+    public void CrossTrait_Conflict_ResolvedByImplementAlias_NoConflict()
+    {
+        // The resolution the conflict diagnostic points at: map one trait's
+        // requirement onto a distinct field so the two no longer share a source.
+        var diagnostics = TypeCheck("""
+            module Test.Traits
+            trait Auditable {
+              Recorded: Decimal
+            }
+            trait Scheduled {
+              Recorded: Integer
+            }
+            shape Event : Auditable, Scheduled {
+              Recorded: Decimal
+              ScheduledAt: Integer
+              implement Scheduled {
+                Recorded = ScheduledAt
+              }
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.CrossTraitFieldConflict);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+        // Aliasing away a same-named field is the sanctioned fix but still a
+        // shadow — flagged so it stays deliberate (case 2).
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitAliasShadowsField);
+    }
+
+    // =====================================================================
+    // Case 2 — implement alias vs real field (KEYSTONE)
+    // =====================================================================
+
+    [Fact]
+    public void AliasShadowingSameNamedField_AliasWins_NoTraitNotSatisfied()
+    {
+        // The direct `Recorded` field (Decimal) does NOT match the trait's
+        // Integer, but the explicit alias maps `Recorded` onto `ScheduledAt`
+        // (Integer). Codegen emits the interface member from the alias, so the
+        // checker must agree: the alias wins, no TraitNotSatisfied.
+        var diagnostics = TypeCheck("""
+            module Test.Traits
+            trait Scheduled {
+              Recorded: Integer
+            }
+            shape Event : Scheduled {
+              Recorded: Decimal
+              ScheduledAt: Integer
+              implement Scheduled {
+                Recorded = ScheduledAt
+              }
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+
+        var shadow = Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.TraitAliasShadowsField);
+        Assert.Equal(DiagnosticSeverity.Warning, shadow.Severity);
+        Assert.Contains("'Recorded'", shadow.Message);
+        Assert.Contains("ScheduledAt", shadow.Message);
+        Assert.Contains("'Scheduled'", shadow.Message);
+        // Located at the mapping, not the declaration.
+        Assert.Equal(9, shadow.Location.Line);
+        Assert.Single(diagnostics);
+    }
+
+    [Fact]
+    public void AliasShadowing_WithWrongAliasType_StillReportsBothTypeMismatchAndShadow()
+    {
+        // Alias precedence does not waive type checking: the mapped path's type
+        // is still verified against the trait requirement (the full-path check),
+        // and the shadow of the same-named field is still flagged.
+        var diagnostics = TypeCheck("""
+            module Test.Traits
+            trait Scheduled {
+              Recorded: Integer
+            }
+            shape Event : Scheduled {
+              Recorded: Integer
+              Other: Decimal
+              implement Scheduled {
+                Recorded = Other
+              }
+            }
+            """);
+
+        var mismatch = Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+        Assert.Contains("Other", mismatch.Message);
+        Assert.Contains("Integer", mismatch.Message);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitAliasShadowsField);
+    }
+
+    [Fact]
+    public void AliasIdentityMapping_OverSameNamedField_IsNotAShadow()
+    {
+        // `Recorded = Recorded` is a redundant identity mapping onto the very
+        // field of the trait's name — nothing is shadowed, so no warning.
+        var diagnostics = TypeCheck("""
+            module Test.Traits
+            trait Scheduled {
+              Recorded: Integer
+            }
+            shape Event : Scheduled {
+              Recorded: Integer
+              implement Scheduled {
+                Recorded = Recorded
+              }
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitAliasShadowsField);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitNotSatisfied);
+    }
+
+    // =====================================================================
+    // Case 3 — trait field as `transitions on` state field
+    // Transitions are NOT part of the trait contract; a nonexistent target
+    // field is a located diagnostic (already TRULIC2065 post-#463). Pinned so
+    // the "read-only structural view" decision cannot silently regress.
+    // =====================================================================
+
+    [Fact]
+    public void TransitionsOnNonexistentField_ProducesLocatedTRULIC2065()
+    {
+        var diagnostics = Analyze("""
+            module Test.T
+            union Status { Draft, Active }
+            shape Order {
+              Name: String
+              transitions on State {
+                Go() {
+                  Draft => Active
+                }
+              }
+            }
+            """);
+
+        var diag = Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.InvalidTransitionTargetField);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("State", diag.Message);
+        Assert.Contains("Order", diag.Message);
+        Assert.Equal(5, diag.Location.Line);
+    }
+
+    // =====================================================================
+    // Case 4 — entity + trait equality forbidden (TRULIC2079)
+    // =====================================================================
+
+    [Fact]
+    public void EqualityOnTraitTypedParams_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            pure SameAudit(a: Auditable, b: Auditable): Boolean {
+              return a == b;
+            }
+            """);
+
+        var diag = Assert.Single(
+            diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("==", diag.Message);
+        Assert.Contains("Auditable", diag.Message);
+        Assert.Equal(6, diag.Location.Line);
+    }
+
+    [Fact]
+    public void InequalityOnTraitTypedParams_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            pure DiffAudit(a: Auditable, b: Auditable): Boolean {
+              return a != b;
+            }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    [Fact]
+    public void EqualityOnTraitTypedMemberAccess_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            shape Wrapper {
+              View: Auditable
+            }
+            pure Cmp(x: Wrapper, y: Wrapper): Boolean {
+              return x.View == y.View;
+            }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    [Fact]
+    public void EqualityOnNonTraitOperands_NotFlagged()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            pure SameInt(a: Integer, b: Integer): Boolean {
+              return a == b;
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+}

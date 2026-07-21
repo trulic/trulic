@@ -201,14 +201,24 @@ public sealed class TypeChecker
         foreach (var field in fields)
             CheckTypeRef(field.Type);
 
-        // Trait conformance
+        // Trait conformance. Resolve every implemented trait first so a
+        // cross-trait field conflict (#397 case 1) — two traits requiring the
+        // same underlying field at incompatible types — is reported once at the
+        // declaration before each trait is checked in isolation.
+        var resolvedTraits = new List<TraitDecl>();
         foreach (var traitRef in traitImpls)
         {
             CheckTypeRef(traitRef);
-            var resolved = _symbols.ResolveType(traitRef.Name);
-            if (resolved?.Declaration is TraitDecl trait)
-                CheckTraitConformance(kind, capitalizedKind, name, location, fields, implementBlocks, trait);
+            if (_symbols.ResolveType(traitRef.Name)?.Declaration is TraitDecl trait)
+                resolvedTraits.Add(trait);
         }
+
+        var conflicted = ReportCrossTraitFieldConflicts(
+            capitalizedKind, name, location, implementBlocks, resolvedTraits);
+
+        foreach (var trait in resolvedTraits)
+            CheckTraitConformance(
+                kind, capitalizedKind, name, location, fields, implementBlocks, trait, conflicted);
 
         // Examples: field names must exist on the declaration, and every
         // declared field must be assigned — examples lower to the record's
@@ -282,6 +292,106 @@ public sealed class TypeChecker
         }
     }
 
+    /// <summary>
+    /// #397 case 1: two implemented traits that both require the same underlying
+    /// field at structurally incompatible types cannot both be satisfied by a
+    /// single field. Reported once at the declaration, naming both traits and the
+    /// two types and pointing at the <c>implement</c>-block resolution. Returns
+    /// the set of <c>(trait, field)</c> requirements to suppress from per-trait
+    /// conformance, so the conflict is the single diagnostic instead of ping-pong
+    /// <c>TraitNotSatisfied</c> errors. A requirement redirected by an
+    /// <c>implement</c> alias resolves to a distinct source, so aliasing one away
+    /// is what clears the conflict.
+    /// </summary>
+    private HashSet<(string Trait, string Field)> ReportCrossTraitFieldConflicts(
+        string capitalizedKind,
+        string declName,
+        SourceLocation declLocation,
+        IReadOnlyList<ImplementBlock> implementBlocks,
+        List<TraitDecl> traits)
+    {
+        var suppressed = new HashSet<(string, string)>();
+        if (traits.Count < 2)
+            return suppressed;
+
+        // Group every trait requirement by the underlying source it resolves to:
+        // the alias target when the trait maps it, otherwise the trait field name
+        // (a direct field of that name). Two requirements sharing a source but
+        // demanding incompatible types are the conflict.
+        var bySource = new Dictionary<string, List<(string Trait, string Field, TypeRef Type)>>(StringComparer.Ordinal);
+        foreach (var trait in traits)
+        {
+            var aliasMap = BuildAliasMap(trait, implementBlocks);
+            foreach (var required in trait.Fields)
+            {
+                var source = aliasMap.TryGetValue(required.Name, out var path)
+                    ? string.Join(".", path)
+                    : required.Name;
+                if (!bySource.TryGetValue(source, out var list))
+                    bySource[source] = list = new();
+                list.Add((trait.Name, required.Name, required.Type));
+            }
+        }
+
+        foreach (var source in bySource.Keys.OrderBy(k => k, StringComparer.Ordinal))
+        {
+            var reqs = bySource[source];
+            var pair = FindIncompatibleTraitPair(reqs);
+            if (pair is null)
+                continue;
+            var (a, b) = pair.Value;
+
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.CrossTraitFieldConflict,
+                $"{capitalizedKind} '{declName}' implements traits '{a.Trait}' and '{b.Trait}' which both " +
+                $"require '{source}' at incompatible types '{a.Type.Format()}' and '{b.Type.Format()}'; " +
+                "map one via an `implement` block onto a distinct field",
+                DiagnosticSeverity.Error,
+                declLocation));
+
+            foreach (var r in reqs)
+                suppressed.Add((r.Trait, r.Field));
+        }
+
+        return suppressed;
+    }
+
+    /// <summary>
+    /// The first pair of requirements from two different traits whose required
+    /// types are structurally incompatible, or null when every shared-source
+    /// requirement agrees.
+    /// </summary>
+    private static ((string Trait, string Field, TypeRef Type) A, (string Trait, string Field, TypeRef Type) B)?
+        FindIncompatibleTraitPair(List<(string Trait, string Field, TypeRef Type)> reqs)
+    {
+        for (var i = 0; i < reqs.Count; i++)
+            for (var j = i + 1; j < reqs.Count; j++)
+            {
+                if (string.Equals(reqs[i].Trait, reqs[j].Trait, StringComparison.Ordinal))
+                    continue;
+                if (!TypeRef.StructurallyEquals(reqs[i].Type, reqs[j].Type))
+                    return (reqs[i], reqs[j]);
+            }
+        return null;
+    }
+
+    /// <summary>
+    /// The trait-field → source-path map declared by the <c>implement</c> block
+    /// for <paramref name="trait"/> (first-wins on a duplicate, itself reported by
+    /// <see cref="CheckTraitConformance"/>).
+    /// </summary>
+    private static Dictionary<string, IReadOnlyList<string>> BuildAliasMap(
+        TraitDecl trait, IReadOnlyList<ImplementBlock> implementBlocks)
+    {
+        var map = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var block = implementBlocks.FirstOrDefault(b => b.TraitName == trait.Name);
+        if (block is not null)
+            foreach (var mapping in block.Mappings)
+                if (!map.ContainsKey(mapping.TraitField))
+                    map[mapping.TraitField] = mapping.SourcePath;
+        return map;
+    }
+
     private void CheckTraitConformance(
         string kind,
         string capitalizedKind,
@@ -289,7 +399,8 @@ public sealed class TypeChecker
         SourceLocation declLocation,
         IReadOnlyList<FieldDecl> fields,
         IReadOnlyList<ImplementBlock> implementBlocks,
-        TraitDecl trait)
+        TraitDecl trait,
+        HashSet<(string Trait, string Field)> conflicted)
     {
         // Group-first so a duplicate field name (already reported by
         // CheckStructureDeclaration) doesn't crash the trait-conformance check.
@@ -321,26 +432,39 @@ public sealed class TypeChecker
 
         foreach (var required in trait.Fields)
         {
-            // Direct field match. #463: compare the full parameterized type,
-            // not just the outer name — `List<Money>` must not satisfy a trait
-            // field requiring `List<Decimal>` (codegen emits the trait as a C#
-            // interface, so the mismatch surfaces as an uncompilable .g.cs).
-            if (fieldTypes.TryGetValue(required.Name, out var actual))
-            {
-                if (!TypeRef.StructurallyEquals(actual, required.Type))
-                {
-                    _diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.TraitNotSatisfied,
-                        $"{capitalizedKind} '{declName}' field '{required.Name}' has type '{actual.Format()}' but trait '{trait.Name}' requires '{required.Type.Format()}'",
-                        DiagnosticSeverity.Error,
-                        declLocation));
-                }
-            }
-            // Alias mapping via implement block
-            else if (aliasMap.TryGetValue(required.Name, out var sourcePath))
+            // #397 case 1: a requirement flagged as a cross-trait conflict is
+            // reported once at the declaration; suppress the per-trait error so
+            // the author isn't ping-ponged between the two type demands.
+            if (conflicted.Contains((trait.Name, required.Name)))
+                continue;
+
+            // #397 case 2 (keystone): an explicit `implement` mapping takes
+            // precedence over a same-named direct field. Codegen emits the trait's
+            // interface member from the alias unconditionally (EntityEmitter), so
+            // the checker resolves the alias first and agrees with what is emitted
+            // — resolving the checker/emitter disagreement.
+            if (aliasMap.TryGetValue(required.Name, out var sourcePath))
             {
                 var mappingLocation = implementBlock!.Mappings
                     .First(m => m.TraitField == required.Name).Location;
+
+                // Flag shadowing when a same-named direct field also exists and
+                // the alias redirects the trait's view elsewhere, so the divergence
+                // is deliberate rather than an accident. An identity mapping
+                // (`Field = Field`) onto that field shadows nothing.
+                var isIdentityMapping = sourcePath.Count == 1
+                    && string.Equals(sourcePath[0], required.Name, StringComparison.Ordinal);
+                if (fieldTypes.ContainsKey(required.Name) && !isIdentityMapping)
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.TraitAliasShadowsField,
+                        $"Implement block for trait '{trait.Name}' on {kind} '{declName}' maps trait field " +
+                        $"'{required.Name}' to '{string.Join(".", sourcePath)}', shadowing the same-named " +
+                        $"direct field '{required.Name}'; the trait's view uses the alias, not the direct field",
+                        DiagnosticSeverity.Warning,
+                        mappingLocation));
+                }
+
                 if (!fieldTypes.TryGetValue(sourcePath[0], out var rootType))
                 {
                     _diagnostics.Add(new Diagnostic(
@@ -368,6 +492,21 @@ public sealed class TypeChecker
                             DiagnosticSeverity.Error,
                             mappingLocation));
                     }
+                }
+            }
+            // Direct field match. #463: compare the full parameterized type,
+            // not just the outer name — `List<Money>` must not satisfy a trait
+            // field requiring `List<Decimal>` (codegen emits the trait as a C#
+            // interface, so the mismatch surfaces as an uncompilable .g.cs).
+            else if (fieldTypes.TryGetValue(required.Name, out var actual))
+            {
+                if (!TypeRef.StructurallyEquals(actual, required.Type))
+                {
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.TraitNotSatisfied,
+                        $"{capitalizedKind} '{declName}' field '{required.Name}' has type '{actual.Format()}' but trait '{trait.Name}' requires '{required.Type.Format()}'",
+                        DiagnosticSeverity.Error,
+                        declLocation));
                 }
             }
             // Missing entirely
