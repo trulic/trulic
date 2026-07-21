@@ -55,6 +55,9 @@ public static class TraitEqualityAnalyzer
                     WalkChecks(entity.Checks, entityScope, table, diagnostics);
                     WalkTransitions(entity.Transitions, entityScope, table, diagnostics);
                     break;
+                case ProjectionDecl projection:
+                    WalkProjection(projection, table, diagnostics);
+                    break;
             }
         }
 
@@ -105,6 +108,32 @@ public static class TraitEqualityAnalyzer
             foreach (var arrow in entry.Arrows)
                 foreach (var check in arrow.Checks)
                     Walk(check.Condition, scope, table, diagnostics);
+        }
+    }
+
+    /// <summary>
+    /// Walks a projection's <c>init</c> block and each <c>when</c> handler body,
+    /// which codegen lowers via <c>ExpressionEmitter</c> exactly like a function
+    /// body (#397 case 4). The scope mirrors <c>TransitionAnalyzer.ProjectionScope</c>:
+    /// the implicit <c>state</c> accumulator typed by the projection's state shape,
+    /// plus the handler's event-payload binding typed by its event variant.
+    /// </summary>
+    private static void WalkProjection(
+        ProjectionDecl projection, SymbolTable table, List<Diagnostic> diagnostics)
+    {
+        var initScope = new Dictionary<string, string>(System.StringComparer.Ordinal)
+        {
+            ["state"] = projection.Name,
+        };
+        Walk(projection.InitBlock, initScope, table, diagnostics);
+
+        foreach (var handler in projection.Handlers)
+        {
+            var handlerScope = new Dictionary<string, string>(initScope, System.StringComparer.Ordinal)
+            {
+                [handler.BindingName] = handler.EventVariantName,
+            };
+            Walk(handler.Body, handlerScope, table, diagnostics);
         }
     }
 
@@ -171,16 +200,20 @@ public static class TraitEqualityAnalyzer
             case MatchExpr match:
             {
                 Walk(match.Subject, scope, table, diagnostics);
+                // Resolve the matched union so a payload binding is typed by its
+                // variant field, not merely dropped: a trait-typed payload
+                // (`Holds(Value: <trait>)`) must still be flagged, while a
+                // non-trait payload correctly shadows an outer name of the same
+                // name.
+                var subjectType = ResolveTypeName(match.Subject, scope, table);
+                var union = subjectType is null
+                    ? null
+                    : table.ResolveType(subjectType)?.Declaration as UnionDecl;
+
                 foreach (var arm in match.Arms)
                 {
-                    // Pattern bindings shadow outer names inside the arm; drop
-                    // them so a payload binding is not resolved to an outer
-                    // trait-typed value of the same name.
                     var armScope = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
-                    var bindings = new HashSet<string>(System.StringComparer.Ordinal);
-                    CollectPatternBindings(arm.Pattern, bindings);
-                    foreach (var name in bindings)
-                        armScope.Remove(name);
+                    BindArmPattern(arm.Pattern, union, armScope);
                     Walk(arm.Guard, armScope, table, diagnostics);
                     Walk(arm.Body, armScope, table, diagnostics);
                 }
@@ -207,6 +240,49 @@ public static class TraitEqualityAnalyzer
                 foreach (var child in AstWalk.Children(node))
                     Walk(child, scope, table, diagnostics);
                 return;
+        }
+    }
+
+    /// <summary>
+    /// Scopes a match arm by its pattern bindings. Every bound name first shadows
+    /// any outer binding of the same name (so an untypable local never resolves to
+    /// an outer trait), then each binding whose payload field type is resolvable
+    /// is re-bound to that type — so a trait-typed payload (<c>Holds(Value:
+    /// &lt;trait&gt;)</c>) is still recognised as a trait operand. Positional
+    /// patterns (<c>Holds(x)</c>) map arguments to variant fields by position;
+    /// named-record patterns (<c>E.V { Field: x }</c>) map by field name.
+    /// </summary>
+    private static void BindArmPattern(AstNode pattern, UnionDecl? union, Dictionary<string, string> armScope)
+    {
+        var bindings = new HashSet<string>(System.StringComparer.Ordinal);
+        CollectPatternBindings(pattern, bindings);
+        foreach (var name in bindings)
+            armScope.Remove(name);
+
+        if (union is null)
+            return;
+
+        var variantName = ExtractVariantName(pattern);
+        var variant = variantName is null
+            ? null
+            : union.Variants.FirstOrDefault(v => string.Equals(v.Name, variantName, System.StringComparison.Ordinal));
+        if (variant is null)
+            return;
+
+        switch (pattern)
+        {
+            case CallExpr call:
+                for (var i = 0; i < call.Arguments.Count && i < variant.Fields.Count; i++)
+                    if (call.Arguments[i] is IdentifierExpr id && id.Name != "_")
+                        armScope[id.Name] = variant.Fields[i].Type.Name;
+                break;
+            case ConstructExpr ctor:
+                foreach (var assignment in ctor.Assignments)
+                    if (assignment is FieldAssignment { Value: IdentifierExpr id } fa
+                        && id.Name != "_" && fa.Path.Count > 0
+                        && variant.Fields.FirstOrDefault(f => f.Name == fa.Path[0]) is { } field)
+                        armScope[id.Name] = field.Type.Name;
+                break;
         }
     }
 
@@ -246,6 +322,20 @@ public static class TraitEqualityAnalyzer
             CollectPatternBindings(operand, names);
         }
     }
+
+    /// <summary>
+    /// The variant name a match-arm pattern selects — bare (<c>Holds</c>),
+    /// qualified (<c>Box.Holds</c>), a constructor call, or a named-record
+    /// destructuring — mirroring <c>TransitionAnalyzer.ExtractPatternVariantName</c>.
+    /// </summary>
+    private static string? ExtractVariantName(AstNode pattern) => pattern switch
+    {
+        IdentifierExpr id when id.Name != "_" => id.Name,
+        QualifiedIdentifierExpr q when q.Parts.Count >= 2 => q.Parts[^1],
+        CallExpr call => ExtractVariantName(call.Target),
+        ConstructExpr ctor => ctor.Type.Name.Split('.')[^1],
+        _ => null
+    };
 
     /// <summary>
     /// A <c>verify</c> / <c>proof</c> / <c>conjecture</c> row's whole-value
@@ -332,6 +422,37 @@ public static class TraitEqualityAnalyzer
                 };
                 return fields?.FirstOrDefault(f => f.Name == member.MemberName)?.Type.Name;
             }
+            case CallExpr call:
+            {
+                // A call operand's type is the callee's success (return) type —
+                // e.g. `GetAudit(a) == GetAudit(b)` where `GetAudit(): Auditable`.
+                var callee = ResolveCallee(call.Target, table);
+                return callee is null ? null : ExternContracts.GetSuccessType(callee).Name;
+            }
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Resolves a call target to its declaring function. A bare name resolves
+    /// directly; a qualified target tries the alias-qualified form
+    /// (<c>qualifier.name</c>) then the bare last segment, mirroring
+    /// <see cref="TypeChecker"/>'s <c>ResolveCallee</c>. Member-access targets
+    /// carry no resolvable function (UFCS lowers them to bare/qualified static
+    /// calls before this analyzer runs).
+    /// </summary>
+    private static FunctionDecl? ResolveCallee(AstNode target, SymbolTable table)
+    {
+        switch (target)
+        {
+            case IdentifierExpr id:
+                return table.ResolveFunction(id.Name)?.Declaration as FunctionDecl;
+            case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
+                var name = qid.Parts[^1];
+                var qualifier = qid.Parts[^2];
+                return (table.ResolveFunction(qualifier + "." + name)?.Declaration as FunctionDecl)
+                    ?? (table.ResolveFunction(name)?.Declaration as FunctionDecl);
             default:
                 return null;
         }

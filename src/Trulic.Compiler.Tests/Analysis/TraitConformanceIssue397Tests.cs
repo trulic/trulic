@@ -561,6 +561,127 @@ public class TraitConformanceIssue397Tests
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
     }
 
+    // A call whose declared return type is a trait: `GetAudit(a) == GetAudit(b)`
+    // compares two trait-typed results — flagged.
+    [Fact]
+    public void EqualityOnTraitReturningCallResults_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            shape Log : Auditable {
+              Recorded: Integer
+            }
+            pure GetAudit(n: Integer): Auditable {
+              return Log { Recorded: n };
+            }
+            pure Cmp(a: Integer, b: Integer): Boolean {
+              return GetAudit(a) == GetAudit(b);
+            }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    [Fact]
+    public void EqualityOnNonTraitReturningCallResults_NotFlagged()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            pure GetInt(n: Integer): Integer {
+              return n;
+            }
+            pure Cmp(a: Integer, b: Integer): Boolean {
+              return GetInt(a) == GetInt(b);
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    // Projection init/when bodies are emitted via ExpressionEmitter too, so a
+    // trait `==` comparing two trait-typed state fields there must be flagged.
+    [Fact]
+    public void EqualityInProjectionHandler_OnTraitTypedStateFields_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            shape Log : Auditable {
+              Recorded: Integer
+            }
+            union Ev {
+              Bumped(N: Integer)
+            }
+            shape Dash {
+              Left: Auditable
+              Right: Auditable
+            }
+            projection Dash handles Ev {
+              init {
+                Left: Log { Recorded: 0 },
+                Right: Log { Recorded: 0 },
+              }
+              when Bumped(evt) {
+                let same = state.Left == state.Right;
+                return state;
+              }
+            }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    // A match-arm payload binding of a trait-typed variant field must still be
+    // flagged (dropping the binding to avoid shadowing must not discard its real
+    // payload type).
+    [Fact]
+    public void EqualityOnTraitTypedMatchPayloadBinding_ProducesTRULIC2079()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            trait Auditable {
+              Recorded: Integer
+            }
+            union Box {
+              Empty
+              Holds(Value: Auditable)
+            }
+            pure F(box: Box): Boolean {
+              return match box {
+                Box.Holds(x) => x == x
+                Box.Empty => false
+              };
+            }
+            """);
+
+        Assert.Single(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
+    [Fact]
+    public void EqualityOnNonTraitMatchPayloadBinding_NotFlagged()
+    {
+        var diagnostics = Analyze("""
+            module Test.Eq
+            union Box {
+              Empty
+              Holds(Value: Integer)
+            }
+            pure F(box: Box): Boolean {
+              return match box {
+                Box.Holds(x) => x == x
+                Box.Empty => false
+              };
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.TraitOperandEquality);
+    }
+
     // Locks the #397 case-1 decision (Copilot suggested gating on field existence;
     // declined): two traits requiring the same field at incompatible types is
     // unsatisfiable whether or not the field is declared, so with NO such field
