@@ -1,9 +1,12 @@
 // Validates schemas/trulic.schema.json against the compiler's diagnostic
 // severity-override policy (ConfigSeverityPolicy.IsOverridable). The schema is
-// the client-side (VS Code) mirror of that policy, so it must accept exactly
-// the overridable codes and reject the locked ones — otherwise the editor
-// green-lights a trulic.json the compiler rejects (or vice-versa). Pins the
-// full accept/reject table so a drift in either direction fails here.
+// the client-side (VS Code) mirror of that policy, so it must accept the
+// overridable codes and reject the locked ones — otherwise the editor
+// green-lights a trulic.json the compiler rejects (or vice-versa). Pins a
+// representative set spanning both bands: locked band-1 and band-2 codes, the
+// two overridable band-2 exceptions (TRULIC2030 / TRULIC2051), the TRULIC3011
+// purity floor, the locked TRULIC2077 variant-match code, and normal
+// overridable codes — so a drift in either direction fails here.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import Ajv, { type ValidateFunction } from "ajv";
