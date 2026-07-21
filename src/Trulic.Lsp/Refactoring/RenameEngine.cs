@@ -85,7 +85,10 @@ public static class RenameEngine
 
         var refusal = CheckRenameable(workspace, graph, occurrence)
             ?? CheckNewName(key, newName, occurrence)
-            ?? (newName == key.Name ? null : CheckConflicts(workspace, graph, key, newName, occurrence));
+            ?? (newName == key.Name
+                ? null
+                : CheckConflicts(workspace, graph, key, newName, occurrence)
+                    ?? CheckIdentityFieldCollision(graph, key, newName, occurrence));
 
         if (refusal is not null)
             return RenameOutcome.Refused(refusal);
@@ -214,6 +217,46 @@ public static class RenameEngine
             .Select(g => g.First())
             .Select(s => new RenameEdit(s.Uri, s.Line, s.Column, s.Length, newFieldName))
             .ToList();
+    }
+
+    /// <summary>
+    /// Refuses an entity rename that would silently shift its conventional identity.
+    /// When the entity's conventional identity field <c>{OldName}Id</c> exists and a
+    /// field of the target name <c>{NewName}Id</c> already exists, the sync cannot
+    /// carry the identity over: applying only the entity-name rename would orphan
+    /// <c>{OldName}Id</c> and re-resolve the <c>{Name}Id</c> convention onto the
+    /// pre-existing field — silently moving equality/hashing to a different field
+    /// (the #386 footgun). Refuse rather than apply a partial, identity-shifting edit.
+    /// </summary>
+    private static RenameRefusal? CheckIdentityFieldCollision(
+        SymbolGraph graph, SymbolKey key, string newName, SymbolOccurrence occurrence)
+    {
+        if (key.Kind != SymbolKind.Type)
+            return null;
+        if (graph.GetDefinition(key)?.Declaration is not EntityDecl entity)
+            return null;
+        if (entity.ExplicitIdentityFields is not null)
+            return null;
+
+        var oldFieldName = key.Name + "Id";
+        var newFieldName = newName + "Id";
+
+        var fieldKey = new SymbolKey(SymbolKind.Field, key.Module, key.Name, oldFieldName);
+        if (graph.GetDefinition(fieldKey) is null || graph.HasAmbiguousDefinitions(fieldKey))
+            return null;
+
+        var targetKey = new SymbolKey(SymbolKind.Field, key.Module, key.Name, newFieldName);
+        if (graph.GetDefinition(targetKey) is null)
+            return null;
+
+        var span = occurrence.Span;
+        return new RenameRefusal(
+            DiagnosticCodes.RenameConflict,
+            $"Cannot rename '{key.Name}' to '{newName}': the conventional identity field "
+            + $"'{oldFieldName}' would be orphaned and identity would shift to the existing field "
+            + $"'{newFieldName}'. Rename or remove '{newFieldName}', or declare an explicit "
+            + $"identity, first.",
+            span.Uri, span.Line, span.Column);
     }
 
     // -------------------------------------------------------------------------

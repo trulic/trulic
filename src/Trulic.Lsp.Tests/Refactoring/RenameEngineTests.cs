@@ -686,10 +686,12 @@ public class RenameEngineTests
     }
 
     [Fact]
-    public void Rename_Entity_SkipsIdentitySyncWhenTargetFieldNameExists()
+    public void Rename_Entity_RefusedWhenIdentityTargetFieldExists()
     {
-        // The entity already has an ItemId field; renaming Product -> Item must not
-        // emit a colliding ItemId edit. The primary entity rename still applies.
+        // ProductId is the conventional identity; an ItemId field already exists.
+        // Renaming Product -> Item would orphan ProductId and silently shift the
+        // {Name}Id convention onto the pre-existing ItemId — the exact footgun #386
+        // guards. The rename must be REFUSED, not partially applied.
         const string collide = """
             module Rn.Collide
 
@@ -704,12 +706,13 @@ public class RenameEngineTests
 
         var outcome = RenameEngine.Rename(workspace, "file:///collide.trulic", 3, 8, "Item");
 
-        Assert.Null(outcome.Refusal);
-        Assert.NotNull(outcome.Edits);
-
-        // Only the entity-name definition is rewritten (to "Item"); no ItemId edit.
-        Assert.Single(outcome.Edits);
-        Assert.All(outcome.Edits, e => Assert.Equal("Item", e.NewText));
-        Assert.DoesNotContain(outcome.Edits, e => e.NewText == "ItemId");
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
+        // The reason names the colliding target identity field.
+        Assert.Contains("ItemId", outcome.Refusal.Message);
+        // Located at the entity-name occurrence the rename started from (line 3).
+        Assert.Equal("file:///collide.trulic", outcome.Refusal.Uri);
+        Assert.Equal(3, outcome.Refusal.Line);
     }
 }
