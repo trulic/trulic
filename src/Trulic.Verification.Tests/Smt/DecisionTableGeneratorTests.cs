@@ -1193,4 +1193,227 @@ pure Put(b: Bag, i: Integer, x: Integer): Bag {
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
+
+    // ------------------------------------------------------------------
+    // Round-11 Codex :257 — post-wildcard reachability must NOT be dropped on
+    // roots the syntactic TRULIC2013 tier does not cover. An unencodable-column
+    // table with an all-wildcard catch-all is trivially total (no coverage
+    // Refusal), but a row AFTER the catch-all is dead under first-match — a
+    // purely syntactic fact — and on an alias-check / transition root (where the
+    // syntactic tier never runs) it must still be flagged.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void PostWildcardRow_UnencodableColumn_TransitionRoot_IsFlaggedUnreachable()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union AccountStatus {
+  Active
+  Frozen
+}
+
+entity Account {
+  Id: Integer
+  Status: AccountStatus
+
+  transitions on Status {
+    Touch(s: AccountStatus) {
+      Active => Active
+        check (table (s) {
+          (_) => true
+          (Active) => false
+        }) rejects Dead(""dead"")
+    }
+  }
+}
+");
+        // The `s` column is a union (unencodable), so no SMT predicate can be
+        // built — but the all-wildcard row 1 shadows row 2 syntactically, and the
+        // transition root is NOT covered by the syntactic tier, so it must fire.
+        Assert.Empty(Coverage(results));
+
+        var dead = Assert.Single(Reachability(results));
+        Assert.Equal(VerificationState.Failed, dead.State);
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
+        Assert.Contains("row 2", dead.Message);
+        Assert.Contains("unreachable", dead.Message);
+    }
+
+    [Fact]
+    public void PostWildcardRow_UnencodableColumn_FunctionRoot_NoDoubleReport()
+    {
+        // The SAME shape on a function body: the syntactic TRULIC2013 tier DOES
+        // cover it, so this tier must stay silent — no coverage, no reachability
+        // (no double-report of the dead post-wildcard row).
+        var results = RunResults(@"
+module Test.Tables
+
+union Status {
+  Active
+  Inactive
+}
+
+pure Route(s: Status): Integer {
+  return table (s) {
+    (_) => 1
+    (Active) => 2
+  };
+}
+");
+        Assert.Empty(Coverage(results));
+        Assert.Empty(Reachability(results));
+    }
+
+    // ------------------------------------------------------------------
+    // Round-11 Codex :1294 — a lambda parameter that SHADOWS an outer binding
+    // must un-type that name inside the lambda body, so a nested `table(param)`
+    // does not reason over the outer (wrong) refined type.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void LambdaParamShadowingOuter_DoesNotReasonOverOuterRefinedType()
+    {
+        // Outer `x` is PositiveInt (value > 0); the lambda param `x` shadows it
+        // and binds a list element. The nested `table (x)` must NOT be typed
+        // PositiveInt — otherwise `(< 0)` is falsely flagged unreachable.
+        var results = RunResults(@"
+module Test.Tables
+
+type PositiveInt: Integer check value > 0 rejects NonPositive(""np"")
+
+pure Shadow(x: PositiveInt, xs: List<Integer>): List<String> {
+  return xs.map(x => table (x) {
+    (< 0) => ""neg""
+    (_) => ""rest""
+  });
+}
+");
+        // The shadowed column is un-typed, and the wildcard makes coverage
+        // trivially total — crucially, no row is falsely reported unreachable.
+        Assert.DoesNotContain(Reachability(results),
+            r => r.State == VerificationState.Failed);
+    }
+
+    [Fact]
+    public void LambdaParamNotShadowing_OuterColumnStillTypesOverRefinedDomain()
+    {
+        // Contrast: the lambda param `y` does NOT shadow outer `x`, so the nested
+        // `table (x)` over PositiveInt still reasons over value > 0 — `(< 1)` is
+        // genuinely unreachable there and MUST be flagged.
+        var results = RunResults(@"
+module Test.Tables
+
+type PositiveInt: Integer check value > 0 rejects NonPositive(""np"")
+
+pure NoShadow(x: PositiveInt, xs: List<Integer>): List<String> {
+  return xs.map(y => table (x) {
+    (< 1) => ""neg""
+    (_) => ""rest""
+  });
+}
+");
+        var dead = Assert.Single(Reachability(results), r => r.State == VerificationState.Failed);
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
+    }
+
+    // ------------------------------------------------------------------
+    // Round-11 Codex/Copilot :317 — a mixed Boolean+numeric table must be
+    // certified when provably total (all-wildcard catch-all), and its finite
+    // Boolean dimension enumerated so a real gap is Failed — never blanket
+    // Refused.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void MixedBoolNumeric_WithWildcardCatchAll_IsVerified_NotRefused()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer, flag: Boolean): Integer {
+  return table (x, flag) {
+    (>= 100, true) => 1
+    (_, _) => 0
+  };
+}
+");
+        // A mixed table with an all-wildcard catch-all is trivially total. The
+        // pre-fix mixed-Bool refuse guard fired BEFORE this check → false Refused.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void MixedBoolNumeric_Exhaustive_IsVerified()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer, flag: Boolean): Integer {
+  return table (x, flag) {
+    (>= 100, true) => 1
+    (< 100, true) => 2
+    (>= 100, false) => 3
+    (< 100, false) => 4
+  };
+}
+");
+        // Every (x, flag) is covered: the Boolean is a finite 2-valued dimension
+        // Z3 discharges directly (no manual enumeration, no ArithExpr cast).
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void MixedBoolNumeric_BoundedGap_IsFailed_WithBoolWitness()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
+
+pure Route(x: Pct, flag: Boolean): Integer {
+  return table (x, flag) {
+    (>= 50, true) => 1
+    (< 50, true) => 2
+    (>= 50, false) => 3
+    (>= 80, false) => 4
+  };
+}
+");
+        // For flag = false the rows cover x >= 50 only, so [0,50) is uncovered —
+        // a BOUNDED hole (Pct bounds it below at 0). The Boolean column is finite
+        // so it does not open the tail probe; the gap stays Failed with a witness
+        // naming flag = false.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+        var witness = Assert.IsType<WitnessModel>(cov.Witness);
+        Assert.Equal("false", witness.Fields!["flag"].PrimitiveValue);
+        var x = int.Parse(witness.Fields["x"].PrimitiveValue!, CultureInfo.InvariantCulture);
+        Assert.InRange(x, 0, 49);
+    }
+
+    [Fact]
+    public void MixedBoolNumeric_OpenGap_IsRefused()
+    {
+        // A mixed table whose uncovered region is unbounded in the numeric
+        // dimension (no Pct bound, flag = false slice covered only for x >= 50)
+        // is genuinely open → Refused, deferring to the wildcard-required warning.
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer, flag: Boolean): Integer {
+  return table (x, flag) {
+    (>= 50, true) => 1
+    (< 50, true) => 2
+    (>= 50, false) => 3
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+    }
 }

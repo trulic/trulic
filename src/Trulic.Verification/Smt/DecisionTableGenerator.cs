@@ -27,10 +27,16 @@ namespace Trulic.Verification.Smt;
 /// unbounded integer. Boolean columns are encoded too (<c>Bool</c> sort):
 /// reachability always, and coverage on alias-check / transition roots where
 /// the syntactic exhaustiveness tier doesn't run (elsewhere the syntactic tier
-/// owns boolean coverage). A column of any <em>unencodable</em> sort (union,
-/// enum, shape, date, or an unresolved type) — <b>including a mixed table that
-/// also carries a Boolean column</b> — makes the whole table <c>Refuse</c> via
-/// the four-state contract (ADR-0003) rather than silently passing.</para>
+/// owns boolean coverage). A <em>mixed</em> Boolean + numeric/string table is
+/// also covered — the Boolean is a finite two-valued dimension Z3 discharges
+/// directly, and the bounded-vs-open tail probe skips Boolean columns (they can
+/// never open an uncovered region). A column of any <em>unencodable</em> sort
+/// (union, enum, shape, date, or an unresolved type) makes the whole table
+/// <c>Refuse</c> via the four-state contract (ADR-0003) rather than silently
+/// passing — unless a row's patterns are all wildcards, which makes coverage
+/// trivially total without SMT (any row after such a catch-all is instead
+/// reported unreachable syntactically on roots the syntactic tier doesn't run
+/// on).</para>
 ///
 /// <para><b>Code roots.</b> Tables are lowered from more than function bodies,
 /// so subjects are enumerated from every root a table can appear in: a
@@ -237,6 +243,23 @@ internal static class DecisionTableGenerator
             Tier: VcTier.Fast,
             Discharge: (s, ctx) => DischargeCoverage(s, analysis, scope, context, table, ctx.Diagnostics));
 
+        // A row shadowed by an earlier all-wildcard row is dead syntactically —
+        // the discharge is SMT-free (used where columns are unencodable but the
+        // syntactic tier doesn't run: alias-check / transition roots).
+        ModuleVcSubject PostWildcardUnreachableSubject(int rowIndex)
+        {
+            var row = table.Rows[rowIndex];
+            return new ModuleVcSubject(
+                EntryName: $"vc.table.reach.{context}.{row.Location.Line}_{row.Location.Column}",
+                SourceFile: sourceFile,
+                Line: row.Location.Line,
+                Column: row.Location.Column,
+                TargetFunction: targetFqn,
+                Claim: ModuleVcClaim.DecisionTableReachability,
+                Tier: VcTier.Fast,
+                Discharge: (s, _) => PostWildcardUnreachable(s, context, rowIndex));
+        }
+
         // Plan columns FIRST: a table with ANY unencodable column (union / enum
         // / date / unresolved) is owned by NOBODY — the syntactic boolean tier
         // only owns tables whose non-wildcard patterns are all boolean, so a
@@ -247,13 +270,27 @@ internal static class DecisionTableGenerator
         //
         // An all-wildcard catch-all row makes coverage TRIVIALLY total, so such
         // a table is certifiably total without SMT — Refusing it would falsely
-        // claim coverage is uncertifiable. Skip those (a post-wildcard shadow is
-        // the syntactic TRULIC2013 tier's job); Refuse only a wildcard-less
+        // claim coverage is uncertifiable. Refuse only a wildcard-less
         // unencodable table, whose totality genuinely can't be established here.
         if (PlanColumns(table, scope, analysis) is null)
         {
-            if (!HasAllWildcardRow(table))
+            var wildcardRow = FirstAllWildcardRowIndex(table);
+            if (wildcardRow < 0)
+            {
                 subjects.Add(Coverage()); // discharge → Refused (unencodable columns)
+            }
+            else if (!syntacticExhaustiveness)
+            {
+                // Coverage is trivially total via the catch-all, but a row AFTER
+                // it is dead under first-match — a purely SYNTACTIC fact needing
+                // no SMT (the columns are unencodable). On a function / projection
+                // / shape / entity root the syntactic TRULIC2013 tier already
+                // flags this, so we stay silent there to avoid a double-report; on
+                // an alias-check / transition root it does NOT run, so emit a
+                // syntactic post-wildcard reachability result for each such row.
+                for (var i = wildcardRow + 1; i < table.Rows.Count; i++)
+                    subjects.Add(PostWildcardUnreachableSubject(i));
+            }
             return;
         }
 
@@ -307,14 +344,17 @@ internal static class DecisionTableGenerator
                 ?? throw new EncoderUnknownException(
                     "table columns could not be resolved to encodable types");
 
+            // An all-wildcard catch-all row makes ¬(⋁ rows) UNSAT regardless of
+            // how the columns encode — coverage is trivially total. Certify it
+            // before any per-kind handling (in particular before mixed
+            // Boolean+numeric handling), so a provably-total table is never
+            // Refused for its column mix.
+            if (HasAllWildcardRow(table))
+                return Verified(subject, ModuleVcClaim.DecisionTableCoverage);
+
             var boolCount = 0;
             foreach (var c in columns)
                 if (c.Kind == ColKind.Bool) boolCount++;
-            // A mixed numeric+Boolean table refuses: a Boolean column is a finite
-            // dimension the numeric tail probe cannot model as free/bounded.
-            if (boolCount > 0 && boolCount < columns.Count)
-                throw new EncoderUnknownException(
-                    "mixed Boolean/numeric column coverage is not encoded (Boolean is a finite dimension)");
 
             var enc = new Encoding(ctx, analysis);
             enc.Bind(columns);
@@ -598,8 +638,9 @@ internal static class DecisionTableGenerator
 
     /// <summary>
     /// Resolve every column of <paramref name="table"/> to an encodable
-    /// <see cref="Column"/>, or return <c>null</c> when any column's type is
-    /// unresolvable or maps to a non-encodable sort (Boolean, union, shape,
+    /// <see cref="Column"/> (Integer/Money → Int, Decimal → Real, String →
+    /// hybrid int-id, Boolean → Bool), or return <c>null</c> when any column's
+    /// type is unresolvable or maps to a non-encodable sort (union, enum, shape,
     /// date, …). Z3-free.
     /// </summary>
     private static List<Column>? PlanColumns(
@@ -727,33 +768,28 @@ internal static class DecisionTableGenerator
         return false;
     }
 
-    /// <summary>Whether <paramref name="table"/> carries a Boolean literal
-    /// pattern (`(true)` / `(false)`) — the finite-domain case owned for
-    /// reachability so a duplicate covered row is flagged.</summary>
-    private static bool HasBooleanLiteralPattern(TableExpr table)
-    {
-        foreach (var row in table.Rows)
-            foreach (var p in row.Patterns)
-                if (p is LiteralExpr { Kind: LiteralKind.Boolean })
-                    return true;
-        return false;
-    }
-
     /// <summary>Whether some row matches everything (every pattern is a
     /// wildcard) — coverage is then trivially total, so an unencodable table
     /// with such a catch-all needs no Refused coverage row.</summary>
-    private static bool HasAllWildcardRow(TableExpr table)
+    private static bool HasAllWildcardRow(TableExpr table) =>
+        FirstAllWildcardRowIndex(table) >= 0;
+
+    /// <summary>Index of the first row that matches everything (all patterns are
+    /// wildcards), or -1 if none. Rows after it are dead under first-match.</summary>
+    private static int FirstAllWildcardRowIndex(TableExpr table)
     {
-        foreach (var row in table.Rows)
+        for (var i = 0; i < table.Rows.Count; i++)
         {
+            var row = table.Rows[i];
+            if (row.Patterns.Count == 0) continue;
             var allWild = true;
             foreach (var p in row.Patterns)
             {
                 if (!IsWildcard(p)) { allWild = false; break; }
             }
-            if (allWild && row.Patterns.Count > 0) return true;
+            if (allWild) return i;
         }
-        return false;
+        return -1;
     }
 
     // A literal pattern, unwrapping a unary sign on a numeric literal.
@@ -991,15 +1027,22 @@ internal static class DecisionTableGenerator
         /// "There is an uncovered point where some encoded column is beyond
         /// every threshold constraining it":
         /// <c>⋁_j ((⋀_k colⱼ &gt; tₖ) ∨ (⋀_k colⱼ &lt; tₖ))</c>. A thresholdless
-        /// encoded column is a free, unbounded dimension, so it contributes
-        /// <c>true</c> (always beyond). Null only when there are no columns at
-        /// all. Used to classify an already-found gap as open vs bounded.
+        /// numeric/string column is a free, unbounded dimension, so it contributes
+        /// <c>true</c> (always beyond). A Boolean column is a FINITE dimension — it
+        /// can never make an uncovered region unbounded — so it is skipped
+        /// entirely (contributing neither a term nor an ArithExpr cast). Null only
+        /// when there is no unbounded-capable column. Used to classify an
+        /// already-found gap as open vs bounded.
         /// </summary>
         public BoolExpr? BeyondAllThresholds(IReadOnlyList<Column> columns)
         {
             var perColumn = new List<BoolExpr>();
             foreach (var c in columns)
             {
+                // A Boolean column is finite: it bounds nothing and is never
+                // "beyond". Skip it — including it as a free dimension would
+                // wrongly open every mixed gap, and it has no ArithExpr form.
+                if (c.Kind == ColKind.Bool) continue;
                 if (c.Thresholds.Count == 0)
                 {
                     // A free encoded dimension: any uncovered point extends to
@@ -1112,6 +1155,24 @@ internal static class DecisionTableGenerator
             State: VerificationState.Verified,
             TargetFunction: subject.TargetFunction,
             Claim: claim,
+            Tier: VcTier.Fast);
+
+    /// <summary>A row shadowed by an earlier all-wildcard (_) row is unreachable
+    /// under first-match — a purely syntactic fact reported without SMT (its
+    /// columns are unencodable, so no predicate can be built).</summary>
+    private static VerificationResult PostWildcardUnreachable(
+        ModuleVcSubject subject, string context, int rowIndex) =>
+        new(
+            EntryName: subject.EntryName,
+            SourceFile: subject.SourceFile,
+            Line: subject.Line,
+            Column: subject.Column,
+            State: VerificationState.Failed,
+            Message: $"decision-table row {rowIndex + 1} in `{context}` is unreachable: " +
+                     "an earlier all-wildcard (_) row already matches every input (first-match shadowing)",
+            TargetFunction: subject.TargetFunction,
+            Claim: ModuleVcClaim.DecisionTableReachability,
+            Reason: VerificationFailureReason.TableRowUnreachable,
             Tier: VcTier.Fast);
 
     private static VerificationResult Refused(
@@ -1291,7 +1352,19 @@ internal static class DecisionTableGenerator
                 case ListExpr le:
                     foreach (var e in le.Elements) Visit(e, scope, sites, analysis);
                     break;
-                case LambdaExpr la: Visit(la.Body, scope, sites, analysis); break;
+                case LambdaExpr la:
+                {
+                    // The lambda parameter binds a fresh value inside the body; if
+                    // it reuses an outer name, that name must NOT keep the outer
+                    // (possibly refined) type — a nested `table(param)` would then
+                    // reason over the wrong domain. Un-type it in a copied scope so
+                    // the column resolves null (Refuses honestly) rather than
+                    // inheriting the shadowed type.
+                    var inner = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
+                    inner.Remove(la.Parameter);
+                    Visit(la.Body, inner, sites, analysis);
+                    break;
+                }
                 case RoundedDivisionExpr rde:
                     Visit(rde.Left, scope, sites, analysis); Visit(rde.Right, scope, sites, analysis); break;
             }

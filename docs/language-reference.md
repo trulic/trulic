@@ -1906,7 +1906,7 @@ table (zip, weight) {
 }
 ```
 
-Column encoding: numeric (Integer/Decimal/Money) and String columns are verified for both coverage and reachability; Boolean-only tables are verified for reachability always and for coverage in the contexts the syntactic exhaustiveness tier doesn't run (declaration-alias checks and transitions). A column of a type the solver cannot encode (unions, enums, dates) — including a mixed table that also has a Boolean column — is **refused**, not silently passed: the verifier reports an honest "cannot certify" rather than an unproven guarantee.
+Column encoding: numeric (Integer/Decimal/Money) and String columns are verified for both coverage and reachability; Boolean columns are encoded too — a Boolean-only table is verified for reachability always and for coverage in the contexts the syntactic exhaustiveness tier doesn't run (declaration-alias checks and transitions), and a mixed Boolean + numeric/string table is verified for coverage (the Boolean is a finite dimension the solver discharges directly). A column of a type the solver cannot encode (unions, enums, dates) is **refused**, not silently passed: the verifier reports an honest "cannot certify" rather than an unproven guarantee — unless the table has an all-wildcard `(_ , …)` catch-all, which makes it trivially total (any row after such a catch-all is instead flagged unreachable).
 
 ### 4.7.4 Verification Obligations
 
