@@ -74,7 +74,8 @@ internal static class DecisionTableGenerator
             foreach (var root in CodeRoots(module, decl))
             {
                 foreach (var site in TableSites.Collect(root.Node, root.Scope, analysis))
-                    CollectTable(sourceFile, analysis, site.Scope, root.ContextName, root.TargetFqn, site.Table, subjects);
+                    CollectTable(sourceFile, analysis, site.Scope, root.ContextName, root.TargetFqn,
+                        root.SyntacticExhaustiveness, site.Table, subjects);
             }
         }
         return subjects;
@@ -84,12 +85,19 @@ internal static class DecisionTableGenerator
     /// A lowered code position that can contain a <c>table</c>, paired with the
     /// value scope visible there (binding name → declared type) so columns type
     /// correctly, the short context name used in messages, and the VC target FQN.
+    /// <see cref="SyntacticExhaustiveness"/> records whether the compiler's
+    /// syntactic tier (<c>SemanticAnalyzer</c> Phase 6 →
+    /// <c>TransitionAnalyzer.CheckTableExhaustiveness</c>) already runs boolean
+    /// exhaustiveness on this root; it does for function / projection /
+    /// shape / entity roots, but NOT for alias-check or transition roots, which
+    /// therefore need this tier to supply boolean coverage too (#394 review).
     /// </summary>
     private readonly record struct CodeRoot(
         AstNode Node,
         IReadOnlyDictionary<string, string> Scope,
         string ContextName,
-        string TargetFqn);
+        string TargetFqn,
+        bool SyntacticExhaustiveness);
 
     private static IEnumerable<CodeRoot> CodeRoots(ModuleDecl module, AstNode decl)
     {
@@ -100,26 +108,26 @@ internal static class DecisionTableGenerator
                 var scope = ParamScope(fn.Params);
                 var target = $"{module.Name}.{fn.Name}";
                 if (fn.Body is not null)
-                    yield return new CodeRoot(fn.Body, scope, fn.Name, target);
-                foreach (var root in CheckRoots(fn.Checks, scope, fn.Name, target))
+                    yield return new CodeRoot(fn.Body, scope, fn.Name, target, SyntacticExhaustiveness: true);
+                foreach (var root in CheckRoots(fn.Checks, scope, fn.Name, target, syntactic: true))
                     yield return root;
                 break;
             }
             case ShapeDecl shape:
-                foreach (var root in CheckRoots(
-                    shape.Checks, FieldScope(shape.Fields), shape.Name, $"{module.Name}.{shape.Name}"))
+                foreach (var root in ShapeRoots(module, shape.Name, shape.Fields, shape.Checks, shape.Transitions))
                     yield return root;
                 break;
             case EntityDecl entity:
-                foreach (var root in CheckRoots(
-                    entity.Checks, FieldScope(entity.Fields), entity.Name, $"{module.Name}.{entity.Name}"))
+                foreach (var root in ShapeRoots(module, entity.Name, entity.Fields, entity.Checks, entity.Transitions))
                     yield return root;
                 break;
             case TypeAliasDecl alias:
             {
                 // A refined alias's check ranges over `value`, typed by the base.
+                // The syntactic tier does NOT run table exhaustiveness on alias
+                // checks, so this tier owns boolean coverage there too.
                 var scope = new Dictionary<string, string>(1) { ["value"] = alias.BaseType.Name };
-                foreach (var root in CheckRoots(alias.Checks, scope, alias.Name, $"{module.Name}.{alias.Name}"))
+                foreach (var root in CheckRoots(alias.Checks, scope, alias.Name, $"{module.Name}.{alias.Name}", syntactic: false))
                     yield return root;
                 break;
             }
@@ -128,7 +136,7 @@ internal static class DecisionTableGenerator
                 var target = $"{module.Name}.{proj.Name}";
                 // The implicit `state` accumulator is typed by the projection.
                 var initScope = new Dictionary<string, string>(1) { ["state"] = proj.Name };
-                yield return new CodeRoot(proj.InitBlock, initScope, proj.Name, target);
+                yield return new CodeRoot(proj.InitBlock, initScope, proj.Name, target, SyntacticExhaustiveness: true);
                 foreach (var handler in proj.Handlers)
                 {
                     var scope = new Dictionary<string, string>(2)
@@ -136,9 +144,41 @@ internal static class DecisionTableGenerator
                         ["state"] = proj.Name,
                         [handler.BindingName] = handler.EventVariantName,
                     };
-                    yield return new CodeRoot(handler.Body, scope, proj.Name, target);
+                    yield return new CodeRoot(handler.Body, scope, proj.Name, target, SyntacticExhaustiveness: true);
                 }
                 break;
+            }
+        }
+    }
+
+    private static IEnumerable<CodeRoot> ShapeRoots(
+        ModuleDecl module, string name, IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<CheckClause> checks, TransitionsBlock? transitions)
+    {
+        var target = $"{module.Name}.{name}";
+        var fieldScope = FieldScope(fields);
+        foreach (var root in CheckRoots(checks, fieldScope, name, target, syntactic: true))
+            yield return root;
+
+        // Transition arrows lower expression roots (guard/rejection checks and
+        // `with`-update values) that the syntactic tier never runs table
+        // exhaustiveness on — a table there would otherwise ship no VC (#394
+        // review). The scope adds the transition entry's params to the fields.
+        if (transitions is null) yield break;
+        foreach (var entry in transitions.Entries)
+        {
+            var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
+            foreach (var p in entry.Params)
+                scope[p.Name] = p.Type.Name;
+            foreach (var arrow in entry.Arrows)
+            {
+                foreach (var check in arrow.Checks)
+                {
+                    yield return new CodeRoot(check.Condition, scope, name, target, SyntacticExhaustiveness: false);
+                    yield return new CodeRoot(check.RejectsExpr, scope, name, target, SyntacticExhaustiveness: false);
+                }
+                foreach (var update in arrow.WithUpdates)
+                    yield return new CodeRoot(update.Value, scope, name, target, SyntacticExhaustiveness: false);
             }
         }
     }
@@ -147,12 +187,13 @@ internal static class DecisionTableGenerator
         IReadOnlyList<CheckClause> checks,
         IReadOnlyDictionary<string, string> scope,
         string contextName,
-        string target)
+        string target,
+        bool syntactic)
     {
         foreach (var check in checks)
         {
-            yield return new CodeRoot(check.Condition, scope, contextName, target);
-            yield return new CodeRoot(check.RejectsExpr, scope, contextName, target);
+            yield return new CodeRoot(check.Condition, scope, contextName, target, syntactic);
+            yield return new CodeRoot(check.RejectsExpr, scope, contextName, target, syntactic);
         }
     }
 
@@ -178,39 +219,44 @@ internal static class DecisionTableGenerator
         IReadOnlyDictionary<string, string> scope,
         string context,
         string targetFqn,
+        bool syntacticExhaustiveness,
         TableExpr table,
         List<ModuleVcSubject> subjects)
     {
-        // Ownership. A numeric/string literal-threshold table gets the full
-        // treatment (coverage + reachability). A purely-Boolean literal table
-        // is owned for REACHABILITY only: the syntactic tier handles boolean
-        // exhaustiveness (coverage) and all-wildcard shadows (TRULIC2013/2014)
-        // but NOT a duplicate covered row (`(true); (true); (false)` — the
-        // second row is dead with no diagnostic), which is a finite-domain
-        // reachability defect this family closes. A table that is neither is a
-        // different family's concern and is left out (not a silent pass — the
-        // syntactic tier still covers it).
+        ModuleVcSubject Coverage() => new(
+            EntryName: $"vc.table.coverage.{context}.{table.Location.Line}_{table.Location.Column}",
+            SourceFile: sourceFile,
+            Line: table.Location.Line,
+            Column: table.Location.Column,
+            TargetFunction: targetFqn,
+            Claim: ModuleVcClaim.DecisionTableCoverage,
+            Tier: VcTier.Fast,
+            Discharge: (s, ctx) => DischargeCoverage(s, analysis, scope, context, table, ctx.Diagnostics));
+
+        // Ownership. A numeric/string literal-threshold table gets full coverage
+        // + reachability. A Boolean literal table gets reachability, plus
+        // coverage only where the syntactic tier doesn't already run boolean
+        // exhaustiveness (alias-check / transition roots). A table that is
+        // neither but still has real (variant/enum) patterns has entirely
+        // unencodable columns — it emits ONE coverage subject that Refuses
+        // (honest "cannot certify"), never a silent skip; nothing else in the
+        // toolchain certifies a non-exhaustive union-column table.
         var literalThreshold = IsLiteralThresholdTable(table);
         var booleanLiteral = HasBooleanLiteralPattern(table);
-        if (!literalThreshold && !booleanLiteral) return;
-
-        // Coverage subject — only for numeric/string tables. Boolean coverage
-        // stays with the syntactic exhaustiveness tier (no double-reporting);
-        // a mixed table carrying a Boolean column has its coverage discharge
-        // Refuse for that reason. When a column is unencodable the discharge
-        // Refuses; otherwise it proves totality.
-        if (literalThreshold)
+        if (!literalThreshold && !booleanLiteral)
         {
-            subjects.Add(new ModuleVcSubject(
-                EntryName: $"vc.table.coverage.{context}.{table.Location.Line}_{table.Location.Column}",
-                SourceFile: sourceFile,
-                Line: table.Location.Line,
-                Column: table.Location.Column,
-                TargetFunction: targetFqn,
-                Claim: ModuleVcClaim.DecisionTableCoverage,
-                Tier: VcTier.Fast,
-                Discharge: (s, ctx) => DischargeCoverage(s, analysis, scope, context, table, ctx.Diagnostics)));
+            if (HasNonWildcardPattern(table))
+                subjects.Add(Coverage()); // discharge → Refused (unencodable columns)
+            return;
         }
+
+        // Coverage subject:
+        //  - numeric/string tables: always (this VC is the real totality proof;
+        //    the syntactic tier only warns).
+        //  - Boolean-only tables: only when the syntactic tier does NOT cover
+        //    the root, so booleans aren't double-reported.
+        if (literalThreshold || (booleanLiteral && !syntacticExhaustiveness))
+            subjects.Add(Coverage());
 
         // Reachability subjects — one per row, but only when every column
         // encodes. If a column is unencodable the reachability predicate cannot
@@ -255,23 +301,40 @@ internal static class DecisionTableGenerator
             var columns = PlanColumns(table, scope, analysis)
                 ?? throw new EncoderUnknownException(
                     "table columns could not be resolved to encodable types");
-            // Boolean-column coverage is the syntactic exhaustiveness tier's
-            // job (this family owns booleans for reachability only), and a
-            // Boolean column is not a numeric/string dimension the tail probe
-            // models — so a table carrying one refuses coverage here.
+
+            var boolCount = 0;
             foreach (var c in columns)
-            {
-                if (c.Kind == ColKind.Bool)
-                    throw new EncoderUnknownException(
-                        $"Boolean column `{c.Label}` coverage is handled by the syntactic exhaustiveness tier");
-            }
+                if (c.Kind == ColKind.Bool) boolCount++;
+            // A mixed numeric+Boolean table refuses: a Boolean column is a finite
+            // dimension the numeric tail probe cannot model as free/bounded.
+            if (boolCount > 0 && boolCount < columns.Count)
+                throw new EncoderUnknownException(
+                    "mixed Boolean/numeric column coverage is not encoded (Boolean is a finite dimension)");
+
             var enc = new Encoding(ctx, analysis);
             enc.Bind(columns);
-
             var coverage = enc.Coverage(table, columns);
 
             using var solver = ctx.MkSolver();
             SetTimeout(ctx, solver);
+
+            // A purely-Boolean table is a FINITE domain: no tail probe, a gap is
+            // simply a missing combination (Failed). This path is only reached
+            // for roots the syntactic tier doesn't cover (alias-check /
+            // transition), so there is no double-report.
+            if (boolCount == columns.Count)
+            {
+                enc.AssertRefinements(solver, columns, harvestThresholds: false);
+                solver.Assert(ctx.MkNot(coverage));
+                return solver.Check() switch
+                {
+                    Status.UNSATISFIABLE => Verified(subject, ModuleVcClaim.DecisionTableCoverage),
+                    Status.SATISFIABLE => BooleanGap(subject, Encoding.WitnessFrom(solver.Model, columns), context),
+                    _ => SolverUnknownResult(subject, ModuleVcClaim.DecisionTableCoverage, solver,
+                        "decision-table coverage"),
+                };
+            }
+
             // Range the discharge over the refined domain: assert each column's
             // inherited refined-alias checks (and harvest their bound constants
             // into the tail probe) before the negated coverage.
@@ -356,6 +419,23 @@ internal static class DecisionTableGenerator
             Witness: witness.Model,
             Tier: VcTier.Fast);
     }
+
+    /// <summary>A purely-Boolean table's coverage gap: a finite domain, so a
+    /// missing combination is simply Failed (no bounded-vs-open probe).</summary>
+    private static VerificationResult BooleanGap(
+        ModuleVcSubject subject, (WitnessModel Model, string Rendered) witness, string context) =>
+        new(
+            EntryName: subject.EntryName,
+            SourceFile: subject.SourceFile,
+            Line: subject.Line,
+            Column: subject.Column,
+            State: VerificationState.Failed,
+            Message: $"decision table in `{context}` is not exhaustive: no row matches {witness.Rendered}",
+            TargetFunction: subject.TargetFunction,
+            Claim: ModuleVcClaim.DecisionTableCoverage,
+            Reason: VerificationFailureReason.TableCoverageGap,
+            Witness: witness.Model,
+            Tier: VcTier.Fast);
 
     // ------------------------------------------------------------------
     // Reachability
@@ -473,9 +553,12 @@ internal static class DecisionTableGenerator
         public Expr? Const { get; set; }
 
         // String-literal → id assignment (StringHybrid only), and the reverse
-        // for witness rendering.
-        public readonly Dictionary<string, int> StringIds = new(System.StringComparer.Ordinal);
-        public readonly Dictionary<int, string> StringById = new();
+        // for witness rendering. Mutable references so columns that share one
+        // const (duplicate inputs, `table (zip, zip)`) also share the interner —
+        // otherwise the same string could map to different ids per column and
+        // the shared const would falsely equate distinct literals.
+        public Dictionary<string, int> StringIds { get; private set; } = new(System.StringComparer.Ordinal);
+        public Dictionary<int, string> StringById { get; private set; } = new();
 
         // Distinct threshold terms seen while encoding (table patterns and
         // refinement bounds), used for the bounded-vs-open tail probe.
@@ -489,6 +572,15 @@ internal static class DecisionTableGenerator
             StringIds[raw] = id;
             StringById[id] = raw;
             return id;
+        }
+
+        /// <summary>Share another column's const and string interner (a
+        /// duplicate input binds to the same value).</summary>
+        public void ShareWith(Column other)
+        {
+            Const = other.Const;
+            StringIds = other.StringIds;
+            StringById = other.StringById;
         }
     }
 
@@ -531,14 +623,31 @@ internal static class DecisionTableGenerator
     private static (string? DeclaredType, string Label) ResolveColumn(
         AstNode input, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
-        var node = PeelValueAccess(input);
+        var node = PeelValueAccess(input, scope, analysis);
         return (ResolveDeclaredType(node, scope, analysis), DescribeInput(node));
     }
 
-    private static AstNode PeelValueAccess(AstNode node)
+    /// <summary>
+    /// See through the <c>.Value</c> access the code-gen rewriter inserts to
+    /// unwrap a refined alias into its primitive — but ONLY that. A refined
+    /// alias is a fieldless primitive wrapper, so a <c>.Value</c> whose object
+    /// resolves to a refined-alias type must be the rewriter's unwrap; a
+    /// <c>.Value</c> whose object is a shape / entity / union variant is a real
+    /// declared field (e.g. our dogfooded <c>Recognized(Value: ConfigSeverity)</c>)
+    /// and is kept. An unresolvable object is left unpeeled — the column then
+    /// resolves null and the table Refuses honestly rather than mis-typing.
+    /// </summary>
+    private static AstNode PeelValueAccess(
+        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         while (node is MemberAccessExpr { MemberName: "Value" } m)
-            node = m.Object;
+        {
+            var objType = ResolveDeclaredType(m.Object, scope, analysis);
+            if (objType is not null && analysis.ResolveBaseTypeName(objType) != objType)
+                node = m.Object; // refined-alias unwrap inserted by the rewriter
+            else
+                break; // a real `.Value` field (or unresolvable) — keep it
+        }
         return node;
     }
 
@@ -618,6 +727,19 @@ internal static class DecisionTableGenerator
         return false;
     }
 
+    /// <summary>Whether any pattern is non-wildcard — a table with real
+    /// (e.g. union-variant) patterns whose columns are all unencodable still
+    /// warrants a Refused coverage row, whereas an all-wildcard table is
+    /// trivially total and needs none.</summary>
+    private static bool HasNonWildcardPattern(TableExpr table)
+    {
+        foreach (var row in table.Rows)
+            foreach (var p in row.Patterns)
+                if (!IsWildcard(p))
+                    return true;
+        return false;
+    }
+
     // A literal pattern, unwrapping a unary sign on a numeric literal.
     private static LiteralExpr? AsThresholdLiteral(AstNode pattern)
     {
@@ -646,8 +768,19 @@ internal static class DecisionTableGenerator
 
         public void Bind(IReadOnlyList<Column> columns)
         {
+            // Columns that resolve to the SAME input identity (`table (x, x)`,
+            // syntactically-identical inputs) share ONE const, so a row like
+            // `(< 0, >= 0)` is correctly unsatisfiable (no single x is both)
+            // rather than treated as two independent dimensions. Keyed by the
+            // resolved input label (identifier name / member path).
+            var byInput = new Dictionary<string, Column>(System.StringComparer.Ordinal);
             foreach (var c in columns)
             {
+                if (byInput.TryGetValue(c.Label, out var prior))
+                {
+                    c.ShareWith(prior);
+                    continue;
+                }
                 var sort = c.Kind switch
                 {
                     ColKind.Int => (Sort)_ctx.IntSort,
@@ -658,6 +791,7 @@ internal static class DecisionTableGenerator
                     _ => _ctx.IntSort,
                 };
                 c.Const = _ctx.MkConst($"__col{c.Index}", sort);
+                byInput[c.Label] = c;
             }
         }
 
@@ -894,11 +1028,7 @@ internal static class DecisionTableGenerator
         private static string RenderValue(Column col, Expr value)
         {
             if (col.Kind == ColKind.StringHybrid)
-            {
-                if (value is IntNum n && n.Int >= 0 && col.StringById.TryGetValue(n.Int, out var s))
-                    return $"\"{s}\"";
-                return "<a string other than the listed literals>";
-            }
+                return RenderStringHybridValue(col.StringById, value);
             return value switch
             {
                 IntNum i => i.BigInteger.ToString(CultureInfo.InvariantCulture),
@@ -917,6 +1047,24 @@ internal static class DecisionTableGenerator
                 text = text.TrimEnd('0').TrimEnd('.');
             return text;
         }
+    }
+
+    /// <summary>
+    /// Render a String-hybrid column's model value: the quoted literal when the
+    /// id maps to a listed string, else the "other than the listed literals"
+    /// fallback. An unlisted string is an unconstrained id, so Z3 can pick a
+    /// value beyond int32 — range-check on <c>BigInteger</c> before the cast
+    /// (<c>IntNum.Int</c> throws on overflow) instead of crashing. Internal so
+    /// the overflow guard can be pinned directly.
+    /// </summary>
+    internal static string RenderStringHybridValue(
+        IReadOnlyDictionary<int, string> byId, Expr value)
+    {
+        if (value is IntNum n
+            && n.BigInteger >= 0 && n.BigInteger <= int.MaxValue
+            && byId.TryGetValue((int)n.BigInteger, out var s))
+            return $"\"{s}\"";
+        return "<a string other than the listed literals>";
     }
 
     private static bool IsWildcard(AstNode pattern) =>
@@ -1018,7 +1166,7 @@ internal static class DecisionTableGenerator
             LetStatement let, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
         {
             if (let.TypeAnnotation is not null) return let.TypeAnnotation.Name;
-            return ResolveDeclaredType(PeelValueAccess(let.Value), scope, analysis);
+            return ResolveDeclaredType(PeelValueAccess(let.Value, scope, analysis), scope, analysis);
         }
 
         private static void Visit(

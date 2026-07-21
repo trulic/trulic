@@ -669,6 +669,262 @@ pure Flag(b: Boolean): Integer {
     // distinct witness field (no clobbering the counter-example).
     // ------------------------------------------------------------------
 
+    // ------------------------------------------------------------------
+    // Codex #G — a table inside a transition arrow (guard/with-update) is
+    // enumerated: the syntactic tier never runs table exhaustiveness there.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void GapAndDeadRowInTransitionGuard_AreCaught()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union AccountStatus {
+  Active
+  Frozen
+}
+
+entity Account {
+  Id: Integer
+  Balance: Integer
+  Status: AccountStatus
+
+  transitions on Status {
+    Deposit(amount: Integer) {
+      Active => Active
+        check (table (amount) {
+          (< 100) => true
+          (>= 150) => false
+          (>= 200) => true
+        }) rejects TooBig(""gap"")
+    }
+  }
+}
+");
+        // The table over `amount` leaves [100,150) uncovered (gap) and row 3
+        // (`>= 200`) is shadowed — both must surface from the transition root.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+
+        Assert.Contains(Reachability(results),
+            r => r.State == VerificationState.Failed
+                && r.Reason == VerificationFailureReason.TableRowUnreachable);
+    }
+
+    [Fact]
+    public void GapInTransitionWithUpdate_IsCaught()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union AccountStatus {
+  Active
+  Frozen
+}
+
+entity Account {
+  Id: Integer
+  Balance: Integer
+  Status: AccountStatus
+
+  transitions on Status {
+    Deposit(amount: Integer) {
+      Active => Active
+        with { Balance: table (amount) {
+          (< 100) => 1
+          (>= 150) => 2
+        } }
+    }
+  }
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
+
+    // ------------------------------------------------------------------
+    // Codex #F — a Boolean table in an ALIAS check gets coverage from this
+    // tier (the syntactic tier never runs exhaustiveness on alias checks).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void BooleanAliasCheckTable_MissingCase_IsCoverageFailed()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Flag: Boolean check (table (value) {
+    (true) => true
+  }) rejects Bad(""gap"")
+");
+        // `false` is uncovered — a missing finite case.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
+
+    [Fact]
+    public void BooleanAliasCheckTable_Complete_IsVerified()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Flag: Boolean check (table (value) {
+    (true) => true
+    (false) => false
+  }) rejects Bad(""gap"")
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    // ------------------------------------------------------------------
+    // Codex #E — a table whose columns are ALL unencodable (a union column)
+    // emits ONE Refused coverage subject (honest "cannot certify"), not silence.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void UnencodableOnlyTable_EmitsSingleRefusedCoverage_NotSilence()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union Status {
+  Active
+  Inactive
+}
+
+pure Route(s: Status): Integer {
+  return table (s) {
+    (Active) => 1
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+        // No reachability rows — the single Refusal is the honest signal.
+        Assert.Empty(Reachability(results));
+    }
+
+    // ------------------------------------------------------------------
+    // Copilot review — String-hybrid witness rendering must not crash when Z3
+    // picks a model id beyond int32 (an unlisted string is unconstrained).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void RenderStringHybridValue_OutOfRangeInt_FallsBack_DoesNotThrow()
+    {
+        using var ctx = new Microsoft.Z3.Context();
+        var byId = new Dictionary<int, string> { [0] = "a" };
+        // long.MaxValue is well beyond int.MaxValue — the old `IntNum.Int` cast
+        // would throw here.
+        var rendered = DecisionTableGenerator.RenderStringHybridValue(byId, ctx.MkInt(long.MaxValue));
+        Assert.Equal("<a string other than the listed literals>", rendered);
+    }
+
+    [Fact]
+    public void RenderStringHybridValue_InRangeListedId_RendersQuotedLiteral()
+    {
+        using var ctx = new Microsoft.Z3.Context();
+        var byId = new Dictionary<int, string> { [0] = "a", [1] = "b" };
+        Assert.Equal("\"b\"", DecisionTableGenerator.RenderStringHybridValue(byId, ctx.MkInt(1)));
+    }
+
+    // ------------------------------------------------------------------
+    // Copilot review — a real `.Value` field must not be mistaken for the
+    // refined-alias unwrap the rewriter inserts.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void RealValueField_IsNotPeeled_ColumnTypesAsTheField()
+    {
+        // Mirrors the dogfooded `Recognized(Value: ConfigSeverity)`: a union
+        // variant with a real `Value` field. `let v = evt.Value` must resolve
+        // to the field's type (Integer), so the table discharges — not be peeled
+        // to the variant type (which would refuse).
+        var results = RunResults(@"
+module Test.Tables
+
+union SeverityParse {
+  Recognized(Value: Integer)
+  Unrecognized
+}
+
+shape Dash {
+  Score: Integer
+}
+
+projection Dash handles SeverityParse {
+  init {
+    Score: 0,
+  }
+
+  when Recognized(evt) {
+    let v = evt.Value;
+    return state with {
+      Score: table (v) {
+        (< 100) => 1
+        (>= 150) => 2
+      },
+    };
+  }
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
+
+    // ------------------------------------------------------------------
+    // Codex — duplicate inputs (`table (x, x)`) share one const, so a row that
+    // constrains the same input two incompatible ways is correctly unreachable.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void DuplicateInput_ContradictoryRow_IsUnreachable()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Dup(x: Integer): String {
+  return table (x, x) {
+    (< 0, >= 0) => ""impossible""
+    (_, _) => ""rest""
+  };
+}
+");
+        // Coverage is total via the wildcard row.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+
+        // Row 1 constrains the SAME x to `< 0` and `>= 0` — unsatisfiable.
+        var reach = Reachability(results);
+        var dead = Assert.Single(reach, r => r.State == VerificationState.Failed);
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
+        Assert.Contains("row 1", dead.Message);
+    }
+
+    [Fact]
+    public void DuplicateInput_ConsistentRow_StaysReachable()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Dup(x: Integer): String {
+  return table (x, x) {
+    (< 0, < 0) => ""neg""
+    (_, _) => ""rest""
+  };
+}
+");
+        var reach = Reachability(results);
+        Assert.DoesNotContain(reach, r => r.State == VerificationState.Failed);
+    }
+
     [Fact]
     public void DuplicateColumnLabels_EachContributeADistinctWitnessField()
     {
