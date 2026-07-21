@@ -78,6 +78,19 @@ public sealed class BoundaryParserEquivalenceTests
     private static (bool IsSuccess, IReadOnlyList<ParseError> Errors) Parse(
         string typeName, IReadOnlyDictionary<string, object?> input, bool draft = false)
     {
+        var (isSuccess, errors, _) = ParseWithValue(typeName, input, draft);
+        return (isSuccess, errors);
+    }
+
+    /// <summary>
+    /// Invokes the generated <c>Parse</c> / <c>ParseDraft</c> and also returns
+    /// the parsed <c>Value</c> (null on failure), so a test can hand a
+    /// draft-parsed value to the fail-fast <c>Validate</c> and pin the
+    /// draft-vs-validate divergence (#379).
+    /// </summary>
+    private static (bool IsSuccess, IReadOnlyList<ParseError> Errors, object? Value) ParseWithValue(
+        string typeName, IReadOnlyDictionary<string, object?> input, bool draft = false)
+    {
         var type = Compiled.GetType($"Test.Boundary.{typeName}")
             ?? throw new InvalidOperationException($"{typeName} not emitted");
         var method = type.GetMethod(draft ? "ParseDraft" : "Parse", BindingFlags.Public | BindingFlags.Static)
@@ -86,7 +99,23 @@ public sealed class BoundaryParserEquivalenceTests
         var isSuccess = (bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!;
         var errorsObj = result.GetType().GetProperty("Errors")!.GetValue(result)!;
         var errors = ((IEnumerable)errorsObj).Cast<ParseError>().ToList();
-        return (isSuccess, errors);
+        var value = isSuccess ? result.GetType().GetProperty("Value")!.GetValue(result) : null;
+        return (isSuccess, errors, value);
+    }
+
+    /// <summary>Invokes the shape's fail-fast <c>Validate</c>, returning its `because` messages.</summary>
+    private static List<string> Validate(object value)
+    {
+        var method = value.GetType().GetMethod("Validate", BindingFlags.Public | BindingFlags.Instance)
+            ?? throw new InvalidOperationException("Validate not found");
+        return ((IEnumerable)method.Invoke(value, null)!).Cast<string>().ToList();
+    }
+
+    /// <summary>Reads the boolean <c>Option&lt;string&gt;.IsNone</c> of the parsed Order's <c>Memo</c>.</summary>
+    private static bool MemoIsNone(object order)
+    {
+        var memo = order.GetType().GetProperty("Memo")!.GetValue(order)!;
+        return (bool)memo.GetType().GetProperty("IsNone")!.GetValue(memo)!;
     }
 
     private static Dictionary<string, object?> ValidOrder() => new()
@@ -236,6 +265,133 @@ public sealed class BoundaryParserEquivalenceTests
         var only = Assert.Single(errors);
         Assert.Equal("Email", only.Path);
         Assert.Equal("InvalidEmail", only.Code);
+    }
+
+    // -------------------------------------------------------------------------
+    // #379: ParseDraft-vs-Validate divergence, and null-vs-absent for Option
+    // -------------------------------------------------------------------------
+
+    [Fact]
+    public void ParseDraftSuccess_DoesNotImply_ValidateSuccess()
+    {
+        // A partial value: Subtotal/Total present and individually valid, every
+        // other required field absent. Draft defers completeness (the absent
+        // required fields) and the cross-field Total >= Subtotal invariant, so
+        // ParseDraft accepts it — but that success is NOT a Validate guarantee.
+        var partial = new Dictionary<string, object?> { ["Subtotal"] = 100m, ["Total"] = 10m };
+
+        var (draftOk, draftErrors, draftValue) = ParseWithValue("Order", partial, draft: true);
+        Assert.True(draftOk, "ParseDraft should accept the partial value: " + string.Join("; ", draftErrors));
+        Assert.Empty(draftErrors);
+        Assert.NotNull(draftValue);
+
+        // Divergence, completeness half: full Parse of the same input rejects it,
+        // reporting the deferred MissingRequired for every absent required field
+        // (declaration order) followed by the now-enforced cross-field violation.
+        var (fullOk, fullErrors, _) = ParseWithValue("Order", partial, draft: false);
+        Assert.False(fullOk);
+        Assert.Equal(
+            new[]
+            {
+                ("Email", "MissingRequired"),
+                ("Contact", "MissingRequired"),
+                ("Items", "MissingRequired"),
+                ("Tags", "MissingRequired"),
+                ("Pay", "MissingRequired"),
+                ("", "Custom:InvalidTotal"),
+            },
+            fullErrors.Select(e => (e.Path, e.Code)).ToArray());
+
+        // Divergence, cross-field half: the value ParseDraft accepted fails the
+        // fail-fast Validate on the deferred invariant — exactly one message.
+        var messages = Validate(draftValue!);
+        Assert.Equal(new[] { "Total cannot be less than subtotal" }, messages);
+    }
+
+    [Fact]
+    public void OptionField_NullAndAbsent_AreIdentical_None()
+    {
+        // null ≡ absent ≡ None is the v1 boundary contract: an explicit null and
+        // an omitted key on an Option field produce an identical ParseResult.
+        var withNull = ValidOrder();
+        withNull["Memo"] = null;          // present-but-null
+        var withAbsent = ValidOrder();    // Memo key omitted entirely
+
+        var (okNull, errsNull, valNull) = ParseWithValue("Order", withNull);
+        var (okAbsent, errsAbsent, valAbsent) = ParseWithValue("Order", withAbsent);
+
+        Assert.True(okNull);
+        Assert.True(okAbsent);
+        Assert.Equal(errsNull, errsAbsent);     // identical (both empty)
+        Assert.Empty(errsNull);
+        Assert.True(MemoIsNone(valNull!));
+        Assert.True(MemoIsNone(valAbsent!));
+    }
+
+    [Fact]
+    public void RequiredField_ExplicitNull_InDraft_IsReported()
+    {
+        // #379 tightening: an explicit null on a REQUIRED field is an
+        // affirmatively-sent invalid value, reported even in draft mode. Every
+        // other required field here is absent, so draft defers all of them —
+        // leaving exactly the explicit-null Email.
+        var (ok, errors, _) = ParseWithValue(
+            "Order", new Dictionary<string, object?> { ["Email"] = null }, draft: true);
+        Assert.False(ok);
+        var only = Assert.Single(errors);
+        Assert.Equal("Email", only.Path);
+        Assert.Equal("MissingRequired", only.Code);
+    }
+
+    [Fact]
+    public void RequiredField_Absent_InDraft_IsDeferred()
+    {
+        // A genuinely absent (unfilled) required field stays deferred in draft —
+        // the tightening must not swallow this distinction.
+        var (ok, errors, _) = ParseWithValue("Order", new Dictionary<string, object?>(), draft: true);
+        Assert.True(ok);
+        Assert.Empty(errors);
+    }
+
+    [Fact]
+    public void RequiredField_ExplicitNull_InFullParse_IsMissingRequired()
+    {
+        // null ≡ absent for required fields too: an explicit null yields the same
+        // MissingRequired code an omitted key does (no new NullNotAllowed code).
+        var input = ValidOrder();
+        input["Email"] = null;
+        var (ok, errors, _) = ParseWithValue("Order", input, draft: false);
+        Assert.False(ok);
+        var only = Assert.Single(errors);
+        Assert.Equal("Email", only.Path);
+        Assert.Equal("MissingRequired", only.Code);
+    }
+
+    [Fact]
+    public void UnionVariantRequiredField_ExplicitNull_InDraft_IsReported()
+    {
+        // The tightening threads through union variant payload fields too.
+        var input = new Dictionary<string, object?>
+        {
+            ["Pay"] = new Dictionary<string, object?> { ["$type"] = "Card", ["Number"] = null },
+        };
+        var (ok, errors, _) = ParseWithValue("Order", input, draft: true);
+        Assert.False(ok);
+        var only = Assert.Single(errors);
+        Assert.Equal("Pay.Card.Number", only.Path);
+        Assert.Equal("MissingRequired", only.Code);
+    }
+
+    [Fact]
+    public void UnionVariantRequiredField_Absent_InDraft_IsDeferred()
+    {
+        var input = new Dictionary<string, object?>
+        {
+            ["Pay"] = new Dictionary<string, object?> { ["$type"] = "Card" }, // Number absent
+        };
+        var (ok, errors, _) = ParseWithValue("Order", input, draft: true);
+        Assert.True(ok);
+        Assert.Empty(errors);
     }
 
     [Fact]

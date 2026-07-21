@@ -57,8 +57,8 @@ public abstract record OverrideEffect
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Adjusted");
                 RenderedSeverity Severity = default!;
-                map.TryGetValue("Severity", out var __raw_Severity);
-                if (__raw_Severity is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Severity"), "MissingRequired")); }
+                var __present_Severity = map.TryGetValue("Severity", out var __raw_Severity);
+                if (__raw_Severity is null) { if (!draft || __present_Severity) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Severity"), "MissingRequired")); }
                 else
                 {
                     var __r_0 = RenderedSeverity.ParseAt(__raw_Severity, __TrulicParseSupport.Combine(__vp, "Severity"), draft);

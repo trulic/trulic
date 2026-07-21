@@ -64,8 +64,8 @@ public abstract record TraceObligation
             {
                 var __vp = __TrulicParseSupport.Combine(path, "InsufficientTraces");
                 long Required = default!;
-                map.TryGetValue("Required", out var __raw_Required);
-                if (__raw_Required is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Required"), "MissingRequired")); }
+                var __present_Required = map.TryGetValue("Required", out var __raw_Required);
+                if (__raw_Required is null) { if (!draft || __present_Required) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Required"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_Required, out var __v_0)) { Required = __v_0; _ = true; }
