@@ -159,6 +159,10 @@ public static class EntityIdentityAnalyzer
     /// </summary>
     private static string BuildNoIdentityMessage(EntityDecl decl, string entityNameBase)
     {
+        // Display name carries the type params so the suggested explicit-identity
+        // clause is valid to paste for a generic entity: `entity Page<T>(...)`.
+        var displayName = decl.Name + FormatTypeParams(decl.TypeParams);
+
         var nearMisses = decl.Fields
             .Select(f => f.Name)
             .Where(name => IsIdentityNearMiss(name, entityNameBase))
@@ -167,14 +171,14 @@ public static class EntityIdentityAnalyzer
 
         if (nearMisses.Count == 0)
         {
-            return $"entity '{decl.Name}' has no identity field. Identity is matched by exact "
+            return $"entity '{displayName}' has no identity field. Identity is matched by exact "
                 + $"field name: declare 'Id' or '{entityNameBase}Id', or specify it explicitly "
-                + $"with 'entity {decl.Name}(FieldName)'.";
+                + $"with 'entity {displayName}(FieldName)'.";
         }
 
-        var prefix = $"entity '{decl.Name}' has no identity field. Identity is matched by exact "
+        var prefix = $"entity '{displayName}' has no identity field. Identity is matched by exact "
             + $"field name ('Id' or '{entityNameBase}Id'). ";
-        var suggestion = $"'entity {decl.Name}({nearMisses[0]})'";
+        var suggestion = $"'entity {displayName}({nearMisses[0]})'";
 
         if (nearMisses.Count == 1)
         {
@@ -266,6 +270,10 @@ public static class EntityIdentityAnalyzer
 
         return segments;
     }
+
+    /// <summary>Render an entity's type parameters as <c>&lt;T, U&gt;</c> (empty when none).</summary>
+    private static string FormatTypeParams(IReadOnlyList<string> typeParams) =>
+        typeParams.Count == 0 ? string.Empty : "<" + string.Join(", ", typeParams) + ">";
 
     /// <summary>Strip generic type parameters from entity name for convention matching.</summary>
     private static string StripTypeParams(string name)

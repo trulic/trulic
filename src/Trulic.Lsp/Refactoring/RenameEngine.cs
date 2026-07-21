@@ -181,7 +181,14 @@ public static class RenameEngine
         if (key.Kind != SymbolKind.Type)
             return [];
 
-        if (graph.GetDefinition(key)?.Declaration is not EntityDecl)
+        if (graph.GetDefinition(key)?.Declaration is not EntityDecl entity)
+            return [];
+
+        // An explicit identity clause opts out of the {Name}Id convention: the
+        // identity field is pinned to its explicit name, so an entity rename must
+        // not touch it (renaming the field without rewriting the clause would break
+        // identity resolution, and rewriting the author's explicit choice is wrong).
+        if (entity.ExplicitIdentityFields is not null)
             return [];
 
         var oldFieldName = key.Name + "Id";

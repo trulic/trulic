@@ -289,6 +289,45 @@ public class EntityIdentityAnalyzerTests
             diag.Message);
     }
 
+    [Fact]
+    public void NoIdentityField_GenericEntity_SuggestionKeepsTypeParams()
+    {
+        // entity Page<T> { ... } — the suggested explicit-identity clause must
+        // carry the type params ('entity Page<T>(...)'), or it isn't valid to paste.
+        var entity = new EntityDecl("Page", ["T"], [], [Field("Content", "String")],
+            [], null, [], [], [], null, null, Loc);
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+
+        Assert.Single(diagnostics);
+        var diag = diagnostics[0];
+        Assert.Equal(DiagnosticCodes.EntityNoIdentityField, diag.Code);
+        Assert.Equal(
+            "entity 'Page<T>' has no identity field. Identity is matched by exact field name: "
+            + "declare 'Id' or 'PageId', or specify it explicitly with 'entity Page<T>(FieldName)'.",
+            diag.Message);
+    }
+
+    [Fact]
+    public void NoIdentityField_GenericEntity_NearMissSuggestionKeepsTypeParams()
+    {
+        var entity = new EntityDecl("Page", ["T"], [], [Field("PageIdentifier", "Uuid")],
+            [], null, [], [], [], null, null, Loc);
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+
+        Assert.Single(diagnostics);
+        var diag = diagnostics[0];
+        Assert.Equal(DiagnosticCodes.EntityNoIdentityField, diag.Code);
+        Assert.Equal(
+            "entity 'Page<T>' has no identity field. Identity is matched by exact field name "
+            + "('Id' or 'PageId'). Field 'PageIdentifier' is a near-miss; declare it explicitly "
+            + "with 'entity Page<T>(PageIdentifier)', or rename it.",
+            diag.Message);
+    }
+
     // =========================================================================
     // Error: explicit field not found in body
     // =========================================================================

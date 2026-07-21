@@ -630,6 +630,36 @@ public class RenameEngineTests
     }
 
     [Fact]
+    public void Rename_Entity_WithExplicitIdentityClause_DoesNotRenameThatField()
+    {
+        // An explicit identity clause opts out of the {Name}Id convention: the
+        // identity field is pinned to its explicit name. Renaming the entity must
+        // NOT rewrite it — doing so (clause still says ProductId, field now ItemId)
+        // would break identity resolution (TRULIC2033).
+        const string explicitId = """
+            module Rn.Explicit
+
+            entity Product(ProductId) {
+              ProductId: Uuid
+              Name: String
+            }
+            """;
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///explicit.trulic", explicitId);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///explicit.trulic", 3, 8, "Item");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Only the entity-name occurrence (the "Product" in "entity Product(...)")
+        // is rewritten; the ProductId clause entry and field stay intact.
+        Assert.All(outcome.Edits, e => Assert.Equal("Item", e.NewText));
+        Assert.DoesNotContain(outcome.Edits, e => e.NewText == "ItemId");
+        Assert.DoesNotContain(outcome.Edits, e => e.Length == "ProductId".Length);
+    }
+
+    [Fact]
     public void Rename_Entity_WithBareIdField_LeavesIdUntouched()
     {
         // A bare "Id" field is entity-name-independent: an entity rename must not
