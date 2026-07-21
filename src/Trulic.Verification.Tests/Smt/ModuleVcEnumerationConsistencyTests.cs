@@ -26,6 +26,7 @@ public class ModuleVcEnumerationConsistencyTests
     //  - match: Sign (Fast)
     //  - invariant: Activate×Balance (Instant — disjoint),
     //    Deposit×Balance (Background — overlapping)
+    //  - decision table: Tier coverage (Fast) + row-2 reachability (Fast)
     private const string Source = @"
 module Test.Consistency
 
@@ -56,6 +57,13 @@ pure Sign(n: Integer): Integer {
   return match n {
     n when n > 0 => 1,
     n when n < 0 => -1,
+  };
+}
+
+pure Tier(x: Integer): String {
+  return table (x) {
+    (>= 100) => ""hi""
+    (< 100) => ""lo""
   };
 }
 
@@ -108,7 +116,7 @@ shape Account {
     }
 
     [Fact]
-    public void AllFourClaimFamilies_AndBothTiers_AreEnumerated()
+    public void AllClaimFamilies_AndBothTiers_AreEnumerated()
     {
         var subjects = Subjects();
 
@@ -117,6 +125,8 @@ shape Account {
         Assert.Contains(subjects, s => s.Claim == ModuleVcClaim.RejectionCompleteness);
         Assert.Contains(subjects, s => s.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
         Assert.Contains(subjects, s => s.Claim == ModuleVcClaim.InvariantPreservation);
+        Assert.Contains(subjects, s => s.Claim == ModuleVcClaim.DecisionTableCoverage);
+        Assert.Contains(subjects, s => s.Claim == ModuleVcClaim.DecisionTableReachability);
 
         // Both scheduling tiers a subject may be enumerated at appear, so the
         // identity test above actually exercises the Instant and non-Instant

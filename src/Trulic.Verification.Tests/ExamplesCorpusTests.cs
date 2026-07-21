@@ -42,5 +42,16 @@ public class ExamplesCorpusTests
             .ToList();
         Assert.True(notVerified.Count == 0,
             $"examples/ corpus produced {notVerified.Count} failed/unverified result(s):\n  " + string.Join("\n  ", notVerified));
+
+        // #394: the corpus contains a real decision table (Core.trulic's
+        // ShippingFee) with a string + Money column and a wildcard catch-all, so
+        // the table-VC families must actually fire end-to-end and every one of
+        // their rows verify. Asserting their presence (not just "no failures")
+        // pins that the generator reaches real examples, not only unit inputs.
+        var tableVcs = run.Results
+            .Where(r => r.Claim is ModuleVcClaim.DecisionTableCoverage or ModuleVcClaim.DecisionTableReachability)
+            .ToList();
+        Assert.NotEmpty(tableVcs);
+        Assert.All(tableVcs, r => Assert.Equal(VerificationState.Verified, r.State));
     }
 }
