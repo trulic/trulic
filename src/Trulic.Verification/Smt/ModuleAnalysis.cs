@@ -120,6 +120,18 @@ internal sealed class ModuleAnalysis
     }
 
     /// <summary>
+    /// The <em>declared</em> type name of a member — the field's <c>TypeRef.Name</c>
+    /// as written, without resolving through the alias chain (contrast
+    /// <see cref="MemberBaseTypeName"/>, which resolves to the primitive base).
+    /// A member-access decision-table column (<c>state.Rate</c>) needs the
+    /// declared refined-alias name so its inherited <c>check</c> clauses can be
+    /// asserted (#394). Null when the type isn't a known shape/entity or the
+    /// member isn't a declared field.
+    /// </summary>
+    public string? MemberDeclaredTypeName(string typeName, string memberName) =>
+        _fieldTypes.TryGetValue((typeName, memberName), out var fieldType) ? fieldType.Name : null;
+
+    /// <summary>
     /// Walk the alias chain to the underlying primitive (Integer, Decimal,
     /// Boolean, String, …) so type-mapping and sort-gate decisions don't
     /// silently degrade refined-type aliases to uninterpreted sorts.

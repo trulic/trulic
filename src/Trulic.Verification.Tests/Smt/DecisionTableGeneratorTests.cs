@@ -240,6 +240,165 @@ pure Flag(a: Boolean): Integer {
     }
 
     // ------------------------------------------------------------------
+    // Finding 2 — signed numeric literal thresholds encode (they arrive as a
+    // bare ArithExpr / unary-minus, not IntExpr) rather than being refused.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void NegativeEqualityLiteral_Encodes_NotRefused()
+    {
+        // A signed literal threshold arrives as a unary-minus ArithExpr (not an
+        // IntExpr subtype), so it must encode rather than be wrongly refused.
+        var results = RunResults(@"
+module Test.Tables
+
+pure Neg(x: Integer): String {
+  return table (x) {
+    (-10) => ""neg""
+    (_) => ""rest""
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+        // The wildcard makes it total, and the reachability of `_` (x != -10)
+        // discharges — so the negative literal genuinely encoded.
+        var row = Assert.Single(Reachability(results));
+        Assert.Equal(VerificationState.Verified, row.State);
+    }
+
+    [Fact]
+    public void NegativeRefinementBound_GapHasNegativeWitness()
+    {
+        // Score is [-50, 50]; `(>= 0)` leaves [-50, 0) uncovered — a bounded
+        // hole (the -50 refinement bound must encode as a unary-minus ArithExpr
+        // and be harvested into the tail probe). The witness is negative.
+        var results = RunResults(@"
+module Test.Tables
+
+type Score: Integer check value >= -50 rejects TooLow(""lo"") check value <= 50 rejects TooHigh(""hi"")
+
+pure Grade(x: Score): String {
+  return table (x) {
+    (>= 0) => ""ok""
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+        var witness = Assert.IsType<WitnessModel>(cov.Witness);
+        var x = int.Parse(witness.Fields!["x"].PrimitiveValue!, CultureInfo.InvariantCulture);
+        Assert.InRange(x, -50, -1);
+    }
+
+    // ------------------------------------------------------------------
+    // Finding 1 — a refined-alias column discharges over its REFINED domain,
+    // not the base domain: no false gap / false unreachable outside the
+    // refinement, while genuine within-domain defects still fire.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void RefinedColumn_TotalOverRefinedDomain_IsVerified_NoFalseGap()
+    {
+        // PositiveInt is value > 0; `>= 1` covers the whole refined domain. The
+        // only uncovered base values are x <= 0, which cannot occur — so without
+        // the refinement this would be a (false) open-domain Refusal, and with
+        // it, Verified.
+        var results = RunResults(@"
+module Test.Tables
+
+type PositiveInt: Integer check value > 0 rejects NonPositive(""must be > 0"")
+
+pure Tier(x: PositiveInt): String {
+  return table (x) {
+    (>= 1) => ""ok""
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void RefinedColumn_GapInsideRefinedDomain_IsStillFailed()
+    {
+        // A hole [10,20) that lies inside value > 0 is a genuine gap.
+        var results = RunResults(@"
+module Test.Tables
+
+type PositiveInt: Integer check value > 0 rejects NonPositive(""must be > 0"")
+
+pure Tier(x: PositiveInt): String {
+  return table (x) {
+    (< 10) => ""lo""
+    (>= 20) => ""hi""
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+        var witness = Assert.IsType<WitnessModel>(cov.Witness);
+        var x = int.Parse(witness.Fields!["x"].PrimitiveValue!, CultureInfo.InvariantCulture);
+        Assert.InRange(x, 10, 19);
+    }
+
+    [Fact]
+    public void RefinedColumn_ShadowedRowInsideDomain_IsStillFailed()
+    {
+        // Over value > 0, `>= 1` already covers the whole refined domain, so
+        // `>= 10` is fully shadowed. Coverage is total (no wildcard needed —
+        // `>= 1` covers everything positive), and the shadowed row is dead even
+        // when the discharge is narrowed to the refined domain.
+        var results = RunResults(@"
+module Test.Tables
+
+type PositiveInt: Integer check value > 0 rejects NonPositive(""must be > 0"")
+
+pure Tier(x: PositiveInt): String {
+  return table (x) {
+    (>= 1) => ""a""
+    (>= 10) => ""b""
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+
+        var row = Assert.Single(Reachability(results));
+        Assert.Equal(VerificationState.Failed, row.State);
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, row.Reason);
+    }
+
+    [Fact]
+    public void DoublyBoundedRefinement_MakesASingleThresholdGapBounded_Failed_NotOpen()
+    {
+        // The subtle tail-probe interaction: Pct is [0,100], so the refinement
+        // itself bounds the domain. A single-threshold table leaves [0,50)
+        // uncovered — a BOUNDED hole (bounded below by the refinement, above by
+        // the threshold), which must be Failed, not Refused as open. Sound only
+        // because the refinement's literals feed the bounded-vs-open tail probe.
+        var results = RunResults(@"
+module Test.Tables
+
+type Pct: Integer check value >= 0 rejects TooSmall(""neg"") check value <= 100 rejects TooBig(""big"")
+
+pure Grade(x: Pct): String {
+  return table (x) {
+    (>= 50) => ""hi""
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+        var witness = Assert.IsType<WitnessModel>(cov.Witness);
+        var x = int.Parse(witness.Fields!["x"].PrimitiveValue!, CultureInfo.InvariantCulture);
+        Assert.InRange(x, 0, 49);
+    }
+
+    // ------------------------------------------------------------------
     // A single-point bounded gap (`> 100` / `< 100` leaves exactly 100) is
     // still a bounded hole — Failed, not open.
     // ------------------------------------------------------------------
@@ -262,5 +421,119 @@ pure Hole(x: Integer): String {
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
         var witness = Assert.IsType<WitnessModel>(cov.Witness);
         Assert.Equal("100", witness.Fields!["x"].PrimitiveValue);
+    }
+
+    // ------------------------------------------------------------------
+    // A thresholdless encoded column is a free, unbounded dimension: a gap
+    // that is bounded in one column but free in another is OPEN, not a
+    // bounded coverage error (multi-column tail-probe soundness).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void FreeEncodedDimension_MakesGapOpen_NotBoundedFailure()
+    {
+        // x partitions into (< 0) and (> 0), leaving the line x = 0 uncovered
+        // for ANY y. y is never constrained, so the uncovered strip is
+        // unbounded in y → open (Refused), not a bounded gap.
+        var results = RunResults(@"
+module Test.Tables
+
+pure Grid(x: Integer, y: Integer): String {
+  return table (x, y) {
+    (< 0, _) => ""neg""
+    (> 0, _) => ""pos""
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+    }
+
+    // ------------------------------------------------------------------
+    // Completeness — tables are lowered from more than function bodies. A
+    // bounded gap must be caught in a function `check`, a shape/entity
+    // declaration check, and a projection handler, not only direct bodies.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void GapInsideFunctionCheckClause_IsCaught()
+    {
+        // The table sits in the function's `check` condition. Its bounded gap
+        // must still surface a DecisionTableCoverage Failed.
+        var results = RunResults(@"
+module Test.Tables
+
+pure Guarded(x: Integer): Integer
+  check (table (x) {
+    (< 100) => true
+    (>= 150) => false
+  }) rejects Bad(""gap"")
+{
+  return x;
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
+
+    [Fact]
+    public void GapInsideAliasDeclarationCheck_IsCaught()
+    {
+        // A decision table in a refined alias's `check`, over `value`. (Shape /
+        // entity field columns are grammatically inexpressible — table input
+        // vars must be bare lowercase identifiers and fields are uppercase — so
+        // `value` is the declaration-check column that types.)
+        var results = RunResults(@"
+module Test.Tables
+
+type Gauge: Integer check (table (value) {
+    (< 100) => true
+    (>= 150) => false
+  }) rejects Bad(""gap"")
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+        Assert.Contains("Gauge", cov.TargetFunction);
+    }
+
+    [Fact]
+    public void GapInsideProjectionHandler_IsCaught()
+    {
+        // A decision table in a projection `when` handler. The column is a
+        // `let` binding of a `state` field, whose type is inferred so the
+        // column encodes — the generator enumerates projection roots.
+        var results = RunResults(@"
+module Test.Tables
+
+union Ev {
+  Bumped(Amount: Integer)
+}
+
+shape Dash {
+  Score: Integer
+}
+
+projection Dash handles Ev {
+  init {
+    Score: 0,
+  }
+
+  when Bumped(evt) {
+    let s = state.Score;
+    return state with {
+      Score: table (s) {
+        (< 100) => 1
+        (>= 150) => 2
+      },
+    };
+  }
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
 }

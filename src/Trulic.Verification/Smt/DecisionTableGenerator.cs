@@ -15,24 +15,33 @@ namespace Trulic.Verification.Smt;
 /// syntactic tier (TRULIC2013 full-shadow, TRULIC2014 open-domain) only
 /// approximated.
 ///
-/// <para><b>Scope.</b> Columns are resolved through their function parameter to
-/// a base type. Integer / Decimal / Money columns encode to Z3
-/// <c>Int</c>/<c>Real</c> sorts (linear arithmetic — decidable); String columns
-/// use a syntactic hybrid — each distinct string literal is a fresh integer
-/// id, so equal literals overlap and distinct literals are disjoint, and the
-/// unbounded string domain is modelled by the unbounded integer. A column of
-/// any other sort (Boolean, union, enum, shape, date, or an unresolved type)
+/// <para><b>Scope.</b> Columns are resolved through their binding (function
+/// parameter, shape/entity field, projection <c>state</c>, or <c>value</c>) to
+/// a declared type. Integer / Decimal / Money columns encode to Z3
+/// <c>Int</c>/<c>Real</c> sorts (linear arithmetic — decidable); a refined
+/// alias column additionally asserts its inherited <c>check</c> clauses so the
+/// discharge ranges over the <em>refined</em> domain, not the base primitive.
+/// String columns use a syntactic hybrid — each distinct string literal is a
+/// fresh integer id, so equal literals overlap and distinct literals are
+/// disjoint, and the unbounded string domain is the unbounded integer. A column
+/// of any other sort (Boolean, union, enum, shape, date, or an unresolved type)
 /// is <b>unencodable</b>: the whole table's coverage VC <c>Refuses</c> via the
 /// four-state contract (ADR-0003) rather than silently passing.</para>
+///
+/// <para><b>Code roots.</b> Tables are lowered from more than function bodies,
+/// so subjects are enumerated from every root a table can appear in: a
+/// function body and its <c>check</c> clauses, shape / entity / alias
+/// declaration checks, and projection <c>init</c> / <c>when</c> handler bodies
+/// (#394 completeness).</para>
 ///
 /// <para><b>Discharge shapes</b>, reusing
 /// <see cref="MatchExhaustivenessGenerator"/>'s negated-disjunction idiom:</para>
 /// <list type="bullet">
 ///   <item><b>Coverage</b>: <c>¬(⋁ rowᵢ)</c> UNSAT ⇒ total (Verified). SAT ⇒ a
-///   gap; if every uncovered point is inside the range the thresholds bound
-///   (the negated-coverage model conjoined with "beyond all thresholds" is
-///   UNSAT) it is a bounded hole ⇒ <c>Failed</c> with the model as witness;
-///   otherwise the uncovered region has an unbounded tail ⇒ <c>Refused</c>
+///   gap; if every uncovered point is inside the range the thresholds (table
+///   <em>and</em> refinement) bound it is a bounded hole ⇒ <c>Failed</c> with
+///   the model as witness; if any encoded column is left free/unbounded in the
+///   uncovered region ⇒ <c>Refused</c>
 ///   (<see cref="VerificationFailureReason.TableDomainOpen"/>), the
 ///   wildcard-required case §4.7.3 keeps a TRULIC2014 warning.</item>
 ///   <item><b>Reachability</b> (per row <c>i ≥ 1</c>):
@@ -43,6 +52,9 @@ namespace Trulic.Verification.Smt;
 internal static class DecisionTableGenerator
 {
     private const uint SolverTimeoutMs = 5000;
+
+    private static readonly IReadOnlyDictionary<string, string> EmptyScope =
+        new Dictionary<string, string>(0);
 
     /// <summary>
     /// Enumerate the decision-table VC obligations for <paramref name="module"/>
@@ -60,22 +72,113 @@ internal static class DecisionTableGenerator
         var subjects = new List<ModuleVcSubject>();
         foreach (var decl in module.Declarations)
         {
-            if (decl is not FunctionDecl fn) continue;
-            if (fn.Body is null) continue;
-
-            foreach (var table in TableSites.Collect(fn.Body))
+            foreach (var root in CodeRoots(module, decl))
             {
-                CollectTable(module, sourceFile, analysis, fn, table, subjects);
+                foreach (var site in TableSites.Collect(root.Node, root.Scope, analysis))
+                    CollectTable(sourceFile, analysis, site.Scope, root.ContextName, root.TargetFqn, site.Table, subjects);
             }
         }
         return subjects;
     }
 
+    /// <summary>
+    /// A lowered code position that can contain a <c>table</c>, paired with the
+    /// value scope visible there (binding name → declared type) so columns type
+    /// correctly, the short context name used in messages, and the VC target FQN.
+    /// </summary>
+    private readonly record struct CodeRoot(
+        AstNode Node,
+        IReadOnlyDictionary<string, string> Scope,
+        string ContextName,
+        string TargetFqn);
+
+    private static IEnumerable<CodeRoot> CodeRoots(ModuleDecl module, AstNode decl)
+    {
+        switch (decl)
+        {
+            case FunctionDecl fn:
+            {
+                var scope = ParamScope(fn.Params);
+                var target = $"{module.Name}.{fn.Name}";
+                if (fn.Body is not null)
+                    yield return new CodeRoot(fn.Body, scope, fn.Name, target);
+                foreach (var root in CheckRoots(fn.Checks, scope, fn.Name, target))
+                    yield return root;
+                break;
+            }
+            case ShapeDecl shape:
+                foreach (var root in CheckRoots(
+                    shape.Checks, FieldScope(shape.Fields), shape.Name, $"{module.Name}.{shape.Name}"))
+                    yield return root;
+                break;
+            case EntityDecl entity:
+                foreach (var root in CheckRoots(
+                    entity.Checks, FieldScope(entity.Fields), entity.Name, $"{module.Name}.{entity.Name}"))
+                    yield return root;
+                break;
+            case TypeAliasDecl alias:
+            {
+                // A refined alias's check ranges over `value`, typed by the base.
+                var scope = new Dictionary<string, string>(1) { ["value"] = alias.BaseType.Name };
+                foreach (var root in CheckRoots(alias.Checks, scope, alias.Name, $"{module.Name}.{alias.Name}"))
+                    yield return root;
+                break;
+            }
+            case ProjectionDecl proj:
+            {
+                var target = $"{module.Name}.{proj.Name}";
+                // The implicit `state` accumulator is typed by the projection.
+                var initScope = new Dictionary<string, string>(1) { ["state"] = proj.Name };
+                yield return new CodeRoot(proj.InitBlock, initScope, proj.Name, target);
+                foreach (var handler in proj.Handlers)
+                {
+                    var scope = new Dictionary<string, string>(2)
+                    {
+                        ["state"] = proj.Name,
+                        [handler.BindingName] = handler.EventVariantName,
+                    };
+                    yield return new CodeRoot(handler.Body, scope, proj.Name, target);
+                }
+                break;
+            }
+        }
+    }
+
+    private static IEnumerable<CodeRoot> CheckRoots(
+        IReadOnlyList<CheckClause> checks,
+        IReadOnlyDictionary<string, string> scope,
+        string contextName,
+        string target)
+    {
+        foreach (var check in checks)
+        {
+            yield return new CodeRoot(check.Condition, scope, contextName, target);
+            yield return new CodeRoot(check.RejectsExpr, scope, contextName, target);
+        }
+    }
+
+    private static Dictionary<string, string> ParamScope(IReadOnlyList<ParamDecl> parameters)
+    {
+        var scope = new Dictionary<string, string>(parameters.Count, System.StringComparer.Ordinal);
+        foreach (var p in parameters)
+            scope[p.Name] = p.Type.Name;
+        return scope;
+    }
+
+    private static Dictionary<string, string> FieldScope(IReadOnlyList<FieldDecl> fields)
+    {
+        var scope = new Dictionary<string, string>(fields.Count, System.StringComparer.Ordinal);
+        foreach (var f in fields)
+            scope[f.Name] = f.Type.Name;
+        return scope;
+    }
+
     private static void CollectTable(
-        ModuleDecl module,
         string sourceFile,
         ModuleAnalysis analysis,
-        FunctionDecl fn,
+        IReadOnlyDictionary<string, string> scope,
+        string context,
+        string targetFqn,
         TableExpr table,
         List<ModuleVcSubject> subjects)
     {
@@ -88,39 +191,37 @@ internal static class DecisionTableGenerator
         // still covers it.
         if (!IsLiteralThresholdTable(table)) return;
 
-        var target = $"{module.Name}.{fn.Name}";
-
         // Coverage subject — always present for an owned table. When a column
         // is unencodable the discharge Refuses; otherwise it proves totality.
         subjects.Add(new ModuleVcSubject(
-            EntryName: $"vc.table.coverage.{fn.Name}.{table.Location.Line}_{table.Location.Column}",
+            EntryName: $"vc.table.coverage.{context}.{table.Location.Line}_{table.Location.Column}",
             SourceFile: sourceFile,
             Line: table.Location.Line,
             Column: table.Location.Column,
-            TargetFunction: target,
+            TargetFunction: targetFqn,
             Claim: ModuleVcClaim.DecisionTableCoverage,
             Tier: VcTier.Fast,
-            Discharge: (s, ctx) => DischargeCoverage(s, analysis, fn, table, ctx.Diagnostics)));
+            Discharge: (s, ctx) => DischargeCoverage(s, analysis, scope, context, table, ctx.Diagnostics)));
 
         // Reachability subjects — one per row after the first, but only when
         // every column encodes. If a column is unencodable the reachability
         // predicate cannot be built, so the single coverage Refusal is the
         // honest signal and no reachability rows are emitted (they would each
         // duplicate the same refusal).
-        if (PlanColumns(table, fn, analysis) is null) return;
+        if (PlanColumns(table, scope, analysis) is null) return;
         for (var i = 1; i < table.Rows.Count; i++)
         {
             var rowIndex = i;
             var row = table.Rows[i];
             subjects.Add(new ModuleVcSubject(
-                EntryName: $"vc.table.reach.{fn.Name}.{row.Location.Line}_{row.Location.Column}",
+                EntryName: $"vc.table.reach.{context}.{row.Location.Line}_{row.Location.Column}",
                 SourceFile: sourceFile,
                 Line: row.Location.Line,
                 Column: row.Location.Column,
-                TargetFunction: target,
+                TargetFunction: targetFqn,
                 Claim: ModuleVcClaim.DecisionTableReachability,
                 Tier: VcTier.Fast,
-                Discharge: (s, ctx) => DischargeReachability(s, analysis, fn, table, rowIndex, ctx.Diagnostics)));
+                Discharge: (s, ctx) => DischargeReachability(s, analysis, scope, context, table, rowIndex, ctx.Diagnostics)));
         }
     }
 
@@ -131,14 +232,15 @@ internal static class DecisionTableGenerator
     private static VerificationResult DischargeCoverage(
         ModuleVcSubject subject,
         ModuleAnalysis analysis,
-        FunctionDecl fn,
+        IReadOnlyDictionary<string, string> scope,
+        string context,
         TableExpr table,
         List<Diagnostic> diagnostics)
     {
         try
         {
             using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
-            var columns = PlanColumns(table, fn, analysis)
+            var columns = PlanColumns(table, scope, analysis)
                 ?? throw new EncoderUnknownException(
                     "table columns could not be resolved to encodable types");
             var enc = new Encoding(ctx, analysis);
@@ -148,6 +250,10 @@ internal static class DecisionTableGenerator
 
             using var solver = ctx.MkSolver();
             SetTimeout(ctx, solver);
+            // Range the discharge over the refined domain: assert each column's
+            // inherited refined-alias checks (and harvest their bound constants
+            // into the tail probe) before the negated coverage.
+            enc.AssertRefinements(solver, columns, harvestThresholds: true);
             solver.Assert(ctx.MkNot(coverage));
             var status = solver.Check();
 
@@ -156,7 +262,7 @@ internal static class DecisionTableGenerator
                 case Status.UNSATISFIABLE:
                     return Verified(subject, ModuleVcClaim.DecisionTableCoverage);
                 case Status.SATISFIABLE:
-                    return ClassifyGap(subject, ctx, solver, enc, columns, table, fn);
+                    return ClassifyGap(subject, ctx, solver, enc, columns, context);
                 default:
                     return SolverUnknownResult(subject, ModuleVcClaim.DecisionTableCoverage, solver,
                         "decision-table coverage");
@@ -177,14 +283,16 @@ internal static class DecisionTableGenerator
     }
 
     /// <summary>
-    /// A coverage gap (¬coverage SAT). Decide bounded vs open by asking whether
-    /// an uncovered point exists <em>beyond every threshold</em> of some column
-    /// — "greater than all" (above the max) or "less than all" (below the min).
-    /// Because a column's predicates are all comparisons/equalities to
-    /// constants, coverage's truth is constant past the extreme thresholds, so
-    /// such a point witnesses an unbounded uncovered tail (open domain). If no
-    /// such point exists the uncovered set is inside the bounded threshold box —
-    /// a genuine hole, an error under §4.7.3.
+    /// A coverage gap (¬coverage SAT). Decide bounded vs open with the tail
+    /// probe: does an uncovered point exist where some encoded column is beyond
+    /// every threshold that constrains it? A column's predicates and refinement
+    /// bounds are all comparisons/equalities to constants, so coverage's truth
+    /// is constant past those extremes — a point beyond them witnesses an
+    /// unbounded uncovered tail (open domain). A thresholdless encoded column is
+    /// a free, unbounded dimension, so it is always "beyond": its presence in a
+    /// non-empty uncovered region makes the gap open. If no such point exists
+    /// the uncovered set is inside the bounded threshold box — a genuine hole,
+    /// an error under §4.7.3.
     /// </summary>
     private static VerificationResult ClassifyGap(
         ModuleVcSubject subject,
@@ -192,8 +300,7 @@ internal static class DecisionTableGenerator
         Solver solver,
         Encoding enc,
         IReadOnlyList<Column> columns,
-        TableExpr table,
-        FunctionDecl fn)
+        string context)
     {
         // Witness from the negated-coverage model (an uncovered input).
         var witness = Encoding.WitnessFrom(solver.Model, columns);
@@ -209,7 +316,7 @@ internal static class DecisionTableGenerator
             {
                 return Refused(subject, ModuleVcClaim.DecisionTableCoverage,
                     VerificationFailureReason.TableDomainOpen,
-                    $"decision table in `{fn.Name}` has an open (unbounded) uncovered domain; " +
+                    $"decision table in `{context}` has an open (unbounded) uncovered domain; " +
                     "add a wildcard (_) catch-all row or bound the domain (TRULIC2014)");
             }
         }
@@ -220,7 +327,7 @@ internal static class DecisionTableGenerator
             Line: subject.Line,
             Column: subject.Column,
             State: VerificationState.Failed,
-            Message: $"decision table in `{fn.Name}` is not exhaustive: no row matches {witness.Rendered}",
+            Message: $"decision table in `{context}` is not exhaustive: no row matches {witness.Rendered}",
             TargetFunction: subject.TargetFunction,
             Claim: ModuleVcClaim.DecisionTableCoverage,
             Reason: VerificationFailureReason.TableCoverageGap,
@@ -235,7 +342,8 @@ internal static class DecisionTableGenerator
     private static VerificationResult DischargeReachability(
         ModuleVcSubject subject,
         ModuleAnalysis analysis,
-        FunctionDecl fn,
+        IReadOnlyDictionary<string, string> scope,
+        string context,
         TableExpr table,
         int rowIndex,
         List<Diagnostic> diagnostics)
@@ -243,7 +351,7 @@ internal static class DecisionTableGenerator
         try
         {
             using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
-            var columns = PlanColumns(table, fn, analysis)
+            var columns = PlanColumns(table, scope, analysis)
                 ?? throw new EncoderUnknownException(
                     "table columns could not be resolved to encodable types");
             var enc = new Encoding(ctx, analysis);
@@ -257,6 +365,11 @@ internal static class DecisionTableGenerator
 
             using var solver = ctx.MkSolver();
             SetTimeout(ctx, solver);
+            // A row shadowed only over values the refined type excludes is
+            // genuinely dead; a row reachable only for in-domain values must
+            // stay reachable — so reachability discharges over the refined
+            // domain too. No threshold harvest (the tail probe is coverage-only).
+            enc.AssertRefinements(solver, columns, harvestThresholds: false);
             solver.Assert(row);
             solver.Assert(ctx.MkNot(prior));
             var status = solver.Check();
@@ -272,7 +385,7 @@ internal static class DecisionTableGenerator
                         Line: subject.Line,
                         Column: subject.Column,
                         State: VerificationState.Failed,
-                        Message: $"decision-table row {rowIndex + 1} in `{fn.Name}` is unreachable: " +
+                        Message: $"decision-table row {rowIndex + 1} in `{context}` is unreachable: " +
                             "earlier rows already match every input it would (first-match shadowing)",
                         TargetFunction: subject.TargetFunction,
                         Claim: ModuleVcClaim.DecisionTableReachability,
@@ -306,16 +419,20 @@ internal static class DecisionTableGenerator
 
     private sealed class Column
     {
-        public Column(int index, string label, ColKind kind)
+        public Column(int index, string label, ColKind kind, string declaredType)
         {
             Index = index;
             Label = label;
             Kind = kind;
+            DeclaredType = declaredType;
         }
 
         public int Index { get; }
         public string Label { get; }
         public ColKind Kind { get; }
+
+        // Declared (possibly refined-alias) type name, for inherited checks.
+        public string DeclaredType { get; }
 
         // Bound at encoding time.
         public Expr? Const { get; set; }
@@ -325,8 +442,8 @@ internal static class DecisionTableGenerator
         public readonly Dictionary<string, int> StringIds = new(System.StringComparer.Ordinal);
         public readonly Dictionary<int, string> StringById = new();
 
-        // Distinct threshold terms seen while encoding, used for the
-        // bounded-vs-open tail probe.
+        // Distinct threshold terms seen while encoding (table patterns and
+        // refinement bounds), used for the bounded-vs-open tail probe.
         public readonly List<ArithExpr> Thresholds = new();
         public readonly HashSet<string> ThresholdSeen = new(System.StringComparer.Ordinal);
 
@@ -347,7 +464,7 @@ internal static class DecisionTableGenerator
     /// date, …). Z3-free.
     /// </summary>
     private static List<Column>? PlanColumns(
-        TableExpr table, FunctionDecl fn, ModuleAnalysis analysis)
+        TableExpr table, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
         // A row with the wrong arity is malformed AST — refuse the table.
         foreach (var row in table.Rows)
@@ -359,35 +476,70 @@ internal static class DecisionTableGenerator
         for (var j = 0; j < table.InputVars.Count; j++)
         {
             var input = table.InputVars[j];
-            var (baseType, label) = ResolveColumn(input, fn, analysis);
-            if (baseType is null) return null;
+            var (declaredType, label) = ResolveColumn(input, scope, analysis);
+            if (declaredType is null) return null;
+            var baseType = analysis.ResolveBaseTypeName(declaredType);
             var kind = ClassifyColumn(baseType);
             if (kind is null) return null;
-            columns.Add(new Column(j, label, kind.Value));
+            columns.Add(new Column(j, label, kind.Value, declaredType));
         }
         return columns;
     }
 
-    private static (string? BaseType, string Label) ResolveColumn(
-        AstNode input, FunctionDecl fn, ModuleAnalysis analysis)
+    /// <summary>
+    /// Resolve a table input variable to its declared type name, seeing through
+    /// the <c>.Value</c> access the code-gen rewriter inserts to unwrap a
+    /// constrained alias into its primitive (so a refined column still carries
+    /// its declared alias name for inherited-check assertion). Returns
+    /// <c>(null, …)</c> when the column isn't a resolvable binding / member.
+    /// </summary>
+    private static (string? DeclaredType, string Label) ResolveColumn(
+        AstNode input, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
-        if (input is IdentifierExpr id)
+        var node = PeelValueAccess(input);
+        return (ResolveDeclaredType(node, scope, analysis), DescribeInput(node));
+    }
+
+    private static AstNode PeelValueAccess(AstNode node)
+    {
+        while (node is MemberAccessExpr { MemberName: "Value" } m)
+            node = m.Object;
+        return node;
+    }
+
+    private static string? ResolveDeclaredType(
+        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        switch (node)
         {
-            foreach (var param in fn.Params)
+            case IdentifierExpr id:
+                return scope.TryGetValue(id.Name, out var t) ? t : null;
+            case MemberAccessExpr m:
             {
-                if (param.Name == id.Name)
-                    return (analysis.ResolveBaseTypeName(param.Type.Name), id.Name);
+                var objType = ResolveDeclaredType(m.Object, scope, analysis);
+                return objType is null ? null : analysis.MemberDeclaredTypeName(objType, m.MemberName);
             }
+            case QualifiedIdentifierExpr q when q.Parts.Count >= 1:
+            {
+                if (!scope.TryGetValue(q.Parts[0], out var cur)) return null;
+                for (var i = 1; i < q.Parts.Count; i++)
+                {
+                    var next = analysis.MemberDeclaredTypeName(cur, q.Parts[i]);
+                    if (next is null) return null;
+                    cur = next;
+                }
+                return cur;
+            }
+            default:
+                return null;
         }
-        // A non-parameter column expression (member access, literal, call)
-        // is not resolved by this day-one scope — treat as unencodable.
-        return (null, DescribeInput(input));
     }
 
     private static string DescribeInput(AstNode input) => input switch
     {
         IdentifierExpr id => id.Name,
         QualifiedIdentifierExpr q => string.Join(".", q.Parts),
+        MemberAccessExpr m => $"{DescribeInput(m.Object)}.{m.MemberName}",
         _ => "column",
     };
 
@@ -433,12 +585,14 @@ internal static class DecisionTableGenerator
     private sealed class Encoding
     {
         private readonly Context _ctx;
+        private readonly ModuleAnalysis _analysis;
         private readonly SmtExprEncoder _encoder;
         private readonly Dictionary<string, Expr> _empty = new();
 
         public Encoding(Context ctx, ModuleAnalysis analysis)
         {
             _ctx = ctx;
+            _analysis = analysis;
             _encoder = new SmtExprEncoder(ctx, fallback: null, analysis.MemberBaseTypeName);
         }
 
@@ -455,6 +609,56 @@ internal static class DecisionTableGenerator
                     _ => _ctx.IntSort,
                 };
                 c.Const = _ctx.MkConst($"__col{c.Index}", sort);
+            }
+        }
+
+        /// <summary>
+        /// Assert each numeric column's inherited refined-alias <c>check</c>
+        /// clauses, bound to that column's const, so the discharge ranges over
+        /// the refined domain. When <paramref name="harvestThresholds"/>, each
+        /// clause's numeric literals are also recorded as thresholds so the
+        /// bounded-vs-open tail probe accounts for refinement-provided bounds
+        /// (otherwise a refinement that bounds an otherwise-open dimension would
+        /// be misclassified). String columns are skipped: the hybrid already
+        /// models strings abstractly and a length/format refinement neither
+        /// bounds the (still infinite) domain nor affects literal overlap.
+        /// </summary>
+        public void AssertRefinements(Solver solver, IReadOnlyList<Column> columns, bool harvestThresholds)
+        {
+            foreach (var c in columns)
+            {
+                if (c.Kind == ColKind.StringHybrid) continue;
+                var env = new Dictionary<string, Expr> { ["value"] = c.Const! };
+                foreach (var clause in _analysis.CollectInheritedChecks(c.DeclaredType))
+                {
+                    solver.Assert(_encoder.EncodeBool(clause.Condition, env));
+                    if (harvestThresholds)
+                        HarvestLiterals(clause.Condition, c);
+                }
+            }
+        }
+
+        // Record every numeric literal in a refinement condition as a threshold
+        // (coerced to the column sort). Over-approximating is sound: extra
+        // thresholds only tighten "beyond all thresholds", never hide an
+        // unbounded tail (which has points beyond any finite set).
+        private void HarvestLiterals(AstNode node, Column col)
+        {
+            switch (node)
+            {
+                case LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal }:
+                    RecordThreshold(col, Coerce(col, _encoder.Encode(node, _empty)));
+                    break;
+                case UnaryExpr { Operator: "-" or "+", Operand: LiteralExpr }:
+                    RecordThreshold(col, Coerce(col, _encoder.Encode(node, _empty)));
+                    break;
+                case BinaryExpr b:
+                    HarvestLiterals(b.Left, col);
+                    HarvestLiterals(b.Right, col);
+                    break;
+                case UnaryExpr u:
+                    HarvestLiterals(u.Operand, col);
+                    break;
             }
         }
 
@@ -526,14 +730,26 @@ internal static class DecisionTableGenerator
 
         private ArithExpr Coerce(Column col, Expr encoded)
         {
-            return (col.Kind, encoded) switch
+            // The shared encoder returns a bare ArithExpr for some numeric
+            // terms (a unary-minus result is not an IntExpr/RealExpr subtype),
+            // so classify by sort, not by C# type — otherwise a signed literal
+            // threshold (`< -5`, `-10`) is wrongly refused as unencodable.
+            if (encoded is not ArithExpr a)
             {
-                (ColKind.Int, IntExpr i) => i,
-                (ColKind.Real, RealExpr r) => r,
-                (ColKind.Real, IntExpr i) => _ctx.MkInt2Real(i),
-                _ => throw new EncoderUnknownException(
-                    $"literal `{encoded.Sort}` does not match column `{col.Label}` sort"),
-            };
+                throw new EncoderUnknownException(
+                    $"`{encoded.Sort}` is not a numeric term for column `{col.Label}`");
+            }
+            if (col.Kind == ColKind.Int)
+            {
+                if (a.IsInt) return a;
+                throw new EncoderUnknownException(
+                    $"`{a.Sort}` does not match Integer column `{col.Label}`");
+            }
+            // Real column: keep a real term, lift an integer one.
+            if (a.IsReal) return a;
+            if (a.IsInt) return _ctx.MkInt2Real((IntExpr)a);
+            throw new EncoderUnknownException(
+                $"`{a.Sort}` does not match Decimal column `{col.Label}`");
         }
 
         private static void RecordThreshold(Column col, ArithExpr threshold)
@@ -543,17 +759,25 @@ internal static class DecisionTableGenerator
         }
 
         /// <summary>
-        /// "There is an uncovered point beyond every threshold of some column":
-        /// <c>⋁_j ((⋀_k colⱼ &gt; tₖ) ∨ (⋀_k colⱼ &lt; tₖ))</c>. Null when no
-        /// column carries a threshold (a pure-wildcard table, which never
-        /// gaps). Used only to classify an already-found gap as open vs bounded.
+        /// "There is an uncovered point where some encoded column is beyond
+        /// every threshold constraining it":
+        /// <c>⋁_j ((⋀_k colⱼ &gt; tₖ) ∨ (⋀_k colⱼ &lt; tₖ))</c>. A thresholdless
+        /// encoded column is a free, unbounded dimension, so it contributes
+        /// <c>true</c> (always beyond). Null only when there are no columns at
+        /// all. Used to classify an already-found gap as open vs bounded.
         /// </summary>
         public BoolExpr? BeyondAllThresholds(IReadOnlyList<Column> columns)
         {
             var perColumn = new List<BoolExpr>();
             foreach (var c in columns)
             {
-                if (c.Thresholds.Count == 0) continue;
+                if (c.Thresholds.Count == 0)
+                {
+                    // A free encoded dimension: any uncovered point extends to
+                    // ±∞ in it, so the gap is unbounded.
+                    perColumn.Add(_ctx.MkTrue());
+                    continue;
+                }
                 var lhs = (ArithExpr)c.Const!;
                 var above = new List<BoolExpr>(c.Thresholds.Count);
                 var below = new List<BoolExpr>(c.Thresholds.Count);
@@ -682,78 +906,125 @@ internal static class DecisionTableGenerator
             Tier: VcTier.Fast);
 
     // ------------------------------------------------------------------
-    // Table-site collection (function body walk)
+    // Table-site collection (walks a single code root)
     // ------------------------------------------------------------------
+
+    /// <summary>A table paired with the value scope visible at its position —
+    /// the root's binding scope extended with any <c>let</c> locals in effect
+    /// (so a column bound by <c>let s = state.Score</c> resolves to the field's
+    /// type). The scope is snapshotted per table because the walk mutates it.</summary>
+    private readonly record struct TableSite(
+        TableExpr Table, IReadOnlyDictionary<string, string> Scope);
 
     private static class TableSites
     {
-        public static List<TableExpr> Collect(AstNode root)
+        public static List<TableSite> Collect(
+            AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis)
         {
-            var sites = new List<TableExpr>();
-            Visit(root, sites);
+            var sites = new List<TableSite>();
+            var scope = new Dictionary<string, string>(baseScope, System.StringComparer.Ordinal);
+            Visit(root, scope, sites, analysis);
             return sites;
         }
 
-        private static void Visit(AstNode? node, List<TableExpr> sites)
+        // Table input columns must be bare identifiers (the grammar rejects
+        // member access in the input list), so a `let s = state.Score` binding
+        // is how a field flows into a column. Infer such a let's type from an
+        // annotation, an in-scope identifier, or a resolvable member access so
+        // the column types; anything else leaves the name unbound (the table
+        // then Refuses rather than silently passing).
+        private static string? InferLetType(
+            LetStatement let, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+        {
+            if (let.TypeAnnotation is not null) return let.TypeAnnotation.Name;
+            return ResolveDeclaredType(PeelValueAccess(let.Value), scope, analysis);
+        }
+
+        private static void Visit(
+            AstNode? node, Dictionary<string, string> scope, List<TableSite> sites, ModuleAnalysis analysis)
         {
             if (node is null) return;
             switch (node)
             {
                 case TableExpr t:
-                    sites.Add(t);
-                    foreach (var iv in t.InputVars) Visit(iv, sites);
+                    sites.Add(new TableSite(
+                        t, new Dictionary<string, string>(scope, System.StringComparer.Ordinal)));
+                    foreach (var iv in t.InputVars) Visit(iv, scope, sites, analysis);
                     foreach (var row in t.Rows)
                     {
-                        foreach (var p in row.Patterns) Visit(p, sites);
-                        Visit(row.Result, sites);
+                        foreach (var p in row.Patterns) Visit(p, scope, sites, analysis);
+                        Visit(row.Result, scope, sites, analysis);
                     }
                     break;
                 case Block b:
-                    foreach (var s in b.Statements) Visit(s, sites);
-                    Visit(b.TrailingExpr, sites);
+                {
+                    // A block introduces its own let scope; extend a copy so
+                    // bindings don't leak to sibling blocks.
+                    var local = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
+                    foreach (var s in b.Statements)
+                    {
+                        if (s is LetStatement let)
+                        {
+                            Visit(let.Value, local, sites, analysis);
+                            var inferred = InferLetType(let, local, analysis);
+                            if (inferred is not null) local[let.Name] = inferred;
+                        }
+                        else
+                        {
+                            Visit(s, local, sites, analysis);
+                        }
+                    }
+                    Visit(b.TrailingExpr, local, sites, analysis);
                     break;
-                case ReturnStatement r: Visit(r.Value, sites); break;
-                case LetStatement let: Visit(let.Value, sites); break;
-                case ExprStatement es: Visit(es.Expression, sites); break;
-                case RejectStatement rej: Visit(rej.Error, sites); break;
-                case EmitStatement em: Visit(em.Event, sites); break;
+                }
+                case ReturnStatement r: Visit(r.Value, scope, sites, analysis); break;
+                case LetStatement let2:
+                    // A let reached outside a block statement list (defensive).
+                    Visit(let2.Value, scope, sites, analysis);
+                    break;
+                case ExprStatement es: Visit(es.Expression, scope, sites, analysis); break;
+                case RejectStatement rej: Visit(rej.Error, scope, sites, analysis); break;
+                case EmitStatement em: Visit(em.Event, scope, sites, analysis); break;
                 case IfStatement ifs:
-                    Visit(ifs.Condition, sites); Visit(ifs.ThenBlock, sites);
-                    if (ifs.ElseBlock is not null) Visit(ifs.ElseBlock, sites);
+                    Visit(ifs.Condition, scope, sites, analysis); Visit(ifs.ThenBlock, scope, sites, analysis);
+                    if (ifs.ElseBlock is not null) Visit(ifs.ElseBlock, scope, sites, analysis);
                     break;
                 case IfExpr ife:
-                    Visit(ife.Condition, sites); Visit(ife.ThenBranch, sites); Visit(ife.ElseBranch, sites);
+                    Visit(ife.Condition, scope, sites, analysis);
+                    Visit(ife.ThenBranch, scope, sites, analysis);
+                    Visit(ife.ElseBranch, scope, sites, analysis);
                     break;
                 case MatchExpr m:
-                    Visit(m.Subject, sites);
+                    Visit(m.Subject, scope, sites, analysis);
                     foreach (var arm in m.Arms)
                     {
-                        if (arm.Guard is not null) Visit(arm.Guard, sites);
-                        Visit(arm.Body, sites);
+                        if (arm.Guard is not null) Visit(arm.Guard, scope, sites, analysis);
+                        Visit(arm.Body, scope, sites, analysis);
                     }
                     break;
-                case BinaryExpr be: Visit(be.Left, sites); Visit(be.Right, sites); break;
-                case UnaryExpr u: Visit(u.Operand, sites); break;
+                case BinaryExpr be: Visit(be.Left, scope, sites, analysis); Visit(be.Right, scope, sites, analysis); break;
+                case UnaryExpr u: Visit(u.Operand, scope, sites, analysis); break;
                 case CallExpr c:
-                    Visit(c.Target, sites);
-                    foreach (var a in c.Arguments) Visit(a, sites);
+                    Visit(c.Target, scope, sites, analysis);
+                    foreach (var a in c.Arguments) Visit(a, scope, sites, analysis);
                     break;
-                case MemberAccessExpr ma: Visit(ma.Object, sites); break;
-                case IndexExpr ix: Visit(ix.Collection, sites); Visit(ix.Index, sites); break;
+                case MemberAccessExpr ma: Visit(ma.Object, scope, sites, analysis); break;
+                case IndexExpr ix: Visit(ix.Collection, scope, sites, analysis); Visit(ix.Index, scope, sites, analysis); break;
                 case WithExpr we:
-                    Visit(we.Base, sites);
-                    foreach (var asn in we.Assignments) Visit(asn, sites);
+                    Visit(we.Base, scope, sites, analysis);
+                    foreach (var asn in we.Assignments) Visit(asn, scope, sites, analysis);
                     break;
-                case FieldAssignment fa: Visit(fa.Value, sites); break;
+                case FieldAssignment fa: Visit(fa.Value, scope, sites, analysis); break;
                 case ConstructExpr ce:
-                    foreach (var asn in ce.Assignments) Visit(asn, sites);
+                    foreach (var asn in ce.Assignments) Visit(asn, scope, sites, analysis);
                     break;
-                case SomeExpr se: Visit(se.Value, sites); break;
+                case SomeExpr se: Visit(se.Value, scope, sites, analysis); break;
                 case ListExpr le:
-                    foreach (var e in le.Elements) Visit(e, sites);
+                    foreach (var e in le.Elements) Visit(e, scope, sites, analysis);
                     break;
-                case LambdaExpr la: Visit(la.Body, sites); break;
-                case RoundedDivisionExpr rde: Visit(rde.Left, sites); Visit(rde.Right, sites); break;
+                case LambdaExpr la: Visit(la.Body, scope, sites, analysis); break;
+                case RoundedDivisionExpr rde:
+                    Visit(rde.Left, scope, sites, analysis); Visit(rde.Right, scope, sites, analysis); break;
             }
         }
     }
