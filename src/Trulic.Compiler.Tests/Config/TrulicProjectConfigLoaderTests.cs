@@ -460,6 +460,32 @@ public class TrulicProjectConfigLoaderTests
         Assert.Equal(ConfigSeverityOverride.Error, config.Diagnostics["TRULIC2030"]);
     }
 
+    [Theory]
+    [InlineData("none")]
+    [InlineData("info")]
+    public void Load_NonOverridableCode_TRULIC2077_VariantMatch_EmitsWarning(string severity)
+    {
+        // #396 split lock: variant-match non-exhaustiveness (TRULIC2077) is
+        // decidable, so it stays a locked band-2 code — unlike the escalatable
+        // predicate case TRULIC2030. Attempting to silence or downgrade it via
+        // trulic.json is rejected as non-overridable, so escalating TRULIC2030
+        // can never be used to hide a missing union case.
+        using var tmp = TempJson($$"""
+            {
+              "diagnostics": {
+                "TRULIC2077": "{{severity}}"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diag = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigNonOverridableDiagnosticCode, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+        Assert.Empty(config.Diagnostics);
+    }
+
     [Fact]
     public void ApplyOverrides_TRULIC2030_RaisedToError_EscalatesPredicateMatchWarning()
     {

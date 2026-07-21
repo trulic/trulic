@@ -1983,16 +1983,22 @@ pure DiscountTier(amount: Money): String {
 
 Arms evaluate top-down — the first match wins — so order them most-specific first.
 
-**Exhaustiveness.** This is the same rule `table` uses, so there is only one to learn: a `match` that dispatches on comparison predicates over an open numeric or string domain must end in an unguarded wildcard `_` catch-all. Without one the compiler cannot prove the predicates are total and warns `TRULIC2030`. (Variant matches remain exhaustive by covering every variant, with or without a wildcard.)
+**Exhaustiveness.** A `match` must account for every input, and there are two shapes of the rule:
 
-**Why a warning, not an error.** A variant `match` missing a case is a hard error, but a predicate `match` missing its wildcard is only `TRULIC2030`. The split follows the **decidability boundary**: variant coverage is decidable — the union enumerates its cases, so the hard error is never wrong. Predicate coverage over an open numeric or string domain is not decidable by the analyzer today; a hard error there would force a dead `_ =>` arm even onto matches whose predicates provably cover (e.g. `>= 0` / `< 0`), punishing correct code. So the default stays a warning, and strict teams opt into the error:
+- **Variant matches** must cover every variant of the union. A missing case warns `TRULIC2077` (naming the union and the uncovered variant); codegen still lowers a runtime guard, so an uncovered input throws rather than returning an undefined result.
+- **Predicate matches** — dispatch on comparison predicates (`>`, `>=`, `<`, `<=`) over an open numeric or string domain — must end in an unguarded wildcard `_` catch-all. Without one the compiler cannot prove the predicates are total and warns `TRULIC2030`. This is the same catch-all rule `table` uses (`TRULIC2014`), so authors don't learn two.
+
+**Two codes, one escalatable.** Both are warnings by default, but they sit on opposite sides of a **decidability boundary**, which is why they are separate codes:
+
+- `TRULIC2077` (variant) is **decidable** — the union enumerates its cases — so the diagnostic is never a false positive. It stays a locked, non-overridable semantic code: a missing union case can't be silenced away.
+- `TRULIC2030` (predicate) is **not** decidable by the analyzer today; forcing an error there would demand a dead `_ =>` arm even on matches whose predicates provably cover (e.g. `>= 0` / `< 0`). So it defaults to a warning that strict teams escalate per-project:
 
 ```json
 // trulic.json — treat every incomplete predicate match as a build break
 { "diagnostics": { "TRULIC2030": "error" } }
 ```
 
-TRULIC2030 is one of the two deliberately overridable band-2 codes (the other is `TRULIC2051`); the same `diagnostics` section also accepts `warning`, `info`, or `none`. When SMT-backed coverage proof lands, *provably*-incomplete predicate matches can be promoted to a hard error without revisiting this default — at that point there are no false positives to force dead arms.
+`TRULIC2030` is one of the two deliberately overridable band-2 codes (the other is `TRULIC2051`); the `diagnostics` section also accepts `warning`, `info`, or `none`. Escalating it never affects `TRULIC2077` — a raised predicate severity cannot mask a missing variant. When SMT-backed coverage proof lands, *provably*-incomplete predicate matches can be promoted to a hard error without revisiting this default — at that point there are no false positives to force dead arms.
 
 **Reachability.** Any arm after an unguarded wildcard is unreachable and warns `TRULIC2049` — the arm-level analogue of decision-table row shadowing (`TRULIC2013`). A guarded wildcard (`_ when c`) can fail to fire, so it neither satisfies exhaustiveness nor shadows later arms.
 

@@ -153,7 +153,7 @@ public class TransitionAnalyzerTests
         var result = SemanticAnalyzer.Analyze([module]);
 
         Assert.Contains(result.Diagnostics, d =>
-            d.Code == DiagnosticCodes.NonExhaustiveMatch
+            d.Code == DiagnosticCodes.NonExhaustiveVariantMatch
             && d.Message.Contains("DecodeError")
             && d.Message.Contains("Unexpected"));
     }
@@ -293,7 +293,7 @@ public class TransitionAnalyzerTests
     }
 
     // =========================================================================
-    // Match expression exhaustiveness (TRULIC2030)
+    // Match expression exhaustiveness — variant coverage (TRULIC2077)
     // =========================================================================
 
     private static (FunctionDecl Func, SymbolTable Symbols) ParseFunctionWithSymbols(string source)
@@ -318,11 +318,11 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
     [Fact]
-    public void Match_MissingVariant_BareIdentifiers_ProducesTRULIC2030()
+    public void Match_MissingVariant_BareIdentifiers_ProducesTRULIC2077()
     {
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.Match
@@ -335,10 +335,43 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
         Assert.NotNull(warning);
         Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
         Assert.Contains("Archived", warning.Message);
+    }
+
+    [Fact]
+    public void Match_MissingVariant_UsesVariantCode_NotPredicateCode()
+    {
+        // #396 split lock: a *variant* match missing a union case is decidable,
+        // so it emits the dedicated TRULIC2077 (band-2, non-overridable) — NOT
+        // the predicate TRULIC2030 that #396 makes escalatable. Pins the exact
+        // code, severity, message (naming the union and the uncovered variant),
+        // location, and count so escalating TRULIC2030 can never silence this.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            union Status { Draft, Active, Archived }
+            pure Describe(s: Status): String {
+              return match s {
+                Draft  => "draft"
+                Active => "active"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+
+        // Exactly one non-exhaustiveness diagnostic, and it is the variant code.
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+        Assert.Equal("TRULIC2077", warning.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.Contains("Status", warning.Message);
+        Assert.Contains("Archived", warning.Message);
+        Assert.True(warning.Location.Line > 0 && warning.Location.Column > 0,
+            "TRULIC2077 must carry a populated source location.");
+
+        // The predicate code (TRULIC2030) must NOT fire for a variant match.
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
     }
 
     [Fact]
@@ -355,7 +388,7 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
     [Fact]
@@ -363,7 +396,7 @@ public class TransitionAnalyzerTests
     {
         // Every variant is syntactically present but each arm is guarded.
         // The structural pass previously counted all of them as covered
-        // and emitted no TRULIC2030, leaving the under-guards VC blind for
+        // and emitted no TRULIC2077, leaving the under-guards VC blind for
         // union subjects (it only fires on Integer / Decimal). Now a
         // guarded arm doesn't satisfy the cover, so the diagnostic
         // surfaces the inputs that may fall through when every guard is
@@ -379,7 +412,7 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        var warnings = diags.Where(d => d.Code == DiagnosticCodes.NonExhaustiveMatch).ToList();
+        var warnings = diags.Where(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch).ToList();
         Assert.Contains(warnings, w => w.Message.Contains("Draft"));
         Assert.Contains(warnings, w => w.Message.Contains("Active"));
     }
@@ -389,7 +422,7 @@ public class TransitionAnalyzerTests
     {
         // A guarded `_` can fail to fire when the guard is false, so it
         // does not cover the union's full domain. Missing variants must
-        // still surface as TRULIC2030.
+        // still surface as TRULIC2077.
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.Match
             union Status { Draft, Active, Archived }
@@ -401,10 +434,10 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
         Assert.NotNull(warning);
         Assert.Contains("Active", warning.Message);
-        Assert.Contains("Archived", diags.Where(d => d.Code == DiagnosticCodes.NonExhaustiveMatch).Select(d => d.Message).Aggregate("", (a, b) => a + b));
+        Assert.Contains("Archived", diags.Where(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch).Select(d => d.Message).Aggregate("", (a, b) => a + b));
     }
 
     [Fact]
@@ -420,7 +453,7 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
     [Fact]
@@ -437,7 +470,7 @@ public class TransitionAnalyzerTests
             }
             """);
         var result = SemanticAnalyzer.Analyze([module]);
-        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.Contains(result.Diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
     [Fact]
@@ -453,7 +486,7 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        var warnings = diags.Where(d => d.Code == DiagnosticCodes.NonExhaustiveMatch).ToList();
+        var warnings = diags.Where(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch).ToList();
         Assert.Equal(3, warnings.Count);
     }
 
@@ -471,11 +504,11 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
     [Fact]
-    public void Match_QualifiedPatterns_MissingVariant_ProducesTRULIC2030()
+    public void Match_QualifiedPatterns_MissingVariant_ProducesTRULIC2077()
     {
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.Match
@@ -488,7 +521,7 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
         Assert.NotNull(warning);
         Assert.Contains("Archived", warning.Message);
     }
@@ -499,7 +532,7 @@ public class TransitionAnalyzerTests
         // #470: when the subject's declared type can't be resolved and the arm
         // names are a subset of more than one union, the analyzer must not guess
         // the lexicographically smallest superset — that produces a spurious
-        // TRULIC2030 against a union the author never named. Here the subject is
+        // TRULIC2077 against a union the author never named. Here the subject is
         // an Integer (a + b), which is not either union, so no warning is right.
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.Match
@@ -513,7 +546,7 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
     [Fact]
@@ -533,7 +566,7 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
         Assert.NotNull(warning);
         Assert.Contains("Alpha", warning.Message);
         Assert.Contains("Z", warning.Message);
@@ -560,7 +593,7 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
     [Fact]
@@ -582,7 +615,7 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
         Assert.NotNull(warning);
         Assert.Contains("Alpha", warning.Message);
         Assert.Contains("Pending", warning.Message);
@@ -606,7 +639,7 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
     [Fact]
@@ -623,7 +656,7 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
         Assert.NotNull(warning);
         Assert.Contains("Archived", warning.Message);
     }
@@ -643,7 +676,7 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
         Assert.NotNull(warning);
         Assert.Contains("Archived", warning.Message);
     }
@@ -659,7 +692,7 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
         Assert.NotNull(warning);
         Assert.Contains("Archived", warning.Message);
     }
@@ -683,7 +716,7 @@ public class TransitionAnalyzerTests
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
         // Outer match is exhaustive, inner match is missing Archived
-        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
         Assert.NotNull(warning);
         Assert.Contains("Archived", warning.Message);
     }
@@ -705,7 +738,7 @@ public class TransitionAnalyzerTests
         symbols.Register(module);
         var func = module.Declarations.OfType<FunctionDecl>().Last();
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
     [Fact]
@@ -723,7 +756,7 @@ public class TransitionAnalyzerTests
         symbols.Register(module);
         var func = module.Declarations.OfType<FunctionDecl>().First();
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
     [Fact]
@@ -741,7 +774,7 @@ public class TransitionAnalyzerTests
         symbols.Register(module);
         var func = module.Declarations.OfType<FunctionDecl>().First();
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
     [Fact]
@@ -758,7 +791,7 @@ public class TransitionAnalyzerTests
         symbols.Register(module);
         var func = module.Declarations.OfType<FunctionDecl>().First();
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
     [Fact]
@@ -775,7 +808,7 @@ public class TransitionAnalyzerTests
         symbols.Register(module);
         var func = module.Declarations.OfType<FunctionDecl>().First();
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
     [Fact]
@@ -795,7 +828,7 @@ public class TransitionAnalyzerTests
         symbols.Register(module);
         var func = module.Declarations.OfType<FunctionDecl>().First();
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
     [Fact]
@@ -815,11 +848,11 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
     }
 
     [Fact]
-    public void Match_CallExprPattern_MissingVariant_ProducesTRULIC2030()
+    public void Match_CallExprPattern_MissingVariant_ProducesTRULIC2077()
     {
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.Match
@@ -836,7 +869,7 @@ public class TransitionAnalyzerTests
             }
             """);
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
-        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        var warning = diags.FirstOrDefault(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
         Assert.NotNull(warning);
         Assert.Contains("OutOfStock", warning.Message);
     }
@@ -1520,11 +1553,11 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
-    public void Match_InProjectionHandler_NonExhaustive_ProducesTRULIC2030()
+    public void Match_InProjectionHandler_NonExhaustive_ProducesTRULIC2077()
     {
         // #498 case 2 repro: `match evt.L { Low => 1 }` over a two-variant union
         // inside a `when` handler produced no diagnostic while the identical
-        // match in a pure function fired TRULIC2030.
+        // match in a pure function fired TRULIC2077.
         var module = TrulicParser.Parse("""
             module Test.Proj
             union Level { Low, High }
@@ -1543,14 +1576,14 @@ public class TransitionAnalyzerTests
         var projection = module.Declarations.OfType<ProjectionDecl>().First();
 
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(projection, symbols);
-        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
         Assert.Contains("Level", warning.Message);
         Assert.Contains("High", warning.Message);
         Assert.Equal(8, warning.Location.Line);
     }
 
     [Fact]
-    public void Match_InProjectionInitBlock_NonExhaustive_ProducesTRULIC2030()
+    public void Match_InProjectionInitBlock_NonExhaustive_ProducesTRULIC2077()
     {
         var module = TrulicParser.Parse("""
             module Test.Proj
@@ -1568,12 +1601,12 @@ public class TransitionAnalyzerTests
         var projection = module.Declarations.OfType<ProjectionDecl>().First();
 
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(projection, symbols);
-        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
         Assert.Contains("High", warning.Message);
     }
 
     [Fact]
-    public void Match_InShapeCheckClause_NonExhaustive_ProducesTRULIC2030()
+    public void Match_InShapeCheckClause_NonExhaustive_ProducesTRULIC2077()
     {
         // #498 case 2: shape/entity-level check expressions were never analyzed.
         // The field scope seeds the subject type, so `match Status` resolves to
@@ -1592,7 +1625,7 @@ public class TransitionAnalyzerTests
         var shape = module.Declarations.OfType<ShapeDecl>().First();
 
         var diags = TransitionAnalyzer.CheckMatchExhaustiveness(shape.Checks, shape.Fields, symbols);
-        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveMatch);
+        var warning = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
         Assert.Contains("Status", warning.Message);
         Assert.Contains("Archived", warning.Message);
         Assert.Equal(6, warning.Location.Line);
@@ -1641,7 +1674,7 @@ public class TransitionAnalyzerTests
 
         Assert.Equal(1, result.Diagnostics.Count(d => d.Code == DiagnosticCodes.UnreachableTableRow));
         var nonExhaustive = result.Diagnostics
-            .Where(d => d.Code == DiagnosticCodes.NonExhaustiveMatch)
+            .Where(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch)
             .ToList();
         Assert.Equal(2, nonExhaustive.Count);
         Assert.Contains(nonExhaustive, d => d.Message.Contains("High") && d.Location.Line == 20);
