@@ -630,6 +630,41 @@ public class RenameEngineTests
     }
 
     [Fact]
+    public void Rename_Entity_AlsoRenamesIdentityFieldReadInChecks()
+    {
+        // A bare read of the identity field inside the entity's own check is
+        // recorded by the graph as a field-as-local, not a field reference. The
+        // sync must still carry it, or the check keeps a dangling `ProductId`.
+        const string withCheck = """
+            module Rn.Chk
+
+            error BadId {
+              Negative
+            }
+
+            entity Product {
+              ProductId: Integer
+              check ProductId > 0 rejects BadId.Negative
+            }
+            """;
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///chk.trulic", withCheck);
+
+        // "Product" entity definition at line 7, col 8
+        var outcome = RenameEngine.Rename(workspace, "file:///chk.trulic", 7, 8, "Item");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+
+        // Entity name -> "Item" once (the definition); identity field -> "ItemId"
+        // twice: the field declaration (line 8) and the check read (line 9).
+        Assert.Equal(1, outcome.Edits.Count(e => e.NewText == "Item"));
+        Assert.Equal(2, outcome.Edits.Count(e => e.NewText == "ItemId"));
+        Assert.Contains(outcome.Edits, e => e.NewText == "ItemId" && e.Line == 8);
+        Assert.Contains(outcome.Edits, e => e.NewText == "ItemId" && e.Line == 9);
+    }
+
+    [Fact]
     public void Rename_Entity_WithExplicitIdentityClause_DoesNotRenameThatField()
     {
         // An explicit identity clause opts out of the {Name}Id convention: the

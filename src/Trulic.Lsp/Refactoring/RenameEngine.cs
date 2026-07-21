@@ -173,10 +173,13 @@ public static class RenameEngine
     /// <summary>
     /// When an entity is renamed, its conventional identity field <c>{Name}Id</c>
     /// is renamed to <c>{NewName}Id</c> in the same workspace edit — the field's
-    /// definition and every reference. The bare <c>Id</c> field is
-    /// entity-name-independent and left alone. If a field of the target name
-    /// already exists (or the field is ambiguously declared), the sync is skipped
-    /// so no colliding edit is produced; the primary entity rename still applies.
+    /// definition, its ordinary references, and its bare reads inside the entity's
+    /// own <c>check</c>/transition expressions (which the graph records as
+    /// fields-as-locals, not field references). The bare <c>Id</c> field is
+    /// entity-name-independent and left alone. A target-name collision is refused
+    /// earlier by <see cref="CheckIdentityFieldCollision"/>; the target-exists guard
+    /// below therefore remains only as a defensive safety net (unreachable in the
+    /// normal flow). Ambiguous field declarations are skipped.
     /// </summary>
     private static List<RenameEdit> ComputeIdentityFieldEdits(
         SymbolGraph graph, SymbolKey key, string newName)
@@ -211,6 +214,18 @@ public static class RenameEngine
         var spans = new List<SymbolSpan> { fieldDefinition.NameSpan };
         foreach (var reference in graph.GetReferences(fieldKey))
             spans.Add(reference.Span);
+
+        // Bare reads of the identity field inside the entity's own check /
+        // transition expressions are recorded as fields-as-locals (container = the
+        // entity name), not field references, so they'd be missed above and left
+        // dangling. Carry them too — but only when no genuine local binding of that
+        // name exists (a let/param shadowing the field is a different symbol).
+        var localKey = new SymbolKey(SymbolKind.Local, key.Module, key.Name, oldFieldName);
+        if (graph.GetDefinition(localKey) is null)
+        {
+            foreach (var reference in graph.GetReferences(localKey))
+                spans.Add(reference.Span);
+        }
 
         return spans
             .GroupBy(s => (s.Uri, s.Line, s.Column))
