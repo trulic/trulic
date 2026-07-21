@@ -102,6 +102,7 @@
 | TRULIC2074 | DuplicateCheckLabel |
 | TRULIC2075 | InvalidCheckLabelFormat |
 | TRULIC2076 | DivisionResultRequiresExplicitRounding |
+| TRULIC2077 | NonExhaustiveVariantMatch |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

@@ -605,7 +605,7 @@ public static class TransitionAnalyzer
             if (!coveredVariants.Contains(variant.Name))
             {
                 diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.NonExhaustiveMatch,
+                    DiagnosticCodes.NonExhaustiveVariantMatch,
                     $"Match on '{subject.Name}' does not cover variant '{variant.Name}'",
                     DiagnosticSeverity.Warning,
                     match.Location));

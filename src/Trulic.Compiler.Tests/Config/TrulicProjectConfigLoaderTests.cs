@@ -1,6 +1,9 @@
 using System.IO;
+using System.Linq;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Config;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 using Trulic.Testing;
 
 namespace Trulic.Compiler.Tests.Config;
@@ -430,6 +433,110 @@ public class TrulicProjectConfigLoaderTests
 
         Assert.Empty(diags);
         Assert.Equal(ConfigSeverityOverride.None, config.Diagnostics["TRULIC2051"]);
+    }
+
+    [Fact]
+    public void Load_OverridableCode_TRULIC2030_MatchExhaustiveness_IsAccepted()
+    {
+        // #396: predicate-match exhaustiveness (TRULIC2030) stays a warning by
+        // default because predicate coverage over open numeric/string domains is
+        // not decidable by the analyzer today — a hard error would demand dead
+        // `_` arms where the arms provably cover. Strict teams escalate it to an
+        // error via trulic.json. Like the TRULIC2051 examples-import boundary, it
+        // is a deliberately overridable band-2 code (the inverse of the TRULIC3011
+        // purity carve-out): the loader must accept the override, not reject it as
+        // non-overridable.
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC2030": "error"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal(ConfigSeverityOverride.Error, config.Diagnostics["TRULIC2030"]);
+    }
+
+    [Theory]
+    [InlineData("none")]
+    [InlineData("info")]
+    public void Load_NonOverridableCode_TRULIC2077_VariantMatch_EmitsWarning(string severity)
+    {
+        // #396 split lock: variant-match non-exhaustiveness (TRULIC2077) is
+        // decidable, so it stays a locked band-2 code — unlike the escalatable
+        // predicate case TRULIC2030. Attempting to silence or downgrade it via
+        // trulic.json is rejected as non-overridable, so escalating TRULIC2030
+        // can never be used to hide a missing union case.
+        using var tmp = TempJson($$"""
+            {
+              "diagnostics": {
+                "TRULIC2077": "{{severity}}"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        var diag = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigNonOverridableDiagnosticCode, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+        Assert.Empty(config.Diagnostics);
+    }
+
+    [Fact]
+    public void ApplyOverrides_TRULIC2030_RaisedToError_EscalatesPredicateMatchWarning()
+    {
+        // #396 end-to-end lock: a predicate `match` that omits the `_` catch-all
+        // produces exactly one TRULIC2030 *warning* by default; a trulic.json
+        // raising TRULIC2030 to `error` escalates that one diagnostic to an error
+        // at the same location, without minting or dropping any diagnostic. This
+        // pins the whole severity split described in issue #396: warning by
+        // default, error-on-demand via config.
+        var module = TrulicParser.Parse("""
+            module Test.Match
+            pure Classify(amount: Decimal): String {
+              return match amount {
+                >= 1000.00 => "expensive"
+                >= 100.00  => "moderate"
+              };
+            }
+            """);
+
+        var baseline = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.NonExhaustiveMatch)
+            .ToList();
+
+        // Default behavior: exactly one TRULIC2030, and it is a warning.
+        var warning = Assert.Single(baseline);
+        Assert.Equal(DiagnosticSeverity.Warning, warning.Severity);
+        Assert.True(warning.Location.Line > 0 && warning.Location.Column > 0,
+            "TRULIC2030 must carry a populated source location.");
+
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC2030": "error"
+              }
+            }
+            """);
+        var (config, loadDiags) = TrulicProjectConfigLoader.Load(tmp.Path);
+        Assert.Empty(loadDiags);
+
+        var overridden = TrulicProjectConfigLoader
+            .ApplyOverrides(baseline, config)
+            .Where(d => d.Code == DiagnosticCodes.NonExhaustiveMatch)
+            .ToList();
+
+        // Escalated behavior: still exactly one TRULIC2030, now an error, same
+        // location and message — the override adjusts severity only.
+        var error = Assert.Single(overridden);
+        Assert.Equal(DiagnosticCodes.NonExhaustiveMatch, error.Code);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Equal(warning.Location, error.Location);
+        Assert.Equal(warning.Message, error.Message);
     }
 
     [Fact]

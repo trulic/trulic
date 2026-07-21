@@ -1,0 +1,90 @@
+// Validates schemas/trulic.schema.json against the compiler's diagnostic
+// severity-override policy (ConfigSeverityPolicy.IsOverridable). The schema is
+// the client-side (VS Code) mirror of that policy, so it must accept the
+// overridable codes and reject the locked ones — otherwise the editor
+// green-lights a trulic.json the compiler rejects (or vice-versa). Pins a
+// representative set spanning both bands: locked band-1 and band-2 codes, the
+// two overridable band-2 exceptions (TRULIC2030 / TRULIC2051), the TRULIC3011
+// purity floor, the locked TRULIC2077 variant-match code, and normal
+// overridable codes — so a drift in either direction fails here.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import Ajv, { type ValidateFunction } from "ajv";
+import { beforeAll, describe, expect, it } from "vitest";
+
+const SCHEMA_PATH = join(process.cwd(), "schemas", "trulic.schema.json");
+
+let validate: ValidateFunction;
+
+beforeAll(() => {
+  const schema = JSON.parse(readFileSync(SCHEMA_PATH, "utf8"));
+  // strict:false — the schema uses $comment/examples annotations that ajv's
+  // strict mode would otherwise flag; they carry no validation semantics.
+  const ajv = new Ajv({ allErrors: true, strict: false });
+  validate = ajv.compile(schema);
+});
+
+function isValidConfig(config: unknown): boolean {
+  return validate(config) as boolean;
+}
+
+describe("trulic.json diagnostics severity overrides", () => {
+  // Full overridability table, mirroring ConfigSeverityPolicy.IsOverridable:
+  //  - band 1 (syntax) and band 2 (semantic) are locked, EXCEPT TRULIC2030
+  //    (predicate-match exhaustiveness, #396) and TRULIC2051 (examples import);
+  //  - TRULIC3011 (extern purity gate) is a locked soundness floor;
+  //  - everything else (verification, config, refactoring, formatting) is open.
+  const cases: ReadonlyArray<{ code: string; overridable: boolean }> = [
+    { code: "TRULIC1001", overridable: false }, // syntax — locked
+    { code: "TRULIC2001", overridable: false }, // semantic — locked
+    { code: "TRULIC2077", overridable: false }, // variant-match non-exhaustiveness — DECIDABLE, locked
+    { code: "TRULIC2030", overridable: true }, // predicate-match exhaustiveness — escalatable (#396)
+    { code: "TRULIC2051", overridable: true }, // examples-tier import boundary
+    { code: "TRULIC3011", overridable: false }, // purity gate — soundness floor
+    { code: "TRULIC3001", overridable: true }, // verification — open
+    { code: "TRULIC3006", overridable: true }, // verification — open
+    { code: "TRULIC4007", overridable: true }, // config — open
+    { code: "TRULIC6001", overridable: true }, // refactoring suggestion — open
+    { code: "TRULIC9001", overridable: true }, // formatter — open
+  ];
+
+  for (const { code, overridable } of cases) {
+    it(`${overridable ? "accepts" : "rejects"} an override for ${code}`, () => {
+      expect(isValidConfig({ diagnostics: { [code]: "error" } })).toBe(
+        overridable,
+      );
+    });
+  }
+
+  it("accepts all four severity values for an overridable code", () => {
+    for (const severity of ["error", "warning", "info", "none"]) {
+      expect(isValidConfig({ diagnostics: { TRULIC3001: severity } })).toBe(
+        true,
+      );
+    }
+  });
+
+  it("rejects an unknown severity value", () => {
+    expect(isValidConfig({ diagnostics: { TRULIC3001: "silent" } })).toBe(
+      false,
+    );
+  });
+
+  it("rejects a locked code even when the severity is otherwise valid", () => {
+    expect(isValidConfig({ diagnostics: { TRULIC2077: "warning" } })).toBe(
+      false,
+    );
+  });
+
+  it("accepts a mixed map of overridable codes", () => {
+    expect(
+      isValidConfig({
+        diagnostics: {
+          TRULIC2030: "error",
+          TRULIC3001: "error",
+          TRULIC4007: "none",
+        },
+      }),
+    ).toBe(true);
+  });
+});
