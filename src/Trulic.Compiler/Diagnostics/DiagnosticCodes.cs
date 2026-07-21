@@ -628,20 +628,6 @@ public static class DiagnosticCodes
     public const string DivisionResultRequiresExplicitRounding = "TRULIC2076";
 
     /// <summary>
-    /// Two traits a shape/entity implements both require a field of the same
-    /// name at structurally incompatible types (#397 case 1). A trait is a pure
-    /// structural view, so a single underlying field cannot satisfy both
-    /// requirements at once — checking each trait in isolation would ping-pong
-    /// the author between the two type demands with no exit. Reported once at the
-    /// declaration site, naming both traits, the field, and the two types, and
-    /// pointing at the resolution: map one requirement onto a distinct field with
-    /// an <c>implement</c> block. The per-trait <c>TraitNotSatisfied</c> that the
-    /// same field would otherwise raise is suppressed, so the conflict is the
-    /// single, actionable diagnostic.
-    /// </summary>
-    public const string CrossTraitFieldConflict = "TRULIC2077";
-
-    /// <summary>
     /// An <c>implement</c> block maps a trait field to a source path while the
     /// declaration also has a direct field of the trait field's own name (#397
     /// case 2). The explicit mapping takes precedence — codegen emits the trait's
@@ -663,6 +649,20 @@ public static class DiagnosticCodes
     /// entity, whose <c>Equals</c> override remains available host-side.
     /// </summary>
     public const string TraitOperandEquality = "TRULIC2079";
+
+    /// <summary>
+    /// Two traits a shape/entity implements both require a field of the same
+    /// name at structurally incompatible types (#397 case 1). A trait is a pure
+    /// structural view, so a single underlying field cannot satisfy both
+    /// requirements at once — checking each trait in isolation would ping-pong
+    /// the author between the two type demands with no exit. Reported once at the
+    /// declaration site, naming both traits, the field, and the two types, and
+    /// pointing at the resolution: map one requirement onto a distinct field with
+    /// an <c>implement</c> block. The per-trait <c>TraitNotSatisfied</c> that the
+    /// same field would otherwise raise is suppressed, so the conflict is the
+    /// single, actionable diagnostic.
+    /// </summary>
+    public const string CrossTraitFieldConflict = "TRULIC2080";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

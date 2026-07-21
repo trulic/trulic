@@ -28,11 +28,11 @@ public class TraitConformanceIssue397Tests
         SemanticAnalyzer.Analyze(new[] { TrulicParser.Parse(source) }).Diagnostics;
 
     // =====================================================================
-    // Case 1 — cross-trait field conflict (TRULIC2077)
+    // Case 1 — cross-trait field conflict (TRULIC2080)
     // =====================================================================
 
     [Fact]
-    public void CrossTrait_SameField_IncompatibleTypes_ProducesTRULIC2077_AtDeclaration()
+    public void CrossTrait_SameField_IncompatibleTypes_ProducesTRULIC2080_AtDeclaration()
     {
         var diagnostics = TypeCheck("""
             module Test.Traits
