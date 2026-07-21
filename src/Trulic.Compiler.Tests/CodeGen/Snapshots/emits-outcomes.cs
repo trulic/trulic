@@ -120,16 +120,16 @@ public abstract record OrderEvent : IDomainEvent
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Submitted");
                 string OrderId = default!;
-                map.TryGetValue("OrderId", out var __raw_OrderId);
-                if (__raw_OrderId is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "OrderId"), "MissingRequired")); }
+                var __present_OrderId = map.TryGetValue("OrderId", out var __raw_OrderId);
+                if (__raw_OrderId is null) { if (!draft || __present_OrderId) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "OrderId"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_OrderId, out var __v_0)) { OrderId = __v_0; _ = true; }
                     else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "OrderId"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_OrderId)));
                 }
                 long Total = default!;
-                map.TryGetValue("Total", out var __raw_Total);
-                if (__raw_Total is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Total"), "MissingRequired")); }
+                var __present_Total = map.TryGetValue("Total", out var __raw_Total);
+                if (__raw_Total is null) { if (!draft || __present_Total) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Total"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_Total, out var __v_1)) { Total = __v_1; _ = true; }
@@ -141,8 +141,8 @@ public abstract record OrderEvent : IDomainEvent
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Reserved");
                 string OrderId = default!;
-                map.TryGetValue("OrderId", out var __raw_OrderId);
-                if (__raw_OrderId is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "OrderId"), "MissingRequired")); }
+                var __present_OrderId = map.TryGetValue("OrderId", out var __raw_OrderId);
+                if (__raw_OrderId is null) { if (!draft || __present_OrderId) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "OrderId"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_OrderId, out var __v_0)) { OrderId = __v_0; _ = true; }
@@ -224,8 +224,9 @@ public sealed record Receipt(
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Receipt>(errors); }
         // OrderId
         string OrderId = default!;
-        var __has_OrderId = map.TryGetValue("OrderId", out var __raw_OrderId) && __raw_OrderId is not null;
-        if (!__has_OrderId) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "OrderId"), "MissingRequired")); }
+        var __present_OrderId = map.TryGetValue("OrderId", out var __raw_OrderId);
+        var __has_OrderId = __present_OrderId && __raw_OrderId is not null;
+        if (!__has_OrderId) { if (!draft || __present_OrderId) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "OrderId"), "MissingRequired")); }
         else
         {
             if (__TrulicParseSupport.TryString(__raw_OrderId, out var __v_0)) { OrderId = __v_0; _ = true; }
@@ -233,8 +234,9 @@ public sealed record Receipt(
         }
         // Total
         long Total = default!;
-        var __has_Total = map.TryGetValue("Total", out var __raw_Total) && __raw_Total is not null;
-        if (!__has_Total) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Total"), "MissingRequired")); }
+        var __present_Total = map.TryGetValue("Total", out var __raw_Total);
+        var __has_Total = __present_Total && __raw_Total is not null;
+        if (!__has_Total) { if (!draft || __present_Total) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Total"), "MissingRequired")); }
         else
         {
             if (__TrulicParseSupport.TryLong(__raw_Total, out var __v_0)) { Total = __v_0; _ = true; }

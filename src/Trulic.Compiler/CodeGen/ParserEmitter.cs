@@ -223,10 +223,13 @@ public static class ParserEmitter
         sb.AppendLine($"{ind}{csType} {local} = default!;");
         if (flagConsumed)
             sb.AppendLine($"{ind}bool {ok} = false;");
-        sb.AppendLine($"{ind}var __has_{field.Name} = map.TryGetValue({Quote(field.Name)}, out var {rawVar}) && {rawVar} is not null;");
 
         if (isOptional)
         {
+            // null ≡ absent ≡ None for an Option field (#379): a present-but-null
+            // key binds to None exactly as an omitted key does, so the presence
+            // bool is not needed here.
+            sb.AppendLine($"{ind}var __has_{field.Name} = map.TryGetValue({Quote(field.Name)}, out var {rawVar}) && {rawVar} is not null;");
             var innerType = field.Type.TypeArgs[0];
             var innerCs = CommonEmitter.ResolveType(innerType);
             sb.AppendLine($"{ind}if (!__has_{field.Name}) {{ {local} = Option.None<{innerCs}>(); {ok} = true; }}");
@@ -240,7 +243,14 @@ public static class ParserEmitter
             return;
         }
 
-        sb.AppendLine($"{ind}if (!__has_{field.Name}) {{ if (!draft) errors.Add(new ParseError({pathExpr}, \"MissingRequired\")); }}");
+        // A required field distinguishes present-but-null from absent (#379):
+        // both are non-values (null ≡ absent ≡ MissingRequired), but only a
+        // genuinely absent field is deferred in draft mode. An explicit null is
+        // an affirmatively-sent invalid value, reported even in draft.
+        var presentVar = "__present_" + field.Name;
+        sb.AppendLine($"{ind}var {presentVar} = map.TryGetValue({Quote(field.Name)}, out var {rawVar});");
+        sb.AppendLine($"{ind}var __has_{field.Name} = {presentVar} && {rawVar} is not null;");
+        sb.AppendLine($"{ind}if (!__has_{field.Name}) {{ if (!draft || {presentVar}) errors.Add(new ParseError({pathExpr}, \"MissingRequired\")); }}");
         sb.AppendLine($"{ind}else");
         sb.AppendLine($"{ind}{{");
         EmitParseValue(sb, ind + "    ", rawVar, pathExpr, field.Type, local,
@@ -511,16 +521,20 @@ public static class ParserEmitter
                     // assigned-never-read local (CS0219) in TreatWarningsAsErrors
                     // adopters; discard the assignments instead.
                     sb.AppendLine($"                {fCs} {fLocal} = default!;");
-                    sb.AppendLine($"                map.TryGetValue({Quote(f.Name)}, out var __raw_{f.Name});");
                     if (f.Type is { Name: "Option", TypeArgs.Count: 1 })
                     {
-                        // An absent optional variant field is None, not MissingRequired.
+                        // An absent-or-null optional variant field is None (null ≡
+                        // absent ≡ None, #379), not MissingRequired.
                         var fInner = CommonEmitter.ResolveType(f.Type.TypeArgs[0]);
+                        sb.AppendLine($"                map.TryGetValue({Quote(f.Name)}, out var __raw_{f.Name});");
                         sb.AppendLine($"                if (__raw_{f.Name} is null) {{ {fLocal} = Option.None<{fInner}>(); }}");
                     }
                     else
                     {
-                        sb.AppendLine($"                if (__raw_{f.Name} is null) {{ if (!draft) errors.Add(new ParseError({fPath}, \"MissingRequired\")); }}");
+                        // Required variant field: an explicit null is reported even
+                        // in draft; a genuinely absent field is deferred (#379).
+                        sb.AppendLine($"                var __present_{f.Name} = map.TryGetValue({Quote(f.Name)}, out var __raw_{f.Name});");
+                        sb.AppendLine($"                if (__raw_{f.Name} is null) {{ if (!draft || __present_{f.Name}) errors.Add(new ParseError({fPath}, \"MissingRequired\")); }}");
                     }
                     sb.AppendLine("                else");
                     sb.AppendLine("                {");

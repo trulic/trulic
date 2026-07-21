@@ -49,16 +49,16 @@ public abstract record OrderEvent : IDomainEvent
             {
                 var __vp = __TrulicParseSupport.Combine(path, "ItemAdded");
                 string Sku = default!;
-                map.TryGetValue("Sku", out var __raw_Sku);
-                if (__raw_Sku is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Sku"), "MissingRequired")); }
+                var __present_Sku = map.TryGetValue("Sku", out var __raw_Sku);
+                if (__raw_Sku is null) { if (!draft || __present_Sku) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Sku"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryString(__raw_Sku, out var __v_0)) { Sku = __v_0; _ = true; }
                     else errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Sku"), "InvalidFormat", null, __TrulicParseSupport.MetaActual(__raw_Sku)));
                 }
                 long Quantity = default!;
-                map.TryGetValue("Quantity", out var __raw_Quantity);
-                if (__raw_Quantity is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Quantity"), "MissingRequired")); }
+                var __present_Quantity = map.TryGetValue("Quantity", out var __raw_Quantity);
+                if (__raw_Quantity is null) { if (!draft || __present_Quantity) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Quantity"), "MissingRequired")); }
                 else
                 {
                     if (__TrulicParseSupport.TryLong(__raw_Quantity, out var __v_1)) { Quantity = __v_1; _ = true; }

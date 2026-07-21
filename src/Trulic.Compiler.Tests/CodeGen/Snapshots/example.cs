@@ -40,8 +40,9 @@ public sealed record LineItem(
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<LineItem>(errors); }
         // Sku
         string Sku = default!;
-        var __has_Sku = map.TryGetValue("Sku", out var __raw_Sku) && __raw_Sku is not null;
-        if (!__has_Sku) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Sku"), "MissingRequired")); }
+        var __present_Sku = map.TryGetValue("Sku", out var __raw_Sku);
+        var __has_Sku = __present_Sku && __raw_Sku is not null;
+        if (!__has_Sku) { if (!draft || __present_Sku) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Sku"), "MissingRequired")); }
         else
         {
             if (__TrulicParseSupport.TryString(__raw_Sku, out var __v_0)) { Sku = __v_0; _ = true; }
@@ -49,8 +50,9 @@ public sealed record LineItem(
         }
         // Quantity
         long Quantity = default!;
-        var __has_Quantity = map.TryGetValue("Quantity", out var __raw_Quantity) && __raw_Quantity is not null;
-        if (!__has_Quantity) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Quantity"), "MissingRequired")); }
+        var __present_Quantity = map.TryGetValue("Quantity", out var __raw_Quantity);
+        var __has_Quantity = __present_Quantity && __raw_Quantity is not null;
+        if (!__has_Quantity) { if (!draft || __present_Quantity) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Quantity"), "MissingRequired")); }
         else
         {
             if (__TrulicParseSupport.TryLong(__raw_Quantity, out var __v_0)) { Quantity = __v_0; _ = true; }

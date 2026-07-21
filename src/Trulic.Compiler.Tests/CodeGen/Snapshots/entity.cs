@@ -218,8 +218,9 @@ public sealed record Order(
         else if (!__TrulicParseSupport.AsMap(input, out map)) { errors.Add(new ParseError(path, "InvalidFormat")); return ParseResult.Failure<Order>(errors); }
         // Id
         Guid Id = default!;
-        var __has_Id = map.TryGetValue("Id", out var __raw_Id) && __raw_Id is not null;
-        if (!__has_Id) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Id"), "MissingRequired")); }
+        var __present_Id = map.TryGetValue("Id", out var __raw_Id);
+        var __has_Id = __present_Id && __raw_Id is not null;
+        if (!__has_Id) { if (!draft || __present_Id) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Id"), "MissingRequired")); }
         else
         {
             if (__TrulicParseSupport.TryGuid(__raw_Id, out var __v_0)) { Id = __v_0; _ = true; }
@@ -227,8 +228,9 @@ public sealed record Order(
         }
         // Status
         OrderStatus Status = default!;
-        var __has_Status = map.TryGetValue("Status", out var __raw_Status) && __raw_Status is not null;
-        if (!__has_Status) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Status"), "MissingRequired")); }
+        var __present_Status = map.TryGetValue("Status", out var __raw_Status);
+        var __has_Status = __present_Status && __raw_Status is not null;
+        if (!__has_Status) { if (!draft || __present_Status) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Status"), "MissingRequired")); }
         else
         {
             var __r_0 = OrderStatus.ParseAt(__raw_Status, __TrulicParseSupport.Combine(path, "Status"), draft);
@@ -237,8 +239,9 @@ public sealed record Order(
         }
         // Total
         Money Total = default!;
-        var __has_Total = map.TryGetValue("Total", out var __raw_Total) && __raw_Total is not null;
-        if (!__has_Total) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Total"), "MissingRequired")); }
+        var __present_Total = map.TryGetValue("Total", out var __raw_Total);
+        var __has_Total = __present_Total && __raw_Total is not null;
+        if (!__has_Total) { if (!draft || __present_Total) errors.Add(new ParseError(__TrulicParseSupport.Combine(path, "Total"), "MissingRequired")); }
         else
         {
             var __r_0 = Money.ParseAt(__raw_Total, __TrulicParseSupport.Combine(path, "Total"), draft);
