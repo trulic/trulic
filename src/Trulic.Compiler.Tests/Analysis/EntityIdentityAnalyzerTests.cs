@@ -181,6 +181,93 @@ public class EntityIdentityAnalyzerTests
     }
 
     [Fact]
+    public void NoIdentityField_CamelCaseCasingSlip_IsNearMiss()
+    {
+        // 'enrollmentId' — right shape, wrong case: a token-terminal 'Id' segment.
+        var entity = Entity("Enrollment", null,
+            Field("enrollmentId", "Uuid"),
+            Field("Grade", "String"));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+
+        Assert.Single(diagnostics);
+        var diag = diagnostics[0];
+        Assert.Equal(DiagnosticCodes.EntityNoIdentityField, diag.Code);
+        Assert.Equal(
+            "entity 'Enrollment' has no identity field. Identity is matched by exact field name "
+            + "('Id' or 'EnrollmentId'). Field 'enrollmentId' is a near-miss; declare it "
+            + "explicitly with 'entity Enrollment(enrollmentId)', or rename it.",
+            diag.Message);
+    }
+
+    [Fact]
+    public void NoIdentityField_AllCapsIdSuffix_IsNearMiss()
+    {
+        // 'UserID' — a token-terminal all-caps 'ID' segment; exact match is 'UserId'.
+        var entity = Entity("User", null,
+            Field("UserID", "Uuid"),
+            Field("Name", "String"));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+
+        Assert.Single(diagnostics);
+        var diag = diagnostics[0];
+        Assert.Equal(DiagnosticCodes.EntityNoIdentityField, diag.Code);
+        Assert.Equal(
+            "entity 'User' has no identity field. Identity is matched by exact field name "
+            + "('Id' or 'UserId'). Field 'UserID' is a near-miss; declare it explicitly with "
+            + "'entity User(UserID)', or rename it.",
+            diag.Message);
+    }
+
+    [Fact]
+    public void NoIdentityField_MidWordIdLetters_NotFlaggedAsNearMiss()
+    {
+        // 'Valid', 'Grid', 'Middle' merely contain the letters "id" mid-word; none
+        // is an identity token, so no near-miss is suggested — base message only.
+        var entity = Entity("Widget", null,
+            Field("Valid", "Boolean"),
+            Field("Grid", "String"),
+            Field("Middle", "String"));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+
+        Assert.Single(diagnostics);
+        var diag = diagnostics[0];
+        Assert.Equal(DiagnosticCodes.EntityNoIdentityField, diag.Code);
+        Assert.Equal(
+            "entity 'Widget' has no identity field. Identity is matched by exact field name: "
+            + "declare 'Id' or 'WidgetId', or specify it explicitly with 'entity Widget(FieldName)'.",
+            diag.Message);
+    }
+
+    [Fact]
+    public void NoIdentityField_DuplicateNearMissFields_ListedOnce()
+    {
+        // Duplicate field decls (reported separately by the type checker) must not
+        // produce repeated entries in the near-miss list.
+        var entity = Entity("Enrollment", null,
+            Field("EnrollmentIdentifier", "Uuid"),
+            Field("EnrollmentIdentifier", "String"),
+            Field("Grade", "String"));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+
+        Assert.Single(diagnostics);
+        var diag = diagnostics[0];
+        Assert.Equal(DiagnosticCodes.EntityNoIdentityField, diag.Code);
+        Assert.Equal(
+            "entity 'Enrollment' has no identity field. Identity is matched by exact field name "
+            + "('Id' or 'EnrollmentId'). Field 'EnrollmentIdentifier' is a near-miss; declare it "
+            + "explicitly with 'entity Enrollment(EnrollmentIdentifier)', or rename it.",
+            diag.Message);
+    }
+
+    [Fact]
     public void NoIdentityField_MultipleNearMisses_ListsAllAndSuggestsFirst()
     {
         var entity = Entity("Enrollment", null,

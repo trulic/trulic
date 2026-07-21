@@ -162,6 +162,7 @@ public static class EntityIdentityAnalyzer
         var nearMisses = decl.Fields
             .Select(f => f.Name)
             .Where(name => IsIdentityNearMiss(name, entityNameBase))
+            .Distinct(StringComparer.Ordinal)
             .ToList();
 
         if (nearMisses.Count == 0)
@@ -188,14 +189,83 @@ public static class EntityIdentityAnalyzer
 
     /// <summary>
     /// Whether a non-matching field name looks like it was intended as the entity's
-    /// identity: it either contains <c>Id</c> (case-insensitively — catching casing
-    /// slips like <c>id</c>/<c>ID</c> and derivations like <c>Identifier</c>) or
-    /// begins with the entity's base name. Exact convention matches are filtered
-    /// out before this runs, so only genuine near-misses reach it.
+    /// identity — matched by token/segment, not blanket substring, so mid-word
+    /// letters (<c>Valid</c>, <c>Grid</c>, <c>Middle</c>) are never flagged. A field
+    /// is a near-miss when its final camelCase/snake_case segment is an identity
+    /// token (<c>Id</c>/<c>ID</c>/<c>Identifier</c>, case-insensitive — catching
+    /// casing slips like <c>enrollmentId</c>/<c>UserID</c>), or when it starts with
+    /// the entity's base name at a segment boundary (<c>EnrollmentIdentifier</c>,
+    /// <c>enrollment_key</c>). Exact convention matches are filtered out before this
+    /// runs, so only genuine near-misses reach it.
     /// </summary>
-    private static bool IsIdentityNearMiss(string fieldName, string entityNameBase) =>
-        fieldName.IndexOf("Id", StringComparison.OrdinalIgnoreCase) >= 0
-        || fieldName.StartsWith(entityNameBase, StringComparison.Ordinal);
+    private static bool IsIdentityNearMiss(string fieldName, string entityNameBase)
+    {
+        var segments = SplitSegments(fieldName);
+        if (segments.Count > 0)
+        {
+            var last = segments[^1];
+            if (last.Equals("Id", StringComparison.OrdinalIgnoreCase)
+                || last.Equals("Identifier", StringComparison.OrdinalIgnoreCase))
+                return true;
+        }
+
+        return StartsWithEntityBase(fieldName, entityNameBase);
+    }
+
+    /// <summary>
+    /// True when <paramref name="fieldName"/> begins with <paramref name="entityNameBase"/>
+    /// (case-insensitive) and the base aligns to a segment boundary — i.e. more name
+    /// follows, starting with an underscore, an uppercase letter, or a digit. This
+    /// flags <c>EnrollmentIdentifier</c>/<c>enrollment_key</c> for <c>Enrollment</c>
+    /// without flagging a same-prefixed single word like <c>Ordering</c> for <c>Order</c>.
+    /// </summary>
+    private static bool StartsWithEntityBase(string fieldName, string entityNameBase)
+    {
+        if (entityNameBase.Length == 0 || fieldName.Length <= entityNameBase.Length)
+            return false;
+        if (!fieldName.StartsWith(entityNameBase, StringComparison.OrdinalIgnoreCase))
+            return false;
+
+        var next = fieldName[entityNameBase.Length];
+        return next == '_' || char.IsUpper(next) || char.IsDigit(next);
+    }
+
+    /// <summary>
+    /// Splits an identifier into camelCase / PascalCase / snake_case segments. A new
+    /// segment starts at an underscore or at a lowercase→uppercase transition; runs
+    /// of uppercase stay together (<c>UserID</c> → <c>User</c>, <c>ID</c>).
+    /// </summary>
+    private static List<string> SplitSegments(string name)
+    {
+        var segments = new List<string>();
+        var current = new System.Text.StringBuilder();
+
+        foreach (var ch in name)
+        {
+            if (ch == '_')
+            {
+                if (current.Length > 0)
+                {
+                    segments.Add(current.ToString());
+                    current.Clear();
+                }
+                continue;
+            }
+
+            if (char.IsUpper(ch) && current.Length > 0 && !char.IsUpper(current[^1]))
+            {
+                segments.Add(current.ToString());
+                current.Clear();
+            }
+
+            current.Append(ch);
+        }
+
+        if (current.Length > 0)
+            segments.Add(current.ToString());
+
+        return segments;
+    }
 
     /// <summary>Strip generic type parameters from entity name for convention matching.</summary>
     private static string StripTypeParams(string name)
