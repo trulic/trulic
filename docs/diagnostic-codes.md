@@ -103,6 +103,9 @@
 | TRULIC2075 | InvalidCheckLabelFormat |
 | TRULIC2076 | DivisionResultRequiresExplicitRounding |
 | TRULIC2077 | NonExhaustiveVariantMatch |
+| TRULIC2078 | TraitAliasShadowsField |
+| TRULIC2079 | TraitOperandEquality |
+| TRULIC2080 | CrossTraitFieldConflict |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

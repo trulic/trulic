@@ -86,6 +86,9 @@ TRULIC2074	DuplicateCheckLabel
 TRULIC2075	InvalidCheckLabelFormat
 TRULIC2076	DivisionResultRequiresExplicitRounding
 TRULIC2077	NonExhaustiveVariantMatch
+TRULIC2078	TraitAliasShadowsField
+TRULIC2079	TraitOperandEquality
+TRULIC2080	CrossTraitFieldConflict
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember
