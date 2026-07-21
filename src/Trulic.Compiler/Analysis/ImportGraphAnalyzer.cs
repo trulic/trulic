@@ -64,7 +64,6 @@ public static class ImportGraphAnalyzer
                 continue;
 
             var sccSet = new HashSet<string>(scc, StringComparer.Ordinal);
-            var pathDisplay = RenderCyclePath(scc, edges, sccSet);
 
             // One diagnostic per module in the cycle, ordered by source location
             // so the stream is deterministic regardless of Tarjan's pop order.
@@ -72,6 +71,11 @@ public static class ImportGraphAnalyzer
                 n => (byName[n].Location.Line, byName[n].Location.Column, n),
                 Comparer<(int, int, string)>.Default))
             {
+                // Render a cycle that goes through THIS module — an SCC can hold
+                // several simple cycles (A↔B and B↔C share one SCC {A,B,C}), and
+                // a single shared path would leave some members' diagnostics
+                // never mentioning themselves.
+                var pathDisplay = RenderCycleThrough(name, edges, sccSet);
                 // The offending edge: this module's import into another SCC member.
                 var target = edges[name].First(sccSet.Contains);
                 var import = edgeImport[(name, target)];
@@ -90,27 +94,32 @@ public static class ImportGraphAnalyzer
     }
 
     /// <summary>
-    /// Render a representative simple cycle through the SCC, e.g.
-    /// <c>Alpha → Beta → Alpha</c> (or <c>Solo → Solo</c> for a self-import),
-    /// starting from the lexicographically smallest member for stability.
+    /// Render a simple cycle that passes through <paramref name="member"/>, e.g.
+    /// <c>Alpha → Beta → Alpha</c> (or <c>Solo → Solo</c> for a self-import). The
+    /// cycle is rotated to begin at its lexicographically smallest node so the
+    /// rendering is stable and every member of a single simple cycle produces the
+    /// same canonical string — while in a multi-cycle SCC each member still gets a
+    /// cycle that includes it.
     /// </summary>
-    private static string RenderCyclePath(
-        List<string> scc,
+    private static string RenderCycleThrough(
+        string member,
         Dictionary<string, List<string>> edges,
         HashSet<string> sccSet)
     {
-        var start = scc.OrderBy(n => n, StringComparer.Ordinal).First();
+        var ring = new List<string> { member };
+        var visited = new HashSet<string>(StringComparer.Ordinal) { member };
+        if (!TryFindCycle(member, member, edges, sccSet, ring, visited))
+            return $"{member} → {member}"; // defensive; every SCC member is on a cycle
 
-        if (scc.Count == 1)
-            return $"{start} → {start}";
+        // ring is [member, n1, …, nk] with nk → member closing the cycle. Rotate
+        // so the smallest node leads, then close the ring back to that node.
+        var minIndex = 0;
+        for (var i = 1; i < ring.Count; i++)
+            if (string.CompareOrdinal(ring[i], ring[minIndex]) < 0)
+                minIndex = i;
 
-        var path = new List<string> { start };
-        var visited = new HashSet<string>(StringComparer.Ordinal) { start };
-        if (TryFindCycle(start, start, edges, sccSet, path, visited))
-            return string.Join(" → ", path) + " → " + start;
-
-        // Defensive: an SCC always has a cycle, but fall back rather than throw.
-        return string.Join(" → ", scc) + " → " + scc[0];
+        var rotated = ring.Skip(minIndex).Concat(ring.Take(minIndex)).ToList();
+        return string.Join(" → ", rotated) + " → " + rotated[0];
     }
 
     private static bool TryFindCycle(

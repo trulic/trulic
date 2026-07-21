@@ -72,6 +72,33 @@ public class ImportGraphTests
             Assert.Contains("Aaa → Bbb → Ccc → Aaa", d.Message, StringComparison.Ordinal));
     }
 
+    [Fact]
+    public void MultiCycleScc_EachDiagnosticPathIncludesItsOwnModule()
+    {
+        // {Ma, Mb, Mc} is ONE SCC containing two simple cycles: Ma↔Mb and Mb↔Mc.
+        // Each participant's diagnostic must render a cycle that goes through
+        // THAT module — otherwise the error in Mc's file could show "Ma → Mb → Ma",
+        // which never mentions Mc and fails to explain why Mc's import is cyclic.
+        var a = TrulicParser.Parse("module Ma\n\nimport Mb\n");
+        var b = TrulicParser.Parse("module Mb\n\nimport Ma\nimport Mc\n");
+        var c = TrulicParser.Parse("module Mc\n\nimport Mb\n");
+
+        var result = SemanticAnalyzer.Analyze([a, b, c]);
+        var attributed = ByCodeAttributed(result, DiagnosticCodes.ImportCycle);
+
+        // Exactly one diagnostic per participating module (#401 decision).
+        Assert.Equal(3, attributed.Count);
+        foreach (var name in new[] { "Ma", "Mb", "Mc" })
+        {
+            var diag = Assert.Single(attributed, m => m.ModuleName == name).Diagnostic;
+            // The rendered cycle path names this module (module names are the only
+            // capitalized-M tokens in the message, so a plain Contains is precise).
+            Assert.Contains(name, diag.Message, StringComparison.Ordinal);
+            // And it is rendered as a cycle edge, not a bare mention.
+            Assert.Contains("→", diag.Message, StringComparison.Ordinal);
+        }
+    }
+
     // =========================================================================
     // (b) Self-import
     // =========================================================================
