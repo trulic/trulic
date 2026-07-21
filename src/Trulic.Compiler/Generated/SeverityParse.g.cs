@@ -53,8 +53,8 @@ public abstract record SeverityParse
             {
                 var __vp = __TrulicParseSupport.Combine(path, "Recognized");
                 ConfigSeverity Value = default!;
-                map.TryGetValue("Value", out var __raw_Value);
-                if (__raw_Value is null) { if (!draft) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
+                var __present_Value = map.TryGetValue("Value", out var __raw_Value);
+                if (__raw_Value is null) { if (!draft || __present_Value) errors.Add(new ParseError(__TrulicParseSupport.Combine(__vp, "Value"), "MissingRequired")); }
                 else
                 {
                     var __r_0 = ConfigSeverity.ParseAt(__raw_Value, __TrulicParseSupport.Combine(__vp, "Value"), draft);

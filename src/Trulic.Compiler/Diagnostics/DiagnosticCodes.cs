@@ -245,7 +245,14 @@ public static class DiagnosticCodes
     // v0.5 — Projection exhaustiveness
     public const string NonExhaustiveProjection = "TRULIC2029";
 
-    // v0.5 — Match expression exhaustiveness
+    // v0.5 — Match expression exhaustiveness.
+    // TRULIC2030 covers the comparison-**predicate** case only — a `match` that
+    // dispatches on `>`/`>=`/`<`/`<=` over an open numeric/string domain and
+    // omits the unguarded `_` catch-all. That domain is undecidable to the
+    // analyzer, so the code is a warning strict teams may escalate via
+    // trulic.json (#396). Variant non-exhaustiveness is decidable and lives
+    // under its own non-overridable code (TRULIC2077) so escalation of the
+    // predicate case can never silence a missing union case.
     public const string NonExhaustiveMatch = "TRULIC2030";
 
     // Entity identity (TRULIC2031–TRULIC2035)
@@ -626,6 +633,16 @@ public static class DiagnosticCodes
     /// names the required type and points at the conversion.
     /// </summary>
     public const string DivisionResultRequiresExplicitRounding = "TRULIC2076";
+
+    /// <summary>
+    /// A `match` on a union subject does not cover one of its variants (#396).
+    /// Variant coverage is decidable — the union enumerates its cases — so this
+    /// is a soundness-adjacent semantic diagnostic that stays band-2
+    /// non-overridable: unlike the predicate-domain case (TRULIC2030), it can
+    /// never be legitimately silenced. Emitted at Warning severity today; the
+    /// message names the union and the uncovered variant.
+    /// </summary>
+    public const string NonExhaustiveVariantMatch = "TRULIC2077";
 
     /// <summary>
     /// An <c>implement</c> block maps a trait field to a source path while the

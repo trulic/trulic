@@ -85,7 +85,11 @@ public static class RenameEngine
 
         var refusal = CheckRenameable(workspace, graph, occurrence)
             ?? CheckNewName(key, newName, occurrence)
-            ?? (newName == key.Name ? null : CheckConflicts(workspace, graph, key, newName, occurrence));
+            ?? (newName == key.Name
+                ? null
+                : CheckConflicts(workspace, graph, key, newName, occurrence)
+                    ?? CheckIdentityFieldCollision(graph, key, newName, occurrence)
+                    ?? CheckIdentityFieldShadow(graph, key, occurrence));
 
         if (refusal is not null)
             return RenameOutcome.Refused(refusal);
@@ -109,10 +113,16 @@ public static class RenameEngine
 
         // Dedup: a span can surface through multiple walks (e.g. qualified
         // names); rename must touch each location exactly once
-        var edits = spans
+        var primaryEdits = spans
             .GroupBy(s => (s.Uri, s.Line, s.Column))
             .Select(g => g.First())
-            .Select(s => new RenameEdit(s.Uri, s.Line, s.Column, s.Length, newName))
+            .Select(s => new RenameEdit(s.Uri, s.Line, s.Column, s.Length, newName));
+
+        // Renaming an entity carries its conventional identity field {Name}Id
+        // along (Product -> Item also renames ProductId -> ItemId) so the
+        // convention that drives equality/hashing doesn't break invisibly (#386).
+        var edits = primaryEdits
+            .Concat(ComputeIdentityFieldEdits(graph, key, newName))
             .OrderBy(e => e.Uri).ThenBy(e => e.Line).ThenBy(e => e.Column)
             .ToList();
 
@@ -159,6 +169,150 @@ public static class RenameEngine
 
         var newUri = oldUri[..(slashIndex + 1)] + newLastSegment + ".trulic";
         return [new FileRename(oldUri, newUri)];
+    }
+
+    /// <summary>
+    /// When an entity is renamed, its conventional identity field <c>{Name}Id</c>
+    /// is renamed to <c>{NewName}Id</c> in the same workspace edit — the field's
+    /// definition, its ordinary references, and its bare reads inside the entity's
+    /// own <c>check</c>/transition expressions (which the graph records as
+    /// fields-as-locals, not field references). The bare <c>Id</c> field is
+    /// entity-name-independent and left alone. A target-name collision is refused
+    /// earlier by <see cref="CheckIdentityFieldCollision"/>; the target-exists guard
+    /// below therefore remains only as a defensive safety net (unreachable in the
+    /// normal flow). Ambiguous field declarations are skipped.
+    /// </summary>
+    private static List<RenameEdit> ComputeIdentityFieldEdits(
+        SymbolGraph graph, SymbolKey key, string newName)
+    {
+        if (key.Kind != SymbolKind.Type)
+            return [];
+
+        if (graph.GetDefinition(key)?.Declaration is not EntityDecl entity)
+            return [];
+
+        // An explicit identity clause opts out of the {Name}Id convention: the
+        // identity field is pinned to its explicit name, so an entity rename must
+        // not touch it (renaming the field without rewriting the clause would break
+        // identity resolution, and rewriting the author's explicit choice is wrong).
+        if (entity.ExplicitIdentityFields is not null)
+            return [];
+
+        var oldFieldName = key.Name + "Id";
+        var newFieldName = newName + "Id";
+
+        var fieldKey = new SymbolKey(SymbolKind.Field, key.Module, key.Name, oldFieldName);
+        var fieldDefinition = graph.GetDefinition(fieldKey);
+        if (fieldDefinition is null || graph.HasAmbiguousDefinitions(fieldKey))
+            return [];
+
+        // A field already named {NewName}Id would collide — leave the convention
+        // field untouched rather than emit a conflicting edit.
+        var targetKey = new SymbolKey(SymbolKind.Field, key.Module, key.Name, newFieldName);
+        if (graph.GetDefinition(targetKey) is not null)
+            return [];
+
+        var spans = new List<SymbolSpan> { fieldDefinition.NameSpan };
+        foreach (var reference in graph.GetReferences(fieldKey))
+            spans.Add(reference.Span);
+
+        // Bare reads of the identity field inside the entity's own check /
+        // transition expressions are recorded as fields-as-locals (container = the
+        // entity name), not field references, so they'd be missed above and left
+        // dangling. Carry them too. A nested binding (let / lambda / match-pattern /
+        // transition parameter) sharing the name conflates the reads under one key,
+        // and that case is refused upstream by CheckIdentityFieldShadow — so here the
+        // collected local reads are unambiguously the field's.
+        var localKey = new SymbolKey(SymbolKind.Local, key.Module, key.Name, oldFieldName);
+        foreach (var reference in graph.GetReferences(localKey))
+            spans.Add(reference.Span);
+
+        return spans
+            .GroupBy(s => (s.Uri, s.Line, s.Column))
+            .Select(g => g.First())
+            .Select(s => new RenameEdit(s.Uri, s.Line, s.Column, s.Length, newFieldName))
+            .ToList();
+    }
+
+    /// <summary>
+    /// Refuses an entity rename that would silently shift its conventional identity.
+    /// When the entity's conventional identity field <c>{OldName}Id</c> exists and a
+    /// field of the target name <c>{NewName}Id</c> already exists, the sync cannot
+    /// carry the identity over: applying only the entity-name rename would orphan
+    /// <c>{OldName}Id</c> and re-resolve the <c>{Name}Id</c> convention onto the
+    /// pre-existing field — silently moving equality/hashing to a different field
+    /// (the #386 footgun). Refuse rather than apply a partial, identity-shifting edit.
+    /// </summary>
+    private static RenameRefusal? CheckIdentityFieldCollision(
+        SymbolGraph graph, SymbolKey key, string newName, SymbolOccurrence occurrence)
+    {
+        if (key.Kind != SymbolKind.Type)
+            return null;
+        if (graph.GetDefinition(key)?.Declaration is not EntityDecl entity)
+            return null;
+        if (entity.ExplicitIdentityFields is not null)
+            return null;
+
+        var oldFieldName = key.Name + "Id";
+        var newFieldName = newName + "Id";
+
+        var fieldKey = new SymbolKey(SymbolKind.Field, key.Module, key.Name, oldFieldName);
+        if (graph.GetDefinition(fieldKey) is null || graph.HasAmbiguousDefinitions(fieldKey))
+            return null;
+
+        var targetKey = new SymbolKey(SymbolKind.Field, key.Module, key.Name, newFieldName);
+        if (graph.GetDefinition(targetKey) is null)
+            return null;
+
+        var span = occurrence.Span;
+        return new RenameRefusal(
+            DiagnosticCodes.RenameConflict,
+            $"Cannot rename '{key.Name}' to '{newName}': the conventional identity field "
+            + $"'{oldFieldName}' would be orphaned and identity would shift to the existing field "
+            + $"'{newFieldName}'. Rename or remove '{newFieldName}', or declare an explicit "
+            + $"identity, first.",
+            span.Uri, span.Line, span.Column);
+    }
+
+    /// <summary>
+    /// Refuses an entity rename when its conventional identity field name is also
+    /// bound as a local — a <c>let</c>, lambda parameter, match-pattern binding, or
+    /// transition parameter — anywhere in the entity's <c>check</c>/transition
+    /// expressions. Those bindings and the field's bare reads are recorded under one
+    /// and the same local key (container = the entity name), so they cannot be told
+    /// apart per occurrence: renaming the field would either miss a genuine field
+    /// read or rewrite the shadowing binding. Detection is AST-based (via
+    /// <see cref="EntityIdentityAnalyzer.CollectCheckAndTransitionBindingNames"/>) so
+    /// it covers binding kinds the graph records without a definition (transition
+    /// parameters), not just those it does. Refuse rather than emit a corrupting
+    /// partial edit. Rare, and poor style anyway.
+    /// </summary>
+    private static RenameRefusal? CheckIdentityFieldShadow(
+        SymbolGraph graph, SymbolKey key, SymbolOccurrence occurrence)
+    {
+        if (key.Kind != SymbolKind.Type)
+            return null;
+        if (graph.GetDefinition(key)?.Declaration is not EntityDecl entity)
+            return null;
+        if (entity.ExplicitIdentityFields is not null)
+            return null;
+
+        var oldFieldName = key.Name + "Id";
+        var fieldKey = new SymbolKey(SymbolKind.Field, key.Module, key.Name, oldFieldName);
+        if (graph.GetDefinition(fieldKey) is null || graph.HasAmbiguousDefinitions(fieldKey))
+            return null;
+
+        if (!EntityIdentityAnalyzer.CollectCheckAndTransitionBindingNames(entity).Contains(oldFieldName))
+            return null;
+
+        var span = occurrence.Span;
+        return new RenameRefusal(
+            DiagnosticCodes.RenameConflict,
+            $"Cannot rename '{key.Name}': its identity field '{oldFieldName}' is also bound as a "
+            + $"local (a let, lambda parameter, match-pattern binding, or transition parameter) "
+            + $"inside a check or transition, so its reads cannot be renamed unambiguously. "
+            + $"Resolve the name shadowing, or rename '{oldFieldName}' manually, first.",
+            span.Uri, span.Line, span.Column);
     }
 
     // -------------------------------------------------------------------------
