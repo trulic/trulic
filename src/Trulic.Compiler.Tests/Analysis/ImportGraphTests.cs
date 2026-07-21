@@ -99,6 +99,35 @@ public class ImportGraphTests
         }
     }
 
+    [Fact]
+    public void CycleDiagnosticLocation_PointsAtTheImportThatLeadsTheRenderedCycle()
+    {
+        // Mid has two in-SCC out-edges, and its declaration order (Zeta, then
+        // Alpha) differs from lexicographic order (Alpha < Zeta). The rendered
+        // cycle follows the lexicographic edge (through Alpha), so the diagnostic
+        // must be pinned to `import Alpha` — not `import Zeta` (declaration-first),
+        // which is not even an edge of the shown cycle.
+        var mid = TrulicParser.Parse("""
+            module Mid
+
+            import Zeta
+            import Alpha
+            """);
+        var alpha = TrulicParser.Parse("module Alpha\n\nimport Mid\n");
+        var zeta = TrulicParser.Parse("module Zeta\n\nimport Mid\n");
+
+        var result = SemanticAnalyzer.Analyze([mid, alpha, zeta]);
+        var attributed = ByCodeAttributed(result, DiagnosticCodes.ImportCycle);
+
+        var midDiag = Assert.Single(attributed, m => m.ModuleName == "Mid").Diagnostic;
+        // `import Alpha` is on line 4; `import Zeta` is on line 3.
+        Assert.Equal(4, midDiag.Location.Line);
+        // Location and render agree: Mid's edge on the rendered cycle is Mid → Alpha,
+        // and the shown cycle does not go through Zeta at all.
+        Assert.Contains("Mid → Alpha", midDiag.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Zeta", midDiag.Message, StringComparison.Ordinal);
+    }
+
     // =========================================================================
     // (b) Self-import
     // =========================================================================

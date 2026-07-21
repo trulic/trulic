@@ -74,11 +74,11 @@ public static class ImportGraphAnalyzer
                 // Render a cycle that goes through THIS module — an SCC can hold
                 // several simple cycles (A↔B and B↔C share one SCC {A,B,C}), and
                 // a single shared path would leave some members' diagnostics
-                // never mentioning themselves.
-                var pathDisplay = RenderCycleThrough(name, edges, sccSet);
-                // The offending edge: this module's import into another SCC member.
-                var target = edges[name].First(sccSet.Contains);
-                var import = edgeImport[(name, target)];
+                // never mentioning themselves. The successor is this module's own
+                // edge on the rendered cycle, so the location and the rendered
+                // string can never disagree (they are derived from one traversal).
+                var (pathDisplay, successor) = RenderCycleThrough(name, edges, sccSet);
+                var import = edgeImport[(name, successor)];
                 diagnostics.Add(new ModuleDiagnostic(name, new Diagnostic(
                     DiagnosticCodes.ImportCycle,
                     $"Import cycle detected: {pathDisplay}. The module import graph must be " +
@@ -95,13 +95,15 @@ public static class ImportGraphAnalyzer
 
     /// <summary>
     /// Render a simple cycle that passes through <paramref name="member"/>, e.g.
-    /// <c>Alpha → Beta → Alpha</c> (or <c>Solo → Solo</c> for a self-import). The
-    /// cycle is rotated to begin at its lexicographically smallest node so the
-    /// rendering is stable and every member of a single simple cycle produces the
-    /// same canonical string — while in a multi-cycle SCC each member still gets a
+    /// <c>Alpha → Beta → Alpha</c> (or <c>Solo → Solo</c> for a self-import), and
+    /// return that member's immediate successor on the very cycle rendered so the
+    /// diagnostic can be located at the edge the string actually shows. The cycle
+    /// is rotated to begin at its lexicographically smallest node so the rendering
+    /// is stable and every member of a single simple cycle produces the same
+    /// canonical string — while in a multi-cycle SCC each member still gets a
     /// cycle that includes it.
     /// </summary>
-    private static string RenderCycleThrough(
+    private static (string Path, string Successor) RenderCycleThrough(
         string member,
         Dictionary<string, List<string>> edges,
         HashSet<string> sccSet)
@@ -109,17 +111,21 @@ public static class ImportGraphAnalyzer
         var ring = new List<string> { member };
         var visited = new HashSet<string>(StringComparer.Ordinal) { member };
         if (!TryFindCycle(member, member, edges, sccSet, ring, visited))
-            return $"{member} → {member}"; // defensive; every SCC member is on a cycle
+            return ($"{member} → {member}", member); // defensive; every SCC member is on a cycle
 
-        // ring is [member, n1, …, nk] with nk → member closing the cycle. Rotate
-        // so the smallest node leads, then close the ring back to that node.
+        // ring is [member, n1, …, nk] with nk → member closing the cycle. The
+        // member's own outgoing edge on this cycle is member → ring[1] (or the
+        // self-loop member → member when the cycle is just the member).
+        var successor = ring.Count > 1 ? ring[1] : member;
+
+        // Rotate so the smallest node leads, then close the ring back to that node.
         var minIndex = 0;
         for (var i = 1; i < ring.Count; i++)
             if (string.CompareOrdinal(ring[i], ring[minIndex]) < 0)
                 minIndex = i;
 
         var rotated = ring.Skip(minIndex).Concat(ring.Take(minIndex)).ToList();
-        return string.Join(" → ", rotated) + " → " + rotated[0];
+        return (string.Join(" → ", rotated) + " → " + rotated[0], successor);
     }
 
     private static bool TryFindCycle(
