@@ -89,6 +89,13 @@ internal sealed class ModuleAnalysis
                 Index(shape.Name, shape.Fields);
             foreach (var entity in m.Declarations.OfType<EntityDecl>())
                 Index(entity.Name, entity.Fields);
+            // Union variant payload fields are member-accessible off a bound
+            // variant value (`evt.Amount` in a projection handler), so index
+            // them under the variant name too — otherwise such a projection
+            // column can't type and its table VC refuses (#394).
+            foreach (var union in m.Declarations.OfType<UnionDecl>())
+                foreach (var variant in union.Variants)
+                    Index(variant.Name, variant.Fields);
             foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
             {
                 fieldAliasBase[alias.Name] = alias.BaseType.Name; // last-wins on name clash, mirroring the encoder's by-name sorts

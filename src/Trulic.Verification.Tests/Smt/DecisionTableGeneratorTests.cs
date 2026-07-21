@@ -49,13 +49,14 @@ pure Classify(x: Decimal): String {
         var coverage = Coverage(results);
         var reach = Reachability(results);
 
-        // Exactly one coverage VC and one reachability VC (row 2), both Verified.
+        // Exactly one coverage VC (Verified) and one reachability VC per row
+        // (both rows reachable).
         var cov = Assert.Single(coverage);
         Assert.Equal(VerificationState.Verified, cov.State);
         Assert.Null(cov.Reason);
 
-        var row = Assert.Single(reach);
-        Assert.Equal(VerificationState.Verified, row.State);
+        Assert.Equal(2, reach.Count);
+        Assert.All(reach, r => Assert.Equal(VerificationState.Verified, r.State));
 
         // Full state counts: nothing Failed / Refused across the table.
         Assert.DoesNotContain(results, r =>
@@ -117,13 +118,13 @@ pure Shadow(x: Integer): String {
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
 
-        // Two reachability rows (rows 2 and 3). Row 2 (`>= 10`) is shadowed by
-        // row 1 (`>= 5`); row 3 (`_`) still matches x < 5. Exactly one Failed.
+        // One reachability row per rule. Row 2 (`>= 10`) is shadowed by row 1
+        // (`>= 5`); rows 1 and 3 (`>= 5`, `_`) are reachable. Exactly one Failed.
         var reach = Reachability(results);
-        Assert.Equal(2, reach.Count);
+        Assert.Equal(3, reach.Count);
         var byState = reach.GroupBy(r => r.State).ToDictionary(g => g.Key, g => g.Count());
         Assert.Equal(1, byState[VerificationState.Failed]);
-        Assert.Equal(1, byState[VerificationState.Verified]);
+        Assert.Equal(2, byState[VerificationState.Verified]);
 
         var dead = Assert.Single(reach, r => r.State == VerificationState.Failed);
         Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
@@ -153,8 +154,10 @@ pure OpenLow(x: Integer): String {
         Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
         Assert.Contains("open", cov.Message);
 
-        // A single-row table has no reachability obligation.
-        Assert.Empty(Reachability(results));
+        // The lone row is still reachability-checked (row 0), and it is
+        // satisfiable, so it verifies even though coverage is open.
+        var row = Assert.Single(Reachability(results));
+        Assert.Equal(VerificationState.Verified, row.State);
     }
 
     // ------------------------------------------------------------------
@@ -212,7 +215,7 @@ pure Ship(zip: String, sub: Decimal): Decimal {
         Assert.Equal(VerificationState.Verified, cov.State);
 
         var reach = Reachability(results);
-        Assert.Equal(3, reach.Count);
+        Assert.Equal(4, reach.Count);
         Assert.All(reach, r => Assert.Equal(VerificationState.Verified, r.State));
     }
 
@@ -261,10 +264,11 @@ pure Neg(x: Integer): String {
 ");
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
-        // The wildcard makes it total, and the reachability of `_` (x != -10)
-        // discharges — so the negative literal genuinely encoded.
-        var row = Assert.Single(Reachability(results));
-        Assert.Equal(VerificationState.Verified, row.State);
+        // The wildcard makes it total, and both rows (x == -10, and `_`)
+        // discharge as reachable — so the negative literal genuinely encoded.
+        var reach = Reachability(results);
+        Assert.Equal(2, reach.Count);
+        Assert.All(reach, r => Assert.Equal(VerificationState.Verified, r.State));
     }
 
     [Fact]
@@ -366,8 +370,10 @@ pure Tier(x: PositiveInt): String {
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Verified, cov.State);
 
-        var row = Assert.Single(Reachability(results));
-        Assert.Equal(VerificationState.Failed, row.State);
+        // Row 1 (`>= 1`) is reachable; row 2 (`>= 10`) is fully shadowed.
+        var reach = Reachability(results);
+        Assert.Equal(2, reach.Count);
+        var row = Assert.Single(reach, r => r.State == VerificationState.Failed);
         Assert.Equal(VerificationFailureReason.TableRowUnreachable, row.Reason);
     }
 
@@ -532,6 +538,142 @@ projection Dash handles Ev {
   }
 }
 ");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
+
+    // ------------------------------------------------------------------
+    // Finding B — a compound refinement bound (`value <= 50 + 50`) is
+    // harvested at its EFFECTIVE constant (100), not the leaf 50, so a gap
+    // below the effective bound stays a bounded Failure, not softened to open.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void CompoundRefinementBound_HarvestsEffectiveConstant_BoundedFailure()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Capped: Integer check value >= 0 rejects Lo(""lo"") check value <= 50 + 50 rejects Hi(""hi"")
+
+pure Grade(x: Capped): String {
+  return table (x) {
+    (< 60) => ""lo""
+  };
+}
+");
+        // Domain [0,100]; `< 60` leaves [60,100] uncovered — a bounded hole.
+        // Leaf-harvesting 50 (from 50 + 50) would wrongly make [60,100] look
+        // open (Refused); the effective bound 100 keeps it Failed.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+        var witness = Assert.IsType<WitnessModel>(cov.Witness);
+        var x = int.Parse(witness.Fields!["x"].PrimitiveValue!, CultureInfo.InvariantCulture);
+        Assert.InRange(x, 60, 100);
+    }
+
+    // ------------------------------------------------------------------
+    // Finding C — a dead FIRST row (unsatisfiable over the refined domain) is
+    // reachability-checked too, not silently shipped.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void DeadFirstRowUnderRefinement_IsFlaggedUnreachable()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type PositiveInt: Integer check value > 0 rejects NonPositive(""np"")
+
+pure First(x: PositiveInt): String {
+  return table (x) {
+    (< 0) => ""neg""
+    (_) => ""rest""
+  };
+}
+");
+        // The wildcard covers everything, so coverage verifies; but row 1
+        // (`< 0`) can never match a positive value.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+
+        var reach = Reachability(results);
+        Assert.Equal(2, reach.Count);
+        var dead = Assert.Single(reach, r => r.State == VerificationState.Failed);
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
+        Assert.Contains("row 1", dead.Message);
+    }
+
+    // ------------------------------------------------------------------
+    // Finding D — a projection event-payload field column types (union
+    // variant fields resolve), so the table discharges instead of refusing.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void ProjectionEventFieldColumn_TypesAndDischarges()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union Ev {
+  Bumped(Amount: Integer)
+}
+
+shape Dash {
+  Score: Integer
+}
+
+projection Dash handles Ev {
+  init {
+    Score: 0,
+  }
+
+  when Bumped(evt) {
+    let a = evt.Amount;
+    return state with {
+      Score: table (a) {
+        (< 100) => 1
+        (>= 150) => 2
+      },
+    };
+  }
+}
+");
+        // `evt.Amount` is a union-variant field of type Integer, so the column
+        // types and the gap [100,150) is caught rather than refused.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
+
+    // ------------------------------------------------------------------
+    // Finding E — a table inside an indexed with-assignment value is collected
+    // (the traversal descends IndexedFieldAssignment).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void TableInsideIndexedWithAssignment_IsCollected()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+shape Bag {
+  Items: List<Integer>
+}
+
+pure Put(b: Bag, i: Integer, x: Integer): Bag {
+  return b with {
+    Items[i]: table (x) {
+      (< 100) => 1
+      (>= 150) => 2
+    },
+  };
+}
+");
+        // Without descending IndexedFieldAssignment the table would be invisible
+        // and produce no VC; now its bounded gap is caught.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);

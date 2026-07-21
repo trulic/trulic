@@ -53,9 +53,6 @@ internal static class DecisionTableGenerator
 {
     private const uint SolverTimeoutMs = 5000;
 
-    private static readonly IReadOnlyDictionary<string, string> EmptyScope =
-        new Dictionary<string, string>(0);
-
     /// <summary>
     /// Enumerate the decision-table VC obligations for <paramref name="module"/>
     /// without invoking Z3 — one coverage subject per encodable-or-refusing
@@ -203,13 +200,16 @@ internal static class DecisionTableGenerator
             Tier: VcTier.Fast,
             Discharge: (s, ctx) => DischargeCoverage(s, analysis, scope, context, table, ctx.Diagnostics)));
 
-        // Reachability subjects — one per row after the first, but only when
-        // every column encodes. If a column is unencodable the reachability
-        // predicate cannot be built, so the single coverage Refusal is the
-        // honest signal and no reachability rows are emitted (they would each
-        // duplicate the same refusal).
+        // Reachability subjects — one per row, but only when every column
+        // encodes. If a column is unencodable the reachability predicate cannot
+        // be built, so the single coverage Refusal is the honest signal and no
+        // reachability rows are emitted (they would each duplicate the same
+        // refusal). Row 0 is included: under a refinement the first row can be
+        // dead over the refined domain (e.g. `(< 0)` for a positive type), and
+        // it has no prior-row disjunction to shadow it, so it would otherwise
+        // ship unchecked.
         if (PlanColumns(table, scope, analysis) is null) return;
-        for (var i = 1; i < table.Rows.Count; i++)
+        for (var i = 0; i < table.Rows.Count; i++)
         {
             var rowIndex = i;
             var row = table.Rows[i];
@@ -361,7 +361,14 @@ internal static class DecisionTableGenerator
             var priors = new List<BoolExpr>();
             for (var k = 0; k < rowIndex; k++)
                 priors.Add(enc.RowConstraint(table.Rows[k], columns));
-            var prior = priors.Count == 1 ? priors[0] : ctx.MkOr(priors.ToArray());
+            // Row 0 has no priors: nothing shadows it, so it is reachable iff
+            // it is satisfiable at all under the refinement.
+            var prior = priors.Count switch
+            {
+                0 => ctx.MkFalse(),
+                1 => priors[0],
+                _ => ctx.MkOr(priors.ToArray()),
+            };
 
             using var solver = ctx.MkSolver();
             SetTimeout(ctx, solver);
@@ -633,31 +640,45 @@ internal static class DecisionTableGenerator
                 {
                     solver.Assert(_encoder.EncodeBool(clause.Condition, env));
                     if (harvestThresholds)
-                        HarvestLiterals(clause.Condition, c);
+                        HarvestConstants(clause.Condition, c);
                 }
             }
         }
 
-        // Record every numeric literal in a refinement condition as a threshold
-        // (coerced to the column sort). Over-approximating is sound: extra
-        // thresholds only tighten "beyond all thresholds", never hide an
-        // unbounded tail (which has points beyond any finite set).
-        private void HarvestLiterals(AstNode node, Column col)
+        // Record the effective bound constants a refinement condition compares
+        // `value` against, so the bounded-vs-open tail probe accounts for them.
+        // Harvests each *maximal constant sub-expression* — the largest subtree
+        // that encodes with no free binding — so a compound bound like
+        // `value <= 50 + 50` contributes the term `50 + 50` (which the solver
+        // evaluates as 100), not the leaf `50`. Under-harvesting the leaf would
+        // WIDEN "beyond all thresholds" and could misclassify a bounded gap as
+        // open (softening a coverage error to a refusal). Over-harvesting (a
+        // spurious inner constant like the `5` in `value + 5`) is sound: extra
+        // thresholds only tighten the beyond-set, never hide an unbounded tail.
+        private void HarvestConstants(AstNode node, Column col)
         {
+            try
+            {
+                var encoded = _encoder.Encode(node, _empty);
+                // A constant subtree (no free `value` / binding): harvest it and
+                // do not descend — it is the effective bound term.
+                if (encoded is ArithExpr)
+                    RecordThreshold(col, Coerce(col, encoded));
+                return;
+            }
+            catch (EncoderUnknownException)
+            {
+                // The subtree references `value` (or an unmodelled form): descend
+                // to find the constant operands it is compared against.
+            }
             switch (node)
             {
-                case LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal }:
-                    RecordThreshold(col, Coerce(col, _encoder.Encode(node, _empty)));
-                    break;
-                case UnaryExpr { Operator: "-" or "+", Operand: LiteralExpr }:
-                    RecordThreshold(col, Coerce(col, _encoder.Encode(node, _empty)));
-                    break;
                 case BinaryExpr b:
-                    HarvestLiterals(b.Left, col);
-                    HarvestLiterals(b.Right, col);
+                    HarvestConstants(b.Left, col);
+                    HarvestConstants(b.Right, col);
                     break;
                 case UnaryExpr u:
-                    HarvestLiterals(u.Operand, col);
+                    HarvestConstants(u.Operand, col);
                     break;
             }
         }
@@ -1015,6 +1036,11 @@ internal static class DecisionTableGenerator
                     foreach (var asn in we.Assignments) Visit(asn, scope, sites, analysis);
                     break;
                 case FieldAssignment fa: Visit(fa.Value, scope, sites, analysis); break;
+                case IndexedFieldAssignment ifa:
+                    foreach (var seg in ifa.Segments)
+                        if (seg.Index is not null) Visit(seg.Index, scope, sites, analysis);
+                    Visit(ifa.Value, scope, sites, analysis);
+                    break;
                 case ConstructExpr ce:
                     foreach (var asn in ce.Assignments) Visit(asn, scope, sites, analysis);
                     break;
