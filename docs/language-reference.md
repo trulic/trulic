@@ -3129,6 +3129,22 @@ pure AddItem(order: Order, item: LineItem): Order
 - The `emit` statement appends events to the function's output stream
 - Multiple `emit` statements accumulate events in order
 
+### 7.2.1 Event Ordering, Duplication, and Rejection (Normative)
+
+The emitted event stream is the **write-side output** of the domain — hosts consume it as an ordered log and commit it atomically alongside the result (outbox pattern). Its shape is a guaranteed part of the contract, not an incidental property of code generation. Three rules hold for every emitting function:
+
+1. **Ordering is guaranteed.** Intents appear in **program-execution order**: source order through sequential statements and through the *taken* branch of any `if` or `match`. Trulic is deterministic, so execution order is well-defined given the inputs. A host may rely on this order as an event log.
+
+2. **No implicit deduplication.** Every `emit` appends. Two `emit Foo(id)` statements — including one reached in a branch — yield exactly `[Foo, Foo]`; identical events never collapse. Duplicates are meaningful (two facts happened). Because identical events have identical content, content alone cannot distinguish two intentionally-emitted duplicates: a host that needs idempotency must include a per-occurrence discriminator in its key — for example the event's occurrence index within the operation's event stream, or a host-assigned per-event id — rather than relying on the language to merge events.
+
+3. **Rejection emits nothing.** A rejected operation returns `Result.Error(...)` carrying **no** events, consistent with the `DomainOutcome` contract that a rejection means nothing was committed. Two distinct paths reach a rejection:
+   - A failing `check` precondition returns the error *before the body runs*, so no `emit` ever executes — there are no intents to observe.
+   - A `reject` statement in the body discards any events emitted before it.
+
+   The success path keeps every event emitted before it returns.
+
+These guarantees are pinned by executing round-trip tests (`EmitsContractTests`): emitted code is compiled, run, and its resulting intent list asserted for exact order, exact multiplicity, emptiness on the `reject` path, and emptiness on the failing-`check` path.
+
 ## 7.3 Declarative Transitions with Events
 
 The `transitions` block supports an `emits` clause. This binds specific events to specific state changes, ensuring the event cannot be forgotten if the transition succeeds.
