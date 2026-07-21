@@ -7,7 +7,7 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Enforces that the module import graph is acyclic (#401, TRULIC2077). A module
+/// Enforces that the module import graph is acyclic (#401, TRULIC2081). A module
 /// may not import itself, directly (<c>import Self</c>) or transitively
 /// (<c>A → B → A</c>). Acyclicity is an established language value — the call
 /// graph is already acyclic (<see cref="RecursionAnalyzer"/>, TRULIC2038) — and

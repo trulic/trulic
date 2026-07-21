@@ -638,7 +638,7 @@ public static class DiagnosticCodes
     /// diagnostic is emitted per module in the cycle, located at that module's
     /// offending <c>import</c>, so every participating file is pointed at.
     /// </summary>
-    public const string ImportCycle = "TRULIC2077";
+    public const string ImportCycle = "TRULIC2081";
 
     /// <summary>
     /// A single module imports the same name from two different modules (#401) —
@@ -650,7 +650,7 @@ public static class DiagnosticCodes
     /// exactly one source, or renaming the declaration at its source. One
     /// diagnostic is emitted per colliding name, located at the later import.
     /// </summary>
-    public const string CrossImportCollision = "TRULIC2078";
+    public const string CrossImportCollision = "TRULIC2082";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
