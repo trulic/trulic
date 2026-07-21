@@ -1162,6 +1162,7 @@ public sealed partial class Parser
 
         var name = Expect(TokenKind.TypeIdentifier, $"after `{kindToken.Value}` to name the function",
             help: "function names start with an uppercase letter: `pure CalculateTotal(...)`");
+        RejectGenericFunction(name.Value);
         var parameters = ParseParamListOrEmpty();
         Expect(TokenKind.Colon, $"after the parameters of `{name.Value}` for its return type",
             help: "function signatures are written `Name(params): ReturnType`");
@@ -1247,6 +1248,32 @@ public sealed partial class Parser
         });
     }
 
+    /// <summary>
+    /// After a function name, a <c>&lt;</c> can only be an attempted
+    /// type-parameter list — <c>pure Process&lt;T&gt;(…)</c> (#399 case 5). Type
+    /// parameters are introduced only by <c>shape</c>/<c>union</c>/<c>entity</c>
+    /// declarations; a function signature may mention only concrete
+    /// instantiations (§3.9.1, data-not-logic). No speculation is needed: the
+    /// only other production that could start here is the parameter list's
+    /// <c>(</c>. Emitting the dedicated TRULIC2091 here replaces the misleading
+    /// "expected `(`" that <see cref="ParseParamListOrEmpty"/> would otherwise
+    /// raise on the <c>&lt;</c>.
+    /// </summary>
+    private void RejectGenericFunction(string functionName)
+    {
+        if (Kind != TokenKind.LessThan)
+            return;
+
+        throw Error(
+            $"function `{functionName}` declares type parameters, but generic functions are forbidden",
+            Current,
+            label: "type parameters are not allowed on a function",
+            help: "type parameters are introduced only by `shape`, `union`, or `entity` declarations "
+                + "(§3.9.1, data-not-logic); a function signature may mention only concrete instantiations "
+                + $"— write `{functionName}(...)` over a concrete type such as `Page<Order>`",
+            code: DiagnosticCodes.GenericFunctionForbidden);
+    }
+
     private ParseFailureException DuplicateSignatureClause(string clause) =>
         Error(
             $"duplicate `{clause}` clause in function signature",
@@ -1268,6 +1295,7 @@ public sealed partial class Parser
         Advance();
 
         var name = Expect(TokenKind.TypeIdentifier, "after `extern` to name the function");
+        RejectGenericFunction(name.Value);
         var parameters = ParseParamListOrEmpty();
         Expect(TokenKind.Colon, $"after the parameters of `{name.Value}` for its return type",
             help: "function signatures are written `Name(params): ReturnType`");

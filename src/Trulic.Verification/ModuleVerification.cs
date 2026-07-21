@@ -99,6 +99,21 @@ public enum VerificationFailureReason
     /// the bundled impl.
     /// </summary>
     ExternTaint,
+
+    /// <summary>
+    /// The obligation's subject is a <em>recursive envelope</em> — a
+    /// shape/entity that transitively contains itself through its fields
+    /// (#399 case 2). Recursive generic types are allowed (they emit as
+    /// recursive C# generic records and terminate — codegen does not
+    /// monomorphize), but the SMT encoder maps every envelope to a single
+    /// uninterpreted sort, which cannot model a self-referential structure
+    /// soundly. Rather than discharge such an obligation against an opaque sort
+    /// and risk a misleading <c>Verified</c>, the outcome is <c>Refused</c>
+    /// carrying this reason — the honest four-state result, matching the
+    /// purity-gate precedent (allow the types, refuse the proofs). Loosening
+    /// later (Z3 recursive datatypes) is non-breaking.
+    /// </summary>
+    RecursiveEnvelope,
 }
 
 /// <summary>

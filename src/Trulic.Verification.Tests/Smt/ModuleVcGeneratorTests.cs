@@ -1209,4 +1209,143 @@ shape Account {
         Assert.Equal(VerificationState.Unverified, vc.State);
         Assert.Equal(VcTier.Background, vc.Tier);
     }
+
+    // ------------------------------------------------------------------
+    // #399 case 2(c) — obligations touching a recursive envelope are refused
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void InvariantPreservation_RecursiveEnvelope_IsRefused()
+    {
+        // Node<T> is a recursive generic envelope: it refers to itself through
+        // `Option<Node<Integer>>`. The Finish transformer assigns State only,
+        // disjoint from the checked field Count — so absent the recursive-envelope
+        // guard this VC would silently close Verified(Instant). Because the encoder
+        // maps the envelope to a single opaque uninterpreted sort that cannot model
+        // the self-reference, the honest outcome is Refused, never Verified.
+        var output = Run(@"
+module Test.RecInvariant
+
+union NodeState {
+  Fresh
+  Done
+}
+
+shape Node<T> {
+  Value: T
+  Next: Option<Node<Integer>>
+  Count: Integer
+  State: NodeState
+
+  transitions on State {
+    Finish() {
+      Fresh => Done
+    }
+  }
+
+  check Count >= 0 rejects BadNode(""neg"")
+}
+");
+        var invariantVcs = output.Results
+            .Where(r => r.Claim == ModuleVcClaim.InvariantPreservation)
+            .ToList();
+
+        // Exactly one obligation (1 arrow x 1 check), and it is refused — not
+        // silently verified.
+        var vc = Assert.Single(invariantVcs);
+        Assert.Equal(VerificationState.Refused, vc.State);
+        Assert.Equal(VerificationFailureReason.RecursiveEnvelope, vc.Reason);
+        Assert.Equal(VcTier.Instant, vc.Tier);
+        Assert.Contains("Node", vc.Message);
+        Assert.Equal(0, invariantVcs.Count(r => r.State == VerificationState.Verified));
+    }
+
+    [Fact]
+    public void InvariantPreservation_NonRecursiveEnvelope_IsNotRefused()
+    {
+        // The same shape without the self-referential field is not a recursive
+        // envelope, so the structural short-circuit fires as usual: the refusal
+        // guard must not over-fire on a plain generic envelope.
+        var output = Run(@"
+module Test.NonRecInvariant
+
+union NodeState {
+  Fresh
+  Done
+}
+
+shape Node<T> {
+  Value: T
+  Count: Integer
+  State: NodeState
+
+  transitions on State {
+    Finish() {
+      Fresh => Done
+    }
+  }
+
+  check Count >= 0 rejects BadNode(""neg"")
+}
+");
+        var vc = output.Results.Single(r => r.Claim == ModuleVcClaim.InvariantPreservation);
+        Assert.Equal(VerificationState.Verified, vc.State);
+        Assert.NotEqual(VerificationState.Refused, vc.State);
+    }
+
+    // ------------------------------------------------------------------
+    // #399 case 4 — a generic envelope's check contributes obligations ONCE
+    // per declaration, not once per instantiation site
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void InvariantPreservation_GenericEnvelope_ObligationsOncePerDeclaration()
+    {
+        // Page<T> declares one transformer arrow and one check → exactly one
+        // invariant-preservation obligation. It is instantiated twice
+        // (Page<Integer>, Page<Boolean>) at field sites; those instantiations must
+        // contribute NO additional obligations. This pins the once-per-declaration
+        // property that makes the parametric-check rule (case 1) sound: the proof
+        // travels with the declaration, with T as one uninterpreted sort, not with
+        // each usage site.
+        var output = Run(@"
+module Test.OnceInvariant
+
+union LoadState {
+  Idle
+  Ready
+}
+
+shape Page<T> {
+  Items: List<T>
+  PageNumber: Integer
+  State: LoadState
+
+  transitions on State {
+    Load() {
+      Idle => Ready
+    }
+  }
+
+  check PageNumber >= 1 rejects BadPage(""num"")
+}
+
+shape SearchNumbers {
+  Data: Page<Integer>
+}
+
+shape SearchFlags {
+  Data: Page<Boolean>
+}
+");
+        var invariantVcs = output.Results
+            .Where(r => r.Claim == ModuleVcClaim.InvariantPreservation)
+            .ToList();
+
+        // One obligation, from the declaration alone — not multiplied by the two
+        // instantiation sites.
+        var vc = Assert.Single(invariantVcs);
+        Assert.Equal("vc.invariant.Page.Load.0.0", vc.EntryName);
+        Assert.Equal("Test.OnceInvariant.Page.Load", vc.TargetFunction);
+    }
 }

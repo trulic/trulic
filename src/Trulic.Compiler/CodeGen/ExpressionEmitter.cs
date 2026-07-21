@@ -772,8 +772,15 @@ public static class ExpressionEmitter
         // would otherwise emit the invalid `byte[].Empty`.
         if (qid.Parts.Count == 2 && qid.Parts[0] == "Bytes" && qid.Parts[1] == "Empty")
             return "System.Array.Empty<byte>()";
+        // The head names a type/value; trailing segments are member accesses, so
+        // map intrinsic member names exactly as the MemberAccessExpr path does —
+        // a bare capitalized field followed by `.length` (e.g. `Items.length` in a
+        // shape check, where `Items` parses as the head of a qualified name) must
+        // lower to `.Length`, not the invalid verbatim `.length`. MapMemberName
+        // only rewrites `length`, so union variants and module qualifiers are
+        // untouched.
         var head = CommonEmitter.MapType(qid.Parts[0]);
-        return string.Join(".", qid.Parts.Skip(1).Prepend(head));
+        return string.Join(".", qid.Parts.Skip(1).Select(MapMemberName).Prepend(head));
     }
 
     private static string EmitIdentifier(IdentifierExpr id) => id.Name switch

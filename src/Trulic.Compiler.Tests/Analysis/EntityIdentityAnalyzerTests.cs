@@ -435,6 +435,78 @@ public class EntityIdentityAnalyzerTests
     }
 
     // =========================================================================
+    // #399 case 3 — a generic (type-argument-bearing) type cannot be identity
+    // =========================================================================
+
+    private static FieldDecl GenericField(string name, string outer, string inner, int line = 1) =>
+        new(name, new TypeRef(outer, [TypeRef.Simple(inner)], new SourceLocation(line, 1)),
+            [], null, null, new SourceLocation(line, 1));
+
+    [Fact]
+    public void GenericIdentityField_Wrapper_EmitsTRULIC2090()
+    {
+        // `Id: Wrapper<Uuid>` — a user generic envelope as identity.
+        var entity = Entity("Widget", null, GenericField("Id", "Wrapper", "Uuid", 4));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+
+        var diag = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.GenericIdentityField, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("Widget", diag.Message);
+        Assert.Contains("Id", diag.Message);
+        Assert.Contains("Wrapper<Uuid>", diag.Message);
+        Assert.Equal(4, diag.Location.Line);
+        Assert.False(resolved.ContainsKey("Widget"));
+    }
+
+    [Fact]
+    public void ExplicitGenericIdentityField_EmitsTRULIC2090()
+    {
+        var entity = Entity("Widget", ["Key"],
+            GenericField("Key", "Wrapper", "Uuid", 4), Field("Name", "String", 5));
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+
+        Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.GenericIdentityField, diagnostics[0].Code);
+    }
+
+    [Fact]
+    public void GenericIdentityField_Result_EmitsTRULIC2090()
+    {
+        // Any type-argument-bearing type that is not Option/List/Map — including
+        // a two-arg envelope like Result — is rejected as generic identity.
+        var id = new FieldDecl("Id",
+            new TypeRef("Result", [TypeRef.Simple("Uuid"), TypeRef.Simple("String")], Loc),
+            [], null, null, new SourceLocation(4, 1));
+        var module = Module(Entity("Widget", null, id));
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out _);
+
+        Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.GenericIdentityField, diagnostics[0].Code);
+    }
+
+    [Fact]
+    public void BareTypeParameterIdentity_IsAllowed()
+    {
+        // A bare type parameter (no type arguments) is scalar-like and permitted;
+        // only type-argument-bearing types are rejected.
+        var entity = new EntityDecl("Widget", ["T"], [],
+            [Field("Id", "T", 4), Field("Name", "String", 5)],
+            [], null, [], [], [], null, null, Loc);
+        var module = Module(entity);
+
+        var diagnostics = EntityIdentityAnalyzer.Analyze(module, out var resolved);
+
+        Assert.Empty(diagnostics);
+        Assert.Equal(["Id"], resolved["Widget"]);
+    }
+
+    // =========================================================================
     // Multiple entities — each analyzed independently
     // =========================================================================
 

@@ -337,6 +337,32 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
+    public void QualifiedIdentifier_FieldLength_EmitsPascalCase()
+    {
+        // A bare capitalized field followed by `.length` in a shape check parses
+        // as a qualified identifier (`Items.length`), not a member-access node.
+        // The intrinsic member name must still map to `.Length` so the emitted
+        // check compiles (List<T>.Length), not the invalid verbatim `.length`.
+        var source = """
+            module Test.Expr
+
+            shape Bag<T> {
+              Items: List<T>
+              Capacity: Integer
+              check Items.length <= Capacity rejects BadBag("over")
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        // The emitted Validate() condition lowers to `.Length`; the un-mapped
+        // verbatim `.length` would not compile against List<T>. (The rendered doc
+        // comment still shows the Trulic surface `Items.length`, so assert on the
+        // lowered condition, not the whole file.)
+        Assert.Contains("Items.Length <= Capacity", code);
+    }
+
+    [Fact]
     public void CallExpression_Length_EmitsPascalCaseProperty()
     {
         var source = """

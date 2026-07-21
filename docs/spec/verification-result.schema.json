@@ -129,9 +129,10 @@
         "EncoderError",
         "DefectFreedomUnproven",
         "DischargeDeferred",
-        "ExternTaint"
+        "ExternTaint",
+        "RecursiveEnvelope"
       ],
-      "description": "Why a non-`Verified` outcome occurred, set on every result whose `State` is not `Verified`. Notable members: `RejectionProducibilityUnknown` (rejection-completeness discharged symbolically but the solver could not decide the guard's satisfiability — Refused, ADR-0010); `SolverIncomplete` (Z3 `unknown` from an incomplete fragment, a stable property of the goal, distinct from the transient `TimeoutInDischarge`); `DefectFreedomUnproven` (a proof holds over unbounded ℤ but overflow-freedom could not be established over the domain — Refused, ADR-0009); `ExternTaint` (a proof transitively reaches an `extern` the SMT encoder cannot see through — Unverified, TRULIC3013)."
+      "description": "Why a non-`Verified` outcome occurred, set on every result whose `State` is not `Verified`. Notable members: `RejectionProducibilityUnknown` (rejection-completeness discharged symbolically but the solver could not decide the guard's satisfiability — Refused, ADR-0010); `SolverIncomplete` (Z3 `unknown` from an incomplete fragment, a stable property of the goal, distinct from the transient `TimeoutInDischarge`); `DefectFreedomUnproven` (a proof holds over unbounded ℤ but overflow-freedom could not be established over the domain — Refused, ADR-0009); `ExternTaint` (a proof transitively reaches an `extern` the SMT encoder cannot see through — Unverified, TRULIC3013); `RecursiveEnvelope` (the obligation's subject is a self-referential shape/entity the single-uninterpreted-sort encoding cannot model — Refused, #399)."
     },
     "consumedRef": {
       "type": "object",

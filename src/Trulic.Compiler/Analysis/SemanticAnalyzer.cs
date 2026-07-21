@@ -422,6 +422,17 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, TraitEqualityAnalyzer.Analyze(module, tables[module.Name]));
 
+        // Phase 20: enforce type-parameter parametricity in generic shape/entity
+        // checks (#399 case 1). A value whose declared type is one of the
+        // declaration's type parameters is opaque in a check: ordering,
+        // arithmetic, member access, and indexing on it are TRULIC2089. This is
+        // the load-bearing rule that lets a generic envelope's check discharge its
+        // verification obligation once per declaration (case 4) with T encoded as
+        // one uninterpreted sort. Runs on the rewritten AST that codegen and
+        // verification see, matching the other check-analyzing phases.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name, GenericCheckVisibilityAnalyzer.Analyze(module));
+
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
         // VerifyRunner pass empty lists when the input directory has no

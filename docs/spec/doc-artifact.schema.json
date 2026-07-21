@@ -117,6 +117,7 @@
       "properties": {
         "name": { "type": "string" },
         "docs": { "type": "string" },
+        "typeParams": { "type": "array", "items": { "type": "string" }, "description": "Generic type-parameter names introduced by the declaration (e.g. `[\"T\"]` for `union Result<T>`). Omitted for a non-generic declaration. Type parameters are introduced only by shape/union/entity declarations; functions never carry them (generic functions are forbidden)." },
         "variants": { "type": "array", "items": { "$ref": "#/$defs/variant" } }
       }
     },
@@ -151,6 +152,7 @@
       "properties": {
         "name": { "type": "string" },
         "docs": { "type": "string" },
+        "typeParams": { "type": "array", "items": { "type": "string" }, "description": "Generic type-parameter names introduced by the shape (e.g. `[\"T\"]` for `shape Page<T>`). Omitted for a non-generic shape. Inside a check these are opaque: only type-agnostic operations are allowed on a type-parameter value (TRULIC2089)." },
         "traits": { "type": "array", "items": { "type": "string" }, "description": "Implemented trait references (may include generic arguments)." },
         "tags": { "type": "array", "items": { "type": "string" }, "description": "Shape-level tag applications rendered in full (e.g. `@DataOwner(Team: \"Compliance\")`) so governance owners and their arguments are visible. Omitted when the shape carries none." },
         "fields": { "type": "array", "items": { "$ref": "#/$defs/field" } },
@@ -172,6 +174,7 @@
       "properties": {
         "name": { "type": "string" },
         "docs": { "type": "string" },
+        "typeParams": { "type": "array", "items": { "type": "string" }, "description": "Generic type-parameter names introduced by the entity. Omitted for a non-generic entity. An identity field may not be a generic (type-argument-bearing) type (TRULIC2090); identity stays a scalar or alias key." },
         "traits": { "type": "array", "items": { "type": "string" } },
         "tags": { "type": "array", "items": { "type": "string" }, "description": "Entity-level tag applications rendered in full (e.g. `@DataOwner(Team: \"Compliance\")`). Omitted when the entity carries none." },
         "identityFields": { "type": "array", "items": { "type": "string" } },
