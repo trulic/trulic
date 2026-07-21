@@ -665,6 +665,40 @@ public class RenameEngineTests
     }
 
     [Fact]
+    public void Rename_Entity_RefusedWhenIdentityFieldShadowedByNestedBinding()
+    {
+        // The check reads ProductId (a field-as-local) AND binds a lambda param of
+        // the same name. The graph conflates both under one local key, so the
+        // field reads can't be renamed unambiguously — refuse rather than leave the
+        // outer `ProductId` read dangling against an `ItemId` declaration.
+        const string shadow = """
+            module Rn.Shadow
+
+            error BadId {
+              Negative
+            }
+
+            entity Product {
+              ProductId: Integer
+              Items: List<Integer>
+              check ProductId > 0 && Items.any(ProductId => ProductId > 0) rejects BadId.Negative
+            }
+            """;
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///shadow.trulic", shadow);
+
+        // "Product" entity definition at line 7, col 8
+        var outcome = RenameEngine.Rename(workspace, "file:///shadow.trulic", 7, 8, "Item");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
+        Assert.Contains("ProductId", outcome.Refusal.Message);
+        Assert.Equal("file:///shadow.trulic", outcome.Refusal.Uri);
+        Assert.Equal(7, outcome.Refusal.Line);
+    }
+
+    [Fact]
     public void Rename_Entity_WithExplicitIdentityClause_DoesNotRenameThatField()
     {
         // An explicit identity clause opts out of the {Name}Id convention: the
