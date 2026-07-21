@@ -39,18 +39,29 @@ internal sealed class ModuleAnalysis
     // paths — which read AliasesByName directly — keep their existing scoping.
     private readonly IReadOnlyDictionary<string, TypeAliasDecl> _allAliasesByName;
 
+    // Ordered declared payload-field types per union variant name, so a
+    // POSITIONAL match-arm binding (`Bumped(amount)` → amount is field 0) types
+    // its column (#394 review). Complements the by-name _fieldTypes lookup that
+    // covers named destructuring (`Bumped(Amount: amount)`). A variant name
+    // declared by two unions with a DIFFERENT ordered payload shape is poisoned
+    // (entry removed) so a positional bind un-types honestly rather than reason
+    // over an unrelated variant's payload.
+    private readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _variantPositionalFieldTypes;
+
     private ModuleAnalysis(
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<string, TypeAliasDecl> aliases,
         IReadOnlyDictionary<(string, string), TypeRef> fieldTypes,
         IReadOnlyDictionary<string, string> fieldAliasBase,
-        IReadOnlyDictionary<string, TypeAliasDecl> allAliasesByName)
+        IReadOnlyDictionary<string, TypeAliasDecl> allAliasesByName,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> variantPositionalFieldTypes)
     {
         FunctionsByName = functions;
         AliasesByName = aliases;
         _fieldTypes = fieldTypes;
         _fieldAliasBase = fieldAliasBase;
         _allAliasesByName = allAliasesByName;
+        _variantPositionalFieldTypes = variantPositionalFieldTypes;
     }
 
     public static ModuleAnalysis Build(ModuleDecl module) => Build(module, new[] { module });
@@ -103,11 +114,34 @@ internal sealed class ModuleAnalysis
         // column un-types (the table Refuses honestly) rather than silently
         // reasoning over an unrelated variant's sort. Identical-type duplicates
         // are harmless and keep the entry.
+        // Ordered payload-field declared types per variant name, with the same
+        // poison-on-conflict rule as the by-name index: two unions declaring a
+        // same-named variant with a DIFFERENT ordered payload shape (arity or
+        // any declared type) poison the entry so a positional bind un-types.
+        var variantPositional = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var poisonedPositional = new HashSet<string>(StringComparer.Ordinal);
         var variantFieldType = new Dictionary<(string, string), string>();
         var poisonedVariantKeys = new HashSet<(string, string)>();
         foreach (var m in allModules)
             foreach (var union in m.Declarations.OfType<UnionDecl>())
                 foreach (var variant in union.Variants)
+                {
+                    if (!poisonedPositional.Contains(variant.Name))
+                    {
+                        var ordered = variant.Fields.Select(f => f.Type.Name).ToList();
+                        if (variantPositional.TryGetValue(variant.Name, out var seen))
+                        {
+                            if (!seen.SequenceEqual(ordered, StringComparer.Ordinal))
+                            {
+                                variantPositional.Remove(variant.Name);
+                                poisonedPositional.Add(variant.Name);
+                            }
+                        }
+                        else
+                        {
+                            variantPositional[variant.Name] = ordered;
+                        }
+                    }
                     foreach (var f in variant.Fields)
                     {
                         var key = (variant.Name, f.Name);
@@ -132,6 +166,7 @@ internal sealed class ModuleAnalysis
                         }
                         // else: a shape/entity owns the key — it wins, untouched.
                     }
+                }
         foreach (var m in allModules)
             foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
             {
@@ -139,7 +174,7 @@ internal sealed class ModuleAnalysis
                 allAliases[alias.Name] = alias;
             }
 
-        return new ModuleAnalysis(functions, aliases, fieldTypes, fieldAliasBase, allAliases);
+        return new ModuleAnalysis(functions, aliases, fieldTypes, fieldAliasBase, allAliases, variantPositional);
     }
 
     /// <summary>
@@ -173,6 +208,21 @@ internal sealed class ModuleAnalysis
     /// </summary>
     public string? MemberDeclaredTypeName(string typeName, string memberName) =>
         _fieldTypes.TryGetValue((typeName, memberName), out var fieldType) ? fieldType.Name : null;
+
+    /// <summary>
+    /// The <em>declared</em> type name of a union variant's payload field at
+    /// positional index <paramref name="index"/> (0-based) — so a positional
+    /// match-arm binding (<c>Bumped(amount)</c> binds <c>amount</c> to field 0)
+    /// types its decision-table column (#394). Returns <see langword="null"/>
+    /// when the variant is unknown, the index is out of range, or the variant
+    /// name is poisoned (declared with conflicting payload shapes across unions),
+    /// so the binding un-types and the table Refuses honestly.
+    /// </summary>
+    public string? VariantPayloadTypeName(string variantName, int index) =>
+        _variantPositionalFieldTypes.TryGetValue(variantName, out var types)
+            && index >= 0 && index < types.Count
+            ? types[index]
+            : null;
 
     /// <summary>
     /// Walk the alias chain to the underlying primitive (Integer, Decimal,

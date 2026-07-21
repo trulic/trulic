@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using Microsoft.Z3;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -182,6 +183,11 @@ internal static class DecisionTableGenerator
                 scope[p.Name] = p.Type.Name;
             foreach (var arrow in entry.Arrows)
             {
+                // The target new-state is a postfix expression (ParseTransitionTarget),
+                // so a payload-carrying target (`Active => Closed(table (amount) {…})`)
+                // lowers an executable table in the payload — root it so a gap /
+                // dead row there is caught, not silently shipped (#394 review).
+                yield return new CodeRoot(arrow.TargetVariant, scope, name, target, SyntacticExhaustiveness: false);
                 foreach (var check in arrow.Checks)
                 {
                     yield return new CodeRoot(check.Condition, scope, name, target, SyntacticExhaustiveness: false);
@@ -1252,6 +1258,48 @@ internal static class DecisionTableGenerator
             return ResolveDeclaredType(PeelValueAccess(let.Value, scope, analysis), scope, analysis);
         }
 
+        // A match arm pattern binds payload variables (`Bumped(amount)`,
+        // `Bumped(Amount: amount)`) that its guard/body — and any nested table —
+        // see. Type each binding from the matched variant's payload field:
+        // positional index i → the variant's i-th declared payload field type;
+        // named path → that field's declared type. A binding whose type can't be
+        // resolved (unknown variant, poisoned, or a sub-pattern that isn't a
+        // plain binder) is REMOVED from a copied scope, never left bound to an
+        // outer shadowed type — so the nested table Refuses honestly rather than
+        // reasoning over the wrong domain (mirrors the let / lambda fixes).
+        private static Dictionary<string, string> ExtendWithArmBindings(
+            AstNode pattern, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+        {
+            var armScope = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
+            var variant = MatchArmSubsumption.VariantName(pattern);
+            if (variant is null) return armScope;
+
+            void Bind(string name, string? declaredType)
+            {
+                if (name == "_") return;
+                if (declaredType is not null) armScope[name] = declaredType;
+                else armScope.Remove(name);
+            }
+
+            switch (pattern)
+            {
+                case CallExpr call:
+                    // Positional destructuring: `Bumped(amount, _)`.
+                    for (var i = 0; i < call.Arguments.Count; i++)
+                        if (call.Arguments[i] is IdentifierExpr id)
+                            Bind(id.Name, analysis.VariantPayloadTypeName(variant, i));
+                    break;
+                case ConstructExpr ctor:
+                    // Named destructuring: `Bumped(Amount: amount)` /
+                    // `Rect { Width: w }` — bind by field name.
+                    foreach (var asn in ctor.Assignments)
+                        if (asn is FieldAssignment { Path.Count: 1 } fa && fa.Value is IdentifierExpr id)
+                            Bind(id.Name, analysis.MemberDeclaredTypeName(variant, fa.Path[0]));
+                    break;
+            }
+            return armScope;
+        }
+
         private static void Visit(
             AstNode? node, Dictionary<string, string> scope, List<TableSite> sites, ModuleAnalysis analysis)
         {
@@ -1320,11 +1368,18 @@ internal static class DecisionTableGenerator
                     Visit(ife.ElseBranch, scope, sites, analysis);
                     break;
                 case MatchExpr m:
+                    // The subject is evaluated in the outer scope; each arm's
+                    // guard/body see the arm pattern's payload bindings typed by
+                    // the matched variant's payload fields (so `Bumped(amount) =>
+                    // table (amount) {…}` types `amount`). An un-resolvable
+                    // binding is dropped, never left bound to an outer (shadowed)
+                    // type — mirroring the let / lambda shadow fixes.
                     Visit(m.Subject, scope, sites, analysis);
                     foreach (var arm in m.Arms)
                     {
-                        if (arm.Guard is not null) Visit(arm.Guard, scope, sites, analysis);
-                        Visit(arm.Body, scope, sites, analysis);
+                        var armScope = ExtendWithArmBindings(arm.Pattern, scope, analysis);
+                        if (arm.Guard is not null) Visit(arm.Guard, armScope, sites, analysis);
+                        Visit(arm.Body, armScope, sites, analysis);
                     }
                     break;
                 case BinaryExpr be: Visit(be.Left, scope, sites, analysis); Visit(be.Right, scope, sites, analysis); break;

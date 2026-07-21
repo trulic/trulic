@@ -1416,4 +1416,167 @@ pure Route(x: Integer, flag: Boolean): Integer {
         Assert.Equal(VerificationState.Refused, cov.State);
         Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
     }
+
+    // ------------------------------------------------------------------
+    // Round-12 Codex :185 — a table lowered in a transition TARGET payload
+    // (`Active => Closed(table (amount) {…})`) is collected; the target is a
+    // postfix expression the emitter renders, so a gap there must surface.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void GapInTransitionTargetPayload_IsCaught()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union AccountStatus {
+  Active
+  Frozen
+  Closed
+}
+
+entity Account {
+  Id: Integer
+  Balance: Integer
+  Status: AccountStatus
+
+  transitions on Status {
+    Deposit(amount: Integer) {
+      Active => Closed(table (amount) {
+        (< 0) => 1
+        (>= 10) => 2
+      })
+    }
+  }
+}
+");
+        // The table in the target payload leaves [0,10) uncovered — a bounded
+        // gap that previously shipped no VC at all (silent-pass).
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
+
+    [Fact]
+    public void TotalTableInTransitionTargetPayload_IsVerified()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union AccountStatus {
+  Active
+  Frozen
+  Closed
+}
+
+entity Account {
+  Id: Integer
+  Balance: Integer
+  Status: AccountStatus
+
+  transitions on Status {
+    Deposit(amount: Integer) {
+      Active => Closed(table (amount) {
+        (< 0) => 1
+        (>= 0) => 2
+      })
+    }
+  }
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    // ------------------------------------------------------------------
+    // Round-12 Codex :1327 — a match-arm payload binding types a nested table's
+    // column, over the variant's PAYLOAD type (not a blanket Refuse).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void MatchArmPositionalPayload_TypesTableColumn_GapIsCaught()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union Ev {
+  Bumped(Amount: Integer)
+  Reset
+}
+
+pure Handle(evt: Ev): Integer {
+  return match evt {
+    Bumped(amount) => table (amount) {
+      (< 0) => 1
+      (>= 10) => 2
+    }
+    Reset => 0
+  };
+}
+");
+        // `amount` is Bumped's positional field 0 (Integer), so the table
+        // discharges over Integer and its [0,10) gap is Failed — not a Refuse.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
+
+    [Fact]
+    public void MatchArmNamedPayload_TypesTableColumn_GapIsCaught()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union Ev {
+  Bumped(Amount: Integer)
+  Reset
+}
+
+pure Handle(evt: Ev): Integer {
+  return match evt {
+    Bumped { Amount: a } => table (a) {
+      (< 0) => 1
+      (>= 10) => 2
+    }
+    Reset => 0
+  };
+}
+");
+        // Named destructuring binds `a` to the Amount field (Integer) by name.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
+
+    [Fact]
+    public void MatchArmPayloadShadowingOuter_DoesNotReasonOverOuterRefinedType()
+    {
+        // The outer `amount` is PositiveInt (value > 0); the arm rebinds `amount`
+        // to Bumped's Integer payload. The nested `table (amount)` must reason
+        // over Integer — where `(< 0)` is reachable — not over PositiveInt, which
+        // would falsely flag `(< 0)` unreachable.
+        var results = RunResults(@"
+module Test.Tables
+
+type PositiveInt: Integer check value > 0 rejects NonPositive(""np"")
+
+union Ev {
+  Bumped(Amount: Integer)
+  Reset
+}
+
+pure Handle(evt: Ev, amount: PositiveInt): Integer {
+  return match evt {
+    Bumped(amount) => table (amount) {
+      (< 0) => 1
+      (_) => 2
+    }
+    Reset => amount
+  };
+}
+");
+        // Coverage total via the wildcard; crucially no row is falsely unreachable.
+        Assert.DoesNotContain(Reachability(results),
+            r => r.State == VerificationState.Failed);
+    }
 }
