@@ -555,6 +555,12 @@ public static class TransitionAnalyzer
         // what shadows the later arms.
         CheckMatchReachability(match, diagnostics);
 
+        // Redundant-arm and literal-collision detection also run before the
+        // wildcard early-return: a duplicate variant / colliding literal is a
+        // reachability defect independent of whether the match is exhaustive.
+        CheckDuplicateVariantArms(match, diagnostics);
+        CheckLiteralPatternCollisions(match, diagnostics);
+
         // A wildcard arm makes the match trivially exhaustive only when it
         // has no guard — a guarded `_` can fail to fire (the guard may be
         // false for some inputs), so it does not cover the full domain.
@@ -951,6 +957,172 @@ public static class TransitionAnalyzer
                 match.Arms[i].Location));
         }
     }
+
+    /// <summary>
+    /// Flags a <c>match</c> arm that names a union variant already matched by an
+    /// earlier <b>unguarded</b> arm (#377, TRULIC2086) — a redundant duplicate
+    /// that can never fire. Only an unguarded earlier arm subsumes, so an earlier
+    /// guarded arm (which may fail to fire) never triggers the warning, and a
+    /// guarded duplicate is itself exempt (two arms on the same variant with
+    /// distinct guards are not redundant). Warning severity, escalatable via
+    /// <c>trulic.json</c>. Literal-value subsumption is out of scope
+    /// (TRULIC2087 / wave 2); this is variant-only.
+    /// </summary>
+    private static void CheckDuplicateVariantArms(MatchExpr match, List<Diagnostic> diagnostics)
+    {
+        // Variant name → index of the earliest *unguarded* total arm covering it.
+        // Subsumer side: only an unguarded total variant pattern (bare variant, or
+        // a destructuring whose every field binds — no literal/relational
+        // sub-pattern) matches the whole variant. A guarded total arm may fail to
+        // fire, so it never covers; a partial destructuring (`Rect { Width: 1 }`)
+        // constrains field values, so two of them are not redundant (field-value
+        // subsumption is wave-2 territory).
+        //
+        // Flagged side: any later arm on that variant — guarded or not — is
+        // unreachable once an unguarded total arm precedes it, and is flagged.
+        // This is the analyzer half of the invariant that codegen must not drop an
+        // arm without a diagnostic: the emitter's dead-arm drop uses the same
+        // subsumption predicate (MatchArmSubsumption).
+        // Scan only the reachable prefix (up to the first unguarded wildcard):
+        // arms after it are already dead (TRULIC2049) and dropped by codegen, so
+        // flagging them here would double-diagnose an already-unreachable arm.
+        var coveredBy = new Dictionary<string, int>(StringComparer.Ordinal);
+        foreach (var (arm, i) in MatchArmSubsumption.ReachablePrefix(match))
+        {
+            if (IsWildcard(arm.Pattern))
+                continue;
+            var name = MatchArmSubsumption.VariantName(arm.Pattern);
+            if (name is null)
+                continue;
+
+            if (coveredBy.TryGetValue(name, out var firstIndex))
+            {
+                var advice = arm.Guard is not null
+                    // A guard on the later arm cannot rescue it while the earlier
+                    // unguarded arm stands: reorder or remove.
+                    ? $"Move it above arm {firstIndex + 1} if it should take precedence, or remove it."
+                    : $"Remove it, or guard arm {firstIndex + 1} if the earlier match was meant to be conditional.";
+                var shape = arm.Guard is not null ? "guarded arm" : "arm";
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.RedundantVariantMatchArm,
+                    $"Match arm {i + 1} is redundant: the unguarded arm {firstIndex + 1} already " +
+                    $"matches every '{name}', so this {shape} can never be reached. {advice}",
+                    DiagnosticSeverity.Warning,
+                    arm.Location));
+            }
+            else if (arm.Guard is null && MatchArmSubsumption.IsTotalVariantPattern(arm.Pattern))
+            {
+                coveredBy[name] = i;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Refuses a <c>match</c> whose literal arms collide in the host C# compiler
+    /// (#377, TRULIC2087). A later <c>Decimal</c>/<c>String</c> literal arm whose
+    /// value equals an earlier <b>unguarded</b> literal arm's lowers to a C#
+    /// constant pattern Roslyn rejects as unreachable (CS8510) — a codegen crash.
+    /// Whether Trulic itself treats the literals as equal is <b>unspecified</b>
+    /// (gated on #373 Decimal equality / #375 String normalization), so the arms'
+    /// reachability cannot be determined: fail closed with a located diagnostic
+    /// rather than emit uncompilable C#. Only an earlier <b>unguarded</b> literal
+    /// subsumes; two guarded value-equal literals coexist in C# and are exempt.
+    /// The diagnostic does not claim the arm is dead — that would pre-empt the
+    /// equality decision.
+    /// </summary>
+    private static void CheckLiteralPatternCollisions(MatchExpr match, List<Diagnostic> diagnostics)
+    {
+        // Earlier unguarded literal patterns, kept in source order so the message
+        // can name the first colliding partner. Only the reachable prefix (up to
+        // the first unguarded wildcard) is scanned: a collision in an
+        // already-unreachable post-wildcard arm is dead (TRULIC2049) and must not
+        // be escalated into a fail-closed error that blocks compilation.
+        var seenUnguarded = new List<(CollidableLiteral Lit, int Index)>();
+        foreach (var (arm, j) in MatchArmSubsumption.ReachablePrefix(match))
+        {
+            var lit = AsCollidableLiteral(arm.Pattern);
+            if (lit is null)
+                continue;
+
+            var partner = seenUnguarded.FirstOrDefault(s => LiteralsCollide(s.Lit, lit));
+            if (partner.Lit is not null)
+            {
+                var kind = lit.IsString ? "String" : "Decimal";
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.LiteralPatternHostCollision,
+                    $"Match arms {partner.Index + 1} and {j + 1} use {kind} literal patterns " +
+                    $"({partner.Lit.Display} and {lit.Display}) that the host compiler treats " +
+                    "as equal, so the emitted patterns collide (CS8510). Whether Trulic considers these " +
+                    "literals equal is unspecified pending the Decimal-equality (#373) and " +
+                    "String-normalization (#375) decisions, so this match is refused rather than emitted " +
+                    "as C# the host rejects. Make the arms distinct, or defer the match until the " +
+                    "equality rule is decided.",
+                    DiagnosticSeverity.Error,
+                    arm.Location));
+            }
+
+            if (arm.Guard is null)
+                seenUnguarded.Add((lit, j));
+        }
+    }
+
+    /// <summary>
+    /// A match-arm literal pattern whose equality is unspecified pending #373/#375
+    /// and which lowers to a host constant pattern: a <c>String</c> (ordinal) or a
+    /// possibly-signed <c>Decimal</c> (value, scale-insensitive). The sign is
+    /// folded into <see cref="DecimalValue"/> so <c>-1.0</c> collides with
+    /// <c>-1.00</c> but not with <c>1.0</c>. <see cref="Display"/> is the source
+    /// rendering used in the diagnostic message.
+    /// </summary>
+    private sealed record CollidableLiteral(bool IsString, string StringValue, decimal DecimalValue, string Display);
+
+    /// <summary>
+    /// Recognises a collidable literal pattern, unwrapping a unary sign on a
+    /// decimal literal (<c>-1.0</c> / <c>+1.0</c> parse as
+    /// <see cref="UnaryExpr"/> over a <see cref="LiteralExpr"/>). Integer literals
+    /// have decided equality (wave-2), and a sign on a non-decimal is not a
+    /// collidable pattern, so both return null.
+    /// </summary>
+    private static CollidableLiteral? AsCollidableLiteral(AstNode pattern)
+    {
+        var negate = false;
+        var node = pattern;
+        if (node is UnaryExpr { Operator: "-" or "+" } u && u.Operand is LiteralExpr)
+        {
+            negate = u.Operator == "-";
+            node = u.Operand;
+        }
+
+        if (node is not LiteralExpr lit)
+            return null;
+
+        switch (lit.Kind)
+        {
+            case LiteralKind.String when node == pattern:
+                // A string literal is never signed; a `-"a"` (if it ever parsed)
+                // is not a collidable constant pattern.
+                return new CollidableLiteral(true, lit.RawValue, 0m,
+                    $"\"{CodeGen.CommonEmitter.EscapeStringLiteral(lit.RawValue)}\"");
+            case LiteralKind.Decimal
+                when decimal.TryParse(lit.RawValue, System.Globalization.NumberStyles.Number,
+                        System.Globalization.CultureInfo.InvariantCulture, out var d):
+                return new CollidableLiteral(false, "", negate ? -d : d,
+                    (negate ? "-" : "") + lit.RawValue);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// Whether two literal patterns collide as the host C# compiler sees them:
+    /// value-equal (scale-insensitive, sign-folded) decimals or ordinal-equal
+    /// strings. Only same-kind literals can collide.
+    /// </summary>
+    private static bool LiteralsCollide(CollidableLiteral a, CollidableLiteral b) =>
+        a.IsString == b.IsString
+        && (a.IsString
+            ? string.Equals(a.StringValue, b.StringValue, StringComparison.Ordinal)
+            : a.DecimalValue == b.DecimalValue);
 
     /// <summary>
     /// Yields every <see cref="TableExpr"/> reachable from <paramref name="node"/>.

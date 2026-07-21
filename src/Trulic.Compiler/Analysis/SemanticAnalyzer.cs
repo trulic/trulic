@@ -433,6 +433,16 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, GenericCheckVisibilityAnalyzer.Analyze(module));
 
+        // Phase 21: forbid capability access (`Moment`, `CauseId`) inside a
+        // `match` arm's `when` guard (#377, TRULIC2085). The ratified ordered
+        // first-match semantics make arm order a specification detail, which is
+        // sound only while guards are pure functions of already-bound values; a
+        // capability read inside a guard would make arm order observable. Bind
+        // the capability in a `let` before the match. Runs on the rewritten AST so
+        // guards are analyzed exactly as codegen lowers them.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name, GuardCapabilityAnalyzer.Analyze(module));
+
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
         // VerifyRunner pass empty lists when the input directory has no

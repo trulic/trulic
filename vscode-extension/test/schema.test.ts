@@ -4,8 +4,9 @@
 // overridable codes and reject the locked ones — otherwise the editor
 // green-lights a trulic.json the compiler rejects (or vice-versa). Pins a
 // representative set spanning both bands: locked band-1 and band-2 codes, the
-// two overridable band-2 exceptions (TRULIC2030 / TRULIC2051), the TRULIC3011
-// purity floor, the locked TRULIC2077 variant-match code, and normal
+// three overridable band-2 exceptions (TRULIC2030 / TRULIC2051 / TRULIC2086),
+// the TRULIC3011 purity floor, the locked TRULIC2077 variant-match code, the
+// locked fail-closed TRULIC2085 / TRULIC2087 pattern-matching codes, and normal
 // overridable codes — so a drift in either direction fails here.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -38,8 +39,11 @@ describe("trulic.json diagnostics severity overrides", () => {
     { code: "TRULIC1001", overridable: false }, // syntax — locked
     { code: "TRULIC2001", overridable: false }, // semantic — locked
     { code: "TRULIC2077", overridable: false }, // variant-match non-exhaustiveness — DECIDABLE, locked
+    { code: "TRULIC2085", overridable: false }, // capability-in-guard — fail-closed, locked (#377)
+    { code: "TRULIC2087", overridable: false }, // literal-pattern host collision — fail-closed, locked (#377)
     { code: "TRULIC2030", overridable: true }, // predicate-match exhaustiveness — escalatable (#396)
     { code: "TRULIC2051", overridable: true }, // examples-tier import boundary
+    { code: "TRULIC2086", overridable: true }, // redundant duplicate-variant match arm — escalatable (#377)
     { code: "TRULIC3011", overridable: false }, // purity gate — soundness floor
     { code: "TRULIC3001", overridable: true }, // verification — open
     { code: "TRULIC3006", overridable: true }, // verification — open

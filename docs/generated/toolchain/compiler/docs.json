@@ -677,7 +677,7 @@
         },
         {
           "name": "IsOverridable",
-          "docs": "Whether a diagnostic code accepts a trulic.json severity override.\nBand 1 (syntax) and band 2 (semantic) codes are locked — a program\neither parses and typechecks or it doesn't. Two band-2 codes are\ndeliberately overridable: TRULIC2051 (the examples-tier import\nboundary, #277) is a structural boundary an adopter may downgrade, and\nTRULIC2030 (predicate-match exhaustiveness, #396) is an advisory warning\nover an undecidable domain that strict teams may escalate to an error.\nTRULIC3011 (the ADR-0005 purity gate) is a soundness floor inside the\notherwise-overridable band 3.",
+          "docs": "Whether a diagnostic code accepts a trulic.json severity override.\nBand 1 (syntax) and band 2 (semantic) codes are locked — a program\neither parses and typechecks or it doesn't. Three band-2 codes are\ndeliberately overridable: TRULIC2051 (the examples-tier import\nboundary, #277) is a structural boundary an adopter may downgrade,\nTRULIC2030 (predicate-match exhaustiveness, #396) is an advisory warning\nover an undecidable domain that strict teams may escalate to an error,\nand TRULIC2086 (redundant duplicate-variant match arm, #377) is a\nreachability warning strict teams may escalate. TRULIC3011 (the ADR-0005\npurity gate) is a soundness floor inside the otherwise-overridable band 3.",
           "kind": "pure",
           "returns": "Boolean",
           "params": [
@@ -719,6 +719,16 @@
                   "inputs": [
                     "2",
                     "\"TRULIC2051\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "2",
+                    "\"TRULIC2086\""
                   ],
                   "expected": {
                     "kind": "equality",

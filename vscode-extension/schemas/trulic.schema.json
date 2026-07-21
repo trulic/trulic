@@ -31,15 +31,15 @@
     },
     "diagnostics": {
       "type": "object",
-      "description": "Map of diagnostic code → severity override. Syntax (TRULIC1xxx) and semantic (TRULIC2xxx) codes are locked, except TRULIC2030 (predicate-match exhaustiveness) and TRULIC2051 (examples-tier import boundary); TRULIC3011 (extern purity gate) is a locked soundness floor. Every other code — verification (3xxx), config (4xxx), refactoring (6xxx), formatting (9xxx) — is overridable. Use 'none' to suppress a diagnostic entirely.",
+      "description": "Map of diagnostic code → severity override. Syntax (TRULIC1xxx) and semantic (TRULIC2xxx) codes are locked, except TRULIC2030 (predicate-match exhaustiveness), TRULIC2051 (examples-tier import boundary), and TRULIC2086 (redundant duplicate-variant match arm); TRULIC3011 (extern purity gate) is a locked soundness floor. Every other code — verification (3xxx), config (4xxx), refactoring (6xxx), formatting (9xxx) — is overridable. Use 'none' to suppress a diagnostic entirely.",
       "propertyNames": {
-        "$comment": "Mirror of ConfigSeverityPolicy.IsOverridable: the pattern rejects every band-1 (TRULIC1xxx) and band-2 (TRULIC2xxx) code except the two overridable exceptions TRULIC2030 and TRULIC2051, and also rejects the TRULIC3011 purity floor. Codes not blocked by the pattern (band 3+ and any non-TRULIC1xxx/2xxx name) are accepted here and fall through to the compiler's own ConfigUnknownDiagnosticCode check.",
+        "$comment": "Mirror of ConfigSeverityPolicy.IsOverridable: the pattern rejects every band-1 (TRULIC1xxx) and band-2 (TRULIC2xxx) code except the three overridable exceptions TRULIC2030, TRULIC2051, and TRULIC2086, and also rejects the TRULIC3011 purity floor. Codes not blocked by the pattern (band 3+ and any non-TRULIC1xxx/2xxx name) are accepted here and fall through to the compiler's own ConfigUnknownDiagnosticCode check.",
         "not": {
           "anyOf": [
             {
               "allOf": [
                 { "pattern": "^TRULIC[12][0-9]{3}$" },
-                { "not": { "enum": ["TRULIC2030", "TRULIC2051"] } }
+                { "not": { "enum": ["TRULIC2030", "TRULIC2051", "TRULIC2086"] } }
               ]
             },
             { "const": "TRULIC3011" }

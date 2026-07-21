@@ -150,16 +150,20 @@ public static class BranchSites
                 break;
 
             case MatchExpr matchExpr:
-                // ComputeTCC counts (arms - 1) — first arm is the natural
-                // through-path. Branch sites mirror that count exactly.
-                for (int i = 0; i < matchExpr.Arms.Count - 1; i++)
+                // ComputeTCC counts (live arms - 1) — first arm is the natural
+                // through-path, and statically-dead arms (#377) are dropped by the
+                // emitter, so they neither count toward TCC nor emit a RecordBranch
+                // outcome. Branch sites mirror LiveArms exactly to keep the
+                // Site_Count_Aligns_With_ComputeTCC invariant.
+                var liveArms = MatchArmSubsumption.LiveArms(matchExpr);
+                for (int i = 0; i < liveArms.Count - 1; i++)
                 {
                     sites.Add(new BranchSite(0, BranchKind.MatchArm, matchExpr.Location));
                 }
                 // Walk the subject — `match f(match …) { … }` must count
                 // the inner match's arms too.
                 CollectFromNode(matchExpr.Subject, sites);
-                foreach (var arm in matchExpr.Arms)
+                foreach (var (arm, _) in liveArms)
                 {
                     if (arm.Guard is not null)
                     {

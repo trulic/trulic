@@ -78,9 +78,19 @@ public static class ExpressionEmitter
     /// shared by the statement and expression lowerings so both report the
     /// same (branchId → arm span) shape for coverage.
     /// </summary>
-    private static void RecordMatchSite(int branchId, MatchExpr match) =>
+    private static void RecordMatchSite(int branchId, MatchExpr match, List<(MatchArm Arm, int Index)> liveArms) =>
         BranchTableCollector.Record(new EmittedBranchSite(branchId, "match", match.Location,
-            [.. match.Arms.Select((arm, i) => new BranchOutcome(i, arm.Location, arm.End))]));
+            [.. liveArms.Select(a => new BranchOutcome(a.Index, a.Arm.Location, a.Arm.End))]));
+
+    /// <summary>
+    /// The match arms actually emitted, dropping statically-unreachable ones so
+    /// the emitted <c>switch</c> compiles. Delegates to the shared
+    /// <see cref="Analysis.MatchArmSubsumption.LiveArms"/> so emission, the
+    /// TRULIC2086 analyzer, and the verification-obligation counters all reason
+    /// over the same arm set.
+    /// </summary>
+    private static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
+        Analysis.MatchArmSubsumption.LiveArms(match);
 
     /// <summary>
     /// The originating <c>.trulic</c> source path for the function body
@@ -1105,14 +1115,14 @@ public static class ExpressionEmitter
         // arm index. Allocated up-front so any nested branches in the
         // subject or arm bodies get larger IDs.
         var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
-        if (_emitBranchTracking) RecordMatchSite(matchBranchId, match);
+        var liveArms = LiveArms(match);
+        if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
         var sb = new StringBuilder();
         sb.AppendLine($"{indent}switch ({Emit(match.Subject)})");
         sb.AppendLine($"{indent}{{");
         var hasWildcard = false;
-        for (int armIndex = 0; armIndex < match.Arms.Count; armIndex++)
+        foreach (var (arm, armIndex) in liveArms)
         {
-            var arm = match.Arms[armIndex];
             var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
             var hasGuard = arm.Guard is not null;
 
@@ -1207,12 +1217,16 @@ public static class ExpressionEmitter
     }
 
     /// <summary>
-    /// A statement-shaped match always exits when every arm body exits — the
-    /// synthetic <c>default: throw ...</c> emitted when no unguarded wildcard
-    /// is present is itself an exit, so it never re-introduces fall-through.
+    /// A statement-shaped match always exits when every emitted arm body exits —
+    /// the synthetic <c>default: throw ...</c> emitted when no unguarded wildcard
+    /// is present is itself an exit, so it never re-introduces fall-through. Only
+    /// the <see cref="LiveArms"/> are considered: a dropped dead arm is not
+    /// emitted, so a non-exiting body on such an arm must not force a stray
+    /// trailing <c>break;</c> after a switch whose live arms all exit — that break
+    /// would be unreachable (CS0162) and fail the build under TreatWarningsAsErrors.
     /// </summary>
     private static bool MatchAlwaysExits(MatchExpr match) =>
-        match.Arms.All(a => AlwaysExits(a.Body));
+        LiveArms(match).All(a => AlwaysExits(a.Arm.Body));
 
     /// <summary>
     /// Lowers an if-expression to a C# conditional. Under branch tracking it
@@ -1247,15 +1261,15 @@ public static class ExpressionEmitter
         // arm index. Allocated before subject emission so nested
         // branching inside the subject gets larger IDs in walker order.
         var matchBranchId = _emitBranchTracking ? NextBranchId() : 0;
-        if (_emitBranchTracking) RecordMatchSite(matchBranchId, match);
+        var liveArms = LiveArms(match);
+        if (_emitBranchTracking) RecordMatchSite(matchBranchId, match, liveArms);
         var subject = Emit(match.Subject);
         var sb = new StringBuilder();
         sb.Append($"{subject} switch\n");
         sb.AppendLine("        {");
         var hasWildcard = false;
-        for (int armIndex = 0; armIndex < match.Arms.Count; armIndex++)
+        foreach (var (arm, armIndex) in liveArms)
         {
-            var arm = match.Arms[armIndex];
             var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
             var hasGuard = arm.Guard is not null;
             if (isWildcard && !hasGuard) hasWildcard = true;

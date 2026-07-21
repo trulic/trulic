@@ -108,6 +108,9 @@
 | TRULIC2080 | CrossTraitFieldConflict |
 | TRULIC2081 | ImportCycle |
 | TRULIC2082 | CrossImportCollision |
+| TRULIC2085 | GuardCapabilityAccess |
+| TRULIC2086 | RedundantVariantMatchArm |
+| TRULIC2087 | LiteralPatternHostCollision |
 | TRULIC2089 | TypeParamCheckOperation |
 | TRULIC2090 | GenericIdentityField |
 | TRULIC2091 | GenericFunctionForbidden |
