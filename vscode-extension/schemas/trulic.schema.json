@@ -31,7 +31,21 @@
     },
     "diagnostics": {
       "type": "object",
-      "description": "Map of diagnostic code → severity override. Only codes outside TRULIC1xxx (syntax) and TRULIC2xxx (semantic) can be overridden. Use 'none' to suppress a diagnostic entirely.",
+      "description": "Map of diagnostic code → severity override. Syntax (TRULIC1xxx) and semantic (TRULIC2xxx) codes are locked, except TRULIC2030 (predicate-match exhaustiveness) and TRULIC2051 (examples-tier import boundary); TRULIC3011 (extern purity gate) is a locked soundness floor. Every other code — verification (3xxx), config (4xxx), refactoring (6xxx), formatting (9xxx) — is overridable. Use 'none' to suppress a diagnostic entirely.",
+      "propertyNames": {
+        "$comment": "Mirror of ConfigSeverityPolicy.IsOverridable: reject band-1/band-2 codes except TRULIC2030 and TRULIC2051, and reject the TRULIC3011 purity floor. Unknown/other codes are left to the compiler's own ConfigUnknownDiagnosticCode check.",
+        "not": {
+          "anyOf": [
+            {
+              "allOf": [
+                { "pattern": "^TRULIC[12][0-9]{3}$" },
+                { "not": { "enum": ["TRULIC2030", "TRULIC2051"] } }
+              ]
+            },
+            { "const": "TRULIC3011" }
+          ]
+        }
+      },
       "additionalProperties": {
         "type": "string",
         "description": "Severity to apply for this diagnostic code.",
@@ -39,6 +53,7 @@
       },
       "examples": [
         {
+          "TRULIC2030": "error",
           "TRULIC3001": "error",
           "TRULIC4007": "none"
         }
