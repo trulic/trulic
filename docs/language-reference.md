@@ -1906,7 +1906,7 @@ table (zip, weight) {
 }
 ```
 
-Columns of a type the solver cannot encode (unions, enums, Boolean, dates) are **refused**, not silently passed — the verifier reports an honest "cannot certify" rather than an unproven guarantee.
+Column encoding: numeric (Integer/Decimal/Money) and String columns are verified for both coverage and reachability; Boolean-only tables are verified for reachability always and for coverage in the contexts the syntactic exhaustiveness tier doesn't run (declaration-alias checks and transitions). A column of a type the solver cannot encode (unions, enums, dates) — including a mixed table that also has a Boolean column — is **refused**, not silently passed: the verifier reports an honest "cannot certify" rather than an unproven guarantee.
 
 ### 4.7.4 Verification Obligations
 

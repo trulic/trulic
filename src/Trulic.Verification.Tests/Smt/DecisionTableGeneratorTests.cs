@@ -180,16 +180,18 @@ union Status {
 pure Route(s: Status, x: Integer): String {
   return table (s, x) {
     (Active, >= 100) => ""a""
-    (_, _) => ""b""
+    (Inactive, >= 100) => ""b""
   };
 }
 ");
+        // A union column is unencodable and there is no all-wildcard catch-all,
+        // so totality can't be established here → one honest Refusal.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Refused, cov.State);
         Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
 
-        // The single honest Refusal stands in for the whole table; no
-        // per-row reachability rows duplicate it.
+        // The single Refusal stands in for the whole table; no per-row
+        // reachability rows duplicate it.
         Assert.Empty(Reachability(results));
     }
 
@@ -670,6 +672,134 @@ pure Flag(b: Boolean): Integer {
     // ------------------------------------------------------------------
 
     // ------------------------------------------------------------------
+    // Codex #I (P1) — a MIXED unencodable + Boolean table must Refuse, not
+    // slip through every tier silently (Boolean literal must not suppress the
+    // unencodable refusal).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void MixedUnionAndBooleanTable_OnFunctionRoot_Refuses_NotSilentlyPassed()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union Status {
+  Active
+  Inactive
+}
+
+pure Route(s: Status, flag: Boolean): Integer {
+  return table (s, flag) {
+    (Active, true) => 1
+    (Inactive, false) => 0
+  };
+}
+");
+        // status is a union (unencodable) and there is no all-wildcard catch-all,
+        // so the whole table Refuses — the Boolean column must not make the
+        // syntactic boolean tier "own" (and silently pass) it.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+        Assert.Empty(Reachability(results));
+    }
+
+    [Fact]
+    public void UnencodableTableWithWildcardCatchAll_IsTriviallyTotal_NoRefusal()
+    {
+        // A union table WITH an all-wildcard catch-all is trivially total, so it
+        // needs no Refused coverage row (Refusing would falsely claim coverage
+        // is uncertifiable). Mirrors the dogfooded union decision tables.
+        var results = RunResults(@"
+module Test.Tables
+
+union Status {
+  Active
+  Inactive
+}
+
+pure Route(s: Status, flag: Boolean): Integer {
+  return table (s, flag) {
+    (Active, true) => 1
+    (_, _) => 0
+  };
+}
+");
+        Assert.Empty(Coverage(results));
+        Assert.Empty(Reachability(results));
+    }
+
+    // ------------------------------------------------------------------
+    // Codex #J — duplicate inputs share thresholds, so a gap bounded by
+    // thresholds on the SAME variable across columns is Failed, not open.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void DuplicateInput_BoundedGapAcrossSharedThresholds_IsFailed_NotOpen()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Dup(x: Integer): String {
+  return table (x, x) {
+    (< 100, _) => ""lo""
+    (_, >= 200) => ""hi""
+  };
+}
+");
+        // The same x is bounded to [100,200) — a bounded hole, not an open tail.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+        var witness = Assert.IsType<WitnessModel>(cov.Witness);
+        var x = int.Parse(witness.Fields!["x"].PrimitiveValue!, CultureInfo.InvariantCulture);
+        Assert.InRange(x, 100, 199);
+    }
+
+    [Fact]
+    public void DuplicateInput_GenuinelyOpen_StaysRefusedOpen()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Dup(x: Integer): String {
+  return table (x, x) {
+    (>= 100, _) => ""hi""
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+    }
+
+    // ------------------------------------------------------------------
+    // Copilot — a Decimal/Money column threshold that encodes as a non-IntExpr
+    // int-sorted term (unary minus) must lift to Real cleanly, never throw an
+    // InvalidCastException that surfaces as an EncoderError.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void DecimalColumn_NegativeLiteralThreshold_LiftsToReal_NoEncoderError()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure NegDec(x: Decimal): String {
+  return table (x) {
+    (-10) => ""neg""
+    (_) => ""rest""
+  };
+}
+");
+        // The negative literal encodes as a unary-minus ArithExpr; the int→real
+        // lift must not throw. Coverage is total via the wildcard.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+        Assert.All(Reachability(results), r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    // ------------------------------------------------------------------
     // Codex #G — a table inside a transition arrow (guard/with-update) is
     // enumerated: the syntactic tier never runs table exhaustiveness there.
     // ------------------------------------------------------------------
@@ -975,12 +1105,13 @@ pure Shadow(x: PositiveInt): String {
   let x = x + 1;
   return table (x) {
     (< 0) => ""neg""
-    (_) => ""rest""
+    (>= 0) => ""rest""
   };
 }
 ");
-        // The column is un-typed, so the table refuses honestly rather than
-        // reasoning over PositiveInt's domain.
+        // The column is un-typed (the untypeable `let` un-binds the shadowed
+        // param), so with no all-wildcard catch-all the table refuses honestly
+        // rather than reasoning over PositiveInt's domain.
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Refused, cov.State);
         Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);

@@ -18,15 +18,19 @@ namespace Trulic.Verification.Smt;
 /// <para><b>Scope.</b> Columns are resolved through their binding (function
 /// parameter, shape/entity field, projection <c>state</c>, or <c>value</c>) to
 /// a declared type. Integer / Decimal / Money columns encode to Z3
-/// <c>Int</c>/<c>Real</c> sorts (linear arithmetic — decidable); a refined
-/// alias column additionally asserts its inherited <c>check</c> clauses so the
-/// discharge ranges over the <em>refined</em> domain, not the base primitive.
-/// String columns use a syntactic hybrid — each distinct string literal is a
-/// fresh integer id, so equal literals overlap and distinct literals are
-/// disjoint, and the unbounded string domain is the unbounded integer. A column
-/// of any other sort (Boolean, union, enum, shape, date, or an unresolved type)
-/// is <b>unencodable</b>: the whole table's coverage VC <c>Refuses</c> via the
-/// four-state contract (ADR-0003) rather than silently passing.</para>
+/// <c>Int</c>/<c>Real</c> sorts (linear arithmetic — decidable) and get coverage
+/// + reachability; a refined alias column additionally asserts its inherited
+/// <c>check</c> clauses so the discharge ranges over the <em>refined</em>
+/// domain, not the base primitive. String columns use a syntactic hybrid — each
+/// distinct string literal is a fresh integer id, so equal literals overlap and
+/// distinct literals are disjoint, and the unbounded string domain is the
+/// unbounded integer. Boolean columns are encoded too (<c>Bool</c> sort):
+/// reachability always, and coverage on alias-check / transition roots where
+/// the syntactic exhaustiveness tier doesn't run (elsewhere the syntactic tier
+/// owns boolean coverage). A column of any <em>unencodable</em> sort (union,
+/// enum, shape, date, or an unresolved type) — <b>including a mixed table that
+/// also carries a Boolean column</b> — makes the whole table <c>Refuse</c> via
+/// the four-state contract (ADR-0003) rather than silently passing.</para>
 ///
 /// <para><b>Code roots.</b> Tables are lowered from more than function bodies,
 /// so subjects are enumerated from every root a table can appear in: a
@@ -233,40 +237,41 @@ internal static class DecisionTableGenerator
             Tier: VcTier.Fast,
             Discharge: (s, ctx) => DischargeCoverage(s, analysis, scope, context, table, ctx.Diagnostics));
 
-        // Ownership. A numeric/string literal-threshold table gets full coverage
-        // + reachability. A Boolean literal table gets reachability, plus
-        // coverage only where the syntactic tier doesn't already run boolean
-        // exhaustiveness (alias-check / transition roots). A table that is
-        // neither but still has real (variant/enum) patterns has entirely
-        // unencodable columns — it emits ONE coverage subject that Refuses
-        // (honest "cannot certify"), never a silent skip; nothing else in the
-        // toolchain certifies a non-exhaustive union-column table.
-        var literalThreshold = IsLiteralThresholdTable(table);
-        var booleanLiteral = HasBooleanLiteralPattern(table);
-        if (!literalThreshold && !booleanLiteral)
+        // Plan columns FIRST: a table with ANY unencodable column (union / enum
+        // / date / unresolved) is owned by NOBODY — the syntactic boolean tier
+        // only owns tables whose non-wildcard patterns are all boolean, so a
+        // mixed variant+boolean table (e.g. `(Active, true)`) would otherwise
+        // slip through every tier. Emit ONE coverage subject that Refuses
+        // (honest "cannot certify"), never a silent skip; no reachability, since
+        // the predicate can't be built.
+        //
+        // An all-wildcard catch-all row makes coverage TRIVIALLY total, so such
+        // a table is certifiably total without SMT — Refusing it would falsely
+        // claim coverage is uncertifiable. Skip those (a post-wildcard shadow is
+        // the syntactic TRULIC2013 tier's job); Refuse only a wildcard-less
+        // unencodable table, whose totality genuinely can't be established here.
+        if (PlanColumns(table, scope, analysis) is null)
         {
-            if (HasNonWildcardPattern(table))
+            if (!HasAllWildcardRow(table))
                 subjects.Add(Coverage()); // discharge → Refused (unencodable columns)
             return;
         }
 
-        // Coverage subject:
-        //  - numeric/string tables: always (this VC is the real totality proof;
-        //    the syntactic tier only warns).
-        //  - Boolean-only tables: only when the syntactic tier does NOT cover
-        //    the root, so booleans aren't double-reported.
-        if (literalThreshold || (booleanLiteral && !syntacticExhaustiveness))
+        // Every column encodes (numeric / string-hybrid / boolean).
+        //  - numeric/string literal-threshold tables: always emit coverage (this
+        //    VC is the real totality proof; the syntactic tier only warns).
+        //  - Boolean-only tables (encode, but no numeric/string threshold): emit
+        //    coverage only where the syntactic tier doesn't already run boolean
+        //    exhaustiveness (alias-check / transition roots), so it isn't
+        //    double-reported.
+        var literalThreshold = IsLiteralThresholdTable(table);
+        var booleanOnly = !literalThreshold;
+        if (literalThreshold || (booleanOnly && !syntacticExhaustiveness))
             subjects.Add(Coverage());
 
-        // Reachability subjects — one per row, but only when every column
-        // encodes. If a column is unencodable the reachability predicate cannot
-        // be built, so the single coverage Refusal is the honest signal and no
-        // reachability rows are emitted (they would each duplicate the same
-        // refusal). Row 0 is included: under a refinement the first row can be
-        // dead over the refined domain (e.g. `(< 0)` for a positive type), and
-        // it has no prior-row disjunction to shadow it, so it would otherwise
-        // ship unchecked.
-        if (PlanColumns(table, scope, analysis) is null) return;
+        // Reachability subjects — one per row (row 0 included: under a refinement
+        // the first row can be dead over the refined domain with no prior row to
+        // shadow it).
         for (var i = 0; i < table.Rows.Count; i++)
         {
             var rowIndex = i;
@@ -561,9 +566,13 @@ internal static class DecisionTableGenerator
         public Dictionary<int, string> StringById { get; private set; } = new();
 
         // Distinct threshold terms seen while encoding (table patterns and
-        // refinement bounds), used for the bounded-vs-open tail probe.
-        public readonly List<ArithExpr> Thresholds = new();
-        public readonly HashSet<string> ThresholdSeen = new(System.StringComparer.Ordinal);
+        // refinement bounds), used for the bounded-vs-open tail probe. Mutable
+        // references so shared-const columns accumulate into ONE list — the tail
+        // probe must see the UNION of thresholds constraining a shared variable
+        // (`table (x, x)` with `< 100` on one column and `>= 200` on the other
+        // bounds x to [100,200), a bounded gap — not two independent open dims).
+        public List<ArithExpr> Thresholds { get; private set; } = new();
+        public HashSet<string> ThresholdSeen { get; private set; } = new(System.StringComparer.Ordinal);
 
         public int StringId(string raw)
         {
@@ -574,13 +583,16 @@ internal static class DecisionTableGenerator
             return id;
         }
 
-        /// <summary>Share another column's const and string interner (a
-        /// duplicate input binds to the same value).</summary>
+        /// <summary>Share another column's const, string interner, and threshold
+        /// accumulators (a duplicate input binds to the same value, so its
+        /// literals, ids, and thresholds are one variable's).</summary>
         public void ShareWith(Column other)
         {
             Const = other.Const;
             StringIds = other.StringIds;
             StringById = other.StringById;
+            Thresholds = other.Thresholds;
+            ThresholdSeen = other.ThresholdSeen;
         }
     }
 
@@ -727,16 +739,20 @@ internal static class DecisionTableGenerator
         return false;
     }
 
-    /// <summary>Whether any pattern is non-wildcard — a table with real
-    /// (e.g. union-variant) patterns whose columns are all unencodable still
-    /// warrants a Refused coverage row, whereas an all-wildcard table is
-    /// trivially total and needs none.</summary>
-    private static bool HasNonWildcardPattern(TableExpr table)
+    /// <summary>Whether some row matches everything (every pattern is a
+    /// wildcard) — coverage is then trivially total, so an unencodable table
+    /// with such a catch-all needs no Refused coverage row.</summary>
+    private static bool HasAllWildcardRow(TableExpr table)
     {
         foreach (var row in table.Rows)
+        {
+            var allWild = true;
             foreach (var p in row.Patterns)
-                if (!IsWildcard(p))
-                    return true;
+            {
+                if (!IsWildcard(p)) { allWild = false; break; }
+            }
+            if (allWild && row.Patterns.Count > 0) return true;
+        }
         return false;
     }
 
@@ -948,15 +964,21 @@ internal static class DecisionTableGenerator
             }
             if (col.Kind == ColKind.Int)
             {
-                if (a.IsInt) return a;
+                if (a.IsInt) return a; // ArithExpr accepted directly — no cast
                 throw new EncoderUnknownException(
                     $"`{a.Sort}` does not match Integer column `{col.Label}`");
             }
-            // Real column: keep a real term, lift an integer one.
+            // Real column: keep a real term, lift an integer one. `MkInt2Real`
+            // needs an IntExpr, but an int-SORTED term can be a bare ArithExpr
+            // (unary minus, compound constant) — so try the instance, then a
+            // simplified form (folds `-10` / `50 + 50` to an IntNum), and if it
+            // still isn't an IntExpr refuse CLEANLY rather than throwing an
+            // InvalidCastException that surfaces as an internal EncoderError.
             if (a.IsReal) return a;
-            if (a.IsInt) return _ctx.MkInt2Real((IntExpr)a);
+            if (a is IntExpr ie) return _ctx.MkInt2Real(ie);
+            if (a.IsInt && a.Simplify() is IntExpr sie) return _ctx.MkInt2Real(sie);
             throw new EncoderUnknownException(
-                $"`{a.Sort}` does not match Decimal column `{col.Label}`");
+                $"`{a.Sort}` term for Decimal column `{col.Label}` is not liftable to Real");
         }
 
         private static void RecordThreshold(Column col, ArithExpr threshold)
