@@ -105,8 +105,8 @@
     },
     "moduleVcClaim": {
       "type": "string",
-      "enum": ["None", "RejectionCompleteness", "InvariantPreservation", "CheckSatisfiability", "MatchExhaustivenessUnderGuards"],
-      "description": "Whole-module VC claim families (ADR-0003). `None` on verify / proof / conjecture rows; the rest are set by the module-VC generator. The four non-`None` members mirror the doc-artifact schema's `moduleVcClaim` (there rendered camelCase for the documentation surface)."
+      "enum": ["None", "RejectionCompleteness", "InvariantPreservation", "CheckSatisfiability", "MatchExhaustivenessUnderGuards", "DecisionTableCoverage", "DecisionTableReachability"],
+      "description": "Whole-module VC claim families (ADR-0003). `None` on verify / proof / conjecture rows; the rest are set by the module-VC generator. `DecisionTableCoverage` and `DecisionTableReachability` (#394) prove a `table`'s row predicates cover the input domain and that no row is fully shadowed under first-match, over numeric / Money / String-literal columns."
     },
     "vcTier": {
       "type": "string",
@@ -130,9 +130,12 @@
         "DefectFreedomUnproven",
         "DischargeDeferred",
         "ExternTaint",
-        "RecursiveEnvelope"
+        "RecursiveEnvelope",
+        "TableCoverageGap",
+        "TableRowUnreachable",
+        "TableDomainOpen"
       ],
-      "description": "Why a non-`Verified` outcome occurred, set on every result whose `State` is not `Verified`. Notable members: `RejectionProducibilityUnknown` (rejection-completeness discharged symbolically but the solver could not decide the guard's satisfiability — Refused, ADR-0010); `SolverIncomplete` (Z3 `unknown` from an incomplete fragment, a stable property of the goal, distinct from the transient `TimeoutInDischarge`); `DefectFreedomUnproven` (a proof holds over unbounded ℤ but overflow-freedom could not be established over the domain — Refused, ADR-0009); `ExternTaint` (a proof transitively reaches an `extern` the SMT encoder cannot see through — Unverified, TRULIC3013); `RecursiveEnvelope` (the obligation's subject is a self-referential shape/entity the single-uninterpreted-sort encoding cannot model — Refused, #399)."
+      "description": "Why a non-`Verified` outcome occurred, set on every result whose `State` is not `Verified`. Notable members: `RejectionProducibilityUnknown` (rejection-completeness discharged symbolically but the solver could not decide the guard's satisfiability — Refused, ADR-0010); `SolverIncomplete` (Z3 `unknown` from an incomplete fragment, a stable property of the goal, distinct from the transient `TimeoutInDischarge`); `DefectFreedomUnproven` (a proof holds over unbounded ℤ but overflow-freedom could not be established over the domain — Refused, ADR-0009); `ExternTaint` (a proof transitively reaches an `extern` the SMT encoder cannot see through — Unverified, TRULIC3013); `RecursiveEnvelope` (the obligation's subject is a self-referential shape/entity the single-uninterpreted-sort encoding cannot model — Refused, #399); `TableCoverageGap` (a decision table leaves a bounded hole in its input domain — Failed with a witness, #394); `TableRowUnreachable` (a decision-table row is fully shadowed under first-match — Failed, #394); `TableDomainOpen` (a decision table's uncovered region is an unbounded tail, so totality needs a wildcard row — Refused, deferring to the TRULIC2014 warning, #394)."
     },
     "consumedRef": {
       "type": "object",

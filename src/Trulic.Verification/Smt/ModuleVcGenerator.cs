@@ -14,7 +14,9 @@ namespace Trulic.Verification.Smt;
 ///   <item>declared rejection variant (rejection completeness),</item>
 ///   <item>(transformer × check clause) (invariant preservation),</item>
 ///   <item>shape / entity / refined-type with <c>check</c> (check satisfiability),</item>
-///   <item>guarded <c>match</c> expression with no wildcard (match exhaustiveness under guards).</item>
+///   <item>guarded <c>match</c> expression with no wildcard (match exhaustiveness under guards),</item>
+///   <item>decision <c>table</c> with numeric / Money / String columns
+///   (coverage &amp; per-row reachability, #394).</item>
 /// </list>
 ///
 /// <para>The generator is an additional <em>caller</em> of <see cref="SmtEncoder"/>
@@ -116,11 +118,13 @@ public static class ModuleVcGenerator
             var analysis = ModuleAnalysis.Build(module, modules);
 
             // Order preserved from the original per-module Run so composed
-            // output stays byte-identical: check-sat, rejection, match, invariant.
+            // output stays byte-identical: check-sat, rejection, match,
+            // invariant, then decision tables (#394).
             subjects.AddRange(CheckSatisfiabilityGenerator.CollectSubjects(module, sourceFile, analysis));
             subjects.AddRange(RejectionCompletenessGenerator.CollectSubjects(module, sourceFile, analysis));
             subjects.AddRange(MatchExhaustivenessGenerator.CollectSubjects(module, sourceFile, analysis));
             subjects.AddRange(InvariantPreservationGenerator.CollectSubjects(module, sourceFile, analysis));
+            subjects.AddRange(DecisionTableGenerator.CollectSubjects(module, sourceFile, analysis));
         }
         return subjects;
     }
