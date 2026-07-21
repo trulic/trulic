@@ -1985,6 +1985,15 @@ Arms evaluate top-down — the first match wins — so order them most-specific 
 
 **Exhaustiveness.** This is the same rule `table` uses, so there is only one to learn: a `match` that dispatches on comparison predicates over an open numeric or string domain must end in an unguarded wildcard `_` catch-all. Without one the compiler cannot prove the predicates are total and warns `TRULIC2030`. (Variant matches remain exhaustive by covering every variant, with or without a wildcard.)
 
+**Why a warning, not an error.** A variant `match` missing a case is a hard error, but a predicate `match` missing its wildcard is only `TRULIC2030`. The split follows the **decidability boundary**: variant coverage is decidable — the union enumerates its cases, so the hard error is never wrong. Predicate coverage over an open numeric or string domain is not decidable by the analyzer today; a hard error there would force a dead `_ =>` arm even onto matches whose predicates provably cover (e.g. `>= 0` / `< 0`), punishing correct code. So the default stays a warning, and strict teams opt into the error:
+
+```json
+// trulic.json — treat every incomplete predicate match as a build break
+{ "diagnostics": { "TRULIC2030": "error" } }
+```
+
+TRULIC2030 is one of the two deliberately overridable band-2 codes (the other is `TRULIC2051`); the same `diagnostics` section also accepts `warning`, `info`, or `none`. When SMT-backed coverage proof lands, *provably*-incomplete predicate matches can be promoted to a hard error without revisiting this default — at that point there are no false positives to force dead arms.
+
 **Reachability.** Any arm after an unguarded wildcard is unreachable and warns `TRULIC2049` — the arm-level analogue of decision-table row shadowing (`TRULIC2013`). A guarded wildcard (`_ when c`) can fail to fire, so it neither satisfies exhaustiveness nor shadows later arms.
 
 **Verification obligations.** Predicate arms contribute to **TCC** exactly like variant arms (`+(arms − 1)`), because the construct is still single-input case analysis. They do **not** use `table`'s TableComplexity metric — that is reserved for the combinatorial grid.
