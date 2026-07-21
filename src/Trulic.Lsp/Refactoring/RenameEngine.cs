@@ -219,16 +219,13 @@ public static class RenameEngine
         // Bare reads of the identity field inside the entity's own check /
         // transition expressions are recorded as fields-as-locals (container = the
         // entity name), not field references, so they'd be missed above and left
-        // dangling. Carry them too. When a genuine local binding (let/lambda) shares
-        // the name the reads are conflated under one key and can't be separated per
-        // occurrence — that case is refused upstream by CheckIdentityFieldShadow, so
-        // here the local key never has a definition (the guard is a safety net).
+        // dangling. Carry them too. A nested binding (let / lambda / match-pattern /
+        // transition parameter) sharing the name conflates the reads under one key,
+        // and that case is refused upstream by CheckIdentityFieldShadow — so here the
+        // collected local reads are unambiguously the field's.
         var localKey = new SymbolKey(SymbolKind.Local, key.Module, key.Name, oldFieldName);
-        if (graph.GetDefinition(localKey) is null)
-        {
-            foreach (var reference in graph.GetReferences(localKey))
-                spans.Add(reference.Span);
-        }
+        foreach (var reference in graph.GetReferences(localKey))
+            spans.Add(reference.Span);
 
         return spans
             .GroupBy(s => (s.Uri, s.Line, s.Column))
@@ -279,12 +276,16 @@ public static class RenameEngine
 
     /// <summary>
     /// Refuses an entity rename when its conventional identity field name is also
-    /// bound as a local (let / lambda param / pattern) inside the entity's own
-    /// <c>check</c>/transition expressions. Those bindings and the field's bare
-    /// reads are recorded under one and the same local key (container = the entity
-    /// name), so they cannot be told apart per occurrence: renaming the field would
-    /// either miss a genuine field read or rewrite the shadowing binding. Refuse
-    /// rather than emit a corrupting partial edit. Rare, and poor style anyway.
+    /// bound as a local — a <c>let</c>, lambda parameter, match-pattern binding, or
+    /// transition parameter — anywhere in the entity's <c>check</c>/transition
+    /// expressions. Those bindings and the field's bare reads are recorded under one
+    /// and the same local key (container = the entity name), so they cannot be told
+    /// apart per occurrence: renaming the field would either miss a genuine field
+    /// read or rewrite the shadowing binding. Detection is AST-based (via
+    /// <see cref="EntityIdentityAnalyzer.CollectCheckAndTransitionBindingNames"/>) so
+    /// it covers binding kinds the graph records without a definition (transition
+    /// parameters), not just those it does. Refuse rather than emit a corrupting
+    /// partial edit. Rare, and poor style anyway.
     /// </summary>
     private static RenameRefusal? CheckIdentityFieldShadow(
         SymbolGraph graph, SymbolKey key, SymbolOccurrence occurrence)
@@ -301,18 +302,16 @@ public static class RenameEngine
         if (graph.GetDefinition(fieldKey) is null || graph.HasAmbiguousDefinitions(fieldKey))
             return null;
 
-        // A local *definition* under the entity-name container with the identity
-        // field's name means a nested binding shadows it in a check/transition.
-        var localKey = new SymbolKey(SymbolKind.Local, key.Module, key.Name, oldFieldName);
-        if (graph.GetDefinition(localKey) is null)
+        if (!EntityIdentityAnalyzer.CollectCheckAndTransitionBindingNames(entity).Contains(oldFieldName))
             return null;
 
         var span = occurrence.Span;
         return new RenameRefusal(
             DiagnosticCodes.RenameConflict,
             $"Cannot rename '{key.Name}': its identity field '{oldFieldName}' is also bound as a "
-            + $"local (let/lambda) inside a check or transition, so its reads cannot be renamed "
-            + $"unambiguously. Resolve the name shadowing, or rename '{oldFieldName}' manually, first.",
+            + $"local (a let, lambda parameter, match-pattern binding, or transition parameter) "
+            + $"inside a check or transition, so its reads cannot be renamed unambiguously. "
+            + $"Resolve the name shadowing, or rename '{oldFieldName}' manually, first.",
             span.Uri, span.Line, span.Column);
     }
 

@@ -699,6 +699,86 @@ public class RenameEngineTests
     }
 
     [Fact]
+    public void Rename_Entity_RefusedWhenIdentityFieldShadowedByTransitionParam()
+    {
+        // A transition parameter named like the identity field shadows it, but the
+        // graph records the param as a read WITHOUT a definition — so a
+        // definition-based shadow check misses it. The refusal must be AST-based.
+        const string txShadow = """
+            module Rn.TxShadow
+
+            union Phase {
+              Draft
+              Active
+            }
+
+            error TxErr {
+              Bad
+            }
+
+            entity Product {
+              ProductId: Uuid
+              Phase: Phase
+              transitions on Phase {
+                Approve(ProductId: Uuid) {
+                  Draft => Active
+                    check ProductId > 0 rejects TxErr.Bad
+                }
+              }
+            }
+            """;
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///txshadow.trulic", txShadow);
+
+        // "Product" entity definition at line 12, col 8
+        var outcome = RenameEngine.Rename(workspace, "file:///txshadow.trulic", 12, 8, "Item");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
+        Assert.Contains("ProductId", outcome.Refusal.Message);
+        Assert.Equal("file:///txshadow.trulic", outcome.Refusal.Uri);
+        Assert.Equal(12, outcome.Refusal.Line);
+    }
+
+    [Fact]
+    public void Rename_Entity_RefusedWhenIdentityFieldShadowedByMatchPattern()
+    {
+        // A match-pattern payload binding named like the identity field shadows it.
+        const string matchShadow = """
+            module Rn.MatchShadow
+
+            union Outcome {
+              Pending
+              Done(Payload: Uuid)
+            }
+
+            error MErr {
+              Bad
+            }
+
+            entity Product {
+              ProductId: Uuid
+              Phase: Outcome
+              check (match Phase { Pending => true, Done(ProductId) => true }) rejects MErr.Bad
+            }
+            """;
+        var workspace = CreateWorkspace();
+        workspace.OpenDocument("file:///matchshadow.trulic", matchShadow);
+
+        // "Product" entity definition at line 12, col 8
+        var outcome = RenameEngine.Rename(workspace, "file:///matchshadow.trulic", 12, 8, "Item");
+
+        Assert.Null(outcome.Edits);
+        Assert.NotNull(outcome.Refusal);
+        Assert.Equal(DiagnosticCodes.RenameConflict, outcome.Refusal.Code);
+        Assert.Contains("ProductId", outcome.Refusal.Message);
+        // The message names the shadowing binding kinds so the user understands why.
+        Assert.Contains("match-pattern", outcome.Refusal.Message);
+        Assert.Contains("transition parameter", outcome.Refusal.Message);
+    }
+
+    [Fact]
     public void Rename_Entity_WithExplicitIdentityClause_DoesNotRenameThatField()
     {
         // An explicit identity clause opts out of the {Name}Id convention: the
