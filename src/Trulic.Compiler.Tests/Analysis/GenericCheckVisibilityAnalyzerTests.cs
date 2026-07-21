@@ -207,6 +207,79 @@ public class GenericCheckVisibilityAnalyzerTests
     }
 
     [Fact]
+    public void LambdaElementOrdering_WithNoOtherOpaqueOperand_IsRejected()
+    {
+        // The element parameter x is the ONLY opaque-T operand — `x < x` orders a
+        // T element against itself. `Items.all(...)` on a PascalCase field parses
+        // as a call on a qualified-identifier target, so this exercises the
+        // QID-target lambda-binding path (regression for the false negative where
+        // x was never marked opaque).
+        var diagnostics = Analyze("""
+            module Test.LambdaSelf
+
+            shape Box<T> {
+              Items: List<T>
+              check Items.all(x => x < x) rejects BadBox("ord")
+            }
+            """);
+
+        var d = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.TypeParamCheckOperation, d.Code);
+        Assert.Contains("ordering operator `<`", d.Message);
+    }
+
+    [Fact]
+    public void LambdaElementMemberAccess_IsRejected()
+    {
+        var diagnostics = Analyze("""
+            module Test.LambdaMember
+
+            shape Box<T> {
+              Items: List<T>
+              check Items.any(x => x.Field == 1) rejects BadBox("member")
+            }
+            """);
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.TypeParamCheckOperation
+            && d.Message.Contains("member access `.Field`"));
+    }
+
+    [Fact]
+    public void LambdaElementEquality_IsAllowed()
+    {
+        // Equality on two T elements is parametric — allowed, no false positive.
+        var diagnostics = Analyze("""
+            module Test.LambdaEq
+
+            shape Box<T> {
+              Items: List<T>
+              check Items.all(x => x == x) rejects BadBox("eq")
+            }
+            """);
+
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void MethodCallOnTypeParameterValue_ViaQualifiedTarget_IsRejected()
+    {
+        // `Value.method()` on a bare-T field parses as a call on a
+        // qualified-identifier target; calling a method on an opaque-T value is a
+        // type-specific member operation.
+        var diagnostics = Analyze("""
+            module Test.CallT
+
+            shape Box<T> {
+              Value: T
+              check Value.compareTo(Value) == 0 rejects BadBox("call")
+            }
+            """);
+
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.TypeParamCheckOperation
+            && d.Message.Contains("member operation `.compareTo`"));
+    }
+
+    [Fact]
     public void MultipleViolations_AreAllReported()
     {
         // Two independent T-specific operations in two checks: both must fire.

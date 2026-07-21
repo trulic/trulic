@@ -150,31 +150,25 @@ public static class GenericCheckVisibilityAnalyzer
                 return;
 
             // A method call `recv.method(args)`. When the receiver is an opaque-T
-            // value the call is a type-specific member operation. Handled here (not
-            // via the plain MemberAccessExpr arm) so a call and its target are not
-            // double-reported. Also binds a higher-order lambda's parameter to the
-            // bare-T element when the receiver is a List<T>/Option<T> field.
+            // value the call is a type-specific member operation. Two parse shapes
+            // reach here: a lowercase-headed receiver parses the target as a
+            // MemberAccessExpr, while a PascalCase field receiver (the common case,
+            // e.g. `Items.all(...)`) parses it as a qualified identifier. Both are
+            // handled — reporting a call on an opaque-T value and binding a
+            // higher-order lambda's parameter to the bare-T element when the
+            // receiver is a List<T>/Option<T> field — so the call and its target are
+            // not double-reported via the leaf arms below.
             case CallExpr { Target: MemberAccessExpr member } call:
                 if (OpaqueParam(member.Object, opaque) is { } callParam)
                     Report(ctx, node, $"member operation `.{member.MemberName}`", callParam);
                 Walk(member.Object, opaque, ctx);
-                foreach (var arg in call.Arguments)
-                {
-                    if (arg is LambdaExpr lambda
-                        && member.Object is IdentifierExpr recv
-                        && ctx.ElementContainers.TryGetValue(recv.Name, out var elementParam))
-                    {
-                        var extended = new Dictionary<string, string>(System.StringComparer.Ordinal);
-                        foreach (var kv in opaque)
-                            extended[kv.Key] = kv.Value;
-                        extended[lambda.Parameter] = elementParam;
-                        Walk(lambda.Body, extended, ctx);
-                    }
-                    else
-                    {
-                        Walk(arg, opaque, ctx);
-                    }
-                }
+                WalkCallArguments(call, ReceiverName(member.Object), opaque, ctx);
+                return;
+
+            case CallExpr { Target: QualifiedIdentifierExpr qt } call when qt.Parts.Count >= 2:
+                if (opaque.TryGetValue(qt.Parts[0], out var qtCallParam))
+                    Report(ctx, node, $"member operation `.{qt.Parts[^1]}`", qtCallParam);
+                WalkCallArguments(call, qt.Parts[0], opaque, ctx);
                 return;
 
             case MemberAccessExpr member:
@@ -207,6 +201,40 @@ public static class GenericCheckVisibilityAnalyzer
         if ((OpaqueParam(left, opaque) ?? OpaqueParam(right, opaque)) is { } param)
             Report(ctx, at, operation, param);
     }
+
+    /// <summary>
+    /// Walk a call's arguments, binding a higher-order lambda's parameter to the
+    /// bare-<c>T</c> element when the call's receiver is a <c>List&lt;T&gt;</c> /
+    /// <c>Option&lt;T&gt;</c> field (<c>Items.all(x =&gt; …)</c> — <c>x</c> is a
+    /// <c>T</c> element inside the lambda body). Non-lambda arguments and lambdas
+    /// over a non-element-container receiver are walked in the enclosing scope.
+    /// </summary>
+    private static void WalkCallArguments(
+        CallExpr call, string? receiverName, IReadOnlyDictionary<string, string> opaque, Context ctx)
+    {
+        foreach (var arg in call.Arguments)
+        {
+            if (arg is LambdaExpr lambda
+                && receiverName is not null
+                && ctx.ElementContainers.TryGetValue(receiverName, out var elementParam))
+            {
+                var extended = new Dictionary<string, string>(System.StringComparer.Ordinal);
+                foreach (var kv in opaque)
+                    extended[kv.Key] = kv.Value;
+                extended[lambda.Parameter] = elementParam;
+                Walk(lambda.Body, extended, ctx);
+            }
+            else
+            {
+                Walk(arg, opaque, ctx);
+            }
+        }
+    }
+
+    /// <summary>The bare receiver name of a call target, or null when the receiver
+    /// is not a simple identifier.</summary>
+    private static string? ReceiverName(AstNode receiver) =>
+        receiver is IdentifierExpr id ? id.Name : null;
 
     /// <summary>The type-parameter name an operand carries when it is a bare-T
     /// value in scope, else null.</summary>
