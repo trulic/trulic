@@ -905,6 +905,13 @@ internal static class DecisionTableGenerator
                 return b with { Left = StripSelfFieldRefs(b.Left), Right = StripSelfFieldRefs(b.Right) };
             case UnaryExpr u:
                 return u with { Operand = StripSelfFieldRefs(u.Operand) };
+            case IfExpr ife:
+                return ife with
+                {
+                    Condition = StripSelfFieldRefs(ife.Condition),
+                    ThenBranch = StripSelfFieldRefs(ife.ThenBranch),
+                    ElseBranch = StripSelfFieldRefs(ife.ElseBranch),
+                };
             case MemberAccessExpr m2:
                 return m2 with { Object = StripSelfFieldRefs(m2.Object) };
             case IndexExpr ix:
@@ -1003,6 +1010,22 @@ internal static class DecisionTableGenerator
                 // can't be asserted and the table Refuses honestly (four-state)
                 // rather than discharge over a free value disconnected from `x / y`.
                 return BaseTypeOf(neg.Operand, scope, analysis);
+            case LiteralExpr lit:
+                // A `let`-column bound to a literal (`let x = 42; table (x)`) types by
+                // the literal's kind so the column encodes and its `x == 42` equality
+                // asserts, instead of an untyped column being Refused (:965). A String
+                // literal types the id-hybrid column; the encoder can't equate a raw
+                // String literal (no String sort), so that column Refuses via the
+                // encode-or-refuse gate — the same honest outcome as before, never a
+                // silent pass.
+                return lit.Kind switch
+                {
+                    LiteralKind.Integer => "Integer",
+                    LiteralKind.Decimal => "Decimal",
+                    LiteralKind.Boolean => "Boolean",
+                    LiteralKind.String => "String",
+                    _ => null,
+                };
             default:
                 return null;
         }
@@ -1555,6 +1578,8 @@ internal static class DecisionTableGenerator
             IndexExpr ix => TouchesStringColumn(ix.Collection, byLabel) || TouchesStringColumn(ix.Index, byLabel),
             CallExpr c => TouchesStringColumn(c.Target, byLabel) || AnyTouchesStringColumn(c.Arguments, byLabel),
             RoundedDivisionExpr rde => TouchesStringColumn(rde.Left, byLabel) || TouchesStringColumn(rde.Right, byLabel),
+            IfExpr ife => TouchesStringColumn(ife.Condition, byLabel)
+                || TouchesStringColumn(ife.ThenBranch, byLabel) || TouchesStringColumn(ife.ElseBranch, byLabel),
             _ => false,
         };
 
@@ -1598,6 +1623,8 @@ internal static class DecisionTableGenerator
             UnaryExpr u => ReferencesAnyColumn(u.Operand, env),
             MemberAccessExpr m => ReferencesAnyColumn(m.Object, env),
             RoundedDivisionExpr rde => ReferencesAnyColumn(rde.Left, env) || ReferencesAnyColumn(rde.Right, env),
+            IfExpr ife => ReferencesAnyColumn(ife.Condition, env)
+                || ReferencesAnyColumn(ife.ThenBranch, env) || ReferencesAnyColumn(ife.ElseBranch, env),
             CallExpr c => ReferencesAnyColumn(c.Target, env) || AnyArgReferencesColumn(c.Arguments, env),
             _ => false,
         };
@@ -1628,6 +1655,11 @@ internal static class DecisionTableGenerator
                     CollectFreeIdentifiers(ix.Collection, into); CollectFreeIdentifiers(ix.Index, into); break;
                 case RoundedDivisionExpr rde:
                     CollectFreeIdentifiers(rde.Left, into); CollectFreeIdentifiers(rde.Right, into); break;
+                case IfExpr ife:
+                    CollectFreeIdentifiers(ife.Condition, into);
+                    CollectFreeIdentifiers(ife.ThenBranch, into);
+                    CollectFreeIdentifiers(ife.ElseBranch, into);
+                    break;
                 case CallExpr c:
                     CollectFreeIdentifiers(c.Target, into);
                     foreach (var a in c.Arguments) CollectFreeIdentifiers(a, into);
@@ -1810,8 +1842,29 @@ internal static class DecisionTableGenerator
         if (value is IntNum n
             && n.BigInteger >= 0 && n.BigInteger <= int.MaxValue
             && byId.TryGetValue((int)n.BigInteger, out var s))
-            return $"\"{s}\"";
+            return $"\"{EscapeStringLiteral(s)}\"";
         return "<a string other than the listed literals>";
+    }
+
+    // Escape a witness string's quotes / backslashes / control characters so the
+    // rendered counterexample stays an unambiguous, pasteable literal (:1814).
+    private static string EscapeStringLiteral(string s)
+    {
+        var sb = new System.Text.StringBuilder(s.Length + 2);
+        foreach (var c in s)
+            switch (c)
+            {
+                case '\\': sb.Append("\\\\"); break;
+                case '"': sb.Append("\\\""); break;
+                case '\n': sb.Append("\\n"); break;
+                case '\r': sb.Append("\\r"); break;
+                case '\t': sb.Append("\\t"); break;
+                default:
+                    if (c < ' ') sb.Append("\\u").Append(((int)c).ToString("x4", System.Globalization.CultureInfo.InvariantCulture));
+                    else sb.Append(c);
+                    break;
+            }
+        return sb.ToString();
     }
 
     private static bool IsWildcard(AstNode pattern) =>

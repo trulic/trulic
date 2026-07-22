@@ -1283,6 +1283,97 @@ pure Route(x: Integer, email: Email): Integer {
         Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
     }
 
+    [Fact]
+    public void IfExpressionGuard_NarrowsColumn_DeadRowFlagged()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer, flag: Boolean): Integer {
+  if (if (flag) { x >= 0 } else { x >= 0 }) {
+    return table (x) {
+      (< 0) => 1
+      (>= 0) => 2
+    };
+  }
+  return 0;
+}
+");
+        // :1602 — the path guard is an if-EXPRESSION `if flag { x >= 0 } else { x >= 0 }`.
+        // Both `ReferencesAnyColumn` and the free-identifier walker must traverse
+        // IfExpr, or the guard is treated as not touching `x`, `flag` is never
+        // minted, and the guard is dropped → `(< 0)` reads reachable over the full
+        // domain. With IfExpr traversed, the guard narrows `x >= 0`, so `(< 0)` is
+        // dead → one reachability Failed, coverage still Verified.
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        Assert.Equal(1, Reachability(results).Count(r => r.State == VerificationState.Failed));
+    }
+
+    [Fact]
+    public void LiteralLetColumn_TypesAndDischarges_NotRefused()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Pick(): Integer {
+  let x = 42;
+  return table (x) {
+    (< 100) => 1
+    (>= 100) => 2
+  };
+}
+");
+        // :965 — a `let`-column bound to an integer literal types as Integer (the
+        // encoder equates `x == 42`), so the partition discharges instead of an
+        // untyped column being Refused.
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+    }
+
+    [Fact]
+    public void CrossModuleAmbiguousFieldAlias_Refuses_NotWrongDomainVerify()
+    {
+        var results = RunResultsMulti(
+            @"module Billing
+
+type Amount: Decimal check value >= 0 rejects NegAmt(""neg"")
+
+shape Order {
+  Total: Amount
+}",
+            @"module App
+
+import Billing.Order
+
+type Amount: Integer
+
+pure Classify(o: Order): Integer {
+  let t = o.Total;
+  return table (t) {
+    (< 0) => 1
+    (>= 0) => 2
+  };
+}");
+        // :476 — `App` declares `type Amount: Integer` and imports `Billing.Order`,
+        // whose `Total: Amount` means BILLING's `Amount: Decimal`. The bare field
+        // type name `Amount` is ambiguous across the two visible modules, so
+        // resolving it un-types the column and the table Refuses honestly — rather
+        // than silently resolving through App's local `Amount` and verifying the
+        // partition over the WRONG (Integer) domain.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+    }
+
+    [Fact]
+    public void RenderStringHybridValue_EscapesSpecialCharacters()
+    {
+        using var ctx = new Microsoft.Z3.Context();
+        var byId = new Dictionary<int, string> { [0] = "a\"b\\c\td" };
+        var rendered = DecisionTableGenerator.RenderStringHybridValue(byId, ctx.MkInt(0));
+        // :1814 — a witness string with quotes / backslashes / control chars renders
+        // as an unambiguous, pasteable literal (escaped), not a broken raw splice.
+        Assert.Equal("\"a\\\"b\\\\c\\td\"", rendered);
+    }
+
     // ------------------------------------------------------------------
     // :1912 — a match-arm payload binder that REUSES the subject name shadows
     // the subject there, so the subject-pattern guard (`Bumped(x)` on the

@@ -39,6 +39,15 @@ internal sealed class ModuleAnalysis
     // paths — which read AliasesByName directly — keep their existing scoping.
     private readonly IReadOnlyDictionary<string, TypeAliasDecl> _allAliasesByName;
 
+    // Alias names declared by MORE THAN ONE visible module with a DIFFERING base:
+    // a bare field type name (`Total: Amount`) can't say which module's alias it
+    // meant, and resolving it through the importing module's scope could certify a
+    // table over the WRONG refined domain (:476). MemberDeclaredTypeName /
+    // MemberBaseTypeName refuse to resolve a field typed by such a name → the
+    // column un-types and the table Refuses honestly instead of a silent
+    // wrong-domain verify. Mirrors the variant-payload poison-on-conflict.
+    private readonly IReadOnlyCollection<string> _ambiguousFieldAliases;
+
     // Ordered declared payload-field types per union variant name, so a
     // POSITIONAL match-arm binding (`Bumped(amount)` → amount is field 0) types
     // its column (#394 review). Complements the by-name _fieldTypes lookup that
@@ -70,6 +79,7 @@ internal sealed class ModuleAnalysis
         IReadOnlyDictionary<(string, string), TypeRef> fieldTypes,
         IReadOnlyDictionary<string, string> fieldAliasBase,
         IReadOnlyDictionary<string, TypeAliasDecl> allAliasesByName,
+        IReadOnlyCollection<string> ambiguousFieldAliases,
         IReadOnlyDictionary<string, IReadOnlyList<string>> variantPositionalFieldTypes,
         IReadOnlyDictionary<string, Dictionary<string, string>> variantNamedFieldTypes,
         IReadOnlyDictionary<(string, string), IReadOnlyList<string>> ownerPositionalFieldTypes,
@@ -80,6 +90,7 @@ internal sealed class ModuleAnalysis
         _fieldTypes = fieldTypes;
         _fieldAliasBase = fieldAliasBase;
         _allAliasesByName = allAliasesByName;
+        _ambiguousFieldAliases = ambiguousFieldAliases;
         _variantPositionalFieldTypes = variantPositionalFieldTypes;
         _variantNamedFieldTypes = variantNamedFieldTypes;
         _ownerPositionalFieldTypes = ownerPositionalFieldTypes;
@@ -417,6 +428,7 @@ internal sealed class ModuleAnalysis
         // (the same cross-module leak as the shape/variant keys). Imported
         // aliases stay in the closure, so #364 cross-module alias resolution is
         // preserved.
+        var ambiguousFieldAliases = new HashSet<string>(StringComparer.Ordinal);
         foreach (var m in visibleModules)
             foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
             {
@@ -424,18 +436,27 @@ internal sealed class ModuleAnalysis
                 // leads with the current module, so a LOCAL alias wins over a
                 // same-named imported one — matching `LookupAlias` /
                 // `ResolveBaseTypeName` (which resolve against the current module's
-                // `aliases` first) and the compiler's name resolution. Last-wins
-                // let an import silently override the local base, making
-                // `MemberBaseTypeName` disagree with alias resolution and the
-                // verifier order-dependent on (already-diagnostic) cross-module
-                // alias collisions.
-                if (!fieldAliasBase.ContainsKey(alias.Name)) fieldAliasBase[alias.Name] = alias.BaseType.Name;
-                if (!allAliases.ContainsKey(alias.Name)) allAliases[alias.Name] = alias;
+                // `aliases` first) and the compiler's name resolution.
+                if (fieldAliasBase.TryGetValue(alias.Name, out var seenBase))
+                {
+                    // The SAME alias name in another visible module with a DIFFERING
+                    // base is genuinely ambiguous: a bare field type name can't say
+                    // which module's alias it meant. First-wins picks the current
+                    // module's, which is WRONG for an imported field whose alias is
+                    // the other module's — the table would verify over the wrong
+                    // refined domain (:476). Flag it so a field typed by it un-types
+                    // and the table Refuses honestly instead.
+                    if (!string.Equals(seenBase, alias.BaseType.Name, StringComparison.Ordinal))
+                        ambiguousFieldAliases.Add(alias.Name);
+                    continue;
+                }
+                fieldAliasBase[alias.Name] = alias.BaseType.Name;
+                allAliases[alias.Name] = alias;
             }
 
         return new ModuleAnalysis(
-            functions, aliases, fieldTypes, fieldAliasBase, allAliases, variantPositional, variantNamed,
-            ownerPositional, ownerNamed);
+            functions, aliases, fieldTypes, fieldAliasBase, allAliases, ambiguousFieldAliases,
+            variantPositional, variantNamed, ownerPositional, ownerNamed);
     }
 
     /// <summary>
@@ -455,6 +476,9 @@ internal sealed class ModuleAnalysis
     {
         if (!_fieldTypes.TryGetValue((typeName, memberName), out var fieldType))
             return null;
+        // A field typed by a cross-module-ambiguous alias won't resolve to a single
+        // base — refuse rather than pick the wrong module's (:476).
+        if (_ambiguousFieldAliases.Contains(fieldType.Name)) return null;
         var current = fieldType.Name;
         for (int i = 0; i < 32 && _fieldAliasBase.TryGetValue(current, out var next); i++)
             current = next;
@@ -473,7 +497,9 @@ internal sealed class ModuleAnalysis
     /// types. Null when neither a shape/entity nor a visible variant owns the key.
     /// </summary>
     public string? MemberDeclaredTypeName(string typeName, string memberName) =>
-        _fieldTypes.TryGetValue((typeName, memberName), out var fieldType) ? fieldType.Name : null;
+        _fieldTypes.TryGetValue((typeName, memberName), out var fieldType)
+            && !_ambiguousFieldAliases.Contains(fieldType.Name) // :476 — refuse ambiguous cross-module alias
+                ? fieldType.Name : null;
 
     /// <summary>
     /// The <em>declared</em> type name of a union variant's payload field at
