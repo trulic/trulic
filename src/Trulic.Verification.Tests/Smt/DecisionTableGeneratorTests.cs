@@ -865,7 +865,7 @@ pure Route(x: T): Integer {
     }
 
     [Fact]
-    public void NonAffineValueRefinement_Gap_IsRefused_NotFalseClassified()
+    public void NonAffineValueRefinement_BoundedGap_IsFailed_SolverSide()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -879,13 +879,43 @@ pure Route(x: T): Integer {
   };
 }
 ");
-        // `value * value <= 100` is non-linear — the tail probe can't normalize it
-        // to a real bound, so a gap Refuses the bounded-vs-open classification
-        // rather than under-harvest and misclassify (never a softened open OR a
-        // false bounded Failed).
+        // `value * value <= 100` bounds the domain to [-10, 10], so the gap [5, 10]
+        // is genuinely BOUNDED. The round-28 solver-side classification (Z3
+        // Optimize over the ASSERTED non-linear constraint) finds finite max/min
+        // and returns Failed — the CORRECT verdict. (The old affine-harvest could
+        // not normalize `value * value` and over-conservatively Refused; this is a
+        // case the harvest got wrong, now fixed by asking the solver directly.)
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+        var witness = Assert.IsType<WitnessModel>(cov.Witness);
+        var x = int.Parse(witness.Fields!["x"].PrimitiveValue!, CultureInfo.InvariantCulture);
+        Assert.InRange(x, 5, 10);
+    }
+
+    [Fact]
+    public void StringGuardBindsIdToOneValue_UncoveredRow_IsBoundedFailed_NotOpen()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(z: String): Integer {
+  if (z == ""abc"") {
+    return table (z) {
+      (""xyz"") => 1
+    };
+  }
+  return 0;
+}
+");
+        // Codex :1251, subsumed by the round-28 solver-side boundedness: the guard
+        // `z == ""abc""` binds z's hybrid id to a single value, so the gap (z is
+        // ""abc"", which the `""xyz""` row doesn't cover) is BOUNDED — the Optimize
+        // finds max == min over the asserted guard. Failed, not Refused/open (the
+        // old harvest didn't account for the guard's id binding → softened to open).
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
 
     // ------------------------------------------------------------------
@@ -3374,10 +3404,10 @@ shape Bumped {
     }
 
     // ------------------------------------------------------------------
-    // Round-15 Codex :453 — the bounded-vs-open TAIL probe maps its three
-    // solver statuses to distinct verdicts. Only a CONCLUSIVE UNSATISFIABLE tail
-    // may Fail; an UNKNOWN tail (nonlinear refinement / timeout) must surface as
-    // Unverified, never a build-breaking bounded Failed (ADR-0003).
+    // Round-15 Codex :453 (mechanism updated round-28) — the bounded-vs-open
+    // CLASSIFICATION maps its three outcomes to distinct verdicts. Only a BOUNDED
+    // gap may Fail; an UNDECIDED classification (the boundedness Optimize returned
+    // UNKNOWN) must surface as Unverified, never a build-breaking Failed (ADR-0003).
     // ------------------------------------------------------------------
 
     private static ModuleVcSubject TailSubject() => new(
@@ -3394,19 +3424,13 @@ shape Bumped {
         (new WitnessModel(WitnessKind.Primitive, PrimitiveValue: "0"), "x = 0");
 
     [Fact]
-    public void ClassifyTailStatus_UnknownTail_IsUnverified_NotFailed()
+    public void ClassifyGapBoundedness_Undecided_IsUnverified_NotFailed()
     {
-        // The load-bearing branch (Codex :453): an UNDECIDED tail — the solver
-        // could not tell whether the uncovered region extends past all thresholds
-        // (a nonlinear refinement or a timeout) — must map to Unverified, NEVER a
-        // build-breaking bounded Failed (ADR-0003). Pin the mapping directly; a
-        // trivial check first gives the solver a defined ReasonUnknown to read.
-        using var ctx = new Microsoft.Z3.Context();
-        using var solver = ctx.MkSolver();
-        solver.Check();
-
-        var result = DecisionTableGenerator.ClassifyTailStatus(
-            Microsoft.Z3.Status.UNKNOWN, TailSubject(), solver, TailWitness(), "Ctx");
+        // The load-bearing branch (Codex :453): an UNDECIDED classification — the
+        // boundedness optimizer could not decide — must map to Unverified, NEVER a
+        // build-breaking bounded Failed (ADR-0003).
+        var result = DecisionTableGenerator.ClassifyGapBoundedness(
+            DecisionTableGenerator.GapBoundedness.Undecided, TailSubject(), TailWitness(), "Ctx");
 
         Assert.NotEqual(VerificationState.Failed, result.State);
         Assert.Equal(VerificationState.Unverified, result.State);
@@ -3414,25 +3438,21 @@ shape Bumped {
     }
 
     [Fact]
-    public void ClassifyTailStatus_UnsatTail_IsBoundedFailed()
+    public void ClassifyGapBoundedness_Bounded_IsBoundedFailed()
     {
-        // Control: a conclusive UNSATISFIABLE tail is a genuine bounded hole.
-        using var ctx = new Microsoft.Z3.Context();
-        using var solver = ctx.MkSolver();
-        var result = DecisionTableGenerator.ClassifyTailStatus(
-            Microsoft.Z3.Status.UNSATISFIABLE, TailSubject(), solver, TailWitness(), "Ctx");
+        // Control: a BOUNDED classification is a genuine bounded hole.
+        var result = DecisionTableGenerator.ClassifyGapBoundedness(
+            DecisionTableGenerator.GapBoundedness.Bounded, TailSubject(), TailWitness(), "Ctx");
         Assert.Equal(VerificationState.Failed, result.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, result.Reason);
     }
 
     [Fact]
-    public void ClassifyTailStatus_SatTail_IsOpenDomainRefused()
+    public void ClassifyGapBoundedness_Open_IsOpenDomainRefused()
     {
-        // Control: a SATISFIABLE tail witnesses an unbounded uncovered tail.
-        using var ctx = new Microsoft.Z3.Context();
-        using var solver = ctx.MkSolver();
-        var result = DecisionTableGenerator.ClassifyTailStatus(
-            Microsoft.Z3.Status.SATISFIABLE, TailSubject(), solver, TailWitness(), "Ctx");
+        // Control: an OPEN classification witnesses an unbounded uncovered tail.
+        var result = DecisionTableGenerator.ClassifyGapBoundedness(
+            DecisionTableGenerator.GapBoundedness.Open, TailSubject(), TailWitness(), "Ctx");
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Equal(VerificationFailureReason.TableDomainOpen, result.Reason);
     }

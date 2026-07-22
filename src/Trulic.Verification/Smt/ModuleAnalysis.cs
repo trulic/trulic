@@ -220,7 +220,11 @@ internal sealed class ModuleAnalysis
         //    shape's module imports, so the chain needs transit.
         var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
         foreach (var m in allModules)
-            byName[m.Name] = m; // names are unique per run; last-wins is harmless
+            byName.TryAdd(m.Name, m); // first-wins on a name clash, matching
+                                      // ImportGraphAnalyzer / UfcsRewriter: the
+                                      // first-declared module owns the name, so a
+                                      // later duplicate can't silently displace the
+                                      // one earlier passes already resolved against.
         var visibleModules = ImportClosure(module, byName);
 
         // Pass 1 — shapes/entities contribute their field-type entries, winning

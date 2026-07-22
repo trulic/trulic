@@ -459,14 +459,21 @@ internal static class DecisionTableGenerator
             using var solver = ctx.MkSolver();
             SetTimeout(ctx, solver);
 
-            // A purely-Boolean table is a FINITE domain: no tail probe, a gap is
-            // simply a missing combination (Failed). This path is only reached
-            // for roots the syntactic tier doesn't cover (alias-check /
-            // transition), so there is no double-report.
+            // Collect the full asserted set once — the refined domain (inherited
+            // alias checks) and the reachable path (enclosing if-branch / arm /
+            // row / precondition guards) — so the coverage check and the
+            // bounded-vs-open classification reason over the SAME constraints.
+            var constraints = new List<BoolExpr>();
+            enc.CollectRefinements(columns, constraints);
+            enc.CollectGuards(columns, guards, constraints);
+            foreach (var c in constraints) solver.Assert(c);
+
+            // A purely-Boolean table is a FINITE domain: no bounded-vs-open
+            // classification, a gap is simply a missing combination (Failed). This
+            // path is only reached for roots the syntactic tier doesn't cover
+            // (alias-check / transition), so there is no double-report.
             if (boolCount == columns.Count)
             {
-                enc.AssertRefinements(solver, columns, harvestThresholds: false);
-                enc.AssertGuards(solver, columns, guards);
                 solver.Assert(ctx.MkNot(coverage));
                 return solver.Check() switch
                 {
@@ -477,24 +484,21 @@ internal static class DecisionTableGenerator
                 };
             }
 
-            // Range the discharge over the refined domain and the reachable path:
-            // assert each column's inherited refined-alias checks (harvesting
-            // their bound constants into the tail probe) and the enclosing
-            // if-branch / precondition guards before the negated coverage. The
-            // guards' own column bounds are harvested too, so a gap bounded by a
-            // branch/precondition guard is classified bounded, not open (:464).
-            enc.AssertRefinements(solver, columns, harvestThresholds: true);
-            enc.AssertGuards(solver, columns, guards);
-            enc.HarvestGuardBounds(columns, guards);
-            solver.Assert(ctx.MkNot(coverage));
-            var status = solver.Check();
-
-            switch (status)
+            var negCoverage = ctx.MkNot(coverage);
+            solver.Assert(negCoverage);
+            switch (solver.Check())
             {
                 case Status.UNSATISFIABLE:
                     return Verified(subject, ModuleVcClaim.DecisionTableCoverage);
                 case Status.SATISFIABLE:
-                    return ClassifyGap(subject, ctx, solver, enc, columns, context);
+                {
+                    // The gap point is the SAT model; classify bounded-vs-open by
+                    // optimizing over the SAME asserted set (region = constraints ∧
+                    // ¬coverage), not a harvested threshold mirror.
+                    var witness = Encoding.WitnessFrom(solver.Model, columns);
+                    var region = new List<BoolExpr>(constraints) { negCoverage };
+                    return ClassifyGap(subject, ctx, region, columns, witness, context);
+                }
                 default:
                     return SolverUnknownResult(subject, ModuleVcClaim.DecisionTableCoverage, solver,
                         "decision-table coverage");
@@ -515,85 +519,100 @@ internal static class DecisionTableGenerator
     }
 
     /// <summary>
-    /// A coverage gap (¬coverage SAT). Decide bounded vs open with the tail
-    /// probe: does an uncovered point exist where some encoded column is beyond
-    /// every threshold that constrains it? A column's predicates and refinement
-    /// bounds are all comparisons/equalities to constants, so coverage's truth
-    /// is constant past those extremes — a point beyond them witnesses an
-    /// unbounded uncovered tail (open domain). A thresholdless encoded column is
-    /// a free, unbounded dimension, so it is always "beyond": its presence in a
-    /// non-empty uncovered region makes the gap open. If no such point exists
-    /// the uncovered set is inside the bounded threshold box — a genuine hole,
-    /// an error under §4.7.3.
+    /// Classify a confirmed coverage gap (¬coverage SAT under the full asserted
+    /// set) as a BOUNDED hole (Failed) or an OPEN uncovered tail (Refused) by
+    /// asking the SOLVER about that same asserted set — not a hand-maintained
+    /// threshold mirror. The gap region (<paramref name="region"/> = refinements ∧
+    /// inherited checks ∧ path guards ∧ arm/row exclusions ∧ preconditions ∧
+    /// ¬coverage) is loaded into a Z3 <see cref="Optimize"/>, and each ENCODED
+    /// numeric / string-hybrid column const is maximized AND minimized over it.
+    /// If every such column is bounded above AND below (finite optima) the hole is
+    /// a bounded box ⇒ Failed with the witness; if ANY column is unbounded
+    /// (Optimize reports ±∞) the uncovered region is open in that dimension ⇒
+    /// Refused. Boolean columns are a finite dimension and can never open a region,
+    /// so they are skipped. This automatically accounts for EVERYTHING asserted (a
+    /// refinement <c>value + 100 &gt;= 0</c>, a guard <c>x &lt;= 10</c>, a string
+    /// guard binding an id to one value, an arm exclusion, a precondition) — no
+    /// harvest, no affine normalization, no string/affine special cases.
     /// </summary>
     private static VerificationResult ClassifyGap(
         ModuleVcSubject subject,
         Context ctx,
-        Solver solver,
-        Encoding enc,
+        IReadOnlyList<BoolExpr> region,
         IReadOnlyList<Column> columns,
+        (WitnessModel Model, string Rendered) witness,
         string context)
     {
-        // A column whose `value`-refinement bound couldn't be affine-normalized has
-        // an incomplete threshold set, so the bounded-vs-open probe on it can't be
-        // trusted — Refuse the classification rather than risk softening a bounded
-        // gap to open (or, worse, a false bounded Failed) (:1260).
+        var boundedness = GapBoundedness.Bounded;
         foreach (var c in columns)
         {
-            if (c.HarvestIndeterminate)
-                return Refused(subject, ModuleVcClaim.DecisionTableCoverage,
-                    VerificationFailureReason.RefusedOperator,
-                    $"refined column `{c.Label}` has a non-affine `value` bound the bounded-vs-open " +
-                    "tail probe cannot normalize; refusing rather than risk misclassifying the gap");
+            if (c.Kind == ColKind.Bool) continue; // finite — can never open a region
+            var lhs = (ArithExpr)c.Const!;
+            var above = ColumnBoundedness(ctx, region, lhs, maximize: true);
+            if (above != GapBoundedness.Bounded) { boundedness = above; break; }
+            var below = ColumnBoundedness(ctx, region, lhs, maximize: false);
+            if (below != GapBoundedness.Bounded) { boundedness = below; break; }
         }
-
-        // Witness from the negated-coverage model (an uncovered input).
-        var witness = Encoding.WitnessFrom(solver.Model, columns);
-
-        var beyond = enc.BeyondAllThresholds(columns);
-        if (beyond is null)
-        {
-            // No unbounded-capable dimension (e.g. an all-finite space): the
-            // uncovered set is a missing combination — conclusively bounded, and
-            // no tail check ran, so there is no UNSAT-vs-UNKNOWN ambiguity here.
-            return CoverageGapFailed(subject, witness, context);
-        }
-
-        solver.Push();
-        solver.Assert(beyond);
-        var tail = solver.Check();
-        solver.Pop();
-        return ClassifyTailStatus(tail, subject, solver, witness, context);
+        return ClassifyGapBoundedness(boundedness, subject, witness, context);
     }
 
+    /// <summary>Whether the gap region is BOUNDED, OPEN (unbounded), or UNDECIDED
+    /// in one direction of one encoded column, via a Z3 <see cref="Optimize"/>
+    /// over the whole asserted region.</summary>
+    private static GapBoundedness ColumnBoundedness(
+        Context ctx, IReadOnlyList<BoolExpr> region, ArithExpr col, bool maximize)
+    {
+        using var opt = ctx.MkOptimize();
+        foreach (var c in region) opt.Assert(c);
+        var handle = maximize ? opt.MkMaximize(col) : opt.MkMinimize(col);
+        var status = opt.Check();
+        // The region is non-empty (the gap was already found SAT), so Check is
+        // SATISFIABLE unless the optimizer gives up → UNKNOWN (undecided).
+        if (status == Status.UNKNOWN) return GapBoundedness.Undecided;
+        var bound = maximize ? handle.Upper : handle.Lower;
+        return IsInfinite(bound) ? GapBoundedness.Open : GapBoundedness.Bounded;
+    }
+
+    // Z3 Optimize reports an unbounded optimum with the infinity symbol `oo`; a
+    // finite optimum — even at a strict bound — is a plain numeral / epsilon term
+    // that never contains `oo`.
+    private static bool IsInfinite(Expr bound) =>
+        bound.ToString().Contains("oo", System.StringComparison.Ordinal);
+
+    internal enum GapBoundedness { Bounded, Open, Undecided }
+
     /// <summary>
-    /// Map the bounded-vs-open TAIL probe result to a verdict.
-    /// <c>SATISFIABLE</c> ⇒ an uncovered point lies past all thresholds ⇒ open
-    /// (unbounded) domain ⇒ <c>Refused</c> (add a wildcard). <c>UNSATISFIABLE</c>
-    /// ⇒ conclusively no such point ⇒ the hole is bounded ⇒ <c>Failed</c>.
-    /// <c>UNKNOWN</c> ⇒ the solver could NOT decide whether the uncovered region
-    /// extends past all thresholds (a nonlinear refinement, or a timeout) — so it
-    /// is neither a proven bounded hole nor a proven open tail. Asserting
-    /// <c>Failed</c> here would break a build on an undecided result, violating
-    /// the four-state contract (ADR-0003); surface the solver's UNKNOWN honestly
-    /// as <c>Unverified</c> instead. Internal so the three-way mapping is pinned
-    /// directly.
+    /// Map the bounded-vs-open classification of a confirmed gap to a verdict.
+    /// BOUNDED ⇒ <c>Failed</c> (<c>TableCoverageGap</c>) + witness; OPEN ⇒
+    /// <c>Refused</c> (<c>TableDomainOpen</c>, add a wildcard); UNDECIDED (the
+    /// boundedness Optimize returned UNKNOWN — defensive, shouldn't occur in
+    /// LIA/LRA) ⇒ <c>Unverified</c> — an undecided classification must never
+    /// assert a build-breaking Failed (:453). Internal so the mapping is pinned.
     /// </summary>
-    internal static VerificationResult ClassifyTailStatus(
-        Status tail,
+    internal static VerificationResult ClassifyGapBoundedness(
+        GapBoundedness boundedness,
         ModuleVcSubject subject,
-        Solver solver,
         (WitnessModel Model, string Rendered) witness,
         string context) =>
-        tail switch
+        boundedness switch
         {
-            Status.SATISFIABLE => Refused(subject, ModuleVcClaim.DecisionTableCoverage,
+            GapBoundedness.Open => Refused(subject, ModuleVcClaim.DecisionTableCoverage,
                 VerificationFailureReason.TableDomainOpen,
                 $"decision table in `{context}` has an open (unbounded) uncovered domain; " +
                 "add a wildcard (_) catch-all row or bound the domain (TRULIC2014)"),
-            Status.UNKNOWN => SolverUnknownResult(subject, ModuleVcClaim.DecisionTableCoverage, solver,
-                "decision-table coverage (bounded-vs-open tail probe)"),
-            // UNSATISFIABLE — conclusively bounded, the only status that may Fail.
+            GapBoundedness.Undecided => new VerificationResult(
+                EntryName: subject.EntryName,
+                SourceFile: subject.SourceFile,
+                Line: subject.Line,
+                Column: subject.Column,
+                State: VerificationState.Unverified,
+                Message: $"decision-table coverage bounded-vs-open classification for `{context}` " +
+                    "was undecided: the boundedness optimizer returned unknown",
+                TargetFunction: subject.TargetFunction,
+                Claim: ModuleVcClaim.DecisionTableCoverage,
+                Reason: VerificationFailureReason.SolverIncomplete,
+                Tier: VcTier.Fast),
+            // BOUNDED — the only case that Fails.
             _ => CoverageGapFailed(subject, witness, context),
         };
 
@@ -675,10 +694,11 @@ internal static class DecisionTableGenerator
             // A row shadowed only over values the refined type excludes is
             // genuinely dead; a row reachable only for in-domain values must
             // stay reachable — so reachability discharges over the refined
-            // domain AND the reachable if-branch path. No threshold harvest (the
-            // tail probe is coverage-only).
-            enc.AssertRefinements(solver, columns, harvestThresholds: false);
-            enc.AssertGuards(solver, columns, guards);
+            // domain AND the reachable if-branch path.
+            var constraints = new List<BoolExpr>();
+            enc.CollectRefinements(columns, constraints);
+            enc.CollectGuards(columns, guards, constraints);
+            foreach (var c in constraints) solver.Assert(c);
             solver.Assert(row);
             solver.Assert(ctx.MkNot(prior));
             var status = solver.Check();
@@ -760,22 +780,6 @@ internal static class DecisionTableGenerator
         public Dictionary<string, int> StringIds { get; private set; } = new(System.StringComparer.Ordinal);
         public Dictionary<int, string> StringById { get; private set; } = new();
 
-        // Distinct threshold terms seen while encoding (table patterns and
-        // refinement bounds), used for the bounded-vs-open tail probe. Mutable
-        // references so shared-const columns accumulate into ONE list — the tail
-        // probe must see the UNION of thresholds constraining a shared variable
-        // (`table (x, x)` with `< 100` on one column and `>= 200` on the other
-        // bounds x to [100,200), a bounded gap — not two independent open dims).
-        public List<ArithExpr> Thresholds { get; private set; } = new();
-        public HashSet<string> ThresholdSeen { get; private set; } = new(System.StringComparer.Ordinal);
-
-        // Set when a `value`-containing refinement comparison on this column could
-        // not be normalized to an affine real bound (a non-linear / unmodelled
-        // form): the tail probe's threshold set is then incomplete, so a gap on
-        // this column must Refuse the bounded-vs-open classification rather than
-        // under-harvest and soften a bounded gap to open (:1260).
-        public bool HarvestIndeterminate { get; set; }
-
         public int StringId(string raw)
         {
             if (StringIds.TryGetValue(raw, out var id)) return id;
@@ -785,16 +789,14 @@ internal static class DecisionTableGenerator
             return id;
         }
 
-        /// <summary>Share another column's const, string interner, and threshold
-        /// accumulators (a duplicate input binds to the same value, so its
-        /// literals, ids, and thresholds are one variable's).</summary>
+        /// <summary>Share another column's const and string interner (a duplicate
+        /// input binds to the same value, so its literals and ids are one
+        /// variable's).</summary>
         public void ShareWith(Column other)
         {
             Const = other.Const;
             StringIds = other.StringIds;
             StringById = other.StringById;
-            Thresholds = other.Thresholds;
-            ThresholdSeen = other.ThresholdSeen;
         }
     }
 
@@ -1022,44 +1024,32 @@ internal static class DecisionTableGenerator
         }
 
         /// <summary>
-        /// Assert each column's inherited refined-alias <c>check</c> clauses,
+        /// Collect each column's inherited refined-alias <c>check</c> clauses,
         /// bound to that column's const, so the discharge ranges over the refined
         /// domain. Numeric columns encode through the shared arithmetic encoder;
-        /// when <paramref name="harvestThresholds"/>, each clause's numeric
-        /// literals are also recorded as thresholds so the bounded-vs-open tail
-        /// probe accounts for refinement-provided bounds. String-hybrid columns
-        /// encode <em>equality / membership</em> refinements against the
-        /// literal-id map (<c>value == "lit"</c> ⇒ <c>col == id("lit")</c>), so a
-        /// singleton alias (<c>check value == "local"</c>) is total over its one
-        /// literal and a row outside it is dead — never a silent drop. A string
-        /// refinement the hybrid genuinely cannot model (length / format /
-        /// ordering on the abstract string) throws
-        /// <see cref="EncoderUnknownException"/> so the discharge REFUSES rather
-        /// than silently ignore a constraint (four-state contract).
+        /// String-hybrid columns encode <em>equality / membership</em> refinements
+        /// against the literal-id map (<c>value == "lit"</c> ⇒ <c>col == id("lit")</c>),
+        /// so a singleton alias (<c>check value == "local"</c>) is total over its
+        /// one literal and a row outside it is dead — never a silent drop. A string
+        /// refinement the hybrid genuinely cannot model (length / format / ordering
+        /// on the abstract string) throws <see cref="EncoderUnknownException"/> so
+        /// the discharge REFUSES rather than silently ignore a constraint (four-state
+        /// contract). Appended to <paramref name="into"/>, which the caller asserts
+        /// onto the solver AND (for coverage) the boundedness Optimize.
         /// </summary>
-        public void AssertRefinements(Solver solver, IReadOnlyList<Column> columns, bool harvestThresholds)
+        public void CollectRefinements(IReadOnlyList<Column> columns, List<BoolExpr> into)
         {
             foreach (var c in columns)
             {
                 var env = new Dictionary<string, Expr> { ["value"] = c.Const! };
                 foreach (var clause in _analysis.CollectInheritedChecks(c.DeclaredType))
                 {
-                    if (c.Kind == ColKind.StringHybrid)
-                    {
-                        // Encode equality/membership against the shared literal-id
-                        // interner (so a refinement literal and a row literal map
-                        // to the SAME id); an unmodellable check refuses honestly.
-                        solver.Assert(EncodeStringRefinement(clause.Condition, c));
-                        // Harvest the refinement's in-domain literal ids as tail
-                        // thresholds so a gap among them is BOUNDED, not open
-                        // (the string analog of the numeric harvest, #394 :930).
-                        if (harvestThresholds)
-                            HarvestStringRefinement(clause.Condition, c);
-                        continue;
-                    }
-                    solver.Assert(_encoder.EncodeBool(clause.Condition, env));
-                    if (harvestThresholds)
-                        HarvestConstants(clause.Condition, c);
+                    into.Add(c.Kind == ColKind.StringHybrid
+                        // Equality/membership against the shared literal-id interner
+                        // (a refinement literal and a row literal map to the SAME
+                        // id); an unmodellable check refuses honestly.
+                        ? EncodeStringRefinement(clause.Condition, c)
+                        : _encoder.EncodeBool(clause.Condition, env));
                 }
             }
         }
@@ -1112,31 +1102,6 @@ internal static class DecisionTableGenerator
 
         private static bool IsValueRef(AstNode node) => node is IdentifierExpr { Name: "value" };
 
-        // Record each in-domain string literal id a refinement pins `value` to as
-        // a tail-probe threshold (mirrors the numeric HarvestConstants), so a
-        // coverage gap lying among the refinement's in-domain literals is
-        // classified BOUNDED (Failed), not open (softened to Refused). Harvesting
-        // an in-domain id only TIGHTENS "beyond all ids" — it flips a wrongly-open
-        // gap to bounded, never masks a genuinely open string tail. Only runs
-        // after EncodeStringRefinement accepted the clause, so every comparison
-        // here is a `value == / != "lit"`.
-        private void HarvestStringRefinement(AstNode node, Column col)
-        {
-            switch (node)
-            {
-                case BinaryExpr { Operator: "&&" or "||" } b:
-                    HarvestStringRefinement(b.Left, col);
-                    HarvestStringRefinement(b.Right, col);
-                    break;
-                case BinaryExpr { Operator: "==" or "!=" } b:
-                    RecordThreshold(col, _ctx.MkInt(col.StringId(StringEqualityLiteral(b.Left, b.Right, col))));
-                    break;
-                case UnaryExpr { Operator: "!" } u:
-                    HarvestStringRefinement(u.Operand, col);
-                    break;
-            }
-        }
-
         /// <summary>
         /// Assert the lexically-enclosing path predicates, narrowing the
         /// discharge to the reachable path so a table exhaustive only on its
@@ -1161,7 +1126,7 @@ internal static class DecisionTableGenerator
         /// over-excluding, so the whole exclusion is dropped (conservative). Never
         /// a false Failed from ignoring a predicate we couldn't encode.
         /// </summary>
-        public void AssertGuards(Solver solver, IReadOnlyList<Column> columns, IReadOnlyList<PathGuard> guards)
+        public void CollectGuards(IReadOnlyList<Column> columns, IReadOnlyList<PathGuard> guards, List<BoolExpr> into)
         {
             if (guards.Count == 0) return;
             var env = new Dictionary<string, Expr>(System.StringComparer.Ordinal);
@@ -1185,7 +1150,7 @@ internal static class DecisionTableGenerator
                     }
                     if (drop) continue;
                     var rowConj = conj ?? _ctx.MkTrue(); // all-wildcard row matched everything
-                    solver.Assert(g.Negated ? _ctx.MkNot(rowConj) : rowConj);
+                    into.Add(g.Negated ? _ctx.MkNot(rowConj) : rowConj);
                     continue;
                 }
                 if (g.SubjectVar is { } v)
@@ -1205,15 +1170,15 @@ internal static class DecisionTableGenerator
                         if (!ReferencesAnyColumn(companion, env)) continue;
                         var gbool = EncodeGuardBool(companion, env, byLabel); // may throw → Refused
                         var composite = _ctx.MkAnd(pat, gbool);
-                        solver.Assert(g.Negated ? _ctx.MkNot(composite) : composite);
+                        into.Add(g.Negated ? _ctx.MkNot(composite) : composite);
                         continue;
                     }
-                    solver.Assert(g.Negated ? _ctx.MkNot(pat) : pat);
+                    into.Add(g.Negated ? _ctx.MkNot(pat) : pat);
                     continue;
                 }
                 if (!ReferencesAnyColumn(g.Node, env)) continue; // unrelated boolean guard
                 var pred = EncodeGuardBool(g.Node, env, byLabel); // may throw → Refused
-                solver.Assert(g.Negated ? _ctx.MkNot(pred) : pred);
+                into.Add(g.Negated ? _ctx.MkNot(pred) : pred);
             }
         }
 
@@ -1338,202 +1303,6 @@ internal static class DecisionTableGenerator
             return false;
         }
 
-        // Record the effective bound each refinement comparison places on `value`,
-        // so the bounded-vs-open tail probe accounts for them. A `value`-containing
-        // comparison is normalized by ISOLATING value — the affine boundary
-        // `-b/a` of `a·value + b OP 0` — not its leaf literals: `value + 100 >= 0`
-        // bounds value at -100, not 0/100. Harvesting a leaf instead of the
-        // effective bound would WIDEN "beyond all thresholds" and misclassify a
-        // bounded gap as open (softening a coverage error to a refusal, :1260). A
-        // `value`-containing comparison that is NOT affine-normalizable (a
-        // non-linear or unmodelled form) marks the column indeterminate so a gap
-        // Refuses rather than under-harvests. A value-free constant subtree
-        // (`value <= 50 + 50` → the term `50 + 50` = 100) is harvested as-is
-        // (round-6); over-harvesting a constant only tightens the beyond-set.
-        private void HarvestConstants(AstNode node, Column col)
-        {
-            switch (node)
-            {
-                case BinaryExpr { Operator: "&&" or "||" } conn:
-                    HarvestConstants(conn.Left, col);
-                    HarvestConstants(conn.Right, col);
-                    return;
-                case UnaryExpr { Operator: "!" } not:
-                    HarvestConstants(not.Operand, col);
-                    return;
-                case BinaryExpr { Operator: "<" or "<=" or ">" or ">=" or "==" or "!=" } cmp
-                    when ContainsVar(cmp, "value"):
-                    HarvestAffineBound(cmp, col, "value", markIndeterminate: true);
-                    return;
-            }
-            // A value-free constant subtree: harvest its evaluated value; a bare
-            // `value` or unmodelled leaf contributes nothing.
-            try
-            {
-                var encoded = _encoder.Encode(node, _empty);
-                if (encoded is ArithExpr)
-                    RecordThreshold(col, Coerce(col, encoded));
-            }
-            catch (EncoderUnknownException)
-            {
-                // References `value` or an unmodelled form — nothing to harvest.
-            }
-        }
-
-        // Harvest the boundary the isolated variable <paramref name="varName"/>
-        // reaches in a comparison, by normalizing both sides to affine forms
-        // `a·var + b` and solving for var: `var = (bR − bL)/(aL − aR)`. Used for
-        // refinement bounds (var = `value`, :1260) and path-guard bounds (var = a
-        // table column, :464). A non-affine side (var·var, var in a call) → when
-        // <paramref name="markIndeterminate"/> the column Refuses (refinements
-        // must be exact), else the bound is simply skipped (a guard we can't
-        // harvest is still asserted for coverage; the tail probe stays sound). A
-        // comparison where var cancels constrains nothing, so no bound.
-        private void HarvestAffineBound(BinaryExpr cmp, Column col, string varName, bool markIndeterminate)
-        {
-            if (Affine(cmp.Left, varName) is not { } l || Affine(cmp.Right, varName) is not { } r)
-            {
-                if (markIndeterminate) col.HarvestIndeterminate = true;
-                return;
-            }
-            var a = (ArithExpr)_ctx.MkSub(l.A, r.A).Simplify(); // coefficient of var
-            var b = (ArithExpr)_ctx.MkSub(l.B, r.B).Simplify(); // constant offset
-            if (IsZeroReal(a)) return;                          // var cancels — no bound
-            // a·var + b == 0  ⇒  var == −b / a. Exact rational (Real).
-            var boundary = (ArithExpr)_ctx.MkDiv(_ctx.MkUnaryMinus(b), a).Simplify();
-            RecordThreshold(col, boundary); // Real threshold; the probe lifts as needed
-        }
-
-        // The affine form `a·var + b` of a numeric expression as (A, B) Real
-        // constants, or null when it is not affine in <paramref name="varName"/> (a
-        // non-linear or unmodelled use). A subtree free of <paramref name="varName"/>
-        // is `(0, its value)`.
-        private (ArithExpr A, ArithExpr B)? Affine(AstNode node, string varName)
-        {
-            switch (node)
-            {
-                case IdentifierExpr id when id.Name == varName:
-                    return ((ArithExpr)_ctx.MkReal(1), (ArithExpr)_ctx.MkReal(0));
-                case UnaryExpr { Operator: "+" } up:
-                    return Affine(up.Operand, varName);
-                case UnaryExpr { Operator: "-" } um:
-                    return Affine(um.Operand, varName) is { } a ? (Neg(a.A), Neg(a.B)) : default((ArithExpr, ArithExpr)?);
-                case BinaryExpr { Operator: "+" } bp:
-                    return Affine(bp.Left, varName) is { } l && Affine(bp.Right, varName) is { } r
-                        ? ((ArithExpr)_ctx.MkAdd(l.A, r.A), (ArithExpr)_ctx.MkAdd(l.B, r.B))
-                        : default((ArithExpr, ArithExpr)?);
-                case BinaryExpr { Operator: "-" } bm:
-                    return Affine(bm.Left, varName) is { } l2 && Affine(bm.Right, varName) is { } r2
-                        ? ((ArithExpr)_ctx.MkSub(l2.A, r2.A), (ArithExpr)_ctx.MkSub(l2.B, r2.B))
-                        : default((ArithExpr, ArithExpr)?);
-                case BinaryExpr { Operator: "*" } bt:
-                    // Affine only when one factor is var-free (constant).
-                    if (Affine(bt.Left, varName) is { } l3 && Affine(bt.Right, varName) is { } r3)
-                    {
-                        if (IsZeroReal(l3.A)) return ((ArithExpr)_ctx.MkMul(l3.B, r3.A), (ArithExpr)_ctx.MkMul(l3.B, r3.B));
-                        if (IsZeroReal(r3.A)) return ((ArithExpr)_ctx.MkMul(r3.B, l3.A), (ArithExpr)_ctx.MkMul(r3.B, l3.B));
-                    }
-                    return null; // var·var — non-linear
-                case BinaryExpr { Operator: "/" } bd:
-                    // Affine only when dividing by a non-zero var-free constant.
-                    if (Affine(bd.Left, varName) is { } l4 && Affine(bd.Right, varName) is { } r4 && IsZeroReal(r4.A) && !IsZeroReal(r4.B))
-                        return ((ArithExpr)_ctx.MkDiv(l4.A, r4.B), (ArithExpr)_ctx.MkDiv(l4.B, r4.B));
-                    return null;
-                default:
-                    // A var-free constant subtree → (0, value); anything containing
-                    // var in an unmodelled form throws → null (non-affine).
-                    try
-                    {
-                        if (_encoder.Encode(node, _empty) is ArithExpr ae)
-                            return ((ArithExpr)_ctx.MkReal(0), ToReal(ae));
-                    }
-                    catch (EncoderUnknownException) { }
-                    return null;
-            }
-        }
-
-        // Harvest the column bounds carried by the asserted path guards into the
-        // tail-probe threshold set, so a gap bounded by a branch/precondition guard
-        // (`if x >= 0 && x <= 10`) is classified BOUNDED, not open (:464 — the guard
-        // analog of the refinement harvest). Only boolean-condition guards carry
-        // harvestable bounds; subject-pattern / row-pattern guards are the match /
-        // outer-table narrowings whose own patterns already feed the row thresholds.
-        // A guard comparison over exactly one column is affine-normalized (the same
-        // as a refinement bound); a cross-column or non-affine comparison is skipped
-        // — it's still asserted for coverage, and its uncovered region is genuinely
-        // open in the free dimension, so leaving it unharvested stays sound.
-        public void HarvestGuardBounds(IReadOnlyList<Column> columns, IReadOnlyList<PathGuard> guards)
-        {
-            var byLabel = new Dictionary<string, Column>(System.StringComparer.Ordinal);
-            foreach (var c in columns) byLabel[c.Label] = c;
-            foreach (var g in guards)
-            {
-                if (g.SubjectVar is not null || g.RowPatterns is not null) continue;
-                HarvestGuardCondition(g.Node, byLabel);
-            }
-        }
-
-        private void HarvestGuardCondition(AstNode node, Dictionary<string, Column> byLabel)
-        {
-            switch (node)
-            {
-                case BinaryExpr { Operator: "&&" or "||" } conn:
-                    HarvestGuardCondition(conn.Left, byLabel);
-                    HarvestGuardCondition(conn.Right, byLabel);
-                    return;
-                case UnaryExpr { Operator: "!" } not:
-                    HarvestGuardCondition(not.Operand, byLabel);
-                    return;
-                case BinaryExpr { Operator: "<" or "<=" or ">" or ">=" or "==" or "!=" } cmp:
-                {
-                    // Only a comparison bounding EXACTLY ONE column yields a constant
-                    // threshold; a cross-column comparison leaves the gap open in the
-                    // free dimension (correctly), so skip it.
-                    Column? only = null;
-                    foreach (var c in byLabel.Values)
-                    {
-                        if (!ContainsVar(cmp, c.Label)) continue;
-                        if (only is not null) return; // two+ columns
-                        only = c;
-                    }
-                    if (only is not null)
-                        HarvestAffineBound(cmp, only, only.Label, markIndeterminate: false);
-                    return;
-                }
-            }
-        }
-
-        private ArithExpr Neg(ArithExpr x) => (ArithExpr)_ctx.MkUnaryMinus(x);
-
-        private ArithExpr ToReal(ArithExpr x) => x.IsReal ? x : (ArithExpr)_ctx.MkInt2Real((IntExpr)x);
-
-        private static bool IsZeroReal(ArithExpr x) => x.Simplify() switch
-        {
-            RatNum r => r.BigIntNumerator.IsZero,
-            IntNum i => i.BigInteger.IsZero,
-            _ => false,
-        };
-
-        // Whether the variable <paramref name="name"/> occurs anywhere in the
-        // expression (`value` for a refinement, a column label for a guard).
-        private static bool ContainsVar(AstNode node, string name) => node switch
-        {
-            IdentifierExpr id => id.Name == name,
-            BinaryExpr b => ContainsVar(b.Left, name) || ContainsVar(b.Right, name),
-            UnaryExpr u => ContainsVar(u.Operand, name),
-            MemberAccessExpr m => ContainsVar(m.Object, name),
-            RoundedDivisionExpr r => ContainsVar(r.Left, name) || ContainsVar(r.Right, name),
-            CallExpr c => ContainsVar(c.Target, name) || ContainsVarInAny(c.Arguments, name),
-            _ => false,
-        };
-
-        private static bool ContainsVarInAny(IReadOnlyList<AstNode> nodes, string name)
-        {
-            foreach (var n in nodes)
-                if (ContainsVar(n, name)) return true;
-            return false;
-        }
-
         public BoolExpr Coverage(TableExpr table, IReadOnlyList<Column> columns)
         {
             var disjuncts = new List<BoolExpr>(table.Rows.Count);
@@ -1578,7 +1347,6 @@ internal static class DecisionTableGenerator
                 }
                 var b = (BinaryExpr)pattern;
                 var threshold = Coerce(col, _encoder.Encode(b.Right, _empty));
-                RecordThreshold(col, threshold);
                 var lhs = (ArithExpr)col.Const!;
                 return b.Operator switch
                 {
@@ -1595,7 +1363,6 @@ internal static class DecisionTableGenerator
                 if (pattern is LiteralExpr { Kind: LiteralKind.String } s)
                 {
                     var idExpr = _ctx.MkInt(col.StringId(s.RawValue));
-                    RecordThreshold(col, idExpr);
                     return _ctx.MkEq(col.Const!, idExpr);
                 }
                 throw new EncoderUnknownException(
@@ -1606,7 +1373,6 @@ internal static class DecisionTableGenerator
             // variant identifier / call / string literal throws through the
             // shared encoder, refusing the table.
             var value = Coerce(col, _encoder.Encode(pattern, _empty));
-            RecordThreshold(col, value);
             return _ctx.MkEq(col.Const!, value);
         }
 
@@ -1638,59 +1404,6 @@ internal static class DecisionTableGenerator
             if (a.IsInt && a.Simplify() is IntExpr sie) return _ctx.MkInt2Real(sie);
             throw new EncoderUnknownException(
                 $"`{a.Sort}` term for Decimal column `{col.Label}` is not liftable to Real");
-        }
-
-        private static void RecordThreshold(Column col, ArithExpr threshold)
-        {
-            if (col.ThresholdSeen.Add(threshold.ToString()))
-                col.Thresholds.Add(threshold);
-        }
-
-        /// <summary>
-        /// "There is an uncovered point where some encoded column is beyond
-        /// every threshold constraining it":
-        /// <c>⋁_j ((⋀_k colⱼ &gt; tₖ) ∨ (⋀_k colⱼ &lt; tₖ))</c>. A thresholdless
-        /// numeric/string column is a free, unbounded dimension, so it contributes
-        /// <c>true</c> (always beyond). A Boolean column is a FINITE dimension — it
-        /// can never make an uncovered region unbounded — so it is skipped
-        /// entirely (contributing neither a term nor an ArithExpr cast). Null only
-        /// when there is no unbounded-capable column. Used to classify an
-        /// already-found gap as open vs bounded.
-        /// </summary>
-        public BoolExpr? BeyondAllThresholds(IReadOnlyList<Column> columns)
-        {
-            var perColumn = new List<BoolExpr>();
-            foreach (var c in columns)
-            {
-                // A Boolean column is finite: it bounds nothing and is never
-                // "beyond". Skip it — including it as a free dimension would
-                // wrongly open every mixed gap, and it has no ArithExpr form.
-                if (c.Kind == ColKind.Bool) continue;
-                if (c.Thresholds.Count == 0)
-                {
-                    // A free encoded dimension: any uncovered point extends to
-                    // ±∞ in it, so the gap is unbounded.
-                    perColumn.Add(_ctx.MkTrue());
-                    continue;
-                }
-                var lhs = (ArithExpr)c.Const!;
-                var above = new List<BoolExpr>(c.Thresholds.Count);
-                var below = new List<BoolExpr>(c.Thresholds.Count);
-                foreach (var t in c.Thresholds)
-                {
-                    // Pattern thresholds match the column sort (Int/Real); an
-                    // affine refinement bound is harvested as Real (:1260), so lift
-                    // both to Real when either is Real before comparing.
-                    var (l, r) = (lhs.IsReal || t.IsReal) ? (ToReal(lhs), ToReal(t)) : (lhs, t);
-                    above.Add(_ctx.MkGt(l, r));
-                    below.Add(_ctx.MkLt(l, r));
-                }
-                var aboveAll = above.Count == 1 ? above[0] : _ctx.MkAnd(above.ToArray());
-                var belowAll = below.Count == 1 ? below[0] : _ctx.MkAnd(below.ToArray());
-                perColumn.Add(_ctx.MkOr(aboveAll, belowAll));
-            }
-            if (perColumn.Count == 0) return null;
-            return perColumn.Count == 1 ? perColumn[0] : _ctx.MkOr(perColumn.ToArray());
         }
 
         public static (WitnessModel Model, string Rendered) WitnessFrom(
