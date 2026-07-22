@@ -852,6 +852,133 @@ pure Grade(x: Integer): Integer {
     }
 
     // ------------------------------------------------------------------
+    // Round-31 — encoder-integration edges of the solver-side let-equalities.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void ArithmeticLet_MixedIntegerDecimal_WidensToDecimal_EqualityAsserts()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Fee(i: Integer, d: Decimal): Decimal {
+  let s = i + d;
+  if (i >= 5 && d >= 5.0) {
+    return table (s) {
+      (>= 10.0) => 1.0
+    };
+  }
+  return 0.0;
+}
+");
+        // :909 — `i + d` widens to Decimal (Trulic's rule: Real if EITHER operand
+        // is Decimal/Money), so column `s` is Real. Its const then matches
+        // `encode(i + d)` (also Real) and the defining equality `s == i + d`
+        // asserts; with `i >= 5 && d >= 5.0` that gives `s >= 10`, which `(>= 10.0)`
+        // covers → Verified. If `s` were mis-typed Integer the equality would skip
+        // on a sort mismatch and the table would not verify.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void ArithmeticLet_PureInteger_StaysInteger()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Fee(i: Integer, j: Integer): Integer {
+  let s = i + j;
+  if (i >= 5 && j >= 5) {
+    return table (s) {
+      (>= 10) => 1
+    };
+  }
+  return 0;
+}
+");
+        // Control: pure-Integer arithmetic stays Integer; `s == i + j`, `i,j >= 5`
+        // ⟹ `s >= 10`, which `(>= 10)` covers → Verified.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void RefinedAliasBinding_InheritedCheckAsserted_TableDischarges_NotRefused()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type PositiveInt: Integer check value > 0 rejects NonPositive(""np"")
+
+pure Grade(x: PositiveInt): Integer {
+  let s = x + 1;
+  return table (s) {
+    (> 1) => 1
+  };
+}
+");
+        // :1163 — the non-column binding `x: PositiveInt` is minted at its BASE
+        // sort (Int, not an uninterpreted alias sort) and its inherited check
+        // `x > 0` is asserted. So `x + 1` encodes, the equality `s == x + 1`
+        // asserts, and `x > 0 ⟹ s > 1` — which `(> 1)` covers → Verified. Without
+        // resolving the base sort + inherited check, `x` is uninterpreted, the
+        // equality is skipped, and the table Refuses / leaves a spurious gap.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void UnreachableSizeGuardBranch_DomainAxiomAsserted_NoFalseGap()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Pick(items: List<Integer>, x: Integer): Integer {
+  if (items.length < 0) {
+    return table (x) {
+      (> 0) => 1
+    };
+  }
+  return 0;
+}
+");
+        // :471 — `items.length >= 0` is a domain axiom the encoder records for the
+        // heuristic size projection. Asserting it makes the `items.length < 0`
+        // branch UNSAT (unreachable), so the table there discharges vacuously
+        // rather than reporting a false bounded gap / dead row over an impossible
+        // path. Without the axiom, Z3 makes length negative and the branch looks
+        // reachable → a false non-Verified result.
+        var cov = Assert.Single(Coverage(results));
+        Assert.NotEqual(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void SatisfiableSizeGuardBranch_StaysReachable_NotVacuous()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Pick(items: List<Integer>, x: Integer): Integer {
+  if (items.length > 0) {
+    return table (x) {
+      (> 0) => 1
+    };
+  }
+  return 0;
+}
+");
+        // Control: `items.length > 0` is satisfiable under `length >= 0`, so the
+        // branch stays reachable — the domain axiom must not vacuously verify it.
+        // The guard on `items.length` does not constrain the independent column
+        // `x`, so `(> 0)` leaves x <= 0 uncovered → open domain Refused (a genuine
+        // non-Verified, proving the branch is still analyzed).
+        var cov = Assert.Single(Coverage(results));
+        Assert.NotEqual(VerificationState.Verified, cov.State);
+    }
+
+    // ------------------------------------------------------------------
     // :1912 — a match-arm payload binder that REUSES the subject name shadows
     // the subject there, so the subject-pattern guard (`Bumped(x)` on the
     // numeric payload column) must be skipped, not encoded → false Refuse.

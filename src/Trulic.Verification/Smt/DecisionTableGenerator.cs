@@ -468,6 +468,10 @@ internal static class DecisionTableGenerator
             var constraints = new List<BoolExpr>();
             enc.CollectRefinements(columns, constraints);
             enc.CollectGuards(columns, guards, lets, scope, constraints);
+            // Capture the encoder's accumulated non-negativity / domain axioms
+            // (e.g. `items.length >= 0`) AFTER all encoding, so both the solver and
+            // the boundedness region reason over them (:471).
+            enc.CollectDomainAxioms(constraints);
             foreach (var c in constraints) solver.Assert(c);
 
             // A purely-Boolean table is a FINITE domain: no bounded-vs-open
@@ -702,6 +706,10 @@ internal static class DecisionTableGenerator
             var constraints = new List<BoolExpr>();
             enc.CollectRefinements(columns, constraints);
             enc.CollectGuards(columns, guards, lets, scope, constraints);
+            // Capture the encoder's accumulated non-negativity / domain axioms
+            // (e.g. `items.length >= 0`) AFTER all encoding, so both the solver and
+            // the boundedness region reason over them (:471).
+            enc.CollectDomainAxioms(constraints);
             foreach (var c in constraints) solver.Assert(c);
             solver.Assert(row);
             solver.Assert(ctx.MkNot(prior));
@@ -902,15 +910,33 @@ internal static class DecisionTableGenerator
                 // refinement (`x - 5` over `x: PositiveInt` can be ≤ 0). Resolving
                 // to the base (Integer / Decimal) types a `let s = x + 1` column so
                 // the solver-side `s == x + 1` equality can narrow it, WITHOUT
-                // falsely inheriting the operand's `value > 0` check.
-                var opType = ResolveDeclaredType(b.Left, scope, analysis)
-                    ?? ResolveDeclaredType(b.Right, scope, analysis);
-                return opType is null ? null : analysis.ResolveBaseTypeName(opType);
+                // falsely inheriting the operand's `value > 0` check. Trulic WIDENS
+                // to Decimal when EITHER operand is Decimal/Money (mirroring
+                // NumericNarrowingAnalyzer), so `i + d` is Decimal — its column
+                // const is Real, matching `encode(i + d)` so the defining equality
+                // asserts instead of being skipped on a sort mismatch (:909).
+                var leftBase = BaseTypeOf(b.Left, scope, analysis);
+                var rightBase = BaseTypeOf(b.Right, scope, analysis);
+                if (IsRealBase(leftBase)) return leftBase;
+                if (IsRealBase(rightBase)) return rightBase;
+                return leftBase ?? rightBase;
             }
             default:
                 return null;
         }
     }
+
+    private static string? BaseTypeOf(
+        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        var t = ResolveDeclaredType(node, scope, analysis);
+        return t is null ? null : analysis.ResolveBaseTypeName(t);
+    }
+
+    // Whether a base primitive type name maps to the Z3 Real sort (Decimal /
+    // Money), so arithmetic widening picks it over an Integer operand.
+    private static bool IsRealBase(string? baseType) =>
+        baseType is not null && ClassifyColumn(baseType) == ColKind.Real;
 
     /// <summary>
     /// Resolve a member of <paramref name="objType"/>. An owner-qualified variant
@@ -1070,6 +1096,22 @@ internal static class DecisionTableGenerator
             }
         }
 
+        /// <summary>
+        /// Append the universally-true domain facts the encoder accumulated while
+        /// building the rows / refinements / guards / let-equalities — chiefly the
+        /// non-negativity of a heuristic size projection (<c>items.length &gt;=
+        /// 0</c>, #500). Without them Z3 could make <c>items.length</c> negative and
+        /// treat an unreachable <c>length &lt; 0</c> branch as reachable, reporting
+        /// a bounded gap / dead row that can't occur at runtime (:471). Call AFTER
+        /// all other encoding so every accumulated axiom is captured, and assert the
+        /// result into the solver AND the boundedness region.
+        /// </summary>
+        public void CollectDomainAxioms(List<BoolExpr> into)
+        {
+            foreach (var axiom in _encoder.DomainAxioms)
+                into.Add(axiom);
+        }
+
         // Encode a String-hybrid column's inherited refinement over the literal-id
         // map: conjunction/disjunction/negation of `value == "lit"` / `value !=
         // "lit"` comparisons. Any other shape (ordering `<`/`>`, a length/format
@@ -1159,8 +1201,27 @@ internal static class DecisionTableGenerator
             foreach (var c in columns) { env[c.Label] = c.Const!; byLabel[c.Label] = c; }
             var bindingEnv = new Dictionary<string, Expr>(env, System.StringComparer.Ordinal);
             foreach (var (name, type) in scope)
-                if (!bindingEnv.ContainsKey(name))
-                    bindingEnv[name] = _ctx.MkConst($"__bind_{name}", SmtTypeMapping.SortFor(_ctx, type));
+            {
+                if (bindingEnv.ContainsKey(name)) continue;
+                // Mint the binding's const at its BASE SMT sort (resolving the alias
+                // chain to a primitive), not an uninterpreted alias sort — so a
+                // refined-alias binding (`x: PositiveInt`) is an Int, `x + 1`
+                // encodes, and the defining equality can assert. Then assert the
+                // binding's inherited refined-alias checks bound to its const, the
+                // same refined-domain handling a table column receives, so the
+                // discharge ranges over the refined domain (`x > 0`) instead of a
+                // free base value (:1163). An unmodellable check is skipped (a
+                // larger domain — sound, never a silent pass).
+                var baseType = _analysis.ResolveBaseTypeName(type) ?? type;
+                var bindConst = _ctx.MkConst($"__bind_{name}", SmtTypeMapping.SortFor(_ctx, baseType));
+                bindingEnv[name] = bindConst;
+                var checkEnv = new Dictionary<string, Expr> { ["value"] = bindConst };
+                foreach (var clause in _analysis.CollectInheritedChecks(type))
+                {
+                    try { into.Add(_encoder.EncodeBool(clause.Condition, checkEnv)); }
+                    catch (EncoderUnknownException) { /* unmodellable — skip (sound) */ }
+                }
+            }
 
             // Solver-side let-equalities (subsumes the collector-side alias remap):
             // for every in-scope `let name = initializer`, assert
