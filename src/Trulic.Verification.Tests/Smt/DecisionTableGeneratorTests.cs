@@ -1865,6 +1865,162 @@ pure Route(x: Integer): Integer {
     }
 
     // ------------------------------------------------------------------
+    // Round-19 Codex :1563 — a match-arm `when` guard is carried into the arm
+    // body as a path predicate, so a table exhaustive on the guarded path isn't
+    // a false gap (the match-arm analog of the if-branch guard).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void MatchArmWhenGuard_ExhaustiveOnGuardedPath_IsVerified_NotFalseGap()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union Ev {
+  Bumped(Amount: Integer)
+  Reset
+}
+
+pure Route(e: Ev): Integer {
+  return match e {
+    Bumped(x) when x < 0 => table (x) {
+      (< 0) => 1
+    }
+    Reset => 0
+  };
+}
+");
+        // The arm runs only when `x < 0`, so `(< 0)` is exhaustive on that path —
+        // Verified (pre-fix the guard wasn't carried → false open Refusal).
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void MatchArmWhenGuard_Unencodable_Refuses_NotFalseFailed()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union Ev {
+  Bumped(Amount: Integer)
+  Reset
+}
+
+pure Route(e: Ev): Integer {
+  return match e {
+    Bumped(x) when Check(x) => table (x) {
+      (< 0) => 1
+    }
+    Reset => 0
+  };
+}
+");
+        // The guard references the column but can't be encoded → Refused, never a
+        // false Failed while ignoring it.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+    }
+
+    [Fact]
+    public void MatchArmWhenGuard_ShadowedByInnerLet_GuardDropped_NoFalseUnreachable()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union Ev {
+  Bumped(Amount: Integer)
+  Reset
+}
+
+pure Route(e: Ev, y: Integer): Integer {
+  return match e {
+    Bumped(x) when x < 0 => {
+      let x = y;
+      return table (x) {
+        (10) => 1
+        (_) => 2
+      };
+    }
+    Reset => 0
+  };
+}
+");
+        // The inner `let x` shadows the guarded `x`, so the arm's `x < 0` guard is
+        // dropped for the inner table — the `(10)` row stays reachable.
+        Assert.DoesNotContain(Reachability(results),
+            r => r.State == VerificationState.Failed);
+    }
+
+    // ------------------------------------------------------------------
+    // Round-19 Codex :1449 — a QUALIFIED match pattern types its payload from
+    // its own union even when the bare variant name collides across unions
+    // (the owner disambiguates, bypassing the bare-name poison).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void QualifiedMatchPattern_CollidingBareVariant_TypesFromOwner_GapCaught()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union SomeUnion {
+  Bumped(Amount: Integer)
+  Reset
+}
+
+union OtherUnion {
+  Bumped(Label: String)
+  Idle
+}
+
+pure Route(e: SomeUnion): Integer {
+  return match e {
+    Bumped { Amount: a } => table (a) {
+      (< 0) => 1
+      (>= 10) => 2
+    }
+    Reset => 0
+  };
+}
+");
+        // Both unions declare a `Bumped` of differing payload, so the bare-name
+        // index is poisoned. The subject `e: SomeUnion` lets the rewriter qualify
+        // the named pattern to `SomeUnion.Variants.Bumped`, so `a` types from
+        // SomeUnion's Integer field and the [0,10) gap is Failed — not Refused.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
+
+    // ------------------------------------------------------------------
+    // Round-19 Copilot :818 — a 0-arity table's vacuously-catch-all first row
+    // makes a later `()` row dead; verify it is flagged (the reachability
+    // discharge already catches it — see the reply on that thread).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void ZeroArityTable_DuplicateCatchAllRow_IsFlaggedUnreachable()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(): Integer {
+  return table () {
+    () => 1
+    () => 2
+  };
+}
+");
+        // A 0-column table's `()` row matches everything, so the second `()` row
+        // is dead under first-match. `RowConstraint` is `true` for a 0-pattern
+        // row, so row 1's `true ∧ ¬true` is UNSAT → flagged unreachable.
+        var dead = Assert.Single(Reachability(results), r => r.State == VerificationState.Failed);
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
+    }
+
+    // ------------------------------------------------------------------
     // Round-18 Codex :1481 — a path guard is DROPPED when a binder re-binds the
     // name it references, so it isn't asserted over a shadowing same-named column
     // (a false TableRowUnreachable otherwise).

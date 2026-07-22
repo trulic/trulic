@@ -296,6 +296,32 @@ public class ModuleAnalysisTests
     }
 
     [Fact]
+    public void OwnerQualifiedPayload_BypassesBareNamePoison()
+    {
+        // Codex #394 :1449: two visible unions each declare a `Bumped` of differing
+        // payload → the BARE-name index is poisoned (ambiguous). The OWNER-keyed
+        // lookup disambiguates, so a qualified pattern types from its own union.
+        var module = TrulicParser.Parse(
+            "module M\n" +
+            "union SomeUnion {\n  Bumped(Amount: Integer)\n}\n" +
+            "union OtherUnion {\n  Bumped(Amount: String)\n}\n");
+        var analysis = ModuleAnalysis.Build(module);
+
+        // Bare name is poisoned...
+        Assert.Null(analysis.VariantPayloadTypeName("Bumped", 0));
+        Assert.Null(analysis.VariantNamedFieldTypeName("Bumped", "Amount"));
+        // ...but the owner-qualified lookup resolves each union's own field.
+        Assert.Equal("Integer", analysis.VariantPayloadTypeName("SomeUnion", "Bumped", 0));
+        Assert.Equal("String", analysis.VariantPayloadTypeName("OtherUnion", "Bumped", 0));
+        Assert.Equal("Integer", analysis.VariantNamedFieldTypeName("SomeUnion", "Bumped", "Amount"));
+        Assert.Equal("String", analysis.VariantNamedFieldTypeName("OtherUnion", "Bumped", "Amount"));
+        // Unknown owner / field / index → null.
+        Assert.Null(analysis.VariantPayloadTypeName("Ghost", "Bumped", 0));
+        Assert.Null(analysis.VariantPayloadTypeName("SomeUnion", "Bumped", 1));
+        Assert.Null(analysis.VariantNamedFieldTypeName("SomeUnion", "Bumped", "Ghost"));
+    }
+
+    [Fact]
     public void VariantIndexing_TransitiveNonDirectImport_DoesNotPoison()
     {
         // Variant visibility is DIRECT-import only (own-only, #469): A imports B,

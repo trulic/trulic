@@ -1433,6 +1433,21 @@ internal static class DecisionTableGenerator
             var variant = MatchArmSubsumption.VariantName(pattern);
             if (variant is null) return armScope;
 
+            // When the pattern QUALIFIES its union (`SomeUnion.Variants.Bumped` —
+            // the form the UfcsRewriter produces once the subject's union type is
+            // known), prefer the owner-keyed lookup: it bypasses the bare-name
+            // poison, so a qualified pattern types even when the bare variant name
+            // collides across unions (#394 :1449). Fall back to the bare-name
+            // (poison-honest) lookup when unqualified or the owner is unknown.
+            var owner = PatternUnionOwner(pattern);
+
+            string? Positional(int i) =>
+                (owner is not null ? analysis.VariantPayloadTypeName(owner, variant, i) : null)
+                ?? analysis.VariantPayloadTypeName(variant, i);
+            string? Named(string field) =>
+                (owner is not null ? analysis.VariantNamedFieldTypeName(owner, variant, field) : null)
+                ?? analysis.VariantNamedFieldTypeName(variant, field);
+
             void Bind(string name, string? declaredType)
             {
                 if (name == "_") return;
@@ -1446,7 +1461,7 @@ internal static class DecisionTableGenerator
                     // Positional destructuring: `Bumped(amount, _)`.
                     for (var i = 0; i < call.Arguments.Count; i++)
                         if (call.Arguments[i] is IdentifierExpr id)
-                            Bind(id.Name, analysis.VariantPayloadTypeName(variant, i));
+                            Bind(id.Name, Positional(i));
                     break;
                 case ConstructExpr ctor:
                     // Named destructuring: `Bumped { Amount: a }` — bind by field
@@ -1455,10 +1470,30 @@ internal static class DecisionTableGenerator
                     // so a variant/shape name collision types over the variant.
                     foreach (var asn in ctor.Assignments)
                         if (asn is FieldAssignment { Path.Count: 1 } fa && fa.Value is IdentifierExpr id)
-                            Bind(id.Name, analysis.VariantNamedFieldTypeName(variant, fa.Path[0]));
+                            Bind(id.Name, Named(fa.Path[0]));
                     break;
             }
             return armScope;
+        }
+
+        // The union owner a match pattern names, or null when unqualified. The
+        // rewriter emits `Union.Variants.Variant`; an unrewritten qualified
+        // pattern is `Union.Variant`. Reads the owner from the segment before the
+        // variant (skipping the `Variants` holder).
+        private static string? PatternUnionOwner(AstNode pattern) => pattern switch
+        {
+            CallExpr { Target: { } target } => PatternUnionOwner(target),
+            ConstructExpr ctor => QualifiedOwner(ctor.Type.Name.Split('.')),
+            QualifiedIdentifierExpr q => QualifiedOwner(q.Parts),
+            _ => null,
+        };
+
+        private static string? QualifiedOwner(IReadOnlyList<string> parts)
+        {
+            if (parts.Count < 2) return null;
+            if (parts[parts.Count - 2] == "Variants")
+                return parts.Count >= 3 ? parts[parts.Count - 3] : null;
+            return parts[parts.Count - 2];
         }
 
         private static void Visit(
@@ -1559,8 +1594,16 @@ internal static class DecisionTableGenerator
                         var armGuards = guards;
                         foreach (var bound in ArmBoundNames(arm.Pattern))
                             armGuards = DropShadowed(armGuards, bound);
+                        // The `when` guard is evaluated on arm ENTRY (under the
+                        // outer guards only — never asserted over itself); the body
+                        // executes only when it holds, so the body carries it as a
+                        // path predicate (the match-arm analog of the if-branch
+                        // guard, #394 :1563).
                         if (arm.Guard is not null) Visit(arm.Guard, armScope, sites, analysis, armGuards);
-                        Visit(arm.Body, armScope, sites, analysis, armGuards);
+                        var bodyGuards = arm.Guard is not null
+                            ? Append(armGuards, new PathGuard(arm.Guard, false))
+                            : armGuards;
+                        Visit(arm.Body, armScope, sites, analysis, bodyGuards);
                     }
                     break;
                 case BinaryExpr be:

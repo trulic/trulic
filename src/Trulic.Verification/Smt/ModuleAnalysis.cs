@@ -57,6 +57,13 @@ internal sealed class ModuleAnalysis
     // differing type poison that (variant, field) so the bind un-types honestly.
     private readonly IReadOnlyDictionary<string, Dictionary<string, string>> _variantNamedFieldTypes;
 
+    // Owner-QUALIFIED payload types keyed by (union, variant): a match pattern
+    // that names its union (`SomeUnion.Variants.Bumped`) types from THIS union's
+    // variant even when the bare variant name is ambiguous across unions (#394
+    // :1449). The owner disambiguates, so no bare-name poison applies.
+    private readonly IReadOnlyDictionary<(string Union, string Variant), IReadOnlyList<string>> _ownerPositionalFieldTypes;
+    private readonly IReadOnlyDictionary<(string Union, string Variant), Dictionary<string, string>> _ownerNamedFieldTypes;
+
     private ModuleAnalysis(
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<string, TypeAliasDecl> aliases,
@@ -64,7 +71,9 @@ internal sealed class ModuleAnalysis
         IReadOnlyDictionary<string, string> fieldAliasBase,
         IReadOnlyDictionary<string, TypeAliasDecl> allAliasesByName,
         IReadOnlyDictionary<string, IReadOnlyList<string>> variantPositionalFieldTypes,
-        IReadOnlyDictionary<string, Dictionary<string, string>> variantNamedFieldTypes)
+        IReadOnlyDictionary<string, Dictionary<string, string>> variantNamedFieldTypes,
+        IReadOnlyDictionary<(string, string), IReadOnlyList<string>> ownerPositionalFieldTypes,
+        IReadOnlyDictionary<(string, string), Dictionary<string, string>> ownerNamedFieldTypes)
     {
         FunctionsByName = functions;
         AliasesByName = aliases;
@@ -73,6 +82,8 @@ internal sealed class ModuleAnalysis
         _allAliasesByName = allAliasesByName;
         _variantPositionalFieldTypes = variantPositionalFieldTypes;
         _variantNamedFieldTypes = variantNamedFieldTypes;
+        _ownerPositionalFieldTypes = ownerPositionalFieldTypes;
+        _ownerNamedFieldTypes = ownerNamedFieldTypes;
     }
 
     public static ModuleAnalysis Build(ModuleDecl module) => Build(module, new[] { module });
@@ -253,11 +264,41 @@ internal sealed class ModuleAnalysis
         // shape owns the aggregate `(name, field)` entry.
         var variantNamed = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         var poisonedNamedKeys = new HashSet<(string, string)>();
+        // Owner-QUALIFIED payload types, keyed by (union, variant), for a match
+        // pattern that names its union (`SomeUnion.Variants.Bumped(x)` — the form
+        // the UfcsRewriter produces when the subject's union type is known). The
+        // owner disambiguates, so these are NOT poisoned by a same-named variant
+        // in a DIFFERENT union: a qualified pattern types even when the bare name
+        // is ambiguous (#394 :1449). Only two same-NAMED unions (rare) poison a
+        // shared (union, variant) key.
+        var ownerPositional = new Dictionary<(string, string), IReadOnlyList<string>>();
+        var ownerNamed = new Dictionary<(string, string), Dictionary<string, string>>();
+        var poisonedOwnerKeys = new HashSet<(string, string)>();
         var variantFieldType = new Dictionary<(string, string), string>();
         var poisonedVariantKeys = new HashSet<(string, string)>();
         foreach (var union in VisibleUnions(module, byName))
             foreach (var variant in union.Variants)
             {
+                var okey = (union.Name, variant.Name);
+                if (!poisonedOwnerKeys.Contains(okey))
+                {
+                    var orderedByOwner = variant.Fields.Select(f => f.Type.Name).ToList();
+                    if (ownerPositional.TryGetValue(okey, out var seenOwner)
+                        && !seenOwner.SequenceEqual(orderedByOwner, StringComparer.Ordinal))
+                    {
+                        // Two same-named unions declare this variant differently.
+                        ownerPositional.Remove(okey);
+                        ownerNamed.Remove(okey);
+                        poisonedOwnerKeys.Add(okey);
+                    }
+                    else
+                    {
+                        ownerPositional[okey] = orderedByOwner;
+                        var byFieldOwner = new Dictionary<string, string>(StringComparer.Ordinal);
+                        foreach (var f in variant.Fields) byFieldOwner[f.Name] = f.Type.Name;
+                        ownerNamed[okey] = byFieldOwner;
+                    }
+                }
                 if (!poisonedPositional.Contains(variant.Name))
                 {
                     var ordered = variant.Fields.Select(f => f.Type.Name).ToList();
@@ -334,7 +375,8 @@ internal sealed class ModuleAnalysis
             }
 
         return new ModuleAnalysis(
-            functions, aliases, fieldTypes, fieldAliasBase, allAliases, variantPositional, variantNamed);
+            functions, aliases, fieldTypes, fieldAliasBase, allAliases, variantPositional, variantNamed,
+            ownerPositional, ownerNamed);
     }
 
     /// <summary>
@@ -401,6 +443,31 @@ internal sealed class ModuleAnalysis
     /// </summary>
     public string? VariantNamedFieldTypeName(string variantName, string fieldName) =>
         _variantNamedFieldTypes.TryGetValue(variantName, out var byField)
+            && byField.TryGetValue(fieldName, out var type)
+            ? type
+            : null;
+
+    /// <summary>
+    /// The declared payload-field type at positional index
+    /// <paramref name="index"/> of variant <paramref name="variantName"/> in the
+    /// NAMED union <paramref name="unionName"/> — for a match pattern that
+    /// qualifies its union (<c>SomeUnion.Variants.Bumped(x)</c>). Because the
+    /// owner disambiguates, this bypasses the bare-name poison, so a qualified
+    /// pattern types even when the bare variant name collides across unions
+    /// (#394 :1449). Null when unknown, out of range, or the (union, variant)
+    /// key is poisoned by two same-named unions.
+    /// </summary>
+    public string? VariantPayloadTypeName(string unionName, string variantName, int index) =>
+        _ownerPositionalFieldTypes.TryGetValue((unionName, variantName), out var types)
+            && index >= 0 && index < types.Count
+            ? types[index]
+            : null;
+
+    /// <summary>The named analog of the owner-qualified positional lookup — the
+    /// declared type of field <paramref name="fieldName"/> on variant
+    /// <paramref name="variantName"/> of union <paramref name="unionName"/>.</summary>
+    public string? VariantNamedFieldTypeName(string unionName, string variantName, string fieldName) =>
+        _ownerNamedFieldTypes.TryGetValue((unionName, variantName), out var byField)
             && byField.TryGetValue(fieldName, out var type)
             ? type
             : null;
