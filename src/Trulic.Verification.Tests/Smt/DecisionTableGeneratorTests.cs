@@ -1736,4 +1736,68 @@ shape Bumped {
         Assert.Equal(VerificationState.Failed, cov.State);
         Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
     }
+
+    // ------------------------------------------------------------------
+    // Round-15 Codex :453 — the bounded-vs-open TAIL probe maps its three
+    // solver statuses to distinct verdicts. Only a CONCLUSIVE UNSATISFIABLE tail
+    // may Fail; an UNKNOWN tail (nonlinear refinement / timeout) must surface as
+    // Unverified, never a build-breaking bounded Failed (ADR-0003).
+    // ------------------------------------------------------------------
+
+    private static ModuleVcSubject TailSubject() => new(
+        EntryName: "vc.test",
+        SourceFile: "t.trulic",
+        Line: 1,
+        Column: 1,
+        TargetFunction: "T.F",
+        Claim: ModuleVcClaim.DecisionTableCoverage,
+        Tier: VcTier.Fast,
+        Discharge: (_, _) => null!);
+
+    private static (WitnessModel Model, string Rendered) TailWitness() =>
+        (new WitnessModel(WitnessKind.Primitive, PrimitiveValue: "0"), "x = 0");
+
+    [Fact]
+    public void ClassifyTailStatus_UnknownTail_IsUnverified_NotFailed()
+    {
+        // The load-bearing branch (Codex :453): an UNDECIDED tail — the solver
+        // could not tell whether the uncovered region extends past all thresholds
+        // (a nonlinear refinement or a timeout) — must map to Unverified, NEVER a
+        // build-breaking bounded Failed (ADR-0003). Pin the mapping directly; a
+        // trivial check first gives the solver a defined ReasonUnknown to read.
+        using var ctx = new Microsoft.Z3.Context();
+        using var solver = ctx.MkSolver();
+        solver.Check();
+
+        var result = DecisionTableGenerator.ClassifyTailStatus(
+            Microsoft.Z3.Status.UNKNOWN, TailSubject(), solver, TailWitness(), "Ctx");
+
+        Assert.NotEqual(VerificationState.Failed, result.State);
+        Assert.Equal(VerificationState.Unverified, result.State);
+        Assert.NotEqual(VerificationFailureReason.TableCoverageGap, result.Reason);
+    }
+
+    [Fact]
+    public void ClassifyTailStatus_UnsatTail_IsBoundedFailed()
+    {
+        // Control: a conclusive UNSATISFIABLE tail is a genuine bounded hole.
+        using var ctx = new Microsoft.Z3.Context();
+        using var solver = ctx.MkSolver();
+        var result = DecisionTableGenerator.ClassifyTailStatus(
+            Microsoft.Z3.Status.UNSATISFIABLE, TailSubject(), solver, TailWitness(), "Ctx");
+        Assert.Equal(VerificationState.Failed, result.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, result.Reason);
+    }
+
+    [Fact]
+    public void ClassifyTailStatus_SatTail_IsOpenDomainRefused()
+    {
+        // Control: a SATISFIABLE tail witnesses an unbounded uncovered tail.
+        using var ctx = new Microsoft.Z3.Context();
+        using var solver = ctx.MkSolver();
+        var result = DecisionTableGenerator.ClassifyTailStatus(
+            Microsoft.Z3.Status.SATISFIABLE, TailSubject(), solver, TailWitness(), "Ctx");
+        Assert.Equal(VerificationState.Refused, result.State);
+        Assert.Equal(VerificationFailureReason.TableDomainOpen, result.Reason);
+    }
 }

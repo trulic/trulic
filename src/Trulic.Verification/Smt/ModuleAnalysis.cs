@@ -124,6 +124,40 @@ internal sealed class ModuleAnalysis
     }
 
     /// <summary>
+    /// The shape / entity declarations that may contribute a
+    /// <c>(TypeName, field)</c> field-type ENTRY for <paramref name="module"/>:
+    /// its own aggregates plus those it DIRECTLY imports, honoring selective
+    /// imports (same rule as <see cref="VisibleUnions"/>). A non-imported (or
+    /// non-selected) same-named aggregate must not overwrite a visible one's key
+    /// with a hidden field type (#394 review — a false Failed/Refused otherwise).
+    /// This governs only WHICH aggregate owns a key; a selected type's field
+    /// alias still resolves its base through the transitive
+    /// <see cref="ImportClosure"/> (that loop stays transitive for #364 chains).
+    /// </summary>
+    private static IEnumerable<(string Name, IReadOnlyList<FieldDecl> Fields)> VisibleAggregates(
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    {
+        foreach (var s in module.Declarations.OfType<ShapeDecl>())
+            yield return (s.Name, s.Fields);
+        foreach (var e in module.Declarations.OfType<EntityDecl>())
+            yield return (e.Name, e.Fields);
+        foreach (var import in module.Imports)
+        {
+            if (!byName.TryGetValue(import.ModulePath, out var source))
+                continue;
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null; // bare import → all of the source's own aggregates
+            foreach (var s in source.Declarations.OfType<ShapeDecl>())
+                if (selected is null || selected.Contains(s.Name))
+                    yield return (s.Name, s.Fields);
+            foreach (var e in source.Declarations.OfType<EntityDecl>())
+                if (selected is null || selected.Contains(e.Name))
+                    yield return (e.Name, e.Fields);
+        }
+    }
+
+    /// <summary>
     /// Build per-module analysis. <paramref name="allModules"/> is the full set
     /// in scope: function and alias resolution stays scoped to
     /// <paramref name="module"/> (existing behavior), but member-projection
@@ -150,36 +184,35 @@ internal sealed class ModuleAnalysis
         // Member-typing indexing is scoped to what `module` can actually SEE,
         // not the whole run — a non-imported module cannot be referenced in valid
         // Trulic, so excluding it regresses no valid program while stopping
-        // cross-boundary interference (an unrelated shape/entity/alias/variant
-        // sharing a name would otherwise occupy or poison a key). Two visibility
-        // rules, both preserving #364 imported member typing:
-        //  - shapes/entities/aliases use the TRANSITIVE module import closure
-        //    (`visibleModules`) — a directly-imported shape's field alias may live
-        //    in a module that shape's module imports, so the chain needs transit;
-        //  - unions use `VisibleUnions` — self + DIRECT imports honoring selective
-        //    `import B { … }` symbol lists (own-only, #469), since a match arm can
-        //    only name a variant of a union the module itself imports.
+        // cross-boundary interference (an unrelated/hidden shape/entity/alias/
+        // variant sharing a name would otherwise occupy, overwrite, or poison a
+        // key — a false Failed/Refused). Two axes, both preserving #364:
+        //  - WHICH declaration OWNS a `(name, field)` entry (aggregates) or a
+        //    variant name is `own + DIRECT selective imports` (`VisibleAggregates`
+        //    / `VisibleUnions`, honoring `import B { … }` lists, #469): a module
+        //    can only name a type/union it imports, so a hidden same-named one
+        //    must not take its key;
+        //  - HOW a visible type's field alias resolves its base uses the
+        //    TRANSITIVE module import closure (`visibleModules`, the alias loop) —
+        //    a directly-imported shape's field alias may live in a module that
+        //    shape's module imports, so the chain needs transit.
         var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
         foreach (var m in allModules)
             byName[m.Name] = m; // names are unique per run; last-wins is harmless
         var visibleModules = ImportClosure(module, byName);
 
-        // Shapes/entities index unconditionally within the closure (last-wins on
-        // a name clash, matching the alias table below).
-        void Index(string typeName, IReadOnlyList<FieldDecl> fields)
-        {
+        // Pass 1 — shapes/entities contribute their field-type entries, winning
+        // any name clash with a variant (declared aggregate types take
+        // precedence). Contribution is scoped to `VisibleAggregates` (own +
+        // DIRECT selective imports), NOT the transitive module closure: a hidden
+        // (non-imported / non-selected) same-named aggregate must not overwrite a
+        // visible one's `(name, field)` key with a field type the module cannot
+        // reference — that produced a false Failed/Refused (#394 review). Alias
+        // chains still resolve transitively (the alias loop below), so a selected
+        // type's field alias defined in a transitively-imported module resolves.
+        foreach (var (name, fields) in VisibleAggregates(module, byName))
             foreach (var f in fields)
-                fieldTypes[(typeName, f.Name)] = f.Type;
-        }
-        // Pass 1 — shapes/entities across the closure, so they win any name
-        // clash with a variant (declared aggregate types take precedence).
-        foreach (var m in visibleModules)
-        {
-            foreach (var shape in m.Declarations.OfType<ShapeDecl>())
-                Index(shape.Name, shape.Fields);
-            foreach (var entity in m.Declarations.OfType<EntityDecl>())
-                Index(entity.Name, entity.Fields);
-        }
+                fieldTypes[(name, f.Name)] = f.Type;
         // Pass 2 — union variant payload fields, so a projection column bound
         // from an event field (`evt.Amount`) types (#394). Add-if-absent so a
         // variant never clobbers a shape/entity field. Variant-vs-variant

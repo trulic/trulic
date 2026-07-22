@@ -222,6 +222,40 @@ public class ModuleAnalysisTests
     }
 
     [Fact]
+    public void ShapeIndexing_SelectiveImport_HiddenAggregateDoesNotOverwriteEntry()
+    {
+        // Codex #394 review: aggregate field-type ENTRIES honor selective
+        // imports. A imports only `Visible` from B, but B ALSO declares a
+        // non-selected shape `Local`; that hidden `B.Local` must not overwrite
+        // A's own `Local` entry (last-wins pass-1 leak → a false Failed/Refused).
+        var a = TrulicParser.Parse(
+            "module A\nimport B { Visible }\nshape Local {\n  Amount: String\n}");
+        var b = TrulicParser.Parse(
+            "module B\nshape Visible {\n  X: Integer\n}\nshape Local {\n  Amount: Decimal\n}");
+
+        var analysis = ModuleAnalysis.Build(a, new[] { a, b });
+        // A's own Local wins its key; B's hidden Local (Decimal) never contributes.
+        Assert.Equal("String", analysis.MemberDeclaredTypeName("Local", "Amount"));
+        Assert.Equal("String", analysis.MemberBaseTypeName("Local", "Amount"));
+    }
+
+    [Fact]
+    public void ShapeIndexing_SelectivelyImportedShape_AliasFieldStillResolvesThroughChain()
+    {
+        // Control (#364 preserved): a SELECTED imported shape whose field is typed
+        // by an alias — the entry comes from the selected shape (visible), and the
+        // alias base still resolves through the transitive closure.
+        var a = TrulicParser.Parse(
+            "module A\nimport B { Invoice }\npure F(i: Invoice): Decimal { return i.Total; }");
+        var b = TrulicParser.Parse(
+            "module B\ntype Money: Decimal\nshape Invoice {\n  Total: Money\n}");
+
+        var analysis = ModuleAnalysis.Build(a, new[] { a, b });
+        Assert.Equal("Money", analysis.MemberDeclaredTypeName("Invoice", "Total"));
+        Assert.Equal("Decimal", analysis.MemberBaseTypeName("Invoice", "Total"));
+    }
+
+    [Fact]
     public void VariantIndexing_TransitiveNonDirectImport_DoesNotPoison()
     {
         // Variant visibility is DIRECT-import only (own-only, #469): A imports B,

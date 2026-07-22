@@ -444,22 +444,58 @@ internal static class DecisionTableGenerator
         var witness = Encoding.WitnessFrom(solver.Model, columns);
 
         var beyond = enc.BeyondAllThresholds(columns);
-        if (beyond is not null)
+        if (beyond is null)
         {
-            solver.Push();
-            solver.Assert(beyond);
-            var tail = solver.Check();
-            solver.Pop();
-            if (tail == Status.SATISFIABLE)
-            {
-                return Refused(subject, ModuleVcClaim.DecisionTableCoverage,
-                    VerificationFailureReason.TableDomainOpen,
-                    $"decision table in `{context}` has an open (unbounded) uncovered domain; " +
-                    "add a wildcard (_) catch-all row or bound the domain (TRULIC2014)");
-            }
+            // No unbounded-capable dimension (e.g. an all-finite space): the
+            // uncovered set is a missing combination — conclusively bounded, and
+            // no tail check ran, so there is no UNSAT-vs-UNKNOWN ambiguity here.
+            return CoverageGapFailed(subject, witness, context);
         }
 
-        return new VerificationResult(
+        solver.Push();
+        solver.Assert(beyond);
+        var tail = solver.Check();
+        solver.Pop();
+        return ClassifyTailStatus(tail, subject, solver, witness, context);
+    }
+
+    /// <summary>
+    /// Map the bounded-vs-open TAIL probe result to a verdict.
+    /// <c>SATISFIABLE</c> ⇒ an uncovered point lies past all thresholds ⇒ open
+    /// (unbounded) domain ⇒ <c>Refused</c> (add a wildcard). <c>UNSATISFIABLE</c>
+    /// ⇒ conclusively no such point ⇒ the hole is bounded ⇒ <c>Failed</c>.
+    /// <c>UNKNOWN</c> ⇒ the solver could NOT decide whether the uncovered region
+    /// extends past all thresholds (a nonlinear refinement, or a timeout) — so it
+    /// is neither a proven bounded hole nor a proven open tail. Asserting
+    /// <c>Failed</c> here would break a build on an undecided result, violating
+    /// the four-state contract (ADR-0003); surface the solver's UNKNOWN honestly
+    /// as <c>Unverified</c> instead. Internal so the three-way mapping is pinned
+    /// directly.
+    /// </summary>
+    internal static VerificationResult ClassifyTailStatus(
+        Status tail,
+        ModuleVcSubject subject,
+        Solver solver,
+        (WitnessModel Model, string Rendered) witness,
+        string context) =>
+        tail switch
+        {
+            Status.SATISFIABLE => Refused(subject, ModuleVcClaim.DecisionTableCoverage,
+                VerificationFailureReason.TableDomainOpen,
+                $"decision table in `{context}` has an open (unbounded) uncovered domain; " +
+                "add a wildcard (_) catch-all row or bound the domain (TRULIC2014)"),
+            Status.UNKNOWN => SolverUnknownResult(subject, ModuleVcClaim.DecisionTableCoverage, solver,
+                "decision-table coverage (bounded-vs-open tail probe)"),
+            // UNSATISFIABLE — conclusively bounded, the only status that may Fail.
+            _ => CoverageGapFailed(subject, witness, context),
+        };
+
+    /// <summary>A conclusively bounded coverage hole: <c>Failed</c> with the
+    /// uncovered witness (shared by the tail-UNSAT and no-unbounded-dimension
+    /// paths).</summary>
+    private static VerificationResult CoverageGapFailed(
+        ModuleVcSubject subject, (WitnessModel Model, string Rendered) witness, string context) =>
+        new(
             EntryName: subject.EntryName,
             SourceFile: subject.SourceFile,
             Line: subject.Line,
@@ -471,7 +507,6 @@ internal static class DecisionTableGenerator
             Reason: VerificationFailureReason.TableCoverageGap,
             Witness: witness.Model,
             Tier: VcTier.Fast);
-    }
 
     /// <summary>A purely-Boolean table's coverage gap: a finite domain, so a
     /// missing combination is simply Failed (no bounded-vs-open probe).</summary>
