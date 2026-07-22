@@ -866,9 +866,65 @@ internal static class DecisionTableGenerator
     /// and is kept. An unresolvable object is left unpeeled — the column then
     /// resolves null and the table Refuses honestly rather than mis-typing.
     /// </summary>
+    // Rewrite a transition arrow check / payload expression's `self.<field>`
+    // references (the UfcsRewriter's code-gen vocabulary) back to the bare field
+    // name the transition root scope + table columns use, so an arrow
+    // `check self.Balance >= 0` narrows a `table (Balance)` column (:209). The
+    // rewriter wraps ONLY field references as `self.<field>`, so any `self.X` is a
+    // field — strip it unconditionally. Recurses the boolean / arithmetic /
+    // projection forms a `check` condition or rejects payload can take.
+    private static AstNode StripSelfFieldRefs(AstNode node)
+    {
+        switch (node)
+        {
+            case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } m:
+                return new IdentifierExpr(m.MemberName, m.Location);
+            case QualifiedIdentifierExpr q when q.Parts.Count >= 2 && q.Parts[0] == "self":
+            {
+                if (q.Parts.Count == 2) return new IdentifierExpr(q.Parts[1], q.Location);
+                var parts = new List<string>(q.Parts.Count - 1);
+                for (var i = 1; i < q.Parts.Count; i++) parts.Add(q.Parts[i]);
+                return new QualifiedIdentifierExpr(parts, q.Location);
+            }
+            case BinaryExpr b:
+                return b with { Left = StripSelfFieldRefs(b.Left), Right = StripSelfFieldRefs(b.Right) };
+            case UnaryExpr u:
+                return u with { Operand = StripSelfFieldRefs(u.Operand) };
+            case MemberAccessExpr m2:
+                return m2 with { Object = StripSelfFieldRefs(m2.Object) };
+            case IndexExpr ix:
+                return ix with { Collection = StripSelfFieldRefs(ix.Collection), Index = StripSelfFieldRefs(ix.Index) };
+            case RoundedDivisionExpr rde:
+                return rde with
+                {
+                    Left = StripSelfFieldRefs(rde.Left),
+                    Right = StripSelfFieldRefs(rde.Right),
+                    Increment = rde.Increment is null ? null : StripSelfFieldRefs(rde.Increment),
+                };
+            case CallExpr c:
+            {
+                var args = new List<AstNode>(c.Arguments.Count);
+                foreach (var a in c.Arguments) args.Add(StripSelfFieldRefs(a));
+                return c with { Target = StripSelfFieldRefs(c.Target), Arguments = args };
+            }
+            default:
+                return node;
+        }
+    }
+
     private static AstNode PeelValueAccess(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
+        // A `with`-update value the rewriter touched carries a table input as
+        // `self.<field>`; normalize it to the bare field so the column matches the
+        // transition scope (and the normalized arrow-check guards). Guarded on
+        // `self` not being a real binding, so a genuine value named `self` is left
+        // alone (the rewriter's synthetic handle never appears in scope).
+        if (node is MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } selfField
+            && !scope.ContainsKey("self"))
+        {
+            node = new IdentifierExpr(selfField.MemberName, selfField.Location);
+        }
         while (node is MemberAccessExpr { MemberName: "Value" } m)
         {
             var objType = ResolveDeclaredType(m.Object, scope, analysis);
@@ -1189,6 +1245,25 @@ internal static class DecisionTableGenerator
             IReadOnlyDictionary<string, AstNode> lets, IReadOnlyDictionary<string, string> scope,
             List<BoolExpr> into)
         {
+            // Normalize a transition arrow's `self.<field>` references (the
+            // UfcsRewriter's code-gen vocabulary) back to the bare field name the
+            // transition scope + table columns use, so an arrow `check self.Balance
+            // >= 0` narrows a `let bal = Balance; table (bal)` column instead of
+            // being dropped over an unbound `self` → a false open/gap (:209). `self`
+            // is the rewriter's synthetic state handle and never appears in
+            // non-transition code, so this is a no-op there.
+            var normLets = new Dictionary<string, AstNode>(lets.Count, System.StringComparer.Ordinal);
+            foreach (var (n, init) in lets) normLets[n] = StripSelfFieldRefs(init);
+            var normGuards = new List<PathGuard>(guards.Count);
+            foreach (var g in guards)
+                normGuards.Add(g with
+                {
+                    Node = StripSelfFieldRefs(g.Node),
+                    CompanionGuard = g.CompanionGuard is null ? null : StripSelfFieldRefs(g.CompanionGuard),
+                });
+            lets = normLets;
+            guards = normGuards;
+
             // The COLUMN env keys each table column to its const — used for the
             // column-relevance gates (`ReferencesAnyColumn`) and String-hybrid
             // handling. The BINDING env additionally mints a const for every other
@@ -1200,27 +1275,39 @@ internal static class DecisionTableGenerator
             var byLabel = new Dictionary<string, Column>(System.StringComparer.Ordinal);
             foreach (var c in columns) { env[c.Label] = c.Const!; byLabel[c.Label] = c; }
             var bindingEnv = new Dictionary<string, Expr>(env, System.StringComparer.Ordinal);
-            foreach (var (name, type) in scope)
+            // The non-column bindings a let initializer or guard actually references
+            // (`order` in `order.Amount`, `x` in `let s = x + 1`). Only these need a
+            // minted const — an unrelated in-scope binding is never encoded, so
+            // minting it (and asserting its refined check) would needlessly Refuse a
+            // table that doesn't use it.
+            var referenced = new HashSet<string>(System.StringComparer.Ordinal);
+            foreach (var (_, init) in lets) CollectFreeIdentifiers(init, referenced);
+            foreach (var g in guards)
             {
-                if (bindingEnv.ContainsKey(name)) continue;
+                if (g.SubjectVar is null && g.RowPatterns is null) CollectFreeIdentifiers(g.Node, referenced);
+                if (g.CompanionGuard is { } comp) CollectFreeIdentifiers(comp, referenced);
+            }
+            foreach (var name in referenced)
+            {
+                if (bindingEnv.ContainsKey(name) || !scope.TryGetValue(name, out var type)) continue;
                 // Mint the binding's const at its BASE SMT sort (resolving the alias
                 // chain to a primitive), not an uninterpreted alias sort — so a
                 // refined-alias binding (`x: PositiveInt`) is an Int, `x + 1`
                 // encodes, and the defining equality can assert. Then assert the
                 // binding's inherited refined-alias checks bound to its const, the
                 // same refined-domain handling a table column receives, so the
-                // discharge ranges over the refined domain (`x > 0`) instead of a
-                // free base value (:1163). An unmodellable check is skipped (a
-                // larger domain — sound, never a silent pass).
+                // discharge ranges over the refined domain (`x > 0`) not a free base
+                // value (:1163). An UNENCODABLE inherited check (e.g. a String
+                // `value.contains("@")`) PROPAGATES → the table Refuses honestly, the
+                // same encode-or-refuse discipline column checks follow: swallowing
+                // it would drop the refinement, widening the domain so a row dead
+                // only under the check reads as reachable — a silent pass (:1223).
                 var baseType = _analysis.ResolveBaseTypeName(type) ?? type;
                 var bindConst = _ctx.MkConst($"__bind_{name}", SmtTypeMapping.SortFor(_ctx, baseType));
                 bindingEnv[name] = bindConst;
                 var checkEnv = new Dictionary<string, Expr> { ["value"] = bindConst };
                 foreach (var clause in _analysis.CollectInheritedChecks(type))
-                {
-                    try { into.Add(_encoder.EncodeBool(clause.Condition, checkEnv)); }
-                    catch (EncoderUnknownException) { /* unmodellable — skip (sound) */ }
-                }
+                    into.Add(_encoder.EncodeBool(clause.Condition, checkEnv)); // may throw → Refused
             }
 
             // Solver-side let-equalities (subsumes the collector-side alias remap):
@@ -1431,6 +1518,32 @@ internal static class DecisionTableGenerator
             foreach (var a in args)
                 if (ReferencesAnyColumn(a, env)) return true;
             return false;
+        }
+
+        // The free identifier names a node references — a bare identifier, or the
+        // head of a qualified / member path (`order` in `order.Amount`). Used to
+        // find which non-column bindings a let initializer or guard actually needs
+        // a minted const for.
+        private static void CollectFreeIdentifiers(AstNode? node, HashSet<string> into)
+        {
+            switch (node)
+            {
+                case null: break;
+                case IdentifierExpr id: into.Add(id.Name); break;
+                case QualifiedIdentifierExpr q when q.Parts.Count > 0: into.Add(q.Parts[0]); break;
+                case BinaryExpr b:
+                    CollectFreeIdentifiers(b.Left, into); CollectFreeIdentifiers(b.Right, into); break;
+                case UnaryExpr u: CollectFreeIdentifiers(u.Operand, into); break;
+                case MemberAccessExpr m: CollectFreeIdentifiers(m.Object, into); break;
+                case IndexExpr ix:
+                    CollectFreeIdentifiers(ix.Collection, into); CollectFreeIdentifiers(ix.Index, into); break;
+                case RoundedDivisionExpr rde:
+                    CollectFreeIdentifiers(rde.Left, into); CollectFreeIdentifiers(rde.Right, into); break;
+                case CallExpr c:
+                    CollectFreeIdentifiers(c.Target, into);
+                    foreach (var a in c.Arguments) CollectFreeIdentifiers(a, into);
+                    break;
+            }
         }
 
         public BoolExpr Coverage(TableExpr table, IReadOnlyList<Column> columns)

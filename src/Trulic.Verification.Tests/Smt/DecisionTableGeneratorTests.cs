@@ -978,6 +978,159 @@ pure Pick(items: List<Integer>, x: Integer): Integer {
         Assert.NotEqual(VerificationState.Verified, cov.State);
     }
 
+    [Fact]
+    public void UnencodableRefinedBindingCheck_Propagates_TableRefuses_NotSilentPass()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Email: String check value.contains(""@"") rejects BadEmail(""bad"")
+
+pure Route(e: Email): Integer {
+  let s = e;
+  return table (s) {
+    (""a@b"") => 1
+    (""noat"") => 2
+  };
+}
+");
+        // :1223 — `e: Email` is a referenced non-column binding (`let s = e`), so its
+        // inherited check `value.contains(""@"")` is asserted. That check is
+        // unencodable (a String projection the id-hybrid can't model), so it
+        // PROPAGATES and every table VC Refuses honestly — rather than being
+        // swallowed, which would drop the refinement and let the `""noat""` row
+        // (dead under the @ constraint) read as reachable (a silent pass).
+        var all = Coverage(results).Concat(Reachability(results)).ToList();
+        Assert.NotEmpty(all);
+        Assert.All(all, r => Assert.Equal(VerificationState.Refused, r.State));
+    }
+
+    // ------------------------------------------------------------------
+    // :209 — a transition arrow `check` is UFCS-rewritten to `self.<field>`, but
+    // the transition scope holds bare field names; the check precondition must
+    // still narrow a table over that field in the arrow's target / rejects /
+    // with-update roots (not be dropped → a false open/gap).
+    // ------------------------------------------------------------------
+
+    // The arrow check compares a transition PARAM (a lowercase table column) to a
+    // refined FIELD (`Cap: NonNeg`, value > 0). The field ref is UFCS-rewritten to
+    // `self.Cap`, so the precondition only narrows the param once `self.Cap` is
+    // normalized back to the bare field (and `Cap`'s refinement is asserted).
+    // Shared shape header; each test appends the transitions + `}`.
+    private const string NonNegCapShape = @"
+module Test.Tables
+
+type NonNeg: Integer check value > 0 rejects NonPositive(""np"")
+
+union St {
+  Open
+  Closed(Fee: Integer)
+}
+
+shape Acct {
+  Cap: NonNeg
+  Status: St
+";
+
+    [Fact]
+    public void TransitionArrowCheck_NarrowsTargetPayloadTable_NotFalseOpen()
+    {
+        var results = RunResults(NonNegCapShape + @"
+  transitions on Status {
+    Adjust(amount: Integer) {
+      Open => Closed(table (amount) { (>= 0) => amount })
+        check amount >= Cap rejects Bad(""bad"")
+    }
+  }
+}
+");
+        // `check amount >= Cap` (rewritten to `self.Cap`) with `Cap > 0` narrows the
+        // target-payload `table (amount)` to `amount >= Cap > 0`, so `(>= 0)` is
+        // total → Verified. Without normalizing `self.Cap` to the bare field the
+        // check is dropped and (-inf, 0) reads as an uncovered open domain.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void TransitionArrowCheck_NarrowsWithUpdateTable_NotFalseOpen()
+    {
+        var results = RunResults(NonNegCapShape + @"  Extra: Integer
+
+  transitions on Status {
+    Adjust(amount: Integer) {
+      Open => Open
+        check amount >= Cap rejects Bad(""bad"")
+        with { Extra: table (amount) { (>= 0) => amount } }
+    }
+  }
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void TransitionArrowCheck_NarrowsRejectsPayloadTable_NotFalseOpen()
+    {
+        var results = RunResults(NonNegCapShape + @"
+  transitions on Status {
+    Adjust(amount: Integer) {
+      Open => Closed(amount)
+        check amount < Cap rejects TxErr.Bad(table (amount) { (> 0) => amount })
+    }
+  }
+}
+
+error TxErr {
+  Bad(Code: Integer)
+}
+");
+        // The rejects payload runs only when the check FAILED — `amount >= Cap`, and
+        // `Cap > 0`, so `amount > 0` — narrowing the rejects `table (amount)` to
+        // `amount > 0` → `(> 0)` total → Verified (the ¬check precondition narrows
+        // it, mirroring the passed case).
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void TransitionArrowCheck_DifferentVariable_DoesNotSpuriouslyNarrow()
+    {
+        var results = RunResults(NonNegCapShape + @"
+  transitions on Status {
+    Adjust(amount: Integer, other: Integer) {
+      Open => Closed(table (other) { (>= 0) => other })
+        check amount >= Cap rejects Bad(""bad"")
+    }
+  }
+}
+");
+        // Control: the check narrows `amount`, but the table is over the independent
+        // param `other`, so it must NOT be narrowed — `(>= 0)` leaves other < 0
+        // uncovered → open domain Refused, not a spurious Verified.
+        var cov = Assert.Single(Coverage(results));
+        Assert.NotEqual(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void TransitionArrowNoCheck_TableDischargesOverFullParamDomain()
+    {
+        var results = RunResults(NonNegCapShape + @"
+  transitions on Status {
+    Adjust(amount: Integer) {
+      Open => Closed(table (amount) { (>= 0) => amount })
+    }
+  }
+}
+");
+        // Control: no arrow check, so the target-payload table over `amount` ranges
+        // over the FULL Integer domain — `(>= 0)` leaves amount < 0 open → Refused,
+        // never a spurious Verified.
+        var cov = Assert.Single(Coverage(results));
+        Assert.NotEqual(VerificationState.Verified, cov.State);
+    }
+
     // ------------------------------------------------------------------
     // :1912 — a match-arm payload binder that REUSES the subject name shadows
     // the subject there, so the subject-pattern guard (`Bumped(x)` on the
