@@ -977,6 +977,17 @@ internal static class DecisionTableGenerator
                 if (IsRealBase(rightBase)) return rightBase;
                 return leftBase ?? rightBase;
             }
+            case UnaryExpr { Operator: "-" } neg:
+                // Unary negation preserves the operand's numeric BASE (Integer /
+                // Decimal) but not a refinement (`-x` over `PositiveInt` can be ≤ 0),
+                // so resolve to the base. The encoder encodes unary minus, so a
+                // `let n = -x` column's `n == -x` equality asserts and the table
+                // discharges instead of Refusing an untyped column (:979). Plain `/`
+                // and `rounded` division are intentionally NOT typed here: the SMT
+                // encoder cannot encode them, so their column's defining equality
+                // can't be asserted and the table Refuses honestly (four-state)
+                // rather than discharge over a free value disconnected from `x / y`.
+                return BaseTypeOf(neg.Operand, scope, analysis);
             default:
                 return null;
         }
@@ -1089,7 +1100,27 @@ internal static class DecisionTableGenerator
         {
             _ctx = ctx;
             _analysis = analysis;
-            _encoder = new SmtExprEncoder(ctx, fallback: null, analysis.MemberBaseTypeName);
+            // The encoder's projection range must resolve the SAME field types the
+            // column planner does, or `encode(evt.Amount)` and the column const
+            // disagree on sort and the defining let-equality is dropped. Bare
+            // `MemberBaseTypeName` can't read the owner-qualified `Union.Variants.
+            // Variant` type string the generator gives a projection-handler event
+            // binding, so a variant field like `Bumped(Amount: Integer)` fell to the
+            // name heuristic (`Amount` → Real) and mismatched the Int column. Resolve
+            // the variant-qualified form via the owner-keyed index (mirroring
+            // `ResolveMember`) and delegate everything else unchanged, so numeric
+            // projection columns keep their equality (and don't spuriously Refuse via
+            // the column encode-or-refuse gate below).
+            _encoder = new SmtExprEncoder(ctx, fallback: null, (declaringType, member) =>
+            {
+                var parts = declaringType.Split('.');
+                if (parts.Length >= 3 && parts[parts.Length - 2] == "Variants")
+                {
+                    var vt = analysis.VariantNamedFieldTypeName(parts[parts.Length - 3], parts[parts.Length - 1], member);
+                    return vt is null ? null : (analysis.ResolveBaseTypeName(vt) ?? vt);
+                }
+                return analysis.MemberBaseTypeName(declaringType, member);
+            });
         }
 
         public void Bind(IReadOnlyList<Column> columns)
@@ -1249,20 +1280,29 @@ internal static class DecisionTableGenerator
             // UfcsRewriter's code-gen vocabulary) back to the bare field name the
             // transition scope + table columns use, so an arrow `check self.Balance
             // >= 0` narrows a `let bal = Balance; table (bal)` column instead of
-            // being dropped over an unbound `self` → a false open/gap (:209). `self`
-            // is the rewriter's synthetic state handle and never appears in
-            // non-transition code, so this is a no-op there.
-            var normLets = new Dictionary<string, AstNode>(lets.Count, System.StringComparer.Ordinal);
-            foreach (var (n, init) in lets) normLets[n] = StripSelfFieldRefs(init);
-            var normGuards = new List<PathGuard>(guards.Count);
-            foreach (var g in guards)
-                normGuards.Add(g with
-                {
-                    Node = StripSelfFieldRefs(g.Node),
-                    CompanionGuard = g.CompanionGuard is null ? null : StripSelfFieldRefs(g.CompanionGuard),
-                });
-            lets = normLets;
-            guards = normGuards;
+            // being dropped over an unbound `self` → a false open/gap (:209).
+            //
+            // Gated on `self` NOT being a real in-scope binding — `self` is not a
+            // reserved word, so a user function with a genuine `self: Order` param
+            // must keep `self.Amount` intact: stripping it would drop the
+            // `a == self.Amount` equality and the guard narrowing the column,
+            // making a dead row read reachable (silent pass) or the table falsely
+            // Refuse (:1256). In a transition the scope holds the bare field names
+            // (never a `self` key), so the normalization still fires there.
+            if (!scope.ContainsKey("self"))
+            {
+                var normLets = new Dictionary<string, AstNode>(lets.Count, System.StringComparer.Ordinal);
+                foreach (var (n, init) in lets) normLets[n] = StripSelfFieldRefs(init);
+                var normGuards = new List<PathGuard>(guards.Count);
+                foreach (var g in guards)
+                    normGuards.Add(g with
+                    {
+                        Node = StripSelfFieldRefs(g.Node),
+                        CompanionGuard = g.CompanionGuard is null ? null : StripSelfFieldRefs(g.CompanionGuard),
+                    });
+                lets = normLets;
+                guards = normGuards;
+            }
 
             // The COLUMN env keys each table column to its const — used for the
             // column-relevance gates (`ReferencesAnyColumn`) and String-hybrid
@@ -1324,11 +1364,29 @@ internal static class DecisionTableGenerator
             foreach (var (name, initializer) in lets)
             {
                 if (!bindingEnv.TryGetValue(name, out var nameConst)) continue;
+                // A `let` that IS a table column carries its own defining equality.
+                // Dropping it (unencodable initializer, or a sort mismatch — e.g. a
+                // String projection `let z = order.Zone` whose encoder result is the
+                // uninterpreted String sort, not the column's id-hybrid Int) leaves
+                // the column FREE. That is sound for coverage (a larger domain), but
+                // for reachability a row dead only via a guard over the initializer's
+                // source (`order.Zone == "def"`) then reads reachable — a silent pass
+                // (:1331). So a column whose own definition can't be faithfully
+                // encoded Refuses the table, the same encode-or-refuse discipline the
+                // column's checks/guards follow. A non-column auxiliary binding stays
+                // the honest residual: not asserting its equality only widens the
+                // domain of a free helper const, never a column we certify over.
+                var isColumn = byLabel.ContainsKey(name);
                 Expr encoded;
                 try { encoded = _encoder.Encode(initializer, bindingEnv); }
-                catch (EncoderUnknownException) { continue; } // can't assert — skip
+                catch (EncoderUnknownException) when (!isColumn) { continue; }
                 if (encoded.Sort == nameConst.Sort)
                     into.Add(_ctx.MkEq(nameConst, encoded));
+                else if (isColumn)
+                    throw new EncoderUnknownException(
+                        $"decision-table column '{name}' is a let-alias whose initializer encodes to sort " +
+                        $"{encoded.Sort} but the column is {nameConst.Sort} (e.g. a String projection vs the " +
+                        "id-hybrid): refusing rather than dropping the column's defining equality (:1331)");
             }
 
             if (guards.Count == 0) return;

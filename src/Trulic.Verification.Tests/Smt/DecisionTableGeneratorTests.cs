@@ -1132,6 +1132,133 @@ error TxErr {
     }
 
     // ------------------------------------------------------------------
+    // :1256 — the `self.<field>` normalization must fire ONLY for the rewriter's
+    // synthetic transition handle, never for a genuine in-scope `self` binding
+    // (`self` is not a reserved word). Stripping a real `self.Amount` would drop
+    // the `a == self.Amount` equality and the guard that narrows the column → a
+    // dead row reads reachable (silent pass) or the table falsely Refuses.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void UserSelfBinding_FieldRefsNotStripped_GuardNarrowsColumn()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+shape Order {
+  Amount: Integer
+}
+
+pure Route(self: Order): Integer {
+  let a = self.Amount;
+  if (self.Amount >= 100) {
+    return table (a) {
+      (< 100) => 1
+      (>= 100) => 2
+    };
+  }
+  return 0;
+}
+");
+        // `self: Order` is a real parameter, so `self.Amount` must stay intact: the
+        // let-equality `a == self.Amount` and the guard `self.Amount >= 100` (both
+        // over the shared `Amount(self)` projection) narrow `a >= 100`, so the
+        // `(< 100)` row is dead → exactly one reachability Failed, and coverage
+        // stays Verified (the two rows partition Integer). If `self.Amount` were
+        // wrongly stripped, the guard would be lost — the row reads reachable (the
+        // pre-fix silent pass) or the column un-encodes and the table Refuses.
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+        var reach = Reachability(results);
+        Assert.Equal(1, reach.Count(r => r.State == VerificationState.Failed));
+    }
+
+    // ------------------------------------------------------------------
+    // :1331 — a String let-alias of a projection. The column const is the id
+    // hybrid (Int) but `encode(order.Zone)` returns the uninterpreted String
+    // sort, so the defining equality sort-mismatches. Dropping it disconnects a
+    // guard over `order.Zone` from the column → an impossible row reads reachable
+    // (silent pass). Encode-or-refuse: the table must Refuse, not silently pass.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void StringLetAliasProjection_DefiningEqualityUnassertable_Refuses_NotSilentPass()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+shape Order {
+  Zone: String
+}
+
+pure Classify(order: Order): Integer {
+  let z = order.Zone;
+  if (order.Zone == ""def"") {
+    return table (z) {
+      (""abc"") => 1
+    };
+  }
+  return 0;
+}
+");
+        // Under `order.Zone == ""def""` and `z == order.Zone`, the `(""abc"")` row is
+        // impossible — but the String projection encodes to a sort the id-hybrid
+        // column can't be equated with, so the column's own defining equality can't
+        // be asserted. Rather than drop it (leaving `z` free so the dead row reads
+        // reachable — a silent pass), the table Refuses honestly (four-state).
+        var all = Coverage(results).Concat(Reachability(results)).ToList();
+        Assert.NotEmpty(all);
+        Assert.All(all, r => Assert.Equal(VerificationState.Refused, r.State));
+    }
+
+    // ------------------------------------------------------------------
+    // :979 — a `let`-column bound to unary negation must TYPE and discharge (the
+    // SMT encoder encodes `-x`, so `n == -x` asserts). Plain `/` and `rounded`
+    // division stay untyped → the column Refuses honestly, since the encoder
+    // cannot encode them and a free, disconnected column would be unsound.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void UnaryNegationColumn_TypesAndDischarges_NotRefused()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Neg(x: Integer): Integer {
+  let n = -x;
+  return table (n) {
+    (< 0) => 1
+    (>= 0) => 2
+  };
+}
+");
+        // `-x` types `n` as Integer (negation preserves the numeric base) and the
+        // encoder encodes it, so `(< 0) / (>= 0)` partitions Integer → Verified,
+        // instead of Refusing an untyped column.
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+    }
+
+    [Fact]
+    public void PlainDivisionColumn_StaysUntyped_RefusesHonestly()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Half(x: Integer): Integer {
+  let q = x / 2;
+  return table (q) {
+    (< 0) => 1
+    (>= 0) => 2
+  };
+}
+");
+        // Trulic `/` is Decimal but the SMT encoder cannot encode it, so `q` stays
+        // untyped and the table Refuses — the honest four-state boundary, never a
+        // discharge over a free value disconnected from `x / 2`.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+    }
+
+    // ------------------------------------------------------------------
     // :1912 — a match-arm payload binder that REUSES the subject name shadows
     // the subject there, so the subject-pattern guard (`Bumped(x)` on the
     // numeric payload column) must be skipped, not encoded → false Refuse.
