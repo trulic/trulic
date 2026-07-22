@@ -150,10 +150,15 @@ internal static class DecisionTableGenerator
                 yield return new CodeRoot(proj.InitBlock, initScope, proj.Name, target, SyntacticExhaustiveness: true);
                 foreach (var handler in proj.Handlers)
                 {
+                    // Type the event binding OWNER-QUALIFIED (`Union.Variants.Variant`)
+                    // so `evt.Amount` resolves via the owner-keyed variant index —
+                    // otherwise a same-named variant in another visible union
+                    // poisons the bare name and the payload un-types, Refusing an
+                    // otherwise-encodable table (:156).
                     var scope = new Dictionary<string, string>(2)
                     {
                         ["state"] = proj.Name,
-                        [handler.BindingName] = handler.EventVariantName,
+                        [handler.BindingName] = $"{proj.EventUnion.Name}.Variants.{handler.EventVariantName}",
                     };
                     yield return new CodeRoot(handler.Body, scope, proj.Name, target, SyntacticExhaustiveness: true);
                 }
@@ -781,14 +786,14 @@ internal static class DecisionTableGenerator
             case MemberAccessExpr m:
             {
                 var objType = ResolveDeclaredType(m.Object, scope, analysis);
-                return objType is null ? null : analysis.MemberDeclaredTypeName(objType, m.MemberName);
+                return objType is null ? null : ResolveMember(objType, m.MemberName, analysis);
             }
             case QualifiedIdentifierExpr q when q.Parts.Count >= 1:
             {
                 if (!scope.TryGetValue(q.Parts[0], out var cur)) return null;
                 for (var i = 1; i < q.Parts.Count; i++)
                 {
-                    var next = analysis.MemberDeclaredTypeName(cur, q.Parts[i]);
+                    var next = ResolveMember(cur, q.Parts[i], analysis);
                     if (next is null) return null;
                     cur = next;
                 }
@@ -797,6 +802,23 @@ internal static class DecisionTableGenerator
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// Resolve a member of <paramref name="objType"/>. An owner-qualified variant
+    /// type <c>Union.Variants.Variant</c> (a projection handler's event binding,
+    /// or a rewriter-qualified subject) resolves its payload field via the
+    /// owner-keyed variant index, bypassing the bare-name poison a same-named
+    /// variant in another visible union would cause (:156). Anything else uses the
+    /// aggregate <c>(type, member)</c> index (shape/entity fields, and
+    /// non-colliding variant payloads).
+    /// </summary>
+    private static string? ResolveMember(string objType, string member, ModuleAnalysis analysis)
+    {
+        var parts = objType.Split('.');
+        if (parts.Length >= 3 && parts[parts.Length - 2] == "Variants")
+            return analysis.VariantNamedFieldTypeName(parts[parts.Length - 3], parts[parts.Length - 1], member);
+        return analysis.MemberDeclaredTypeName(objType, member);
     }
 
     private static string DescribeInput(AstNode input) => input switch
@@ -1082,8 +1104,7 @@ internal static class DecisionTableGenerator
                         // slice that DOES reach here — :1666). A guard that touches
                         // a column but can't be encoded throws → Refused.
                         if (!ReferencesAnyColumn(companion, env)) continue;
-                        RefuseCrossColumnStringComparison(companion, byLabel);
-                        var gbool = _encoder.EncodeBool(companion, env); // may throw → Refused
+                        var gbool = EncodeGuardBool(companion, env, byLabel); // may throw → Refused
                         var composite = _ctx.MkAnd(pat, gbool);
                         solver.Assert(g.Negated ? _ctx.MkNot(composite) : composite);
                         continue;
@@ -1092,47 +1113,100 @@ internal static class DecisionTableGenerator
                     continue;
                 }
                 if (!ReferencesAnyColumn(g.Node, env)) continue; // unrelated boolean guard
-                RefuseCrossColumnStringComparison(g.Node, byLabel);
-                var pred = _encoder.EncodeBool(g.Node, env); // may throw → Refused
+                var pred = EncodeGuardBool(g.Node, env, byLabel); // may throw → Refused
                 solver.Assert(g.Negated ? _ctx.MkNot(pred) : pred);
             }
         }
 
-        // A comparison between two DISTINCT String columns can't be soundly
-        // encoded: StringHybrid assigns literal ids from a PER-COLUMN interner, so
-        // `col_a == col_b` (id equality over unrelated id spaces) is a false
-        // relation — "red" is id 0 in a's interner and "blue" is id 0 in b's, so
-        // the encoder would call them equal. Refuse the guard rather than assert
-        // numeric equality over unrelated ids, so the table honestly Refuses
-        // instead of a false-Verified reachable/covered row (:1066). A String
-        // column compared to a literal stays fine (the literal interns into that
-        // column's space — the round-17 refinement path).
-        private static void RefuseCrossColumnStringComparison(AstNode node, Dictionary<string, Column> byLabel)
+        /// <summary>
+        /// Encode an enclosing boolean guard over the column consts, routing any
+        /// sub-expression that touches a StringHybrid column through the SAME
+        /// modellability gate as string refinements (:882): only equality /
+        /// inequality against a string LITERAL interned in that column's own space
+        /// is modellable. ANY other String-column form — a member projection
+        /// (<c>z.length</c>), an ordering, or a cross-column comparison (the :1066
+        /// case) — is not related to the real string values under the id hybrid, so
+        /// it throws <see cref="EncoderUnknownException"/> → the table Refuses
+        /// rather than assert a meaningless relation and false-Verify a dead row
+        /// (:1096). Boolean structure (&amp;&amp; / || / !) recurses; a String-free
+        /// leaf (numeric / Boolean) goes through the generic encoder unchanged.
+        /// </summary>
+        private BoolExpr EncodeGuardBool(
+            AstNode node, IReadOnlyDictionary<string, Expr> env, Dictionary<string, Column> byLabel)
         {
             switch (node)
             {
-                case BinaryExpr { Operator: "==" or "!=" } b
-                    when StringColumnLabel(b.Left, byLabel) is { } la
-                      && StringColumnLabel(b.Right, byLabel) is { } lb
-                      && !string.Equals(la, lb, System.StringComparison.Ordinal):
-                    throw new EncoderUnknownException(
-                        $"comparison between distinct String columns `{la}` and `{lb}` is not encoded " +
-                        "(per-column literal-id interners are not a shared universe)");
-                case BinaryExpr b2:
-                    RefuseCrossColumnStringComparison(b2.Left, byLabel);
-                    RefuseCrossColumnStringComparison(b2.Right, byLabel);
-                    break;
-                case UnaryExpr u:
-                    RefuseCrossColumnStringComparison(u.Operand, byLabel);
-                    break;
+                case BinaryExpr { Operator: "&&" } b:
+                    return _ctx.MkAnd(EncodeGuardBool(b.Left, env, byLabel), EncodeGuardBool(b.Right, env, byLabel));
+                case BinaryExpr { Operator: "||" } b:
+                    return _ctx.MkOr(EncodeGuardBool(b.Left, env, byLabel), EncodeGuardBool(b.Right, env, byLabel));
+                case UnaryExpr { Operator: "!" } u:
+                    return _ctx.MkNot(EncodeGuardBool(u.Operand, env, byLabel));
+                case BinaryExpr { Operator: "==" or "!=" } b when TouchesStringColumn(b, byLabel):
+                {
+                    // Modellable iff `stringColumn ==/!= "literal"`; anything else
+                    // touching a String column (member projection, cross-column,
+                    // ordering) throws → Refused.
+                    var (col, literal) = StringGuardEquality(b, byLabel);
+                    var eq = _ctx.MkEq(col.Const!, _ctx.MkInt(col.StringId(literal)));
+                    return b.Operator == "==" ? eq : _ctx.MkNot(eq);
+                }
+                default:
+                    // No String column in a modellable equality: a String column
+                    // reaching here (in a member / ordering / call form) is
+                    // unmodellable → Refuse; otherwise the generic encoder handles
+                    // the numeric / Boolean leaf.
+                    if (TouchesStringColumn(node, byLabel)) throw StringGuardUnmodelled();
+                    return _encoder.EncodeBool(node, env); // may throw → Refused
             }
         }
 
-        // The label of the String-hybrid column a bare identifier names, or null.
-        private static string? StringColumnLabel(AstNode node, Dictionary<string, Column> byLabel) =>
+        // `stringColumn ==/!= "literal"` → (column, raw literal); anything else
+        // (a member projection, a cross-column comparison, a non-literal side)
+        // throws so the guard Refuses.
+        private static (Column Col, string Literal) StringGuardEquality(
+            BinaryExpr b, Dictionary<string, Column> byLabel)
+        {
+            if (StringColumn(b.Left, byLabel) is { } lcol && b.Right is LiteralExpr { Kind: LiteralKind.String } rs)
+                return (lcol, rs.RawValue);
+            if (StringColumn(b.Right, byLabel) is { } rcol && b.Left is LiteralExpr { Kind: LiteralKind.String } ls)
+                return (rcol, ls.RawValue);
+            throw StringGuardUnmodelled();
+        }
+
+        // Whether any leaf of the expression references a StringHybrid column
+        // (a bare column identifier, or the object of a member/index/call path).
+        private static bool TouchesStringColumn(AstNode node, Dictionary<string, Column> byLabel) => node switch
+        {
+            IdentifierExpr => StringColumn(node, byLabel) is not null,
+            BinaryExpr b => TouchesStringColumn(b.Left, byLabel) || TouchesStringColumn(b.Right, byLabel),
+            UnaryExpr u => TouchesStringColumn(u.Operand, byLabel),
+            MemberAccessExpr m => TouchesStringColumn(m.Object, byLabel),
+            IndexExpr ix => TouchesStringColumn(ix.Collection, byLabel) || TouchesStringColumn(ix.Index, byLabel),
+            CallExpr c => TouchesStringColumn(c.Target, byLabel) || AnyTouchesStringColumn(c.Arguments, byLabel),
+            RoundedDivisionExpr rde => TouchesStringColumn(rde.Left, byLabel) || TouchesStringColumn(rde.Right, byLabel),
+            _ => false,
+        };
+
+        private static bool AnyTouchesStringColumn(IReadOnlyList<AstNode> nodes, Dictionary<string, Column> byLabel)
+        {
+            foreach (var n in nodes)
+                if (TouchesStringColumn(n, byLabel)) return true;
+            return false;
+        }
+
+        // The StringHybrid column a bare identifier names, or null.
+        private static Column? StringColumn(AstNode node, Dictionary<string, Column> byLabel) =>
             node is IdentifierExpr id && byLabel.TryGetValue(id.Name, out var c) && c.Kind == ColKind.StringHybrid
-                ? c.Label
+                ? c
                 : null;
+
+        // Shared refusal wording with the refinement gate (StringRefinementUnmodelled)
+        // so guards and refinements agree on what the id-hybrid can model.
+        private static EncoderUnknownException StringGuardUnmodelled() =>
+            new("a String-column guard can only be modeled by the string-hybrid solver as " +
+                "equality / inequality against a string literal; member projections (`.length`), " +
+                "ordering, and cross-column comparisons are not");
 
         // Encode "the subject column matches this arm pattern". A wildcard or a
         // bare binding identifier is a catch-all (matches every value) → no
@@ -1596,7 +1670,8 @@ internal static class DecisionTableGenerator
         // outer shadowed type — so the nested table Refuses honestly rather than
         // reasoning over the wrong domain (mirrors the let / lambda fixes).
         private static Dictionary<string, string> ExtendWithArmBindings(
-            AstNode pattern, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+            AstNode pattern, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
+            string? subjectOwner = null)
         {
             var armScope = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
             var variant = MatchArmSubsumption.VariantName(pattern);
@@ -1606,9 +1681,13 @@ internal static class DecisionTableGenerator
             // the form the UfcsRewriter produces once the subject's union type is
             // known), prefer the owner-keyed lookup: it bypasses the bare-name
             // poison, so a qualified pattern types even when the bare variant name
-            // collides across unions (#394 :1449). Fall back to the bare-name
-            // (poison-honest) lookup when unqualified or the owner is unknown.
-            var owner = PatternUnionOwner(pattern);
+            // collides across unions (#394 :1449). A POSITIONAL arm (`Bumped(x)`)
+            // the rewriter leaves unqualified falls back to the match SUBJECT's
+            // union — recovered from the collector scope when the subject is a bare
+            // identifier — so a positional payload still types over the handled
+            // union despite a colliding bare name (:1615). Only a non-identifier
+            // subject whose type isn't in scope stays the honest-Refuse residual.
+            var owner = PatternUnionOwner(pattern) ?? subjectOwner;
 
             string? Positional(int i) =>
                 (owner is not null ? analysis.VariantPayloadTypeName(owner, variant, i) : null)
@@ -1808,10 +1887,16 @@ internal static class DecisionTableGenerator
                     var subjectVar = PeelValueAccess(m.Subject, scope, analysis) is IdentifierExpr sid
                         ? sid.Name
                         : null;
+                    // The subject's declared type is the union a positional arm
+                    // (`Bumped(amount)`, which the rewriter leaves unqualified) owns
+                    // its payload from — recovered here so the owner-keyed lookup
+                    // bypasses the bare-name poison (:1615). Null for a non-identifier
+                    // subject (the honest-Refuse residual).
+                    var subjectOwner = ResolveDeclaredType(m.Subject, scope, analysis);
                     var prior = new List<(AstNode Pattern, AstNode? Guard)>();
                     foreach (var arm in m.Arms)
                     {
-                        var armScope = ExtendWithArmBindings(arm.Pattern, scope, analysis);
+                        var armScope = ExtendWithArmBindings(arm.Pattern, scope, analysis, subjectOwner);
                         var narrowed = guards;
                         foreach (var bound in ArmBoundNames(arm.Pattern))
                             narrowed = DropShadowed(narrowed, bound);

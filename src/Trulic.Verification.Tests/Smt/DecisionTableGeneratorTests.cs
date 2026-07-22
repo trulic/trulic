@@ -2381,6 +2381,194 @@ pure Route(a: Integer, b: Integer): Integer {
     }
 
     // ------------------------------------------------------------------
+    // Round-24 Codex :1096 — a guard that touches a String column in a form the
+    // id-hybrid can't model (member projection, ordering) must Refuse, like a
+    // string refinement — not encode a meaningless projection and false-Verify a
+    // dead row. Only equality/inequality against a string LITERAL is modellable.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void StringColumnGuard_MemberProjection_Refuses_NotFalseVerifiedDeadRow()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(z: String): Integer {
+  if (z.length != 3) {
+    return table (z) {
+      (""abc"") => 1
+      (_) => 0
+    };
+  }
+  return 0;
+}
+");
+        // `z.length` on a String column is unmodellable by the literal-id hybrid,
+        // so the guard `z.length != 3` Refuses rather than encode `.length` as an
+        // uninterpreted projection over the id and false-Verify the (""abc"") row
+        // (length 3, unreachable under the guard) as reachable.
+        Assert.NotEmpty(Reachability(results));
+        Assert.All(Reachability(results), r => Assert.Equal(VerificationState.Refused, r.State));
+        Assert.All(Reachability(results), r => Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason));
+    }
+
+    [Fact]
+    public void StringColumnGuard_LiteralEquality_StillEncodes_NotRefused()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(z: String): Integer {
+  if (z == ""abc"") {
+    return table (z) {
+      (""abc"") => 1
+      (_) => 0
+    };
+  }
+  return 0;
+}
+");
+        // Control: `z == ""abc""` is the ONE modellable String-column guard form —
+        // the literal interns into z's own space — so it encodes and works; the
+        // (""abc"") row is reachable under it, not Refused.
+        Assert.DoesNotContain(Reachability(results), r => r.State == VerificationState.Refused);
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    // ------------------------------------------------------------------
+    // Round-24 Codex :156 — a projection handler's event binding is typed
+    // owner-qualified (`Union.Variants.Variant`), so `evt.Amount` resolves via
+    // the owner-keyed variant index and a same-named variant in another visible
+    // union doesn't poison the payload into an untyped Refusal.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void ProjectionHandlerEventBinding_CollidingVariant_TypesViaOwner_Discharges()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union Ev {
+  Bumped(Amount: Integer)
+}
+
+union Other {
+  Bumped(Amount: String)
+}
+
+shape Dash {
+  Score: Integer
+}
+
+projection Dash handles Ev {
+  init {
+    Score: 0,
+  }
+
+  when Bumped(evt) {
+    let a = evt.Amount;
+    return state with {
+      Score: table (a) {
+        (< 0) => 1
+        (>= 0) => 2
+      },
+    };
+  }
+}
+");
+        // `Other.Bumped(Amount: String)` poisons the bare (Bumped, Amount) key, but
+        // the handler binding carries its event union `Ev`, so `evt.Amount` types
+        // Integer via the owner-keyed index and the partition is Verified — pre-fix
+        // the bare lookup hit the poison, un-typed `a`, and the table Refused.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    // ------------------------------------------------------------------
+    // Round-24 Codex :1615 — a POSITIONAL match arm (`Bumped(amount)`, which the
+    // rewriter leaves unqualified) recovers its owner from the match subject's
+    // scope type, so a colliding bare variant name doesn't un-type the payload.
+    // The residual is now only NON-identifier subjects (still need inference).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void PositionalArm_OwnerFromIdentifierSubject_CollidingVariant_TypesAndDischarges()
+    {
+        var results = RunResultsMulti(
+            @"module Test.A
+
+import Test.B
+
+union Ev {
+  Bumped(Amount: Integer)
+  Reset
+}
+
+pure Handle(evt: Ev): Integer {
+  return match evt {
+    Bumped(amount) => table (amount) {
+      (< 0) => 1
+      (>= 0) => 2
+    }
+    Reset => 0
+  };
+}",
+            // Test.B (imported → visible) defines a colliding `Bumped(Amount: String)`
+            // poisoning the bare (Bumped, 0) positional key. The positional arm
+            // recovers `Ev` from the bare-identifier subject `evt`, so `amount`
+            // types Integer and the partition Verifies — pre-fix it Refused.
+            @"module Test.B
+
+union Other {
+  Bumped(Amount: String)
+  Reset
+}");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void PositionalArm_NonIdentifierSubject_RemainsHonestRefuse_Residual()
+    {
+        var results = RunResultsMulti(
+            @"module Test.A
+
+import Test.B
+
+union Ev {
+  Bumped(Amount: Integer)
+  Reset
+}
+
+pure Id(e: Ev): Ev {
+  return e;
+}
+
+pure Handle(evt: Ev): Integer {
+  return match Id(evt) {
+    Bumped(amount) => table (amount) {
+      (< 0) => 1
+      (>= 0) => 2
+    }
+    Reset => 0
+  };
+}",
+            @"module Test.B
+
+union Other {
+  Bumped(Amount: String)
+  Reset
+}");
+        // Residual (unchanged): the subject `Id(evt)` is a non-identifier expression
+        // whose type isn't in the collector scope, so the positional arm can't
+        // recover the owner without type inference — `amount` stays un-typed and the
+        // table honestly Refuses (never a wrong result).
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+    }
+
+    // ------------------------------------------------------------------
     // Round-19 Codex :1563 — a match-arm `when` guard is carried into the arm
     // body as a path predicate, so a table exhaustive on the guarded path isn't
     // a false gap (the match-arm analog of the if-branch guard).
