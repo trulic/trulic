@@ -1738,6 +1738,48 @@ shape Bumped {
     }
 
     // ------------------------------------------------------------------
+    // Round-16 Codex :1308 — a NAMED match-arm payload binding types its column
+    // against the VARIANT, not a same-named (visible) shape that owns the
+    // aggregate (name, field) key. The named sibling of the positional fix.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void MatchArmNamedPayload_CollidingVisibleShape_TypesVariantField_GapCaught()
+    {
+        var results = RunResultsMulti(
+            @"module Test.A
+
+import Test.B
+
+union Ev {
+  Bumped(Amount: Integer)
+  Reset
+}
+
+pure Handle(evt: Ev): Integer {
+  return match evt {
+    Bumped { Amount: a } => table (a) {
+      (< 0) => 1
+      (>= 10) => 2
+    }
+    Reset => 0
+  };
+}",
+            // Test.B (imported → visible) declares a SHAPE `Bumped` that owns the
+            // aggregate (Bumped, Amount) key with String. The named bind must
+            // still type `a` from the VARIANT's Integer field, so the [0,10) gap
+            // is Failed — pre-fix it typed String and Refused / mis-verified.
+            @"module Test.B
+
+shape Bumped {
+  Amount: String
+}");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
+
+    // ------------------------------------------------------------------
     // Round-15 Codex :453 — the bounded-vs-open TAIL probe maps its three
     // solver statuses to distinct verdicts. Only a CONCLUSIVE UNSATISFIABLE tail
     // may Fail; an UNKNOWN tail (nonlinear refinement / timeout) must surface as

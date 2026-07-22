@@ -1301,11 +1301,13 @@ internal static class DecisionTableGenerator
                             Bind(id.Name, analysis.VariantPayloadTypeName(variant, i));
                     break;
                 case ConstructExpr ctor:
-                    // Named destructuring: `Bumped(Amount: amount)` /
-                    // `Rect { Width: w }` — bind by field name.
+                    // Named destructuring: `Bumped { Amount: a }` — bind by field
+                    // name against the VARIANT's own payload, not the aggregate
+                    // `(name, field)` index (which a same-named shape would own),
+                    // so a variant/shape name collision types over the variant.
                     foreach (var asn in ctor.Assignments)
                         if (asn is FieldAssignment { Path.Count: 1 } fa && fa.Value is IdentifierExpr id)
-                            Bind(id.Name, analysis.MemberDeclaredTypeName(variant, fa.Path[0]));
+                            Bind(id.Name, analysis.VariantNamedFieldTypeName(variant, fa.Path[0]));
                     break;
             }
             return armScope;

@@ -256,6 +256,46 @@ public class ModuleAnalysisTests
     }
 
     [Fact]
+    public void VariantNamedFieldType_CollidingVisibleShape_ResolvesVariantField_NotAggregate()
+    {
+        // Codex #394 review (named sibling of the positional fix): a NAMED variant
+        // field lookup resolves the VARIANT's own payload even when a same-named
+        // (visible) shape OWNS the aggregate (name, field) key. The aggregate
+        // lookup keeps returning the shape's type (shapes win pass-1).
+        var a = TrulicParser.Parse("module A\nimport B\nunion Ev {\n  Bumped(Amount: Integer)\n}");
+        var b = TrulicParser.Parse("module B\nshape Bumped {\n  Amount: String\n}");
+
+        var analysis = ModuleAnalysis.Build(a, new[] { a, b });
+        // The shape owns the aggregate key...
+        Assert.Equal("String", analysis.MemberDeclaredTypeName("Bumped", "Amount"));
+        // ...but the variant-specific named lookup resolves the variant's field.
+        Assert.Equal("Integer", analysis.VariantNamedFieldTypeName("Bumped", "Amount"));
+    }
+
+    [Fact]
+    public void VariantNamedFieldType_NoCollision_Resolves()
+    {
+        var module = TrulicParser.Parse("module M\nunion Ev {\n  Bumped(Amount: Integer)\n}");
+        var analysis = ModuleAnalysis.Build(module);
+        Assert.Equal("Integer", analysis.VariantNamedFieldTypeName("Bumped", "Amount"));
+        Assert.Null(analysis.VariantNamedFieldTypeName("Bumped", "Ghost"));
+        Assert.Null(analysis.VariantNamedFieldTypeName("Ghost", "Amount"));
+    }
+
+    [Fact]
+    public void VariantNamedFieldType_CrossVariantDifferingType_IsPoisoned()
+    {
+        // Two visible variants declare `Bumped.Amount` differently → ambiguous,
+        // so the named lookup un-types honestly (mirrors the positional poison).
+        var module = TrulicParser.Parse(
+            "module M\n" +
+            "union A {\n  Bumped(Amount: Integer)\n}\n" +
+            "union B {\n  Bumped(Amount: String)\n}\n");
+        var analysis = ModuleAnalysis.Build(module);
+        Assert.Null(analysis.VariantNamedFieldTypeName("Bumped", "Amount"));
+    }
+
+    [Fact]
     public void VariantIndexing_TransitiveNonDirectImport_DoesNotPoison()
     {
         // Variant visibility is DIRECT-import only (own-only, #469): A imports B,

@@ -48,13 +48,23 @@ internal sealed class ModuleAnalysis
     // over an unrelated variant's payload.
     private readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _variantPositionalFieldTypes;
 
+    // Named declared payload-field types per union variant name (variant →
+    // {field → declared type}), so a NAMED match-arm binding
+    // (`Bumped { Amount: a }`) types its column against the VARIANT, never a
+    // same-named shape/entity that owns the aggregate `(name, field)` key (#394
+    // review — the named sibling of the positional index). Same visibility and
+    // poison rules: two visible variants declaring a same-named field with a
+    // differing type poison that (variant, field) so the bind un-types honestly.
+    private readonly IReadOnlyDictionary<string, Dictionary<string, string>> _variantNamedFieldTypes;
+
     private ModuleAnalysis(
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<string, TypeAliasDecl> aliases,
         IReadOnlyDictionary<(string, string), TypeRef> fieldTypes,
         IReadOnlyDictionary<string, string> fieldAliasBase,
         IReadOnlyDictionary<string, TypeAliasDecl> allAliasesByName,
-        IReadOnlyDictionary<string, IReadOnlyList<string>> variantPositionalFieldTypes)
+        IReadOnlyDictionary<string, IReadOnlyList<string>> variantPositionalFieldTypes,
+        IReadOnlyDictionary<string, Dictionary<string, string>> variantNamedFieldTypes)
     {
         FunctionsByName = functions;
         AliasesByName = aliases;
@@ -62,6 +72,7 @@ internal sealed class ModuleAnalysis
         _fieldAliasBase = fieldAliasBase;
         _allAliasesByName = allAliasesByName;
         _variantPositionalFieldTypes = variantPositionalFieldTypes;
+        _variantNamedFieldTypes = variantNamedFieldTypes;
     }
 
     public static ModuleAnalysis Build(ModuleDecl module) => Build(module, new[] { module });
@@ -235,6 +246,13 @@ internal sealed class ModuleAnalysis
         // any declared type) poison the entry so a positional bind un-types.
         var variantPositional = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
         var poisonedPositional = new HashSet<string>(StringComparer.Ordinal);
+        // Variant-specific NAMED payload types (variant → {field → type}), with a
+        // per-(variant, field) poison set — populated for EVERY visible variant
+        // field, independent of whether an aggregate owns the shared key, so a
+        // named bind resolves the variant's own field even when a same-named
+        // shape owns the aggregate `(name, field)` entry.
+        var variantNamed = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+        var poisonedNamedKeys = new HashSet<(string, string)>();
         var variantFieldType = new Dictionary<(string, string), string>();
         var poisonedVariantKeys = new HashSet<(string, string)>();
         foreach (var union in VisibleUnions(module, byName))
@@ -258,6 +276,28 @@ internal sealed class ModuleAnalysis
                 }
                 foreach (var f in variant.Fields)
                 {
+                    // Variant-specific named index (independent of aggregate key
+                    // ownership): poison a (variant, field) whose type two visible
+                    // variants declare differently.
+                    var nkey = (variant.Name, f.Name);
+                    if (!poisonedNamedKeys.Contains(nkey))
+                    {
+                        if (!variantNamed.TryGetValue(variant.Name, out var byField))
+                            variantNamed[variant.Name] = byField = new Dictionary<string, string>(StringComparer.Ordinal);
+                        if (byField.TryGetValue(f.Name, out var seenNamed))
+                        {
+                            if (!string.Equals(seenNamed, f.Type.Name, StringComparison.Ordinal))
+                            {
+                                byField.Remove(f.Name);
+                                poisonedNamedKeys.Add(nkey);
+                            }
+                        }
+                        else
+                        {
+                            byField[f.Name] = f.Type.Name;
+                        }
+                    }
+
                     var key = (variant.Name, f.Name);
                     if (poisonedVariantKeys.Contains(key))
                         continue;
@@ -293,7 +333,8 @@ internal sealed class ModuleAnalysis
                 allAliases[alias.Name] = alias;
             }
 
-        return new ModuleAnalysis(functions, aliases, fieldTypes, fieldAliasBase, allAliases, variantPositional);
+        return new ModuleAnalysis(
+            functions, aliases, fieldTypes, fieldAliasBase, allAliases, variantPositional, variantNamed);
     }
 
     /// <summary>
@@ -341,6 +382,22 @@ internal sealed class ModuleAnalysis
         _variantPositionalFieldTypes.TryGetValue(variantName, out var types)
             && index >= 0 && index < types.Count
             ? types[index]
+            : null;
+
+    /// <summary>
+    /// The <em>declared</em> type name of a union variant's payload field
+    /// <paramref name="fieldName"/> — so a NAMED match-arm binding
+    /// (<c>Bumped { Amount: a }</c>) types its column against the VARIANT, not a
+    /// same-named shape/entity that owns the aggregate <c>(name, field)</c> key
+    /// (contrast <see cref="MemberDeclaredTypeName"/>, which is aggregate-owned).
+    /// <see langword="null"/> when the variant is unknown, has no such field, or
+    /// the (variant, field) is poisoned (declared with conflicting types across
+    /// visible variants), so the binding un-types and the table Refuses honestly.
+    /// </summary>
+    public string? VariantNamedFieldTypeName(string variantName, string fieldName) =>
+        _variantNamedFieldTypes.TryGetValue(variantName, out var byField)
+            && byField.TryGetValue(fieldName, out var type)
+            ? type
             : null;
 
     /// <summary>
