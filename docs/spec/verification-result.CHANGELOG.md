@@ -24,7 +24,28 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
-## 0.1 — 2026-07 (current)
+## 0.2 — 2026-07 (current)
+
+### 2026-07 — Decision-table coverage & reachability VCs (#394)
+
+Adds the whole-module verification-condition families for `table` expressions
+(ADR-0003). Additive to the record shape — no property added or removed — but
+the `Claim` and `Reason` enum vocabularies gain members, which are part of the
+frozen contract, so the version bumps.
+
+- **`moduleVcClaim`** gains `DecisionTableCoverage` (the table's row predicates
+  cover the input domain) and `DecisionTableReachability` (no row is fully
+  shadowed under first-match), discharged over numeric / Money / String-literal
+  / Boolean columns. Boolean reachability always; Boolean-only coverage only on
+  alias-check / transition roots where the syntactic exhaustiveness tier doesn't
+  run. A column of an unencodable sort makes the table Refuse.
+- **`verificationFailureReason`** gains `TableCoverageGap` (a bounded hole in
+  the input domain — `Failed` with a `Witness`), `TableRowUnreachable` (a row
+  fully shadowed under first-match — `Failed`), and `TableDomainOpen` (the
+  uncovered region is an unbounded tail, so totality needs a wildcard row —
+  `Refused`, deferring to the TRULIC2014 warning).
+
+## 0.1 — 2026-07
 
 ### 2026-07 — Initial pinned VerificationResult contract (#293)
 

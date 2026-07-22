@@ -318,8 +318,24 @@ internal static class DecisionTableGenerator
         // Reachability subjects — one per row (row 0 included: under a refinement
         // the first row can be dead over the refined domain with no prior row to
         // shadow it).
+        //
+        // A row AFTER an all-wildcard `(_)` catch-all is dead by first-match
+        // SYNTACTICALLY — independent of whether its columns / refinements model.
+        // If its SMT reachability would Refuse (an unmodellable column refinement
+        // or guard), the dead row silent-passes on a root the syntactic tier
+        // doesn't own (alias-check / transition). Emit the SMT-free post-wildcard
+        // result for those rows instead — the encodable-column analog of the
+        // unencodable-path floor above (:257 / :334). On a syntacticExhaustiveness
+        // root the TRULIC2013 tier owns the dead-after-catch-all fact, so stay
+        // SMT-only there (no double-report).
+        var postWildcardFloor = syntacticExhaustiveness ? -1 : FirstAllWildcardRowIndex(table);
         for (var i = 0; i < table.Rows.Count; i++)
         {
+            if (postWildcardFloor >= 0 && i > postWildcardFloor)
+            {
+                subjects.Add(PostWildcardUnreachableSubject(i));
+                continue;
+            }
             var rowIndex = i;
             var row = table.Rows[i];
             subjects.Add(new ModuleVcSubject(
@@ -807,14 +823,22 @@ internal static class DecisionTableGenerator
     private static bool HasAllWildcardRow(TableExpr table) =>
         FirstAllWildcardRowIndex(table) >= 0;
 
-    /// <summary>Index of the first row that matches everything (all patterns are
-    /// wildcards), or -1 if none. Rows after it are dead under first-match.</summary>
+    /// <summary>Index of the first row whose patterns are ALL wildcards — a
+    /// genuine catch-all that makes coverage trivially total, so rows after it
+    /// are dead under first-match — or -1 if none.
+    /// <para>Runs only in the unencodable-column branch (<c>PlanColumns</c> is
+    /// null). There a zero-pattern row is a wrong-arity malformed row in a
+    /// multi-column table, NOT a catch-all, and is skipped BY DESIGN: treating
+    /// it as all-wildcard would wrongly certify a malformed table as total. A
+    /// genuinely 0-arity table's <c>()</c> catch-all is handled instead by the
+    /// reachability discharge (a 0-pattern <c>RowConstraint</c> is <c>true</c>),
+    /// not here — pinned by <c>ZeroArityTable_DuplicateCatchAllRow_IsFlaggedUnreachable</c>.</para></summary>
     private static int FirstAllWildcardRowIndex(TableExpr table)
     {
         for (var i = 0; i < table.Rows.Count; i++)
         {
             var row = table.Rows[i];
-            if (row.Patterns.Count == 0) continue;
+            if (row.Patterns.Count == 0) continue; // wrong-arity malformed row, not a catch-all (see summary)
             var allWild = true;
             foreach (var p in row.Patterns)
             {
@@ -998,8 +1022,14 @@ internal static class DecisionTableGenerator
         /// SUBJECT-PATTERN guard (a match-arm pattern, or a first-match exclusion)
         /// narrows only the column that IS the match subject variable — an
         /// independent column is unconstrained (skip); a pattern the column can't
-        /// be predicated on throws → Refused. Never a false Failed from ignoring a
-        /// predicate we couldn't encode.
+        /// be predicated on throws → Refused. A COMPOSITE subject-pattern guard
+        /// (<see cref="PathGuard.CompanionGuard"/> set — a guarded prior arm's
+        /// exclusion) narrows by "pattern ∧ companion-guard": if the guard touches
+        /// no table column it can't be expressed here, so the WHOLE composite is
+        /// skipped (conservative — a larger domain, never a false Verify, and
+        /// never the over-exclusion of asserting <c>¬pattern</c> alone); if it
+        /// touches a column but can't be encoded it throws → Refused. Never a
+        /// false Failed from ignoring a predicate we couldn't encode.
         /// </summary>
         public void AssertGuards(Solver solver, IReadOnlyList<Column> columns, IReadOnlyList<PathGuard> guards)
         {
@@ -1015,6 +1045,20 @@ internal static class DecisionTableGenerator
                     // subject; an independent column isn't constrained by it.
                     if (!byLabel.TryGetValue(v, out var col)) continue;
                     var pat = EncodeSubjectPattern(col, g.Node); // may throw → Refused
+                    if (g.CompanionGuard is { } companion)
+                    {
+                        // Guarded prior arm: exclude only "pattern ∧ guard". The
+                        // guard part must reach a table column to constrain this
+                        // table; if it doesn't, drop the whole exclusion (asserting
+                        // ¬pattern alone would wrongly exclude the pattern ∧ ¬guard
+                        // slice that DOES reach here — :1666). A guard that touches
+                        // a column but can't be encoded throws → Refused.
+                        if (!ReferencesAnyColumn(companion, env)) continue;
+                        var gbool = _encoder.EncodeBool(companion, env); // may throw → Refused
+                        var composite = _ctx.MkAnd(pat, gbool);
+                        solver.Assert(g.Negated ? _ctx.MkNot(composite) : composite);
+                        continue;
+                    }
                     solver.Assert(g.Negated ? _ctx.MkNot(pat) : pat);
                     continue;
                 }
@@ -1416,10 +1460,15 @@ internal static class DecisionTableGenerator
     ///   PATTERN (or a first-match exclusion of an earlier arm's pattern) on the
     ///   bare-identifier match subject — <see cref="Node"/> is the pattern,
     ///   asserted as "<see cref="SubjectVar"/> matches it" on the column named
-    ///   <see cref="SubjectVar"/> (same-variable only).</item>
+    ///   <see cref="SubjectVar"/> (same-variable only). When
+    ///   <see cref="CompanionGuard"/> is set the predicate is the COMPOSITE
+    ///   "<see cref="Node"/> ∧ <see cref="CompanionGuard"/>" — a guarded prior
+    ///   arm's first-match exclusion, which removes only the slice where both the
+    ///   arm pattern AND its <c>when</c> guard held (:1666), so it is strictly
+    ///   weaker than an unguarded arm's <c>¬pattern</c>.</item>
     /// </list>
     /// </summary>
-    private readonly record struct PathGuard(AstNode Node, bool Negated, string? SubjectVar = null);
+    private readonly record struct PathGuard(AstNode Node, bool Negated, string? SubjectVar = null, AstNode? CompanionGuard = null);
 
     /// <summary>A table paired with the value scope visible at its position —
     /// the root's binding scope extended with any <c>let</c> locals in effect
@@ -1636,7 +1685,7 @@ internal static class DecisionTableGenerator
                     var subjectVar = PeelValueAccess(m.Subject, scope, analysis) is IdentifierExpr sid
                         ? sid.Name
                         : null;
-                    var priorUnguarded = new List<AstNode>();
+                    var prior = new List<(AstNode Pattern, AstNode? Guard)>();
                     foreach (var arm in m.Arms)
                     {
                         var armScope = ExtendWithArmBindings(arm.Pattern, scope, analysis);
@@ -1645,11 +1694,16 @@ internal static class DecisionTableGenerator
                             narrowed = DropShadowed(narrowed, bound);
                         if (subjectVar is not null)
                         {
-                            // First-match: this arm runs only when no earlier
-                            // unguarded arm matched, and when the subject matches
-                            // this arm's pattern.
-                            foreach (var prior in priorUnguarded)
-                                narrowed = Append(narrowed, new PathGuard(prior, Negated: true, subjectVar));
+                            // First-match: this arm runs only when no earlier arm
+                            // matched, and when the subject matches this arm's
+                            // pattern. An UNGUARDED prior arm fully excludes its
+                            // pattern (`¬pattern`); a GUARDED prior arm excludes
+                            // only the slice where BOTH its pattern and its guard
+                            // held (`¬(pattern ∧ guard)`) — the weaker, sound
+                            // exclusion (:1666).
+                            foreach (var (pp, pg) in prior)
+                                narrowed = Append(narrowed,
+                                    new PathGuard(pp, Negated: true, subjectVar, CompanionGuard: pg));
                             narrowed = Append(narrowed, new PathGuard(arm.Pattern, Negated: false, subjectVar));
                         }
                         // The `when` guard is evaluated under the pattern +
@@ -1660,10 +1714,8 @@ internal static class DecisionTableGenerator
                             ? Append(narrowed, new PathGuard(arm.Guard, Negated: false))
                             : narrowed;
                         Visit(arm.Body, armScope, sites, analysis, bodyGuards);
-                        // Only an UNGUARDED arm fully excludes later arms — a
-                        // guarded arm matched only when its guard also held.
-                        if (subjectVar is not null && arm.Guard is null)
-                            priorUnguarded.Add(arm.Pattern);
+                        if (subjectVar is not null)
+                            prior.Add((arm.Pattern, arm.Guard));
                     }
                     break;
                 case BinaryExpr be:
@@ -1733,9 +1785,11 @@ internal static class DecisionTableGenerator
             for (var i = 0; i < guards.Count; i++)
             {
                 // A boolean guard references the name via its free identifiers; a
-                // subject-pattern guard references it iff it IS the subject var.
+                // subject-pattern guard references it iff it IS the subject var —
+                // or, for a composite guarded exclusion, its companion guard does.
                 var refs = guards[i].SubjectVar is { } v
                     ? v == boundName
+                      || (guards[i].CompanionGuard is { } cg && GuardReferencesName(cg, boundName))
                     : GuardReferencesName(guards[i].Node, boundName);
                 if (refs)
                 {

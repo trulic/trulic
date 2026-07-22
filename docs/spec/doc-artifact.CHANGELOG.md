@@ -46,6 +46,12 @@ When the shape changes:
   conjecture `inputs` bound to a redacting-tagged parameter render as
   `[redacted]`. This redaction is always on and non-configurable; `@PII`
   renders as-is.
+- The `moduleVcClaim` enum gains `decisionTableCoverage` and
+  `decisionTableReachability` (#394), mirroring the two new runtime
+  `VerificationResult.Claim` members (verification-result schema 0.2). Present
+  only when `kind` is `moduleVc`; a consumer that doesn't recognize them can
+  ignore them. Additive — a new enum member on an optional field — so no version
+  bump, matching this changelog's precedent for additive enum/property growth.
 
 ## 0.11 — 2026-06
 

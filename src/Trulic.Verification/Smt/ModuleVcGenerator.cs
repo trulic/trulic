@@ -109,7 +109,12 @@ public static class ModuleVcGenerator
             // only the synthesis/discharge cost is narrowed to the subset.
             if (limitToModules is not null && !limitToModules.Contains(modules[i].Name))
                 continue;
-            var module = UfcsRewriter.RewriteModule(modules[i]);
+            // Rewrite WITH the full module set so imported variant patterns are
+            // owner-qualified (`Union.Variants.Variant`) — without cross-module
+            // context an imported `Bumped` pattern stays bare, hits the poisoned
+            // bare-name payload index, and a nested `table(payload)` Refuses
+            // instead of typing against the importing union's field (:1480).
+            var module = UfcsRewriter.RewriteModule(modules[i], allModules: modules);
             var sourceFile = modulePaths[i];
             // Full module set for cross-module context: a field whose declared
             // type is an alias imported from a sibling module must resolve to

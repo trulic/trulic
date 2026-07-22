@@ -1991,6 +1991,208 @@ pure Route(x: Pct): Integer {
     }
 
     // ------------------------------------------------------------------
+    // Round-22 Codex :1666 — a GUARDED prior arm still excludes the slice where
+    // its pattern AND its `when` guard held, so a later arm's table must carry
+    // the composite exclusion `¬(pattern ∧ guard)` (weaker than the unguarded
+    // `¬pattern`). Same-variable + encode-or-refuse.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void MatchGuardedPriorArm_CompositeExclusion_NarrowsLaterTable_IsVerified()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
+
+pure Route(x: Pct, flag: Boolean): Integer {
+  return match x {
+    < 50 when flag => 0
+    _ => table (x, flag) {
+      (< 50, false) => 1
+      (>= 50, _) => 2
+    }
+  };
+}
+");
+        // The `_` arm runs for everything except `x < 50 ∧ flag`. Over that
+        // reachable domain the table is total: `x >= 50` (row 2) and
+        // `x < 50 ∧ ¬flag` (row 1). Pre-fix the guarded prior arm was dropped, so
+        // the VC checked the impossible `x < 50 ∧ flag` slice → false gap.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void MatchGuardedPriorArm_GuardOverNonTableColumn_DoesNotOverExclude_IsGap()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
+
+pure Route(x: Pct, flag: Boolean): Integer {
+  return match x {
+    < 50 when flag => 0
+    _ => table (x) {
+      (>= 50) => 1
+    }
+  };
+}
+");
+        // The later table is over `x` only — the prior guard `flag` isn't a table
+        // column, so the composite `¬(x<50 ∧ flag)` can't be expressed here and is
+        // DROPPED (never weakened to the over-excluding `¬(x<50)`). The `_` arm
+        // still reaches `x<50 ∧ ¬flag`, which `(>= 50)` misses → a genuine gap.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
+
+    [Fact]
+    public void MatchGuardedPriorArm_UnencodableGuard_RefusesLaterTable_NotFalseResult()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
+
+pure Route(x: Pct): Integer {
+  return match x {
+    < 50 when Check(x) => 0
+    _ => table (x) {
+      (< 50) => 1
+      (>= 50) => 2
+    }
+  };
+}
+");
+        // The prior guard `Check(x)` touches the column `x` but can't be encoded,
+        // so the composite exclusion can't be formed → the later table Refuses
+        // (encode-or-refuse) rather than drop the exclusion and risk a false gap —
+        // even though the table happens to be total over the full domain.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+    }
+
+    // ------------------------------------------------------------------
+    // Round-22 Copilot :334 — the ENCODABLE-column reachability path needs the
+    // same post-wildcard floor as the unencodable path (:257): a row after an
+    // all-wildcard catch-all is dead by first-match SYNTACTICALLY, so when its
+    // SMT reachability would Refuse (an unmodellable column refinement) the dead
+    // row must still be flagged on a root the syntactic tier doesn't own.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void PostWildcardRow_UnmodellableRefinement_TransitionRoot_IsFlaggedUnreachable()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Zone: String check value.length == 5 rejects BadZone(""bad"")
+
+union St {
+  A
+  B
+}
+
+entity E {
+  Id: Integer
+  Status: St
+
+  transitions on Status {
+    Go(s: Zone) {
+      A => A
+        check (table (s) {
+          (_) => true
+          (""x"") => false
+        }) rejects Dead(""dead"")
+    }
+  }
+}
+");
+        // `s` is a String column (ENCODABLE), but its `value.length == 5`
+        // refinement is unmodellable, so SMT reachability of row 2 Refuses. Row 2
+        // is post-wildcard dead by first-match though, and a transition root isn't
+        // covered by the syntactic tier — so the SMT-free floor must flag it.
+        var dead = Assert.Single(Reachability(results),
+            r => r.State == VerificationState.Failed);
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
+        Assert.Contains("row 2", dead.Message);
+        Assert.Contains("unreachable", dead.Message);
+    }
+
+    [Fact]
+    public void PostWildcardRow_UnmodellableRefinement_FunctionRoot_NoDoubleReport()
+    {
+        // The SAME shape on a function body: the syntactic TRULIC2013 tier owns
+        // the dead-after-catch-all fact, so this generator must NOT also emit a
+        // Failed reachability for the post-wildcard row (row 2 stays SMT-only,
+        // Refusing under the unmodellable refinement — never a Failed here).
+        var results = RunResults(@"
+module Test.Tables
+
+type Zone: String check value.length == 5 rejects BadZone(""bad"")
+
+pure Route(s: Zone): Boolean {
+  return table (s) {
+    (_) => true
+    (""x"") => false
+  };
+}
+");
+        Assert.DoesNotContain(Reachability(results),
+            r => r.State == VerificationState.Failed);
+    }
+
+    // ------------------------------------------------------------------
+    // Round-22 Codex :1480 — the module-VC rewriter runs WITH the full module
+    // set so an imported union's variant pattern is owner-qualified; without it
+    // an imported `Bumped` stays bare, hits the poisoned bare-name payload index,
+    // and a nested `table(payload)` Refuses instead of typing the variant field.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void ImportedUnionVariantPayload_OwnerQualified_NestedTableTypesVariantField()
+    {
+        var results = RunResultsMulti(
+            @"module Test.A
+
+import Test.B
+
+union Ev {
+  Bumped(Amount: Integer)
+  Reset
+}
+
+pure Handle(evt: Ev): Integer {
+  return match evt {
+    Bumped { Amount: a } => table (a) {
+      (< 0) => 1
+      (>= 10) => 2
+    }
+    Reset => 0
+  };
+}",
+            // Test.B (imported → visible) declares its OWN union whose `Bumped`
+            // variant carries a String payload, poisoning the bare (Bumped,Amount)
+            // key. Rewriting Test.A with the module set qualifies its `Bumped`
+            // pattern to `Ev.Variants.Bumped`, so the owner-keyed lookup types `a`
+            // from Ev's Integer field — the [0,10) gap is Failed (pre-fix the bare
+            // lookup hit the poison, dropped the binding, and the table Refused).
+            @"module Test.B
+
+union Other {
+  Bumped(Amount: String)
+  Reset
+}");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
+
+    // ------------------------------------------------------------------
     // Round-19 Codex :1563 — a match-arm `when` guard is carried into the arm
     // body as a path predicate, so a table exhaustive on the guarded path isn't
     // a false gap (the match-arm analog of the if-branch guard).
