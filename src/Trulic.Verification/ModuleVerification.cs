@@ -25,8 +25,12 @@ public enum ModuleVcClaim
     /// tail is the wildcard-required case (Refused, deferring to the TRULIC2014
     /// warning). A purely-Boolean table's coverage is discharged here only on
     /// roots the syntactic exhaustiveness tier doesn't run (alias-check /
-    /// transition); elsewhere that tier owns it, and a column of an unencodable
-    /// sort (union, enum, date, …) makes the table Refuse.
+    /// transition); elsewhere that tier owns it. A column of an unencodable sort
+    /// (union, enum, date, …) makes the table Refuse — UNLESS a row's patterns
+    /// are all wildcards, which makes coverage trivially total, so no coverage VC
+    /// is emitted at all (a row after such a catch-all is instead reported
+    /// unreachable; pinned by
+    /// <c>UnencodableTableWithWildcardCatchAll_IsTriviallyTotal_NoRefusal</c>).
     /// </summary>
     DecisionTableCoverage,
 

@@ -818,21 +818,25 @@ internal static class DecisionTableGenerator
         };
 
     /// <summary>Whether some row matches everything (every pattern is a
-    /// wildcard) — coverage is then trivially total, so an unencodable table
-    /// with such a catch-all needs no Refused coverage row.</summary>
+    /// wildcard) — coverage is then trivially total. Used both at collection (an
+    /// unencodable table with such a catch-all needs no Refused coverage row) and
+    /// at discharge (an encodable table short-circuits to Verified before any
+    /// per-kind handling).</summary>
     private static bool HasAllWildcardRow(TableExpr table) =>
         FirstAllWildcardRowIndex(table) >= 0;
 
     /// <summary>Index of the first row whose patterns are ALL wildcards — a
     /// genuine catch-all that makes coverage trivially total, so rows after it
     /// are dead under first-match — or -1 if none.
-    /// <para>Runs only in the unencodable-column branch (<c>PlanColumns</c> is
-    /// null). There a zero-pattern row is a wrong-arity malformed row in a
-    /// multi-column table, NOT a catch-all, and is skipped BY DESIGN: treating
-    /// it as all-wildcard would wrongly certify a malformed table as total. A
-    /// genuinely 0-arity table's <c>()</c> catch-all is handled instead by the
-    /// reachability discharge (a 0-pattern <c>RowConstraint</c> is <c>true</c>),
-    /// not here — pinned by <c>ZeroArityTable_DuplicateCatchAllRow_IsFlaggedUnreachable</c>.</para></summary>
+    /// <para>Used in BOTH the unencodable-column branch (via
+    /// <see cref="HasAllWildcardRow"/> and the syntactic post-wildcard floor
+    /// there) AND the encodable post-wildcard reachability floor (:334). In both,
+    /// a zero-pattern row is a wrong-arity malformed row in a multi-column table,
+    /// NOT a catch-all, and is skipped BY DESIGN: treating it as all-wildcard
+    /// would wrongly certify a malformed table as total. A genuinely 0-arity
+    /// table's <c>()</c> catch-all is handled instead by the reachability
+    /// discharge (a 0-pattern <c>RowConstraint</c> is <c>true</c>), not here —
+    /// pinned by <c>ZeroArityTable_DuplicateCatchAllRow_IsFlaggedUnreachable</c>.</para></summary>
     private static int FirstAllWildcardRowIndex(TableExpr table)
     {
         for (var i = 0; i < table.Rows.Count; i++)
@@ -1028,8 +1032,13 @@ internal static class DecisionTableGenerator
         /// no table column it can't be expressed here, so the WHOLE composite is
         /// skipped (conservative — a larger domain, never a false Verify, and
         /// never the over-exclusion of asserting <c>¬pattern</c> alone); if it
-        /// touches a column but can't be encoded it throws → Refused. Never a
-        /// false Failed from ignoring a predicate we couldn't encode.
+        /// touches a column but can't be encoded it throws → Refused. A ROW-PATTERNS
+        /// guard (<see cref="PathGuard.RowPatterns"/> — an earlier outer-table row's
+        /// first-match exclusion) asserts ¬(⋀ col ~ pattern) over that row's
+        /// bare-id columns, but ONLY if every listed variable is a column of this
+        /// inner table; otherwise a missing conjunct would leave the negation
+        /// over-excluding, so the whole exclusion is dropped (conservative). Never
+        /// a false Failed from ignoring a predicate we couldn't encode.
         /// </summary>
         public void AssertGuards(Solver solver, IReadOnlyList<Column> columns, IReadOnlyList<PathGuard> guards)
         {
@@ -1039,6 +1048,25 @@ internal static class DecisionTableGenerator
             foreach (var c in columns) { env[c.Label] = c.Const!; byLabel[c.Label] = c; }
             foreach (var g in guards)
             {
+                if (g.RowPatterns is { } rowPairs)
+                {
+                    // Prior outer-table row exclusion: ¬(⋀ col ~ pattern). Sound
+                    // only over columns this inner table actually has — a pair
+                    // over a variable it lacks would leave that conjunct free and
+                    // turn ¬(⋀) into an over-exclusion, so drop the exclusion whole.
+                    BoolExpr? conj = null;
+                    var drop = false;
+                    foreach (var (var, pat) in rowPairs)
+                    {
+                        if (!byLabel.TryGetValue(var, out var rcol)) { drop = true; break; }
+                        var pe = EncodeSubjectPattern(rcol, pat); // may throw → Refused
+                        conj = conj is null ? pe : _ctx.MkAnd(conj, pe);
+                    }
+                    if (drop) continue;
+                    var rowConj = conj ?? _ctx.MkTrue(); // all-wildcard row matched everything
+                    solver.Assert(g.Negated ? _ctx.MkNot(rowConj) : rowConj);
+                    continue;
+                }
                 if (g.SubjectVar is { } v)
                 {
                     // Same-variable only: narrows a table column that IS the match
@@ -1054,6 +1082,7 @@ internal static class DecisionTableGenerator
                         // slice that DOES reach here — :1666). A guard that touches
                         // a column but can't be encoded throws → Refused.
                         if (!ReferencesAnyColumn(companion, env)) continue;
+                        RefuseCrossColumnStringComparison(companion, byLabel);
                         var gbool = _encoder.EncodeBool(companion, env); // may throw → Refused
                         var composite = _ctx.MkAnd(pat, gbool);
                         solver.Assert(g.Negated ? _ctx.MkNot(composite) : composite);
@@ -1063,10 +1092,47 @@ internal static class DecisionTableGenerator
                     continue;
                 }
                 if (!ReferencesAnyColumn(g.Node, env)) continue; // unrelated boolean guard
+                RefuseCrossColumnStringComparison(g.Node, byLabel);
                 var pred = _encoder.EncodeBool(g.Node, env); // may throw → Refused
                 solver.Assert(g.Negated ? _ctx.MkNot(pred) : pred);
             }
         }
+
+        // A comparison between two DISTINCT String columns can't be soundly
+        // encoded: StringHybrid assigns literal ids from a PER-COLUMN interner, so
+        // `col_a == col_b` (id equality over unrelated id spaces) is a false
+        // relation — "red" is id 0 in a's interner and "blue" is id 0 in b's, so
+        // the encoder would call them equal. Refuse the guard rather than assert
+        // numeric equality over unrelated ids, so the table honestly Refuses
+        // instead of a false-Verified reachable/covered row (:1066). A String
+        // column compared to a literal stays fine (the literal interns into that
+        // column's space — the round-17 refinement path).
+        private static void RefuseCrossColumnStringComparison(AstNode node, Dictionary<string, Column> byLabel)
+        {
+            switch (node)
+            {
+                case BinaryExpr { Operator: "==" or "!=" } b
+                    when StringColumnLabel(b.Left, byLabel) is { } la
+                      && StringColumnLabel(b.Right, byLabel) is { } lb
+                      && !string.Equals(la, lb, System.StringComparison.Ordinal):
+                    throw new EncoderUnknownException(
+                        $"comparison between distinct String columns `{la}` and `{lb}` is not encoded " +
+                        "(per-column literal-id interners are not a shared universe)");
+                case BinaryExpr b2:
+                    RefuseCrossColumnStringComparison(b2.Left, byLabel);
+                    RefuseCrossColumnStringComparison(b2.Right, byLabel);
+                    break;
+                case UnaryExpr u:
+                    RefuseCrossColumnStringComparison(u.Operand, byLabel);
+                    break;
+            }
+        }
+
+        // The label of the String-hybrid column a bare identifier names, or null.
+        private static string? StringColumnLabel(AstNode node, Dictionary<string, Column> byLabel) =>
+            node is IdentifierExpr id && byLabel.TryGetValue(id.Name, out var c) && c.Kind == ColKind.StringHybrid
+                ? c.Label
+                : null;
 
         // Encode "the subject column matches this arm pattern". A wildcard or a
         // bare binding identifier is a catch-all (matches every value) → no
@@ -1384,8 +1450,12 @@ internal static class DecisionTableGenerator
             Tier: VcTier.Fast);
 
     /// <summary>A row shadowed by an earlier all-wildcard (_) row is unreachable
-    /// under first-match — a purely syntactic fact reported without SMT (its
-    /// columns are unencodable, so no predicate can be built).</summary>
+    /// under first-match — a purely syntactic fact reported without SMT. Used on
+    /// roots the syntactic TRULIC2013 tier doesn't cover (alias-check /
+    /// transition) both when the columns are unencodable (no predicate can be
+    /// built) and when they encode but SMT reachability would Refuse under an
+    /// unmodellable column refinement (the :334 post-wildcard floor); the
+    /// shadowing holds regardless of column modellability.</summary>
     private static VerificationResult PostWildcardUnreachable(
         ModuleVcSubject subject, string context, int rowIndex) =>
         new(
@@ -1466,9 +1536,21 @@ internal static class DecisionTableGenerator
     ///   arm's first-match exclusion, which removes only the slice where both the
     ///   arm pattern AND its <c>when</c> guard held (:1666), so it is strictly
     ///   weaker than an unguarded arm's <c>¬pattern</c>.</item>
+    ///   <item><b>Row patterns</b> (<see cref="RowPatterns"/> set): a first-match
+    ///   exclusion of an EARLIER OUTER-TABLE ROW carried into a table nested in a
+    ///   later row's result — the composite "<c>⋀ (col ~ pattern)</c>" over that
+    ///   row's bare-identifier columns, asserted negated (:1602). Sound only when
+    ///   every listed variable is a column of the inner table (else the negated
+    ///   conjunction would over-exclude, so it's dropped); an unencodable pattern
+    ///   Refuses.</item>
     /// </list>
     /// </summary>
-    private readonly record struct PathGuard(AstNode Node, bool Negated, string? SubjectVar = null, AstNode? CompanionGuard = null);
+    private readonly record struct PathGuard(
+        AstNode Node,
+        bool Negated,
+        string? SubjectVar = null,
+        AstNode? CompanionGuard = null,
+        IReadOnlyList<(string Var, AstNode Pattern)>? RowPatterns = null);
 
     /// <summary>A table paired with the value scope visible at its position —
     /// the root's binding scope extended with any <c>let</c> locals in effect
@@ -1596,10 +1678,51 @@ internal static class DecisionTableGenerator
                         new Dictionary<string, string>(scope, System.StringComparer.Ordinal),
                         guards));
                     foreach (var iv in t.InputVars) Visit(iv, scope, sites, analysis, guards);
+                    // A table nested in a row's RESULT runs only when that row
+                    // matches under first-match — so it's narrowed by the row's own
+                    // pattern predicate and the negation of earlier rows' patterns,
+                    // exactly as a match arm is narrowed by its pattern + prior-arm
+                    // exclusions (:1602). Each outer column that is a bare identifier
+                    // is a variable a nested table can share; peel the `.Value`
+                    // unwrap for a constrained-alias column.
+                    var colVars = new string?[t.InputVars.Count];
+                    for (var j = 0; j < t.InputVars.Count; j++)
+                        colVars[j] = PeelValueAccess(t.InputVars[j], scope, analysis) is IdentifierExpr cid
+                            ? cid.Name
+                            : null;
+                    // Each earlier row's pattern predicate over its bare-id columns,
+                    // plus whether that predicate is COMPLETE (every non-wildcard
+                    // pattern sits on a bare-id column). Only a complete row can be
+                    // soundly excluded — a partial ¬(⋀ subset) would over-exclude.
+                    var priorRows = new List<(List<(string Var, AstNode Pattern)> Pairs, bool Complete)>();
                     foreach (var row in t.Rows)
                     {
                         foreach (var p in row.Patterns) Visit(p, scope, sites, analysis, guards);
-                        Visit(row.Result, scope, sites, analysis, guards);
+                        var narrowed = guards;
+                        foreach (var (pairs, complete) in priorRows)
+                            if (complete)
+                                narrowed = Append(narrowed, new PathGuard(row, Negated: true, RowPatterns: pairs));
+                        var mine = new List<(string Var, AstNode Pattern)>();
+                        var mineComplete = true;
+                        for (var j = 0; j < row.Patterns.Count; j++)
+                        {
+                            if (IsWildcard(row.Patterns[j])) continue; // matches all — no constraint
+                            if (colVars[j] is { } cv)
+                            {
+                                narrowed = Append(narrowed, new PathGuard(row.Patterns[j], Negated: false, SubjectVar: cv));
+                                mine.Add((cv, row.Patterns[j]));
+                            }
+                            else
+                            {
+                                // A non-wildcard pattern on a non-bare-id column
+                                // can't be encoded as a column predicate (same-var
+                                // only), so this row can't be soundly excluded from
+                                // later rows — mark it incomplete.
+                                mineComplete = false;
+                            }
+                        }
+                        Visit(row.Result, scope, sites, analysis, narrowed);
+                        priorRows.Add((mine, mineComplete));
                     }
                     break;
                 case Block b:
@@ -1784,13 +1907,16 @@ internal static class DecisionTableGenerator
             List<PathGuard>? kept = null;
             for (var i = 0; i < guards.Count; i++)
             {
-                // A boolean guard references the name via its free identifiers; a
-                // subject-pattern guard references it iff it IS the subject var —
-                // or, for a composite guarded exclusion, its companion guard does.
-                var refs = guards[i].SubjectVar is { } v
-                    ? v == boundName
-                      || (guards[i].CompanionGuard is { } cg && GuardReferencesName(cg, boundName))
-                    : GuardReferencesName(guards[i].Node, boundName);
+                // A row-patterns exclusion references the name iff one of its
+                // columns IS that variable; a boolean guard references it via its
+                // free identifiers; a subject-pattern guard references it iff it IS
+                // the subject var — or, for a composite exclusion, its companion.
+                var refs = guards[i].RowPatterns is { } rp
+                    ? RowPatternsReferenceName(rp, boundName)
+                    : guards[i].SubjectVar is { } v
+                        ? v == boundName
+                          || (guards[i].CompanionGuard is { } cg && GuardReferencesName(cg, boundName))
+                        : GuardReferencesName(guards[i].Node, boundName);
                 if (refs)
                 {
                     kept ??= Prefix(guards, i);
@@ -1808,6 +1934,14 @@ internal static class DecisionTableGenerator
             var list = new List<PathGuard>(guards.Count);
             for (var i = 0; i < count; i++) list.Add(guards[i]);
             return list;
+        }
+
+        private static bool RowPatternsReferenceName(
+            IReadOnlyList<(string Var, AstNode Pattern)> rowPairs, string name)
+        {
+            foreach (var (var, _) in rowPairs)
+                if (var == name) return true;
+            return false;
         }
 
         // Whether a guard's free identifiers include <paramref name="name"/>

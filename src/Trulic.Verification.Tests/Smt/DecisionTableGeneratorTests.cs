@@ -2193,6 +2193,194 @@ union Other {
     }
 
     // ------------------------------------------------------------------
+    // Round-23 Codex :1602 — a table nested in an outer table's row RESULT runs
+    // only when that row matches under first-match, so it's narrowed by the
+    // outer row's pattern predicate and the negation of earlier rows' patterns
+    // (the table-row analog of match-arm pattern + prior-arm exclusions).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void NestedTableInOuterRowResult_NarrowedByOuterRowPattern_IsVerified()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
+
+pure Route(x: Pct): Integer {
+  return table (x) {
+    (< 50) => table (x) {
+      (< 50) => 1
+    }
+    (_) => 0
+  };
+}
+");
+        // The inner table runs only for x < 50 (the outer `(< 50)` row), so its
+        // `(< 50)` is exhaustive on that path — Verified. Pre-fix the outer row
+        // pattern wasn't carried → inner saw x in [50,100] → false gap.
+        Assert.Equal(2, Coverage(results).Count);
+        Assert.All(Coverage(results), c => Assert.Equal(VerificationState.Verified, c.State));
+    }
+
+    [Fact]
+    public void NestedTableInLaterRow_NarrowedByPriorRowExclusion_IsVerified()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
+
+pure Route(x: Pct): Integer {
+  return table (x) {
+    (< 50) => 0
+    (_) => table (x) {
+      (>= 50) => 1
+    }
+  };
+}
+");
+        // Under first-match the `_` row runs only for x >= 50 (the earlier
+        // `(< 50)` row is excluded), so the inner `(>= 50)` is total — Verified.
+        // Pre-fix the prior-row exclusion wasn't carried → inner saw [0,100) → gap.
+        Assert.Equal(2, Coverage(results).Count);
+        Assert.All(Coverage(results), c => Assert.Equal(VerificationState.Verified, c.State));
+    }
+
+    [Fact]
+    public void NestedTableOverUnrelatedColumn_Unaffected()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer, y: Integer): Integer {
+  return table (x) {
+    (< 50) => table (y) {
+      (< 50) => 1
+    }
+    (_) => 0
+  };
+}
+");
+        // The inner table is over `y`, not the outer column `x`, so the outer row
+        // pattern doesn't narrow it (same-variable only): `y >= 50` is genuinely
+        // open — Refused, exactly as with no enclosing table.
+        var inner = Assert.Single(Coverage(results), c => c.State != VerificationState.Verified);
+        Assert.Equal(VerificationState.Refused, inner.State);
+        Assert.Equal(VerificationFailureReason.TableDomainOpen, inner.Reason);
+    }
+
+    [Fact]
+    public void NestedTableInOuterRow_UnencodableOuterPattern_Refuses_NotFalseFailed()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer, z: Integer): Integer {
+  return table (x) {
+    (< z) => table (x) {
+      (< 0) => 1
+    }
+    (_) => 0
+  };
+}
+");
+        // The outer row pattern `< z` compares the column to a non-constant, which
+        // can't be encoded as a predicate — so the inner table Refuses rather than
+        // narrow unsoundly (never a false Failed).
+        var inner = Assert.Single(Coverage(results), c => c.State != VerificationState.Verified);
+        Assert.Equal(VerificationState.Refused, inner.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, inner.Reason);
+    }
+
+    [Fact]
+    public void NestedComposition_TableRowInsideIfBranch_StacksPredicates_IsVerified()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
+
+pure Route(x: Pct): Integer {
+  if (x < 40) {
+    return table (x) {
+      (< 50) => table (x) {
+        (< 40) => 1
+      }
+      (_) => 0
+    };
+  }
+  return 0;
+}
+");
+        // if-guard (x < 40) → outer table row (x < 50) → innermost table: the
+        // predicates compose through both nesting contexts, so `(< 40)` is total
+        // over x < 40 — Verified. Confirms if-branch and table-row narrowing stack
+        // through a nested table. Two coverage VCs (outer trivially total via
+        // `(_)`, innermost via the stacked predicates), both Verified.
+        Assert.Equal(2, Coverage(results).Count);
+        Assert.All(Coverage(results), c => Assert.Equal(VerificationState.Verified, c.State));
+    }
+
+    // ------------------------------------------------------------------
+    // Round-23 Codex :1066 — a guard comparing two DISTINCT String columns can't
+    // be soundly encoded (per-column literal-id interners are not a shared
+    // universe), so it must Refuse rather than assert id equality over unrelated
+    // ids and false-Verify a dead row.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void CrossColumnStringGuard_UnsoundIdEquality_Refuses_NotFalseVerifiedDeadRow()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(a: String, b: String): Integer {
+  if (a == b) {
+    return table (a, b) {
+      (""red"", ""blue"") => 1
+      (_, _) => 0
+    };
+  }
+  return 0;
+}
+");
+        // Under `a == b` the row (""red"",""blue"") is unreachable for every real
+        // input, but per-column id interning would make col_a == col_b satisfiable
+        // (both literals are id 0 in their own interner) → a false-Verified dead
+        // row. The guard now Refuses, so reachability is honestly Refused.
+        Assert.NotEmpty(Reachability(results));
+        Assert.All(Reachability(results), r => Assert.Equal(VerificationState.Refused, r.State));
+        Assert.All(Reachability(results), r => Assert.Equal(VerificationFailureReason.RefusedOperator, r.Reason));
+        Assert.DoesNotContain(Reachability(results), r => r.State == VerificationState.Verified);
+    }
+
+    [Fact]
+    public void CrossColumnNumericGuard_Unaffected_StillEncodes_NotRefused()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(a: Integer, b: Integer): Integer {
+  if (a == b) {
+    return table (a, b) {
+      (< 0, < 0) => 1
+      (_, _) => 0
+    };
+  }
+  return 0;
+}
+");
+        // Control: comparing two NUMERIC columns is sound (one shared Int domain,
+        // no per-column interner), so the String-only refusal doesn't touch it —
+        // the guard encodes and the table is not Refused (the `(_,_)` catch-all
+        // makes coverage trivially total, and both rows stay reachable under a==b).
+        Assert.DoesNotContain(Reachability(results), r => r.State == VerificationState.Refused);
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    // ------------------------------------------------------------------
     // Round-19 Codex :1563 — a match-arm `when` guard is carried into the arm
     // body as a path predicate, so a table exhaustive on the guarded path isn't
     // a false gap (the match-arm analog of the if-branch guard).
