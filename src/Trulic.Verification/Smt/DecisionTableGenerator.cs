@@ -86,7 +86,7 @@ internal static class DecisionTableGenerator
             {
                 foreach (var site in TableSites.Collect(root.Node, root.Scope, analysis))
                     CollectTable(sourceFile, analysis, site.Scope, root.ContextName, root.TargetFqn,
-                        root.SyntacticExhaustiveness, site.Table, subjects);
+                        root.SyntacticExhaustiveness, site.Table, site.Guards, subjects);
             }
         }
         return subjects;
@@ -237,6 +237,7 @@ internal static class DecisionTableGenerator
         string targetFqn,
         bool syntacticExhaustiveness,
         TableExpr table,
+        IReadOnlyList<PathGuard> guards,
         List<ModuleVcSubject> subjects)
     {
         ModuleVcSubject Coverage() => new(
@@ -247,7 +248,7 @@ internal static class DecisionTableGenerator
             TargetFunction: targetFqn,
             Claim: ModuleVcClaim.DecisionTableCoverage,
             Tier: VcTier.Fast,
-            Discharge: (s, ctx) => DischargeCoverage(s, analysis, scope, context, table, ctx.Diagnostics));
+            Discharge: (s, ctx) => DischargeCoverage(s, analysis, scope, context, table, guards, ctx.Diagnostics));
 
         // A row shadowed by an earlier all-wildcard row is dead syntactically —
         // the discharge is SMT-free (used where columns are unencodable but the
@@ -329,7 +330,7 @@ internal static class DecisionTableGenerator
                 TargetFunction: targetFqn,
                 Claim: ModuleVcClaim.DecisionTableReachability,
                 Tier: VcTier.Fast,
-                Discharge: (s, ctx) => DischargeReachability(s, analysis, scope, context, table, rowIndex, ctx.Diagnostics)));
+                Discharge: (s, ctx) => DischargeReachability(s, analysis, scope, context, table, rowIndex, guards, ctx.Diagnostics)));
         }
     }
 
@@ -343,6 +344,7 @@ internal static class DecisionTableGenerator
         IReadOnlyDictionary<string, string> scope,
         string context,
         TableExpr table,
+        IReadOnlyList<PathGuard> guards,
         List<Diagnostic> diagnostics)
     {
         try
@@ -378,6 +380,7 @@ internal static class DecisionTableGenerator
             if (boolCount == columns.Count)
             {
                 enc.AssertRefinements(solver, columns, harvestThresholds: false);
+                enc.AssertGuards(solver, columns, guards);
                 solver.Assert(ctx.MkNot(coverage));
                 return solver.Check() switch
                 {
@@ -388,10 +391,12 @@ internal static class DecisionTableGenerator
                 };
             }
 
-            // Range the discharge over the refined domain: assert each column's
-            // inherited refined-alias checks (and harvest their bound constants
-            // into the tail probe) before the negated coverage.
+            // Range the discharge over the refined domain and the reachable path:
+            // assert each column's inherited refined-alias checks (harvesting
+            // their bound constants into the tail probe) and the enclosing
+            // if-branch guards before the negated coverage.
             enc.AssertRefinements(solver, columns, harvestThresholds: true);
+            enc.AssertGuards(solver, columns, guards);
             solver.Assert(ctx.MkNot(coverage));
             var status = solver.Check();
 
@@ -536,6 +541,7 @@ internal static class DecisionTableGenerator
         string context,
         TableExpr table,
         int rowIndex,
+        IReadOnlyList<PathGuard> guards,
         List<Diagnostic> diagnostics)
     {
         try
@@ -565,8 +571,10 @@ internal static class DecisionTableGenerator
             // A row shadowed only over values the refined type excludes is
             // genuinely dead; a row reachable only for in-domain values must
             // stay reachable — so reachability discharges over the refined
-            // domain too. No threshold harvest (the tail probe is coverage-only).
+            // domain AND the reachable if-branch path. No threshold harvest (the
+            // tail probe is coverage-only).
             enc.AssertRefinements(solver, columns, harvestThresholds: false);
+            enc.AssertGuards(solver, columns, guards);
             solver.Assert(row);
             solver.Assert(ctx.MkNot(prior));
             var status = solver.Check();
@@ -865,29 +873,129 @@ internal static class DecisionTableGenerator
         }
 
         /// <summary>
-        /// Assert each numeric column's inherited refined-alias <c>check</c>
-        /// clauses, bound to that column's const, so the discharge ranges over
-        /// the refined domain. When <paramref name="harvestThresholds"/>, each
-        /// clause's numeric literals are also recorded as thresholds so the
-        /// bounded-vs-open tail probe accounts for refinement-provided bounds
-        /// (otherwise a refinement that bounds an otherwise-open dimension would
-        /// be misclassified). String columns are skipped: the hybrid already
-        /// models strings abstractly and a length/format refinement neither
-        /// bounds the (still infinite) domain nor affects literal overlap.
+        /// Assert each column's inherited refined-alias <c>check</c> clauses,
+        /// bound to that column's const, so the discharge ranges over the refined
+        /// domain. Numeric columns encode through the shared arithmetic encoder;
+        /// when <paramref name="harvestThresholds"/>, each clause's numeric
+        /// literals are also recorded as thresholds so the bounded-vs-open tail
+        /// probe accounts for refinement-provided bounds. String-hybrid columns
+        /// encode <em>equality / membership</em> refinements against the
+        /// literal-id map (<c>value == "lit"</c> ⇒ <c>col == id("lit")</c>), so a
+        /// singleton alias (<c>check value == "local"</c>) is total over its one
+        /// literal and a row outside it is dead — never a silent drop. A string
+        /// refinement the hybrid genuinely cannot model (length / format /
+        /// ordering on the abstract string) throws
+        /// <see cref="EncoderUnknownException"/> so the discharge REFUSES rather
+        /// than silently ignore a constraint (four-state contract).
         /// </summary>
         public void AssertRefinements(Solver solver, IReadOnlyList<Column> columns, bool harvestThresholds)
         {
             foreach (var c in columns)
             {
-                if (c.Kind == ColKind.StringHybrid) continue;
                 var env = new Dictionary<string, Expr> { ["value"] = c.Const! };
                 foreach (var clause in _analysis.CollectInheritedChecks(c.DeclaredType))
                 {
+                    if (c.Kind == ColKind.StringHybrid)
+                    {
+                        // Encode equality/membership against the shared literal-id
+                        // interner (so a refinement literal and a row literal map
+                        // to the SAME id); an unmodellable check refuses honestly.
+                        solver.Assert(EncodeStringRefinement(clause.Condition, c));
+                        continue;
+                    }
                     solver.Assert(_encoder.EncodeBool(clause.Condition, env));
                     if (harvestThresholds)
                         HarvestConstants(clause.Condition, c);
                 }
             }
+        }
+
+        // Encode a String-hybrid column's inherited refinement over the literal-id
+        // map: conjunction/disjunction/negation of `value == "lit"` / `value !=
+        // "lit"` comparisons. Any other shape (ordering `<`/`>`, a length/format
+        // projection, a non-literal operand) is not modellable by the id hybrid,
+        // so it throws EncoderUnknownException → the discharge Refuses instead of
+        // silently discharging a string table while ignoring the refinement.
+        private BoolExpr EncodeStringRefinement(AstNode node, Column col)
+        {
+            switch (node)
+            {
+                case BinaryExpr { Operator: "&&" } b:
+                    return _ctx.MkAnd(EncodeStringRefinement(b.Left, col), EncodeStringRefinement(b.Right, col));
+                case BinaryExpr { Operator: "||" } b:
+                    return _ctx.MkOr(EncodeStringRefinement(b.Left, col), EncodeStringRefinement(b.Right, col));
+                case BinaryExpr { Operator: "==" or "!=" } b:
+                {
+                    var literal = StringEqualityLiteral(b.Left, b.Right, col);
+                    var eq = _ctx.MkEq(col.Const!, _ctx.MkInt(col.StringId(literal)));
+                    return b.Operator == "==" ? eq : _ctx.MkNot(eq);
+                }
+                case UnaryExpr { Operator: "!" } u:
+                    return _ctx.MkNot(EncodeStringRefinement(u.Operand, col));
+                default:
+                    throw new EncoderUnknownException(
+                        $"String column `{col.Label}` refinement is not an encodable equality/membership " +
+                        "constraint (length/format/ordering on the abstract string is not modelled)");
+            }
+        }
+
+        // One side of a string equality must be `value`, the other a string
+        // literal; return the literal's raw value. Anything else refuses.
+        private static string StringEqualityLiteral(AstNode left, AstNode right, Column col)
+        {
+            if (IsValueRef(left) && right is LiteralExpr { Kind: LiteralKind.String } rs) return rs.RawValue;
+            if (IsValueRef(right) && left is LiteralExpr { Kind: LiteralKind.String } ls) return ls.RawValue;
+            throw new EncoderUnknownException(
+                $"String column `{col.Label}` refinement compares `value` to a non-literal (not encodable)");
+        }
+
+        private static bool IsValueRef(AstNode node) => node is IdentifierExpr { Name: "value" };
+
+        /// <summary>
+        /// Assert the lexically-enclosing if-branch guards, narrowing the
+        /// discharge to the reachable path so a table exhaustive only on its
+        /// branch isn't a false gap. Each guard is encoded over the column consts
+        /// (its identifiers resolve to the columns they name); the else-side
+        /// condition is negated. A guard that references NO table column does not
+        /// constrain the discharge and is skipped (safe — e.g. `if flag { table
+        /// (x) … }`). A guard that DOES reference a column but can't be encoded
+        /// over it (an unmodelled call/operator, or a companion non-column
+        /// variable) throws <see cref="EncoderUnknownException"/> so the discharge
+        /// REFUSES rather than risk a false Failed while ignoring the guard.
+        /// </summary>
+        public void AssertGuards(Solver solver, IReadOnlyList<Column> columns, IReadOnlyList<PathGuard> guards)
+        {
+            if (guards.Count == 0) return;
+            var env = new Dictionary<string, Expr>(System.StringComparer.Ordinal);
+            foreach (var c in columns) env[c.Label] = c.Const!;
+            foreach (var g in guards)
+            {
+                if (!ReferencesAnyColumn(g.Condition, env)) continue; // unrelated guard
+                var pred = _encoder.EncodeBool(g.Condition, env); // may throw → Refused
+                solver.Assert(g.Negated ? _ctx.MkNot(pred) : pred);
+            }
+        }
+
+        // Whether a guard mentions any table column by its label (a bare
+        // identifier, or the head of a qualified/member path). Only such guards
+        // constrain the discharge; a guard over unrelated names is skipped.
+        private static bool ReferencesAnyColumn(AstNode node, Dictionary<string, Expr> env) => node switch
+        {
+            IdentifierExpr id => env.ContainsKey(id.Name),
+            QualifiedIdentifierExpr q => q.Parts.Count > 0 && env.ContainsKey(q.Parts[0]),
+            BinaryExpr b => ReferencesAnyColumn(b.Left, env) || ReferencesAnyColumn(b.Right, env),
+            UnaryExpr u => ReferencesAnyColumn(u.Operand, env),
+            MemberAccessExpr m => ReferencesAnyColumn(m.Object, env),
+            RoundedDivisionExpr rde => ReferencesAnyColumn(rde.Left, env) || ReferencesAnyColumn(rde.Right, env),
+            CallExpr c => ReferencesAnyColumn(c.Target, env) || AnyArgReferencesColumn(c.Arguments, env),
+            _ => false,
+        };
+
+        private static bool AnyArgReferencesColumn(IReadOnlyList<AstNode> args, Dictionary<string, Expr> env)
+        {
+            foreach (var a in args)
+                if (ReferencesAnyColumn(a, env)) return true;
+            return false;
         }
 
         // Record the effective bound constants a refinement condition compares
@@ -1238,12 +1346,22 @@ internal static class DecisionTableGenerator
     // Table-site collection (walks a single code root)
     // ------------------------------------------------------------------
 
+    /// <summary>A lexically-enclosing branch guard carried to a table site: the
+    /// <c>if</c> condition, negated on the <c>else</c> side. Asserted in the
+    /// discharge (narrowed to the reachable path) when it constrains a table
+    /// column, so a table exhaustive only on its reachable branch isn't a false
+    /// gap.</summary>
+    private readonly record struct PathGuard(AstNode Condition, bool Negated);
+
     /// <summary>A table paired with the value scope visible at its position —
     /// the root's binding scope extended with any <c>let</c> locals in effect
     /// (so a column bound by <c>let s = state.Score</c> resolves to the field's
-    /// type). The scope is snapshotted per table because the walk mutates it.</summary>
+    /// type) — and the lexically-enclosing if-branch guards in effect. The scope
+    /// and guards are snapshotted per table because the walk mutates them.</summary>
     private readonly record struct TableSite(
-        TableExpr Table, IReadOnlyDictionary<string, string> Scope);
+        TableExpr Table,
+        IReadOnlyDictionary<string, string> Scope,
+        IReadOnlyList<PathGuard> Guards);
 
     private static class TableSites
     {
@@ -1252,7 +1370,7 @@ internal static class DecisionTableGenerator
         {
             var sites = new List<TableSite>();
             var scope = new Dictionary<string, string>(baseScope, System.StringComparer.Ordinal);
-            Visit(root, scope, sites, analysis);
+            Visit(root, scope, sites, analysis, new List<PathGuard>());
             return sites;
         }
 
@@ -1314,19 +1432,22 @@ internal static class DecisionTableGenerator
         }
 
         private static void Visit(
-            AstNode? node, Dictionary<string, string> scope, List<TableSite> sites, ModuleAnalysis analysis)
+            AstNode? node, Dictionary<string, string> scope, List<TableSite> sites,
+            ModuleAnalysis analysis, List<PathGuard> guards)
         {
             if (node is null) return;
             switch (node)
             {
                 case TableExpr t:
                     sites.Add(new TableSite(
-                        t, new Dictionary<string, string>(scope, System.StringComparer.Ordinal)));
-                    foreach (var iv in t.InputVars) Visit(iv, scope, sites, analysis);
+                        t,
+                        new Dictionary<string, string>(scope, System.StringComparer.Ordinal),
+                        guards.ToArray()));
+                    foreach (var iv in t.InputVars) Visit(iv, scope, sites, analysis, guards);
                     foreach (var row in t.Rows)
                     {
-                        foreach (var p in row.Patterns) Visit(p, scope, sites, analysis);
-                        Visit(row.Result, scope, sites, analysis);
+                        foreach (var p in row.Patterns) Visit(p, scope, sites, analysis, guards);
+                        Visit(row.Result, scope, sites, analysis, guards);
                     }
                     break;
                 case Block b:
@@ -1338,7 +1459,7 @@ internal static class DecisionTableGenerator
                     {
                         if (s is LetStatement let)
                         {
-                            Visit(let.Value, local, sites, analysis);
+                            Visit(let.Value, local, sites, analysis, guards);
                             var inferred = InferLetType(let, local, analysis);
                             if (inferred is not null)
                             {
@@ -1357,28 +1478,33 @@ internal static class DecisionTableGenerator
                         }
                         else
                         {
-                            Visit(s, local, sites, analysis);
+                            Visit(s, local, sites, analysis, guards);
                         }
                     }
-                    Visit(b.TrailingExpr, local, sites, analysis);
+                    Visit(b.TrailingExpr, local, sites, analysis, guards);
                     break;
                 }
-                case ReturnStatement r: Visit(r.Value, scope, sites, analysis); break;
+                case ReturnStatement r: Visit(r.Value, scope, sites, analysis, guards); break;
                 case LetStatement let2:
                     // A let reached outside a block statement list (defensive).
-                    Visit(let2.Value, scope, sites, analysis);
+                    Visit(let2.Value, scope, sites, analysis, guards);
                     break;
-                case ExprStatement es: Visit(es.Expression, scope, sites, analysis); break;
-                case RejectStatement rej: Visit(rej.Error, scope, sites, analysis); break;
-                case EmitStatement em: Visit(em.Event, scope, sites, analysis); break;
+                case ExprStatement es: Visit(es.Expression, scope, sites, analysis, guards); break;
+                case RejectStatement rej: Visit(rej.Error, scope, sites, analysis, guards); break;
+                case EmitStatement em: Visit(em.Event, scope, sites, analysis, guards); break;
                 case IfStatement ifs:
-                    Visit(ifs.Condition, scope, sites, analysis); Visit(ifs.ThenBlock, scope, sites, analysis);
-                    if (ifs.ElseBlock is not null) Visit(ifs.ElseBlock, scope, sites, analysis);
+                    // The condition is evaluated on the enclosing path (unguarded
+                    // by this if); each branch carries the condition (negated on
+                    // else) so a table there discharges over its reachable path.
+                    Visit(ifs.Condition, scope, sites, analysis, guards);
+                    VisitBranch(ifs.ThenBlock, scope, sites, analysis, guards, ifs.Condition, negated: false);
+                    if (ifs.ElseBlock is not null)
+                        VisitBranch(ifs.ElseBlock, scope, sites, analysis, guards, ifs.Condition, negated: true);
                     break;
                 case IfExpr ife:
-                    Visit(ife.Condition, scope, sites, analysis);
-                    Visit(ife.ThenBranch, scope, sites, analysis);
-                    Visit(ife.ElseBranch, scope, sites, analysis);
+                    Visit(ife.Condition, scope, sites, analysis, guards);
+                    VisitBranch(ife.ThenBranch, scope, sites, analysis, guards, ife.Condition, negated: false);
+                    VisitBranch(ife.ElseBranch, scope, sites, analysis, guards, ife.Condition, negated: true);
                     break;
                 case MatchExpr m:
                     // The subject is evaluated in the outer scope; each arm's
@@ -1387,38 +1513,40 @@ internal static class DecisionTableGenerator
                     // table (amount) {…}` types `amount`). An un-resolvable
                     // binding is dropped, never left bound to an outer (shadowed)
                     // type — mirroring the let / lambda shadow fixes.
-                    Visit(m.Subject, scope, sites, analysis);
+                    Visit(m.Subject, scope, sites, analysis, guards);
                     foreach (var arm in m.Arms)
                     {
                         var armScope = ExtendWithArmBindings(arm.Pattern, scope, analysis);
-                        if (arm.Guard is not null) Visit(arm.Guard, armScope, sites, analysis);
-                        Visit(arm.Body, armScope, sites, analysis);
+                        if (arm.Guard is not null) Visit(arm.Guard, armScope, sites, analysis, guards);
+                        Visit(arm.Body, armScope, sites, analysis, guards);
                     }
                     break;
-                case BinaryExpr be: Visit(be.Left, scope, sites, analysis); Visit(be.Right, scope, sites, analysis); break;
-                case UnaryExpr u: Visit(u.Operand, scope, sites, analysis); break;
+                case BinaryExpr be:
+                    Visit(be.Left, scope, sites, analysis, guards); Visit(be.Right, scope, sites, analysis, guards); break;
+                case UnaryExpr u: Visit(u.Operand, scope, sites, analysis, guards); break;
                 case CallExpr c:
-                    Visit(c.Target, scope, sites, analysis);
-                    foreach (var a in c.Arguments) Visit(a, scope, sites, analysis);
+                    Visit(c.Target, scope, sites, analysis, guards);
+                    foreach (var a in c.Arguments) Visit(a, scope, sites, analysis, guards);
                     break;
-                case MemberAccessExpr ma: Visit(ma.Object, scope, sites, analysis); break;
-                case IndexExpr ix: Visit(ix.Collection, scope, sites, analysis); Visit(ix.Index, scope, sites, analysis); break;
+                case MemberAccessExpr ma: Visit(ma.Object, scope, sites, analysis, guards); break;
+                case IndexExpr ix:
+                    Visit(ix.Collection, scope, sites, analysis, guards); Visit(ix.Index, scope, sites, analysis, guards); break;
                 case WithExpr we:
-                    Visit(we.Base, scope, sites, analysis);
-                    foreach (var asn in we.Assignments) Visit(asn, scope, sites, analysis);
+                    Visit(we.Base, scope, sites, analysis, guards);
+                    foreach (var asn in we.Assignments) Visit(asn, scope, sites, analysis, guards);
                     break;
-                case FieldAssignment fa: Visit(fa.Value, scope, sites, analysis); break;
+                case FieldAssignment fa: Visit(fa.Value, scope, sites, analysis, guards); break;
                 case IndexedFieldAssignment ifa:
                     foreach (var seg in ifa.Segments)
-                        if (seg.Index is not null) Visit(seg.Index, scope, sites, analysis);
-                    Visit(ifa.Value, scope, sites, analysis);
+                        if (seg.Index is not null) Visit(seg.Index, scope, sites, analysis, guards);
+                    Visit(ifa.Value, scope, sites, analysis, guards);
                     break;
                 case ConstructExpr ce:
-                    foreach (var asn in ce.Assignments) Visit(asn, scope, sites, analysis);
+                    foreach (var asn in ce.Assignments) Visit(asn, scope, sites, analysis, guards);
                     break;
-                case SomeExpr se: Visit(se.Value, scope, sites, analysis); break;
+                case SomeExpr se: Visit(se.Value, scope, sites, analysis, guards); break;
                 case ListExpr le:
-                    foreach (var e in le.Elements) Visit(e, scope, sites, analysis);
+                    foreach (var e in le.Elements) Visit(e, scope, sites, analysis, guards);
                     break;
                 case LambdaExpr la:
                 {
@@ -1430,12 +1558,24 @@ internal static class DecisionTableGenerator
                     // inheriting the shadowed type.
                     var inner = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
                     inner.Remove(la.Parameter);
-                    Visit(la.Body, inner, sites, analysis);
+                    Visit(la.Body, inner, sites, analysis, guards);
                     break;
                 }
                 case RoundedDivisionExpr rde:
-                    Visit(rde.Left, scope, sites, analysis); Visit(rde.Right, scope, sites, analysis); break;
+                    Visit(rde.Left, scope, sites, analysis, guards); Visit(rde.Right, scope, sites, analysis, guards); break;
             }
+        }
+
+        // Visit an if-branch with the branch condition pushed onto the guard
+        // stack (negated on the else side), popping it afterward so sibling
+        // paths don't inherit it.
+        private static void VisitBranch(
+            AstNode branch, Dictionary<string, string> scope, List<TableSite> sites,
+            ModuleAnalysis analysis, List<PathGuard> guards, AstNode condition, bool negated)
+        {
+            guards.Add(new PathGuard(condition, negated));
+            Visit(branch, scope, sites, analysis, guards);
+            guards.RemoveAt(guards.Count - 1);
         }
     }
 }

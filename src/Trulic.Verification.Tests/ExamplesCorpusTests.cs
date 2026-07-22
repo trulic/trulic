@@ -44,14 +44,23 @@ public class ExamplesCorpusTests
             $"examples/ corpus produced {notVerified.Count} failed/unverified result(s):\n  " + string.Join("\n  ", notVerified));
 
         // #394: the corpus contains a real decision table (Core.trulic's
-        // ShippingFee) with a string + Money column and a wildcard catch-all, so
-        // the table-VC families must actually fire end-to-end and every one of
-        // their rows verify. Asserting their presence (not just "no failures")
-        // pins that the generator reaches real examples, not only unit inputs.
-        var tableVcs = run.Results
-            .Where(r => r.Claim is ModuleVcClaim.DecisionTableCoverage or ModuleVcClaim.DecisionTableReachability)
-            .ToList();
-        Assert.NotEmpty(tableVcs);
-        Assert.All(tableVcs, r => Assert.Equal(VerificationState.Verified, r.State));
+        // ShippingFee, a String ZipCode + Money column with a wildcard catch-all),
+        // so the table-VC families fire end-to-end. Its COVERAGE verifies — the
+        // `(_, _)` catch-all makes it trivially total (certified before any
+        // refinement handling). Its per-row REACHABILITY Refuses: the `ZipCode`
+        // alias carries a `value.length == 5` refinement the string-id hybrid
+        // cannot model, so the discharge refuses rather than silently discharge
+        // over an unencodable check (#394 review — never ignore a refinement).
+        // Both are non-error states (Refused is warning-level), so the corpus
+        // still verifies without errors; asserting the split pins that the
+        // generator reaches real examples and applies the four-state contract.
+        var coverageVcs = run.Results
+            .Where(r => r.Claim == ModuleVcClaim.DecisionTableCoverage).ToList();
+        var reachabilityVcs = run.Results
+            .Where(r => r.Claim == ModuleVcClaim.DecisionTableReachability).ToList();
+        Assert.NotEmpty(coverageVcs);
+        Assert.All(coverageVcs, r => Assert.Equal(VerificationState.Verified, r.State));
+        Assert.NotEmpty(reachabilityVcs);
+        Assert.All(reachabilityVcs, r => Assert.Equal(VerificationState.Refused, r.State));
     }
 }

@@ -1738,6 +1738,155 @@ shape Bumped {
     }
 
     // ------------------------------------------------------------------
+    // Round-17 Codex :882 — a String column's EQUALITY/membership alias check is
+    // encoded (against the literal-id hybrid), so a singleton alias is total and
+    // a row outside it is dead; an unmodellable string refinement Refuses.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void StringEqualityRefinement_SingletonAlias_IsVerified_NotRefusedOpen()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Zone: String check value == ""local"" rejects Bad(""not local"")
+
+pure Route(z: Zone): Integer {
+  return table (z) {
+    (""local"") => 1
+  };
+}
+");
+        // `Zone` is the singleton {"local"}, so the one row is total over the
+        // refined domain → Verified (pre-fix the check was dropped → Refused-open).
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void StringEqualityRefinement_RowOutsideDomain_IsFlaggedUnreachable()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Zone: String check value == ""local"" rejects Bad(""nl"")
+
+pure Route(z: Zone): Integer {
+  return table (z) {
+    (""remote"") => 1
+    (_) => 2
+  };
+}
+");
+        // The wildcard makes coverage total; the `("remote")` row can never match
+        // a Zone (which is always "local") → dead (pre-fix it silently passed).
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+
+        var dead = Assert.Single(Reachability(results), r => r.State == VerificationState.Failed);
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
+        Assert.Contains("row 1", dead.Message);
+    }
+
+    [Fact]
+    public void StringUnmodellableRefinement_Refuses_NotSilentDischarge()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Ordered: String check value > ""m"" rejects Bad(""hi"")
+
+pure Route(z: Ordered): Integer {
+  return table (z) {
+    (""a"") => 1
+  };
+}
+");
+        // Ordering on the abstract string can't be modelled by the id hybrid — so
+        // the table Refuses (honest four-state), never silently discharged while
+        // ignoring the refinement.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+    }
+
+    // ------------------------------------------------------------------
+    // Round-17 Codex :1381 — a table under an if-branch guard discharges over its
+    // REACHABLE path (the branch condition, negated on else), so an exhaustive-
+    // on-the-branch table isn't a false gap. An unencodable guard over a column
+    // Refuses; an unrelated guard is skipped.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void TableUnderIfGuard_ExhaustiveOnBranch_IsVerified_NotFalseGap()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer): Integer {
+  if (x < 0) {
+    return table (x) {
+      (< 0) => 1
+    };
+  } else {
+    return table (x) {
+      (>= 0) => 2
+    };
+  }
+}
+");
+        // Each table is total on its reachable path (x < 0 / x >= 0). Without the
+        // guard each is a false open gap; with it both Verify.
+        var coverage = Coverage(results);
+        Assert.Equal(2, coverage.Count);
+        Assert.All(coverage, c => Assert.Equal(VerificationState.Verified, c.State));
+    }
+
+    [Fact]
+    public void TableUnderUnencodableGuard_Refuses_NotFalseFailed()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer): Integer {
+  if (Check(x)) {
+    return table (x) {
+      (< 0) => 1
+    };
+  }
+  return 0;
+}
+");
+        // The guard `Check(x)` references the column but can't be encoded — so the
+        // VC Refuses rather than risk a false Failed while ignoring the guard.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+    }
+
+    [Fact]
+    public void TableUnderUnrelatedGuard_IsUnaffected()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer, flag: Boolean): Integer {
+  if (flag) {
+    return table (x) {
+      (< 0) => 1
+    };
+  }
+  return 0;
+}
+");
+        // `flag` is not the table column, so the guard neither narrows nor
+        // refuses: the `(< 0)`-only table stays open (as with no guard at all).
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+    }
+
+    // ------------------------------------------------------------------
     // Round-16 Codex :1308 — a NAMED match-arm payload binding types its column
     // against the VARIANT, not a same-named (visible) shape that owns the
     // aggregate (name, field) key. The named sibling of the positional fix.
