@@ -17,11 +17,16 @@ public enum ModuleVcClaim
 
     /// <summary>
     /// Decision-table coverage (#394): the disjunction of a table's row
-    /// predicates covers the whole input domain. Discharged by SAT-checking
-    /// the negated disjunction over numeric / Money / String-literal columns —
-    /// UNSAT is total (Verified); a bounded interior gap is a coverage hole
-    /// (Failed, with the model as witness); an open (unbounded) tail is the
-    /// wildcard-required case (Refused, deferring to the TRULIC2014 warning).
+    /// predicates covers the whole input domain. Discharged by SAT-checking the
+    /// negated disjunction over numeric / Money / String-literal / Boolean
+    /// columns (Integer/Money → Int, Decimal → Real, String → literal-id hybrid,
+    /// Boolean → Bool) — UNSAT is total (Verified); a bounded interior gap is a
+    /// coverage hole (Failed, with the model as witness); an open (unbounded)
+    /// tail is the wildcard-required case (Refused, deferring to the TRULIC2014
+    /// warning). A purely-Boolean table's coverage is discharged here only on
+    /// roots the syntactic exhaustiveness tier doesn't run (alias-check /
+    /// transition); elsewhere that tier owns it, and a column of an unencodable
+    /// sort (union, enum, date, …) makes the table Refuse.
     /// </summary>
     DecisionTableCoverage,
 

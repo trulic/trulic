@@ -106,7 +106,7 @@
     "moduleVcClaim": {
       "type": "string",
       "enum": ["None", "RejectionCompleteness", "InvariantPreservation", "CheckSatisfiability", "MatchExhaustivenessUnderGuards", "DecisionTableCoverage", "DecisionTableReachability"],
-      "description": "Whole-module VC claim families (ADR-0003). `None` on verify / proof / conjecture rows; the rest are set by the module-VC generator. `DecisionTableCoverage` and `DecisionTableReachability` (#394) prove a `table`'s row predicates cover the input domain and that no row is fully shadowed under first-match, over numeric / Money / String-literal columns."
+      "description": "Whole-module VC claim families (ADR-0003). `None` on verify / proof / conjecture rows; the rest are set by the module-VC generator. `DecisionTableCoverage` and `DecisionTableReachability` (#394) prove a `table`'s row predicates cover the input domain and that no row is fully shadowed under first-match, over numeric / Money / String-literal / Boolean columns (Boolean reachability always; Boolean-only coverage on alias-check / transition roots where the syntactic exhaustiveness tier doesn't run). A column of an unencodable sort makes the table Refuse."
     },
     "vcTier": {
       "type": "string",

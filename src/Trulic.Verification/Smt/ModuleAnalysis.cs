@@ -342,8 +342,11 @@ internal sealed class ModuleAnalysis
     /// <c>Rate: Decimal</c> on shape <c>Order</c> resolves
     /// <c>("Order", "Rate")</c> to <c>"Decimal"</c>, and an alias-typed field
     /// resolves through its alias chain (across modules) to the underlying
-    /// primitive. Returns <see langword="null"/> when the type isn't a known
-    /// shape/entity or the member isn't a declared field (e.g. a built-in
+    /// primitive. Like <see cref="MemberDeclaredTypeName"/>, the <c>(type,
+    /// member)</c> key resolves shape/entity fields and (when unshadowed by a
+    /// colliding aggregate) union variant payload fields. Returns
+    /// <see langword="null"/> when neither a shape/entity nor a visible variant
+    /// owns the key, or the member isn't a declared field (e.g. a built-in
     /// projection like <c>String.length</c>), so the caller can fall back to
     /// its heuristic.
     /// </summary>
@@ -363,8 +366,10 @@ internal sealed class ModuleAnalysis
     /// <see cref="MemberBaseTypeName"/>, which resolves to the primitive base).
     /// A member-access decision-table column (<c>state.Rate</c>) needs the
     /// declared refined-alias name so its inherited <c>check</c> clauses can be
-    /// asserted (#394). Null when the type isn't a known shape/entity or the
-    /// member isn't a declared field.
+    /// asserted (#394). The <c>(type, member)</c> key resolves shape/entity
+    /// fields and — when no colliding aggregate owns the key — union variant
+    /// payload fields, so a column bound from an event field (<c>evt.Amount</c>)
+    /// types. Null when neither a shape/entity nor a visible variant owns the key.
     /// </summary>
     public string? MemberDeclaredTypeName(string typeName, string memberName) =>
         _fieldTypes.TryGetValue((typeName, memberName), out var fieldType) ? fieldType.Name : null;

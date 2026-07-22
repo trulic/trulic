@@ -15,7 +15,7 @@ namespace Trulic.Verification.Smt;
 ///   <item>(transformer × check clause) (invariant preservation),</item>
 ///   <item>shape / entity / refined-type with <c>check</c> (check satisfiability),</item>
 ///   <item>guarded <c>match</c> expression with no wildcard (match exhaustiveness under guards),</item>
-///   <item>decision <c>table</c> with numeric / Money / String columns
+///   <item>decision <c>table</c> with numeric / Money / String / Boolean columns
 ///   (coverage &amp; per-row reachability, #394).</item>
 /// </list>
 ///

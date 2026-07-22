@@ -901,6 +901,11 @@ internal static class DecisionTableGenerator
                         // interner (so a refinement literal and a row literal map
                         // to the SAME id); an unmodellable check refuses honestly.
                         solver.Assert(EncodeStringRefinement(clause.Condition, c));
+                        // Harvest the refinement's in-domain literal ids as tail
+                        // thresholds so a gap among them is BOUNDED, not open
+                        // (the string analog of the numeric harvest, #394 :930).
+                        if (harvestThresholds)
+                            HarvestStringRefinement(clause.Condition, c);
                         continue;
                     }
                     solver.Assert(_encoder.EncodeBool(clause.Condition, env));
@@ -950,6 +955,31 @@ internal static class DecisionTableGenerator
         }
 
         private static bool IsValueRef(AstNode node) => node is IdentifierExpr { Name: "value" };
+
+        // Record each in-domain string literal id a refinement pins `value` to as
+        // a tail-probe threshold (mirrors the numeric HarvestConstants), so a
+        // coverage gap lying among the refinement's in-domain literals is
+        // classified BOUNDED (Failed), not open (softened to Refused). Harvesting
+        // an in-domain id only TIGHTENS "beyond all ids" — it flips a wrongly-open
+        // gap to bounded, never masks a genuinely open string tail. Only runs
+        // after EncodeStringRefinement accepted the clause, so every comparison
+        // here is a `value == / != "lit"`.
+        private void HarvestStringRefinement(AstNode node, Column col)
+        {
+            switch (node)
+            {
+                case BinaryExpr { Operator: "&&" or "||" } b:
+                    HarvestStringRefinement(b.Left, col);
+                    HarvestStringRefinement(b.Right, col);
+                    break;
+                case BinaryExpr { Operator: "==" or "!=" } b:
+                    RecordThreshold(col, _ctx.MkInt(col.StringId(StringEqualityLiteral(b.Left, b.Right, col))));
+                    break;
+                case UnaryExpr { Operator: "!" } u:
+                    HarvestStringRefinement(u.Operand, col);
+                    break;
+            }
+        }
 
         /// <summary>
         /// Assert the lexically-enclosing if-branch guards, narrowing the
@@ -1370,7 +1400,7 @@ internal static class DecisionTableGenerator
         {
             var sites = new List<TableSite>();
             var scope = new Dictionary<string, string>(baseScope, System.StringComparer.Ordinal);
-            Visit(root, scope, sites, analysis, new List<PathGuard>());
+            Visit(root, scope, sites, analysis, System.Array.Empty<PathGuard>());
             return sites;
         }
 
@@ -1433,7 +1463,7 @@ internal static class DecisionTableGenerator
 
         private static void Visit(
             AstNode? node, Dictionary<string, string> scope, List<TableSite> sites,
-            ModuleAnalysis analysis, List<PathGuard> guards)
+            ModuleAnalysis analysis, IReadOnlyList<PathGuard> guards)
         {
             if (node is null) return;
             switch (node)
@@ -1442,7 +1472,7 @@ internal static class DecisionTableGenerator
                     sites.Add(new TableSite(
                         t,
                         new Dictionary<string, string>(scope, System.StringComparer.Ordinal),
-                        guards.ToArray()));
+                        guards));
                     foreach (var iv in t.InputVars) Visit(iv, scope, sites, analysis, guards);
                     foreach (var row in t.Rows)
                     {
@@ -1453,13 +1483,20 @@ internal static class DecisionTableGenerator
                 case Block b:
                 {
                     // A block introduces its own let scope; extend a copy so
-                    // bindings don't leak to sibling blocks.
+                    // bindings don't leak to sibling blocks. A `let` that RE-BINDS
+                    // a name an active path guard references also DROPS that guard
+                    // for the rest of the block — the guard's `x` no longer refers
+                    // to the same binding as a later `table (x)` column, so
+                    // asserting it would be a false narrowing (#394 review :1481).
                     var local = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
+                    var blockGuards = guards;
                     foreach (var s in b.Statements)
                     {
                         if (s is LetStatement let)
                         {
-                            Visit(let.Value, local, sites, analysis, guards);
+                            // The initializer is evaluated BEFORE the shadow, so it
+                            // still sees the outer guards.
+                            Visit(let.Value, local, sites, analysis, blockGuards);
                             var inferred = InferLetType(let, local, analysis);
                             if (inferred is not null)
                             {
@@ -1475,13 +1512,14 @@ internal static class DecisionTableGenerator
                                 // untyped and the table Refuses honestly.
                                 local.Remove(let.Name);
                             }
+                            blockGuards = DropShadowed(blockGuards, let.Name);
                         }
                         else
                         {
-                            Visit(s, local, sites, analysis, guards);
+                            Visit(s, local, sites, analysis, blockGuards);
                         }
                     }
-                    Visit(b.TrailingExpr, local, sites, analysis, guards);
+                    Visit(b.TrailingExpr, local, sites, analysis, blockGuards);
                     break;
                 }
                 case ReturnStatement r: Visit(r.Value, scope, sites, analysis, guards); break;
@@ -1497,14 +1535,14 @@ internal static class DecisionTableGenerator
                     // by this if); each branch carries the condition (negated on
                     // else) so a table there discharges over its reachable path.
                     Visit(ifs.Condition, scope, sites, analysis, guards);
-                    VisitBranch(ifs.ThenBlock, scope, sites, analysis, guards, ifs.Condition, negated: false);
+                    Visit(ifs.ThenBlock, scope, sites, analysis, Append(guards, new PathGuard(ifs.Condition, false)));
                     if (ifs.ElseBlock is not null)
-                        VisitBranch(ifs.ElseBlock, scope, sites, analysis, guards, ifs.Condition, negated: true);
+                        Visit(ifs.ElseBlock, scope, sites, analysis, Append(guards, new PathGuard(ifs.Condition, true)));
                     break;
                 case IfExpr ife:
                     Visit(ife.Condition, scope, sites, analysis, guards);
-                    VisitBranch(ife.ThenBranch, scope, sites, analysis, guards, ife.Condition, negated: false);
-                    VisitBranch(ife.ElseBranch, scope, sites, analysis, guards, ife.Condition, negated: true);
+                    Visit(ife.ThenBranch, scope, sites, analysis, Append(guards, new PathGuard(ife.Condition, false)));
+                    Visit(ife.ElseBranch, scope, sites, analysis, Append(guards, new PathGuard(ife.Condition, true)));
                     break;
                 case MatchExpr m:
                     // The subject is evaluated in the outer scope; each arm's
@@ -1512,13 +1550,17 @@ internal static class DecisionTableGenerator
                     // the matched variant's payload fields (so `Bumped(amount) =>
                     // table (amount) {…}` types `amount`). An un-resolvable
                     // binding is dropped, never left bound to an outer (shadowed)
-                    // type — mirroring the let / lambda shadow fixes.
+                    // type — mirroring the let / lambda shadow fixes. A path guard
+                    // referencing a name the arm re-binds is dropped too (:1481).
                     Visit(m.Subject, scope, sites, analysis, guards);
                     foreach (var arm in m.Arms)
                     {
                         var armScope = ExtendWithArmBindings(arm.Pattern, scope, analysis);
-                        if (arm.Guard is not null) Visit(arm.Guard, armScope, sites, analysis, guards);
-                        Visit(arm.Body, armScope, sites, analysis, guards);
+                        var armGuards = guards;
+                        foreach (var bound in ArmBoundNames(arm.Pattern))
+                            armGuards = DropShadowed(armGuards, bound);
+                        if (arm.Guard is not null) Visit(arm.Guard, armScope, sites, analysis, armGuards);
+                        Visit(arm.Body, armScope, sites, analysis, armGuards);
                     }
                     break;
                 case BinaryExpr be:
@@ -1554,11 +1596,11 @@ internal static class DecisionTableGenerator
                     // it reuses an outer name, that name must NOT keep the outer
                     // (possibly refined) type — a nested `table(param)` would then
                     // reason over the wrong domain. Un-type it in a copied scope so
-                    // the column resolves null (Refuses honestly) rather than
-                    // inheriting the shadowed type.
+                    // the column resolves null (Refuses honestly). A path guard
+                    // referencing the param is dropped for the body too (:1481).
                     var inner = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
                     inner.Remove(la.Parameter);
-                    Visit(la.Body, inner, sites, analysis, guards);
+                    Visit(la.Body, inner, sites, analysis, DropShadowed(guards, la.Parameter));
                     break;
                 }
                 case RoundedDivisionExpr rde:
@@ -1566,16 +1608,84 @@ internal static class DecisionTableGenerator
             }
         }
 
-        // Visit an if-branch with the branch condition pushed onto the guard
-        // stack (negated on the else side), popping it afterward so sibling
-        // paths don't inherit it.
-        private static void VisitBranch(
-            AstNode branch, Dictionary<string, string> scope, List<TableSite> sites,
-            ModuleAnalysis analysis, List<PathGuard> guards, AstNode condition, bool negated)
+        // Append a guard, producing a new list (each branch/scope gets its own so
+        // siblings never inherit each other's predicates).
+        private static List<PathGuard> Append(IReadOnlyList<PathGuard> guards, PathGuard g)
         {
-            guards.Add(new PathGuard(condition, negated));
-            Visit(branch, scope, sites, analysis, guards);
-            guards.RemoveAt(guards.Count - 1);
+            var next = new List<PathGuard>(guards.Count + 1);
+            next.AddRange(guards);
+            next.Add(g);
+            return next;
+        }
+
+        // Drop every active guard whose free variables include a name that has
+        // just been RE-BOUND (a shadowing let / lambda param / match-arm payload):
+        // the guard's name no longer denotes the same binding as a later
+        // same-named table column, so asserting it would be a false narrowing.
+        // Returns the original list when nothing is dropped (no allocation).
+        private static IReadOnlyList<PathGuard> DropShadowed(IReadOnlyList<PathGuard> guards, string boundName)
+        {
+            if (guards.Count == 0) return guards;
+            List<PathGuard>? kept = null;
+            for (var i = 0; i < guards.Count; i++)
+            {
+                if (GuardReferencesName(guards[i].Condition, boundName))
+                {
+                    kept ??= Prefix(guards, i);
+                }
+                else
+                {
+                    kept?.Add(guards[i]);
+                }
+            }
+            return kept ?? guards;
+        }
+
+        private static List<PathGuard> Prefix(IReadOnlyList<PathGuard> guards, int count)
+        {
+            var list = new List<PathGuard>(guards.Count);
+            for (var i = 0; i < count; i++) list.Add(guards[i]);
+            return list;
+        }
+
+        // Whether a guard's free identifiers include <paramref name="name"/>
+        // (a bare identifier, or the head of a qualified / member path).
+        private static bool GuardReferencesName(AstNode node, string name) => node switch
+        {
+            IdentifierExpr id => id.Name == name,
+            QualifiedIdentifierExpr q => q.Parts.Count > 0 && q.Parts[0] == name,
+            BinaryExpr b => GuardReferencesName(b.Left, name) || GuardReferencesName(b.Right, name),
+            UnaryExpr u => GuardReferencesName(u.Operand, name),
+            MemberAccessExpr m => GuardReferencesName(m.Object, name),
+            RoundedDivisionExpr rde => GuardReferencesName(rde.Left, name) || GuardReferencesName(rde.Right, name),
+            CallExpr c => GuardReferencesName(c.Target, name) || AnyArgReferencesName(c.Arguments, name),
+            _ => false,
+        };
+
+        private static bool AnyArgReferencesName(IReadOnlyList<AstNode> args, string name)
+        {
+            foreach (var a in args)
+                if (GuardReferencesName(a, name)) return true;
+            return false;
+        }
+
+        // The plain-identifier names a match-arm pattern binds (positional args /
+        // named field bindings), excluding the `_` discard.
+        private static IEnumerable<string> ArmBoundNames(AstNode pattern)
+        {
+            switch (pattern)
+            {
+                case CallExpr call:
+                    foreach (var arg in call.Arguments)
+                        if (arg is IdentifierExpr { Name: var n } && n != "_")
+                            yield return n;
+                    break;
+                case ConstructExpr ctor:
+                    foreach (var asn in ctor.Assignments)
+                        if (asn is FieldAssignment { Value: IdentifierExpr { Name: var n } } && n != "_")
+                            yield return n;
+                    break;
+            }
         }
     }
 }

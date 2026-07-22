@@ -1864,6 +1864,107 @@ pure Route(x: Integer): Integer {
         Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
     }
 
+    // ------------------------------------------------------------------
+    // Round-18 Codex :1481 — a path guard is DROPPED when a binder re-binds the
+    // name it references, so it isn't asserted over a shadowing same-named column
+    // (a false TableRowUnreachable otherwise).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void PathGuard_DroppedWhenLetShadowsGuardVariable_NoFalseUnreachable()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer, y: Integer): Integer {
+  if (x < 0) {
+    let x = y;
+    return table (x) {
+      (10) => 1
+      (_) => 2
+    };
+  }
+  return 0;
+}
+");
+        // The inner `x` is a fresh binding (= y), not the guarded outer `x`, so
+        // the `x < 0` guard must NOT narrow the inner table — the `(10)` row is
+        // reachable (pre-fix the stale guard made it a false TableRowUnreachable).
+        Assert.DoesNotContain(Reachability(results),
+            r => r.State == VerificationState.Failed);
+    }
+
+    [Fact]
+    public void PathGuard_UnrelatedShadowingLet_StillApplies()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer, y: Integer): Integer {
+  if (x < 0) {
+    let z = y;
+    return table (x) {
+      (< 0) => 1
+    };
+  }
+  return 0;
+}
+");
+        // The `let z` shadows a DIFFERENT name than the guard/column, so the
+        // `x < 0` guard still applies → exhaustive-on-branch Verified.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    // ------------------------------------------------------------------
+    // Round-18 Codex :930 — a String refinement's in-domain literal ids are
+    // harvested as tail thresholds, so a gap among them is a BOUNDED coverage
+    // error (Failed), not softened to open (Refused).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void StringRefinement_GapAmongInDomainLiterals_IsBoundedFailed_NotOpen()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Zone: String check value == ""local"" rejects Bad(""nl"")
+
+pure Route(z: Zone): Integer {
+  return table (z) {
+    (""remote"") => 1
+  };
+}
+");
+        // Zone is the singleton {"local"}; the table covers only "remote", so the
+        // in-domain "local" is uncovered — a BOUNDED hole (Failed), not an open
+        // tail (pre-fix the refinement id wasn't a threshold → false Refused).
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+        var witness = Assert.IsType<WitnessModel>(cov.Witness);
+        Assert.Contains("local", witness.Fields!["z"].PrimitiveValue!);
+    }
+
+    [Fact]
+    public void StringTable_NoRefinement_OpenDomain_StillRefusesOpen()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(z: String): Integer {
+  return table (z) {
+    (""a"") => 1
+  };
+}
+");
+        // Control: a wildcard-less String table with no refinement is genuinely
+        // open (any other string is uncovered) → Refused, unchanged.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+    }
+
     [Fact]
     public void TableUnderUnrelatedGuard_IsUnaffected()
     {
