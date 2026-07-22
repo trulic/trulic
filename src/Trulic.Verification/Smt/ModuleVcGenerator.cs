@@ -14,7 +14,9 @@ namespace Trulic.Verification.Smt;
 ///   <item>declared rejection variant (rejection completeness),</item>
 ///   <item>(transformer × check clause) (invariant preservation),</item>
 ///   <item>shape / entity / refined-type with <c>check</c> (check satisfiability),</item>
-///   <item>guarded <c>match</c> expression with no wildcard (match exhaustiveness under guards).</item>
+///   <item>guarded <c>match</c> expression with no wildcard (match exhaustiveness under guards),</item>
+///   <item>decision <c>table</c> with numeric / Money / String / Boolean columns
+///   (coverage &amp; per-row reachability, #394).</item>
 /// </list>
 ///
 /// <para>The generator is an additional <em>caller</em> of <see cref="SmtEncoder"/>
@@ -94,6 +96,10 @@ public static class ModuleVcGenerator
         }
 
         var subjects = new List<ModuleVcSubject>();
+        // Build the first-wins module-name lookup ONCE and reuse it across every
+        // per-module rewrite, instead of letting RewriteModule rebuild it each call
+        // (Copilot :117). Same semantics RewriteModule builds internally.
+        var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
         for (int i = 0; i < modules.Count; i++)
         {
             // Enumeration runs under the driver lock, so observe cancellation
@@ -107,7 +113,12 @@ public static class ModuleVcGenerator
             // only the synthesis/discharge cost is narrowed to the subset.
             if (limitToModules is not null && !limitToModules.Contains(modules[i].Name))
                 continue;
-            var module = UfcsRewriter.RewriteModule(modules[i]);
+            // Rewrite WITH the full module set so imported variant patterns are
+            // owner-qualified (`Union.Variants.Variant`) — without cross-module
+            // context an imported `Bumped` pattern stays bare, hits the poisoned
+            // bare-name payload index, and a nested `table(payload)` Refuses
+            // instead of typing against the importing union's field (:1480).
+            var module = UfcsRewriter.RewriteModule(modules[i], allModules: modules, moduleLookup: moduleLookup);
             var sourceFile = modulePaths[i];
             // Full module set for cross-module context: a field whose declared
             // type is an alias imported from a sibling module must resolve to
@@ -116,11 +127,13 @@ public static class ModuleVcGenerator
             var analysis = ModuleAnalysis.Build(module, modules);
 
             // Order preserved from the original per-module Run so composed
-            // output stays byte-identical: check-sat, rejection, match, invariant.
+            // output stays byte-identical: check-sat, rejection, match,
+            // invariant, then decision tables (#394).
             subjects.AddRange(CheckSatisfiabilityGenerator.CollectSubjects(module, sourceFile, analysis));
             subjects.AddRange(RejectionCompletenessGenerator.CollectSubjects(module, sourceFile, analysis));
             subjects.AddRange(MatchExhaustivenessGenerator.CollectSubjects(module, sourceFile, analysis));
             subjects.AddRange(InvariantPreservationGenerator.CollectSubjects(module, sourceFile, analysis));
+            subjects.AddRange(DecisionTableGenerator.CollectSubjects(module, sourceFile, analysis));
         }
         return subjects;
     }

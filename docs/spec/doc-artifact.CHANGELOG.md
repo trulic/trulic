@@ -14,7 +14,23 @@ When the shape changes:
 4. Regenerate `docs/generated/` so the committed samples round-trip under
    the new schema.
 
-## 0.12 — 2026-07 (current)
+## 0.13 — 2026-07 (current)
+
+### 2026-07 — Decision-table module-VC claims (#394)
+
+- The `moduleVcClaim` enum gains `decisionTableCoverage` and
+  `decisionTableReachability` (#394), mirroring the two new runtime
+  `VerificationResult.Claim` members (verification-result schema 0.2). Present
+  only when `kind` is `moduleVc`.
+- **Version bump 0.12 → 0.13.** `moduleVcClaim` is a *closed* enum, so a `0.12`
+  validator rejects an artifact carrying either new member — the change is not
+  backwards-compatible under the schema, and this schema's header rule ("Any
+  change MUST bump the top-level `version` field") is unconditional. The earlier
+  no-bump call (documented under 0.12) misread that rule by treating a closed-enum
+  extension as additive-compatible; it is not. Mirrors the runtime
+  verification-result 0.1 → 0.2 bump that added the same two claim members.
+
+## 0.12 — 2026-07
 
 ### 2026-07 — Optional check labels + stable check anchors (#210)
 

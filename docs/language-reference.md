@@ -1885,26 +1885,28 @@ Tables support:
 
 ### 4.7.3 Semantics & Tooling Guarantees
 
-Tooling enforces three critical properties:
+Tooling enforces three critical properties across two tiers: `compile check` runs fast syntactic warnings (a fully-wildcard shadow row, the open-domain "add a wildcard" reminder), and `compile verify` discharges the exact guarantees below through the SMT solver — exactly as `match`-under-guards works (a structural warning in the compiler plus a verification condition in the verifier).
 
 1. **Exhaustiveness**:
 
-- For finite or explicitly bounded table domains, all combinations must be covered by at least one row. A missing case is a compile-time error.
-- For open domains that are not fully bounded compositionally, a wildcard catch-all row is required.
+- For finite or explicitly bounded table domains, all combinations must be covered by at least one row. A bounded gap is a **verified defect**: `compile verify` proves totality over Integer / Decimal / Money columns (and String columns via literal matching) and reports an uncovered input with a concrete witness (e.g. _no row matches `x = 120`_).
+- For open domains that are not fully bounded compositionally, a wildcard catch-all row is required — the missing wildcard is a warning (escalatable per `trulic.json`), and the verifier refuses to certify totality rather than failing the build.
 
-2. **Reachability (Dead Code Detection)**: Tooling detects shadowed rows—rules that can never be hit because a prior row matches a superset of inputs. This prevents the "First-Match Trap." Reachability is exact for finite/bounded domains and conservative for open domains.
+2. **Reachability (Dead Code Detection)**: `compile verify` detects shadowed rows—rules that can never be hit because prior rows match a superset of inputs. A fully-shadowed row is a **verified defect**. This prevents the "First-Match Trap." Reachability is exact for finite/bounded domains and conservative for open domains. Partial overlap between rows with differing outputs stays permitted (see Determinism).
 
-3. **Determinism**: Tables evaluate top-down. The first matching row determines the result.
+3. **Determinism**: Tables evaluate top-down. The first matching row determines the result. Overlapping rows with differing outputs are a supported idiom (a specific row above a broader catch-all); only *full* shadowing is a defect.
 
-Example of shadowing (compile error):
+Example of shadowing (verified defect):
 
 ```trulic ignore
-// ❌ Compile error: Row 2 is unreachable (shadowed by Row 1)
+// ❌ Verified defect: Row 2 is unreachable (shadowed by Row 1)
 table (zip, weight) {
   (_,      _)        => 10.00   // Matches everything
   ("10001", > 10.0)  => 25.00   // ❌ Never reachable
 }
 ```
+
+Column encoding: numeric (Integer/Decimal/Money) and String columns are verified for both coverage and reachability; Boolean columns are encoded too — a Boolean-only table is verified for reachability always and for coverage in the contexts the syntactic exhaustiveness tier doesn't run (declaration-alias checks and transitions), and a mixed Boolean + numeric/string table is verified for coverage (the Boolean is a finite dimension the solver discharges directly). A column of a type the solver cannot encode (unions, enums, dates) is **refused**, not silently passed: the verifier reports an honest "cannot certify" rather than an unproven guarantee — unless the table has an all-wildcard `(_ , …)` catch-all, which makes it trivially total (any row after such a catch-all is instead flagged unreachable).
 
 ### 4.7.4 Verification Obligations
 
@@ -1955,8 +1957,8 @@ While `match` expressions work for single-variable decisions, tables offer advan
 | ------------------------- | --------------- | ------------------------------------------------------------------------------- |
 | **Visual Structure**      | Linear list     | Grid-like rows                                                                  |
 | **Multi-Variable Input**  | Requires guards | Native tuple support                                                            |
-| **Exhaustiveness Check**  | Per variant; wildcard catch-all required once predicate arms appear (§4.7.6) | Per combination for finite/bounded domains; catch-all required for open domains |
-| **Reachability Analysis** | Wildcard shadowing (§4.7.6) | Exact for finite/bounded domains; conservative for open domains                 |
+| **Exhaustiveness Check**  | Per variant; wildcard catch-all required once predicate arms appear (§4.7.6) | Verified per combination for finite/bounded domains (`compile verify`, with a witness on a gap); catch-all required for open domains |
+| **Reachability Analysis** | Wildcard shadowing (§4.7.6) | Verified: exact for finite/bounded domains, conservative for open domains        |
 | **Verification Metric**   | TCC-based       | TableComplexity-based                                                           |
 
 When to use `table`:

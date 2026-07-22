@@ -39,21 +39,200 @@ internal sealed class ModuleAnalysis
     // paths — which read AliasesByName directly — keep their existing scoping.
     private readonly IReadOnlyDictionary<string, TypeAliasDecl> _allAliasesByName;
 
+    // Alias names declared by MORE THAN ONE visible module with a DIFFERING base:
+    // a bare field type name (`Total: Amount`) can't say which module's alias it
+    // meant, and resolving it through the importing module's scope could certify a
+    // table over the WRONG refined domain (:476). MemberDeclaredTypeName /
+    // MemberBaseTypeName refuse to resolve a field typed by such a name → the
+    // column un-types and the table Refuses honestly instead of a silent
+    // wrong-domain verify. Mirrors the variant-payload poison-on-conflict.
+    private readonly IReadOnlyCollection<string> _ambiguousFieldAliases;
+
+    // Ordered declared payload-field types per union variant name, so a
+    // POSITIONAL match-arm binding (`Bumped(amount)` → amount is field 0) types
+    // its column (#394 review). Complements the by-name _fieldTypes lookup that
+    // covers named destructuring (`Bumped(Amount: amount)`). A variant name
+    // declared by two unions with a DIFFERENT ordered payload shape is poisoned
+    // (entry removed) so a positional bind un-types honestly rather than reason
+    // over an unrelated variant's payload.
+    private readonly IReadOnlyDictionary<string, IReadOnlyList<string>> _variantPositionalFieldTypes;
+
+    // Named declared payload-field types per union variant name (variant →
+    // {field → declared type}), so a NAMED match-arm binding
+    // (`Bumped { Amount: a }`) types its column against the VARIANT, never a
+    // same-named shape/entity that owns the aggregate `(name, field)` key (#394
+    // review — the named sibling of the positional index). Same visibility and
+    // poison rules: two visible variants declaring a same-named field with a
+    // differing type poison that (variant, field) so the bind un-types honestly.
+    private readonly IReadOnlyDictionary<string, Dictionary<string, string>> _variantNamedFieldTypes;
+
+    // Owner-QUALIFIED payload types keyed by (union, variant): a match pattern
+    // that names its union (`SomeUnion.Variants.Bumped`) types from THIS union's
+    // variant even when the bare variant name is ambiguous across unions (#394
+    // :1449). The owner disambiguates, so no bare-name poison applies.
+    private readonly IReadOnlyDictionary<(string Union, string Variant), IReadOnlyList<string>> _ownerPositionalFieldTypes;
+    private readonly IReadOnlyDictionary<(string Union, string Variant), Dictionary<string, string>> _ownerNamedFieldTypes;
+
     private ModuleAnalysis(
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<string, TypeAliasDecl> aliases,
         IReadOnlyDictionary<(string, string), TypeRef> fieldTypes,
         IReadOnlyDictionary<string, string> fieldAliasBase,
-        IReadOnlyDictionary<string, TypeAliasDecl> allAliasesByName)
+        IReadOnlyDictionary<string, TypeAliasDecl> allAliasesByName,
+        IReadOnlyCollection<string> ambiguousFieldAliases,
+        IReadOnlyDictionary<string, IReadOnlyList<string>> variantPositionalFieldTypes,
+        IReadOnlyDictionary<string, Dictionary<string, string>> variantNamedFieldTypes,
+        IReadOnlyDictionary<(string, string), IReadOnlyList<string>> ownerPositionalFieldTypes,
+        IReadOnlyDictionary<(string, string), Dictionary<string, string>> ownerNamedFieldTypes)
     {
         FunctionsByName = functions;
         AliasesByName = aliases;
         _fieldTypes = fieldTypes;
         _fieldAliasBase = fieldAliasBase;
         _allAliasesByName = allAliasesByName;
+        _ambiguousFieldAliases = ambiguousFieldAliases;
+        _variantPositionalFieldTypes = variantPositionalFieldTypes;
+        _variantNamedFieldTypes = variantNamedFieldTypes;
+        _ownerPositionalFieldTypes = ownerPositionalFieldTypes;
+        _ownerNamedFieldTypes = ownerNamedFieldTypes;
     }
 
     public static ModuleAnalysis Build(ModuleDecl module) => Build(module, new[] { module });
+
+    /// <summary>
+    /// The modules visible to <paramref name="module"/> for shape/entity/alias
+    /// member typing: itself plus every module reachable through its transitive
+    /// <c>import</c> closure (matched by module name, the same key import
+    /// resolution uses). Transitive because a directly-imported shape's field
+    /// may be typed by an alias declared in a module that shape's module imports
+    /// (#364 alias chains). A module <paramref name="module"/> does not
+    /// (transitively) import is excluded, so it cannot interfere with member
+    /// typing across the boundary.
+    /// </summary>
+    private static List<ModuleDecl> ImportClosure(
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    {
+        var visible = new List<ModuleDecl>();
+        var seen = new HashSet<string>(StringComparer.Ordinal) { module.Name };
+        var queue = new Queue<ModuleDecl>();
+        queue.Enqueue(module);
+        while (queue.Count > 0)
+        {
+            var m = queue.Dequeue();
+            visible.Add(m);
+            foreach (var import in m.Imports)
+                if (seen.Add(import.ModulePath) && byName.TryGetValue(import.ModulePath, out var target))
+                    queue.Enqueue(target);
+        }
+        return visible;
+    }
+
+    /// <summary>
+    /// The union declarations <paramref name="module"/> can reference in a match
+    /// arm: its OWN unions plus those it DIRECTLY imports, honoring selective
+    /// imports — <c>import B { Ev }</c> exposes only union <c>Ev</c>, a bare
+    /// <c>import B</c> exposes all of B's unions. This is deliberately
+    /// non-transitive and own-only (#469): a module cannot name a variant of a
+    /// union it does not itself import, so a non-imported same-named variant in
+    /// a sibling (or a merely-transitively-reachable) module must not poison it
+    /// (#394 review — selective-import isolation). Reuses the
+    /// <c>UfcsRewriter</c> import-filter idiom, not a new visibility resolver.
+    /// </summary>
+    private static IEnumerable<UnionDecl> VisibleUnions(
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    {
+        foreach (var u in module.Declarations.OfType<UnionDecl>())
+            yield return u;
+        foreach (var import in module.Imports)
+        {
+            if (!byName.TryGetValue(import.ModulePath, out var source))
+                continue;
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null; // bare import → all of the source's own unions
+            foreach (var u in source.Declarations.OfType<UnionDecl>())
+                if (selected is null || selected.Contains(u.Name))
+                    yield return u;
+        }
+    }
+
+    /// <summary>
+    /// The <see cref="ErrorDecl"/>s visible to <paramref name="module"/> — own +
+    /// DIRECT selective imports, the exact same discipline as
+    /// <see cref="VisibleUnions"/>. An error carries payload-bearing variants
+    /// (<c>Bad(amount: Integer)</c>) analogous to a union, so its variants feed
+    /// the same payload index.
+    /// </summary>
+    private static IEnumerable<ErrorDecl> VisibleErrors(
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    {
+        foreach (var e in module.Declarations.OfType<ErrorDecl>())
+            yield return e;
+        foreach (var import in module.Imports)
+        {
+            if (!byName.TryGetValue(import.ModulePath, out var source))
+                continue;
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null; // bare import → all of the source's own errors
+            foreach (var e in source.Declarations.OfType<ErrorDecl>())
+                if (selected is null || selected.Contains(e.Name))
+                    yield return e;
+        }
+    }
+
+    /// <summary>
+    /// Every variant-owning declaration visible to <paramref name="module"/> —
+    /// unions AND errors — as <c>(owner name, variants)</c>. Both destructure the
+    /// same way in a match arm, so an error variant's payload binder types (and a
+    /// nested table over it discharges) exactly like a union variant's; feeding
+    /// both through one payload-indexing pass keeps the poison-on-conflict,
+    /// owner-qualification, and visibility rules identical across the two (#394
+    /// :134 — a table in `match e { Bad(amount) => table (amount) { … } }` no
+    /// longer Refuses for lack of a type on <c>amount</c>).
+    /// </summary>
+    private static IEnumerable<(string Name, IReadOnlyList<UnionVariant> Variants)> VisibleVariantOwners(
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    {
+        foreach (var u in VisibleUnions(module, byName))
+            yield return (u.Name, u.Variants);
+        foreach (var e in VisibleErrors(module, byName))
+            yield return (e.Name, e.Variants);
+    }
+
+    /// <summary>
+    /// The shape / entity declarations that may contribute a
+    /// <c>(TypeName, field)</c> field-type ENTRY for <paramref name="module"/>:
+    /// its own aggregates plus those it DIRECTLY imports, honoring selective
+    /// imports (same rule as <see cref="VisibleUnions"/>). A non-imported (or
+    /// non-selected) same-named aggregate must not overwrite a visible one's key
+    /// with a hidden field type (#394 review — a false Failed/Refused otherwise).
+    /// This governs only WHICH aggregate owns a key; a selected type's field
+    /// alias still resolves its base through the transitive
+    /// <see cref="ImportClosure"/> (that loop stays transitive for #364 chains).
+    /// </summary>
+    private static IEnumerable<(string Name, IReadOnlyList<FieldDecl> Fields)> VisibleAggregates(
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    {
+        foreach (var s in module.Declarations.OfType<ShapeDecl>())
+            yield return (s.Name, s.Fields);
+        foreach (var e in module.Declarations.OfType<EntityDecl>())
+            yield return (e.Name, e.Fields);
+        foreach (var import in module.Imports)
+        {
+            if (!byName.TryGetValue(import.ModulePath, out var source))
+                continue;
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null; // bare import → all of the source's own aggregates
+            foreach (var s in source.Declarations.OfType<ShapeDecl>())
+                if (selected is null || selected.Contains(s.Name))
+                    yield return (s.Name, s.Fields);
+            foreach (var e in source.Declarations.OfType<EntityDecl>())
+                if (selected is null || selected.Contains(e.Name))
+                    yield return (e.Name, e.Fields);
+        }
+    }
 
     /// <summary>
     /// Build per-module analysis. <paramref name="allModules"/> is the full set
@@ -78,25 +257,206 @@ internal sealed class ModuleAnalysis
         var fieldTypes = new Dictionary<(string, string), TypeRef>();
         var fieldAliasBase = new Dictionary<string, string>(StringComparer.Ordinal);
         var allAliases = new Dictionary<string, TypeAliasDecl>(StringComparer.Ordinal);
-        void Index(string typeName, IReadOnlyList<FieldDecl> fields)
-        {
-            foreach (var f in fields)
-                fieldTypes[(typeName, f.Name)] = f.Type;
-        }
+
+        // Member-typing indexing is scoped to what `module` can actually SEE,
+        // not the whole run — a non-imported module cannot be referenced in valid
+        // Trulic, so excluding it regresses no valid program while stopping
+        // cross-boundary interference (an unrelated/hidden shape/entity/alias/
+        // variant sharing a name would otherwise occupy, overwrite, or poison a
+        // key — a false Failed/Refused). Two axes, both preserving #364:
+        //  - WHICH declaration OWNS a `(name, field)` entry (aggregates) or a
+        //    variant name is `own + DIRECT selective imports` (`VisibleAggregates`
+        //    / `VisibleUnions`, honoring `import B { … }` lists, #469): a module
+        //    can only name a type/union it imports, so a hidden same-named one
+        //    must not take its key;
+        //  - HOW a visible type's field alias resolves its base uses the
+        //    TRANSITIVE module import closure (`visibleModules`, the alias loop) —
+        //    a directly-imported shape's field alias may live in a module that
+        //    shape's module imports, so the chain needs transit.
+        var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
         foreach (var m in allModules)
-        {
-            foreach (var shape in m.Declarations.OfType<ShapeDecl>())
-                Index(shape.Name, shape.Fields);
-            foreach (var entity in m.Declarations.OfType<EntityDecl>())
-                Index(entity.Name, entity.Fields);
+            byName.TryAdd(m.Name, m); // first-wins on a name clash, matching
+                                      // ImportGraphAnalyzer / UfcsRewriter: the
+                                      // first-declared module owns the name, so a
+                                      // later duplicate can't silently displace the
+                                      // one earlier passes already resolved against.
+        var visibleModules = ImportClosure(module, byName);
+
+        // Pass 1 — shapes/entities contribute their field-type entries, winning
+        // any name clash with a variant (declared aggregate types take
+        // precedence). Contribution is scoped to `VisibleAggregates` (own +
+        // DIRECT selective imports), NOT the transitive module closure: a hidden
+        // (non-imported / non-selected) same-named aggregate must not overwrite a
+        // visible one's `(name, field)` key with a field type the module cannot
+        // reference — that produced a false Failed/Refused (#394 review). Alias
+        // chains still resolve transitively (the alias loop below), so a selected
+        // type's field alias defined in a transitively-imported module resolves.
+        foreach (var (name, fields) in VisibleAggregates(module, byName))
+            foreach (var f in fields)
+                fieldTypes[(name, f.Name)] = f.Type;
+        // Pass 2 — union AND error variant payload fields (both destructure the
+        // same way, so an error arm binder types like a union arm's — #394 :134),
+        // so a projection column bound from an event field (`evt.Amount`) or a
+        // table over an error-arm binding types. Add-if-absent so a
+        // variant never clobbers a shape/entity field. Variant-vs-variant
+        // collisions across unions are POISONED: two same-named variants with
+        // DIFFERENTLY-typed same-named fields are ambiguous, so the key is
+        // removed entirely — `MemberDeclaredTypeName` then returns null and the
+        // column un-types (the table Refuses honestly) rather than silently
+        // reasoning over an unrelated variant's sort. Identical-type duplicates
+        // are harmless and keep the entry.
+        //
+        // Variant visibility is `VisibleUnions` (self + DIRECT imports, honoring
+        // selective `import B { … }` lists), NOT the transitive module closure:
+        // a match arm can only name a variant of a union the module itself
+        // imports, so a non-imported same-named variant — in an unrelated
+        // sibling, a merely-transitive module, or a non-selected union of a
+        // selectively-imported module — must not poison it (#394 review).
+        // Ordered payload-field declared types per variant name carry the same
+        // poison-on-conflict rule as the by-name index: two unions declaring a
+        // same-named variant with a DIFFERENT ordered payload shape (arity or
+        // any declared type) poison the entry so a positional bind un-types.
+        var variantPositional = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        var poisonedPositional = new HashSet<string>(StringComparer.Ordinal);
+        // Variant-specific NAMED payload types (variant → {field → type}), with a
+        // per-(variant, field) poison set — populated for EVERY visible variant
+        // field, independent of whether an aggregate owns the shared key, so a
+        // named bind resolves the variant's own field even when a same-named
+        // shape owns the aggregate `(name, field)` entry.
+        var variantNamed = new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
+        var poisonedNamedKeys = new HashSet<(string, string)>();
+        // Owner-QUALIFIED payload types, keyed by (union, variant), for a match
+        // pattern that names its union (`SomeUnion.Variants.Bumped(x)` — the form
+        // the UfcsRewriter produces when the subject's union type is known). The
+        // owner disambiguates, so these are NOT poisoned by a same-named variant
+        // in a DIFFERENT union: a qualified pattern types even when the bare name
+        // is ambiguous (#394 :1449). Only two same-NAMED unions (rare) poison a
+        // shared (union, variant) key.
+        var ownerPositional = new Dictionary<(string, string), IReadOnlyList<string>>();
+        var ownerNamed = new Dictionary<(string, string), Dictionary<string, string>>();
+        var poisonedOwnerKeys = new HashSet<(string, string)>();
+        var variantFieldType = new Dictionary<(string, string), string>();
+        var poisonedVariantKeys = new HashSet<(string, string)>();
+        foreach (var (ownerName, variants) in VisibleVariantOwners(module, byName))
+            foreach (var variant in variants)
+            {
+                var okey = (ownerName, variant.Name);
+                if (!poisonedOwnerKeys.Contains(okey))
+                {
+                    var orderedByOwner = variant.Fields.Select(f => f.Type.Name).ToList();
+                    if (ownerPositional.TryGetValue(okey, out var seenOwner)
+                        && !seenOwner.SequenceEqual(orderedByOwner, StringComparer.Ordinal))
+                    {
+                        // Two same-named unions declare this variant differently.
+                        ownerPositional.Remove(okey);
+                        ownerNamed.Remove(okey);
+                        poisonedOwnerKeys.Add(okey);
+                    }
+                    else
+                    {
+                        ownerPositional[okey] = orderedByOwner;
+                        var byFieldOwner = new Dictionary<string, string>(StringComparer.Ordinal);
+                        foreach (var f in variant.Fields) byFieldOwner[f.Name] = f.Type.Name;
+                        ownerNamed[okey] = byFieldOwner;
+                    }
+                }
+                if (!poisonedPositional.Contains(variant.Name))
+                {
+                    var ordered = variant.Fields.Select(f => f.Type.Name).ToList();
+                    if (variantPositional.TryGetValue(variant.Name, out var seen))
+                    {
+                        if (!seen.SequenceEqual(ordered, StringComparer.Ordinal))
+                        {
+                            variantPositional.Remove(variant.Name);
+                            poisonedPositional.Add(variant.Name);
+                        }
+                    }
+                    else
+                    {
+                        variantPositional[variant.Name] = ordered;
+                    }
+                }
+                foreach (var f in variant.Fields)
+                {
+                    // Variant-specific named index (independent of aggregate key
+                    // ownership): poison a (variant, field) whose type two visible
+                    // variants declare differently.
+                    var nkey = (variant.Name, f.Name);
+                    if (!poisonedNamedKeys.Contains(nkey))
+                    {
+                        if (!variantNamed.TryGetValue(variant.Name, out var byField))
+                            variantNamed[variant.Name] = byField = new Dictionary<string, string>(StringComparer.Ordinal);
+                        if (byField.TryGetValue(f.Name, out var seenNamed))
+                        {
+                            if (!string.Equals(seenNamed, f.Type.Name, StringComparison.Ordinal))
+                            {
+                                byField.Remove(f.Name);
+                                poisonedNamedKeys.Add(nkey);
+                            }
+                        }
+                        else
+                        {
+                            byField[f.Name] = f.Type.Name;
+                        }
+                    }
+
+                    var key = (variant.Name, f.Name);
+                    if (poisonedVariantKeys.Contains(key))
+                        continue;
+                    if (variantFieldType.TryGetValue(key, out var seenType))
+                    {
+                        // A prior variant already contributed this key. A
+                        // differing declared type is ambiguous → poison.
+                        if (!string.Equals(seenType, f.Type.Name, StringComparison.Ordinal))
+                        {
+                            fieldTypes.Remove(key);
+                            variantFieldType.Remove(key);
+                            poisonedVariantKeys.Add(key);
+                        }
+                    }
+                    else if (!fieldTypes.ContainsKey(key))
+                    {
+                        // Free key (no shape/entity owns it): the variant fills it.
+                        fieldTypes[key] = f.Type;
+                        variantFieldType[key] = f.Type.Name;
+                    }
+                    // else: a shape/entity owns the key — it wins, untouched.
+                }
+            }
+        // Alias chains across the closure (not the whole run): a non-imported
+        // module's same-named alias must not overwrite a visible alias's base
+        // (the same cross-module leak as the shape/variant keys). Imported
+        // aliases stay in the closure, so #364 cross-module alias resolution is
+        // preserved.
+        var ambiguousFieldAliases = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var m in visibleModules)
             foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
             {
-                fieldAliasBase[alias.Name] = alias.BaseType.Name; // last-wins on name clash, mirroring the encoder's by-name sorts
+                // First-wins on a name clash within the closure: `visibleModules`
+                // leads with the current module, so a LOCAL alias wins over a
+                // same-named imported one — matching `LookupAlias` /
+                // `ResolveBaseTypeName` (which resolve against the current module's
+                // `aliases` first) and the compiler's name resolution.
+                if (fieldAliasBase.TryGetValue(alias.Name, out var seenBase))
+                {
+                    // The SAME alias name in another visible module with a DIFFERING
+                    // base is genuinely ambiguous: a bare field type name can't say
+                    // which module's alias it meant. First-wins picks the current
+                    // module's, which is WRONG for an imported field whose alias is
+                    // the other module's — the table would verify over the wrong
+                    // refined domain (:476). Flag it so a field typed by it un-types
+                    // and the table Refuses honestly instead.
+                    if (!string.Equals(seenBase, alias.BaseType.Name, StringComparison.Ordinal))
+                        ambiguousFieldAliases.Add(alias.Name);
+                    continue;
+                }
+                fieldAliasBase[alias.Name] = alias.BaseType.Name;
                 allAliases[alias.Name] = alias;
             }
-        }
 
-        return new ModuleAnalysis(functions, aliases, fieldTypes, fieldAliasBase, allAliases);
+        return new ModuleAnalysis(
+            functions, aliases, fieldTypes, fieldAliasBase, allAliases, ambiguousFieldAliases,
+            variantPositional, variantNamed, ownerPositional, ownerNamed);
     }
 
     /// <summary>
@@ -104,8 +464,11 @@ internal sealed class ModuleAnalysis
     /// <c>Rate: Decimal</c> on shape <c>Order</c> resolves
     /// <c>("Order", "Rate")</c> to <c>"Decimal"</c>, and an alias-typed field
     /// resolves through its alias chain (across modules) to the underlying
-    /// primitive. Returns <see langword="null"/> when the type isn't a known
-    /// shape/entity or the member isn't a declared field (e.g. a built-in
+    /// primitive. Like <see cref="MemberDeclaredTypeName"/>, the <c>(type,
+    /// member)</c> key resolves shape/entity fields and (when unshadowed by a
+    /// colliding aggregate) union variant payload fields. Returns
+    /// <see langword="null"/> when neither a shape/entity nor a visible variant
+    /// owns the key, or the member isn't a declared field (e.g. a built-in
     /// projection like <c>String.length</c>), so the caller can fall back to
     /// its heuristic.
     /// </summary>
@@ -113,11 +476,86 @@ internal sealed class ModuleAnalysis
     {
         if (!_fieldTypes.TryGetValue((typeName, memberName), out var fieldType))
             return null;
+        // A field typed by a cross-module-ambiguous alias won't resolve to a single
+        // base — refuse rather than pick the wrong module's (:476).
+        if (_ambiguousFieldAliases.Contains(fieldType.Name)) return null;
         var current = fieldType.Name;
         for (int i = 0; i < 32 && _fieldAliasBase.TryGetValue(current, out var next); i++)
             current = next;
         return current;
     }
+
+    /// <summary>
+    /// The <em>declared</em> type name of a member — the field's <c>TypeRef.Name</c>
+    /// as written, without resolving through the alias chain (contrast
+    /// <see cref="MemberBaseTypeName"/>, which resolves to the primitive base).
+    /// A member-access decision-table column (<c>state.Rate</c>) needs the
+    /// declared refined-alias name so its inherited <c>check</c> clauses can be
+    /// asserted (#394). The <c>(type, member)</c> key resolves shape/entity
+    /// fields and — when no colliding aggregate owns the key — union variant
+    /// payload fields, so a column bound from an event field (<c>evt.Amount</c>)
+    /// types. Null when neither a shape/entity nor a visible variant owns the key.
+    /// </summary>
+    public string? MemberDeclaredTypeName(string typeName, string memberName) =>
+        _fieldTypes.TryGetValue((typeName, memberName), out var fieldType)
+            && !_ambiguousFieldAliases.Contains(fieldType.Name) // :476 — refuse ambiguous cross-module alias
+                ? fieldType.Name : null;
+
+    /// <summary>
+    /// The <em>declared</em> type name of a union variant's payload field at
+    /// positional index <paramref name="index"/> (0-based) — so a positional
+    /// match-arm binding (<c>Bumped(amount)</c> binds <c>amount</c> to field 0)
+    /// types its decision-table column (#394). Returns <see langword="null"/>
+    /// when the variant is unknown, the index is out of range, or the variant
+    /// name is poisoned (declared with conflicting payload shapes across unions),
+    /// so the binding un-types and the table Refuses honestly.
+    /// </summary>
+    public string? VariantPayloadTypeName(string variantName, int index) =>
+        _variantPositionalFieldTypes.TryGetValue(variantName, out var types)
+            && index >= 0 && index < types.Count
+            ? types[index]
+            : null;
+
+    /// <summary>
+    /// The <em>declared</em> type name of a union variant's payload field
+    /// <paramref name="fieldName"/> — so a NAMED match-arm binding
+    /// (<c>Bumped { Amount: a }</c>) types its column against the VARIANT, not a
+    /// same-named shape/entity that owns the aggregate <c>(name, field)</c> key
+    /// (contrast <see cref="MemberDeclaredTypeName"/>, which is aggregate-owned).
+    /// <see langword="null"/> when the variant is unknown, has no such field, or
+    /// the (variant, field) is poisoned (declared with conflicting types across
+    /// visible variants), so the binding un-types and the table Refuses honestly.
+    /// </summary>
+    public string? VariantNamedFieldTypeName(string variantName, string fieldName) =>
+        _variantNamedFieldTypes.TryGetValue(variantName, out var byField)
+            && byField.TryGetValue(fieldName, out var type)
+            ? type
+            : null;
+
+    /// <summary>
+    /// The declared payload-field type at positional index
+    /// <paramref name="index"/> of variant <paramref name="variantName"/> in the
+    /// NAMED union <paramref name="unionName"/> — for a match pattern that
+    /// qualifies its union (<c>SomeUnion.Variants.Bumped(x)</c>). Because the
+    /// owner disambiguates, this bypasses the bare-name poison, so a qualified
+    /// pattern types even when the bare variant name collides across unions
+    /// (#394 :1449). Null when unknown, out of range, or the (union, variant)
+    /// key is poisoned by two same-named unions.
+    /// </summary>
+    public string? VariantPayloadTypeName(string unionName, string variantName, int index) =>
+        _ownerPositionalFieldTypes.TryGetValue((unionName, variantName), out var types)
+            && index >= 0 && index < types.Count
+            ? types[index]
+            : null;
+
+    /// <summary>The named analog of the owner-qualified positional lookup — the
+    /// declared type of field <paramref name="fieldName"/> on variant
+    /// <paramref name="variantName"/> of union <paramref name="unionName"/>.</summary>
+    public string? VariantNamedFieldTypeName(string unionName, string variantName, string fieldName) =>
+        _ownerNamedFieldTypes.TryGetValue((unionName, variantName), out var byField)
+            && byField.TryGetValue(fieldName, out var type)
+            ? type
+            : null;
 
     /// <summary>
     /// Walk the alias chain to the underlying primitive (Integer, Decimal,

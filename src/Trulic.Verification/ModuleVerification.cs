@@ -14,6 +14,35 @@ public enum ModuleVcClaim
     InvariantPreservation,
     CheckSatisfiability,
     MatchExhaustivenessUnderGuards,
+
+    /// <summary>
+    /// Decision-table coverage (#394): the disjunction of a table's row
+    /// predicates covers the whole input domain. Discharged by SAT-checking the
+    /// negated disjunction over numeric / Money / String-literal / Boolean
+    /// columns (Integer/Money → Int, Decimal → Real, String → literal-id hybrid,
+    /// Boolean → Bool) — UNSAT is total (Verified); a bounded interior gap is a
+    /// coverage hole (Failed, with the model as witness); an open (unbounded)
+    /// tail is the wildcard-required case (Refused, deferring to the TRULIC2014
+    /// warning). A purely-Boolean table's coverage is discharged here only on
+    /// roots the syntactic exhaustiveness tier doesn't run (alias-check /
+    /// transition); elsewhere that tier owns it. A column of an unencodable sort
+    /// (union, enum, date, …) makes the table Refuse — UNLESS a row's patterns
+    /// are all wildcards, which makes coverage trivially total, so no coverage VC
+    /// is emitted at all (a row after such a catch-all is instead reported
+    /// unreachable; pinned by
+    /// <c>UnencodableTableWithWildcardCatchAll_IsTriviallyTotal_NoRefusal</c>).
+    /// </summary>
+    DecisionTableCoverage,
+
+    /// <summary>
+    /// Decision-table per-row reachability (#394): under first-match
+    /// semantics a row must match at least one input no earlier row already
+    /// claims (<c>rowᵢ ∧ ¬(⋁ rows&lt;ᵢ)</c> SAT). A fully-shadowed row is dead
+    /// code (Failed). One VC per row — including row 0, which under a refined
+    /// column can be dead over the refined domain with no earlier row to
+    /// shadow it.
+    /// </summary>
+    DecisionTableReachability,
 }
 
 /// <summary>
@@ -114,6 +143,36 @@ public enum VerificationFailureReason
     /// later (Z3 recursive datatypes) is non-breaking.
     /// </summary>
     RecursiveEnvelope,
+
+    /// <summary>
+    /// A decision table's row predicates leave a <em>bounded</em> gap in the
+    /// input domain (#394): the negated coverage disjunction is SAT, and every
+    /// uncovered point lies inside the range the table's thresholds bound (no
+    /// unbounded tail). Because the domain is compositionally bounded, §4.7.3
+    /// makes the missing case an error — the outcome is <c>Failed</c> carrying
+    /// this reason and a <see cref="WitnessModel"/> naming an uncovered input.
+    /// </summary>
+    TableCoverageGap,
+
+    /// <summary>
+    /// A decision-table row can never match under first-match semantics (#394):
+    /// <c>rowᵢ ∧ ¬(⋁ rows&lt;ᵢ)</c> is UNSAT, so an earlier row (or set of rows)
+    /// fully shadows it. The row is dead code — the outcome is <c>Failed</c>
+    /// carrying this reason. Partial overlap (the row still matches some input)
+    /// stays permitted under first-match and is not flagged.
+    /// </summary>
+    TableRowUnreachable,
+
+    /// <summary>
+    /// A decision table's uncovered region extends to an <em>unbounded</em>
+    /// tail (#394): the thresholds do not bound the domain, so proving totality
+    /// requires a wildcard catch-all row. §4.7.3 keeps this the open-domain
+    /// case — a TRULIC2014 <em>warning</em>, not an error — so the verify tier
+    /// declines to certify totality: the outcome is <c>Refused</c> carrying
+    /// this reason rather than a silent pass or a false Failed. Adding a
+    /// wildcard row (or bounding the domain) closes it.
+    /// </summary>
+    TableDomainOpen,
 }
 
 /// <summary>
