@@ -580,11 +580,26 @@ internal static class DecisionTableGenerator
         return IsInfinite(bound) ? GapBoundedness.Open : GapBoundedness.Bounded;
     }
 
-    // Z3 Optimize reports an unbounded optimum with the infinity symbol `oo`; a
-    // finite optimum — even at a strict bound — is a plain numeral / epsilon term
-    // that never contains `oo`.
-    private static bool IsInfinite(Expr bound) =>
-        bound.ToString().Contains("oo", System.StringComparison.Ordinal);
+    // Z3 Optimize reports an unbounded optimum with the infinity token `oo` (as
+    // `oo`, `-oo`, or a compound like `(* (- 1) oo)`); a finite optimum — even at
+    // a strict bound — is a numeral / epsilon term that never contains it. Match
+    // `oo` as a WHOLE token (delimited by non-alphanumerics or the ends), not a
+    // loose substring, so a hypothetical finite rendering that merely embeds the
+    // letters can't be misread — while still catching every negated / compound
+    // infinity form, keeping the classifier conservative toward Open/Refused and
+    // never a false bounded Failed.
+    private static bool IsInfinite(Expr bound)
+    {
+        var s = bound.ToString();
+        for (var i = s.IndexOf("oo", System.StringComparison.Ordinal); i >= 0;
+             i = s.IndexOf("oo", i + 1, System.StringComparison.Ordinal))
+        {
+            var beforeOk = i == 0 || !char.IsLetterOrDigit(s[i - 1]);
+            var afterOk = i + 2 >= s.Length || !char.IsLetterOrDigit(s[i + 2]);
+            if (beforeOk && afterOk) return true;
+        }
+        return false;
+    }
 
     internal enum GapBoundedness { Bounded, Open, Undecided }
 

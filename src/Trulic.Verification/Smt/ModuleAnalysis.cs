@@ -420,8 +420,17 @@ internal sealed class ModuleAnalysis
         foreach (var m in visibleModules)
             foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
             {
-                fieldAliasBase[alias.Name] = alias.BaseType.Name; // last-wins on name clash within the closure
-                allAliases[alias.Name] = alias;
+                // First-wins on a name clash within the closure: `visibleModules`
+                // leads with the current module, so a LOCAL alias wins over a
+                // same-named imported one — matching `LookupAlias` /
+                // `ResolveBaseTypeName` (which resolve against the current module's
+                // `aliases` first) and the compiler's name resolution. Last-wins
+                // let an import silently override the local base, making
+                // `MemberBaseTypeName` disagree with alias resolution and the
+                // verifier order-dependent on (already-diagnostic) cross-module
+                // alias collisions.
+                if (!fieldAliasBase.ContainsKey(alias.Name)) fieldAliasBase[alias.Name] = alias.BaseType.Name;
+                if (!allAliases.ContainsKey(alias.Name)) allAliases[alias.Name] = alias;
             }
 
         return new ModuleAnalysis(
