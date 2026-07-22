@@ -84,7 +84,7 @@ internal static class DecisionTableGenerator
         {
             foreach (var root in CodeRoots(module, decl))
             {
-                foreach (var site in TableSites.Collect(root.Node, root.Scope, analysis))
+                foreach (var site in TableSites.Collect(root.Node, root.Scope, analysis, root.InitialGuards))
                     CollectTable(sourceFile, analysis, site.Scope, root.ContextName, root.TargetFqn,
                         root.SyntacticExhaustiveness, site.Table, site.Guards, subjects);
             }
@@ -108,7 +108,8 @@ internal static class DecisionTableGenerator
         IReadOnlyDictionary<string, string> Scope,
         string ContextName,
         string TargetFqn,
-        bool SyntacticExhaustiveness);
+        bool SyntacticExhaustiveness,
+        IReadOnlyList<PathGuard> InitialGuards);
 
     private static IEnumerable<CodeRoot> CodeRoots(ModuleDecl module, AstNode decl)
     {
@@ -118,8 +119,12 @@ internal static class DecisionTableGenerator
             {
                 var scope = ParamScope(fn.Params);
                 var target = $"{module.Name}.{fn.Name}";
+                // A function's `check` preconditions gate its body: the body runs
+                // only when every check passed, so a body table exhaustive under
+                // the checks isn't a false gap over the excluded domain (:122).
                 if (fn.Body is not null)
-                    yield return new CodeRoot(fn.Body, scope, fn.Name, target, SyntacticExhaustiveness: true);
+                    yield return new CodeRoot(fn.Body, scope, fn.Name, target, SyntacticExhaustiveness: true,
+                        InitialGuards: AllChecksPassed(fn.Checks));
                 foreach (var root in CheckRoots(fn.Checks, scope, fn.Name, target, syntactic: true))
                     yield return root;
                 break;
@@ -147,7 +152,12 @@ internal static class DecisionTableGenerator
                 var target = $"{module.Name}.{proj.Name}";
                 // The implicit `state` accumulator is typed by the projection.
                 var initScope = new Dictionary<string, string>(1) { ["state"] = proj.Name };
-                yield return new CodeRoot(proj.InitBlock, initScope, proj.Name, target, SyntacticExhaustiveness: true);
+                // A projection `init` block and its `when` handlers have no `check`
+                // preconditions — a handler runs on its event (the binding is the
+                // precondition, carried in scope), init runs unconditionally — so
+                // no entry guards to carry.
+                yield return new CodeRoot(proj.InitBlock, initScope, proj.Name, target, SyntacticExhaustiveness: true,
+                    InitialGuards: System.Array.Empty<PathGuard>());
                 foreach (var handler in proj.Handlers)
                 {
                     // Type the event binding OWNER-QUALIFIED (`Union.Variants.Variant`)
@@ -160,7 +170,8 @@ internal static class DecisionTableGenerator
                         ["state"] = proj.Name,
                         [handler.BindingName] = $"{proj.EventUnion.Name}.Variants.{handler.EventVariantName}",
                     };
-                    yield return new CodeRoot(handler.Body, scope, proj.Name, target, SyntacticExhaustiveness: true);
+                    yield return new CodeRoot(handler.Body, scope, proj.Name, target, SyntacticExhaustiveness: true,
+                        InitialGuards: System.Array.Empty<PathGuard>());
                 }
                 break;
             }
@@ -188,22 +199,41 @@ internal static class DecisionTableGenerator
                 scope[p.Name] = p.Type.Name;
             foreach (var arrow in entry.Arrows)
             {
+                // The arrow's own `check`s sequence like a function's: check_i is
+                // evaluated under earlier checks passed; its rejects payload under
+                // (earlier passed ∧ ¬check_i); and the TARGET payload + with-updates
+                // run only when EVERY arrow check passed (the transition succeeds).
+                // Carry those as entry preconditions so a table there isn't a false
+                // gap over the excluded domain (:217, extends round-12 roots).
+                var arrowPassed = new List<PathGuard>();
+                foreach (var check in arrow.Checks)
+                {
+                    yield return new CodeRoot(check.Condition, scope, name, target, SyntacticExhaustiveness: false,
+                        InitialGuards: new List<PathGuard>(arrowPassed));
+                    var rej = new List<PathGuard>(arrowPassed) { new PathGuard(check.Condition, Negated: true) };
+                    yield return new CodeRoot(check.RejectsExpr, scope, name, target, SyntacticExhaustiveness: false,
+                        InitialGuards: rej);
+                    arrowPassed.Add(new PathGuard(check.Condition, Negated: false));
+                }
                 // The target new-state is a postfix expression (ParseTransitionTarget),
                 // so a payload-carrying target (`Active => Closed(table (amount) {…})`)
                 // lowers an executable table in the payload — root it so a gap /
                 // dead row there is caught, not silently shipped (#394 review).
-                yield return new CodeRoot(arrow.TargetVariant, scope, name, target, SyntacticExhaustiveness: false);
-                foreach (var check in arrow.Checks)
-                {
-                    yield return new CodeRoot(check.Condition, scope, name, target, SyntacticExhaustiveness: false);
-                    yield return new CodeRoot(check.RejectsExpr, scope, name, target, SyntacticExhaustiveness: false);
-                }
+                yield return new CodeRoot(arrow.TargetVariant, scope, name, target, SyntacticExhaustiveness: false,
+                    InitialGuards: new List<PathGuard>(arrowPassed));
                 foreach (var update in arrow.WithUpdates)
-                    yield return new CodeRoot(update.Value, scope, name, target, SyntacticExhaustiveness: false);
+                    yield return new CodeRoot(update.Value, scope, name, target, SyntacticExhaustiveness: false,
+                        InitialGuards: new List<PathGuard>(arrowPassed));
             }
         }
     }
 
+    // Yield a check-block's condition and rejects-payload roots with their
+    // ENTRY PRECONDITIONS carried as initial guards (function / shape / entity /
+    // alias checks all sequence the same way): check_i's condition is evaluated
+    // under "checks 1..i-1 passed"; its rejects payload runs only under
+    // "(1..i-1 passed) ∧ ¬check_i". So a table in a rejects payload that is total
+    // under ¬check_i isn't a false gap over the full domain (:217 / :122).
     private static IEnumerable<CodeRoot> CheckRoots(
         IReadOnlyList<CheckClause> checks,
         IReadOnlyDictionary<string, string> scope,
@@ -211,11 +241,25 @@ internal static class DecisionTableGenerator
         string target,
         bool syntactic)
     {
+        var passed = new List<PathGuard>(); // conditions of the earlier checks
         foreach (var check in checks)
         {
-            yield return new CodeRoot(check.Condition, scope, contextName, target, syntactic);
-            yield return new CodeRoot(check.RejectsExpr, scope, contextName, target, syntactic);
+            yield return new CodeRoot(check.Condition, scope, contextName, target, syntactic,
+                InitialGuards: new List<PathGuard>(passed));
+            var rej = new List<PathGuard>(passed) { new PathGuard(check.Condition, Negated: true) };
+            yield return new CodeRoot(check.RejectsExpr, scope, contextName, target, syntactic, InitialGuards: rej);
+            passed.Add(new PathGuard(check.Condition, Negated: false));
         }
+    }
+
+    // The "every check passed" precondition of a function body: the conjunction
+    // of all the function's check conditions, as initial path guards.
+    private static List<PathGuard> AllChecksPassed(IReadOnlyList<CheckClause> checks)
+    {
+        var guards = new List<PathGuard>(checks.Count);
+        foreach (var c in checks)
+            guards.Add(new PathGuard(c.Condition, Negated: false));
+        return guards;
     }
 
     private static Dictionary<string, string> ParamScope(IReadOnlyList<ParamDecl> parameters)
@@ -1774,11 +1818,14 @@ internal static class DecisionTableGenerator
     private static class TableSites
     {
         public static List<TableSite> Collect(
-            AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis)
+            AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
+            IReadOnlyList<PathGuard> initialGuards)
         {
             var sites = new List<TableSite>();
             var scope = new Dictionary<string, string>(baseScope, System.StringComparer.Ordinal);
-            Visit(root, scope, sites, analysis, System.Array.Empty<PathGuard>());
+            // The root's entry preconditions (a function's passed checks, a rejects
+            // payload's ¬check, …) narrow the table like an enclosing if-branch.
+            Visit(root, scope, sites, analysis, initialGuards);
             return sites;
         }
 
@@ -1917,8 +1964,15 @@ internal static class DecisionTableGenerator
                             if (complete)
                                 narrowed = Append(narrowed, new PathGuard(row, Negated: true, RowPatterns: pairs));
                         var mine = new List<(string Var, AstNode Pattern)>();
-                        var mineComplete = true;
-                        for (var j = 0; j < row.Patterns.Count; j++)
+                        // A wrong-arity row (over OR under the column count) is
+                        // malformed — PlanColumns will null → the table Refuses — so
+                        // it can't soundly exclude later rows, and the walk must stay
+                        // within the column bounds (an excess-arity row would index
+                        // colVars past its end, :1924). Bound the walk and mark
+                        // incomplete on any arity mismatch.
+                        var mineComplete = row.Patterns.Count == colVars.Length;
+                        var walk = System.Math.Min(row.Patterns.Count, colVars.Length);
+                        for (var j = 0; j < walk; j++)
                         {
                             if (IsWildcard(row.Patterns[j])) continue; // matches all — no constraint
                             if (colVars[j] is { } cv)

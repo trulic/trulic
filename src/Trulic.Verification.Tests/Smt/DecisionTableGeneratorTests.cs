@@ -2741,6 +2741,227 @@ pure Route(s: St, n: Integer): Integer {
     }
 
     // ------------------------------------------------------------------
+    // Round-26 Codex :1924 — an EXCESS-arity row (more patterns than columns)
+    // must not index colVars past its end during collection: no throw, and the
+    // malformed table Refuses (PlanColumns null), like the under-arity case.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void ExcessArityRow_DoesNotThrowDuringCollection_Refuses()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer, y: Integer): Integer {
+  return table (x, y) {
+    (_, _, _) => 1
+  };
+}
+");
+        // 3 patterns in a 2-column table — collection must not throw
+        // (IndexOutOfRange on colVars), and the malformed table Refuses.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+    }
+
+    // ------------------------------------------------------------------
+    // Round-26 Codex :122 / :217 — a code root's ENTRY PRECONDITIONS are carried
+    // as initial path guards, so a table exhaustive only under those preconditions
+    // isn't a false gap over the excluded domain (a FALSE-POSITIVE / over-report,
+    // never a silent-pass — so carrying them only removes spurious Failed/Refused).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void FunctionCheckPrecondition_NarrowsBody_IsVerified_NotFalseGap()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+error Err {
+  Neg
+}
+
+pure Route(x: Integer): Integer
+  rejects Err
+  check x >= 0 rejects Err.Neg
+{
+  return table (x) {
+    (>= 0) => 1
+  };
+}
+");
+        // The body runs only when `x >= 0`, so `(>= 0)` is total on the reachable
+        // domain — Verified. Pre-fix the body carried no precondition → open gap
+        // over x < 0 → Refused.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void RejectsPayloadTable_UnderNegatedCheck_IsVerified()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+error Err {
+  Neg
+}
+
+pure Route(x: Integer): Integer
+  rejects Err
+  check x >= 0 rejects table (x) {
+    (< 0) => Err.Neg
+  }
+{
+  return 0;
+}
+");
+        // The rejects payload runs only when the check FAILED — `x < 0` — so its
+        // `(< 0)` table is total on that reachable domain — Verified. Pre-fix it
+        // carried no ¬check precondition → open gap over x >= 0 → Refused.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void CheckCondition_NarrowedByEarlierChecks_IsVerified()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+error Err {
+  Neg
+}
+
+pure Route(x: Integer): Integer
+  rejects Err
+  check x >= 0 rejects Err.Neg
+  check (table (x) { (>= 0) => true }) rejects Err.Neg
+{
+  return 0;
+}
+");
+        // The SECOND check's condition is evaluated only when the first passed
+        // (x >= 0), so its `(>= 0)` table is total on that domain — Verified.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void DeclCheck_SequencedByEarlierChecks_IsVerified()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+error Err {
+  Neg
+}
+
+type T: Integer
+  check value >= 0 rejects Err.Neg
+  check (table (value) { (>= 0) => true }) rejects Err.Neg
+");
+        // A decl check_i (type-alias / shape / entity all share CheckRoots) is
+        // evaluated under earlier decl checks passed — so the second check's
+        // `(>= 0)` table is total under `value >= 0` — Verified.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void TransitionArrowCheck_NarrowsTargetPayload_IsVerified()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+error Err {
+  Bad
+}
+
+union St {
+  A
+  B(V: Integer)
+}
+
+entity E {
+  Id: Integer
+  Status: St
+
+  transitions on Status {
+    Go(n: Integer) {
+      A => B(table (n) {
+        (>= 0) => 1
+      })
+        check n >= 0 rejects Err.Bad
+    }
+  }
+}
+");
+        // The target payload runs only when every arrow check passed (n >= 0), so
+        // its `(>= 0)` table is total on the reachable domain — Verified. Pre-fix
+        // the transition target carried no precondition → open gap over n < 0.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void FunctionCheckPrecondition_GenuineBoundedGap_StillFailed()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+error Err {
+  Neg
+}
+
+pure Route(x: Integer): Integer
+  rejects Err
+  check x >= 0 rejects Err.Neg
+{
+  return table (x) {
+    (< 5) => 1
+    (> 8) => 2
+  };
+}
+");
+        // Control: a bounded hole [5,8] the precondition doesn't close is still a
+        // real gap — carrying preconditions removes spurious over-reports, never a
+        // genuine one.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+    }
+
+    [Fact]
+    public void UnencodablePrecondition_RefusesBodyTable_NotFalseResult()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+error Err {
+  Neg
+}
+
+pure Route(x: Integer): Integer
+  rejects Err
+  check Check(x) rejects Err.Neg
+{
+  return table (x) {
+    (< 0) => 1
+    (>= 0) => 2
+  };
+}
+");
+        // Control: the precondition `Check(x)` references the column but can't be
+        // encoded, so the body table Refuses (encode-or-refuse) rather than reason
+        // over a domain it can't narrow — never a false result.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+    }
+
+    // ------------------------------------------------------------------
     // Round-19 Codex :1563 — a match-arm `when` guard is carried into the arm
     // body as a path predicate, so a table exhaustive on the guarded path isn't
     // a false gap (the match-arm analog of the if-branch guard).
