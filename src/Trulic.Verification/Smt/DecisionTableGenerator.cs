@@ -466,6 +466,19 @@ internal static class DecisionTableGenerator
         IReadOnlyList<Column> columns,
         string context)
     {
+        // A column whose `value`-refinement bound couldn't be affine-normalized has
+        // an incomplete threshold set, so the bounded-vs-open probe on it can't be
+        // trusted — Refuse the classification rather than risk softening a bounded
+        // gap to open (or, worse, a false bounded Failed) (:1260).
+        foreach (var c in columns)
+        {
+            if (c.HarvestIndeterminate)
+                return Refused(subject, ModuleVcClaim.DecisionTableCoverage,
+                    VerificationFailureReason.RefusedOperator,
+                    $"refined column `{c.Label}` has a non-affine `value` bound the bounded-vs-open " +
+                    "tail probe cannot normalize; refusing rather than risk misclassifying the gap");
+        }
+
         // Witness from the negated-coverage model (an uncovered input).
         var witness = Encoding.WitnessFrom(solver.Model, columns);
 
@@ -686,6 +699,13 @@ internal static class DecisionTableGenerator
         public List<ArithExpr> Thresholds { get; private set; } = new();
         public HashSet<string> ThresholdSeen { get; private set; } = new(System.StringComparer.Ordinal);
 
+        // Set when a `value`-containing refinement comparison on this column could
+        // not be normalized to an affine real bound (a non-linear / unmodelled
+        // form): the tail probe's threshold set is then incomplete, so a gap on
+        // this column must Refuse the bounded-vs-open classification rather than
+        // under-harvest and soften a bounded gap to open (:1260).
+        public bool HarvestIndeterminate { get; set; }
+
         public int StringId(string raw)
         {
             if (StringIds.TryGetValue(raw, out var id)) return id;
@@ -839,32 +859,41 @@ internal static class DecisionTableGenerator
             _ => null,
         };
 
-    /// <summary>Whether some row matches everything (every pattern is a
-    /// wildcard) — coverage is then trivially total. Used both at collection (an
+    /// <summary>Whether some row is a genuine (correct-arity) all-wildcard
+    /// catch-all — coverage is then trivially total. Used both at collection (an
     /// unencodable table with such a catch-all needs no Refused coverage row) and
     /// at discharge (an encodable table short-circuits to Verified before any
-    /// per-kind handling).</summary>
+    /// per-kind handling). A wrong-arity all-wildcard row is malformed, not a
+    /// catch-all, so a malformed table without a valid catch-all still Refuses
+    /// (:867 / :288).</summary>
     private static bool HasAllWildcardRow(TableExpr table) =>
         FirstAllWildcardRowIndex(table) >= 0;
 
-    /// <summary>Index of the first row whose patterns are ALL wildcards — a
-    /// genuine catch-all that makes coverage trivially total, so rows after it
-    /// are dead under first-match — or -1 if none.
+    /// <summary>Index of the first row that is a genuine all-wildcard catch-all —
+    /// its pattern count EQUALS the table's column count AND every pattern is a
+    /// wildcard — so coverage is trivially total and rows after it are dead under
+    /// first-match; or -1 if none.
     /// <para>Used in BOTH the unencodable-column branch (via
     /// <see cref="HasAllWildcardRow"/> and the syntactic post-wildcard floor
-    /// there) AND the encodable post-wildcard reachability floor (:334). In both,
-    /// a zero-pattern row is a wrong-arity malformed row in a multi-column table,
-    /// NOT a catch-all, and is skipped BY DESIGN: treating it as all-wildcard
-    /// would wrongly certify a malformed table as total. A genuinely 0-arity
-    /// table's <c>()</c> catch-all is handled instead by the reachability
-    /// discharge (a 0-pattern <c>RowConstraint</c> is <c>true</c>), not here —
-    /// pinned by <c>ZeroArityTable_DuplicateCatchAllRow_IsFlaggedUnreachable</c>.</para></summary>
+    /// there) AND the encodable post-wildcard reachability floor (:334). The
+    /// arity check is load-bearing: a WRONG-ARITY row (pattern count ≠ column
+    /// count) is malformed AST, not a catch-all — recognizing a fake catch-all
+    /// (e.g. a 1-pattern <c>(_)</c> in a 2-column table) would wrongly certify a
+    /// malformed table as total and SUPPRESS the Refused coverage subject
+    /// <see cref="PlanColumns"/> demands (which returns null for any wrong-arity
+    /// row). This matches <see cref="PlanColumns"/>: skip wrong-arity rows as
+    /// malformed. It subsumes the 0-pattern skip (0 ≠ N for a multi-column table)
+    /// and stays correct for a genuine 0-arity table (0 == 0) — whose <c>()</c>
+    /// catch-all is handled here (correct arity) and whose duplicate is pinned by
+    /// <c>ZeroArityTable_DuplicateCatchAllRow_IsFlaggedUnreachable</c>.</para></summary>
     private static int FirstAllWildcardRowIndex(TableExpr table)
     {
         for (var i = 0; i < table.Rows.Count; i++)
         {
             var row = table.Rows[i];
-            if (row.Patterns.Count == 0) continue; // wrong-arity malformed row, not a catch-all (see summary)
+            // A genuine catch-all matches every column: wrong arity is malformed,
+            // not a catch-all (align with PlanColumns → Refuse, :867 / :288).
+            if (row.Patterns.Count != table.InputVars.Count) continue;
             var allWild = true;
             foreach (var p in row.Patterns)
             {
@@ -1239,42 +1268,144 @@ internal static class DecisionTableGenerator
             return false;
         }
 
-        // Record the effective bound constants a refinement condition compares
-        // `value` against, so the bounded-vs-open tail probe accounts for them.
-        // Harvests each *maximal constant sub-expression* — the largest subtree
-        // that encodes with no free binding — so a compound bound like
-        // `value <= 50 + 50` contributes the term `50 + 50` (which the solver
-        // evaluates as 100), not the leaf `50`. Under-harvesting the leaf would
-        // WIDEN "beyond all thresholds" and could misclassify a bounded gap as
-        // open (softening a coverage error to a refusal). Over-harvesting (a
-        // spurious inner constant like the `5` in `value + 5`) is sound: extra
-        // thresholds only tighten the beyond-set, never hide an unbounded tail.
+        // Record the effective bound each refinement comparison places on `value`,
+        // so the bounded-vs-open tail probe accounts for them. A `value`-containing
+        // comparison is normalized by ISOLATING value — the affine boundary
+        // `-b/a` of `a·value + b OP 0` — not its leaf literals: `value + 100 >= 0`
+        // bounds value at -100, not 0/100. Harvesting a leaf instead of the
+        // effective bound would WIDEN "beyond all thresholds" and misclassify a
+        // bounded gap as open (softening a coverage error to a refusal, :1260). A
+        // `value`-containing comparison that is NOT affine-normalizable (a
+        // non-linear or unmodelled form) marks the column indeterminate so a gap
+        // Refuses rather than under-harvests. A value-free constant subtree
+        // (`value <= 50 + 50` → the term `50 + 50` = 100) is harvested as-is
+        // (round-6); over-harvesting a constant only tightens the beyond-set.
         private void HarvestConstants(AstNode node, Column col)
         {
+            switch (node)
+            {
+                case BinaryExpr { Operator: "&&" or "||" } conn:
+                    HarvestConstants(conn.Left, col);
+                    HarvestConstants(conn.Right, col);
+                    return;
+                case UnaryExpr { Operator: "!" } not:
+                    HarvestConstants(not.Operand, col);
+                    return;
+                case BinaryExpr { Operator: "<" or "<=" or ">" or ">=" or "==" or "!=" } cmp
+                    when ContainsValue(cmp):
+                    HarvestAffineBound(cmp, col);
+                    return;
+            }
+            // A value-free constant subtree: harvest its evaluated value; a bare
+            // `value` or unmodelled leaf contributes nothing.
             try
             {
                 var encoded = _encoder.Encode(node, _empty);
-                // A constant subtree (no free `value` / binding): harvest it and
-                // do not descend — it is the effective bound term.
                 if (encoded is ArithExpr)
                     RecordThreshold(col, Coerce(col, encoded));
-                return;
             }
             catch (EncoderUnknownException)
             {
-                // The subtree references `value` (or an unmodelled form): descend
-                // to find the constant operands it is compared against.
+                // References `value` or an unmodelled form — nothing to harvest.
             }
+        }
+
+        // Harvest the boundary `value` reaches in a comparison, by normalizing
+        // both sides to affine forms `a·value + b` and solving `aL·value + bL ==
+        // aR·value + bR` for value: `value = (bR − bL)/(aL − aR)`. A non-affine
+        // side (value·value, value in a call/projection) → the column is marked
+        // indeterminate and a gap Refuses (:1260). A comparison where value
+        // cancels (`value − value <= 5`) constrains nothing, so no bound.
+        private void HarvestAffineBound(BinaryExpr cmp, Column col)
+        {
+            if (Affine(cmp.Left) is not { } l || Affine(cmp.Right) is not { } r)
+            {
+                col.HarvestIndeterminate = true;
+                return;
+            }
+            var a = (ArithExpr)_ctx.MkSub(l.A, r.A).Simplify(); // coefficient of value
+            var b = (ArithExpr)_ctx.MkSub(l.B, r.B).Simplify(); // constant offset
+            if (IsZeroReal(a)) return;                          // value cancels — no bound
+            // a·value + b == 0  ⇒  value == −b / a. Exact rational (Real).
+            var boundary = (ArithExpr)_ctx.MkDiv(_ctx.MkUnaryMinus(b), a).Simplify();
+            RecordThreshold(col, boundary); // Real threshold; the probe lifts as needed
+        }
+
+        // The affine form `a·value + b` of a numeric expression as (A, B) Real
+        // constants, or null when it is not affine in `value` (a non-linear or
+        // unmodelled use). A value-free subtree is `(0, its value)`.
+        private (ArithExpr A, ArithExpr B)? Affine(AstNode node)
+        {
             switch (node)
             {
-                case BinaryExpr b:
-                    HarvestConstants(b.Left, col);
-                    HarvestConstants(b.Right, col);
-                    break;
-                case UnaryExpr u:
-                    HarvestConstants(u.Operand, col);
-                    break;
+                case IdentifierExpr { Name: "value" }:
+                    return ((ArithExpr)_ctx.MkReal(1), (ArithExpr)_ctx.MkReal(0));
+                case UnaryExpr { Operator: "+" } up:
+                    return Affine(up.Operand);
+                case UnaryExpr { Operator: "-" } um:
+                    return Affine(um.Operand) is { } a ? (Neg(a.A), Neg(a.B)) : default((ArithExpr, ArithExpr)?);
+                case BinaryExpr { Operator: "+" } bp:
+                    return Affine(bp.Left) is { } l && Affine(bp.Right) is { } r
+                        ? ((ArithExpr)_ctx.MkAdd(l.A, r.A), (ArithExpr)_ctx.MkAdd(l.B, r.B))
+                        : default((ArithExpr, ArithExpr)?);
+                case BinaryExpr { Operator: "-" } bm:
+                    return Affine(bm.Left) is { } l2 && Affine(bm.Right) is { } r2
+                        ? ((ArithExpr)_ctx.MkSub(l2.A, r2.A), (ArithExpr)_ctx.MkSub(l2.B, r2.B))
+                        : default((ArithExpr, ArithExpr)?);
+                case BinaryExpr { Operator: "*" } bt:
+                    // Affine only when one factor is value-free (constant).
+                    if (Affine(bt.Left) is { } l3 && Affine(bt.Right) is { } r3)
+                    {
+                        if (IsZeroReal(l3.A)) return ((ArithExpr)_ctx.MkMul(l3.B, r3.A), (ArithExpr)_ctx.MkMul(l3.B, r3.B));
+                        if (IsZeroReal(r3.A)) return ((ArithExpr)_ctx.MkMul(r3.B, l3.A), (ArithExpr)_ctx.MkMul(r3.B, l3.B));
+                    }
+                    return null; // value·value — non-linear
+                case BinaryExpr { Operator: "/" } bd:
+                    // Affine only when dividing by a non-zero value-free constant.
+                    if (Affine(bd.Left) is { } l4 && Affine(bd.Right) is { } r4 && IsZeroReal(r4.A) && !IsZeroReal(r4.B))
+                        return ((ArithExpr)_ctx.MkDiv(l4.A, r4.B), (ArithExpr)_ctx.MkDiv(l4.B, r4.B));
+                    return null;
+                default:
+                    // A value-free constant subtree → (0, value); anything containing
+                    // value in an unmodelled form throws → null (non-affine).
+                    try
+                    {
+                        if (_encoder.Encode(node, _empty) is ArithExpr ae)
+                            return ((ArithExpr)_ctx.MkReal(0), ToReal(ae));
+                    }
+                    catch (EncoderUnknownException) { }
+                    return null;
             }
+        }
+
+        private ArithExpr Neg(ArithExpr x) => (ArithExpr)_ctx.MkUnaryMinus(x);
+
+        private ArithExpr ToReal(ArithExpr x) => x.IsReal ? x : (ArithExpr)_ctx.MkInt2Real((IntExpr)x);
+
+        private static bool IsZeroReal(ArithExpr x) => x.Simplify() switch
+        {
+            RatNum r => r.BigIntNumerator.IsZero,
+            IntNum i => i.BigInteger.IsZero,
+            _ => false,
+        };
+
+        // Whether `value` occurs anywhere in the expression.
+        private static bool ContainsValue(AstNode node) => node switch
+        {
+            IdentifierExpr { Name: "value" } => true,
+            BinaryExpr b => ContainsValue(b.Left) || ContainsValue(b.Right),
+            UnaryExpr u => ContainsValue(u.Operand),
+            MemberAccessExpr m => ContainsValue(m.Object),
+            RoundedDivisionExpr r => ContainsValue(r.Left) || ContainsValue(r.Right),
+            CallExpr c => ContainsValue(c.Target) || ContainsValueInAny(c.Arguments),
+            _ => false,
+        };
+
+        private static bool ContainsValueInAny(IReadOnlyList<AstNode> nodes)
+        {
+            foreach (var n in nodes)
+                if (ContainsValue(n)) return true;
+            return false;
         }
 
         public BoolExpr Coverage(TableExpr table, IReadOnlyList<Column> columns)
@@ -1421,8 +1552,12 @@ internal static class DecisionTableGenerator
                 var below = new List<BoolExpr>(c.Thresholds.Count);
                 foreach (var t in c.Thresholds)
                 {
-                    above.Add(_ctx.MkGt(lhs, t));
-                    below.Add(_ctx.MkLt(lhs, t));
+                    // Pattern thresholds match the column sort (Int/Real); an
+                    // affine refinement bound is harvested as Real (:1260), so lift
+                    // both to Real when either is Real before comparing.
+                    var (l, r) = (lhs.IsReal || t.IsReal) ? (ToReal(lhs), ToReal(t)) : (lhs, t);
+                    above.Add(_ctx.MkGt(l, r));
+                    below.Add(_ctx.MkLt(l, r));
                 }
                 var aboveAll = above.Count == 1 ? above[0] : _ctx.MkAnd(above.ToArray());
                 var belowAll = below.Count == 1 ? below[0] : _ctx.MkAnd(below.ToArray());

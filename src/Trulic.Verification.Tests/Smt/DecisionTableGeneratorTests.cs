@@ -779,6 +779,116 @@ pure Dup(x: Integer): String {
     }
 
     // ------------------------------------------------------------------
+    // Round-25 Codex :1260 — the tail probe must harvest a refinement's EFFECTIVE
+    // affine bound (isolate `value`), not its leaf literals. `value + 50 >= 0`
+    // bounds value at -50; harvesting the leaves 0/50 would leave the lower gap
+    // looking unbounded and soften a bounded coverage hole to a refusal.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void AffineRefinementLowerBound_BoundedGap_IsFailed_NotSoftenedOpen()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type T: Integer check value + 50 >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
+
+pure Route(x: T): Integer {
+  return table (x) {
+    (> 20) => 1
+    (> 10) => 2
+  };
+}
+");
+        // Domain is [-50, 100] (value + 50 >= 0 ⇒ value >= -50). Coverage is
+        // value > 10, so the hole is [-50, 10] — BOUNDED below by the refinement's
+        // effective bound -50. Pre-fix the harvest recorded leaves {0, 50, 100} and
+        // missed -50, so the probe read the lower gap as an open tail → Refused;
+        // now -50 is harvested and the hole is a bounded Failed.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+        var witness = Assert.IsType<WitnessModel>(cov.Witness);
+        var x = int.Parse(witness.Fields!["x"].PrimitiveValue!, CultureInfo.InvariantCulture);
+        Assert.InRange(x, -50, 10);
+    }
+
+    [Fact]
+    public void AffineRefinementScaledBound_BoundedGap_IsFailed_NotSoftenedOpen()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type T: Integer check value >= 0 rejects Lo(""lo"") check value + value <= 100 rejects Hi(""hi"")
+
+pure Route(x: T): Integer {
+  return table (x) {
+    (< 20) => 1
+    (< 30) => 2
+  };
+}
+");
+        // `value + value <= 100` ⇒ value <= 50 (coefficient 2). Domain [0, 50],
+        // coverage value < 30, hole [30, 50] — bounded above by the effective bound
+        // 50, which is not a leaf of the refinement. Pre-fix softened to open;
+        // now the scaled affine bound 50 is harvested → bounded Failed.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+        var witness = Assert.IsType<WitnessModel>(cov.Witness);
+        var x = int.Parse(witness.Fields!["x"].PrimitiveValue!, CultureInfo.InvariantCulture);
+        Assert.InRange(x, 30, 50);
+    }
+
+    [Fact]
+    public void AffineRefinement_GenuinelyOpenDomain_StaysRefusedOpen()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type T: Integer check value + 50 >= 0 rejects Lo(""lo"")
+
+pure Route(x: T): Integer {
+  return table (x) {
+    (< 3) => 1
+    (< 5) => 2
+  };
+}
+");
+        // Only a lower affine bound (value >= -50); the domain is open above. The
+        // uncovered region value >= 5 is a genuine unbounded tail — harvesting -50
+        // doesn't bound it — so it stays correctly Refused-open (the fix tightens
+        // the beyond-set, it doesn't force bounded).
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+    }
+
+    [Fact]
+    public void NonAffineValueRefinement_Gap_IsRefused_NotFalseClassified()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type T: Integer check value * value <= 100 rejects Bad(""bad"")
+
+pure Route(x: T): Integer {
+  return table (x) {
+    (< 3) => 1
+    (< 5) => 2
+  };
+}
+");
+        // `value * value <= 100` is non-linear — the tail probe can't normalize it
+        // to a real bound, so a gap Refuses the bounded-vs-open classification
+        // rather than under-harvest and misclassify (never a softened open OR a
+        // false bounded Failed).
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+    }
+
+    // ------------------------------------------------------------------
     // Copilot — a Decimal/Money column threshold that encodes as a non-IntExpr
     // int-sorted term (unary minus) must lift to Real cleanly, never throw an
     // InvalidCastException that surfaces as an EncoderError.
@@ -2566,6 +2676,68 @@ union Other {
         // table honestly Refuses (never a wrong result).
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Refused, cov.State);
+    }
+
+    // ------------------------------------------------------------------
+    // Round-25 Copilot :867 / :288 — the all-wildcard catch-all check must be
+    // ARITY-AWARE. A WRONG-arity all-wildcard row (pattern count ≠ column count)
+    // is malformed AST, not a catch-all; recognizing it as one wrongly certifies
+    // a malformed table total and SUPPRESSES the Refused coverage subject
+    // `PlanColumns` (which returns null for any wrong-arity row) demands.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void WrongArityWildcardRow_NoValidCatchAll_EmitsRefusedCoverage_NotSilentlyTotal()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union St {
+  A
+  B
+}
+
+pure Route(s: St, n: Integer): Integer {
+  return table (s, n) {
+    (_) => 1
+    (A, < 0) => 2
+  };
+}
+");
+        // The `(_)` row has ONE pattern in a TWO-column table — malformed, not a
+        // catch-all. With no valid `(_, _)` catch-all the table isn't total, so it
+        // gets its Refused coverage subject. Pre-fix the 1-pattern `(_)` was read as
+        // an all-wildcard catch-all → `HasAllWildcardRow` true → the malformed table
+        // silently passed with NO coverage VC at all.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+    }
+
+    [Fact]
+    public void WrongArityRow_WithValidCorrectArityCatchAll_StillTriviallyTotal()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union St {
+  A
+  B
+}
+
+pure Route(s: St, n: Integer): Integer {
+  return table (s, n) {
+    (_, _) => 1
+    (A) => 2
+  };
+}
+");
+        // A malformed table that ALSO has a genuine CORRECT-arity `(_, _)` catch-all
+        // is still trivially total — a valid catch-all establishes totality at
+        // runtime, so the table-VC Refuses nothing (flagging the malformed `(A)`
+        // row is the parser/analyzer's job, not the totality VC's).
+        Assert.DoesNotContain(Coverage(results), c => c.State == VerificationState.Refused);
+        Assert.Empty(Coverage(results));
     }
 
     // ------------------------------------------------------------------
