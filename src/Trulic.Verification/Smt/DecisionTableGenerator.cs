@@ -1330,17 +1330,33 @@ internal static class DecisionTableGenerator
             var byLabel = new Dictionary<string, Column>(System.StringComparer.Ordinal);
             foreach (var c in columns) { env[c.Label] = c.Const!; byLabel[c.Label] = c; }
             var bindingEnv = new Dictionary<string, Expr>(env, System.StringComparer.Ordinal);
-            // The non-column bindings a let initializer or guard actually references
-            // (`order` in `order.Amount`, `x` in `let s = x + 1`). Only these need a
+            // The non-column bindings the table actually depends on (`order` in
+            // `order.Amount`, `x` in a column `let s = x + 1`). Only these need a
             // minted const — an unrelated in-scope binding is never encoded, so
             // minting it (and asserting its refined check) would needlessly Refuse a
             // table that doesn't use it.
+            //
+            // Relevance is the transitive closure REACHABLE from the table's COLUMNS
+            // and GUARDS, following let-alias initializers — NOT a flat scan of every
+            // in-scope let. An unrelated `let unused = email` upstream of the table
+            // is unreachable from `table (x)`, so `email`'s (possibly unmodellable)
+            // refinement is never asserted and can't spuriously Refuse a table that
+            // doesn't use it (:1339). A let that IS a column stays reachable (seeded
+            // by its label), so its own alias chain — and refinement — is still
+            // asserted (:1163 / :1223).
             var referenced = new HashSet<string>(System.StringComparer.Ordinal);
-            foreach (var (_, init) in lets) CollectFreeIdentifiers(init, referenced);
+            var work = new Stack<string>();
+            foreach (var c in columns) work.Push(c.Label);
             foreach (var g in guards)
             {
-                if (g.SubjectVar is null && g.RowPatterns is null) CollectFreeIdentifiers(g.Node, referenced);
-                if (g.CompanionGuard is { } comp) CollectFreeIdentifiers(comp, referenced);
+                if (g.SubjectVar is null && g.RowPatterns is null) PushFreeIdentifiers(g.Node, work);
+                if (g.CompanionGuard is { } comp) PushFreeIdentifiers(comp, work);
+            }
+            while (work.Count > 0)
+            {
+                var name = work.Pop();
+                if (!referenced.Add(name)) continue;
+                if (lets.TryGetValue(name, out var init)) PushFreeIdentifiers(init, work);
             }
             foreach (var name in referenced)
             {
@@ -1617,6 +1633,16 @@ internal static class DecisionTableGenerator
                     foreach (var a in c.Arguments) CollectFreeIdentifiers(a, into);
                     break;
             }
+        }
+
+        // The free identifiers of a node, pushed onto a worklist — the reachability
+        // frontier for binding-relevance (:1339). Deduped by the caller's visited
+        // set, so pushing an already-seen name is harmless.
+        private static void PushFreeIdentifiers(AstNode? node, Stack<string> work)
+        {
+            var ids = new HashSet<string>(System.StringComparer.Ordinal);
+            CollectFreeIdentifiers(node, ids);
+            foreach (var id in ids) work.Push(id);
         }
 
         public BoolExpr Coverage(TableExpr table, IReadOnlyList<Column> columns)

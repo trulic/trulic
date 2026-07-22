@@ -1258,6 +1258,31 @@ pure Half(x: Integer): Integer {
         Assert.Equal(VerificationState.Refused, cov.State);
     }
 
+    [Fact]
+    public void UnrelatedLetWithUnmodelledRefinement_DoesNotRefuseIndependentTable()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Email: String check value.contains(""@"") rejects BadEmail(""bad"")
+
+pure Route(x: Integer, email: Email): Integer {
+  let unused = email;
+  return table (x) {
+    (< 0) => 0
+    (>= 0) => 1
+  };
+}
+");
+        // :1339 — the binding-relevance set is the transitive closure REACHABLE from
+        // the table's columns and guards, not a flat scan of every in-scope let.
+        // `let unused = email` is unrelated to `table (x)` (neither the column nor a
+        // guard depends on it), so `email`'s unmodellable `value.contains(""@"")`
+        // refinement is never asserted and the numeric partition still Verifies —
+        // instead of an unrelated local spuriously Refusing a certifiable table.
+        Assert.Equal(VerificationState.Verified, Assert.Single(Coverage(results)).State);
+    }
+
     // ------------------------------------------------------------------
     // :1912 — a match-arm payload binder that REUSES the subject name shadows
     // the subject there, so the subject-pattern guard (`Bumped(x)` on the
