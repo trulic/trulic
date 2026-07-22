@@ -2962,6 +2962,97 @@ pure Route(x: Integer): Integer
     }
 
     // ------------------------------------------------------------------
+    // Round-27 Codex :188 — a SHAPE/ENTITY `Validate` evaluates every invariant
+    // independently (accumulates), so its decl checks must NOT be sequenced;
+    // FUNCTION and TYPE-ALIAS validators short-circuit, so theirs still sequence.
+    // A function's second check total under its first stays Verified (sequencing
+    // retained for short-circuit owners).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void FunctionSecondCheck_TableTotalUnderFirstCheck_IsVerified_SequencingRetained()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+error Err {
+  Neg
+}
+
+pure Route(x: Integer): Integer
+  rejects Err
+  check x >= 0 rejects Err.Neg
+  check (table (x) { (>= 0) => true }) rejects Err.Neg
+{
+  return 0;
+}
+");
+        // A function short-circuits: the second check runs only after the first
+        // passed (x >= 0), so its `(>= 0)` table is total on that domain —
+        // Verified. Function sequencing is RETAINED after the shape/entity split.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    // ------------------------------------------------------------------
+    // Round-27 Codex :464 — path-guard column bounds are harvested into the
+    // tail-probe threshold set, so a gap bounded by a branch/precondition guard
+    // is classified BOUNDED (Failed), not softened to open (Refused) — the guard
+    // analog of the refinement/row harvest.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void GuardBoundedGap_IsFailedBounded_NotSoftenedOpen()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer): Integer {
+  if (x >= 0 && x <= 10) {
+    return table (x) {
+      (< 0) => 1
+    };
+  }
+  return 0;
+}
+");
+        // The branch guard bounds x to [0, 10], and `(< 0)` covers nothing there,
+        // so the hole [0, 10] is BOUNDED. Pre-fix the probe only harvested the row
+        // threshold 0 → the gap looked open above → Refused; now the guard bound
+        // 10 is harvested → bounded Failed with a witness in [0, 10].
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+        var witness = Assert.IsType<WitnessModel>(cov.Witness);
+        var x = int.Parse(witness.Fields!["x"].PrimitiveValue!, CultureInfo.InvariantCulture);
+        Assert.InRange(x, 0, 10);
+    }
+
+    [Fact]
+    public void GuardOnlyLowerBound_TailGap_StaysRefusedOpen()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer): Integer {
+  if (x >= 0) {
+    return table (x) {
+      (< 0) => 1
+    };
+  }
+  return 0;
+}
+");
+        // The guard bounds x only below (>= 0); the uncovered region x >= 0 is a
+        // genuine unbounded tail — harvesting the lower bound 0 doesn't close it —
+        // so it stays correctly Refused-open (the fix tightens, never forces
+        // bounded).
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+    }
+
+    // ------------------------------------------------------------------
     // Round-19 Codex :1563 — a match-arm `when` guard is carried into the arm
     // body as a path predicate, so a table exhaustive on the guarded path isn't
     // a false gap (the match-arm analog of the if-branch guard).

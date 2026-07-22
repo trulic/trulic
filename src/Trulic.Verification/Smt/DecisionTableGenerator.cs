@@ -125,7 +125,9 @@ internal static class DecisionTableGenerator
                 if (fn.Body is not null)
                     yield return new CodeRoot(fn.Body, scope, fn.Name, target, SyntacticExhaustiveness: true,
                         InitialGuards: AllChecksPassed(fn.Checks));
-                foreach (var root in CheckRoots(fn.Checks, scope, fn.Name, target, syntactic: true))
+                // A function's emitted validator short-circuits on the first
+                // failing check, so its checks sequence.
+                foreach (var root in CheckRoots(fn.Checks, scope, fn.Name, target, syntactic: true, sequenced: true))
                     yield return root;
                 break;
             }
@@ -143,7 +145,10 @@ internal static class DecisionTableGenerator
                 // The syntactic tier does NOT run table exhaustiveness on alias
                 // checks, so this tier owns boolean coverage there too.
                 var scope = new Dictionary<string, string>(1) { ["value"] = alias.BaseType.Name };
-                foreach (var root in CheckRoots(alias.Checks, scope, alias.Name, $"{module.Name}.{alias.Name}", syntactic: false))
+                // A refined alias's `Create` short-circuits on the first failing
+                // check, so its checks sequence (like a function's).
+                foreach (var root in CheckRoots(alias.Checks, scope, alias.Name, $"{module.Name}.{alias.Name}",
+                    syntactic: false, sequenced: true))
                     yield return root;
                 break;
             }
@@ -184,7 +189,12 @@ internal static class DecisionTableGenerator
     {
         var target = $"{module.Name}.{name}";
         var fieldScope = FieldScope(fields);
-        foreach (var root in CheckRoots(checks, fieldScope, name, target, syntactic: true))
+        // A shape/entity's `Validate` evaluates EVERY invariant independently for
+        // all inputs (accumulates errors), so its decl checks do NOT sequence —
+        // each invariant's table is discharged over the full declared domain
+        // (:188); sequencing them would mask a gap for inputs failing an earlier
+        // invariant.
+        foreach (var root in CheckRoots(checks, fieldScope, name, target, syntactic: true, sequenced: false))
             yield return root;
 
         // Transition arrows lower expression roots (guard/rejection checks and
@@ -228,27 +238,38 @@ internal static class DecisionTableGenerator
         }
     }
 
-    // Yield a check-block's condition and rejects-payload roots with their
-    // ENTRY PRECONDITIONS carried as initial guards (function / shape / entity /
-    // alias checks all sequence the same way): check_i's condition is evaluated
-    // under "checks 1..i-1 passed"; its rejects payload runs only under
-    // "(1..i-1 passed) ∧ ¬check_i". So a table in a rejects payload that is total
-    // under ¬check_i isn't a false gap over the full domain (:217 / :122).
+    // Yield a check-block's condition and rejects-payload roots with their ENTRY
+    // PRECONDITIONS carried as initial guards. Whether earlier checks gate a later
+    // one depends on the owner's runtime semantics:
+    //   * SEQUENCED (function `Create`/body, type-alias `Create`) — the emitted
+    //     validator SHORT-CIRCUITS: `if (!check_i) return/throw` — so check_i is
+    //     evaluated only under "checks 1..i-1 passed", and its rejects payload
+    //     under "(1..i-1 passed) ∧ ¬check_i" (FunctionEmitter / TypeEmitter).
+    //   * INDEPENDENT (shape / entity `Validate`) — the emitted validator
+    //     evaluates EVERY check for ALL inputs and accumulates errors
+    //     (`foreach c: if (!c) errors.Add(…)`, ShapeEmitter / EntityEmitter), so
+    //     a later invariant's table is discharged over the FULL declared domain
+    //     — carrying earlier-check preconditions would OVER-narrow and MASK a gap
+    //     for inputs that fail those earlier checks (a silent-pass, :188). Its
+    //     rejects payload still runs only when THIS check failed (¬check_i).
     private static IEnumerable<CodeRoot> CheckRoots(
         IReadOnlyList<CheckClause> checks,
         IReadOnlyDictionary<string, string> scope,
         string contextName,
         string target,
-        bool syntactic)
+        bool syntactic,
+        bool sequenced)
     {
-        var passed = new List<PathGuard>(); // conditions of the earlier checks
+        var passed = new List<PathGuard>(); // conditions of the earlier checks (sequenced only)
         foreach (var check in checks)
         {
+            var condGuards = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
             yield return new CodeRoot(check.Condition, scope, contextName, target, syntactic,
-                InitialGuards: new List<PathGuard>(passed));
-            var rej = new List<PathGuard>(passed) { new PathGuard(check.Condition, Negated: true) };
+                InitialGuards: condGuards);
+            var rej = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
+            rej.Add(new PathGuard(check.Condition, Negated: true));
             yield return new CodeRoot(check.RejectsExpr, scope, contextName, target, syntactic, InitialGuards: rej);
-            passed.Add(new PathGuard(check.Condition, Negated: false));
+            if (sequenced) passed.Add(new PathGuard(check.Condition, Negated: false));
         }
     }
 
@@ -459,9 +480,12 @@ internal static class DecisionTableGenerator
             // Range the discharge over the refined domain and the reachable path:
             // assert each column's inherited refined-alias checks (harvesting
             // their bound constants into the tail probe) and the enclosing
-            // if-branch guards before the negated coverage.
+            // if-branch / precondition guards before the negated coverage. The
+            // guards' own column bounds are harvested too, so a gap bounded by a
+            // branch/precondition guard is classified bounded, not open (:464).
             enc.AssertRefinements(solver, columns, harvestThresholds: true);
             enc.AssertGuards(solver, columns, guards);
+            enc.HarvestGuardBounds(columns, guards);
             solver.Assert(ctx.MkNot(coverage));
             var status = solver.Check();
 
@@ -632,16 +656,18 @@ internal static class DecisionTableGenerator
             enc.Bind(columns);
 
             var row = enc.RowConstraint(table.Rows[rowIndex], columns);
-            var priors = new List<BoolExpr>();
+            // The prior-row count is known (= rowIndex), so build the exact-size
+            // array directly rather than a resizable list + ToArray (:645).
+            var priors = new BoolExpr[rowIndex];
             for (var k = 0; k < rowIndex; k++)
-                priors.Add(enc.RowConstraint(table.Rows[k], columns));
+                priors[k] = enc.RowConstraint(table.Rows[k], columns);
             // Row 0 has no priors: nothing shadows it, so it is reachable iff
             // it is satisfiable at all under the refinement.
-            var prior = priors.Count switch
+            var prior = priors.Length switch
             {
                 0 => ctx.MkFalse(),
                 1 => priors[0],
-                _ => ctx.MkOr(priors.ToArray()),
+                _ => ctx.MkOr(priors),
             };
 
             using var solver = ctx.MkSolver();
@@ -1336,8 +1362,8 @@ internal static class DecisionTableGenerator
                     HarvestConstants(not.Operand, col);
                     return;
                 case BinaryExpr { Operator: "<" or "<=" or ">" or ">=" or "==" or "!=" } cmp
-                    when ContainsValue(cmp):
-                    HarvestAffineBound(cmp, col);
+                    when ContainsVar(cmp, "value"):
+                    HarvestAffineBound(cmp, col, "value", markIndeterminate: true);
                     return;
             }
             // A value-free constant subtree: harvest its evaluated value; a bare
@@ -1354,64 +1380,68 @@ internal static class DecisionTableGenerator
             }
         }
 
-        // Harvest the boundary `value` reaches in a comparison, by normalizing
-        // both sides to affine forms `a·value + b` and solving `aL·value + bL ==
-        // aR·value + bR` for value: `value = (bR − bL)/(aL − aR)`. A non-affine
-        // side (value·value, value in a call/projection) → the column is marked
-        // indeterminate and a gap Refuses (:1260). A comparison where value
-        // cancels (`value − value <= 5`) constrains nothing, so no bound.
-        private void HarvestAffineBound(BinaryExpr cmp, Column col)
+        // Harvest the boundary the isolated variable <paramref name="varName"/>
+        // reaches in a comparison, by normalizing both sides to affine forms
+        // `a·var + b` and solving for var: `var = (bR − bL)/(aL − aR)`. Used for
+        // refinement bounds (var = `value`, :1260) and path-guard bounds (var = a
+        // table column, :464). A non-affine side (var·var, var in a call) → when
+        // <paramref name="markIndeterminate"/> the column Refuses (refinements
+        // must be exact), else the bound is simply skipped (a guard we can't
+        // harvest is still asserted for coverage; the tail probe stays sound). A
+        // comparison where var cancels constrains nothing, so no bound.
+        private void HarvestAffineBound(BinaryExpr cmp, Column col, string varName, bool markIndeterminate)
         {
-            if (Affine(cmp.Left) is not { } l || Affine(cmp.Right) is not { } r)
+            if (Affine(cmp.Left, varName) is not { } l || Affine(cmp.Right, varName) is not { } r)
             {
-                col.HarvestIndeterminate = true;
+                if (markIndeterminate) col.HarvestIndeterminate = true;
                 return;
             }
-            var a = (ArithExpr)_ctx.MkSub(l.A, r.A).Simplify(); // coefficient of value
+            var a = (ArithExpr)_ctx.MkSub(l.A, r.A).Simplify(); // coefficient of var
             var b = (ArithExpr)_ctx.MkSub(l.B, r.B).Simplify(); // constant offset
-            if (IsZeroReal(a)) return;                          // value cancels — no bound
-            // a·value + b == 0  ⇒  value == −b / a. Exact rational (Real).
+            if (IsZeroReal(a)) return;                          // var cancels — no bound
+            // a·var + b == 0  ⇒  var == −b / a. Exact rational (Real).
             var boundary = (ArithExpr)_ctx.MkDiv(_ctx.MkUnaryMinus(b), a).Simplify();
             RecordThreshold(col, boundary); // Real threshold; the probe lifts as needed
         }
 
-        // The affine form `a·value + b` of a numeric expression as (A, B) Real
-        // constants, or null when it is not affine in `value` (a non-linear or
-        // unmodelled use). A value-free subtree is `(0, its value)`.
-        private (ArithExpr A, ArithExpr B)? Affine(AstNode node)
+        // The affine form `a·var + b` of a numeric expression as (A, B) Real
+        // constants, or null when it is not affine in <paramref name="varName"/> (a
+        // non-linear or unmodelled use). A subtree free of <paramref name="varName"/>
+        // is `(0, its value)`.
+        private (ArithExpr A, ArithExpr B)? Affine(AstNode node, string varName)
         {
             switch (node)
             {
-                case IdentifierExpr { Name: "value" }:
+                case IdentifierExpr id when id.Name == varName:
                     return ((ArithExpr)_ctx.MkReal(1), (ArithExpr)_ctx.MkReal(0));
                 case UnaryExpr { Operator: "+" } up:
-                    return Affine(up.Operand);
+                    return Affine(up.Operand, varName);
                 case UnaryExpr { Operator: "-" } um:
-                    return Affine(um.Operand) is { } a ? (Neg(a.A), Neg(a.B)) : default((ArithExpr, ArithExpr)?);
+                    return Affine(um.Operand, varName) is { } a ? (Neg(a.A), Neg(a.B)) : default((ArithExpr, ArithExpr)?);
                 case BinaryExpr { Operator: "+" } bp:
-                    return Affine(bp.Left) is { } l && Affine(bp.Right) is { } r
+                    return Affine(bp.Left, varName) is { } l && Affine(bp.Right, varName) is { } r
                         ? ((ArithExpr)_ctx.MkAdd(l.A, r.A), (ArithExpr)_ctx.MkAdd(l.B, r.B))
                         : default((ArithExpr, ArithExpr)?);
                 case BinaryExpr { Operator: "-" } bm:
-                    return Affine(bm.Left) is { } l2 && Affine(bm.Right) is { } r2
+                    return Affine(bm.Left, varName) is { } l2 && Affine(bm.Right, varName) is { } r2
                         ? ((ArithExpr)_ctx.MkSub(l2.A, r2.A), (ArithExpr)_ctx.MkSub(l2.B, r2.B))
                         : default((ArithExpr, ArithExpr)?);
                 case BinaryExpr { Operator: "*" } bt:
-                    // Affine only when one factor is value-free (constant).
-                    if (Affine(bt.Left) is { } l3 && Affine(bt.Right) is { } r3)
+                    // Affine only when one factor is var-free (constant).
+                    if (Affine(bt.Left, varName) is { } l3 && Affine(bt.Right, varName) is { } r3)
                     {
                         if (IsZeroReal(l3.A)) return ((ArithExpr)_ctx.MkMul(l3.B, r3.A), (ArithExpr)_ctx.MkMul(l3.B, r3.B));
                         if (IsZeroReal(r3.A)) return ((ArithExpr)_ctx.MkMul(r3.B, l3.A), (ArithExpr)_ctx.MkMul(r3.B, l3.B));
                     }
-                    return null; // value·value — non-linear
+                    return null; // var·var — non-linear
                 case BinaryExpr { Operator: "/" } bd:
-                    // Affine only when dividing by a non-zero value-free constant.
-                    if (Affine(bd.Left) is { } l4 && Affine(bd.Right) is { } r4 && IsZeroReal(r4.A) && !IsZeroReal(r4.B))
+                    // Affine only when dividing by a non-zero var-free constant.
+                    if (Affine(bd.Left, varName) is { } l4 && Affine(bd.Right, varName) is { } r4 && IsZeroReal(r4.A) && !IsZeroReal(r4.B))
                         return ((ArithExpr)_ctx.MkDiv(l4.A, r4.B), (ArithExpr)_ctx.MkDiv(l4.B, r4.B));
                     return null;
                 default:
-                    // A value-free constant subtree → (0, value); anything containing
-                    // value in an unmodelled form throws → null (non-affine).
+                    // A var-free constant subtree → (0, value); anything containing
+                    // var in an unmodelled form throws → null (non-affine).
                     try
                     {
                         if (_encoder.Encode(node, _empty) is ArithExpr ae)
@@ -1419,6 +1449,57 @@ internal static class DecisionTableGenerator
                     }
                     catch (EncoderUnknownException) { }
                     return null;
+            }
+        }
+
+        // Harvest the column bounds carried by the asserted path guards into the
+        // tail-probe threshold set, so a gap bounded by a branch/precondition guard
+        // (`if x >= 0 && x <= 10`) is classified BOUNDED, not open (:464 — the guard
+        // analog of the refinement harvest). Only boolean-condition guards carry
+        // harvestable bounds; subject-pattern / row-pattern guards are the match /
+        // outer-table narrowings whose own patterns already feed the row thresholds.
+        // A guard comparison over exactly one column is affine-normalized (the same
+        // as a refinement bound); a cross-column or non-affine comparison is skipped
+        // — it's still asserted for coverage, and its uncovered region is genuinely
+        // open in the free dimension, so leaving it unharvested stays sound.
+        public void HarvestGuardBounds(IReadOnlyList<Column> columns, IReadOnlyList<PathGuard> guards)
+        {
+            var byLabel = new Dictionary<string, Column>(System.StringComparer.Ordinal);
+            foreach (var c in columns) byLabel[c.Label] = c;
+            foreach (var g in guards)
+            {
+                if (g.SubjectVar is not null || g.RowPatterns is not null) continue;
+                HarvestGuardCondition(g.Node, byLabel);
+            }
+        }
+
+        private void HarvestGuardCondition(AstNode node, Dictionary<string, Column> byLabel)
+        {
+            switch (node)
+            {
+                case BinaryExpr { Operator: "&&" or "||" } conn:
+                    HarvestGuardCondition(conn.Left, byLabel);
+                    HarvestGuardCondition(conn.Right, byLabel);
+                    return;
+                case UnaryExpr { Operator: "!" } not:
+                    HarvestGuardCondition(not.Operand, byLabel);
+                    return;
+                case BinaryExpr { Operator: "<" or "<=" or ">" or ">=" or "==" or "!=" } cmp:
+                {
+                    // Only a comparison bounding EXACTLY ONE column yields a constant
+                    // threshold; a cross-column comparison leaves the gap open in the
+                    // free dimension (correctly), so skip it.
+                    Column? only = null;
+                    foreach (var c in byLabel.Values)
+                    {
+                        if (!ContainsVar(cmp, c.Label)) continue;
+                        if (only is not null) return; // two+ columns
+                        only = c;
+                    }
+                    if (only is not null)
+                        HarvestAffineBound(cmp, only, only.Label, markIndeterminate: false);
+                    return;
+                }
             }
         }
 
@@ -1433,22 +1514,23 @@ internal static class DecisionTableGenerator
             _ => false,
         };
 
-        // Whether `value` occurs anywhere in the expression.
-        private static bool ContainsValue(AstNode node) => node switch
+        // Whether the variable <paramref name="name"/> occurs anywhere in the
+        // expression (`value` for a refinement, a column label for a guard).
+        private static bool ContainsVar(AstNode node, string name) => node switch
         {
-            IdentifierExpr { Name: "value" } => true,
-            BinaryExpr b => ContainsValue(b.Left) || ContainsValue(b.Right),
-            UnaryExpr u => ContainsValue(u.Operand),
-            MemberAccessExpr m => ContainsValue(m.Object),
-            RoundedDivisionExpr r => ContainsValue(r.Left) || ContainsValue(r.Right),
-            CallExpr c => ContainsValue(c.Target) || ContainsValueInAny(c.Arguments),
+            IdentifierExpr id => id.Name == name,
+            BinaryExpr b => ContainsVar(b.Left, name) || ContainsVar(b.Right, name),
+            UnaryExpr u => ContainsVar(u.Operand, name),
+            MemberAccessExpr m => ContainsVar(m.Object, name),
+            RoundedDivisionExpr r => ContainsVar(r.Left, name) || ContainsVar(r.Right, name),
+            CallExpr c => ContainsVar(c.Target, name) || ContainsVarInAny(c.Arguments, name),
             _ => false,
         };
 
-        private static bool ContainsValueInAny(IReadOnlyList<AstNode> nodes)
+        private static bool ContainsVarInAny(IReadOnlyList<AstNode> nodes, string name)
         {
             foreach (var n in nodes)
-                if (ContainsValue(n)) return true;
+                if (ContainsVar(n, name)) return true;
             return false;
         }
 
