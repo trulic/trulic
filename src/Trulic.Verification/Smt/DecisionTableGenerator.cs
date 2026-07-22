@@ -989,29 +989,49 @@ internal static class DecisionTableGenerator
         }
 
         /// <summary>
-        /// Assert the lexically-enclosing if-branch guards, narrowing the
+        /// Assert the lexically-enclosing path predicates, narrowing the
         /// discharge to the reachable path so a table exhaustive only on its
-        /// branch isn't a false gap. Each guard is encoded over the column consts
-        /// (its identifiers resolve to the columns they name); the else-side
-        /// condition is negated. A guard that references NO table column does not
-        /// constrain the discharge and is skipped (safe — e.g. `if flag { table
-        /// (x) … }`). A guard that DOES reference a column but can't be encoded
-        /// over it (an unmodelled call/operator, or a companion non-column
-        /// variable) throws <see cref="EncoderUnknownException"/> so the discharge
-        /// REFUSES rather than risk a false Failed while ignoring the guard.
+        /// path isn't a false gap. A BOOLEAN-condition guard (if/else/`when`) is
+        /// encoded over the column consts (else-side negated); one that references
+        /// no table column is skipped (safe — `if flag { table (x) … }`), one that
+        /// references a column but can't be encoded throws → Refused. A
+        /// SUBJECT-PATTERN guard (a match-arm pattern, or a first-match exclusion)
+        /// narrows only the column that IS the match subject variable — an
+        /// independent column is unconstrained (skip); a pattern the column can't
+        /// be predicated on throws → Refused. Never a false Failed from ignoring a
+        /// predicate we couldn't encode.
         /// </summary>
         public void AssertGuards(Solver solver, IReadOnlyList<Column> columns, IReadOnlyList<PathGuard> guards)
         {
             if (guards.Count == 0) return;
             var env = new Dictionary<string, Expr>(System.StringComparer.Ordinal);
-            foreach (var c in columns) env[c.Label] = c.Const!;
+            var byLabel = new Dictionary<string, Column>(System.StringComparer.Ordinal);
+            foreach (var c in columns) { env[c.Label] = c.Const!; byLabel[c.Label] = c; }
             foreach (var g in guards)
             {
-                if (!ReferencesAnyColumn(g.Condition, env)) continue; // unrelated guard
-                var pred = _encoder.EncodeBool(g.Condition, env); // may throw → Refused
+                if (g.SubjectVar is { } v)
+                {
+                    // Same-variable only: narrows a table column that IS the match
+                    // subject; an independent column isn't constrained by it.
+                    if (!byLabel.TryGetValue(v, out var col)) continue;
+                    var pat = EncodeSubjectPattern(col, g.Node); // may throw → Refused
+                    solver.Assert(g.Negated ? _ctx.MkNot(pat) : pat);
+                    continue;
+                }
+                if (!ReferencesAnyColumn(g.Node, env)) continue; // unrelated boolean guard
+                var pred = _encoder.EncodeBool(g.Node, env); // may throw → Refused
                 solver.Assert(g.Negated ? _ctx.MkNot(pred) : pred);
             }
         }
+
+        // Encode "the subject column matches this arm pattern". A wildcard or a
+        // bare binding identifier is a catch-all (matches every value) → no
+        // constraint; a comparison / literal pattern is the real predicate (via
+        // the same encoder table rows use); anything else the column can't be
+        // predicated on (a variant / constructor pattern over a numeric column)
+        // throws → the table's VC Refuses rather than narrow unsoundly.
+        private BoolExpr EncodeSubjectPattern(Column col, AstNode pattern) =>
+            pattern is IdentifierExpr ? _ctx.MkTrue() : EncodePattern(col, pattern);
 
         // Whether a guard mentions any table column by its label (a bare
         // identifier, or the head of a qualified/member path). Only such guards
@@ -1383,12 +1403,23 @@ internal static class DecisionTableGenerator
     // Table-site collection (walks a single code root)
     // ------------------------------------------------------------------
 
-    /// <summary>A lexically-enclosing branch guard carried to a table site: the
-    /// <c>if</c> condition, negated on the <c>else</c> side. Asserted in the
-    /// discharge (narrowed to the reachable path) when it constrains a table
-    /// column, so a table exhaustive only on its reachable branch isn't a false
-    /// gap.</summary>
-    private readonly record struct PathGuard(AstNode Condition, bool Negated);
+    /// <summary>
+    /// A lexically-enclosing path predicate carried to a table site so a table
+    /// exhaustive only on its reachable path isn't a false gap. Two forms, both
+    /// asserted (negated when <see cref="Negated"/>) only over a table column
+    /// they constrain:
+    /// <list type="bullet">
+    ///   <item><b>Boolean condition</b> (<see cref="SubjectVar"/> null): an
+    ///   <c>if</c>/<c>else</c> condition or a match-arm <c>when</c> guard —
+    ///   <see cref="Node"/> is the condition, encoded over the column consts.</item>
+    ///   <item><b>Subject pattern</b> (<see cref="SubjectVar"/> set): a match-arm
+    ///   PATTERN (or a first-match exclusion of an earlier arm's pattern) on the
+    ///   bare-identifier match subject — <see cref="Node"/> is the pattern,
+    ///   asserted as "<see cref="SubjectVar"/> matches it" on the column named
+    ///   <see cref="SubjectVar"/> (same-variable only).</item>
+    /// </list>
+    /// </summary>
+    private readonly record struct PathGuard(AstNode Node, bool Negated, string? SubjectVar = null);
 
     /// <summary>A table paired with the value scope visible at its position —
     /// the root's binding scope extended with any <c>let</c> locals in effect
@@ -1595,22 +1626,44 @@ internal static class DecisionTableGenerator
                     // type — mirroring the let / lambda shadow fixes. A path guard
                     // referencing a name the arm re-binds is dropped too (:1481).
                     Visit(m.Subject, scope, sites, analysis, guards);
+                    // When the subject is a bare identifier it can be a table
+                    // column, so an arm narrows a `table (v)` in its body by the
+                    // arm's PATTERN and the first-match exclusion of earlier
+                    // UNGUARDED arms (#394 :1613). A non-identifier subject narrows
+                    // nothing here. Peel the `.Value` unwrap the rewriter inserts
+                    // for a constrained-alias subject (predicate-dispatch match),
+                    // so `match x` over `x: Pct` still resolves to the column `x`.
+                    var subjectVar = PeelValueAccess(m.Subject, scope, analysis) is IdentifierExpr sid
+                        ? sid.Name
+                        : null;
+                    var priorUnguarded = new List<AstNode>();
                     foreach (var arm in m.Arms)
                     {
                         var armScope = ExtendWithArmBindings(arm.Pattern, scope, analysis);
-                        var armGuards = guards;
+                        var narrowed = guards;
                         foreach (var bound in ArmBoundNames(arm.Pattern))
-                            armGuards = DropShadowed(armGuards, bound);
-                        // The `when` guard is evaluated on arm ENTRY (under the
-                        // outer guards only — never asserted over itself); the body
-                        // executes only when it holds, so the body carries it as a
-                        // path predicate (the match-arm analog of the if-branch
-                        // guard, #394 :1563).
-                        if (arm.Guard is not null) Visit(arm.Guard, armScope, sites, analysis, armGuards);
+                            narrowed = DropShadowed(narrowed, bound);
+                        if (subjectVar is not null)
+                        {
+                            // First-match: this arm runs only when no earlier
+                            // unguarded arm matched, and when the subject matches
+                            // this arm's pattern.
+                            foreach (var prior in priorUnguarded)
+                                narrowed = Append(narrowed, new PathGuard(prior, Negated: true, subjectVar));
+                            narrowed = Append(narrowed, new PathGuard(arm.Pattern, Negated: false, subjectVar));
+                        }
+                        // The `when` guard is evaluated under the pattern +
+                        // exclusions (never asserted over itself); the body
+                        // additionally carries the guard (:1563).
+                        if (arm.Guard is not null) Visit(arm.Guard, armScope, sites, analysis, narrowed);
                         var bodyGuards = arm.Guard is not null
-                            ? Append(armGuards, new PathGuard(arm.Guard, false))
-                            : armGuards;
+                            ? Append(narrowed, new PathGuard(arm.Guard, Negated: false))
+                            : narrowed;
                         Visit(arm.Body, armScope, sites, analysis, bodyGuards);
+                        // Only an UNGUARDED arm fully excludes later arms — a
+                        // guarded arm matched only when its guard also held.
+                        if (subjectVar is not null && arm.Guard is null)
+                            priorUnguarded.Add(arm.Pattern);
                     }
                     break;
                 case BinaryExpr be:
@@ -1679,7 +1732,12 @@ internal static class DecisionTableGenerator
             List<PathGuard>? kept = null;
             for (var i = 0; i < guards.Count; i++)
             {
-                if (GuardReferencesName(guards[i].Condition, boundName))
+                // A boolean guard references the name via its free identifiers; a
+                // subject-pattern guard references it iff it IS the subject var.
+                var refs = guards[i].SubjectVar is { } v
+                    ? v == boundName
+                    : GuardReferencesName(guards[i].Node, boundName);
+                if (refs)
                 {
                     kept ??= Prefix(guards, i);
                 }

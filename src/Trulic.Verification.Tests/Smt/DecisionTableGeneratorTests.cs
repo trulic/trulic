@@ -1865,6 +1865,132 @@ pure Route(x: Integer): Integer {
     }
 
     // ------------------------------------------------------------------
+    // Round-21 Codex :1613 — a match-arm PATTERN (and the first-match exclusion
+    // of earlier arms) narrows a `table (v)` over the match subject `v`, so a
+    // table exhaustive on the reachable arm isn't a false gap.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void MatchArmPattern_NarrowsSubjectTable_ExhaustiveOnArm_IsVerified()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
+
+pure Route(x: Pct): Integer {
+  return match x {
+    < 50 => table (x) {
+      (< 50) => 1
+    }
+    _ => 0
+  };
+}
+");
+        // The `< 50` arm runs only for x < 50, so `(< 50)` is exhaustive on that
+        // path — Verified (pre-fix the arm pattern wasn't carried → false gap for
+        // x in [50,100]).
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void MatchPriorArmExclusion_NarrowsLaterArmTable_IsVerified()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
+
+pure Route(x: Pct): Integer {
+  return match x {
+    < 50 => 0
+    _ => table (x) {
+      (>= 50) => 1
+    }
+  };
+}
+");
+        // Under first-match the `_` arm runs only for x >= 50 (the earlier
+        // unguarded `< 50` is excluded), so `(>= 50)` is total there — Verified
+        // (pre-fix the exclusion wasn't carried → false gap for x in [0,50)).
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void MatchArmPattern_TableOverUnrelatedVariable_IsUnaffected()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer, y: Integer): Integer {
+  return match x {
+    < 50 => table (y) {
+      (< 50) => 1
+    }
+    _ => 0
+  };
+}
+");
+        // The table is over `y`, not the subject `x`, so the `< 50` arm pattern
+        // doesn't constrain it (same-variable only): no spurious narrowing and no
+        // refuse — `y >= 50` is genuinely open, as with no match at all.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+    }
+
+    [Fact]
+    public void MatchArmPattern_Unencodable_RefusesSubjectTable_NotFalseFailed()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Route(x: Integer, y: Integer): Integer {
+  return match x {
+    < y => table (x) {
+      (< 0) => 1
+    }
+    _ => 0
+  };
+}
+");
+        // The arm pattern `< y` compares the subject to a non-constant, which
+        // can't be encoded as a predicate on the column — so the subject table
+        // Refuses rather than narrow unsoundly (never a false Failed).
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, cov.Reason);
+    }
+
+    [Fact]
+    public void NestedIfAndMatchPatterns_StackPredicates_IsVerified()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+type Pct: Integer check value >= 0 rejects Lo(""lo"") check value <= 100 rejects Hi(""hi"")
+
+pure Route(x: Pct): Integer {
+  if (x < 50) {
+    return match x {
+      < 30 => table (x) {
+        (< 30) => 1
+      }
+      _ => 0
+    };
+  }
+  return 0;
+}
+");
+        // The if-condition (x < 50) and the arm pattern (x < 30) stack onto the
+        // inner table → exhaustive over x < 30 → Verified.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    // ------------------------------------------------------------------
     // Round-19 Codex :1563 — a match-arm `when` guard is carried into the arm
     // body as a path predicate, so a table exhaustive on the guarded path isn't
     // a false gap (the match-arm analog of the if-branch guard).
