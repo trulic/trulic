@@ -553,6 +553,120 @@ projection Dash handles Ev {
     }
 
     // ------------------------------------------------------------------
+    // :134 — an ERROR variant's payload binder types a nested table exactly
+    // like a union variant's, so error-handling table code is checked (not
+    // Refused for lack of a type on the binding).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void MatchArmOverErrorVariant_TableTypesPayload_Discharges_NotRefused()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+error Failure {
+  Bad(Amount: Integer)
+}
+
+pure Handle(e: Failure): String {
+  return match e {
+    Bad(amount) => table (amount) {
+      (< 0) => ""neg""
+      (>= 0) => ""nonneg""
+    },
+  };
+}
+");
+        // `amount` types Integer from the error variant's payload, so the table
+        // encodes and its coverage is certified total (< 0 ∪ >= 0 = all Integers).
+        // Before the fix `amount` was untyped → the table Refused.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void MatchArmOverErrorVariant_BoundedGap_IsFailed()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+error Failure {
+  Bad(Amount: Integer)
+}
+
+pure Handle(e: Failure): String {
+  return match e {
+    Bad(amount) => table (amount) {
+      (< 0) => ""neg""
+    },
+  };
+}
+");
+        // `amount: Integer`, only `< 0` covered → [0, ∞) uncovered — an OPEN
+        // domain (unbounded above), Refused. Confirms the error binding types
+        // and flows into the same bounded-vs-open classification as a union.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+    }
+
+    [Fact]
+    public void MatchArmOverUnionVariant_StillTypesPayload_Unchanged()
+    {
+        // Control: the union path is unchanged by adding errors to the index.
+        var results = RunResults(@"
+module Test.Tables
+
+union Ev {
+  Bumped(Amount: Integer)
+}
+
+pure Handle(e: Ev): String {
+  return match e {
+    Bumped(amount) => table (amount) {
+      (< 0) => ""neg""
+      (>= 0) => ""nonneg""
+    },
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void ErrorVsUnionSameVariantName_OwnerQualificationTypesTheErrorPayload()
+    {
+        // A union and an error both declare a `Pay` variant with DIFFERENT payload
+        // types. The bare-name index poisons (ambiguous), but the match subject's
+        // declared type (`Failure`) owner-qualifies the lookup, so the error's own
+        // Integer payload wins and the table over `amount` discharges — the same
+        // owner-disambiguation discipline union-vs-union collisions already use.
+        var results = RunResults(@"
+module Test.Tables
+
+union Money {
+  Pay(Amount: String)
+}
+
+error Failure {
+  Pay(Amount: Integer)
+}
+
+pure Handle(e: Failure): String {
+  return match e {
+    Pay(amount) => table (amount) {
+      (< 0) => ""neg""
+      (>= 0) => ""nonneg""
+    },
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    // ------------------------------------------------------------------
     // Finding B — a compound refinement bound (`value <= 50 + 50`) is
     // harvested at its EFFECTIVE constant (100), not the leaf 50, so a gap
     // below the effective bound stays a bounded Failure, not softened to open.

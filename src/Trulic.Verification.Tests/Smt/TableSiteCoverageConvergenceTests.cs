@@ -204,11 +204,50 @@ public class TableSiteCoverageConvergenceTests
             d is FunctionDecl or ShapeDecl or EntityDecl or ProjectionDecl
             && Descendants(d).OfType<TableExpr>().Contains(table));
         if (!onSyntacticRoot) return false;
-        return table.Rows.Any(r => r.Patterns.All(TableSitePatternIsWildcard));
+        return HasAllWildcardCatchAllRow(table);
     }
+
+    // A catch-all row matches every column, so it must be ARITY-CORRECT: a
+    // wrong-arity all-wildcard row (`(_)` in a 2-column table) is malformed — the
+    // production `PlanColumns` / `FirstAllWildcardRowIndex` refuse it (:867/:288),
+    // so it does NOT make coverage trivially total and the syntactic tier does not
+    // own it. Mirrors `FirstAllWildcardRowIndex` (that helper is private to the
+    // production type, so the arity + wildcard rule is re-implemented here).
+    private static bool HasAllWildcardCatchAllRow(TableExpr table) =>
+        table.Rows.Any(r =>
+            r.Patterns.Count == table.InputVars.Count
+            && r.Patterns.All(TableSitePatternIsWildcard));
 
     private static bool TableSitePatternIsWildcard(AstNode pattern) =>
         pattern is IdentifierExpr { Name: "_" };
+
+    [Fact]
+    public void SyntacticTierOwns_WrongArityAllWildcardRow_IsNotTreatedAsCatchAll()
+    {
+        // A `(_)` row in a 2-column table is malformed: the production
+        // PlanColumns / FirstAllWildcardRowIndex refuse a wrong-arity row
+        // (:867/:288), so it does NOT make coverage trivially total. The gate's
+        // ownership check must agree — otherwise a table that enumerated no
+        // DecisionTableCoverage subject could be silently excused, defeating the
+        // sweep (Copilot :208).
+        var module = TrulicParser.Parse(
+            "module T\n\npure F(a: Integer, b: Integer): Integer {\n"
+            + "  return table (a, b) {\n    (_) => 1\n  };\n}\n");
+        var table = Descendants(module).OfType<TableExpr>().Single();
+        Assert.False(SyntacticTierOwns(module, table));
+    }
+
+    [Fact]
+    public void SyntacticTierOwns_CorrectArityAllWildcardRow_IsCatchAll()
+    {
+        // The arity-correct counterpart still counts, so the arity guard did not
+        // over-tighten: a genuine `(_, _)` catch-all on a function root is owned.
+        var module = TrulicParser.Parse(
+            "module T\n\npure F(a: Integer, b: Integer): Integer {\n"
+            + "  return table (a, b) {\n    (_, _) => 1\n  };\n}\n");
+        var table = Descendants(module).OfType<TableExpr>().Single();
+        Assert.True(SyntacticTierOwns(module, table));
+    }
 
     [Fact]
     public void Corpus_ContainsAtLeastOneTable_SoTheGateIsExercised()
@@ -222,6 +261,52 @@ public class TableSiteCoverageConvergenceTests
                 total += Descendants(TrulicParser.Parse(File.ReadAllText(file))).OfType<TableExpr>().Count();
         }
         Assert.True(total >= 1, "The examples/ + stdlib/ corpus contains no `table` — gate 2 is vacuous.");
+    }
+
+    // ---- Optimize timeout wiring (:574) --------------------------------------
+
+    [Fact]
+    public void ColumnBoundedness_CapsItsOptimizeContext_WithTheSolverTimeout()
+    {
+        // The boundedness Optimize must honor the same wall-clock cap as the main
+        // solver (SolverTimeoutMs): it runs once per encoded column per gap, so an
+        // expensive (especially nonlinear) max/min would otherwise hang
+        // `compile verify` / the LSP. On timeout Z3 returns UNKNOWN, which
+        // ColumnBoundedness routes to Undecided ⇒ Unverified — an honest degrade,
+        // never Failed. Pin the wiring at the IL level so the cap can't be
+        // silently dropped: ColumnBoundedness must call a SetTimeout overload
+        // that takes a Z3 Optimize.
+        var method = typeof(DecisionTableGenerator).GetMethod(
+            "ColumnBoundedness", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException("ColumnBoundedness not found.");
+
+        var capsOptimize = CalledMethods(method).Any(m =>
+            m.Name == "SetTimeout"
+            && m.GetParameters().Any(p => p.ParameterType.Name == "Optimize"));
+
+        Assert.True(capsOptimize,
+            "ColumnBoundedness must call SetTimeout(Context, Optimize) so the boundedness "
+            + "Optimize honors SolverTimeoutMs — a timed-out max/min degrades to Unverified, "
+            + "never a hang or a false bounded/open verdict.");
+    }
+
+    // The methods a method calls, resolved from its IL call / callvirt operands.
+    private static IEnumerable<MethodBase> CalledMethods(MethodInfo method)
+    {
+        var body = method.GetMethodBody();
+        if (body is null) yield break;
+        var il = body.GetILAsByteArray() ?? Array.Empty<byte>();
+        var module = method.Module;
+        var typeArgs = method.DeclaringType?.GetGenericArguments();
+        var methodArgs = method.GetGenericArguments();
+        foreach (var (op, token) in WalkIl(il))
+        {
+            if (op != OpCodes.Call && op != OpCodes.Callvirt) continue;
+            MethodBase? resolved = null;
+            try { resolved = module.ResolveMethod(token, typeArgs, methodArgs); }
+            catch (ArgumentException) { /* vararg / generic edge — not a SetTimeout call */ }
+            if (resolved is not null) yield return resolved;
+        }
     }
 
     // ---- Reflection helpers --------------------------------------------------

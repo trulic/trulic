@@ -563,6 +563,7 @@ internal static class DecisionTableGenerator
         Context ctx, IReadOnlyList<BoolExpr> region, ArithExpr col, bool maximize)
     {
         using var opt = ctx.MkOptimize();
+        SetTimeout(ctx, opt);
         foreach (var c in region) opt.Assert(c);
         var handle = maximize ? opt.MkMaximize(col) : opt.MkMinimize(col);
         var status = opt.Check();
@@ -1484,6 +1485,18 @@ internal static class DecisionTableGenerator
         using var p = ctx.MkParams();
         p.Add("timeout", SolverTimeoutMs);
         solver.Parameters = p;
+    }
+
+    // The boundedness Optimize must honor the same wall-clock cap as the main
+    // solver: it runs once per encoded column per gap, and an expensive (esp.
+    // nonlinear) max/min query would otherwise hang `compile verify` / the LSP.
+    // On timeout Z3 returns UNKNOWN, which ColumnBoundedness routes to Undecided
+    // ⇒ Unverified / SolverIncomplete — an honest degrade, never a false verdict.
+    private static void SetTimeout(Context ctx, Optimize optimize)
+    {
+        using var p = ctx.MkParams();
+        p.Add("timeout", SolverTimeoutMs);
+        optimize.Parameters = p;
     }
 
     private static VerificationResult Verified(ModuleVcSubject subject, ModuleVcClaim claim) =>

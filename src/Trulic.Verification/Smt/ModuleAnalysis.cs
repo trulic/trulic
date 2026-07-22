@@ -146,6 +146,50 @@ internal sealed class ModuleAnalysis
     }
 
     /// <summary>
+    /// The <see cref="ErrorDecl"/>s visible to <paramref name="module"/> — own +
+    /// DIRECT selective imports, the exact same discipline as
+    /// <see cref="VisibleUnions"/>. An error carries payload-bearing variants
+    /// (<c>Bad(amount: Integer)</c>) analogous to a union, so its variants feed
+    /// the same payload index.
+    /// </summary>
+    private static IEnumerable<ErrorDecl> VisibleErrors(
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    {
+        foreach (var e in module.Declarations.OfType<ErrorDecl>())
+            yield return e;
+        foreach (var import in module.Imports)
+        {
+            if (!byName.TryGetValue(import.ModulePath, out var source))
+                continue;
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null; // bare import → all of the source's own errors
+            foreach (var e in source.Declarations.OfType<ErrorDecl>())
+                if (selected is null || selected.Contains(e.Name))
+                    yield return e;
+        }
+    }
+
+    /// <summary>
+    /// Every variant-owning declaration visible to <paramref name="module"/> —
+    /// unions AND errors — as <c>(owner name, variants)</c>. Both destructure the
+    /// same way in a match arm, so an error variant's payload binder types (and a
+    /// nested table over it discharges) exactly like a union variant's; feeding
+    /// both through one payload-indexing pass keeps the poison-on-conflict,
+    /// owner-qualification, and visibility rules identical across the two (#394
+    /// :134 — a table in `match e { Bad(amount) => table (amount) { … } }` no
+    /// longer Refuses for lack of a type on <c>amount</c>).
+    /// </summary>
+    private static IEnumerable<(string Name, IReadOnlyList<UnionVariant> Variants)> VisibleVariantOwners(
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    {
+        foreach (var u in VisibleUnions(module, byName))
+            yield return (u.Name, u.Variants);
+        foreach (var e in VisibleErrors(module, byName))
+            yield return (e.Name, e.Variants);
+    }
+
+    /// <summary>
     /// The shape / entity declarations that may contribute a
     /// <c>(TypeName, field)</c> field-type ENTRY for <paramref name="module"/>:
     /// its own aggregates plus those it DIRECTLY imports, honoring selective
@@ -239,8 +283,10 @@ internal sealed class ModuleAnalysis
         foreach (var (name, fields) in VisibleAggregates(module, byName))
             foreach (var f in fields)
                 fieldTypes[(name, f.Name)] = f.Type;
-        // Pass 2 — union variant payload fields, so a projection column bound
-        // from an event field (`evt.Amount`) types (#394). Add-if-absent so a
+        // Pass 2 — union AND error variant payload fields (both destructure the
+        // same way, so an error arm binder types like a union arm's — #394 :134),
+        // so a projection column bound from an event field (`evt.Amount`) or a
+        // table over an error-arm binding types. Add-if-absent so a
         // variant never clobbers a shape/entity field. Variant-vs-variant
         // collisions across unions are POISONED: two same-named variants with
         // DIFFERENTLY-typed same-named fields are ambiguous, so the key is
@@ -280,10 +326,10 @@ internal sealed class ModuleAnalysis
         var poisonedOwnerKeys = new HashSet<(string, string)>();
         var variantFieldType = new Dictionary<(string, string), string>();
         var poisonedVariantKeys = new HashSet<(string, string)>();
-        foreach (var union in VisibleUnions(module, byName))
-            foreach (var variant in union.Variants)
+        foreach (var (ownerName, variants) in VisibleVariantOwners(module, byName))
+            foreach (var variant in variants)
             {
-                var okey = (union.Name, variant.Name);
+                var okey = (ownerName, variant.Name);
                 if (!poisonedOwnerKeys.Contains(okey))
                 {
                     var orderedByOwner = variant.Fields.Select(f => f.Type.Name).ToList();
