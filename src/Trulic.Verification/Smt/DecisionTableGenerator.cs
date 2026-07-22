@@ -938,9 +938,7 @@ internal static class DecisionTableGenerator
                 case UnaryExpr { Operator: "!" } u:
                     return _ctx.MkNot(EncodeStringRefinement(u.Operand, col));
                 default:
-                    throw new EncoderUnknownException(
-                        $"String column `{col.Label}` refinement is not an encodable equality/membership " +
-                        "constraint (length/format/ordering on the abstract string is not modelled)");
+                    throw StringRefinementUnmodelled(col);
             }
         }
 
@@ -950,9 +948,18 @@ internal static class DecisionTableGenerator
         {
             if (IsValueRef(left) && right is LiteralExpr { Kind: LiteralKind.String } rs) return rs.RawValue;
             if (IsValueRef(right) && left is LiteralExpr { Kind: LiteralKind.String } ls) return ls.RawValue;
-            throw new EncoderUnknownException(
-                $"String column `{col.Label}` refinement compares `value` to a non-literal (not encodable)");
+            throw StringRefinementUnmodelled(col);
         }
+
+        // A single, form-agnostic refusal for any string refinement the id-hybrid
+        // can't model — an equality against a non-literal, or a length / format /
+        // ordering constraint where `value` may not even appear literally. Does
+        // NOT assert a specific offending shape (a `value.length == 5` check is
+        // not a "value == non-literal"); states only what the hybrid supports.
+        private static EncoderUnknownException StringRefinementUnmodelled(Column col) =>
+            new($"string column `{col.Label}`'s refinement cannot be modeled by the string-hybrid " +
+                "solver (only equality / membership over string literals is supported; length / " +
+                "format / ordering constraints are not)");
 
         private static bool IsValueRef(AstNode node) => node is IdentifierExpr { Name: "value" };
 
