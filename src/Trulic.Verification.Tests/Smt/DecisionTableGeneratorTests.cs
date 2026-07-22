@@ -667,6 +667,167 @@ pure Handle(e: Failure): String {
     }
 
     // ------------------------------------------------------------------
+    // :1135 — a let-alias column carries a guard written over the ORIGINAL
+    // identity. `let s = x` makes column `s` the same value as `x`, so an
+    // enclosing `if x > 0` guard narrows `s`; without remapping the guard is
+    // dropped (column labelled `s`, guard references `x`) → a false gap.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void LetAliasColumn_GuardOnOriginalName_NarrowsColumn_NotFalseGap()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Grade(x: Integer): String {
+  let s = x;
+  if (x > 0) {
+    return table (s) {
+      (> 0) => ""pos""
+    };
+  }
+  return ""nonpos"";
+}
+");
+        // On the `x > 0` branch `s == x > 0`, so `(> 0)` covers the whole
+        // reachable domain — Verified. Without alias remapping the `x` guard is
+        // dropped and `(> 0)` leaves (-∞, 0] uncovered → a false gap.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void LetAliasChain_GuardOnRootName_NarrowsColumn()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Grade(x: Integer): String {
+  let s = x;
+  let t = s;
+  if (x > 0) {
+    return table (t) {
+      (> 0) => ""pos""
+    };
+  }
+  return ""nonpos"";
+}
+");
+        // t ↦ s ↦ x: the chain resolves to root `x`, so the `x > 0` guard still
+        // narrows column `t`.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void LetExpressionColumn_NotABareAlias_GuardNotMapped_StaysRefusedOrGap()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Grade(x: Integer): String {
+  let s = x + 1;
+  if (x > 0) {
+    return table (s) {
+      (> 0) => ""pos""
+    };
+  }
+  return ""nonpos"";
+}
+");
+        // `let s = x + 1` is NOT a bare-identifier alias — `s` is a distinct value
+        // (x+1), so the `x > 0` guard must NOT be mapped onto column `s`. The
+        // arithmetic initializer leaves `s` untyped, so the table Refuses honestly
+        // (RefusedOperator) rather than mapping the guard. Sound: no wrong
+        // narrowing, an honest non-Verified (never a silent pass / false Verified).
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.NotEqual(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void LetAliasColumn_UnrelatedGuard_IsStillDropped()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Grade(x: Integer, flag: Boolean): String {
+  let s = x;
+  if (flag) {
+    return table (s) {
+      (> 0) => ""pos""
+    };
+  }
+  return ""nonpos"";
+}
+");
+        // The `if flag` guard is unrelated to column `s` (aliasing `x`), so it is
+        // correctly dropped and `(> 0)` leaves (-∞, 0] open → Refused. The alias
+        // remapping must not manufacture a spurious narrowing from an unrelated
+        // guard.
+        var cov = Assert.Single(Coverage(results));
+        Assert.NotEqual(VerificationState.Verified, cov.State);
+        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+    }
+
+    // ------------------------------------------------------------------
+    // :1912 — a match-arm payload binder that REUSES the subject name shadows
+    // the subject there, so the subject-pattern guard (`Bumped(x)` on the
+    // numeric payload column) must be skipped, not encoded → false Refuse.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void MatchArmPayloadShadowsSubject_TableOverPayload_Discharges_NotRefused()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union Ev {
+  Bumped(Amount: Integer)
+}
+
+pure Handle(x: Ev): String {
+  return match x {
+    Bumped(x) => table (x) {
+      (< 0) => ""neg""
+      (>= 0) => ""nonneg""
+    },
+  };
+}
+");
+        // The arm binds `x` (the payload), shadowing the match subject `x`. The
+        // subject-pattern guard `Bumped(x)` must NOT be encoded on the numeric
+        // payload column — the payload table types over Integer and is total.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void MatchArmNonShadowingPayload_StillCarriesSubjectNarrowing()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+union Ev {
+  Bumped(Amount: Integer)
+}
+
+pure Handle(x: Ev): String {
+  return match x {
+    Bumped(amount) => table (amount) {
+      (< 0) => ""neg""
+      (>= 0) => ""nonneg""
+    },
+  };
+}
+");
+        // Control: a NON-shadowing binder (`amount`) leaves the subject `x`
+        // unshadowed and the payload table still types + discharges normally.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    // ------------------------------------------------------------------
     // Finding B — a compound refinement bound (`value <= 50 + 50`) is
     // harvested at its EFFECTIVE constant (100), not the leaf 50, so a gap
     // below the effective bound stays a bounded Failure, not softened to open.
