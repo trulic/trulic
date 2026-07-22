@@ -86,7 +86,7 @@ internal static class DecisionTableGenerator
             {
                 foreach (var site in TableSites.Collect(root.Node, root.Scope, analysis, root.InitialGuards))
                     CollectTable(sourceFile, analysis, site.Scope, root.ContextName, root.TargetFqn,
-                        root.SyntacticExhaustiveness, site.Table, site.Guards, site.Aliases, subjects);
+                        root.SyntacticExhaustiveness, site.Table, site.Guards, site.Lets, subjects);
             }
         }
         return subjects;
@@ -308,7 +308,7 @@ internal static class DecisionTableGenerator
         bool syntacticExhaustiveness,
         TableExpr table,
         IReadOnlyList<PathGuard> guards,
-        IReadOnlyDictionary<string, string> aliases,
+        IReadOnlyDictionary<string, AstNode> lets,
         List<ModuleVcSubject> subjects)
     {
         ModuleVcSubject Coverage() => new(
@@ -319,7 +319,7 @@ internal static class DecisionTableGenerator
             TargetFunction: targetFqn,
             Claim: ModuleVcClaim.DecisionTableCoverage,
             Tier: VcTier.Fast,
-            Discharge: (s, ctx) => DischargeCoverage(s, analysis, scope, context, table, guards, aliases, ctx.Diagnostics));
+            Discharge: (s, ctx) => DischargeCoverage(s, analysis, scope, context, table, guards, lets, ctx.Diagnostics));
 
         // A row shadowed by an earlier all-wildcard row is dead syntactically —
         // the discharge is SMT-free (used where columns are unencodable but the
@@ -417,7 +417,7 @@ internal static class DecisionTableGenerator
                 TargetFunction: targetFqn,
                 Claim: ModuleVcClaim.DecisionTableReachability,
                 Tier: VcTier.Fast,
-                Discharge: (s, ctx) => DischargeReachability(s, analysis, scope, context, table, rowIndex, guards, aliases, ctx.Diagnostics)));
+                Discharge: (s, ctx) => DischargeReachability(s, analysis, scope, context, table, rowIndex, guards, lets, ctx.Diagnostics)));
         }
     }
 
@@ -432,7 +432,7 @@ internal static class DecisionTableGenerator
         string context,
         TableExpr table,
         IReadOnlyList<PathGuard> guards,
-        IReadOnlyDictionary<string, string> aliases,
+        IReadOnlyDictionary<string, AstNode> lets,
         List<Diagnostic> diagnostics)
     {
         try
@@ -467,7 +467,7 @@ internal static class DecisionTableGenerator
             // bounded-vs-open classification reason over the SAME constraints.
             var constraints = new List<BoolExpr>();
             enc.CollectRefinements(columns, constraints);
-            enc.CollectGuards(columns, guards, aliases, constraints);
+            enc.CollectGuards(columns, guards, lets, scope, constraints);
             foreach (var c in constraints) solver.Assert(c);
 
             // A purely-Boolean table is a FINITE domain: no bounded-vs-open
@@ -666,7 +666,7 @@ internal static class DecisionTableGenerator
         TableExpr table,
         int rowIndex,
         IReadOnlyList<PathGuard> guards,
-        IReadOnlyDictionary<string, string> aliases,
+        IReadOnlyDictionary<string, AstNode> lets,
         List<Diagnostic> diagnostics)
     {
         try
@@ -701,7 +701,7 @@ internal static class DecisionTableGenerator
             // domain AND the reachable if-branch path.
             var constraints = new List<BoolExpr>();
             enc.CollectRefinements(columns, constraints);
-            enc.CollectGuards(columns, guards, aliases, constraints);
+            enc.CollectGuards(columns, guards, lets, scope, constraints);
             foreach (var c in constraints) solver.Assert(c);
             solver.Assert(row);
             solver.Assert(ctx.MkNot(prior));
@@ -894,6 +894,18 @@ internal static class DecisionTableGenerator
                     cur = next;
                 }
                 return cur;
+            }
+            case BinaryExpr { Operator: "+" or "-" or "*" } b:
+            {
+                // A numeric arithmetic result has the BASE primitive of its
+                // operands, never a refined alias — `+ - *` do NOT preserve a
+                // refinement (`x - 5` over `x: PositiveInt` can be ≤ 0). Resolving
+                // to the base (Integer / Decimal) types a `let s = x + 1` column so
+                // the solver-side `s == x + 1` equality can narrow it, WITHOUT
+                // falsely inheriting the operand's `value > 0` check.
+                var opType = ResolveDeclaredType(b.Left, scope, analysis)
+                    ?? ResolveDeclaredType(b.Right, scope, analysis);
+                return opType is null ? null : analysis.ResolveBaseTypeName(opType);
             }
             default:
                 return null;
@@ -1132,27 +1144,46 @@ internal static class DecisionTableGenerator
         /// </summary>
         public void CollectGuards(
             IReadOnlyList<Column> columns, IReadOnlyList<PathGuard> guards,
-            IReadOnlyDictionary<string, string> aliases, List<BoolExpr> into)
+            IReadOnlyDictionary<string, AstNode> lets, IReadOnlyDictionary<string, string> scope,
+            List<BoolExpr> into)
         {
-            if (guards.Count == 0) return;
+            // The COLUMN env keys each table column to its const — used for the
+            // column-relevance gates (`ReferencesAnyColumn`) and String-hybrid
+            // handling. The BINDING env additionally mints a const for every other
+            // in-scope binding (parameters, fields, `let` names that aren't columns)
+            // so a let initializer or guard that projects off one (`order.Amount`)
+            // encodes. Minted consts are free unless a let-equality or guard links
+            // them, so adding them never over-constrains.
             var env = new Dictionary<string, Expr>(System.StringComparer.Ordinal);
             var byLabel = new Dictionary<string, Column>(System.StringComparer.Ordinal);
             foreach (var c in columns) { env[c.Label] = c.Const!; byLabel[c.Label] = c; }
-            // A column that is a let-alias of a bare identifier (`let s = x`, so
-            // column `s` IS `x`) also answers to the aliased root name: register its
-            // const under that root so a guard written over the ORIGINAL name
-            // (`if x > 0 { table (s) … }`) matches column `s` and narrows it (:1135).
-            // Sound because s == x exactly — it only ADDS a correct constraint, never
-            // a wrong narrowing. Never shadow a REAL column of that name, and when
-            // two columns alias the same root leave it to the first (registering one
-            // under-constrains the other → honest Refuse, never a silent pass).
-            foreach (var c in columns)
+            var bindingEnv = new Dictionary<string, Expr>(env, System.StringComparer.Ordinal);
+            foreach (var (name, type) in scope)
+                if (!bindingEnv.ContainsKey(name))
+                    bindingEnv[name] = _ctx.MkConst($"__bind_{name}", SmtTypeMapping.SortFor(_ctx, type));
+
+            // Solver-side let-equalities (subsumes the collector-side alias remap):
+            // for every in-scope `let name = initializer`, assert
+            // `nameConst == encode(initializer)` whenever the initializer encodes
+            // and its sort matches. Z3 then resolves ALL aliasing uniformly — a
+            // bare identifier (`s == x`, so `(< 0, >= 0)` over `table (s, x)` is
+            // UNSAT → dead row, :1012), a field projection (`amount ==
+            // order.Amount`, so a guard on `order.Amount` narrows `amount`, :1881),
+            // or arithmetic (`s == x + 1`). Asserting a TRUE defining equality only
+            // adds correct constraints: it removes spurious gaps and makes
+            // impossible rows UNSAT, and can never introduce a silent pass. An
+            // unencodable initializer is simply not asserted (the honest residual).
+            foreach (var (name, initializer) in lets)
             {
-                if (!aliases.TryGetValue(c.Label, out var root)) continue;
-                if (byLabel.ContainsKey(root)) continue; // a real column owns the name
-                env[root] = c.Const!;
-                byLabel[root] = c;
+                if (!bindingEnv.TryGetValue(name, out var nameConst)) continue;
+                Expr encoded;
+                try { encoded = _encoder.Encode(initializer, bindingEnv); }
+                catch (EncoderUnknownException) { continue; } // can't assert — skip
+                if (encoded.Sort == nameConst.Sort)
+                    into.Add(_ctx.MkEq(nameConst, encoded));
             }
+
+            if (guards.Count == 0) return;
             foreach (var g in guards)
             {
                 if (g.RowPatterns is { } rowPairs)
@@ -1189,7 +1220,7 @@ internal static class DecisionTableGenerator
                         // slice that DOES reach here — :1666). A guard that touches
                         // a column but can't be encoded throws → Refused.
                         if (!ReferencesAnyColumn(companion, env)) continue;
-                        var gbool = EncodeGuardBool(companion, env, byLabel); // may throw → Refused
+                        var gbool = EncodeGuardBool(companion, bindingEnv, byLabel); // may throw → Refused
                         var composite = _ctx.MkAnd(pat, gbool);
                         into.Add(g.Negated ? _ctx.MkNot(composite) : composite);
                         continue;
@@ -1197,9 +1228,26 @@ internal static class DecisionTableGenerator
                     into.Add(g.Negated ? _ctx.MkNot(pat) : pat);
                     continue;
                 }
-                if (!ReferencesAnyColumn(g.Node, env)) continue; // unrelated boolean guard
-                var pred = EncodeGuardBool(g.Node, env, byLabel); // may throw → Refused
-                into.Add(g.Negated ? _ctx.MkNot(pred) : pred);
+                // A boolean guard that references a table column MUST encode or the
+                // table Refuses (dropping a real column constraint would be a false
+                // Verify). One that references NO column directly may still narrow a
+                // column THROUGH a let-equality it shares a binding with (a guard on
+                // `order.Amount` where `amount == order.Amount`, :1881) — so try to
+                // encode it over the binding env and assert on success; a genuinely
+                // unrelated or unencodable one (`if flag`, an unmodelled projection)
+                // is dropped, never Refused.
+                if (ReferencesAnyColumn(g.Node, env))
+                {
+                    var pred = EncodeGuardBool(g.Node, bindingEnv, byLabel); // may throw → Refused
+                    into.Add(g.Negated ? _ctx.MkNot(pred) : pred);
+                }
+                else
+                {
+                    BoolExpr pred;
+                    try { pred = EncodeGuardBool(g.Node, bindingEnv, byLabel); }
+                    catch (EncoderUnknownException) { continue; } // unrelated / unmodelled — drop
+                    into.Add(g.Negated ? _ctx.MkNot(pred) : pred);
+                }
             }
         }
 
@@ -1642,7 +1690,10 @@ internal static class DecisionTableGenerator
         TableExpr Table,
         IReadOnlyDictionary<string, string> Scope,
         IReadOnlyList<PathGuard> Guards,
-        IReadOnlyDictionary<string, string> Aliases);
+        // In-scope `let name = initializer` bindings (name → initializer AST). The
+        // discharge asserts each as a solver-side defining equality
+        // `nameConst == encode(initializer)`, so Z3 resolves aliasing uniformly.
+        IReadOnlyDictionary<string, AstNode> Lets);
 
     private static class TableSites
     {
@@ -1652,12 +1703,13 @@ internal static class DecisionTableGenerator
         {
             var sites = new List<TableSite>();
             var scope = new Dictionary<string, string>(baseScope, System.StringComparer.Ordinal);
-            // Let-alias identities (column name → the root IDENTIFIER it aliases,
-            // e.g. `let s = x` → s↦x): none at a root; established by `let` below.
-            var aliases = new Dictionary<string, string>(System.StringComparer.Ordinal);
+            // In-scope `let` bindings (name → initializer AST): none at a root;
+            // established by `let` statements below and asserted as solver-side
+            // defining equalities at each table site.
+            var lets = new Dictionary<string, AstNode>(System.StringComparer.Ordinal);
             // The root's entry preconditions (a function's passed checks, a rejects
             // payload's ¬check, …) narrow the table like an enclosing if-branch.
-            Visit(root, scope, aliases, sites, analysis, initialGuards);
+            Visit(root, scope, lets, sites, analysis, initialGuards);
             return sites;
         }
 
@@ -1760,7 +1812,7 @@ internal static class DecisionTableGenerator
 
         private static void Visit(
             AstNode? node, Dictionary<string, string> scope,
-            IReadOnlyDictionary<string, string> aliases, List<TableSite> sites,
+            IReadOnlyDictionary<string, AstNode> lets, List<TableSite> sites,
             ModuleAnalysis analysis, IReadOnlyList<PathGuard> guards)
         {
             if (node is null) return;
@@ -1771,8 +1823,8 @@ internal static class DecisionTableGenerator
                         t,
                         new Dictionary<string, string>(scope, System.StringComparer.Ordinal),
                         guards,
-                        new Dictionary<string, string>(aliases, System.StringComparer.Ordinal)));
-                    foreach (var iv in t.InputVars) Visit(iv, scope, aliases, sites, analysis,guards);
+                        new Dictionary<string, AstNode>(lets, System.StringComparer.Ordinal)));
+                    foreach (var iv in t.InputVars) Visit(iv, scope, lets, sites, analysis,guards);
                     // A table nested in a row's RESULT runs only when that row
                     // matches under first-match — so it's narrowed by the row's own
                     // pattern predicate and the negation of earlier rows' patterns,
@@ -1792,7 +1844,7 @@ internal static class DecisionTableGenerator
                     var priorRows = new List<(List<(string Var, AstNode Pattern)> Pairs, bool Complete)>();
                     foreach (var row in t.Rows)
                     {
-                        foreach (var p in row.Patterns) Visit(p, scope, aliases, sites, analysis,guards);
+                        foreach (var p in row.Patterns) Visit(p, scope, lets, sites, analysis,guards);
                         var narrowed = guards;
                         foreach (var (pairs, complete) in priorRows)
                             if (complete)
@@ -1823,7 +1875,7 @@ internal static class DecisionTableGenerator
                                 mineComplete = false;
                             }
                         }
-                        Visit(row.Result, scope, aliases, sites, analysis,narrowed);
+                        Visit(row.Result, scope, lets, sites, analysis,narrowed);
                         priorRows.Add((mine, mineComplete));
                     }
                     break;
@@ -1836,7 +1888,7 @@ internal static class DecisionTableGenerator
                     // to the same binding as a later `table (x)` column, so
                     // asserting it would be a false narrowing (#394 review :1481).
                     var local = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
-                    var localAliases = new Dictionary<string, string>(aliases, System.StringComparer.Ordinal);
+                    var localLets = new Dictionary<string, AstNode>(lets, System.StringComparer.Ordinal);
                     var blockGuards = guards;
                     foreach (var s in b.Statements)
                     {
@@ -1844,7 +1896,7 @@ internal static class DecisionTableGenerator
                         {
                             // The initializer is evaluated BEFORE the shadow, so it
                             // still sees the outer guards.
-                            Visit(let.Value, local, localAliases, sites, analysis, blockGuards);
+                            Visit(let.Value, local, localLets, sites, analysis, blockGuards);
                             var inferred = InferLetType(let, local, analysis);
                             if (inferred is not null)
                             {
@@ -1860,61 +1912,59 @@ internal static class DecisionTableGenerator
                                 // untyped and the table Refuses honestly.
                                 local.Remove(let.Name);
                             }
-                            // Rebinding `let.Name` invalidates every alias whose KEY
-                            // is it (shadowed) or whose ROOT is it (the aliased value
-                            // was itself just rebound) — drop both before recording
-                            // this let's own alias, so a stale identity can't map a
-                            // guard onto the wrong binding.
-                            DropAliasInPlace(localAliases, let.Name);
-                            // A `let s = x` where the initializer is exactly a bare
-                            // in-scope IDENTIFIER makes column `s` a true alias of
-                            // `x` — the SAME value (`s == x` exactly). Record
-                            // s ↦ root(x) (chasing a short `let t = s; let u = t`
-                            // chain to the root identifier) so a guard on `x`
-                            // narrows column `s` (:1135). Only a DIRECT identifier
-                            // aliases a single column identity; a `let s = x + 1` or
-                            // a call does NOT (its guard stays unmatched — the sound
-                            // distinct/complex residual). Guard the type so an
-                            // untypeable/removed let never registers an alias.
-                            if (inferred is not null
-                                && PeelValueAccess(let.Value, local, analysis) is IdentifierExpr aliasId
-                                && local.ContainsKey(aliasId.Name))
-                            {
-                                var root = ResolveAliasRoot(aliasId.Name, localAliases);
-                                if (!string.Equals(root, let.Name, System.StringComparison.Ordinal))
-                                    localAliases[let.Name] = root;
-                            }
+                            // Rebinding `let.Name` invalidates every prior let it
+                            // shadows (same key) or whose initializer referenced the
+                            // OLD `let.Name` — drop those before recording this one,
+                            // so a stale defining equation is never re-encoded
+                            // against a different later binding.
+                            DropLetInPlace(localLets, let.Name);
+                            // Record this let's DEFINING EQUATION: `let.Name` equals
+                            // its initializer. The discharge asserts `nameConst ==
+                            // encode(initializer)` into the solver whenever the
+                            // initializer encodes, so Z3 handles ALL aliasing
+                            // uniformly — a bare identifier (`let s = x` → s == x), a
+                            // field projection (`let a = order.Amount`), or arithmetic
+                            // (`let s = x + 1`). An unencodable initializer simply
+                            // isn't asserted (the honest residual). Recorded only for
+                            // a typed binding whose initializer does NOT reference the
+                            // name being bound: a SELF-shadowing `let x = x + 1` refers
+                            // to the OLD `x`, which is gone from scope at the site, so
+                            // re-encoding it against the NEW `x` would assert a false
+                            // `x == x + 1` contradiction (a silent pass) — leave it
+                            // unrecorded (the sound residual).
+                            if (inferred is not null && !GuardReferencesName(let.Value, let.Name))
+                                localLets[let.Name] = let.Value;
                             blockGuards = DropShadowed(blockGuards, let.Name);
                         }
                         else
                         {
-                            Visit(s, local, localAliases, sites, analysis, blockGuards);
+                            Visit(s, local, localLets, sites, analysis, blockGuards);
                         }
                     }
-                    Visit(b.TrailingExpr, local, localAliases, sites, analysis, blockGuards);
+                    Visit(b.TrailingExpr, local, localLets, sites, analysis, blockGuards);
                     break;
                 }
-                case ReturnStatement r: Visit(r.Value, scope, aliases, sites, analysis,guards); break;
+                case ReturnStatement r: Visit(r.Value, scope, lets, sites, analysis,guards); break;
                 case LetStatement let2:
                     // A let reached outside a block statement list (defensive).
-                    Visit(let2.Value, scope, aliases, sites, analysis,guards);
+                    Visit(let2.Value, scope, lets, sites, analysis,guards);
                     break;
-                case ExprStatement es: Visit(es.Expression, scope, aliases, sites, analysis,guards); break;
-                case RejectStatement rej: Visit(rej.Error, scope, aliases, sites, analysis,guards); break;
-                case EmitStatement em: Visit(em.Event, scope, aliases, sites, analysis,guards); break;
+                case ExprStatement es: Visit(es.Expression, scope, lets, sites, analysis,guards); break;
+                case RejectStatement rej: Visit(rej.Error, scope, lets, sites, analysis,guards); break;
+                case EmitStatement em: Visit(em.Event, scope, lets, sites, analysis,guards); break;
                 case IfStatement ifs:
                     // The condition is evaluated on the enclosing path (unguarded
                     // by this if); each branch carries the condition (negated on
                     // else) so a table there discharges over its reachable path.
-                    Visit(ifs.Condition, scope, aliases, sites, analysis,guards);
-                    Visit(ifs.ThenBlock, scope, aliases, sites, analysis,Append(guards, new PathGuard(ifs.Condition, false)));
+                    Visit(ifs.Condition, scope, lets, sites, analysis,guards);
+                    Visit(ifs.ThenBlock, scope, lets, sites, analysis,Append(guards, new PathGuard(ifs.Condition, false)));
                     if (ifs.ElseBlock is not null)
-                        Visit(ifs.ElseBlock, scope, aliases, sites, analysis,Append(guards, new PathGuard(ifs.Condition, true)));
+                        Visit(ifs.ElseBlock, scope, lets, sites, analysis,Append(guards, new PathGuard(ifs.Condition, true)));
                     break;
                 case IfExpr ife:
-                    Visit(ife.Condition, scope, aliases, sites, analysis,guards);
-                    Visit(ife.ThenBranch, scope, aliases, sites, analysis,Append(guards, new PathGuard(ife.Condition, false)));
-                    Visit(ife.ElseBranch, scope, aliases, sites, analysis,Append(guards, new PathGuard(ife.Condition, true)));
+                    Visit(ife.Condition, scope, lets, sites, analysis,guards);
+                    Visit(ife.ThenBranch, scope, lets, sites, analysis,Append(guards, new PathGuard(ife.Condition, false)));
+                    Visit(ife.ElseBranch, scope, lets, sites, analysis,Append(guards, new PathGuard(ife.Condition, true)));
                     break;
                 case MatchExpr m:
                     // The subject is evaluated in the outer scope; each arm's
@@ -1924,7 +1974,7 @@ internal static class DecisionTableGenerator
                     // binding is dropped, never left bound to an outer (shadowed)
                     // type — mirroring the let / lambda shadow fixes. A path guard
                     // referencing a name the arm re-binds is dropped too (:1481).
-                    Visit(m.Subject, scope, aliases, sites, analysis,guards);
+                    Visit(m.Subject, scope, lets, sites, analysis,guards);
                     // When the subject is a bare identifier it can be a table
                     // column, so an arm narrows a `table (v)` in its body by the
                     // arm's PATTERN and the first-match exclusion of earlier
@@ -1950,11 +2000,11 @@ internal static class DecisionTableGenerator
                         // Each payload binder rebinds its name, so drop every alias
                         // keyed OR rooted at it — a nested `table` binding aliased to
                         // an outer value must not carry over across the rebind.
-                        var armAliases = aliases;
+                        var armLets = lets;
                         foreach (var bound in armBound)
                         {
                             narrowed = DropShadowed(narrowed, bound);
-                            armAliases = DropAlias(armAliases, bound);
+                            armLets = DropLet(armLets, bound);
                         }
                         // If this arm's payload binder REUSES the subject name
                         // (`match x { Bumped(x) => table (x) {…} }`), then inside
@@ -1985,41 +2035,41 @@ internal static class DecisionTableGenerator
                         // The `when` guard is evaluated under the pattern +
                         // exclusions (never asserted over itself); the body
                         // additionally carries the guard (:1563).
-                        if (arm.Guard is not null) Visit(arm.Guard, armScope, armAliases, sites, analysis, narrowed);
+                        if (arm.Guard is not null) Visit(arm.Guard, armScope, armLets, sites, analysis, narrowed);
                         var bodyGuards = arm.Guard is not null
                             ? Append(narrowed, new PathGuard(arm.Guard, Negated: false))
                             : narrowed;
-                        Visit(arm.Body, armScope, armAliases, sites, analysis, bodyGuards);
+                        Visit(arm.Body, armScope, armLets, sites, analysis, bodyGuards);
                         if (subjectVar is not null)
                             prior.Add((arm.Pattern, arm.Guard));
                     }
                     break;
                 case BinaryExpr be:
-                    Visit(be.Left, scope, aliases, sites, analysis,guards); Visit(be.Right, scope, aliases, sites, analysis,guards); break;
-                case UnaryExpr u: Visit(u.Operand, scope, aliases, sites, analysis,guards); break;
+                    Visit(be.Left, scope, lets, sites, analysis,guards); Visit(be.Right, scope, lets, sites, analysis,guards); break;
+                case UnaryExpr u: Visit(u.Operand, scope, lets, sites, analysis,guards); break;
                 case CallExpr c:
-                    Visit(c.Target, scope, aliases, sites, analysis,guards);
-                    foreach (var a in c.Arguments) Visit(a, scope, aliases, sites, analysis,guards);
+                    Visit(c.Target, scope, lets, sites, analysis,guards);
+                    foreach (var a in c.Arguments) Visit(a, scope, lets, sites, analysis,guards);
                     break;
-                case MemberAccessExpr ma: Visit(ma.Object, scope, aliases, sites, analysis,guards); break;
+                case MemberAccessExpr ma: Visit(ma.Object, scope, lets, sites, analysis,guards); break;
                 case IndexExpr ix:
-                    Visit(ix.Collection, scope, aliases, sites, analysis,guards); Visit(ix.Index, scope, aliases, sites, analysis,guards); break;
+                    Visit(ix.Collection, scope, lets, sites, analysis,guards); Visit(ix.Index, scope, lets, sites, analysis,guards); break;
                 case WithExpr we:
-                    Visit(we.Base, scope, aliases, sites, analysis,guards);
-                    foreach (var asn in we.Assignments) Visit(asn, scope, aliases, sites, analysis,guards);
+                    Visit(we.Base, scope, lets, sites, analysis,guards);
+                    foreach (var asn in we.Assignments) Visit(asn, scope, lets, sites, analysis,guards);
                     break;
-                case FieldAssignment fa: Visit(fa.Value, scope, aliases, sites, analysis,guards); break;
+                case FieldAssignment fa: Visit(fa.Value, scope, lets, sites, analysis,guards); break;
                 case IndexedFieldAssignment ifa:
                     foreach (var seg in ifa.Segments)
-                        if (seg.Index is not null) Visit(seg.Index, scope, aliases, sites, analysis,guards);
-                    Visit(ifa.Value, scope, aliases, sites, analysis,guards);
+                        if (seg.Index is not null) Visit(seg.Index, scope, lets, sites, analysis,guards);
+                    Visit(ifa.Value, scope, lets, sites, analysis,guards);
                     break;
                 case ConstructExpr ce:
-                    foreach (var asn in ce.Assignments) Visit(asn, scope, aliases, sites, analysis,guards);
+                    foreach (var asn in ce.Assignments) Visit(asn, scope, lets, sites, analysis,guards);
                     break;
-                case SomeExpr se: Visit(se.Value, scope, aliases, sites, analysis,guards); break;
+                case SomeExpr se: Visit(se.Value, scope, lets, sites, analysis,guards); break;
                 case ListExpr le:
-                    foreach (var e in le.Elements) Visit(e, scope, aliases, sites, analysis,guards);
+                    foreach (var e in le.Elements) Visit(e, scope, lets, sites, analysis,guards);
                     break;
                 case LambdaExpr la:
                 {
@@ -2031,11 +2081,11 @@ internal static class DecisionTableGenerator
                     // referencing the param is dropped for the body too (:1481).
                     var inner = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
                     inner.Remove(la.Parameter);
-                    Visit(la.Body, inner, DropAlias(aliases, la.Parameter), sites, analysis, DropShadowed(guards, la.Parameter));
+                    Visit(la.Body, inner, DropLet(lets, la.Parameter), sites, analysis, DropShadowed(guards, la.Parameter));
                     break;
                 }
                 case RoundedDivisionExpr rde:
-                    Visit(rde.Left, scope, aliases, sites, analysis,guards); Visit(rde.Right, scope, aliases, sites, analysis,guards); break;
+                    Visit(rde.Left, scope, lets, sites, analysis,guards); Visit(rde.Right, scope, lets, sites, analysis,guards); break;
             }
         }
 
@@ -2049,60 +2099,46 @@ internal static class DecisionTableGenerator
             return next;
         }
 
-        private const int MaxAliasChainDepth = 32;
-
-        // Follow a let-alias chain (`let t = s; let s = x`) to the root IDENTIFIER
-        // it ultimately aliases. Bounded so a pathological (or cyclic) chain can
-        // never spin — at the cap it returns the last name reached, which is still
-        // a sound identity to key a guard on.
-        private static string ResolveAliasRoot(string name, Dictionary<string, string> aliases)
+        // Drop every let binding invalidated by rebinding <paramref name="name"/>:
+        // one KEYED by it (that name is being shadowed) or whose INITIALIZER
+        // references it (the value the initializer named was just rebound, so the
+        // stored defining equation no longer holds for the new binding). Dropping
+        // keeps the solver-side equalities sound under shadowing — a stale
+        // `s = x` is never re-encoded against a later, different `x`. Returns the
+        // original map when nothing is dropped (no allocation).
+        private static IReadOnlyDictionary<string, AstNode> DropLet(
+            IReadOnlyDictionary<string, AstNode> lets, string name)
         {
-            var current = name;
-            for (var depth = 0; depth < MaxAliasChainDepth; depth++)
+            if (lets.Count == 0) return lets;
+            Dictionary<string, AstNode>? kept = null;
+            foreach (var (k, v) in lets)
             {
-                if (!aliases.TryGetValue(current, out var next) || next == current) break;
-                current = next;
+                if (k == name || GuardReferencesName(v, name))
+                    kept ??= NewLetMapExcluding(lets, name);
             }
-            return current;
+            return kept ?? lets;
         }
 
-        // Drop every alias touching <paramref name="name"/> — one KEYED by it
-        // (that name is being shadowed) or ROOTED at it (its aliased value was
-        // rebound, so the identity no longer holds). Returns the original map when
-        // nothing is dropped (no allocation).
-        private static IReadOnlyDictionary<string, string> DropAlias(
-            IReadOnlyDictionary<string, string> aliases, string name)
+        private static Dictionary<string, AstNode> NewLetMapExcluding(
+            IReadOnlyDictionary<string, AstNode> lets, string name)
         {
-            if (aliases.Count == 0) return aliases;
-            Dictionary<string, string>? kept = null;
-            foreach (var (k, v) in aliases)
-            {
-                if (k == name || v == name)
-                    kept ??= NewAliasMapExcluding(aliases, name);
-            }
-            return kept ?? aliases;
-        }
-
-        private static Dictionary<string, string> NewAliasMapExcluding(
-            IReadOnlyDictionary<string, string> aliases, string name)
-        {
-            var next = new Dictionary<string, string>(System.StringComparer.Ordinal);
-            foreach (var (k, v) in aliases)
-                if (k != name && v != name)
+            var next = new Dictionary<string, AstNode>(System.StringComparer.Ordinal);
+            foreach (var (k, v) in lets)
+                if (k != name && !GuardReferencesName(v, name))
                     next[k] = v;
             return next;
         }
 
-        // In-place variant for the block loop's own mutable alias map.
-        private static void DropAliasInPlace(Dictionary<string, string> aliases, string name)
+        // In-place variant for the block loop's own mutable let map.
+        private static void DropLetInPlace(Dictionary<string, AstNode> lets, string name)
         {
-            if (aliases.Count == 0) return;
+            if (lets.Count == 0) return;
             List<string>? toRemove = null;
-            foreach (var (k, v) in aliases)
-                if (k == name || v == name)
+            foreach (var (k, v) in lets)
+                if (k == name || GuardReferencesName(v, name))
                     (toRemove ??= new List<string>()).Add(k);
             if (toRemove is null) return;
-            foreach (var k in toRemove) aliases.Remove(k);
+            foreach (var k in toRemove) lets.Remove(k);
         }
 
         // Drop every active guard whose free variables include a name that has

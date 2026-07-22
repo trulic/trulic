@@ -720,7 +720,7 @@ pure Grade(x: Integer): String {
     }
 
     [Fact]
-    public void LetExpressionColumn_NotABareAlias_GuardNotMapped_StaysRefusedOrGap()
+    public void ArithmeticLetColumn_GuardOnOperand_NarrowsViaLetEquality()
     {
         var results = RunResults(@"
 module Test.Tables
@@ -729,20 +729,21 @@ pure Grade(x: Integer): String {
   let s = x + 1;
   if (x > 0) {
     return table (s) {
-      (> 0) => ""pos""
+      (> 1) => ""pos""
     };
   }
   return ""nonpos"";
 }
 ");
-        // `let s = x + 1` is NOT a bare-identifier alias — `s` is a distinct value
-        // (x+1), so the `x > 0` guard must NOT be mapped onto column `s`. The
-        // arithmetic initializer leaves `s` untyped, so the table Refuses honestly
-        // (RefusedOperator) rather than mapping the guard. Sound: no wrong
-        // narrowing, an honest non-Verified (never a silent pass / false Verified).
+        // `let s = x + 1` is an ARITHMETIC alias. The solver-side defining equality
+        // `s == x + 1`, together with the guard `x > 0`, gives `s > 1` — so `(> 1)`
+        // covers the whole reachable domain → Verified. This is the structural
+        // improvement over the old collector-side alias map, which only tracked
+        // bare-identifier initializers and left this an honest Refuse. The column
+        // types as the BASE primitive (Integer, not a refined alias), so no false
+        // refinement is inherited.
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.NotEqual(VerificationState.Verified, cov.State);
+        Assert.Equal(VerificationState.Verified, cov.State);
     }
 
     [Fact]
@@ -762,12 +763,92 @@ pure Grade(x: Integer, flag: Boolean): String {
 }
 ");
         // The `if flag` guard is unrelated to column `s` (aliasing `x`), so it is
-        // correctly dropped and `(> 0)` leaves (-∞, 0] open → Refused. The alias
-        // remapping must not manufacture a spurious narrowing from an unrelated
+        // correctly dropped and `(> 0)` leaves (-∞, 0] open → Refused. The let
+        // machinery must not manufacture a spurious narrowing from an unrelated
         // guard.
         var cov = Assert.Single(Coverage(results));
         Assert.NotEqual(VerificationState.Verified, cov.State);
         Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+    }
+
+    [Fact]
+    public void LetAliasSharedColumns_ContradictoryRow_IsUnreachable_NotSilentPass()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Grade(x: Integer): Integer {
+  let s = x;
+  return table (s, x) {
+    (< 0, >= 0) => 1
+    (_, _) => 0
+  };
+}
+");
+        // :1012 (SILENT-PASS): `s` and `x` are the same value (`let s = x`), so the
+        // row `(< 0, >= 0)` is impossible — no single value is both < 0 and >= 0.
+        // The solver-side equality `s == x` makes that row UNSAT → flagged
+        // UNREACHABLE. Without it, `s` and `x` are independent consts and the dead
+        // row is silently deemed reachable.
+        var dead = Assert.Single(Reachability(results), r => r.State == VerificationState.Failed);
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
+    }
+
+    [Fact]
+    public void ProjectionLetColumn_BranchGuardOnProjection_NarrowsColumn_NotFalseGap()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+shape Order {
+  Amount: Integer
+}
+
+pure Fee(order: Order): String {
+  let amount = order.Amount;
+  if (order.Amount < 100 || order.Amount >= 150) {
+    return table (amount) {
+      (< 100) => ""lo""
+      (>= 150) => ""hi""
+    };
+  }
+  return ""mid"";
+}
+");
+        // :1881 (false-Failed): the alias is a PROJECTION (`order.Amount`), which
+        // the old bare-identifier alias map never tracked, so the branch guard on
+        // `order.Amount` was dropped and [100, 150) looked like an uncovered gap.
+        // The solver-side equality `amount == order.Amount` + the guard narrows the
+        // reachable domain to `< 100 ∪ >= 150`, which the two rows cover exactly →
+        // Verified, not a false bounded gap.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    [Fact]
+    public void UnencodableLetInitializer_ColumnUntyped_RefusesHonestly_NotFalseResult()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Id(n: Integer): Integer { return n; }
+
+pure Grade(x: Integer): Integer {
+  let s = Id(x);
+  if (s > 0) {
+    return table (s) {
+      (> 0) => 1
+    };
+  }
+  return 0;
+}
+");
+        // The initializer `Id(x)` is a call — unencodable by the arithmetic
+        // encoder, so no defining equality is asserted and the column stays untyped;
+        // the table Refuses honestly (four-state) rather than inventing a false
+        // Verified/Failed. Sound: an un-assertable let is never forced.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
     }
 
     // ------------------------------------------------------------------
