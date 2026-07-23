@@ -50,9 +50,37 @@ public class TrulicMapTests
     [Fact]
     public void Set_OverwritesExisting()
     {
+        // Regression pin for #475: Set stays last-wins by design — it is the
+        // explicit overwrite operation. Of's duplicate-key rejection must not
+        // leak into it.
         var map = TrulicMap.Of(("x", 1)).Set("x", 99);
         Assert.Equal(1, map.Length);
         Assert.Equal(99, map.Get("x").Value);
+    }
+
+    // --- Duplicate keys rejected in Of (#475) ---
+
+    [Fact]
+    public void Of_DuplicateKey_Throws_NamingKeyAndIndex()
+    {
+        // Silent last-wins in a literal-style constructor hides a data bug;
+        // the colliding entry is named by key and index.
+        var ex = Assert.Throws<ArgumentException>(
+            () => TrulicMap.Of(("US", 1), ("SE", 2), ("US", 3)));
+        Assert.Equal("entries", ex.ParamName);
+        Assert.Contains("index 2", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("\"US\"", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("Set", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Of_DistinctKeys_StillConstructs()
+    {
+        var map = TrulicMap.Of(("a", 1), ("b", 2), ("c", 3));
+        Assert.Equal(3, map.Length);
+        Assert.Equal(1, map.Get("a").Value);
+        Assert.Equal(2, map.Get("b").Value);
+        Assert.Equal(3, map.Get("c").Value);
     }
 
     [Fact]

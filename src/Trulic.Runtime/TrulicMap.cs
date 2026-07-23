@@ -110,6 +110,13 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
                 throw new ArgumentException(
                     $"Entry at index {i} has a null value; TrulicMap values must be non-null.",
                     nameof(entries));
+            // Duplicate keys are rejected (#475): silent last-wins in a
+            // literal-style constructor hides a data bug. Set is the explicit
+            // overwrite operation and stays last-wins.
+            if (builder.ContainsKey(key))
+                throw new ArgumentException(
+                    $"Entry at index {i} has duplicate key \"{key}\"; TrulicMap.Of requires distinct keys — use Set to overwrite.",
+                    nameof(entries));
             builder[key] = value;
         }
         return new(builder.ToImmutable());
