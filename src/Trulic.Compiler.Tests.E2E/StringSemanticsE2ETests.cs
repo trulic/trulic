@@ -11,7 +11,7 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// Round-trip pins for the canonical string model (#375): <c>.length</c> counts
-/// Unicode code points (scalar values), all comparison and search operations are
+/// Unicode code points, all comparison and search operations are
 /// ordinal, and NFC normalization happens at the two sanctioned ingest seams —
 /// the generated boundary parsers and source string literals at lex time.
 /// Each test emits real C#, compiles it with Roslyn, and executes it, so the
@@ -123,7 +123,7 @@ public sealed class StringSemanticsE2ETests
             module Test.StrNfc
 
             type Tag: String
-              check value.length == 4 rejects InvalidLength("must be 4 glyphs")
+              check value.length == 4 rejects InvalidLength("must be 4 code points")
             """);
 
         var tagType = assembly.GetType("Test.StrNfc.Tag")!;
@@ -191,7 +191,7 @@ public sealed class StringSemanticsE2ETests
             module Test.StrEmoji
 
             type Reaction: String
-              check value.length == 1 rejects InvalidReaction("exactly one glyph")
+              check value.length == 1 rejects InvalidReaction("exactly one code point")
             """);
 
         var reactionType = assembly.GetType("Test.StrEmoji.Reaction")!;
@@ -201,7 +201,7 @@ public sealed class StringSemanticsE2ETests
                 && m.ReturnType == reactionType
                 && m.GetParameters() is [{ ParameterType: var p }] && p == typeof(string));
 
-        // One astral code point is a valid single-glyph reaction.
+        // One astral code point is a valid single-code-point reaction.
         var ok = fromString.Invoke(null, new object[] { ThumbsUp });
         Assert.NotNull(ok);
 

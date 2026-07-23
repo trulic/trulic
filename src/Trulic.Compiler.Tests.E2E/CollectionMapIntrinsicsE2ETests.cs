@@ -302,7 +302,8 @@ public class CollectionMapIntrinsicsE2ETests
     }
 
     // -----------------------------------------------------------------
-    // .length — list and map member; mapped to .Length / .Count.
+    // .length — list and map member; lowered to TrulicString.Length, whose
+    // overloads keep element count for collections (#375).
     // -----------------------------------------------------------------
 
     [Fact]

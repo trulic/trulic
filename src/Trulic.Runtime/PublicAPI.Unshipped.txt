@@ -122,3 +122,5 @@ static Trulic.Runtime.TrulicString.Length<T>(Trulic.Runtime.TrulicList<T> list) 
 static Trulic.Runtime.TrulicString.Length<TKey, TValue>(Trulic.Runtime.TrulicMap<TKey, TValue> map) -> int
 static Trulic.Runtime.TrulicString.Nfc(string! value) -> string!
 static Trulic.Runtime.TrulicString.TryNfc(string! value, out string! normalized) -> bool
+Trulic.Runtime.TrulicSort
+static Trulic.Runtime.TrulicSort.TrulicSortBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> System.Collections.Generic.IEnumerable<TSource>!

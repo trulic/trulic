@@ -14,7 +14,7 @@ public class TrulicStringTests
     private const string CafeNfc = "caf\u00e9";   // four code points (precomposed é)
 
     // ------------------------------------------------------------------
-    // Length(string): Unicode code points (scalar values)
+    // Length(string): Unicode code points
     // ------------------------------------------------------------------
 
     [Theory]

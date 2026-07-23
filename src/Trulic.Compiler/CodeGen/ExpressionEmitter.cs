@@ -863,12 +863,15 @@ public static class ExpressionEmitter
         { ".set", ".Set" },
     };
 
-    /// <summary>LINQ methods that return collections — must wrap with ToImmutableList.</summary>
+    /// <summary>LINQ(-shaped) methods that return collections — must wrap with
+    /// ToImmutableList. `.sort` lowers to the runtime's TrulicSortBy extension
+    /// rather than raw OrderBy: the default comparer for a string key is
+    /// CurrentCulture, and Trulic string ordering is ordinal (#375).</summary>
     private static readonly Dictionary<string, string> CollectionLinqMap = new()
     {
         { ".map", ".Select" },
         { ".filter", ".Where" },
-        { ".sort", ".OrderBy" },
+        { ".sort", ".TrulicSortBy" },
     };
 
     /// <summary>LINQ methods that return scalars — no wrapping needed.</summary>

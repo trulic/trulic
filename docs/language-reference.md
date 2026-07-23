@@ -616,16 +616,19 @@ identifier, not a reserved word.
 `String` has one deterministic, host- and locale-independent model. A domain
 `check` like `ZipCode.length == 5` must mean the same thing on every machine.
 
-**Length.** `.length` counts Unicode code points (scalar values) — not UTF-16
-code units, not bytes, not grapheme clusters. `"👍".length == 1`. A combining
-mark is its own code point, which is why values are normalized to NFC at the
-boundary: the NFC spelling of `"café"` has length 4.
+**Length.** `.length` counts Unicode code points — not UTF-16 code units, not
+bytes, not grapheme clusters. `"👍".length == 1`; an unpaired surrogate also
+counts as one, so length is total. A combining mark is its own code point,
+which is why values are normalized to NFC at the boundary: the NFC spelling of
+`"café"` has length 4.
 
 **Comparison is ordinal.** `==`, `!=`, `<`, `<=`, `>`, `>=` compare raw code
 points — no locale tables, no linguistic folding, identical on every machine.
 Constrained string aliases order the same way (their comparison operators and
-`IComparable` are ordinal). Collation — locale-aware ordering for display — is
-a presentation concern for the host boundary, not part of the domain contract.
+`IComparable` are ordinal), and `.sort` with a `String` (or string-alias) key
+sorts in the same ordinal order. Collation — locale-aware ordering for
+display — is a presentation concern for the host boundary, not part of the
+domain contract.
 
 **NFC at the boundary.** String values are canonically NFC, established at the
 two sanctioned ingest seams:
@@ -1569,7 +1572,7 @@ build.
 | `reduce` | List | Left fold without a seed → scalar |
 | `set` | List / Map | Replace at an index / key, returning a new collection |
 | `some` | List | Alias of `any` |
-| `sort` | List | Order by a key selector → `List` |
+| `sort` | List | Stable ascending order by a key selector → `List`; string keys ordinal (§3.1.2) |
 | `split` | String | Split on an ordinal separator → `List<String>`; keeps empty parts (§3.1.2) |
 <!-- END GENERATED: intrinsic-members -->
 

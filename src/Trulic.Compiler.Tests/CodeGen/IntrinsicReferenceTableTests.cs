@@ -29,7 +29,7 @@ public class IntrinsicReferenceTableTests
             ["set"] = ("List / Map", "Replace at an index / key, returning a new collection"),
             ["map"] = ("List", "Transform each element → `List`"),
             ["filter"] = ("List", "Keep elements matching a predicate → `List`"),
-            ["sort"] = ("List", "Order by a key selector → `List`"),
+            ["sort"] = ("List", "Stable ascending order by a key selector → `List`; string keys ordinal (§3.1.2)"),
             ["split"] = ("String", "Split on an ordinal separator → `List<String>`; keeps empty parts (§3.1.2)"),
             ["fold"] = ("List", "Left fold with a seed → scalar"),
             ["reduce"] = ("List", "Left fold without a seed → scalar"),
