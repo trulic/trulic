@@ -31,7 +31,9 @@ public static partial class SecurityFunctions
     // The parameter floors (salt length, iteration minimum) are enforced by
     // the generated wrapper's check guards before these bodies run; the
     // Result form exists so those guards have SecurityError to reject into.
-    // The impls themselves are total over the guarded domain.
+    // One residue is not covered by the floors: an iteration count above
+    // int.MaxValue overflows the checked narrowing in DeriveKey and faults
+    // into the wrapper's SecurityError.Unexpected channel.
     private static partial Result<string, SecurityError> Pbkdf2__Impl(string password, byte[] salt, long iterations, HashAlgorithm hashAlgorithm) =>
         Result.Ok<string, SecurityError>(Convert.ToBase64String(DeriveKey(password, salt, iterations, hashAlgorithm)));
 
