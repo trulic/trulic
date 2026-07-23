@@ -16,6 +16,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   self-verifying template owned by the adopter from the moment of copy. The
   `Money.public.txt` ABI pin is retired.
 
+### Changed
+
+- **BREAKING: `ValidationError` is reshaped to the `ParseError` contract**
+  (#475). The record is now `(Path, Code, Message?)` — field order matches
+  `ParseError`, `Message` is optional and nullable, and `Path`/`Code` are
+  null-guarded at construction. `ToString()` renders as `ParseError` does
+  (`Code at "Path"` / `Code at "Path": Message`), so the two boundary error
+  kinds construct and read identically.
+
+- **BREAKING: `Result` and `TrulicList` complete the no-null policy** (#475).
+  Wrapped values are never null, rejected at the write boundary as `Option`
+  (#511) and `TrulicMap` (#517) already do: `Result.Ok(null)` /
+  `Result.Error(null)` throw `ArgumentNullException`; `Result.Map`/`MapError`
+  selectors returning null throw `InvalidOperationException` naming the
+  selector; `TrulicList.Add`/`SetItem`/`Repeat`/`Of` reject null elements
+  (`Of` names the offending index) and `UpdateItem`'s delegate must return a
+  non-null value. `default(Result<,>)` is unaffected — it still hashes and
+  propagates through `Map`/`Bind` without throwing.
+
+- **BREAKING: `TrulicMap.Of` rejects duplicate keys** (#475). Instead of
+  silently keeping the last value, `Of` throws `ArgumentException` naming the
+  colliding key and entry index. `Set` stays last-wins by design (the explicit
+  overwrite operation), and the generated boundary parsers keep the
+  conventional last-wins contract for duplicate JSON keys.
+
+- **BREAKING: `Standard.Security` numeric vocabulary is `Integer`** (#475).
+  `Crc32` returns `Integer` — the canonical unsigned CRC-32 value (check
+  value 3421780262, 0xCBF43926) instead of a signed `Int32` reinterpretation —
+  and the module's remaining `Int32` uses (`SecurityError.WeakSalt` /
+  `WeakIterations` fields, the `iterations` parameters) align with
+  `Standard.Encoding`'s `Integer`, changing the stdlib ABI pin.
+
 ### Added
 
 - **Pinned `VerificationResult` schema** (#293). The four-state
