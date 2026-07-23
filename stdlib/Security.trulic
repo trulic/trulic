@@ -23,8 +23,8 @@ union HashAlgorithm {
 /// Domain rejections for the key-derivation functions: parameter floors
 /// that prevent silently-broken derivations (#436).
 error SecurityError {
-  WeakSalt(ActualLength: Int32, MinimumLength: Int32)
-  WeakIterations(Actual: Int32, Minimum: Int32)
+  WeakSalt(ActualLength: Integer, MinimumLength: Integer)
+  WeakIterations(Actual: Integer, Minimum: Integer)
 }
 
 // =============================================================================
@@ -74,7 +74,7 @@ public extern HmacSha512(key: Bytes, data: Bytes): Bytes
 public extern Pbkdf2(
   password: String,
   salt: Bytes,
-  iterations: Int32,
+  iterations: Integer,
   hashAlgorithm: HashAlgorithm
 ): Result<String, SecurityError>
   check salt.length >= 8
@@ -102,7 +102,7 @@ public extern Pbkdf2(
 public extern Pbkdf2Bytes(
   password: String,
   salt: Bytes,
-  iterations: Int32,
+  iterations: Integer,
   hashAlgorithm: HashAlgorithm
 ): Result<Bytes, SecurityError>
   check salt.length >= 8
@@ -131,7 +131,7 @@ public extern VerifyPbkdf2Bytes(
   storedHash: Bytes,
   password: String,
   salt: Bytes,
-  iterations: Int32,
+  iterations: Integer,
   hashAlgorithm: HashAlgorithm
 ): Boolean
   verify "matching hash accepts, mismatching hash rejects" {
@@ -145,9 +145,9 @@ public extern VerifyPbkdf2Bytes(
 
 /// Computes CRC32 checksum for data integrity checks.
 /// Not cryptographically secure - use for error detection only.
-public extern Crc32(data: Bytes): Int32
+public extern Crc32(data: Bytes): Integer
   verify "canonical check value (0xCBF43926)" {
-    (Bytes.FromString("123456789")) == -873187034
+    (Bytes.FromString("123456789")) == 3421780262
   }
 
 // =============================================================================
