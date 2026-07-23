@@ -1114,6 +1114,57 @@ error TxErr {
     }
 
     [Fact]
+    public void TransitionArrowCheck_ShadowedByArmBinder_IsDropped_NotFalseUnreachable()
+    {
+        // The arrow check `Cap <= 100` references the FIELD `Cap`, so it is
+        // UFCS-rewritten to `self.Cap <= 100`. Inside the target payload a
+        // match arm REBINDS `Cap` as a variant payload binder (`Closed(Cap)` —
+        // an UPPERCASE arm binder parses, unlike let/lambda/column names — over
+        // the Fee field, full Integer domain), and a `let x = Cap` feeds it to
+        // a table column. Shadow-dropping runs at WALK time: if it sees the
+        // un-normalized `self.Cap` form, its head is `self`, not `Cap`, so the
+        // stale guard survives the rebind — and discharge-time normalization
+        // then asserts `Cap <= 100` over the minted `Cap` const, which the
+        // let-equality `x == Cap` links to the PAYLOAD column, making the
+        // `(> 100)` row read unreachable (a false Failed). The binder must
+        // normalize BEFORE the walk so the guard is seen to reference `Cap`
+        // and is dropped on the rebind: the payload table then ranges over the
+        // full Integer domain and the row is reachable (Verified).
+        var results = RunResults(@"
+module Test.Tables
+
+union St {
+  Open
+  Closed(Fee: Integer)
+}
+
+shape Acct {
+  Cap: Integer
+  Status: St
+
+  transitions on Status {
+    Adjust(amount: Integer) {
+      Open => Closed(match Status {
+        Closed(Cap) => {
+          let x = Cap;
+          return table (x) {
+            (> 100) => x
+            (_) => 0
+          };
+        }
+        Open => 0
+      })
+        check Cap <= 100 rejects Bad(""bad"")
+    }
+  }
+}
+");
+        var reach = Reachability(results);
+        Assert.Equal(2, reach.Count);
+        Assert.All(reach, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    [Fact]
     public void TransitionArrowNoCheck_TableDischargesOverFullParamDomain()
     {
         var results = RunResults(NonNegCapShape + @"

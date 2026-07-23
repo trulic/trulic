@@ -23,7 +23,13 @@ env:
   DOTNET_DbgMiniDumpName: '${{ github.workspace }}/dumps/coredump.%p.dmp'
 
 jobs:
-  test:
+  # Fast suites (unit, LSP, E2E, dogfooded Trulic source coverage, CLI) plus the
+  # build gates. Runs in parallel with `verification` below; both publish their
+  # cobertura reports as artifacts that the `test` gate job merges. The
+  # verification suite — ~80% of the old single job's wall-clock, and entirely
+  # SMT/Z3-bound — was pulled into its own sharded job so it no longer sits on
+  # this job's critical path.
+  suites:
     runs-on: ubuntu-latest
 
     steps:
@@ -87,11 +93,6 @@ jobs:
           dotnet-coverage collect -f cobertura -o coverage/e2e.xml \
             "dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj --no-build -c Release"
 
-      - name: Verification Tests
-        run: |
-          dotnet-coverage collect -f cobertura -o coverage/verification.xml \
-            "dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-build -c Release"
-
       - name: Trulic source coverage (dogfooded modules)
         # Coverage of the .trulic policy module measured at the source level
         # by the verification runtime itself (docs/coverage.md), merged into
@@ -119,12 +120,122 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v4
         with:
-          name: crash-dumps-test-${{ github.run_id }}-${{ github.run_attempt }}
+          name: crash-dumps-suites-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             dumps/**
             **/*.dmp
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-suites
+          path: coverage/*.xml
+          retention-days: 1
+
+  # The SMT/Z3 verification suite, sharded across independent runners. It is
+  # fully serialized within a process (Z3 native-init race, #524) and has no
+  # throughput knob, so the only lever on its ~10-minute coverage-instrumented
+  # wall-clock is to split it across runners. The two filters are exact
+  # complements on the `Smt.` namespace — the encoder/discharge unit tests split
+  # off from the end-to-end verification/runner/corpus tests, a roughly even
+  # runtime cut — and `!~` catches EVERYTHING outside `Smt.`, so a newly added
+  # test class can never silently fall out of CI. Each shard is its own process
+  # on its own runner, so this stays consistent with the #524 mitigation of
+  # never co-locating two Z3 workloads on one runner; running fewer tests per
+  # process also caps the accumulated native Z3 state that slows a whole-suite
+  # run. Merging the per-shard cobertura reports unions their coverage back to
+  # the whole-suite signal.
+  verification:
+    runs-on: ubuntu-latest
+
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: smt
+            filter: "FullyQualifiedName~Trulic.Verification.Tests.Smt."
+          - name: rest
+            filter: "FullyQualifiedName!~Trulic.Verification.Tests.Smt."
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install dotnet-coverage
+        run: dotnet tool install --global dotnet-coverage
+
+      - name: Add .NET tools to PATH
+        run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: Create coverage directory
+        run: mkdir -p coverage
+
+      - name: Create crash-dump directory
+        run: mkdir -p dumps
+
+      - name: Restore dependencies
+        run: dotnet restore src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj
+
+      - name: Build
+        run: dotnet build src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-restore -c Release
+
+      - name: Verification Tests (${{ matrix.name }})
+        run: |
+          dotnet-coverage collect -f cobertura -o "coverage/verification-${{ matrix.name }}.xml" \
+            "dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-build -c Release --filter \"${{ matrix.filter }}\""
+
+      - name: Upload crash dumps
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: crash-dumps-verification-${{ matrix.name }}-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            dumps/**
+            **/*.dmp
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload coverage
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage-verification-${{ matrix.name }}
+          path: coverage/verification-${{ matrix.name }}.xml
+          retention-days: 1
+
+  # Merge every suite's cobertura report and enforce the coverage thresholds.
+  # This is the job branch protection gates on ("test"): it is green only when
+  # `suites` and every `verification` shard passed and their unioned coverage
+  # clears the line/branch floors.
+  test:
+    runs-on: ubuntu-latest
+    needs: [suites, verification]
+
+    steps:
+      - name: Setup .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install dotnet-coverage
+        run: dotnet tool install --global dotnet-coverage
+
+      - name: Add .NET tools to PATH
+        run: echo "$HOME/.dotnet/tools" >> "$GITHUB_PATH"
+
+      - name: Download coverage reports
+        uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-*
+          path: coverage
+          merge-multiple: true
 
       - name: Merge coverage reports
         run: dotnet-coverage merge coverage/*.xml -f cobertura -o coverage/merged.xml

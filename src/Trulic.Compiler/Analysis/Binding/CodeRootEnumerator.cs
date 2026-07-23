@@ -1,0 +1,233 @@
+using System.Collections.Generic;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Analysis.Binding;
+
+/// <summary>
+/// A lowered code position that can host executable expressions, paired with
+/// the value scope visible there (binding name → declared type), the short
+/// context name used in messages, the target FQN, and the ENTRY PRECONDITIONS
+/// that gate the root at runtime (carried as initial
+/// <see cref="PathGuard"/>s). <see cref="SyntacticExhaustiveness"/> records
+/// whether the compiler's syntactic tier (<c>SemanticAnalyzer</c> Phase 6 →
+/// <c>TransitionAnalyzer.CheckTableExhaustiveness</c>) already runs boolean
+/// exhaustiveness on this root; it does for function / projection / shape /
+/// entity roots, but NOT for alias-check or transition roots.
+/// </summary>
+internal readonly record struct CodeRoot(
+    AstNode Node,
+    IReadOnlyDictionary<string, string> Scope,
+    string ContextName,
+    string TargetFqn,
+    bool SyntacticExhaustiveness,
+    IReadOnlyList<PathGuard> InitialGuards);
+
+/// <summary>
+/// Enumerates every code root a module's declarations lower — function bodies
+/// and <c>check</c> clauses, shape / entity declaration checks and transition
+/// arrows (checks, target payloads, <c>with</c>-updates), refined-alias
+/// checks, and projection <c>init</c> / handler bodies — with the entry
+/// preconditions the EMITTED code enforces at each. Whether earlier checks
+/// gate a later one depends on the owner's runtime semantics:
+/// <list type="bullet">
+///   <item><b>SEQUENCED</b> (function <c>Create</c>/body, type-alias
+///   <c>Create</c>, transition arrows) — the emitted validator SHORT-CIRCUITS
+///   (<c>if (!check_i) return/throw</c>), so check_i is evaluated only under
+///   "checks 1..i-1 passed", its rejects payload under "(1..i-1 passed) ∧
+///   ¬check_i", and a function body / arrow target+updates under ALL checks
+///   passed (FunctionEmitter / TypeEmitter / transition emit).</item>
+///   <item><b>INDEPENDENT</b> (shape / entity <c>Validate</c>) — the emitted
+///   validator evaluates EVERY check for ALL inputs and accumulates errors
+///   (ShapeEmitter / EntityEmitter), so a later invariant ranges over the FULL
+///   declared domain — sequencing it would mask a gap for inputs failing an
+///   earlier invariant. Its rejects payload still runs only when THIS check
+///   failed (¬check_i).</item>
+/// </list>
+/// </summary>
+internal static class CodeRootEnumerator
+{
+    public static IEnumerable<CodeRoot> Enumerate(ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+            foreach (var root in Enumerate(module, decl))
+                yield return root;
+    }
+
+    private static IEnumerable<CodeRoot> Enumerate(ModuleDecl module, AstNode decl)
+    {
+        switch (decl)
+        {
+            case FunctionDecl fn:
+            {
+                var scope = ParamScope(fn.Params);
+                var target = $"{module.Name}.{fn.Name}";
+                // A function's `check` preconditions gate its body: the body runs
+                // only when every check passed, so expression semantics under the
+                // checks aren't a false result over the excluded domain.
+                if (fn.Body is not null)
+                    yield return new CodeRoot(fn.Body, scope, fn.Name, target, SyntacticExhaustiveness: true,
+                        InitialGuards: AllChecksPassed(fn.Checks));
+                // A function's emitted validator short-circuits on the first
+                // failing check, so its checks sequence.
+                foreach (var root in CheckRoots(fn.Checks, scope, fn.Name, target, syntactic: true, sequenced: true))
+                    yield return root;
+                break;
+            }
+            case ShapeDecl shape:
+                foreach (var root in ShapeRoots(module, shape.Name, shape.Fields, shape.Checks, shape.Transitions))
+                    yield return root;
+                break;
+            case EntityDecl entity:
+                foreach (var root in ShapeRoots(module, entity.Name, entity.Fields, entity.Checks, entity.Transitions))
+                    yield return root;
+                break;
+            case TypeAliasDecl alias:
+            {
+                // A refined alias's check ranges over `value`, typed by the base.
+                // The syntactic tier does NOT run table exhaustiveness on alias
+                // checks, so the verification tier owns boolean coverage there.
+                var scope = new Dictionary<string, string>(System.StringComparer.Ordinal)
+                {
+                    ["value"] = alias.BaseType.Name,
+                };
+                // A refined alias's `Create` short-circuits on the first failing
+                // check, so its checks sequence (like a function's).
+                foreach (var root in CheckRoots(alias.Checks, scope, alias.Name, $"{module.Name}.{alias.Name}",
+                    syntactic: false, sequenced: true))
+                    yield return root;
+                break;
+            }
+            case ProjectionDecl proj:
+            {
+                var target = $"{module.Name}.{proj.Name}";
+                // The implicit `state` accumulator is typed by the projection.
+                var initScope = new Dictionary<string, string>(System.StringComparer.Ordinal)
+                {
+                    ["state"] = proj.Name,
+                };
+                // A projection `init` block and its `when` handlers have no `check`
+                // preconditions — a handler runs on its event (the binding is the
+                // precondition, carried in scope), init runs unconditionally — so
+                // no entry guards to carry.
+                yield return new CodeRoot(proj.InitBlock, initScope, proj.Name, target, SyntacticExhaustiveness: true,
+                    InitialGuards: EmptyGuards);
+                foreach (var handler in proj.Handlers)
+                {
+                    // Type the event binding OWNER-QUALIFIED (`Union.Variants.Variant`)
+                    // so `evt.Amount` resolves via the owner-keyed variant index —
+                    // otherwise a same-named variant in another visible union
+                    // poisons the bare name and the payload un-types.
+                    var scope = new Dictionary<string, string>(System.StringComparer.Ordinal)
+                    {
+                        ["state"] = proj.Name,
+                        [handler.BindingName] = $"{proj.EventUnion.Name}.Variants.{handler.EventVariantName}",
+                    };
+                    yield return new CodeRoot(handler.Body, scope, proj.Name, target, SyntacticExhaustiveness: true,
+                        InitialGuards: EmptyGuards);
+                }
+                break;
+            }
+        }
+    }
+
+    private static IEnumerable<CodeRoot> ShapeRoots(
+        ModuleDecl module, string name, IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<CheckClause> checks, TransitionsBlock? transitions)
+    {
+        var target = $"{module.Name}.{name}";
+        var fieldScope = FieldScope(fields);
+        // A shape/entity's `Validate` evaluates EVERY invariant independently for
+        // all inputs (accumulates errors), so its decl checks do NOT sequence —
+        // sequencing them would mask a result for inputs failing an earlier
+        // invariant.
+        foreach (var root in CheckRoots(checks, fieldScope, name, target, syntactic: true, sequenced: false))
+            yield return root;
+
+        // Transition arrows lower expression roots (guard/rejection checks and
+        // `with`-update values) that the syntactic tier never runs table
+        // exhaustiveness on. The scope adds the transition entry's params to the
+        // fields.
+        if (transitions is null) yield break;
+        foreach (var entry in transitions.Entries)
+        {
+            var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
+            foreach (var p in entry.Params)
+                scope[p.Name] = p.Type.Name;
+            foreach (var arrow in entry.Arrows)
+            {
+                // The arrow's own `check`s sequence like a function's: check_i is
+                // evaluated under earlier checks passed; its rejects payload under
+                // (earlier passed ∧ ¬check_i); and the TARGET payload + with-updates
+                // run only when EVERY arrow check passed (the transition succeeds).
+                var arrowPassed = new List<PathGuard>();
+                foreach (var check in arrow.Checks)
+                {
+                    yield return new CodeRoot(check.Condition, scope, name, target, SyntacticExhaustiveness: false,
+                        InitialGuards: new List<PathGuard>(arrowPassed));
+                    var rej = new List<PathGuard>(arrowPassed) { new PathGuard(check.Condition, Negated: true) };
+                    yield return new CodeRoot(check.RejectsExpr, scope, name, target, SyntacticExhaustiveness: false,
+                        InitialGuards: rej);
+                    arrowPassed.Add(new PathGuard(check.Condition, Negated: false));
+                }
+                // The target new-state is a postfix expression (ParseTransitionTarget),
+                // so a payload-carrying target (`Active => Closed(table (amount) {…})`)
+                // lowers executable code in the payload — root it so it is analyzed,
+                // not silently shipped.
+                yield return new CodeRoot(arrow.TargetVariant, scope, name, target, SyntacticExhaustiveness: false,
+                    InitialGuards: new List<PathGuard>(arrowPassed));
+                foreach (var update in arrow.WithUpdates)
+                    yield return new CodeRoot(update.Value, scope, name, target, SyntacticExhaustiveness: false,
+                        InitialGuards: new List<PathGuard>(arrowPassed));
+            }
+        }
+    }
+
+    private static IEnumerable<CodeRoot> CheckRoots(
+        IReadOnlyList<CheckClause> checks,
+        IReadOnlyDictionary<string, string> scope,
+        string contextName,
+        string target,
+        bool syntactic,
+        bool sequenced)
+    {
+        var passed = new List<PathGuard>(); // conditions of the earlier checks (sequenced only)
+        foreach (var check in checks)
+        {
+            var condGuards = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
+            yield return new CodeRoot(check.Condition, scope, contextName, target, syntactic,
+                InitialGuards: condGuards);
+            var rej = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
+            rej.Add(new PathGuard(check.Condition, Negated: true));
+            yield return new CodeRoot(check.RejectsExpr, scope, contextName, target, syntactic, InitialGuards: rej);
+            if (sequenced) passed.Add(new PathGuard(check.Condition, Negated: false));
+        }
+    }
+
+    // The "every check passed" precondition of a function body: the conjunction
+    // of all the function's check conditions, as initial path guards.
+    private static List<PathGuard> AllChecksPassed(IReadOnlyList<CheckClause> checks)
+    {
+        var guards = new List<PathGuard>(checks.Count);
+        foreach (var c in checks)
+            guards.Add(new PathGuard(c.Condition, Negated: false));
+        return guards;
+    }
+
+    private static readonly PathGuard[] EmptyGuards = System.Array.Empty<PathGuard>();
+
+    private static Dictionary<string, string> ParamScope(IReadOnlyList<ParamDecl> parameters)
+    {
+        var scope = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        foreach (var p in parameters)
+            scope[p.Name] = p.Type.Name;
+        return scope;
+    }
+
+    private static Dictionary<string, string> FieldScope(IReadOnlyList<FieldDecl> fields)
+    {
+        var scope = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        foreach (var f in fields)
+            scope[f.Name] = f.Type.Name;
+        return scope;
+    }
+}

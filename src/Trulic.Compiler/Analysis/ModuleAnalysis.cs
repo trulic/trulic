@@ -3,15 +3,19 @@ using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
 
-namespace Trulic.Verification.Smt;
+namespace Trulic.Compiler.Analysis;
 
 /// <summary>
-/// Cached per-module lookups shared across every proof and conjecture in
-/// the same module. <see cref="ProofConjectureDispatcher"/> builds one
-/// instance per module and passes it into <see cref="ProofDischargeEngine"/>
-/// and <see cref="ConjectureSampler"/> so the dictionary construction
-/// (linear in the module's declaration count) happens once per module
-/// instead of once per block — O(N+K) instead of O(N·K).
+/// Cached per-module name/type resolution over the raw AST: functions and
+/// aliases by name, shape/entity/variant field types, alias chains and their
+/// inherited <c>check</c> clauses, and union/error variant payload indices —
+/// all scoped by the module's import closure with poison-on-conflict rules for
+/// ambiguous names. The single owner of "what does this name/member/binding
+/// mean here" for consumers that reason about expressions (the verification
+/// tier's encoders and the <see cref="Binding"/> walkers); built once per
+/// module and shared, so the dictionary construction (linear in the module's
+/// declaration count) happens once per module instead of once per use —
+/// O(N+K) instead of O(N·K).
 /// </summary>
 internal sealed class ModuleAnalysis
 {
@@ -244,8 +248,8 @@ internal sealed class ModuleAnalysis
     /// </summary>
     public static ModuleAnalysis Build(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
     {
-        ArgumentNullException.ThrowIfNull(module);
-        ArgumentNullException.ThrowIfNull(allModules);
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        if (allModules is null) throw new ArgumentNullException(nameof(allModules));
         var functions = module.Declarations
             .OfType<FunctionDecl>()
             .GroupBy(f => f.Name)
@@ -275,11 +279,14 @@ internal sealed class ModuleAnalysis
         //    shape's module imports, so the chain needs transit.
         var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
         foreach (var m in allModules)
-            byName.TryAdd(m.Name, m); // first-wins on a name clash, matching
-                                      // ImportGraphAnalyzer / UfcsRewriter: the
-                                      // first-declared module owns the name, so a
-                                      // later duplicate can't silently displace the
-                                      // one earlier passes already resolved against.
+        {
+            // First-wins on a name clash, matching ImportGraphAnalyzer /
+            // UfcsRewriter: the first-declared module owns the name, so a later
+            // duplicate can't silently displace the one earlier passes already
+            // resolved against. (netstandard2.0 — no Dictionary.TryAdd.)
+            if (!byName.ContainsKey(m.Name))
+                byName[m.Name] = m;
+        }
         var visibleModules = ImportClosure(module, byName);
 
         // Pass 1 — shapes/entities contribute their field-type entries, winning

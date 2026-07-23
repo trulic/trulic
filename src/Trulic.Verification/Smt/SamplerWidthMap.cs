@@ -1,4 +1,5 @@
 using System.Collections.Generic;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Verification.Smt;

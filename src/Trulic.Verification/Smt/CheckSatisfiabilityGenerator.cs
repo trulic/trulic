@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using Microsoft.Z3;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
