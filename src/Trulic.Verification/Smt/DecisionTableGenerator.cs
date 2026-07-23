@@ -229,18 +229,23 @@ internal static class DecisionTableGenerator
     {
         try
         {
-            using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
-            var columns = PlanColumns(table, scope, analysis)
-                ?? throw new EncoderUnknownException(
-                    "table columns could not be resolved to encodable types");
-
             // An all-wildcard catch-all row makes ¬(⋁ rows) UNSAT regardless of
             // how the columns encode — coverage is trivially total. Certify it
             // before any per-kind handling (in particular before mixed
             // Boolean+numeric handling), so a provably-total table is never
-            // Refused for its column mix.
+            // Refused for its column mix. This is a purely syntactic fact, so
+            // decide it before constructing the (serialized, ~9ms) Z3 context and
+            // planning columns — a table with a catch-all needs neither.
             if (HasAllWildcardRow(table))
                 return Verified(subject, ModuleVcClaim.DecisionTableCoverage);
+
+            // Plan columns before the context: an unencodable-column refusal
+            // needs no solver either, so it shouldn't pay for a context.
+            var columns = PlanColumns(table, scope, analysis)
+                ?? throw new EncoderUnknownException(
+                    "table columns could not be resolved to encodable types");
+
+            using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
 
             var boolCount = 0;
             foreach (var c in columns)
