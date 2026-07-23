@@ -168,6 +168,108 @@ extern Sha256(data: Bytes): Bytes
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.NamespaceClauseRemoved);
     }
 
+    // The clause is reported wherever it appears — after imports, between
+    // imports, after declarations, duplicated — never as a generic
+    // expected-a-declaration error (#400).
+
+    [Fact]
+    public void NamespaceClause_AfterImports_ReportsRemoved()
+    {
+        var (module, diagnostics) = TrulicParser.TryParse(@"
+module Test.Orders
+
+import Test.Shared
+
+namespace Acme.Billing
+
+shape Order {
+  Id: String
+}
+");
+        Assert.Null(module);
+        var diag = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.NamespaceClauseRemoved, diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(6, diag.Location.Line);
+        Assert.Equal(1, diag.Location.Column);
+        Assert.Contains("namespace", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("namespace_prefix", diag.Help);
+    }
+
+    [Fact]
+    public void NamespaceClause_BetweenImports_ReportsRemoved_AndKeepsParsingImports()
+    {
+        // The clause is skipped in place, so the import after it still parses
+        // cleanly — the removal diagnostic is the only error.
+        var (_, diagnostics) = TrulicParser.TryParse(@"
+module Test.Orders
+
+import Test.Shared
+namespace Acme.Billing
+import Test.Common
+");
+        var diag = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.NamespaceClauseRemoved, diag.Code);
+        Assert.Equal(5, diag.Location.Line);
+    }
+
+    [Fact]
+    public void NamespaceClause_AfterDeclarations_ReportsRemoved()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse(@"
+module Test.Orders
+
+shape Order {
+  Id: String
+}
+
+namespace Acme.Billing
+");
+        var diag = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.NamespaceClauseRemoved, diag.Code);
+        Assert.Equal(8, diag.Location.Line);
+        Assert.Equal(1, diag.Location.Column);
+        Assert.Contains("namespace", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("namespace_prefix", diag.Help);
+    }
+
+    [Fact]
+    public void NamespaceClause_Duplicate_ReportsEachOccurrence()
+    {
+        // One parse reports every independent error: each clause gets its own
+        // removal diagnostic at its own position.
+        var (_, diagnostics) = TrulicParser.TryParse(@"
+module Test.Orders
+namespace Acme.Billing
+namespace Acme.Sales
+");
+        Assert.Equal(2, diagnostics.Count);
+        Assert.All(diagnostics, d =>
+            Assert.Equal(DiagnosticCodes.NamespaceClauseRemoved, d.Code));
+        Assert.Equal(new[] { 3, 4 }, diagnostics.Select(d => d.Location.Line).ToArray());
+    }
+
+    [Fact]
+    public void NamespaceClause_AfterDeclarations_RecoversAndReportsLaterErrors()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse(@"
+module Test.Orders
+
+shape Order {
+  Id: String
+}
+
+namespace Acme.Billing
+
+shape Item {
+  Sku:
+}
+");
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.NamespaceClauseRemoved);
+        // The malformed field below the clause is still surfaced.
+        Assert.Contains(diagnostics, d => d.Location.Line > 8);
+    }
+
     [Fact]
     public void ModuleWithoutNamespaceClause_ParsesCleanly()
     {

@@ -22,17 +22,19 @@ public sealed partial class Parser
         var (name, isExtern, implPaths) = ParseModuleHeader();
         SkipNewlines();
 
-        // The `namespace` clause was removed from the language (ADR-0014): the
-        // emit namespace is a host-binding concern set only in trulic.json
-        // (namespace_prefix). A file still carrying one is reported with a
-        // migration hint and the clause is skipped so the rest of the file
+        // Import section. The `namespace` clause was removed from the language
+        // (ADR-0014): the emit namespace is a host-binding concern set only in
+        // trulic.json (namespace_prefix). A file still carrying one — after the
+        // header, between imports, or duplicated — is reported with a migration
+        // hint and the clause is skipped in place, so the rest of the file
         // still parses (and `compile fix` can strip it).
-        RejectNamespaceClause();
-
-        // Import section.
         var imports = new List<ImportDecl>();
-        while (Kind == TokenKind.Import)
+        while (true)
         {
+            if (TryRejectNamespaceClause())
+                continue;
+            if (Kind != TokenKind.Import)
+                break;
             imports.Add(ParseImportDecl());
             SkipNewlines();
         }
@@ -66,15 +68,18 @@ public sealed partial class Parser
     /// <summary>
     /// Reports and skips a removed <c>namespace</c> clause (ADR-0014). The
     /// keyword is gone from the lexer, so it now lexes as a plain identifier;
-    /// detected only at the module-header position where the clause used to
-    /// sit. Emitted as TRULIC1010 with a migration hint; the dotted operand is
-    /// consumed so the following imports/declarations still parse and one
-    /// parse still reports every independent error.
+    /// detected at every position the clause can be misplaced to — the
+    /// module-header position where it used to sit, among the imports, and at
+    /// declaration level (#400) — and before <c>module</c> via the header's
+    /// help text. Each occurrence is emitted as TRULIC1010 with a migration
+    /// hint; the dotted operand is consumed so the following
+    /// imports/declarations still parse and one parse still reports every
+    /// independent error. Returns whether a clause was consumed.
     /// </summary>
-    private void RejectNamespaceClause()
+    private bool TryRejectNamespaceClause()
     {
         if (Kind != TokenKind.Identifier || Current.Value != "namespace")
-            return;
+            return false;
 
         var clauseLoc = Loc;
         Advance();
@@ -103,6 +108,7 @@ public sealed partial class Parser
             Help = "delete the clause, or move its value to `namespace_prefix` in trulic.json; " +
                 "`compile fix` strips it automatically",
         });
+        return true;
     }
 
     private (string Name, bool IsExtern, IReadOnlyList<string> ImplPaths) ParseModuleHeader()
@@ -237,6 +243,13 @@ public sealed partial class Parser
         SkipNewlines();
         while (Kind != TokenKind.Eof)
         {
+            // A removed `namespace` clause that drifted below the rationale or
+            // between declarations gets the same TRULIC1010 migration
+            // diagnostic as one at the header position (#400), then the loop
+            // continues so later errors still surface.
+            if (TryRejectNamespaceClause())
+                continue;
+
             // Stray closing punctuation at module level is *usually* recovery
             // debris left by a malformed inner construct — which already reported
             // its own error — not a real "expected a declaration" site. Skipping

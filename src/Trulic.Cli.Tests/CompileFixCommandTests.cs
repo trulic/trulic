@@ -198,6 +198,21 @@ public sealed class CompileFixCommandTests : IDisposable
     }
 
     [Fact]
+    public void StripNamespaceClauses_MisplacedAndDuplicate_RemovesAll()
+    {
+        // The parser flags the removed clause wherever it sits (#400), so the
+        // strip loop also removes clauses that drifted below declarations and
+        // duplicated clauses — one line per pass.
+        var (output, applied) = CompileFixCommand.StripNamespaceClauses(
+            "module M\nnamespace Acme.Billing\n\nshape S {\n  Id: String\n}\n\nnamespace Acme.Sales\n");
+
+        Assert.Equal(2, applied);
+        Assert.DoesNotContain("namespace", output);
+        Assert.Contains("module M", output);
+        Assert.Contains("shape S", output);
+    }
+
+    [Fact]
     public void StripNamespaceClauses_WhenLineUnremovable_BreaksInsteadOfSpinning()
     {
         // A `\r`-only source: the lexer counts a bare CR as a line break, so the
