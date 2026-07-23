@@ -1229,7 +1229,7 @@ The following generic types are provided as **language intrinsics**:
 | :------------- | :------------------------------------- | :--------------------------------------- |
 | `Option<T>`    | Represents optional values (no `null`) | `Some(T)`, `None`                        |
 | `Result<T, E>` | Represents operations that may fail    | `Ok(T)`, `Error(E)`                      |
-| `List<T>`      | Immutable sequence of values           | `.map()`, `.filter()`, `.fold()`, etc.   |
+| `List<T>`      | Immutable sequence of values           | `.get()`, `.map()`, `.filter()`, `.fold()`, etc. |
 | `Map<K, V>`    | Immutable key-value dictionary         | `.get()`, `.contains()`, `.containsKey()` |
 
 **Type Parameter Constraints:**
@@ -1410,9 +1410,15 @@ let draftOrders = orders.filter(o => o.Status == OrderStatus.Draft)
 let totalItems = orders.map(o => o.Items.length).fold(0, (acc, n) => acc + n)
 
 // Accessing elements
-let first = orders.head()  // Returns Option<Order>
-let second = orders[1]     // Direct access (bounds-checked)
+let first = orders.head()   // Returns Option<Order>
+let second = orders.get(1)  // Returns Option<Order> — None when out of range
+let third = orders[2]       // Direct access — out-of-bounds throws (a defect, §3.11)
 ```
+
+`.get` and `[]` split by failure mode: `.get` models the miss as `None`
+(mirroring `Map.get`, so lookup fails the same way on both collection kinds),
+while `[]` is the checked-throw path for an index that is already provably in
+range.
 
 **Map<K, V> (Dictionaries):** maps are supplied by the host boundary and read
 inside the domain — `get`/`contains` are the intrinsic reads. In-source map
@@ -1483,7 +1489,8 @@ Defects are prevented by construction rather than caught:
 
 - The guarded arithmetic operators (`+`, `-`, `*`) are `checked`, so overflow
   **throws** rather than wrapping silently (§3.1).
-- An out-of-bounds index **throws** (§5.5).
+- An out-of-bounds index **throws** (§5.5); `.get(index)` returns `Option`
+  (§3.12) when the miss is a modeled domain case rather than a defect.
 - A divisor must be **provably non-zero at compile time** — an unguarded divisor
   is the compile error `TRULIC2053` (§4.8.3), so division by zero cannot reach
   runtime.
@@ -1522,7 +1529,7 @@ build.
 | `firstOrNone` | List | Alias of `head` |
 | `fold` | List | Left fold with a seed → scalar |
 | `forall` | List | Alias of `all` |
-| `get` | Map | Look up a key → `Option<V>` |
+| `get` | List / Map | Look up an index / key → `Option<T>` / `Option<V>` |
 | `head` | List | First element → `Option<T>` |
 | `map` | List | Transform each element → `List` |
 | `reduce` | List | Left fold without a seed → scalar |
@@ -2397,6 +2404,8 @@ public static Order UpdateItemQuantity(
 - Guard the index with a precondition (or bound it in a `proof`'s `where` clause)
   so the access is provably in range; a `Verified` proof asserts the access is
   defect-free over its domain (§6.9)
+- When the miss is a domain case rather than a programming error, read with
+  `.get(index)` instead — it returns `Option` (§3.12), so no bound needs proving
 
 ## 5.6 Multiple Deep Updates in One Block
 

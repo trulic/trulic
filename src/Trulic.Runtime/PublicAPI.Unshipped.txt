@@ -3,6 +3,7 @@ Trulic.Runtime.DomainOutcome<T>.Equals(Trulic.Runtime.DomainOutcome<T>? other) -
 override Trulic.Runtime.DomainOutcome<T>.GetHashCode() -> int
 Trulic.Runtime.Option<T>.Filter(System.Func<T, bool>! predicate) -> Trulic.Runtime.Option<T>
 Trulic.Runtime.Option<T>.GetOrElse(System.Func<T>! fallback) -> T
+Trulic.Runtime.Option<T>.Fold<TResult>(TResult ifNone, System.Func<T, TResult>! fold) -> TResult
 Trulic.Runtime.Result<T, E>.MapError<EResult>(System.Func<E, EResult>! mapError) -> Trulic.Runtime.Result<T, EResult>
 Trulic.Runtime.Option<T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Trulic.Runtime.Result<T, E>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
@@ -95,7 +96,8 @@ Trulic.Runtime.Verification.VerificationContext
 *REMOVED*Trulic.Runtime.TrulicList<T>.Get(int index) -> T
 *REMOVED*Trulic.Runtime.TrulicList<T>.SetItem(int index, T value) -> Trulic.Runtime.TrulicList<T>
 *REMOVED*Trulic.Runtime.TrulicList<T>.UpdateItem(int index, System.Func<T, T>! update) -> Trulic.Runtime.TrulicList<T>
-Trulic.Runtime.TrulicList<T>.Get(long index) -> T
+Trulic.Runtime.TrulicList<T>.Get(long index) -> Trulic.Runtime.Option<T>
+Trulic.Runtime.TrulicList<T>.this[long index].get -> T
 Trulic.Runtime.TrulicList<T>.SetItem(long index, T value) -> Trulic.Runtime.TrulicList<T>
 Trulic.Runtime.TrulicList<T>.UpdateItem(long index, System.Func<T, T>! update) -> Trulic.Runtime.TrulicList<T>
 Trulic.Runtime.TrulicMath
