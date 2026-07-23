@@ -20,7 +20,7 @@ namespace Trulic.Verification.Tests.Smt;
 /// produced none would be invisible to verification (a SILENT PASS). The
 /// structural sibling gate — every child-bearing AST node kind has an explicit
 /// case in the shared binder walkers — lives with the walkers, in the
-/// compiler''s <c>BindingWalkConvergenceTests</c>.
+/// compiler's <c>BindingWalkConvergenceTests</c>.
 /// </summary>
 public class TableSiteCoverageConvergenceTests
 {
