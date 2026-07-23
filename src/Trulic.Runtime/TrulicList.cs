@@ -27,12 +27,27 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
         return new(Items.Add(item));
     }
 
-    // Indices are Trulic `Integer` (64-bit). A list cannot hold more than
-    // int.MaxValue elements, so any index outside [0, Length) is out of bounds —
-    // including indices beyond int range, which previously surfaced as
-    // OverflowException from a checked cast while ordinary misses threw
-    // ArgumentOutOfRangeException. One failure, one exception type (#475).
-    public T Get(long index) => Items[CheckIndex(index)];
+    /// <summary>
+    /// Option-returning lookup mirroring <see cref="TrulicMap{TKey, TValue}.Get"/>:
+    /// the element at <paramref name="index"/>, or None when the index is
+    /// outside <c>[0, Length)</c>. Same verb, same failure mode on both
+    /// collection kinds (#393); the checked-throw path is the
+    /// <see cref="this[long]">indexer</see>.
+    /// </summary>
+    public Option<T> Get(long index) =>
+        index >= 0 && index < Length
+            ? Option.Some(Items[(int)index])
+            : Option.None<T>();
+
+    /// <summary>
+    /// Direct indexed access — the checked-throw path. Indices are Trulic
+    /// `Integer` (64-bit); a list cannot hold more than int.MaxValue elements,
+    /// so any index outside <c>[0, Length)</c> — including indices beyond int
+    /// range — throws <see cref="ArgumentOutOfRangeException"/> (one failure,
+    /// one exception type, #475). An out-of-bounds index is a defect, never a
+    /// domain outcome; use <see cref="Get"/> to handle the miss as a value.
+    /// </summary>
+    public T this[long index] => Items[CheckIndex(index)];
 
     public TrulicList<T> SetItem(long index, T value)
     {
@@ -55,7 +70,7 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
         // nullable-reference-types enabled should fail with a named argument
         // error, not an opaque NullReferenceException.
         if (update is null) throw new ArgumentNullException(nameof(update));
-        var result = update(Get(index));
+        var result = update(this[index]);
         // Checked before SetItem (#475): a null delegate result is a contract
         // violation of `update`, and must be named as such rather than surface
         // as SetItem's ArgumentNullException("value").
