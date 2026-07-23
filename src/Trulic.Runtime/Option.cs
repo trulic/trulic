@@ -23,8 +23,14 @@ public readonly struct Option<T> : IEquatable<Option<T>>, IFormattable
         ? _value
         : throw new InvalidOperationException("Cannot access Value of None.");
 
-    public TResult Match<TResult>(Func<T, TResult> some, Func<TResult> none) =>
-        _isSome ? some(_value) : none();
+    public TResult Match<TResult>(Func<T, TResult> some, Func<TResult> none)
+    {
+        // Both delegates are guarded regardless of which branch runs: a null
+        // handler is a caller bug even when this instance would not invoke it.
+        if (some is null) throw new ArgumentNullException(nameof(some));
+        if (none is null) throw new ArgumentNullException(nameof(none));
+        return _isSome ? some(_value) : none();
+    }
 
     /// <summary>
     /// Applies <paramref name="map"/> to the wrapped value, preserving Some/None.
@@ -47,8 +53,11 @@ public readonly struct Option<T> : IEquatable<Option<T>>, IFormattable
         return Option.Some(result);
     }
 
-    public Option<TResult> Bind<TResult>(Func<T, Option<TResult>> bind) =>
-        _isSome ? bind(_value) : Option.None<TResult>();
+    public Option<TResult> Bind<TResult>(Func<T, Option<TResult>> bind)
+    {
+        if (bind is null) throw new ArgumentNullException(nameof(bind));
+        return _isSome ? bind(_value) : Option.None<TResult>();
+    }
 
     /// <summary>
     /// Keeps a Some whose value satisfies <paramref name="predicate"/>;
@@ -104,7 +113,7 @@ public readonly struct Option<T> : IEquatable<Option<T>>, IFormattable
 
     internal static Option<T> CreateSome(T value)
     {
-        if (value == null) throw new ArgumentNullException(nameof(value));
+        if (value is null) throw new ArgumentNullException(nameof(value));
         return new(value);
     }
     internal static Option<T> CreateNone() => default;

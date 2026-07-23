@@ -3,7 +3,38 @@ using System.Collections.Generic;
 
 namespace Trulic.Runtime;
 
-public record ValidationError(string Path, string Message, string Code);
+/// <summary>
+/// One accumulated validation failure. Shape and rendering follow
+/// <see cref="ParseError"/> — <c>(Path, Code, Message?)</c> with
+/// <see cref="Message"/> optional — so the two boundary-error kinds
+/// construct and read identically (#475).
+/// </summary>
+public record ValidationError(string Path, string Code, string? Message = null)
+{
+    private readonly string _path = Path ?? throw new ArgumentNullException(nameof(Path));
+    private readonly string _code = Code ?? throw new ArgumentNullException(nameof(Code));
+
+    // Guarded at the public boundary, as ParseError does: Path/Code back
+    // value equality, so a null here would NRE later rather than at
+    // construction. The guards live in the init accessors (not property
+    // initializers) so a `with { Path = null }` cannot bypass them through
+    // the synthesized copy constructor.
+    public string Path
+    {
+        get => _path;
+        init => _path = value ?? throw new ArgumentNullException(nameof(Path));
+    }
+
+    public string Code
+    {
+        get => _code;
+        init => _code = value ?? throw new ArgumentNullException(nameof(Code));
+    }
+
+    /// <summary>Renders as <see cref="ParseError.ToString"/> does.</summary>
+    public override string ToString() =>
+        Message is null ? $"{Code} at \"{Path}\"" : $"{Code} at \"{Path}\": {Message}";
+}
 
 public static class ValidationResult
 {

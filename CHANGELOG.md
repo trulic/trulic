@@ -16,6 +16,60 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   self-verifying template owned by the adopter from the moment of copy. The
   `Money.public.txt` ABI pin is retired.
 
+### Changed
+
+- **BREAKING: `ValidationError` is reshaped to the `ParseError` contract**
+  (#475). The record is now `(Path, Code, Message?)` — field order matches
+  `ParseError`, `Message` is optional and nullable, and `Path`/`Code` are
+  null-guarded at construction. `ToString()` renders as `ParseError` does
+  (`Code at "Path"` / `Code at "Path": Message`), so the two boundary error
+  kinds construct and read identically.
+
+- **BREAKING: `Result` and `TrulicList` complete the no-null policy** (#475).
+  Wrapped values are never null, rejected at the write boundary as `Option`
+  (#511) and `TrulicMap` (#517) already do: `Result.Ok(null)` /
+  `Result.Error(null)` throw `ArgumentNullException`; `Result.Map`/`MapError`
+  selectors returning null throw `InvalidOperationException` naming the
+  selector; `TrulicList.Add`/`SetItem`/`Repeat`/`Of` reject null elements
+  (`Of` names the offending index), the `ImmutableList<T>` conversion rejects
+  null lists and null elements, and `UpdateItem`'s delegate must return a
+  non-null value. `ValidationResult.Ok(null)` now throws transitively through
+  the `Result.Ok` guard. `default(Result<,>)` is unaffected — it still hashes
+  and propagates through `Map`/`Bind` without throwing.
+
+- **BREAKING: `TrulicMap.Of` rejects duplicate keys** (#475). Instead of
+  silently keeping the last value, `Of` throws `ArgumentException` naming the
+  colliding key and entry index. `Set` stays last-wins by design (the explicit
+  overwrite operation), and the generated boundary parsers keep the
+  conventional last-wins contract for duplicate JSON keys.
+
+- **BREAKING: `Standard.Security` numeric vocabulary is `Integer`** (#475).
+  `Crc32` returns `Integer` — the canonical unsigned CRC-32 value (check
+  value 3421780262, 0xCBF43926) instead of a signed `Int32` reinterpretation —
+  and the module's remaining `Int32` uses (`SecurityError.WeakSalt` /
+  `WeakIterations` fields, the `iterations` parameters) align with
+  `Standard.Encoding`'s `Integer`, changing the stdlib ABI pin.
+
+- **BREAKING: `DivisionError` is no longer a built-in error** (#355, ADR-0009).
+  Division by zero is a *defect* — it throws at runtime, is never a domain
+  outcome, and carries no error-union representation — so the previously
+  auto-synthesized `DivisionError` is removed from the built-in surface. An
+  unguarded divisor is still the compile error `TRULIC2053`, and a divisor guard
+  now rejects the author's own domain error (`check d != 0 rejects MyError`)
+  rather than a built-in. `rejects DivisionError` referencing the old built-in
+  now resolves like any other undeclared type (`TRULIC2001`); a user may still
+  declare an error named `DivisionError`. The language reference's §4.8 division
+  section is rewritten into one coherent story (real Decimal division, defect
+  divisor guards, explicit integer narrowing).
+
+- **Upgraded Spectre.Console to 0.55.x** (`Spectre.Console` 0.55.2,
+  `Spectre.Console.Cli` 0.55.0 — the CLI package now versions separately). The
+  command contract gains a `CancellationToken`, now observed across the
+  long-running commands: `compile verify` forwards it into the verification
+  runtime, `check` / `docs` / `proof status` honor it in their per-file loops,
+  and `lsp` threads it into the language-server bootstrap — so Ctrl-C cancels a
+  run.
+
 ### Added
 
 - **Pinned `VerificationResult` schema** (#293). The four-state
@@ -91,30 +145,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   precondition check** quick-fix, or across a tree with the new `compile fix`
   command. Every `TRULIC6xxx` code is overridable via `trulic.json`. Allocates
   the `6xxx` diagnostic range for refactoring suggestions.
-
-### Changed
-
-- **BREAKING: `DivisionError` is no longer a built-in error** (#355, ADR-0009).
-  Division by zero is a *defect* — it throws at runtime, is never a domain
-  outcome, and carries no error-union representation — so the previously
-  auto-synthesized `DivisionError` is removed from the built-in surface. An
-  unguarded divisor is still the compile error `TRULIC2053`, and a divisor guard
-  now rejects the author's own domain error (`check d != 0 rejects MyError`)
-  rather than a built-in. `rejects DivisionError` referencing the old built-in
-  now resolves like any other undeclared type (`TRULIC2001`); a user may still
-  declare an error named `DivisionError`. The language reference's §4.8 division
-  section is rewritten into one coherent story (real Decimal division, defect
-  divisor guards, explicit integer narrowing).
-
-- **Upgraded Spectre.Console to 0.55.x** (`Spectre.Console` 0.55.2,
-  `Spectre.Console.Cli` 0.55.0 — the CLI package now versions separately). The
-  command contract gains a `CancellationToken`, now observed across the
-  long-running commands: `compile verify` forwards it into the verification
-  runtime, `check` / `docs` / `proof status` honor it in their per-file loops,
-  and `lsp` threads it into the language-server bootstrap — so Ctrl-C cancels a
-  run.
-
-### Fixed
 
 - **Source generator crashed on same-named types across modules** (#234). Two
   modules legitimately declaring a type with the same simple name in different

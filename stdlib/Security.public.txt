@@ -5,10 +5,10 @@ union HashAlgorithm
   SHA512
 
 error SecurityError
-  WeakSalt(ActualLength: Int32, MinimumLength: Int32)
-  WeakIterations(Actual: Int32, Minimum: Int32)
+  WeakSalt(ActualLength: Integer, MinimumLength: Integer)
+  WeakIterations(Actual: Integer, Minimum: Integer)
 
-public extern Crc32(data: Bytes): Int32
+public extern Crc32(data: Bytes): Integer
 
 public extern HmacSha256(key: Bytes, data: Bytes): Bytes
 
@@ -16,9 +16,9 @@ public extern HmacSha512(key: Bytes, data: Bytes): Bytes
 
 public extern Md5(data: Bytes): Bytes
 
-public extern Pbkdf2(password: String, salt: Bytes, iterations: Int32, hashAlgorithm: HashAlgorithm): Result<String, SecurityError>
+public extern Pbkdf2(password: String, salt: Bytes, iterations: Integer, hashAlgorithm: HashAlgorithm): Result<String, SecurityError>
 
-public extern Pbkdf2Bytes(password: String, salt: Bytes, iterations: Int32, hashAlgorithm: HashAlgorithm): Result<Bytes, SecurityError>
+public extern Pbkdf2Bytes(password: String, salt: Bytes, iterations: Integer, hashAlgorithm: HashAlgorithm): Result<Bytes, SecurityError>
 
 public extern Sha1(data: Bytes): Bytes
 
@@ -26,4 +26,4 @@ public extern Sha256(data: Bytes): Bytes
 
 public extern Sha512(data: Bytes): Bytes
 
-public extern VerifyPbkdf2Bytes(storedHash: Bytes, password: String, salt: Bytes, iterations: Int32, hashAlgorithm: HashAlgorithm): Boolean
+public extern VerifyPbkdf2Bytes(storedHash: Bytes, password: String, salt: Bytes, iterations: Integer, hashAlgorithm: HashAlgorithm): Boolean

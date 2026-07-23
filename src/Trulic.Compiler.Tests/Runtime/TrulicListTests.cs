@@ -203,9 +203,36 @@ public class TrulicListTests
     [Fact]
     public void ImplicitConversion_FromImmutableList()
     {
+        // Value-type happy path: the conversion's null-element scan is skipped
+        // entirely for non-nullable value types (codegen hot path).
         TrulicList<int> list = System.Collections.Immutable.ImmutableList.Create(1, 2, 3);
         Assert.Equal(3, list.Length);
         Assert.Equal(2, list.Get(1));
+    }
+
+    [Fact]
+    public void ImplicitConversion_NullImmutableList_ThrowsArgumentNullException()
+    {
+        var ex = Assert.Throws<ArgumentNullException>(() =>
+        {
+            TrulicList<int> _ = (System.Collections.Immutable.ImmutableList<int>)null!;
+        });
+        Assert.Equal("list", ex.ParamName);
+    }
+
+    [Fact]
+    public void ImplicitConversion_NullElement_Throws_NamingListAndIndex()
+    {
+        // The conversion is a write boundary too (#475): generated code
+        // funnels LINQ results through it, so a null element must be rejected
+        // here as it is in Of.
+        var source = System.Collections.Immutable.ImmutableList.Create<string?>("a", null, "b");
+        var ex = Assert.Throws<ArgumentException>(() =>
+        {
+            TrulicList<string?> _ = source;
+        });
+        Assert.Equal("list", ex.ParamName);
+        Assert.Contains("index 1", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -218,12 +245,54 @@ public class TrulicListTests
         Assert.Equal(2, count);
     }
 
+    // --- No-null element policy (#475) ---
+
     [Fact]
-    public void GetHashCode_WithNullItems_DoesNotThrow()
+    public void Add_NullItem_ThrowsArgumentNullException() =>
+        Assert.Equal("item", Assert.Throws<ArgumentNullException>(
+            () => TrulicList.Of("a").Add(null!)).ParamName);
+
+    [Fact]
+    public void SetItem_NullValue_ThrowsArgumentNullException() =>
+        Assert.Equal("value", Assert.Throws<ArgumentNullException>(
+            () => TrulicList.Of("a").SetItem(0, null!)).ParamName);
+
+    [Fact]
+    public void Repeat_NullItem_ThrowsArgumentNullException_ForAnyCount()
     {
-        var list = TrulicList.Of<string?>("a", null, "b");
-        var other = TrulicList.Of<string?>("a", null, "b");
-        Assert.Equal(list.GetHashCode(), other.GetHashCode());
+        // One contract: a null item is rejected even for count <= 0, where the
+        // result would otherwise have been the empty list.
+        foreach (var count in new long[] { 2, 0, -5 })
+        {
+            var ex = Assert.Throws<ArgumentNullException>(
+                () => TrulicList.Repeat<string>(null!, count));
+            Assert.Equal("item", ex.ParamName);
+        }
+    }
+
+    [Fact]
+    public void Of_NullElement_Throws_NamingItemsAndIndex()
+    {
+        // Replaces the pre-#475 null-element equality scenario: a list can no
+        // longer be constructed around a null element at all.
+        var ex = Assert.Throws<ArgumentException>(() => TrulicList.Of("a", null!, "b"));
+        Assert.Equal("items", ex.ParamName);
+        Assert.Contains("index 1", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Of_NullArray_ThrowsArgumentNullException() =>
+        Assert.Equal("items", Assert.Throws<ArgumentNullException>(
+            () => TrulicList.Of<string>(null!)).ParamName);
+
+    [Fact]
+    public void UpdateItem_UpdateReturnsNull_ThrowsInvalidOperationException()
+    {
+        // Checked before SetItem so the delegate contract violation is named,
+        // instead of surfacing as SetItem's ArgumentNullException("value").
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => TrulicList.Of("a").UpdateItem(0, _ => null!));
+        Assert.Contains("UpdateItem", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

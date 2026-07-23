@@ -18,7 +18,14 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
 
     public int Length => Items.Count;
 
-    public TrulicList<T> Add(T item) => new(Items.Add(item));
+    // No-null element policy (#475): list elements are never null, rejected at
+    // every write boundary with an exception naming the parameter — the same
+    // contract as Option (#511) and TrulicMap (#517).
+    public TrulicList<T> Add(T item)
+    {
+        if (item is null) throw new ArgumentNullException(nameof(item));
+        return new(Items.Add(item));
+    }
 
     // Indices are Trulic `Integer` (64-bit). A list cannot hold more than
     // int.MaxValue elements, so any index outside [0, Length) is out of bounds —
@@ -27,7 +34,11 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
     // ArgumentOutOfRangeException. One failure, one exception type (#475).
     public T Get(long index) => Items[CheckIndex(index)];
 
-    public TrulicList<T> SetItem(long index, T value) => new(Items.SetItem(CheckIndex(index), value));
+    public TrulicList<T> SetItem(long index, T value)
+    {
+        if (value is null) throw new ArgumentNullException(nameof(value));
+        return new(Items.SetItem(CheckIndex(index), value));
+    }
 
     private int CheckIndex(long index)
     {
@@ -44,7 +55,14 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
         // nullable-reference-types enabled should fail with a named argument
         // error, not an opaque NullReferenceException.
         if (update is null) throw new ArgumentNullException(nameof(update));
-        return SetItem(index, update(Get(index)));
+        var result = update(Get(index));
+        // Checked before SetItem (#475): a null delegate result is a contract
+        // violation of `update`, and must be named as such rather than surface
+        // as SetItem's ArgumentNullException("value").
+        if (result is null)
+            throw new InvalidOperationException(
+                "TrulicList.UpdateItem delegate returned null; update must return a non-null value.");
+        return SetItem(index, result);
     }
 
     public bool Contains(T item) => Items.Contains(item);
@@ -89,10 +107,45 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
     public string ToString(string? format, IFormatProvider? formatProvider) =>
         $"[{string.Join(", ", Items.Select(item => InvariantFormat.FormatValue(item, format, formatProvider)))}]";
 
-    public static implicit operator TrulicList<T>(ImmutableList<T> list) => new(list);
+    public static implicit operator TrulicList<T>(ImmutableList<T> list)
+    {
+        if (list is null) throw new ArgumentNullException(nameof(list));
+        // The conversion is a write boundary too (#475): generated code
+        // funnels LINQ results through it. A null element is only
+        // representable when default(T) is null, so the scan is skipped
+        // entirely for non-nullable value types — this conversion sits on the
+        // codegen hot path for every map/filter/sort.
+        if (default(T) is null)
+        {
+            var i = 0;
+            foreach (var item in list)
+            {
+                if (item is null)
+                    throw new ArgumentException(
+                        $"Item at index {i} is null; TrulicList items must be non-null.",
+                        nameof(list));
+                i++;
+            }
+        }
+        return new(list);
+    }
 
     internal static TrulicList<T> CreateEmpty() => new(ImmutableList<T>.Empty);
-    internal static TrulicList<T> CreateFrom(T[] items) => new(ImmutableList.Create(items));
+
+    internal static TrulicList<T> CreateFrom(T[] items)
+    {
+        if (items is null) throw new ArgumentNullException(nameof(items));
+        for (var i = 0; i < items.Length; i++)
+        {
+            // No-null element policy (#475): ArgumentException naming the real
+            // parameter plus the offending index, matching TrulicMap.CreateFrom.
+            if (items[i] is null)
+                throw new ArgumentException(
+                    $"Item at index {i} is null; TrulicList items must be non-null.",
+                    nameof(items));
+        }
+        return new(ImmutableList.Create(items));
+    }
 }
 
 public static class TrulicList
@@ -108,6 +161,9 @@ public static class TrulicList
     /// </summary>
     public static TrulicList<T> Repeat<T>(T item, long count)
     {
+        // No-null element policy (#475): rejected before the count check so
+        // the contract is one rule, not a count-dependent one.
+        if (item is null) throw new ArgumentNullException(nameof(item));
         if (count <= 0)
             return TrulicList<T>.CreateEmpty();
         var items = new T[checked((int)count)];

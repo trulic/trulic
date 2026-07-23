@@ -31,31 +31,39 @@ public static partial class SecurityFunctions
     // The parameter floors (salt length, iteration minimum) are enforced by
     // the generated wrapper's check guards before these bodies run; the
     // Result form exists so those guards have SecurityError to reject into.
-    // The impls themselves are total over the guarded domain.
-    private static partial Result<string, SecurityError> Pbkdf2__Impl(string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm) =>
+    // One residue is not covered by the floors: an iteration count above
+    // int.MaxValue overflows the checked narrowing in DeriveKey and faults
+    // into the wrapper's SecurityError.Unexpected channel.
+    private static partial Result<string, SecurityError> Pbkdf2__Impl(string password, byte[] salt, long iterations, HashAlgorithm hashAlgorithm) =>
         Result.Ok<string, SecurityError>(Convert.ToBase64String(DeriveKey(password, salt, iterations, hashAlgorithm)));
 
-    private static partial Result<byte[], SecurityError> Pbkdf2Bytes__Impl(string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm) =>
+    private static partial Result<byte[], SecurityError> Pbkdf2Bytes__Impl(string password, byte[] salt, long iterations, HashAlgorithm hashAlgorithm) =>
         Result.Ok<byte[], SecurityError>(DeriveKey(password, salt, iterations, hashAlgorithm));
 
-    private static byte[] DeriveKey(string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm) =>
-        Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashName(hashAlgorithm), KeyLength(hashAlgorithm));
+    // `iterations` is Trulic Integer (64-bit); the BCL PBKDF2 takes int. The
+    // checked narrowing turns an absurd (> int.MaxValue) count into an
+    // OverflowException, surfaced by the generated wrapper as
+    // SecurityError.Unexpected rather than a silently-wrapped iteration count.
+    private static byte[] DeriveKey(string password, byte[] salt, long iterations, HashAlgorithm hashAlgorithm) =>
+        Rfc2898DeriveBytes.Pbkdf2(password, salt, checked((int)iterations), HashName(hashAlgorithm), KeyLength(hashAlgorithm));
 
-    private static partial bool VerifyPbkdf2Bytes__Impl(byte[] storedHash, string password, byte[] salt, int iterations, HashAlgorithm hashAlgorithm)
+    private static partial bool VerifyPbkdf2Bytes__Impl(byte[] storedHash, string password, byte[] salt, long iterations, HashAlgorithm hashAlgorithm)
     {
         // Derive the canonical key length, never `storedHash.Length`: an empty
         // or truncated stored hash would otherwise make FixedTimeEquals compare
         // only that many bytes (an empty stored hash matches any password).
-        var expected = Rfc2898DeriveBytes.Pbkdf2(password, salt, iterations, HashName(hashAlgorithm), KeyLength(hashAlgorithm));
+        var expected = Rfc2898DeriveBytes.Pbkdf2(password, salt, checked((int)iterations), HashName(hashAlgorithm), KeyLength(hashAlgorithm));
         return CryptographicOperations.FixedTimeEquals(storedHash, expected);
     }
 
-    private static partial int Crc32__Impl(byte[] data)
+    private static partial long Crc32__Impl(byte[] data)
     {
         uint crc = 0xFFFFFFFFu;
         foreach (var b in data)
             crc = (crc >> 8) ^ Crc32Table[(crc ^ b) & 0xFF];
-        return unchecked((int)(crc ^ 0xFFFFFFFFu));
+        // Trulic Integer return: the canonical unsigned CRC-32 value widened
+        // to long, not reinterpreted as a negative int (#475).
+        return crc ^ 0xFFFFFFFFu;
     }
 
     private static partial byte[] Md5__Impl(byte[] data) => MD5.HashData(data);

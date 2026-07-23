@@ -191,9 +191,13 @@ public class OptionTests
         // ArgumentNullException about "value" (an internal parameter). Map's
         // contract is now explicit: the selector must return a non-null value;
         // use Bind returning None to represent absence.
+        // Pinned exactly so a Contains("Map") can't silently match another
+        // combinator's message.
         var ex = Assert.Throws<InvalidOperationException>(
             () => Option.Some("x").Map(_ => (string?)null));
-        Assert.Contains("Map", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "Option.Map selector returned null; Map must return a non-null value. Use Bind returning None to represent absence.",
+            ex.Message);
     }
 
     [Fact]
@@ -236,6 +240,23 @@ public class OptionTests
     public void Filter_NullPredicate_Throws() =>
         Assert.Equal("predicate", Assert.Throws<ArgumentNullException>(
             () => Option.Some(1).Filter(null!)).ParamName);
+
+    // --- Delegate null-guards ---
+
+    [Fact]
+    public void Match_NullSomeDelegate_ThrowsArgumentNullException() =>
+        Assert.Equal("some", Assert.Throws<ArgumentNullException>(
+            () => Option.Some(1).Match<int>(null!, () => -1)).ParamName);
+
+    [Fact]
+    public void Match_NullNoneDelegate_ThrowsArgumentNullException() =>
+        Assert.Equal("none", Assert.Throws<ArgumentNullException>(
+            () => Option.Some(1).Match<int>(v => v, null!)).ParamName);
+
+    [Fact]
+    public void Bind_NullDelegate_ThrowsArgumentNullException() =>
+        Assert.Equal("bind", Assert.Throws<ArgumentNullException>(
+            () => Option.Some(1).Bind<int>(null!)).ParamName);
 
     [Fact]
     public void GetOrElse_Some_ReturnsValue_ThunkNotInvoked()

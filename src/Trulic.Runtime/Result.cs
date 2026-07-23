@@ -33,24 +33,62 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable
         ? _error
         : throw new InvalidOperationException("Cannot access Error of an Ok result.");
 
-    public TResult Match<TResult>(Func<T, TResult> ok, Func<E, TResult> error) =>
-        _isOk ? ok(_value) : error(_error);
+    public TResult Match<TResult>(Func<T, TResult> ok, Func<E, TResult> error)
+    {
+        // Both delegates are guarded regardless of which branch runs: a null
+        // handler is a caller bug even when this instance would not invoke it.
+        if (ok is null) throw new ArgumentNullException(nameof(ok));
+        if (error is null) throw new ArgumentNullException(nameof(error));
+        return _isOk ? ok(_value) : error(_error);
+    }
 
-    public Result<TResult, E> Map<TResult>(Func<T, TResult> map) =>
-        _isOk ? Result.Ok<TResult, E>(map(_value)) : Result.Error<TResult, E>(_error);
+    /// <summary>
+    /// Transforms the value channel, leaving an Error untouched.
+    /// </summary>
+    /// <remarks>
+    /// Contract (#475): on Ok, <paramref name="map"/> must return a non-null
+    /// value — Result holds no null (the <see cref="Option{T}.Map"/> contract
+    /// from #511), so a null result is a programming error and throws
+    /// <see cref="InvalidOperationException"/> naming the selector rather than
+    /// surfacing as the Ok factory's ArgumentNullException. On Error the
+    /// selector is not invoked; the existing error propagates via the private
+    /// constructor so even <c>default(Result&lt;,&gt;)</c> maps without throwing.
+    /// </remarks>
+    public Result<TResult, E> Map<TResult>(Func<T, TResult> map)
+    {
+        if (map is null) throw new ArgumentNullException(nameof(map));
+        if (!_isOk) return new Result<TResult, E>(_error, false);
+        var result = map(_value);
+        if (result is null)
+            throw new InvalidOperationException(
+                "Result.Map selector returned null; Map must return a non-null value.");
+        return Result.Ok<TResult, E>(result);
+    }
 
-    public Result<TResult, E> Bind<TResult>(Func<T, Result<TResult, E>> bind) =>
-        _isOk ? bind(_value) : Result.Error<TResult, E>(_error);
+    public Result<TResult, E> Bind<TResult>(Func<T, Result<TResult, E>> bind)
+    {
+        if (bind is null) throw new ArgumentNullException(nameof(bind));
+        return _isOk ? bind(_value) : new Result<TResult, E>(_error, false);
+    }
 
     /// <summary>
     /// Transforms the error channel, leaving an Ok untouched — the dual of
     /// <see cref="Map"/>. Without it, error-channel transforms collapse into
     /// nested <see cref="Match"/> calls. (#393)
     /// </summary>
+    /// <remarks>
+    /// Contract (#475): on Error, <paramref name="mapError"/> must return a
+    /// non-null error, mirroring <see cref="Map"/>'s selector contract.
+    /// </remarks>
     public Result<T, EResult> MapError<EResult>(Func<E, EResult> mapError)
     {
         if (mapError is null) throw new ArgumentNullException(nameof(mapError));
-        return _isOk ? Result.Ok<T, EResult>(_value) : Result.Error<T, EResult>(mapError(_error));
+        if (_isOk) return new Result<T, EResult>(_value);
+        var result = mapError(_error);
+        if (result is null)
+            throw new InvalidOperationException(
+                "Result.MapError selector returned null; MapError must return a non-null error.");
+        return Result.Error<T, EResult>(result);
     }
 
     public bool Equals(Result<T, E> other)
@@ -81,8 +119,22 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable
             ? $"Ok({InvariantFormat.FormatValue(_value, format, formatProvider)})"
             : $"Error({InvariantFormat.FormatValue(_error, format, formatProvider)})";
 
-    internal static Result<T, E> CreateOk(T value) => new(value);
-    internal static Result<T, E> CreateError(E error) => new(error, false);
+    // No-null policy (#475): wrapped values are never null, rejected at the
+    // write boundary like Option.CreateSome (#511). The guards live in this
+    // single factory funnel; default(Result<,>) still exists as a struct with
+    // a null error payload and still hashes/compares without throwing — the
+    // policy governs the factories, not the default value.
+    internal static Result<T, E> CreateOk(T value)
+    {
+        if (value is null) throw new ArgumentNullException(nameof(value));
+        return new(value);
+    }
+
+    internal static Result<T, E> CreateError(E error)
+    {
+        if (error is null) throw new ArgumentNullException(nameof(error));
+        return new(error, false);
+    }
 }
 
 public static class Result
