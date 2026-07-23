@@ -126,13 +126,13 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable
     // policy governs the factories, not the default value.
     internal static Result<T, E> CreateOk(T value)
     {
-        if (value == null) throw new ArgumentNullException(nameof(value));
+        if (value is null) throw new ArgumentNullException(nameof(value));
         return new(value);
     }
 
     internal static Result<T, E> CreateError(E error)
     {
-        if (error == null) throw new ArgumentNullException(nameof(error));
+        if (error is null) throw new ArgumentNullException(nameof(error));
         return new(error, false);
     }
 }

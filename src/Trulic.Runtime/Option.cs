@@ -113,7 +113,7 @@ public readonly struct Option<T> : IEquatable<Option<T>>, IFormattable
 
     internal static Option<T> CreateSome(T value)
     {
-        if (value == null) throw new ArgumentNullException(nameof(value));
+        if (value is null) throw new ArgumentNullException(nameof(value));
         return new(value);
     }
     internal static Option<T> CreateNone() => default;
