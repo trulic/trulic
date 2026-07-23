@@ -528,6 +528,24 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
+    /// #365 for a refined alias's <c>check</c> clauses — executable code roots
+    /// like any other (CodeRootEnumerator's contract). The scope binds
+    /// <c>value</c> to the alias's base type.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        TypeAliasDecl alias, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var scope = new Dictionary<string, TypeRef>(StringComparer.Ordinal)
+        {
+            ["value"] = alias.BaseType,
+        };
+        foreach (var root in CheckClauseRoots(alias.Checks))
+            CollectGovernedWrites(root, scope, symbols, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
     /// #365 for a whole shape: its <c>check</c> clauses plus the expression
     /// roots its transition arrows lower (check conditions, rejects payloads,
     /// target payloads, with-update values). An arrow's own with-updates are

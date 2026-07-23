@@ -2798,6 +2798,356 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void With_QualifiedBase_InShapeCheckClause_ProducesTRULIC2092()
+    {
+        // Review B1: fields are PascalCase, so a dotted base in a check clause
+        // parses as QualifiedIdentifierExpr (uppercase-rooted), not
+        // MemberAccessExpr — the resolver must walk it through field types.
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union ItemStatus { Pending, Packed }
+            shape Item {
+              Status: ItemStatus
+              transitions on Status {
+                Pack() {
+                  Pending => Packed
+                }
+              }
+            }
+            shape Wrapper {
+              Inner: Item
+            }
+            error Bad { No }
+            shape Holder {
+              W: Wrapper
+              check (W.Inner with { Status: ItemStatus.Packed }) == W.Inner rejects Bad.No
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var holder = module.Declarations.OfType<ShapeDecl>().First(s => s.Name == "Holder");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(holder, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Item", error.Message);
+        Assert.Equal(17, error.Location.Line);
+    }
+
+    [Fact]
+    public void With_IndexedBase_GovernedWrite_ProducesTRULIC2092()
+    {
+        // Review B2: the indexed-BASE respelling of the covered deep-path form
+        // — `c.Items[0] with { Status: X }` — peels the element type exactly
+        // like `c with { Items[0].Status: X }` does.
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            shape Cart {
+              Items: List<Order>
+            }
+            pure ResetFirst(c: Cart): Order {
+              return c.Items[0] with { Status: OrderStatus.Draft };
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var resetFirst = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "ResetFirst");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(resetFirst, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(15, error.Location.Line);
+    }
+
+    [Fact]
+    public void With_IfExpressionBase_BothBranchesAgree_ProducesTRULIC2092()
+    {
+        // Review B2: an if-expression base resolves when both branches resolve
+        // to the same declared type.
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            pure Pick(a: Order, b: Order, cond: Boolean): Order {
+              return (if (cond) { a } else { b }) with { Status: OrderStatus.Draft };
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var pick = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Pick");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(pick, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(12, error.Location.Line);
+    }
+
+    [Fact]
+    public void With_IfExpressionBase_BranchTypesDiffer_NoTRULIC2092()
+    {
+        // Diverging branch types cannot be attributed to one declaration —
+        // stay silent rather than guess a branch.
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            shape Free {
+              Status: OrderStatus
+            }
+            pure Pick(a: Order, b: Free, cond: Boolean): Free {
+              return (if (cond) { a } else { b }) with { Status: OrderStatus.Draft };
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var pick = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Pick");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(pick, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+    }
+
+    [Fact]
+    public void With_QualifiedVariantConstruction_NotMisattributedToFunction_NoTRULIC2092()
+    {
+        // Review B3: `Extra.Cancelled("x")` is a union variant construction. A
+        // bare-name fallback to a user function that happens to be named
+        // `Cancelled` would misattribute the value's type to that function's
+        // return shape and emit a WRONG hard error on a union-typed value.
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union ItemStatus { Pending, Packed }
+            shape Item {
+              Status: ItemStatus
+              transitions on Status {
+                Pack() {
+                  Pending => Packed
+                }
+              }
+            }
+            union Extra { Missing, Cancelled(Reason: String) }
+            pure Cancelled(reason: String): Item {
+              return Item { Status: ItemStatus.Pending };
+            }
+            pure Probe(): Extra {
+              return Extra.Cancelled("x") with { Status: ItemStatus.Packed };
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var probe = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Probe");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(probe, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+    }
+
+    [Fact]
+    public void With_AliasQualifiedImportedCallBase_GovernedWrite_ProducesTRULIC2092()
+    {
+        // Review B3 companion pin: an alias-qualified imported function call
+        // (`Shared.MakeOrder()`) resolves through the joined qualified name the
+        // import registered — dropping the bare-name fallback must not lose it.
+        var sharedModule = TrulicParser.Parse("""
+            module Shared
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            pure MakeOrder(): Order {
+              return Order { Status: OrderStatus.Draft };
+            }
+            """);
+        var sharedTable = new SymbolTable(sharedModule.Name);
+        sharedTable.Register(sharedModule);
+
+        var probeModule = TrulicParser.Parse("""
+            module Test.Probe
+            import Shared
+            pure Reset(): Order {
+              return Shared.MakeOrder() with { Status: OrderStatus.Draft };
+            }
+            """);
+        var probeTable = new SymbolTable(probeModule.Name);
+        probeTable.Register(probeModule);
+        probeTable.ImportFrom(sharedTable, probeModule.Imports[0]);
+        var reset = probeModule.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Reset");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(reset, probeTable);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(4, error.Location.Line);
+    }
+
+    [Fact]
+    public void With_OptionValueBase_GovernedWrite_ProducesTRULIC2092()
+    {
+        // Review M1: `.Value` on an Option<T> field peels to T (mirroring the
+        // binder's .Value peeling), so the unwrapped write is attributed.
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            shape Holder {
+              MaybeOrder: Option<Order>
+            }
+            pure Reset(h: Holder): Order {
+              return h.MaybeOrder.Value with { Status: OrderStatus.Draft };
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var reset = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Reset");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(reset, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(15, error.Location.Line);
+    }
+
+    [Fact]
+    public void With_FilterChainLambda_GovernedWrite_ProducesTRULIC2092()
+    {
+        // Review M2: a same-shape intrinsic (`filter`) keeps the receiver's
+        // type, so the chained `map` lambda still binds the element type.
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            shape Cart {
+              Items: List<Order>
+            }
+            pure ShipDrafts(c: Cart): Cart {
+              return c with { Items: c.Items.filter(o => o.Status == OrderStatus.Draft).map(o => o with { Status: OrderStatus.Shipped }) };
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var shipDrafts = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "ShipDrafts");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(shipDrafts, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(15, error.Location.Line);
+    }
+
+    [Fact]
+    public void With_GovernedWrite_InTypeAliasCheck_ProducesTRULIC2092()
+    {
+        // Review M3: a refined alias's check clauses are executable code roots
+        // (CodeRootEnumerator's contract) and must be walked like shape checks.
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            error Bad { No }
+            type Verified: Decimal
+              check (Order { Status: OrderStatus.Draft } with { Status: OrderStatus.Shipped }).Status == OrderStatus.Shipped rejects Bad.No
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var alias = module.Declarations.OfType<TypeAliasDecl>().First(a => a.Name == "Verified");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(alias, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(13, error.Location.Line);
+
+        // And through the full pipeline (SemanticAnalyzer wiring).
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.Equal(1, result.Diagnostics.Count(d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite));
+    }
+
+    [Fact]
+    public void With_ResultMatchArmBindings_GovernedWrite_ProducesTRULIC2092()
+    {
+        // Review M5c pin: Ok/Error bindings type from the subject's declared
+        // Result<T, E> arguments.
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            error Fail { Broken }
+            pure Reset(r: Result<Order, Fail>, fallback: Order): Order {
+              return match r {
+                Ok(o)    => o with { Status: OrderStatus.Draft }
+                Error(e) => fallback
+              };
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var reset = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Reset");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(reset, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(14, error.Location.Line);
+    }
+
+    [Fact]
     public void With_UnresolvableBase_NoTRULIC2092()
     {
         // A base whose type cannot be resolved must stay silent rather than
