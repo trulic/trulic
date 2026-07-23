@@ -340,6 +340,48 @@ public class LexerTests
     }
 
     [Fact]
+    public void StringLiteral_NfdSource_IsNormalizedToNfc()
+    {
+        // #375: string literal VALUES are NFC-normalized at lex time, so
+        // `check value == "café"` behaves identically whether the editor saved
+        // the literal as NFC (é) or NFD (e + combining U+0301). Only the value
+        // is normalized — the token span still covers the raw source characters.
+        var token = FirstNonNewline("\"cafe\u0301\"");
+        Assert.Equal(TokenKind.StringLiteral, token.Kind);
+        Assert.Equal("caf\u00e9", token.Value);
+        // The NFD source is 6 chars + 2 quotes; the span reflects the source.
+        Assert.Equal(1, token.Column);
+        Assert.Equal(9, token.EndColumn);
+    }
+
+    [Fact]
+    public void StringLiteral_NfdViaEscapes_IsNormalizedToNfc()
+    {
+        // A combining mark written as a `\uXXXX` escape composes the same way:
+        // the pinned semantics is "string values are NFC", however produced.
+        var token = FirstNonNewline("\"cafe\\u0301\"");
+        Assert.Equal("caf\u00e9", token.Value);
+    }
+
+    [Fact]
+    public void StringLiteral_LoneSurrogateEscape_PassesThroughUnchanged()
+    {
+        // Ill-formed UTF-16 (a lone surrogate via \uD800) cannot be normalized;
+        // the lexer must not crash and keeps the raw value.
+        var token = FirstNonNewline("\"\\ud800\"");
+        Assert.Equal(TokenKind.StringLiteral, token.Kind);
+        Assert.Equal("\ud800", token.Value);
+    }
+
+    [Fact]
+    public void StringLiteral_AstralCharacters_RoundTrip()
+    {
+        // "👍" (U+1F44D) is already NFC; normalization must not disturb it.
+        var token = FirstNonNewline("\"\U0001F44D\"");
+        Assert.Equal("\U0001F44D", token.Value);
+    }
+
+    [Fact]
     public void BackslashBeforeNewline_EndsStringAndKeepsLineNumbersInSync()
     {
         // A `\` immediately before a line terminator is NOT a continuation
