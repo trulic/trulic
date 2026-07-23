@@ -5,7 +5,7 @@ namespace Trulic.Runtime;
 
 /// <summary>
 /// Canonical string semantics used by generated code (#375): <c>.length</c>
-/// counts Unicode code points (scalar values), comparison is ordinal, and NFC
+/// counts Unicode code points, comparison is ordinal, and NFC
 /// normalization happens at the ingest boundary. Centralizing the semantics
 /// here keeps every emitted call site on one verified implementation instead
 /// of inheriting host defaults (UTF-16 <c>string.Length</c>, culture-sensitive
@@ -15,7 +15,7 @@ public static class TrulicString
 {
     /// <summary>
     /// The Trulic <c>.length</c> of a string: the number of Unicode code
-    /// points (scalar values), not UTF-16 code units — <c>"👍"</c> has length
+    /// points, not UTF-16 code units — <c>"👍"</c> has length
     /// 1. A surrogate pair counts as one; a lone (ill-formed) surrogate counts
     /// as one code point rather than throwing, so length is total. Combining
     /// marks count individually (length is code points, not grapheme
@@ -30,7 +30,8 @@ public static class TrulicString
         {
             count++;
             // netstandard2.0 has no Rune/EnumerateRunes; a surrogate-pair-aware
-            // scan is equivalent for counting scalar values.
+            // scan is equivalent for counting code points (a lone surrogate
+            // counts as one).
             if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
                 i++;
         }
