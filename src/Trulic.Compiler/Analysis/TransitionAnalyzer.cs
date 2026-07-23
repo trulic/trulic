@@ -606,7 +606,13 @@ public static class TransitionAnalyzer
     /// initializer); match-arm payload bindings are typed from the matched
     /// variant's declared payload (or the built-in Option/Result type
     /// arguments); any binding whose type cannot be resolved is REMOVED so a
-    /// stale outer type is never consulted.
+    /// stale outer type is never consulted. Default traversal is
+    /// <see cref="AstWalk.Children"/>, which the binder convergence gate
+    /// (<c>BindingWalkConvergenceTests</c>) pins — a new AST node kind fails
+    /// that gate until AstWalk covers it, so this walk inherits traversal of
+    /// new constructs automatically; only the scope-bearing kinds
+    /// (Block / MatchExpr / CallExpr-with-lambda / LambdaExpr / WithExpr) are
+    /// special-cased here.
     /// </summary>
     private static void CollectGovernedWrites(
         AstNode node,
@@ -714,9 +720,13 @@ public static class TransitionAnalyzer
     /// <summary>
     /// The declared type a <c>with</c> base (or <c>let</c> initializer)
     /// denotes, or null when unresolvable: a bare identifier via the scope, a
-    /// member chain via shape/entity fields, a nested <c>with</c> via its own
-    /// base (a with-update preserves the base's type), a construction via its
-    /// constructed type, and a call via the callee's declared return type.
+    /// member / qualified chain via shape/entity fields (with Option/Result
+    /// <c>.Value</c> peeling), an indexed access via the collection's element
+    /// type, a nested <c>with</c> via its own base (a with-update preserves
+    /// the base's type), a construction via its constructed type, a call via
+    /// the callee's declared return type (or the receiver's type for a
+    /// same-shape intrinsic chain), and an if-expression when both branches
+    /// agree.
     /// </summary>
     private static TypeRef? ResolveValueType(
         AstNode node, Dictionary<string, TypeRef> scope, SymbolTable symbols)
@@ -728,37 +738,108 @@ public static class TransitionAnalyzer
             case MemberAccessExpr member:
             {
                 var objectType = ResolveValueType(member.Object, scope, symbols);
-                return objectType is null ? null : FieldTypeRef(objectType.Name, member.MemberName, symbols);
+                return objectType is null ? null : MemberStep(objectType, member.MemberName, symbols);
             }
+            case QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified:
+            {
+                // An uppercase-rooted dotted chain (`W.Inner` in a check clause,
+                // where fields are PascalCase) parses as a qualified identifier,
+                // not a member access — walk it through the same field steps.
+                if (!scope.TryGetValue(qualified.Parts[0], out var current))
+                    return null;
+                for (var i = 1; i < qualified.Parts.Count; i++)
+                {
+                    var next = MemberStep(current, qualified.Parts[i], symbols);
+                    if (next is null)
+                        return null;
+                    current = next;
+                }
+                return current;
+            }
+            case IndexExpr index:
+            {
+                var collectionType = ResolveValueType(index.Collection, scope, symbols);
+                return collectionType is null ? null : ElementTypeRef(collectionType);
+            }
+            case IfExpr ifExpr:
+            {
+                // Attribute only when both branches agree — a diverging branch
+                // pair cannot be pinned to one declaration.
+                var thenType = ResolveValueType(ifExpr.ThenBranch, scope, symbols);
+                var elseType = ResolveValueType(ifExpr.ElseBranch, scope, symbols);
+                return thenType is not null && elseType is not null
+                    && string.Equals(thenType.Name, elseType.Name, StringComparison.Ordinal)
+                    ? thenType
+                    : null;
+            }
+            case Block { Statements.Count: 0, TrailingExpr: not null } block:
+                // An if-expression branch is a statement-less block whose value
+                // is its trailing expression. A block WITH statements may bind
+                // lets this scope doesn't carry — leave it unresolved.
+                return ResolveValueType(block.TrailingExpr, scope, symbols);
             case WithExpr with:
                 return ResolveValueType(with.Base, scope, symbols);
             case ConstructExpr construct:
                 return construct.Type;
             case CallExpr call:
-                return CalleeReturnType(call, symbols);
+                return CalleeReturnType(call, scope, symbols);
             default:
                 return null;
         }
     }
 
     /// <summary>
-    /// The declared return type of a user-function call
-    /// (<c>MakeOrder()</c> / <c>Shared.MakeOrder()</c>), or null when the
-    /// target is not a resolvable function — a variant construction
-    /// (<c>Cancelled(reason)</c>) or intrinsic resolves no function entry and
-    /// stays untyped.
+    /// One member step of a base-type chain: the declared shape/entity field
+    /// type, or — mirroring the binder's <c>.Value</c> peeling — the wrapped
+    /// type for <c>.Value</c> on an <c>Option&lt;T&gt;</c> /
+    /// <c>Result&lt;T, E&gt;</c> value.
     /// </summary>
-    private static TypeRef? CalleeReturnType(CallExpr call, SymbolTable symbols)
+    private static TypeRef? MemberStep(TypeRef objectType, string memberName, SymbolTable symbols)
     {
-        var entry = call.Target switch
+        var field = FieldTypeRef(objectType.Name, memberName, symbols);
+        if (field is not null)
+            return field;
+        if (memberName == "Value"
+            && objectType is { Name: "Option", TypeArgs.Count: 1 } or { Name: "Result", TypeArgs.Count: 2 })
+            return objectType.TypeArgs[0];
+        return null;
+    }
+
+    /// <summary>
+    /// Intrinsic member calls whose result type equals the receiver's type
+    /// (<c>filter</c>/<c>sort</c> return the same list, <c>add</c>/<c>set</c>
+    /// the same collection), so a chain like
+    /// <c>Items.filter(p).map(…)</c> keeps its element type. <c>map</c> is
+    /// deliberately absent — its result element is the lambda's result type,
+    /// which this walk does not model (the honest residual).
+    /// </summary>
+    private static readonly HashSet<string> SameShapeIntrinsics =
+        new(StringComparer.Ordinal) { "filter", "sort", "add", "set" };
+
+    /// <summary>
+    /// The declared return type of a user-function call — <c>MakeOrder()</c>,
+    /// or <c>Shared.MakeOrder()</c> via the joined alias-qualified name the
+    /// import registered — or the receiver's own type for a same-shape
+    /// intrinsic chain (<c>Items.filter(p)</c>). No bare-last-segment
+    /// fallback: <c>Extra.Cancelled("x")</c> is a variant construction, and
+    /// falling back to a user function that happens to share the variant's
+    /// name would misattribute the value's type (#365 review).
+    /// </summary>
+    private static TypeRef? CalleeReturnType(
+        CallExpr call, Dictionary<string, TypeRef> scope, SymbolTable symbols)
+    {
+        switch (call.Target)
         {
-            IdentifierExpr id => symbols.ResolveFunction(id.Name),
-            QualifiedIdentifierExpr q =>
-                symbols.ResolveFunction(string.Join(".", q.Parts))
-                ?? symbols.ResolveFunction(q.Parts[^1]),
-            _ => null,
-        };
-        return (entry?.Declaration as FunctionDecl)?.ReturnType;
+            case IdentifierExpr id:
+                return (symbols.ResolveFunction(id.Name)?.Declaration as FunctionDecl)?.ReturnType;
+            case QualifiedIdentifierExpr q:
+                return (symbols.ResolveFunction(string.Join(".", q.Parts))?.Declaration as FunctionDecl)
+                    ?.ReturnType;
+            case MemberAccessExpr member when SameShapeIntrinsics.Contains(member.MemberName):
+                return ResolveValueType(member.Object, scope, symbols);
+            default:
+                return null;
+        }
     }
 
     /// <summary>
@@ -845,16 +926,29 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
+    /// Intrinsic member calls whose unary lambda argument ranges over the
+    /// receiver's ELEMENT — <c>map</c>/<c>filter</c>/<c>sort</c> and the
+    /// predicate quantifiers. <c>fold</c>/<c>reduce</c> take a curried
+    /// accumulator lambda, which the caller already excludes (a curried
+    /// lambda's body is itself a lambda).
+    /// </summary>
+    private static readonly HashSet<string> ElementLambdaIntrinsics =
+        new(StringComparer.Ordinal)
+        {
+            "map", "filter", "sort", "any", "exists", "some", "all", "forall", "every",
+        };
+
+    /// <summary>
     /// The element type a unary lambda parameter binds to when passed to a
     /// collection element method — the receiver's <c>List&lt;T&gt;</c> element
-    /// (or <c>Map&lt;K, V&gt;</c> value) for <c>map</c> / <c>filter</c> /
-    /// <c>updateItem</c>; null for any other method or an unresolvable
-    /// receiver.
+    /// (or <c>Map&lt;K, V&gt;</c> value) for an
+    /// <see cref="ElementLambdaIntrinsics"/> call; null for any other method
+    /// or an unresolvable receiver.
     /// </summary>
     private static TypeRef? LambdaElementType(
         MemberAccessExpr member, Dictionary<string, TypeRef> scope, SymbolTable symbols)
     {
-        if (member.MemberName is not ("map" or "filter" or "updateItem"))
+        if (!ElementLambdaIntrinsics.Contains(member.MemberName))
             return null;
         var receiver = ResolveValueType(member.Object, scope, symbols);
         return receiver is null ? null : ElementTypeRef(receiver);

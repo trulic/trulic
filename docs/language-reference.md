@@ -781,7 +781,7 @@ shape Order {
 6. **Immutable Updates**: The `with { ... }` clause specifies additional field updates that occur during the transition.
 7. **Validation**: Use `check ... rejects` clauses to add business rule validation to transitions.
 8. **Forbidden Paths**: Use `forbidden` declarations to explicitly ban state transitions at compile time.
-9. **Governed Field**: Declaring `transitions on Status` makes the transition arrows the only way to change `Status`. A `with { Status: ... }` update outside the transitions block — including deep paths like `with { Items[0].Status: ... }` — is a compile-time error (`TRULIC2092`), because it would bypass the graph and re-enter states the arrows (and `forbidden` paths) rule out. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
+9. **Governed Field**: Declaring `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and `map`/`filter` lambda parameters — because such a write bypasses the graph and re-enters states the arrows (and `forbidden` paths) rule out. A value whose type the analyzer cannot attribute (for example an element of a `map` result, whose element type is not modeled) is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
 
 **Tooling Behavior:**
 

@@ -336,6 +336,8 @@ public sealed class SemanticAnalyzer
                 AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(shape, table));
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
                 AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(entity, table));
+            foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(alias, table));
         }
 
         // Phase 11: entity identity resolution
