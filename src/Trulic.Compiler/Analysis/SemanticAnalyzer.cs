@@ -322,9 +322,11 @@ public sealed class SemanticAnalyzer
         // TRULIC2092). A plain `with { Status: … }` — or a deep-path
         // `with { Items[0].Status: … }` — bypasses the transition graph, so a
         // forbidden edge would be trivially re-enterable. Runs over the same
-        // positions as phase 10; transition-arrow with-updates live inside the
-        // transitions block and are never walked here (they ARE the sanctioned
-        // path), and construction is exempt (initial state, not an edge).
+        // positions as phase 10. An arrow's own FieldAssignment updates are the
+        // sanctioned path and are not flagged, but the EXPRESSIONS inside an
+        // arrow (check conditions, payloads, with-update values) are walked so
+        // a nested `with` writing another declaration's governed field is still
+        // caught. Construction is exempt (initial state, not an edge).
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];

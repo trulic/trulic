@@ -858,8 +858,11 @@ public static class TransitionAnalyzer
         // subject's Option type argument.
         if (pattern is SomeExpr { Value: IdentifierExpr someBinding })
         {
-            yield return (someBinding.Name,
-                subjectType is { Name: "Option", TypeArgs.Count: 1 } ? subjectType.TypeArgs[0] : null);
+            if (someBinding.Name != "_")
+            {
+                yield return (someBinding.Name,
+                    subjectType is { Name: "Option", TypeArgs.Count: 1 } ? subjectType.TypeArgs[0] : null);
+            }
             yield break;
         }
 
