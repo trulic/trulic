@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
@@ -270,6 +271,118 @@ public sealed class StringSemanticsE2ETests
             """, "Test.StrRt.StrRtFunctions", "Thumb");
 
         Assert.Equal(ThumbsUp, (string)thumb.Invoke(null, new object[] { true })!);
+    }
+
+    [Fact]
+    public void Sort_StringKey_IsOrdinal_RegardlessOfCurrentCulture()
+    {
+        // `.sort` with a raw String key must order by ordinal code points, not
+        // the machine locale: every linguistic comparer (en-US, invariant, …)
+        // orders "a" before "B", ordinal orders "B" (66) before "a" (97). The
+        // culture is pinned in-test so the discriminator cannot depend on the
+        // host's ambient locale.
+        var assembly = LoadAssembly("""
+            module Test.StrSort
+
+            shape Person {
+              Name: String
+            }
+
+            pure Sorted(items: List<String>): List<String>
+              verify "sorts ordinally" { (["b", "a"]) == ["a", "b"] }
+            {
+              return items.sort(s => s);
+            }
+
+            pure ByName(people: List<Person>): List<Person>
+              verify "sorts by name" {
+                ([Person { Name: "b" }, Person { Name: "a" }])
+                  == [Person { Name: "a" }, Person { Name: "b" }]
+              }
+            {
+              return people.sort(p => p.Name);
+            }
+            """);
+        var functions = assembly.GetType("Test.StrSort.StrSortFunctions")!;
+        var sorted = functions.GetMethod("Sorted", BindingFlags.Public | BindingFlags.Static)!;
+
+        var previous = Thread.CurrentThread.CurrentCulture;
+        try
+        {
+            foreach (var culture in new[]
+            {
+                CultureInfo.GetCultureInfo("en-US"),
+                CultureInfo.InvariantCulture,
+            })
+            {
+                Thread.CurrentThread.CurrentCulture = culture;
+                var result = (TrulicList<string>)sorted.Invoke(null, new object[] { TrulicList.Of("a", "B") })!;
+                Assert.Equal(TrulicList.Of("B", "a"), result);
+            }
+        }
+        finally
+        {
+            Thread.CurrentThread.CurrentCulture = previous;
+        }
+
+        // Field-selector form (`p => p.Name`): same ordinal order.
+        var personType = assembly.GetType("Test.StrSort.Person")!;
+        var ctor = personType.GetConstructor(new[] { typeof(string) })!;
+        var byName = functions.GetMethod("ByName", BindingFlags.Public | BindingFlags.Static)!;
+        var people = TrulicListOf(personType, ctor.Invoke(new object[] { "a" }), ctor.Invoke(new object[] { "B" }));
+        var byNameResult = (System.Collections.IEnumerable)byName.Invoke(null, new[] { people })!;
+        var names = byNameResult.Cast<object>()
+            .Select(p => (string)personType.GetProperty("Name")!.GetValue(p)!)
+            .ToList();
+        Assert.Equal(new[] { "B", "a" }, names);
+    }
+
+    [Fact]
+    public void Sort_StringAliasKey_IsOrdinal()
+    {
+        // A constrained-alias key sorts through the alias's own CompareTo,
+        // which is ordinal for string bases — the alias-keyed and raw-string
+        // sorts must order the same strings identically.
+        var assembly = LoadAssembly("""
+            module Test.AliasSort
+
+            type Code: String
+              check value.length > 0 rejects InvalidCode("must be non-empty")
+
+            pure Sorted(items: List<Code>): List<Code>
+              verify "sorts codes" { (["b", "a"]) == ["a", "b"] }
+            {
+              return items.sort(c => c);
+            }
+            """);
+
+        var codeType = assembly.GetType("Test.AliasSort.Code")!;
+        var fromString = codeType
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == "op_Implicit"
+                && m.ReturnType == codeType
+                && m.GetParameters() is [{ ParameterType: var p }] && p == typeof(string));
+        var items = TrulicListOf(codeType,
+            fromString.Invoke(null, new object[] { "a" })!,
+            fromString.Invoke(null, new object[] { "B" })!);
+
+        var functions = assembly.GetType("Test.AliasSort.AliasSortFunctions")!;
+        var sorted = functions.GetMethod("Sorted", BindingFlags.Public | BindingFlags.Static)!;
+        var result = (System.Collections.IEnumerable)sorted.Invoke(null, new[] { items })!;
+        var values = result.Cast<object>().Select(c => c.ToString()).ToList();
+        Assert.Equal(new[] { "B", "a" }, values);
+    }
+
+    /// <summary>Builds a <c>TrulicList&lt;T&gt;</c> for a reflection-only element type.</summary>
+    private static object TrulicListOf(Type elementType, params object[] elements)
+    {
+        var array = Array.CreateInstance(elementType, elements.Length);
+        for (var i = 0; i < elements.Length; i++)
+            array.SetValue(elements[i], i);
+        var of = typeof(TrulicList).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == "Of" && m.IsGenericMethodDefinition)
+            .MakeGenericMethod(elementType);
+        return of.Invoke(null, new object[] { array })!;
     }
 
     private static MethodInfo LoadFunction(string source, string functionsTypeName, string methodName)
