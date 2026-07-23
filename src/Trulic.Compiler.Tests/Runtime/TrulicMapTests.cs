@@ -230,6 +230,25 @@ public class TrulicMapTests
     }
 
     [Fact]
+    public void Of_NullEntriesArray_ThrowsArgumentNullException() =>
+        // Guarded before anything touches the array, matching TrulicList.Of.
+        Assert.Equal("entries", Assert.Throws<ArgumentNullException>(
+            () => TrulicMap.Of<string, int>(null!)).ParamName);
+
+    [Fact]
+    public void Of_NullKey_Throws_NamingEntriesAndIndex()
+    {
+        // Without the guard the null key leaked ImmutableSortedDictionary's
+        // ArgumentNullException("key"), inconsistent with the styled
+        // per-index messages for null values and duplicate keys.
+        var ex = Assert.Throws<ArgumentException>(
+            () => TrulicMap.Of(("a", 1), ((string)null!, 2)));
+        Assert.Equal("entries", ex.ParamName);
+        Assert.Contains("index 1", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("null key", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Set_ThenGet_RoundTripsWithoutCrash()
     {
         // The crash scenario from #511, now impossible: a successful Set is

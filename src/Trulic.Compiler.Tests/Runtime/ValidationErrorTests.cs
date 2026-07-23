@@ -30,6 +30,34 @@ public class ValidationErrorTests
             () => new ValidationError("path", null!)).ParamName);
 
     [Fact]
+    public void With_NullPath_ThrowsArgumentNullException()
+    {
+        // The guards live in the init accessors, so the synthesized copy
+        // constructor path (`with`) cannot smuggle a null past them.
+        var error = new ValidationError("path", "CODE");
+        Assert.Equal("Path", Assert.Throws<ArgumentNullException>(
+            () => error with { Path = null! }).ParamName);
+    }
+
+    [Fact]
+    public void With_NullCode_ThrowsArgumentNullException()
+    {
+        var error = new ValidationError("path", "CODE");
+        Assert.Equal("Code", Assert.Throws<ArgumentNullException>(
+            () => error with { Code = null! }).ParamName);
+    }
+
+    [Fact]
+    public void With_RoundTripsValues()
+    {
+        var error = new ValidationError("path", "CODE");
+        var withMessage = error with { Message = "detail" };
+        Assert.Equal(new ValidationError("path", "CODE", "detail"), withMessage);
+        Assert.Null((withMessage with { Message = null }).Message);
+        Assert.Equal("other", (error with { Path = "other" }).Path);
+    }
+
+    [Fact]
     public void ToString_WithoutMessage_RendersCodeAtPath() =>
         Assert.Equal(
             "REQUIRED at \"customer.email\"",
@@ -64,6 +92,13 @@ public class ValidationErrorTests
         Assert.True(result.IsOk);
         Assert.Equal(42, result.Value);
     }
+
+    [Fact]
+    public void ValidationResult_Ok_Null_ThrowsArgumentNullException() =>
+        // Transitive pin: the #475 Result.Ok guard makes a null "valid value"
+        // unrepresentable through the ValidationResult helper too.
+        Assert.Equal("value", Assert.Throws<ArgumentNullException>(
+            () => ValidationResult.Ok<string>(null!)).ParamName);
 
     [Fact]
     public void ValidationResult_Error_IsError()

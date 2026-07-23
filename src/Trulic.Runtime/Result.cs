@@ -33,8 +33,14 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable
         ? _error
         : throw new InvalidOperationException("Cannot access Error of an Ok result.");
 
-    public TResult Match<TResult>(Func<T, TResult> ok, Func<E, TResult> error) =>
-        _isOk ? ok(_value) : error(_error);
+    public TResult Match<TResult>(Func<T, TResult> ok, Func<E, TResult> error)
+    {
+        // Both delegates are guarded regardless of which branch runs: a null
+        // handler is a caller bug even when this instance would not invoke it.
+        if (ok is null) throw new ArgumentNullException(nameof(ok));
+        if (error is null) throw new ArgumentNullException(nameof(error));
+        return _isOk ? ok(_value) : error(_error);
+    }
 
     /// <summary>
     /// Transforms the value channel, leaving an Error untouched.
@@ -59,8 +65,11 @@ public readonly struct Result<T, E> : IEquatable<Result<T, E>>, IFormattable
         return Result.Ok<TResult, E>(result);
     }
 
-    public Result<TResult, E> Bind<TResult>(Func<T, Result<TResult, E>> bind) =>
-        _isOk ? bind(_value) : new Result<TResult, E>(_error, false);
+    public Result<TResult, E> Bind<TResult>(Func<T, Result<TResult, E>> bind)
+    {
+        if (bind is null) throw new ArgumentNullException(nameof(bind));
+        return _isOk ? bind(_value) : new Result<TResult, E>(_error, false);
+    }
 
     /// <summary>
     /// Transforms the error channel, leaving an Ok untouched — the dual of

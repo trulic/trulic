@@ -241,10 +241,13 @@ public class ResultTests
     {
         // A null selector result must fail as a selector-contract violation,
         // not surface as a confusing ArgumentNullException("value") from the
-        // Ok factory.
+        // Ok factory. Pinned exactly: a Contains("Result.Map") would also
+        // match the MapError message.
         var ex = Assert.Throws<InvalidOperationException>(
             () => Result.Ok<int, string>(1).Map<string>(_ => null!));
-        Assert.Contains("Result.Map", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "Result.Map selector returned null; Map must return a non-null value.",
+            ex.Message);
     }
 
     [Fact]
@@ -252,8 +255,27 @@ public class ResultTests
     {
         var ex = Assert.Throws<InvalidOperationException>(
             () => Result.Error<int, string>("boom").MapError<string>(_ => null!));
-        Assert.Contains("Result.MapError", ex.Message, StringComparison.Ordinal);
+        Assert.Equal(
+            "Result.MapError selector returned null; MapError must return a non-null error.",
+            ex.Message);
     }
+
+    // --- Delegate null-guards ---
+
+    [Fact]
+    public void Match_NullOkDelegate_ThrowsArgumentNullException() =>
+        Assert.Equal("ok", Assert.Throws<ArgumentNullException>(
+            () => Result.Ok<int, string>(1).Match<int>(null!, e => -1)).ParamName);
+
+    [Fact]
+    public void Match_NullErrorDelegate_ThrowsArgumentNullException() =>
+        Assert.Equal("error", Assert.Throws<ArgumentNullException>(
+            () => Result.Ok<int, string>(1).Match<int>(v => v, null!)).ParamName);
+
+    [Fact]
+    public void Bind_NullDelegate_ThrowsArgumentNullException() =>
+        Assert.Equal("bind", Assert.Throws<ArgumentNullException>(
+            () => Result.Ok<int, string>(1).Bind<int>(null!)).ParamName);
 
     [Fact]
     public void Map_OnDefaultResult_PropagatesErrorWithoutThrow()

@@ -107,7 +107,28 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
     public string ToString(string? format, IFormatProvider? formatProvider) =>
         $"[{string.Join(", ", Items.Select(item => InvariantFormat.FormatValue(item, format, formatProvider)))}]";
 
-    public static implicit operator TrulicList<T>(ImmutableList<T> list) => new(list);
+    public static implicit operator TrulicList<T>(ImmutableList<T> list)
+    {
+        if (list is null) throw new ArgumentNullException(nameof(list));
+        // The conversion is a write boundary too (#475): generated code
+        // funnels LINQ results through it. A null element is only
+        // representable when default(T) is null, so the scan is skipped
+        // entirely for non-nullable value types — this conversion sits on the
+        // codegen hot path for every map/filter/sort.
+        if (default(T) is null)
+        {
+            var i = 0;
+            foreach (var item in list)
+            {
+                if (item is null)
+                    throw new ArgumentException(
+                        $"Item at index {i} is null; TrulicList items must be non-null.",
+                        nameof(list));
+                i++;
+            }
+        }
+        return new(list);
+    }
 
     internal static TrulicList<T> CreateEmpty() => new(ImmutableList<T>.Empty);
 

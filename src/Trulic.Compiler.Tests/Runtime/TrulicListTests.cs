@@ -203,9 +203,36 @@ public class TrulicListTests
     [Fact]
     public void ImplicitConversion_FromImmutableList()
     {
+        // Value-type happy path: the conversion's null-element scan is skipped
+        // entirely for non-nullable value types (codegen hot path).
         TrulicList<int> list = System.Collections.Immutable.ImmutableList.Create(1, 2, 3);
         Assert.Equal(3, list.Length);
         Assert.Equal(2, list.Get(1));
+    }
+
+    [Fact]
+    public void ImplicitConversion_NullImmutableList_ThrowsArgumentNullException()
+    {
+        var ex = Assert.Throws<ArgumentNullException>(() =>
+        {
+            TrulicList<int> _ = (System.Collections.Immutable.ImmutableList<int>)null!;
+        });
+        Assert.Equal("list", ex.ParamName);
+    }
+
+    [Fact]
+    public void ImplicitConversion_NullElement_Throws_NamingListAndIndex()
+    {
+        // The conversion is a write boundary too (#475): generated code
+        // funnels LINQ results through it, so a null element must be rejected
+        // here as it is in Of.
+        var source = System.Collections.Immutable.ImmutableList.Create<string?>("a", null, "b");
+        var ex = Assert.Throws<ArgumentException>(() =>
+        {
+            TrulicList<string?> _ = source;
+        });
+        Assert.Equal("list", ex.ParamName);
+        Assert.Contains("index 1", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]

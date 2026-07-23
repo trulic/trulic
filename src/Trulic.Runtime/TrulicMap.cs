@@ -98,10 +98,18 @@ public readonly struct TrulicMap<TKey, TValue> : IEquatable<TrulicMap<TKey, TVal
     internal static TrulicMap<TKey, TValue> CreateEmpty() => new(EmptyItems);
     internal static TrulicMap<TKey, TValue> CreateFrom((TKey, TValue)[] entries)
     {
+        if (entries is null) throw new ArgumentNullException(nameof(entries));
         var builder = ImmutableSortedDictionary.CreateBuilder<TKey, TValue>(KeyComparer);
         for (var i = 0; i < entries.Length; i++)
         {
             var (key, value) = entries[i];
+            // Guarded here rather than leaking the sorted dictionary's
+            // ArgumentNullException("key"), so a null key reports in the same
+            // per-index style as null values and duplicate keys.
+            if (key is null)
+                throw new ArgumentException(
+                    $"Entry at index {i} has a null key; TrulicMap keys must be non-null.",
+                    nameof(entries));
             // No-null value policy (#511): same rationale as Set — a null value
             // would be permanently unreadable through Get. ArgumentException
             // naming the real parameter plus the offending index, matching the

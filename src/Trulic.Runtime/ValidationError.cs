@@ -11,11 +11,25 @@ namespace Trulic.Runtime;
 /// </summary>
 public record ValidationError(string Path, string Code, string? Message = null)
 {
+    private readonly string _path = Path ?? throw new ArgumentNullException(nameof(Path));
+    private readonly string _code = Code ?? throw new ArgumentNullException(nameof(Code));
+
     // Guarded at the public boundary, as ParseError does: Path/Code back
     // value equality, so a null here would NRE later rather than at
-    // construction.
-    public string Path { get; init; } = Path ?? throw new ArgumentNullException(nameof(Path));
-    public string Code { get; init; } = Code ?? throw new ArgumentNullException(nameof(Code));
+    // construction. The guards live in the init accessors (not property
+    // initializers) so a `with { Path = null }` cannot bypass them through
+    // the synthesized copy constructor.
+    public string Path
+    {
+        get => _path;
+        init => _path = value ?? throw new ArgumentNullException(nameof(Path));
+    }
+
+    public string Code
+    {
+        get => _code;
+        init => _code = value ?? throw new ArgumentNullException(nameof(Code));
+    }
 
     /// <summary>Renders as <see cref="ParseError.ToString"/> does.</summary>
     public override string ToString() =>
