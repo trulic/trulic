@@ -1529,7 +1529,7 @@ build.
 | `firstOrNone` | List | Alias of `head` |
 | `fold` | List | Left fold with a seed → scalar |
 | `forall` | List | Alias of `all` |
-| `get` | List / Map | Look up an index / key → `Option` |
+| `get` | List / Map | Look up an index / key → `Option<T>` / `Option<V>` |
 | `head` | List | First element → `Option<T>` |
 | `map` | List | Transform each element → `List` |
 | `reduce` | List | Left fold without a seed → scalar |
