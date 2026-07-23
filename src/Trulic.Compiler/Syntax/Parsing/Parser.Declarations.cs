@@ -22,17 +22,19 @@ public sealed partial class Parser
         var (name, isExtern, implPaths) = ParseModuleHeader();
         SkipNewlines();
 
-        // The `namespace` clause was removed from the language (ADR-0014): the
-        // emit namespace is a host-binding concern set only in trulic.json
-        // (namespace_prefix). A file still carrying one is reported with a
-        // migration hint and the clause is skipped so the rest of the file
+        // Import section. The `namespace` clause was removed from the language
+        // (ADR-0014): the emit namespace is a host-binding concern set only in
+        // trulic.json (namespace_prefix). A file still carrying one — after the
+        // header, between imports, or duplicated — is reported with a migration
+        // hint and the clause is skipped in place, so the rest of the file
         // still parses (and `compile fix` can strip it).
-        RejectNamespaceClause();
-
-        // Import section.
         var imports = new List<ImportDecl>();
-        while (Kind == TokenKind.Import)
+        while (true)
         {
+            if (TryRejectNamespaceClause())
+                continue;
+            if (Kind != TokenKind.Import)
+                break;
             imports.Add(ParseImportDecl());
             SkipNewlines();
         }
@@ -66,28 +68,41 @@ public sealed partial class Parser
     /// <summary>
     /// Reports and skips a removed <c>namespace</c> clause (ADR-0014). The
     /// keyword is gone from the lexer, so it now lexes as a plain identifier;
-    /// detected only at the module-header position where the clause used to
-    /// sit. Emitted as TRULIC1010 with a migration hint; the dotted operand is
-    /// consumed so the following imports/declarations still parse and one
-    /// parse still reports every independent error.
+    /// this method detects the clause at the module-header position where it
+    /// used to sit, among the imports, and at declaration level (#400). A
+    /// clause before <c>module</c> is handled separately by the module-header
+    /// parse via its help text. Each occurrence is emitted as TRULIC1010 with a migration
+    /// hint; the dotted operand is consumed so the following
+    /// imports/declarations still parse and one parse still reports every
+    /// independent error. Returns whether a clause was consumed.
     /// </summary>
-    private void RejectNamespaceClause()
+    private bool TryRejectNamespaceClause()
     {
         if (Kind != TokenKind.Identifier || Current.Value != "namespace")
-            return;
+            return false;
 
+        // Track the clause's end column (everything consumed stays on the
+        // clause's line — the operand is never picked up across a newline) so
+        // the diagnostic's Length spans the whole clause: renderers underline
+        // it, and `compile fix` strips exactly that span rather than the line.
         var clauseLoc = Loc;
+        var endColumn = clauseLoc.Column + Current.Value.Length;
         Advance();
         // Consume the dotted operand if present (namespace Acme.Billing), but
         // do not require one — `namespace` alone is still the removed clause.
         if (IsAnyName(Kind))
         {
+            endColumn = Current.Column + Current.Value.Length;
             Advance();
             while (Kind == TokenKind.Dot)
             {
+                endColumn = Current.Column + 1;
                 Advance();
                 if (IsAnyName(Kind))
+                {
+                    endColumn = Current.Column + Current.Value.Length;
                     Advance();
+                }
             }
         }
         SkipNewlines();
@@ -102,7 +117,9 @@ public sealed partial class Parser
             Label = "removed `namespace` clause",
             Help = "delete the clause, or move its value to `namespace_prefix` in trulic.json; " +
                 "`compile fix` strips it automatically",
+            Length = endColumn - clauseLoc.Column,
         });
+        return true;
     }
 
     private (string Name, bool IsExtern, IReadOnlyList<string> ImplPaths) ParseModuleHeader()
@@ -237,6 +254,13 @@ public sealed partial class Parser
         SkipNewlines();
         while (Kind != TokenKind.Eof)
         {
+            // A removed `namespace` clause that drifted below the rationale or
+            // between declarations gets the same TRULIC1010 migration
+            // diagnostic as one at the header position (#400), then the loop
+            // continues so later errors still surface.
+            if (TryRejectNamespaceClause())
+                continue;
+
             // Stray closing punctuation at module level is *usually* recovery
             // debris left by a malformed inner construct — which already reported
             // its own error — not a real "expected a declaration" site. Skipping
@@ -262,7 +286,8 @@ public sealed partial class Parser
             var before = _pos;
             try
             {
-                declarations.Add(ParseDeclaration());
+                if (ParseDeclaration() is { } declaration)
+                    declarations.Add(declaration);
             }
             catch (ParseFailureException)
             {
@@ -275,7 +300,12 @@ public sealed partial class Parser
         return declarations;
     }
 
-    private AstNode ParseDeclaration()
+    /// <summary>
+    /// Parses one module-level declaration, or returns null after consuming a
+    /// removed <c>namespace</c> clause that hid behind leading doc comments or
+    /// tag applications — those prefixes are dropped with the clause.
+    /// </summary>
+    private AstNode? ParseDeclaration()
     {
         var doc = ParseDocComments();
 
@@ -321,6 +351,11 @@ public sealed partial class Parser
                 RequireNoTags(tags, "projection");
                 return ParseProjectionDecl();
             default:
+                // A removed `namespace` clause behind a doc comment or tag
+                // application still gets the migration diagnostic (#400)
+                // instead of a generic expected-a-declaration error.
+                if (TryRejectNamespaceClause())
+                    return null;
                 throw ExpectedDeclarationError();
         }
     }
