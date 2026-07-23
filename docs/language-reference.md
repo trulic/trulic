@@ -572,7 +572,7 @@ Example C# mapping:
 | `Decimal`   | `decimal`              | 128-bit financial precision. In `proof` discharge: encoded as Z3 `Real`; non-exact division and rounding-bearing ops are statically refused (see #268). |
 | `Byte`      | `byte`                 | 8-bit unsigned.                                    |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
-| `String`    | `string`               | UTF-8 text. **Cannot be null.**                    |
+| `String`    | `string`               | Unicode text, canonically NFC at the boundary. `.length` counts code points; all comparison is ordinal (§3.1.2). **Cannot be null.** |
 | `Bytes`     | `ReadOnlyMemory<byte>` | Immutable binary data. Hex literals: `0xDEADBEEF`. |
 | `Date`      | `DateOnly`             | No time component.                                 |
 | `Time`      | `TimeOnly`             | Time of day only.                                  |
@@ -601,13 +601,54 @@ least one digit after `0x`.
 `\t`, `\r`, `\0`, `\\`, `\"`, plus the numeric escapes `\xNN` (two hex digits)
 and `\uXXXX` (four hex digits). Any other escape — or a numeric escape with too
 few hex digits — is a lexer error (`TRULIC1007`); escapes are never passed
-through silently.
+through silently. The literal's *value* is NFC-normalized at lex time (§3.1.2),
+so `"café"` denotes the same string whether the editor saved the file with a
+precomposed `é` or a combining accent.
 
 **Keyword casing.** Identifiers are case-sensitive and every keyword has exactly
 one canonical spelling. Type and value constructors are PascalCase (`Option`,
 `Result`, `List`, `Map`, `Some`, `None`); the boolean literals are lowercase
 (`true`, `false`). An off-casing such as `option` or `True` is an ordinary
 identifier, not a reserved word.
+
+### 3.1.2 String Semantics
+
+`String` has one deterministic, host- and locale-independent model. A domain
+`check` like `ZipCode.length == 5` must mean the same thing on every machine.
+
+**Length.** `.length` counts Unicode code points (scalar values) — not UTF-16
+code units, not bytes, not grapheme clusters. `"👍".length == 1`. A combining
+mark is its own code point, which is why values are normalized to NFC at the
+boundary: the NFC spelling of `"café"` has length 4.
+
+**Comparison is ordinal.** `==`, `!=`, `<`, `<=`, `>`, `>=` compare raw code
+points — no locale tables, no linguistic folding, identical on every machine.
+Constrained string aliases order the same way (their comparison operators and
+`IComparable` are ordinal). Collation — locale-aware ordering for display — is
+a presentation concern for the host boundary, not part of the domain contract.
+
+**NFC at the boundary.** String values are canonically NFC, established at the
+two sanctioned ingest seams:
+
+- The generated boundary parsers (`Parse` / `ParseDraft`, §4.6) normalize every
+  incoming string before checks run, so two visually identical inputs parse to
+  the same value. Ill-formed UTF-16 (a lone surrogate) cannot be normalized and
+  is rejected as `InvalidFormat`.
+- Source string literals are NFC-normalized at lex time, so
+  `check value == "café"` behaves identically whether the editor saved the
+  source as NFC or NFD.
+
+*Caveat:* values constructed host-side through the generated constructors or
+implicit conversions bypass normalization. Route untrusted or user-entered text
+through the boundary parsers; host code that constructs values directly is
+responsible for handing over NFC strings.
+
+**`contains` and `split`.** `s.contains(t)` is an ordinal substring test; every
+string contains the empty string. `s.split(sep)` splits on the ordinal
+separator and neither trims nor collapses: adjacent separators produce empty
+parts (`"a,,b".split(",")` is `["a", "", "b"]`), an empty separator returns the
+whole string as the single part, and splitting the empty string yields one
+empty part.
 
 ## 3.2 Physical Quantities (Constrained Aliases)
 
@@ -1514,7 +1555,7 @@ build.
 | `add` | List / Map | Append an element / insert an entry, returning a new collection |
 | `all` | List | Every element matches a predicate → `Boolean` |
 | `any` | List | Some element matches a predicate → `Boolean` |
-| `contains` | List | Membership test → `Boolean` |
+| `contains` | List / String | Membership test (List) / ordinal substring test (String, §3.1.2) → `Boolean` |
 | `containsKey` | Map | Key-presence test → `Boolean` |
 | `every` | List | Alias of `all` |
 | `exists` | List | Alias of `any` |
@@ -1529,7 +1570,7 @@ build.
 | `set` | List / Map | Replace at an index / key, returning a new collection |
 | `some` | List | Alias of `any` |
 | `sort` | List | Order by a key selector → `List` |
-| `split` | String | Split on a separator → `List<String>` |
+| `split` | String | Split on an ordinal separator → `List<String>`; keeps empty parts (§3.1.2) |
 <!-- END GENERATED: intrinsic-members -->
 
 Aliases share one implementation: `exists`/`some`/`any` are the same existential

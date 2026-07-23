@@ -23,14 +23,14 @@ public class IntrinsicReferenceTableTests
         new Dictionary<string, (string, string)>(StringComparer.Ordinal)
         {
             ["add"] = ("List / Map", "Append an element / insert an entry, returning a new collection"),
-            ["contains"] = ("List", "Membership test → `Boolean`"),
+            ["contains"] = ("List / String", "Membership test (List) / ordinal substring test (String, §3.1.2) → `Boolean`"),
             ["containsKey"] = ("Map", "Key-presence test → `Boolean`"),
             ["get"] = ("Map", "Look up a key → `Option<V>`"),
             ["set"] = ("List / Map", "Replace at an index / key, returning a new collection"),
             ["map"] = ("List", "Transform each element → `List`"),
             ["filter"] = ("List", "Keep elements matching a predicate → `List`"),
             ["sort"] = ("List", "Order by a key selector → `List`"),
-            ["split"] = ("String", "Split on a separator → `List<String>`"),
+            ["split"] = ("String", "Split on an ordinal separator → `List<String>`; keeps empty parts (§3.1.2)"),
             ["fold"] = ("List", "Left fold with a seed → scalar"),
             ["reduce"] = ("List", "Left fold without a seed → scalar"),
             ["any"] = ("List", "Some element matches a predicate → `Boolean`"),

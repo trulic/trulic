@@ -349,9 +349,11 @@ public class LexerTests
         var token = FirstNonNewline("\"cafe\u0301\"");
         Assert.Equal(TokenKind.StringLiteral, token.Kind);
         Assert.Equal("caf\u00e9", token.Value);
-        // The NFD source is 6 chars + 2 quotes; the span reflects the source.
+        // The span reflects the raw NFD source (open quote at column 1, five
+        // content chars, closing quote consumed at column 7), not the shorter
+        // normalized value.
         Assert.Equal(1, token.Column);
-        Assert.Equal(9, token.EndColumn);
+        Assert.Equal(8, token.EndColumn);
     }
 
     [Fact]

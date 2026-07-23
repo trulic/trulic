@@ -1,0 +1,96 @@
+using System;
+using System.Text;
+
+namespace Trulic.Runtime;
+
+/// <summary>
+/// Canonical string semantics used by generated code (#375): <c>.length</c>
+/// counts Unicode code points (scalar values), comparison is ordinal, and NFC
+/// normalization happens at the ingest boundary. Centralizing the semantics
+/// here keeps every emitted call site on one verified implementation instead
+/// of inheriting host defaults (UTF-16 <c>string.Length</c>, culture-sensitive
+/// <c>string.CompareTo</c>).
+/// </summary>
+public static class TrulicString
+{
+    /// <summary>
+    /// The Trulic <c>.length</c> of a string: the number of Unicode code
+    /// points (scalar values), not UTF-16 code units — <c>"👍"</c> has length
+    /// 1. A surrogate pair counts as one; a lone (ill-formed) surrogate counts
+    /// as one code point rather than throwing, so length is total. Combining
+    /// marks count individually (length is code points, not grapheme
+    /// clusters): the NFD spelling of <c>"café"</c> has length 5, the NFC
+    /// spelling 4 — which is why ingest normalizes to NFC (<see cref="TryNfc"/>).
+    /// </summary>
+    public static int Length(string value)
+    {
+        if (value is null) throw new ArgumentNullException(nameof(value));
+        var count = 0;
+        for (var i = 0; i < value.Length; i++)
+        {
+            count++;
+            // netstandard2.0 has no Rune/EnumerateRunes; a surrogate-pair-aware
+            // scan is equivalent for counting scalar values.
+            if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+                i++;
+        }
+        return count;
+    }
+
+    /// <summary>The Trulic <c>.length</c> of a list: its element count. This
+    /// overload lets one emitted call form dispatch by receiver type.</summary>
+    public static int Length<T>(TrulicList<T> list) => list.Length;
+
+    /// <summary>The Trulic <c>.length</c> of a map: its entry count.</summary>
+    public static int Length<TKey, TValue>(TrulicMap<TKey, TValue> map)
+        where TKey : notnull => map.Length;
+
+    /// <summary>The Trulic <c>.length</c> of an array (e.g. a <c>.split</c>
+    /// result or <c>Bytes</c>): its element count.</summary>
+    public static int Length<T>(T[] array)
+    {
+        if (array is null) throw new ArgumentNullException(nameof(array));
+        return array.Length;
+    }
+
+    /// <summary>
+    /// Normalizes <paramref name="value"/> to Unicode NFC, the canonical form
+    /// of every Trulic string value at the sanctioned ingest seams (boundary
+    /// parsers and source literals). Ill-formed UTF-16 (a lone surrogate)
+    /// cannot be normalized and is returned unchanged — use
+    /// <see cref="TryNfc"/> where such input must be rejected instead.
+    /// </summary>
+    public static string Nfc(string value)
+    {
+        if (value is null) throw new ArgumentNullException(nameof(value));
+        try
+        {
+            return value.Normalize(NormalizationForm.FormC);
+        }
+        catch (ArgumentException)
+        {
+            return value;
+        }
+    }
+
+    /// <summary>
+    /// Normalizes <paramref name="value"/> to Unicode NFC. Returns
+    /// <c>false</c> (with the original value) when the input is ill-formed
+    /// UTF-16 and cannot be normalized, so boundary parsers can reject it as
+    /// <c>InvalidFormat</c> rather than crash or admit an unnormalizable value.
+    /// </summary>
+    public static bool TryNfc(string value, out string normalized)
+    {
+        if (value is null) throw new ArgumentNullException(nameof(value));
+        try
+        {
+            normalized = value.Normalize(NormalizationForm.FormC);
+            return true;
+        }
+        catch (ArgumentException)
+        {
+            normalized = value;
+            return false;
+        }
+    }
+}

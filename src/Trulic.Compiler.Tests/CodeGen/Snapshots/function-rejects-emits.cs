@@ -251,9 +251,13 @@ internal static class __TrulicParseSupport
         list = System.Array.Empty<object?>(); return false;
     }
 
+    // NFC-normalize at the ingest boundary (#375): one visual string,
+    // one value, so checks and equality are independent of the caller's
+    // encoding form. Ill-formed UTF-16 (a lone surrogate) cannot be
+    // normalized and is InvalidFormat, never an unnormalized admit.
     internal static bool TryString(object? raw, out string value)
     {
-        if (Unwrap(raw) is string s) { value = s; return true; }
+        if (Unwrap(raw) is string s && TrulicString.TryNfc(s, out var normalized)) { value = normalized; return true; }
         value = ""; return false;
     }
 

@@ -115,3 +115,10 @@ static Trulic.Runtime.TrulicList.Repeat<T>(T item, long count) -> Trulic.Runtime
 Trulic.Runtime.ValidationError.ValidationError(string! Path, string! Code, string? Message = null) -> void
 Trulic.Runtime.ValidationError.Message.get -> string?
 override Trulic.Runtime.ValidationError.ToString() -> string!
+Trulic.Runtime.TrulicString
+static Trulic.Runtime.TrulicString.Length(string! value) -> int
+static Trulic.Runtime.TrulicString.Length<T>(T[]! array) -> int
+static Trulic.Runtime.TrulicString.Length<T>(Trulic.Runtime.TrulicList<T> list) -> int
+static Trulic.Runtime.TrulicString.Length<TKey, TValue>(Trulic.Runtime.TrulicMap<TKey, TValue> map) -> int
+static Trulic.Runtime.TrulicString.Nfc(string! value) -> string!
+static Trulic.Runtime.TrulicString.TryNfc(string! value, out string! normalized) -> bool

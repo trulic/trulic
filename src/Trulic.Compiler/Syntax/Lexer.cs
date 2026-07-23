@@ -2,6 +2,7 @@ using System.Linq;
 using System.Text;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Runtime;
 
 namespace Trulic.Compiler.Syntax;
 
@@ -272,7 +273,12 @@ public static class Lexer
                             + "use `\\n` for a line break",
                     });
                 }
-                tokens.Add(new Token(TokenKind.StringLiteral, sb.ToString(), line, startCol, line, col));
+                // The literal VALUE is NFC-normalized (#375) so `value == "café"`
+                // behaves identically whether the editor saved the source as NFC
+                // or NFD — the span still covers the raw source characters, and
+                // ill-formed UTF-16 (a lone surrogate escape) passes through
+                // unchanged rather than failing the lex.
+                tokens.Add(new Token(TokenKind.StringLiteral, TrulicString.Nfc(sb.ToString()), line, startCol, line, col));
                 continue;
             }
 
