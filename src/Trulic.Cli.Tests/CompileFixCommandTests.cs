@@ -213,6 +213,39 @@ public sealed class CompileFixCommandTests : IDisposable
     }
 
     [Fact]
+    public void StripNamespaceClauses_ClauseSharingLineWithDeclaration_PreservesDeclaration()
+    {
+        // The strip removes exactly the clause's span, never the whole line: a
+        // declaration sharing the clause's line must survive (data-loss guard).
+        var (output, applied) = CompileFixCommand.StripNamespaceClauses(
+            "module M\nnamespace Acme shape S { Sku: String }\n");
+
+        Assert.Equal(1, applied);
+        Assert.Equal("module M\nshape S { Sku: String }\n", output);
+        var (module, diagnostics) = Trulic.Compiler.Syntax.TrulicParser.TryParse(output);
+        Assert.NotNull(module);
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
+    public void StripNamespaceClauses_DocCommentedClause_StripsClauseAndKeepsDocComment()
+    {
+        // A doc comment in front of the clause must not defeat the fix; the
+        // clause line goes, the comment line stays (it re-attaches to the next
+        // declaration), and the result parses clean.
+        var (output, applied) = CompileFixCommand.StripNamespaceClauses(
+            "module M\n\n/// order doc\nnamespace Acme.Billing\n\nshape S {\n  Sku: String\n}\n");
+
+        Assert.Equal(1, applied);
+        Assert.DoesNotContain("namespace", output);
+        Assert.Contains("/// order doc", output);
+        Assert.Contains("shape S", output);
+        var (module, diagnostics) = Trulic.Compiler.Syntax.TrulicParser.TryParse(output);
+        Assert.NotNull(module);
+        Assert.Empty(diagnostics);
+    }
+
+    [Fact]
     public void StripNamespaceClauses_WhenLineUnremovable_BreaksInsteadOfSpinning()
     {
         // A `\r`-only source: the lexer counts a bare CR as a line break, so the

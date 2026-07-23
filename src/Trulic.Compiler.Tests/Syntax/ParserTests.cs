@@ -271,6 +271,67 @@ shape Item {
     }
 
     [Fact]
+    public void NamespaceClause_AfterDocComment_ReportsRemoved()
+    {
+        // A doc comment in front of the clause must not defeat detection: the
+        // clause (with its stray doc) is rejected and the declaration after it
+        // still parses, so the removal diagnostic is the only error.
+        var (_, diagnostics) = TrulicParser.TryParse(@"
+module Test.Orders
+
+/// stray doc
+namespace Acme.Billing
+
+shape Order {
+  Id: String
+}
+");
+        var diag = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.NamespaceClauseRemoved, diag.Code);
+        Assert.Equal(5, diag.Location.Line);
+        Assert.Equal(1, diag.Location.Column);
+        Assert.Contains("namespace_prefix", diag.Help);
+    }
+
+    [Fact]
+    public void NamespaceClause_AfterTagApplication_ReportsRemoved()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse(@"
+module Test.Orders
+
+@Legacy
+namespace Acme.Billing
+");
+        var diag = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.NamespaceClauseRemoved, diag.Code);
+        Assert.Equal(5, diag.Location.Line);
+    }
+
+    [Fact]
+    public void NamespaceClause_Diagnostic_SpansTheWholeClause()
+    {
+        // The diagnostic's Length covers `namespace` plus its dotted operand,
+        // so renderers underline the clause and `compile fix` can strip exactly
+        // the clause span — never a declaration sharing the line.
+        var (_, withOperand) = TrulicParser.TryParse("module M\nnamespace Acme.Billing\n");
+        Assert.Equal("namespace Acme.Billing".Length, Assert.Single(withOperand).Length);
+
+        var (_, bare) = TrulicParser.TryParse("module M\nnamespace\n");
+        Assert.Equal("namespace".Length, Assert.Single(bare).Length);
+    }
+
+    [Fact]
+    public void NamespaceClause_SharingLineWithDeclaration_ReportsRemoved_AndKeepsDeclarationParsing()
+    {
+        var (_, diagnostics) = TrulicParser.TryParse(
+            "module M\nnamespace Acme shape S { Sku: String }\n");
+        var diag = Assert.Single(diagnostics);
+        Assert.Equal(DiagnosticCodes.NamespaceClauseRemoved, diag.Code);
+        Assert.Equal(2, diag.Location.Line);
+        Assert.Equal(1, diag.Location.Column);
+    }
+
+    [Fact]
     public void ModuleWithoutNamespaceClause_ParsesCleanly()
     {
         var (module, diagnostics) = TrulicParser.TryParse("module Examples.Core");

@@ -81,18 +81,28 @@ public sealed partial class Parser
         if (Kind != TokenKind.Identifier || Current.Value != "namespace")
             return false;
 
+        // Track the clause's end column (everything consumed stays on the
+        // clause's line — the operand is never picked up across a newline) so
+        // the diagnostic's Length spans the whole clause: renderers underline
+        // it, and `compile fix` strips exactly that span rather than the line.
         var clauseLoc = Loc;
+        var endColumn = clauseLoc.Column + Current.Value.Length;
         Advance();
         // Consume the dotted operand if present (namespace Acme.Billing), but
         // do not require one — `namespace` alone is still the removed clause.
         if (IsAnyName(Kind))
         {
+            endColumn = Current.Column + Current.Value.Length;
             Advance();
             while (Kind == TokenKind.Dot)
             {
+                endColumn = Current.Column + 1;
                 Advance();
                 if (IsAnyName(Kind))
+                {
+                    endColumn = Current.Column + Current.Value.Length;
                     Advance();
+                }
             }
         }
         SkipNewlines();
@@ -107,6 +117,7 @@ public sealed partial class Parser
             Label = "removed `namespace` clause",
             Help = "delete the clause, or move its value to `namespace_prefix` in trulic.json; " +
                 "`compile fix` strips it automatically",
+            Length = endColumn - clauseLoc.Column,
         });
         return true;
     }
@@ -275,7 +286,8 @@ public sealed partial class Parser
             var before = _pos;
             try
             {
-                declarations.Add(ParseDeclaration());
+                if (ParseDeclaration() is { } declaration)
+                    declarations.Add(declaration);
             }
             catch (ParseFailureException)
             {
@@ -288,7 +300,12 @@ public sealed partial class Parser
         return declarations;
     }
 
-    private AstNode ParseDeclaration()
+    /// <summary>
+    /// Parses one module-level declaration, or returns null after consuming a
+    /// removed <c>namespace</c> clause that hid behind leading doc comments or
+    /// tag applications — those prefixes are dropped with the clause.
+    /// </summary>
+    private AstNode? ParseDeclaration()
     {
         var doc = ParseDocComments();
 
@@ -334,6 +351,11 @@ public sealed partial class Parser
                 RequireNoTags(tags, "projection");
                 return ParseProjectionDecl();
             default:
+                // A removed `namespace` clause behind a doc comment or tag
+                // application still gets the migration diagnostic (#400)
+                // instead of a generic expected-a-declaration error.
+                if (TryRejectNamespaceClause())
+                    return null;
                 throw ExpectedDeclarationError();
         }
     }
