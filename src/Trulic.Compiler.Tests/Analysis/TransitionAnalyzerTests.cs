@@ -2550,6 +2550,254 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void With_CallExprBase_GovernedWrite_ProducesTRULIC2092()
+    {
+        // Review finding 1: a call-expression base was unresolvable, so
+        // `MakeOrder() with { Status: ... }` silently bypassed the diagnostic
+        // even though the callee's declared return type is statically known.
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            pure MakeOrder(): Order {
+              return Order { Status: OrderStatus.Draft };
+            }
+            pure Reset(): Order {
+              return MakeOrder() with { Status: OrderStatus.Draft };
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var reset = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Reset");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(reset, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(15, error.Location.Line);
+    }
+
+    [Fact]
+    public void With_LetBoundCallBase_GovernedWrite_ProducesTRULIC2092()
+    {
+        // Review finding 1, let-bound variant: the let's type comes from the
+        // callee's declared return type and must not launder the write.
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            pure MakeOrder(): Order {
+              return Order { Status: OrderStatus.Draft };
+            }
+            pure Reset(): Order {
+              let o = MakeOrder();
+              return o with { Status: OrderStatus.Draft };
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var reset = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Reset");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(reset, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(16, error.Location.Line);
+    }
+
+    [Fact]
+    public void With_OptionMatchArmBinding_GovernedWrite_ProducesTRULIC2092()
+    {
+        // Review finding 2: `Some(o)` binds the payload of an Option<Order>
+        // subject — statically known from the subject's declared type argument
+        // — so a governed write through the binding must be flagged.
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            pure Reset(maybe: Option<Order>, fallback: Order): Order {
+              return match maybe {
+                Some(o) => o with { Status: OrderStatus.Draft }
+                None    => fallback
+              };
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var reset = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Reset");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(reset, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(13, error.Location.Line);
+    }
+
+    [Fact]
+    public void With_UnionMatchArmPositionalBinding_GovernedWrite_ProducesTRULIC2092()
+    {
+        // Review finding 2: a positional payload binding of a declared union
+        // variant (`Loaded(o)`) is typed by the variant's declared field.
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            union Holder { Empty, Loaded(Value: Order) }
+            pure Unwrap(h: Holder, fallback: Order): Order {
+              return match h {
+                Loaded(o) => o with { Status: OrderStatus.Draft }
+                Empty     => fallback
+              };
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var unwrap = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Unwrap");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(unwrap, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(14, error.Location.Line);
+    }
+
+    [Fact]
+    public void With_UnionMatchArmNamedBinding_GovernedWrite_ProducesTRULIC2092()
+    {
+        // Named-record destructuring (ADR-0013) binds by field name; the
+        // binding's type is the variant field's declared type.
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            union Holder { Empty, Loaded(Value: Order, Tag: String) }
+            pure Unwrap(h: Holder, fallback: Order): Order {
+              return match h {
+                Loaded { Value: o, Tag: t } => o with { Status: OrderStatus.Draft }
+                Empty                       => fallback
+              };
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var unwrap = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Unwrap");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(unwrap, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(14, error.Location.Line);
+    }
+
+    [Fact]
+    public void With_LambdaParamFromListMap_GovernedWrite_ProducesTRULIC2092()
+    {
+        // Review finding 2: a unary lambda passed to a List element method
+        // (`map`/`filter`) binds its parameter to the list's element type, so a
+        // governed write inside the lambda body must be flagged. Exactly one
+        // diagnostic: the outer `Items:` write is an ungoverned field.
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            shape Cart {
+              Items: List<Order>
+            }
+            pure ResetAll(c: Cart): Cart {
+              return c with { Items: c.Items.map(o => o with { Status: OrderStatus.Draft }) };
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var resetAll = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "ResetAll");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(resetAll, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Order", error.Message);
+        Assert.Equal(15, error.Location.Line);
+    }
+
+    [Fact]
+    public void With_MatchArmBindingShadowsGovernedOuter_NoFalsePositive()
+    {
+        // The arm binder re-types the name: `o` inside the arm is the variant's
+        // UNGOVERNED payload shape, not the outer governed Order parameter — a
+        // write through it must not be flagged against Order.
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union OrderStatus { Draft, Shipped }
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+            shape Free {
+              Status: OrderStatus
+            }
+            union Holder { Empty, Loaded(Value: Free) }
+            pure Rewrite(o: Order, h: Holder): Free {
+              return match h {
+                Loaded(o) => o with { Status: OrderStatus.Draft }
+                Empty     => Free { Status: OrderStatus.Draft }
+              };
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var rewrite = module.Declarations.OfType<FunctionDecl>().First(f => f.Name == "Rewrite");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(rewrite, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+    }
+
+    [Fact]
     public void With_UnresolvableBase_NoTRULIC2092()
     {
         // A base whose type cannot be resolved must stay silent rather than
