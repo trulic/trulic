@@ -966,21 +966,24 @@ internal static class DecisionTableGenerator
             var referenced = new HashSet<string>(System.StringComparer.Ordinal);
             var work = new Stack<string>();
             foreach (var c in columns) work.Push(c.Label);
-            var frontier = new HashSet<string>(System.StringComparer.Ordinal);
+            // One scratch set reused across the guard frontier and every let
+            // edge (Clear+Collect) — this closure runs per table site, so a
+            // fresh set per edge would be avoidable GC pressure.
+            var heads = new HashSet<string>(System.StringComparer.Ordinal);
             foreach (var g in guards)
             {
-                if (g.SubjectVar is null && g.RowPatterns is null) FreeIdentifiers.CollectHeads(g.Node, frontier);
-                if (g.CompanionGuard is { } comp) FreeIdentifiers.CollectHeads(comp, frontier);
+                if (g.SubjectVar is null && g.RowPatterns is null) FreeIdentifiers.CollectHeads(g.Node, heads);
+                if (g.CompanionGuard is { } comp) FreeIdentifiers.CollectHeads(comp, heads);
             }
-            foreach (var name in frontier) work.Push(name);
+            foreach (var name in heads) work.Push(name);
             while (work.Count > 0)
             {
                 var name = work.Pop();
                 if (!referenced.Add(name)) continue;
                 if (!lets.TryGetValue(name, out var init)) continue;
-                var initHeads = new HashSet<string>(System.StringComparer.Ordinal);
-                FreeIdentifiers.CollectHeads(init, initHeads);
-                foreach (var head in initHeads) work.Push(head);
+                heads.Clear();
+                FreeIdentifiers.CollectHeads(init, heads);
+                foreach (var head in heads) work.Push(head);
             }
             foreach (var name in referenced)
             {

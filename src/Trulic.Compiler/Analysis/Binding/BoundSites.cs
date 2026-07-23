@@ -44,6 +44,47 @@ internal static class BoundSites
         AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
         IReadOnlyList<PathGuard> initialGuards, Func<AstNode, bool> select)
     {
+        // Normalize the rewriter's `self.<field>` vocabulary BEFORE the walk,
+        // not only at consumer/discharge time: shadow-dropping compares a
+        // guard's referenced names against rebound binder names, and an
+        // un-normalized `self.Cap` has head `self`, not `Cap` — so a stale
+        // transition-arrow precondition would survive an inner rebind of `Cap`
+        // (an uppercase match-arm binder parses) and later be asserted, via
+        // its discharge-time normalization and a let-equality, over the NEW
+        // binding: a false verdict. Gated on `self` not being a real in-scope
+        // binding (same rule as PeelValueAccess), and skipped entirely when no
+        // `self` reference exists (Normalize reconstructs the tree).
+        if (!baseScope.ContainsKey("self"))
+        {
+            if (FreeIdentifiers.ReferencesName(root, "self"))
+                root = SelfFieldNormalizer.Normalize(root);
+            List<PathGuard>? normalized = null;
+            for (var i = 0; i < initialGuards.Count; i++)
+            {
+                var g = initialGuards[i];
+                var node = FreeIdentifiers.ReferencesName(g.Node, "self")
+                    ? SelfFieldNormalizer.Normalize(g.Node)
+                    : g.Node;
+                var companion = g.CompanionGuard is { } cg && FreeIdentifiers.ReferencesName(cg, "self")
+                    ? SelfFieldNormalizer.Normalize(cg)
+                    : g.CompanionGuard;
+                if (!ReferenceEquals(node, g.Node) || !ReferenceEquals(companion, g.CompanionGuard))
+                {
+                    if (normalized is null)
+                    {
+                        normalized = new List<PathGuard>(initialGuards.Count);
+                        for (var j = 0; j < i; j++) normalized.Add(initialGuards[j]);
+                    }
+                    normalized.Add(g with { Node = node, CompanionGuard = companion });
+                }
+                else
+                {
+                    normalized?.Add(g);
+                }
+            }
+            if (normalized is not null) initialGuards = normalized;
+        }
+
         var sites = new List<BoundSite>();
         var scope = CopyMap(baseScope);
         // In-scope `let` bindings (name → initializer AST): none at a root;

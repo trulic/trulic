@@ -79,9 +79,14 @@ internal static class SelfFieldNormalizer
             }
             case MatchExpr me:
             {
-                // Patterns bind names / test variants — a `self.<field>` cannot
-                // occur inside one, so only the subject, guards, and bodies carry
-                // rewritable references.
+                // Arm PATTERNS are deliberately NOT normalized (same for table
+                // row patterns below). A pattern position is a BINDER position:
+                // rewriting `self.X` to the bare `X` there would turn a
+                // non-binder member access into what reads as a fresh payload
+                // binder named `X`, silently changing which names an arm binds.
+                // The conservative skip is safe: a pattern operand the encoder
+                // can't resolve is encoded against an EMPTY environment and
+                // throws → the consumer REFUSES honestly, never a silent pass.
                 var arms = new List<MatchArm>(me.Arms.Count);
                 foreach (var arm in me.Arms)
                     arms.Add(arm with
@@ -93,6 +98,7 @@ internal static class SelfFieldNormalizer
             }
             case TableExpr te:
             {
+                // Row patterns skipped — binder-position rule, see MatchExpr.
                 var rows = new List<TableRow>(te.Rows.Count);
                 foreach (var row in te.Rows)
                     rows.Add(row with { Result = Normalize(row.Result) });
