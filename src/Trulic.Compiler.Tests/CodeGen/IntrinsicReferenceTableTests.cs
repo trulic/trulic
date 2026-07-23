@@ -25,7 +25,7 @@ public class IntrinsicReferenceTableTests
             ["add"] = ("List / Map", "Append an element / insert an entry, returning a new collection"),
             ["contains"] = ("List", "Membership test → `Boolean`"),
             ["containsKey"] = ("Map", "Key-presence test → `Boolean`"),
-            ["get"] = ("Map", "Look up a key → `Option<V>`"),
+            ["get"] = ("List / Map", "Look up an index / key → `Option`"),
             ["set"] = ("List / Map", "Replace at an index / key, returning a new collection"),
             ["map"] = ("List", "Transform each element → `List`"),
             ["filter"] = ("List", "Keep elements matching a predicate → `List`"),

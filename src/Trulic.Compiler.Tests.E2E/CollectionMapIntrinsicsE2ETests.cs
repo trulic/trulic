@@ -108,6 +108,55 @@ public class CollectionMapIntrinsicsE2ETests
     }
 
     [Fact]
+    public void ListGet_ReturnsOptionForHitAndOutOfRange()
+    {
+        // `.get` is the symmetric Option-returning lookup on both collection
+        // kinds (#393): list index miss and map key miss both surface as None.
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Lookup(items: List<Int32>, i: Integer): Option<Int32>
+            {
+              return items.get(i);
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "Lookup");
+        var input = TrulicList.Of(10, 20, 30);
+
+        var hit = (Option<int>)method.Invoke(null, [input, 1L])!;
+        var missHigh = (Option<int>)method.Invoke(null, [input, 3L])!;
+        var missNegative = (Option<int>)method.Invoke(null, [input, -1L])!;
+
+        Assert.True(hit.IsSome);
+        Assert.Equal(20, hit.Value);
+        Assert.False(missHigh.IsSome);
+        Assert.False(missNegative.IsSome);
+    }
+
+    [Fact]
+    public void ListIndex_ReturnsElement_AndThrowsOnOutOfRange()
+    {
+        // `[i]` stays the checked-throw defect path (§3.11): a hit returns the
+        // element directly; an out-of-bounds index throws rather than reject.
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure At(items: List<Int32>, i: Integer): Int32
+            {
+              return items[i];
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "At");
+        var input = TrulicList.Of(10, 20, 30);
+
+        Assert.Equal(20, (int)method.Invoke(null, [input, 1L])!);
+
+        var thrown = Assert.Throws<TargetInvocationException>(
+            () => method.Invoke(null, [input, 3L]));
+        Assert.IsType<ArgumentOutOfRangeException>(thrown.InnerException);
+    }
+
+    [Fact]
     public void MapGet_ReturnsOptionForMissingAndPresentKeys()
     {
         var asm = CompileToAssembly("""
