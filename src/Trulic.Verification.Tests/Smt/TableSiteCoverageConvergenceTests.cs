@@ -13,131 +13,17 @@ using Xunit;
 namespace Trulic.Verification.Tests.Smt;
 
 /// <summary>
-/// Convergence gates for decision-table VC coverage (#394, recommendation C):
-/// a <c>table</c> nested anywhere in the code the collector walks must yield a
-/// verification obligation — a node the collector forgets to descend into is a
-/// SILENT PASS (no VC ⇒ no gap/reachability check).
-///
-/// <para>Gate 1 (structural): every concrete <see cref="AstNode"/> subtype that
-/// can host an expression/statement child — and therefore a nested
-/// <c>table</c> — must have an explicit case in <c>TableSites.Visit</c>, or be
-/// listed in <see cref="AllowedWithoutVisitCase"/> with a reason. Enumerated by
-/// reflection over the AST assembly; the handled set is read from
-/// <c>Visit</c>'s IL, so the assertion tracks the switch itself rather than a
-/// hand-maintained mirror (mirrors <c>ModuleVcEnumerationConsistencyTests</c>).</para>
-///
-/// <para>Gate 2 (corpus): for every <c>.trulic</c> in <c>examples/</c> and
+/// Corpus convergence gate for decision-table VC coverage (#394,
+/// recommendation C): for every <c>.trulic</c> in <c>examples/</c> and
 /// <c>stdlib/</c>, each <c>table</c> in the AST enumerates exactly one
 /// <see cref="ModuleVcClaim.DecisionTableCoverage"/> subject — a table that
-/// produced none would be invisible to verification.</para>
+/// produced none would be invisible to verification (a SILENT PASS). The
+/// structural sibling gate — every child-bearing AST node kind has an explicit
+/// case in the shared binder walkers — lives with the walkers, in the
+/// compiler''s <c>BindingWalkConvergenceTests</c>.
 /// </summary>
 public class TableSiteCoverageConvergenceTests
 {
-    // ---- Gate 1: structural AstNode-catalog vs. Visit switch -----------------
-
-    // Child-bearing AstNode subtypes that intentionally have NO dedicated
-    // `TableSites.Visit` case, each with the reason it is still covered.
-    //
-    //  - INLINE holders: their expression/statement children are walked inside
-    //    the parent node's Visit case, so a table nested in them is reached
-    //    without a case of their own.
-    //  - DECLARATION / structural nodes: a table inside these is reached via the
-    //    `CodeRoots` root extractor (which lifts function bodies, check
-    //    conditions, transition targets, projection blocks, … out of a
-    //    declaration and hands each to `Visit`), not by walking the declaration
-    //    itself. `TypeRef` carries only type structure and can never host a table.
-    private static readonly IReadOnlyDictionary<string, string> AllowedWithoutVisitCase =
-        new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            // Inline child holders — walked by the parent case.
-            ["MatchArm"] = "walked inline by the MatchExpr case (pattern/guard/body)",
-            ["TableRow"] = "walked inline by the TableExpr case (patterns/result)",
-            ["PathSegment"] = "walked inline by the IndexedFieldAssignment case (segment index)",
-
-            // Declaration / structural nodes — a nested table is lifted to Visit
-            // by CodeRoots, not reached by walking the declaration.
-            ["ModuleDecl"] = "top-level container; declarations are enumerated by CodeRoots",
-            ["TypeAliasDecl"] = "alias check conditions are lifted by CodeRoots",
-            ["ShapeDecl"] = "shape checks/transitions are lifted by ShapeRoots",
-            ["EntityDecl"] = "entity checks/transitions are lifted by ShapeRoots",
-            ["UnionDecl"] = "union variants carry no expression body",
-            ["UnionVariant"] = "variant payload fields carry no expression body",
-            ["ErrorDecl"] = "error variants carry no expression body",
-            ["TraitDecl"] = "trait fields carry no expression body",
-            ["FieldDecl"] = "field default/type are not table-hosting code roots",
-            ["ParamDecl"] = "parameter type only; no expression body",
-            ["FunctionDecl"] = "function body/checks are lifted by CodeRoots",
-            ["TagDecl"] = "tag fields carry no expression body",
-            ["TagApplication"] = "tag argument assignments carry no table-hosting body",
-            ["TransitionsBlock"] = "transition entries are lifted by ShapeRoots",
-            ["TransitionEntry"] = "transition arrows are lifted by ShapeRoots",
-            ["TransitionArrow"] = "arrow target/with-updates are lifted by ShapeRoots",
-            ["ExampleBlock"] = "example assignments are literal fixtures, not verified code",
-            ["VerifyBlock"] = "verify assertions are executed, not statically walked for tables",
-            ["VerifyAssertion"] = "verify inputs/expectation are executed rows, not code roots",
-            ["VerifyExpectation"] = "verify expectation values are executed rows, not code roots",
-            ["VerifyPatternItem"] = "verify pattern items are executed rows, not code roots",
-            ["ProofBlock"] = "proof assertions are discharged, not statically walked for tables",
-            ["ConjectureBlock"] = "conjecture assertions are sampled, not statically walked for tables",
-            ["ForallBinding"] = "quantifier binding type only; no expression body",
-            ["CheckClause"] = "check condition/rejects-expr are lifted by CodeRoots/CheckRoots",
-            ["ImplementBlock"] = "trait field alias mappings carry no expression body",
-            ["ProjectionDecl"] = "projection init/handlers are lifted by CodeRoots",
-            ["WhenHandler"] = "handler body is lifted by CodeRoots",
-            ["TypeRef"] = "type structure only; can never host a table",
-        };
-
-    [Fact]
-    public void EveryTableHostingAstNode_HasAVisitCase_OrIsAllowListed()
-    {
-        var childBearing = ConcreteAstNodeTypes()
-            .Where(HasAstNodeChild)
-            .ToList();
-        Assert.NotEmpty(childBearing);
-
-        var handled = VisitDispatchedTypes();
-
-        // Every allow-list entry names a real, currently child-bearing node —
-        // so a stale reason cannot silently mask a regression.
-        var childBearingNames = childBearing.Select(t => t.Name).ToHashSet(StringComparer.Ordinal);
-        var staleAllowList = AllowedWithoutVisitCase.Keys
-            .Where(name => !childBearingNames.Contains(name))
-            .ToList();
-        Assert.True(staleAllowList.Count == 0,
-            "Allow-list names non-existent / non-child-bearing AstNode type(s): "
-            + string.Join(", ", staleAllowList));
-
-        var unaccounted = childBearing
-            .Where(t => !handled.Contains(t) && !AllowedWithoutVisitCase.ContainsKey(t.Name))
-            .Select(t => t.Name)
-            .OrderBy(n => n, StringComparer.Ordinal)
-            .ToList();
-
-        Assert.True(unaccounted.Count == 0,
-            "AstNode subtype(s) can host a nested `table` but have no TableSites.Visit case "
-            + "and are not allow-listed (a table nested in them would be a SILENT PASS — no VC). "
-            + "Add a Visit case, or add an entry to AllowedWithoutVisitCase with a reason: "
-            + string.Join(", ", unaccounted));
-    }
-
-    [Fact]
-    public void AllTableHostingExpressionAndStatementNodes_AreDirectlyDispatched()
-    {
-        // The tighter half of gate 1: every child-bearing node that is NOT an
-        // allow-listed declaration/inline holder must be a REAL Visit case
-        // (not merely referenced by an incidental `is`/`as` in some case body).
-        var handled = VisitDispatchedTypes();
-        var required = ConcreteAstNodeTypes()
-            .Where(HasAstNodeChild)
-            .Where(t => !AllowedWithoutVisitCase.ContainsKey(t.Name))
-            .ToList();
-
-        // Exactly the expression/statement forms the collector recurses through.
-        Assert.All(required, t =>
-            Assert.True(handled.Contains(t),
-                $"{t.Name} hosts expression/statement children but is not dispatched by TableSites.Visit."));
-    }
-
     // ---- Gate 2: corpus every-table-has-a-VC ---------------------------------
 
     // The shipped corpora the sweep runs over. Each directory is a self-contained
@@ -188,7 +74,7 @@ public class TableSiteCoverageConvergenceTests
                 Assert.True(hasSubject || syntacticOwned,
                     $"{names[i]}: the `table` at {table.Location.Line}:{table.Location.Column} "
                     + "enumerates no DecisionTableCoverage subject and is not owned by the syntactic "
-                    + "exhaustiveness tier — it is invisible to verification (TableSites.Visit failed "
+                    + "exhaustiveness tier — it is invisible to verification (the binder walk failed "
                     + "to descend into its site).");
             }
         }
@@ -375,36 +261,6 @@ public class TableSiteCoverageConvergenceTests
             foreach (var child in ImmediateChildren(node))
                 stack.Push(child);
         }
-    }
-
-    // The set of AstNode subtypes `TableSites.Visit` type-tests, read from its IL
-    // (isinst / castclass operands) so the assertion tracks the actual switch.
-    // A superset of the switch's case types: it also includes types referenced by
-    // incidental `is`/`as` checks in case bodies (all leaf nodes such as
-    // IdentifierExpr, so never a child-bearing false positive).
-    private static HashSet<Type> VisitDispatchedTypes()
-    {
-        var tableSites = typeof(DecisionTableGenerator)
-            .GetNestedType("TableSites", BindingFlags.NonPublic)
-            ?? throw new InvalidOperationException("TableSites nested type not found.");
-        var visit = tableSites.GetMethod("Visit", BindingFlags.NonPublic | BindingFlags.Static)
-            ?? throw new InvalidOperationException("TableSites.Visit not found.");
-        var body = visit.GetMethodBody()
-            ?? throw new InvalidOperationException("TableSites.Visit has no method body.");
-
-        var il = body.GetILAsByteArray() ?? Array.Empty<byte>();
-        var module = visit.Module;
-        var typeArgs = visit.DeclaringType?.GetGenericArguments();
-        var methodArgs = visit.GetGenericArguments();
-
-        var types = new HashSet<Type>();
-        foreach (var (opcode, operand) in WalkIl(il))
-        {
-            if (opcode != OpCodes.Isinst && opcode != OpCodes.Castclass) continue;
-            var resolved = module.ResolveType(operand, typeArgs, methodArgs);
-            if (typeof(AstNode).IsAssignableFrom(resolved)) types.Add(resolved);
-        }
-        return types;
     }
 
     // Minimal but sound IL walk: yields each instruction's opcode and (for

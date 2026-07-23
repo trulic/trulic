@@ -4,6 +4,7 @@ using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Verification.Smt;

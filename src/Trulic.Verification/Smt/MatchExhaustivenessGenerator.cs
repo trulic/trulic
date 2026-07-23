@@ -1,5 +1,7 @@
 using System.Collections.Generic;
 using Microsoft.Z3;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -55,27 +57,33 @@ internal static class MatchExhaustivenessGenerator
             if (decl is not FunctionDecl fn) continue;
             if (fn.Body is null) continue;
 
-            var collector = new MatchSiteCollector(fn);
-            collector.Visit(fn.Body);
-
-            foreach (var site in collector.Sites)
+            // Match sites come from the shared binder walk (the same traversal
+            // that feeds decision-table VCs), so a match nested in ANY node kind
+            // the walker covers — including an indexed with-assignment value the
+            // old local collector missed — surfaces here. Scope/guards/lets are
+            // unused by this day-1 generator (subject resolution stays
+            // parameter-based below).
+            foreach (var site in BoundSites.Collect(
+                fn.Body, EmptyScope, analysis, System.Array.Empty<PathGuard>(),
+                static n => n is MatchExpr))
             {
-                CollectMatch(module, sourceFile, analysis, fn, site, subjects);
+                CollectMatch(module, sourceFile, analysis, fn, (MatchExpr)site.Node, subjects);
             }
         }
         return subjects;
     }
+
+    private static readonly IReadOnlyDictionary<string, string> EmptyScope =
+        new Dictionary<string, string>(0);
 
     private static void CollectMatch(
         ModuleDecl module,
         string sourceFile,
         ModuleAnalysis analysis,
         FunctionDecl fn,
-        MatchSiteCollector.Site site,
+        MatchExpr match,
         List<ModuleVcSubject> subjects)
     {
-        var match = site.Match;
-
         // Skip matches that already have a wildcard or an unconditional
         // identifier-pattern arm — they are trivially exhaustive and the
         // module-VC claim's contract is to fire only when the structural
@@ -314,91 +322,6 @@ internal static class MatchExhaustivenessGenerator
         if (pattern is IdentifierExpr id)
         {
             env[id.Name] = subject;
-        }
-    }
-
-    /// <summary>
-    /// Walks a function body collecting every match expression we encounter.
-    /// </summary>
-    private sealed class MatchSiteCollector
-    {
-        public readonly struct Site
-        {
-            public Site(MatchExpr match) => Match = match;
-            public MatchExpr Match { get; }
-        }
-
-        private readonly List<Site> _sites = new();
-        public IReadOnlyList<Site> Sites => _sites;
-
-        public MatchSiteCollector(FunctionDecl _) { }
-
-        public void Visit(AstNode? node)
-        {
-            if (node is null) return;
-            switch (node)
-            {
-                case MatchExpr m:
-                    _sites.Add(new Site(m));
-                    Visit(m.Subject);
-                    foreach (var arm in m.Arms)
-                    {
-                        if (arm.Guard is not null) Visit(arm.Guard);
-                        Visit(arm.Body);
-                    }
-                    break;
-                case Block b:
-                    foreach (var s in b.Statements) Visit(s);
-                    if (b.TrailingExpr is not null) Visit(b.TrailingExpr);
-                    break;
-                case IfStatement ifs:
-                    Visit(ifs.Condition); Visit(ifs.ThenBlock);
-                    if (ifs.ElseBlock is not null) Visit(ifs.ElseBlock);
-                    break;
-                case ReturnStatement r: Visit(r.Value); break;
-                case LetStatement let: Visit(let.Value); break;
-                case BinaryExpr be: Visit(be.Left); Visit(be.Right); break;
-                case UnaryExpr u: Visit(u.Operand); break;
-                case IfExpr ie:
-                    Visit(ie.Condition); Visit(ie.ThenBranch); Visit(ie.ElseBranch); break;
-                case MemberAccessExpr ma: Visit(ma.Object); break;
-                case CallExpr c:
-                    Visit(c.Target);
-                    foreach (var a in c.Arguments) Visit(a);
-                    break;
-                case ExprStatement es: Visit(es.Expression); break;
-                case EmitStatement em: Visit(em.Event); break;
-                case RejectStatement rej: Visit(rej.Error); break;
-                // Compound expression containers — a match nested inside any
-                // of these would otherwise be invisible to the site list
-                // and silently under-verified.
-                case ListExpr le:
-                    foreach (var e in le.Elements) Visit(e); break;
-                case IndexExpr ix: Visit(ix.Collection); Visit(ix.Index); break;
-                case WithExpr we:
-                    Visit(we.Base);
-                    foreach (var asn in we.Assignments) Visit(asn);
-                    break;
-                case FieldAssignment fa: Visit(fa.Value); break;
-                case ConstructExpr ce:
-                    foreach (var asn in ce.Assignments) Visit(asn); break;
-                case SomeExpr se: Visit(se.Value); break;
-                case LambdaExpr la: Visit(la.Body); break;
-                case RoundedDivisionExpr rde: Visit(rde.Left); Visit(rde.Right); break;
-                case TableExpr te:
-                    foreach (var iv in te.InputVars) Visit(iv);
-                    foreach (var row in te.Rows)
-                    {
-                        foreach (var p in row.Patterns) Visit(p);
-                        Visit(row.Result);
-                    }
-                    break;
-                case QualifiedIdentifierExpr:
-                case IdentifierExpr:
-                case LiteralExpr:
-                case NoneExpr:
-                    break;
-            }
         }
     }
 }

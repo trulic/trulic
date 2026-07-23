@@ -1,0 +1,438 @@
+using System;
+using System.Collections.Generic;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Analysis.Binding;
+
+/// <summary>A selected node paired with the value scope visible at its
+/// position — the root's binding scope extended with any <c>let</c> locals and
+/// match-arm payload bindings in effect — the lexically-enclosing path
+/// predicates, and the in-scope <c>let name = initializer</c> bindings (so a
+/// consumer can assert solver-side defining equalities). The scope, guards,
+/// and lets are snapshotted per site because the walk mutates them.</summary>
+internal readonly record struct BoundSite(
+    AstNode Node,
+    IReadOnlyDictionary<string, string> Scope,
+    IReadOnlyList<PathGuard> Guards,
+    IReadOnlyDictionary<string, AstNode> Lets);
+
+/// <summary>
+/// The expression-level binder walk: traverses a <see cref="CodeRoot"/>'s body
+/// maintaining the binding scope (let-shadowing, lambda parameters, match-arm
+/// payload bindings typed via <see cref="ExpressionTypes"/>) and the reachable
+/// path (if/else conditions, match-arm patterns + <c>when</c> guards +
+/// first-match exclusions, decision-table row narrowing, entry preconditions),
+/// and snapshots a <see cref="BoundSite"/> at every node the selector accepts.
+/// This is the single owner of scope/path semantics over the AST — consumers
+/// (decision-table VCs, match-exhaustiveness VCs) select the node kinds they
+/// care about and never re-derive binding or path-narrowing rules. The
+/// traversal's node coverage is pinned by the walker convergence gate: a new
+/// child-bearing AST node kind fails that test until it has an explicit case
+/// here (a missed node would be a SILENT PASS — a selected node inside it
+/// would never surface).
+/// </summary>
+internal static class BoundSites
+{
+    /// <summary>Collect the sites selected by <paramref name="select"/> under
+    /// <paramref name="root"/>, with the root's scope and entry preconditions in
+    /// effect.</summary>
+    public static IReadOnlyList<BoundSite> Collect(
+        CodeRoot root, ModuleAnalysis analysis, Func<AstNode, bool> select) =>
+        Collect(root.Node, root.Scope, analysis, root.InitialGuards, select);
+
+    public static IReadOnlyList<BoundSite> Collect(
+        AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
+        IReadOnlyList<PathGuard> initialGuards, Func<AstNode, bool> select)
+    {
+        var sites = new List<BoundSite>();
+        var scope = CopyMap(baseScope);
+        // In-scope `let` bindings (name → initializer AST): none at a root;
+        // established by `let` statements below.
+        var lets = new Dictionary<string, AstNode>(StringComparer.Ordinal);
+        Visit(root, scope, lets, sites, analysis, initialGuards, select);
+        return sites;
+    }
+
+    // netstandard2.0 — Dictionary has no (IReadOnlyDictionary, comparer) ctor.
+    private static Dictionary<string, TValue> CopyMap<TValue>(IReadOnlyDictionary<string, TValue> source)
+    {
+        var copy = new Dictionary<string, TValue>(StringComparer.Ordinal);
+        foreach (var kv in source) copy[kv.Key] = kv.Value;
+        return copy;
+    }
+
+    private static void Visit(
+        AstNode? node, Dictionary<string, string> scope,
+        IReadOnlyDictionary<string, AstNode> lets, List<BoundSite> sites,
+        ModuleAnalysis analysis, IReadOnlyList<PathGuard> guards, Func<AstNode, bool> select)
+    {
+        if (node is null) return;
+        if (select(node))
+        {
+            sites.Add(new BoundSite(
+                node,
+                new Dictionary<string, string>(scope, StringComparer.Ordinal),
+                guards,
+                CopyMap(lets)));
+        }
+        switch (node)
+        {
+            case TableExpr t:
+            {
+                foreach (var iv in t.InputVars) Visit(iv, scope, lets, sites, analysis, guards, select);
+                // A node nested in a table row's RESULT runs only when that row
+                // matches under first-match — so it's narrowed by the row's own
+                // pattern predicate and the negation of earlier rows' patterns,
+                // exactly as a match arm is narrowed by its pattern + prior-arm
+                // exclusions. Each column that is a bare identifier is a variable
+                // a nested site can share; peel the `.Value` unwrap for a
+                // constrained-alias column.
+                var colVars = new string?[t.InputVars.Count];
+                for (var j = 0; j < t.InputVars.Count; j++)
+                    colVars[j] = ExpressionTypes.PeelValueAccess(t.InputVars[j], scope, analysis) is IdentifierExpr cid
+                        ? cid.Name
+                        : null;
+                // Each earlier row's pattern predicate over its bare-id columns,
+                // plus whether that predicate is COMPLETE (every non-wildcard
+                // pattern sits on a bare-id column). Only a complete row can be
+                // soundly excluded — a partial ¬(⋀ subset) would over-exclude.
+                var priorRows = new List<(List<(string Var, AstNode Pattern)> Pairs, bool Complete)>();
+                foreach (var row in t.Rows)
+                {
+                    foreach (var p in row.Patterns) Visit(p, scope, lets, sites, analysis, guards, select);
+                    var narrowed = guards;
+                    foreach (var (pairs, complete) in priorRows)
+                        if (complete)
+                            narrowed = Append(narrowed, new PathGuard(row, Negated: true, RowPatterns: pairs));
+                    var mine = new List<(string Var, AstNode Pattern)>();
+                    // A wrong-arity row (over OR under the column count) is
+                    // malformed — it can't soundly exclude later rows, and the
+                    // walk must stay within the column bounds (an excess-arity
+                    // row would index colVars past its end). Bound the walk and
+                    // mark incomplete on any arity mismatch.
+                    var mineComplete = row.Patterns.Count == colVars.Length;
+                    var walk = Math.Min(row.Patterns.Count, colVars.Length);
+                    for (var j = 0; j < walk; j++)
+                    {
+                        if (ExpressionTypes.IsWildcard(row.Patterns[j])) continue; // matches all — no constraint
+                        if (colVars[j] is { } cv)
+                        {
+                            narrowed = Append(narrowed, new PathGuard(row.Patterns[j], Negated: false, SubjectVar: cv));
+                            mine.Add((cv, row.Patterns[j]));
+                        }
+                        else
+                        {
+                            // A non-wildcard pattern on a non-bare-id column can't
+                            // be carried as a same-variable predicate, so this row
+                            // can't be soundly excluded from later rows.
+                            mineComplete = false;
+                        }
+                    }
+                    Visit(row.Result, scope, lets, sites, analysis, narrowed, select);
+                    priorRows.Add((mine, mineComplete));
+                }
+                break;
+            }
+            case Block b:
+            {
+                // A block introduces its own let scope; extend a copy so
+                // bindings don't leak to sibling blocks. A `let` that RE-BINDS
+                // a name an active path guard references also DROPS that guard
+                // for the rest of the block — the guard's `x` no longer refers
+                // to the same binding as a later same-named use, so carrying it
+                // would be a false narrowing.
+                var local = new Dictionary<string, string>(scope, StringComparer.Ordinal);
+                var localLets = CopyMap(lets);
+                var blockGuards = guards;
+                foreach (var s in b.Statements)
+                {
+                    if (s is LetStatement let)
+                    {
+                        // The initializer is evaluated BEFORE the shadow, so it
+                        // still sees the outer guards.
+                        Visit(let.Value, local, localLets, sites, analysis, blockGuards, select);
+                        var inferred = ExpressionTypes.InferLetType(let, local, analysis);
+                        if (inferred is not null)
+                        {
+                            local[let.Name] = inferred;
+                        }
+                        else
+                        {
+                            // An untypeable initializer must not leave the name
+                            // bound to an outer (shadowed) type — a consumer
+                            // would reason over the wrong refined domain. Drop it
+                            // so the binding is untyped and refuses honestly.
+                            local.Remove(let.Name);
+                        }
+                        // Rebinding `let.Name` invalidates every prior let it
+                        // shadows (same key) or whose initializer referenced the
+                        // OLD `let.Name` — drop those before recording this one,
+                        // so a stale defining equation is never re-encoded
+                        // against a different later binding.
+                        DropLetInPlace(localLets, let.Name);
+                        // Record this let's DEFINING EQUATION (`let.Name` equals
+                        // its initializer) for consumers that assert solver-side
+                        // equalities. Recorded only for a typed binding whose
+                        // initializer does NOT reference the name being bound: a
+                        // SELF-shadowing `let x = x + 1` refers to the OLD `x`,
+                        // gone from scope at the site, so re-encoding it against
+                        // the NEW `x` would assert a false `x == x + 1`
+                        // contradiction — leave it unrecorded (the sound residual).
+                        if (inferred is not null && !FreeIdentifiers.ReferencesName(let.Value, let.Name))
+                            localLets[let.Name] = let.Value;
+                        blockGuards = DropShadowed(blockGuards, let.Name);
+                    }
+                    else
+                    {
+                        Visit(s, local, localLets, sites, analysis, blockGuards, select);
+                    }
+                }
+                Visit(b.TrailingExpr, local, localLets, sites, analysis, blockGuards, select);
+                break;
+            }
+            case ReturnStatement r: Visit(r.Value, scope, lets, sites, analysis, guards, select); break;
+            case LetStatement let2:
+                // A let reached outside a block statement list (defensive).
+                Visit(let2.Value, scope, lets, sites, analysis, guards, select);
+                break;
+            case ExprStatement es: Visit(es.Expression, scope, lets, sites, analysis, guards, select); break;
+            case RejectStatement rej: Visit(rej.Error, scope, lets, sites, analysis, guards, select); break;
+            case EmitStatement em: Visit(em.Event, scope, lets, sites, analysis, guards, select); break;
+            case IfStatement ifs:
+                // The condition is evaluated on the enclosing path (unguarded
+                // by this if); each branch carries the condition (negated on
+                // else) so a site there is bound to its reachable path.
+                Visit(ifs.Condition, scope, lets, sites, analysis, guards, select);
+                Visit(ifs.ThenBlock, scope, lets, sites, analysis, Append(guards, new PathGuard(ifs.Condition, false)), select);
+                if (ifs.ElseBlock is not null)
+                    Visit(ifs.ElseBlock, scope, lets, sites, analysis, Append(guards, new PathGuard(ifs.Condition, true)), select);
+                break;
+            case IfExpr ife:
+                Visit(ife.Condition, scope, lets, sites, analysis, guards, select);
+                Visit(ife.ThenBranch, scope, lets, sites, analysis, Append(guards, new PathGuard(ife.Condition, false)), select);
+                Visit(ife.ElseBranch, scope, lets, sites, analysis, Append(guards, new PathGuard(ife.Condition, true)), select);
+                break;
+            case MatchExpr m:
+            {
+                // The subject is evaluated in the outer scope; each arm's
+                // guard/body see the arm pattern's payload bindings typed by
+                // the matched variant's payload fields. An un-resolvable
+                // binding is dropped, never left bound to an outer (shadowed)
+                // type. A path guard referencing a name the arm re-binds is
+                // dropped too.
+                Visit(m.Subject, scope, lets, sites, analysis, guards, select);
+                // When the subject is a bare identifier it can be a shared
+                // binding, so an arm narrows a site in its body by the arm's
+                // PATTERN and the first-match exclusion of earlier arms. A
+                // non-identifier subject narrows nothing here. Peel the `.Value`
+                // unwrap the rewriter inserts for a constrained-alias subject
+                // (predicate-dispatch match).
+                var subjectVar = ExpressionTypes.PeelValueAccess(m.Subject, scope, analysis) is IdentifierExpr sid
+                    ? sid.Name
+                    : null;
+                // The subject's declared type is the union a positional arm
+                // (`Bumped(amount)`, which the rewriter leaves unqualified) owns
+                // its payload from — recovered here so the owner-keyed lookup
+                // bypasses the bare-name poison. Null for a non-identifier
+                // subject (the honest-refuse residual).
+                var subjectOwner = ExpressionTypes.ResolveDeclaredType(m.Subject, scope, analysis);
+                var prior = new List<(AstNode Pattern, AstNode? Guard)>();
+                foreach (var arm in m.Arms)
+                {
+                    var armScope = ExpressionTypes.ExtendWithArmBindings(arm.Pattern, scope, analysis, subjectOwner);
+                    var narrowed = guards;
+                    var armBound = new HashSet<string>(StringComparer.Ordinal);
+                    foreach (var bound in ExpressionTypes.ArmBoundNames(arm.Pattern)) armBound.Add(bound);
+                    // Each payload binder rebinds its name, so drop every guard
+                    // and let keyed OR rooted at it — a nested binding aliased to
+                    // an outer value must not carry over across the rebind.
+                    var armLets = lets;
+                    foreach (var bound in armBound)
+                    {
+                        narrowed = DropShadowed(narrowed, bound);
+                        armLets = DropLet(armLets, bound);
+                    }
+                    // If this arm's payload binder REUSES the subject name
+                    // (`match x { Bumped(x) => … }`), then inside this arm
+                    // `subjectVar` denotes the PAYLOAD binding, not the match
+                    // subject — so the subject-pattern exclusions below no longer
+                    // refer to the subject and must NOT be carried. Later
+                    // NON-shadowing arms still exclude this arm's pattern against
+                    // the outer subject (the `prior` list is appended
+                    // unconditionally below).
+                    var subjectShadowed = subjectVar is not null && armBound.Contains(subjectVar);
+                    if (subjectVar is not null && !subjectShadowed)
+                    {
+                        // First-match: this arm runs only when no earlier arm
+                        // matched, and when the subject matches this arm's
+                        // pattern. An UNGUARDED prior arm fully excludes its
+                        // pattern (`¬pattern`); a GUARDED prior arm excludes only
+                        // the slice where BOTH its pattern and its guard held
+                        // (`¬(pattern ∧ guard)`) — the weaker, sound exclusion.
+                        foreach (var (pp, pg) in prior)
+                            narrowed = Append(narrowed,
+                                new PathGuard(pp, Negated: true, subjectVar, CompanionGuard: pg));
+                        narrowed = Append(narrowed, new PathGuard(arm.Pattern, Negated: false, subjectVar));
+                    }
+                    // The `when` guard is evaluated under the pattern +
+                    // exclusions (never carried over itself); the body
+                    // additionally carries the guard.
+                    if (arm.Guard is not null) Visit(arm.Guard, armScope, armLets, sites, analysis, narrowed, select);
+                    var bodyGuards = arm.Guard is not null
+                        ? Append(narrowed, new PathGuard(arm.Guard, Negated: false))
+                        : narrowed;
+                    Visit(arm.Body, armScope, armLets, sites, analysis, bodyGuards, select);
+                    if (subjectVar is not null)
+                        prior.Add((arm.Pattern, arm.Guard));
+                }
+                break;
+            }
+            case BinaryExpr be:
+                Visit(be.Left, scope, lets, sites, analysis, guards, select);
+                Visit(be.Right, scope, lets, sites, analysis, guards, select);
+                break;
+            case UnaryExpr u: Visit(u.Operand, scope, lets, sites, analysis, guards, select); break;
+            case CallExpr c:
+                Visit(c.Target, scope, lets, sites, analysis, guards, select);
+                foreach (var a in c.Arguments) Visit(a, scope, lets, sites, analysis, guards, select);
+                break;
+            case MemberAccessExpr ma: Visit(ma.Object, scope, lets, sites, analysis, guards, select); break;
+            case IndexExpr ix:
+                Visit(ix.Collection, scope, lets, sites, analysis, guards, select);
+                Visit(ix.Index, scope, lets, sites, analysis, guards, select);
+                break;
+            case WithExpr we:
+                Visit(we.Base, scope, lets, sites, analysis, guards, select);
+                foreach (var asn in we.Assignments) Visit(asn, scope, lets, sites, analysis, guards, select);
+                break;
+            case FieldAssignment fa: Visit(fa.Value, scope, lets, sites, analysis, guards, select); break;
+            case IndexedFieldAssignment ifa:
+                foreach (var seg in ifa.Segments)
+                    if (seg.Index is not null) Visit(seg.Index, scope, lets, sites, analysis, guards, select);
+                Visit(ifa.Value, scope, lets, sites, analysis, guards, select);
+                break;
+            case ConstructExpr ce:
+                foreach (var asn in ce.Assignments) Visit(asn, scope, lets, sites, analysis, guards, select);
+                break;
+            case SomeExpr se: Visit(se.Value, scope, lets, sites, analysis, guards, select); break;
+            case ListExpr le:
+                foreach (var e in le.Elements) Visit(e, scope, lets, sites, analysis, guards, select);
+                break;
+            case LambdaExpr la:
+            {
+                // The lambda parameter binds a fresh value inside the body; if
+                // it reuses an outer name, that name must NOT keep the outer
+                // (possibly refined) type — a nested site would reason over the
+                // wrong domain. Un-type it in a copied scope so a consumer
+                // refuses honestly. A path guard referencing the param is
+                // dropped for the body too.
+                var inner = new Dictionary<string, string>(scope, StringComparer.Ordinal);
+                inner.Remove(la.Parameter);
+                Visit(la.Body, inner, DropLet(lets, la.Parameter), sites, analysis,
+                    DropShadowed(guards, la.Parameter), select);
+                break;
+            }
+            case RoundedDivisionExpr rde:
+                Visit(rde.Left, scope, lets, sites, analysis, guards, select);
+                Visit(rde.Right, scope, lets, sites, analysis, guards, select);
+                break;
+        }
+    }
+
+    // Append a guard, producing a new list (each branch/scope gets its own so
+    // siblings never inherit each other's predicates).
+    private static List<PathGuard> Append(IReadOnlyList<PathGuard> guards, PathGuard g)
+    {
+        var next = new List<PathGuard>(guards.Count + 1);
+        next.AddRange(guards);
+        next.Add(g);
+        return next;
+    }
+
+    // Drop every let binding invalidated by rebinding <paramref name="name"/>:
+    // one KEYED by it (that name is being shadowed) or whose INITIALIZER
+    // references it (the value the initializer named was just rebound, so the
+    // stored defining equation no longer holds for the new binding). Returns
+    // the original map when nothing is dropped (no allocation).
+    private static IReadOnlyDictionary<string, AstNode> DropLet(
+        IReadOnlyDictionary<string, AstNode> lets, string name)
+    {
+        if (lets.Count == 0) return lets;
+        foreach (var kv in lets)
+        {
+            if (kv.Key == name || FreeIdentifiers.ReferencesName(kv.Value, name))
+                return NewLetMapExcluding(lets, name);
+        }
+        return lets;
+    }
+
+    private static Dictionary<string, AstNode> NewLetMapExcluding(
+        IReadOnlyDictionary<string, AstNode> lets, string name)
+    {
+        var next = new Dictionary<string, AstNode>(StringComparer.Ordinal);
+        foreach (var kv in lets)
+            if (kv.Key != name && !FreeIdentifiers.ReferencesName(kv.Value, name))
+                next[kv.Key] = kv.Value;
+        return next;
+    }
+
+    // In-place variant for the block loop's own mutable let map.
+    private static void DropLetInPlace(Dictionary<string, AstNode> lets, string name)
+    {
+        if (lets.Count == 0) return;
+        List<string>? toRemove = null;
+        foreach (var kv in lets)
+            if (kv.Key == name || FreeIdentifiers.ReferencesName(kv.Value, name))
+                (toRemove ??= new List<string>()).Add(kv.Key);
+        if (toRemove is null) return;
+        foreach (var k in toRemove) lets.Remove(k);
+    }
+
+    // Drop every active guard whose free variables include a name that has
+    // just been RE-BOUND (a shadowing let / lambda param / match-arm payload):
+    // the guard's name no longer denotes the same binding as a later
+    // same-named use, so carrying it would be a false narrowing. Returns the
+    // original list when nothing is dropped (no allocation).
+    private static IReadOnlyList<PathGuard> DropShadowed(IReadOnlyList<PathGuard> guards, string boundName)
+    {
+        if (guards.Count == 0) return guards;
+        List<PathGuard>? kept = null;
+        for (var i = 0; i < guards.Count; i++)
+        {
+            // A row-patterns exclusion references the name iff one of its
+            // columns IS that variable; a boolean guard references it via its
+            // free identifiers; a subject-pattern guard references it iff it IS
+            // the subject var — or, for a composite exclusion, its companion.
+            var refs = guards[i].RowPatterns is { } rp
+                ? RowPatternsReferenceName(rp, boundName)
+                : guards[i].SubjectVar is { } v
+                    ? v == boundName
+                      || (guards[i].CompanionGuard is { } cg && FreeIdentifiers.ReferencesName(cg, boundName))
+                    : FreeIdentifiers.ReferencesName(guards[i].Node, boundName);
+            if (refs)
+            {
+                kept ??= Prefix(guards, i);
+            }
+            else
+            {
+                kept?.Add(guards[i]);
+            }
+        }
+        return kept ?? guards;
+    }
+
+    private static List<PathGuard> Prefix(IReadOnlyList<PathGuard> guards, int count)
+    {
+        var list = new List<PathGuard>(guards.Count);
+        for (var i = 0; i < count; i++) list.Add(guards[i]);
+        return list;
+    }
+
+    private static bool RowPatternsReferenceName(
+        IReadOnlyList<(string Var, AstNode Pattern)> rowPairs, string name)
+    {
+        foreach (var (var, _) in rowPairs)
+            if (var == name) return true;
+        return false;
+    }
+}

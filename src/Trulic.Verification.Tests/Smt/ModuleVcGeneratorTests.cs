@@ -708,6 +708,34 @@ pure Pick(x: Tri): Integer {
     }
 
     [Fact]
+    public void MatchExhaustiveness_InsideIndexedWithAssignment_IsCollected()
+    {
+        // The retired per-generator match-site walker had no
+        // IndexedFieldAssignment case, so a match nested in an indexed
+        // with-assignment value (`order with { Items[idx].Quantity: match … }`)
+        // was invisible — no VC, a silent pass. The shared binder walk
+        // (BoundSites, pinned by the compiler's BindingWalkConvergenceTests)
+        // covers it: the uncovered-guards match now Fails instead of slipping
+        // through.
+        var output = Run(@"
+module Test.Match
+
+shape LineItem { Quantity: Integer }
+shape Order { Items: List<LineItem> }
+
+pure UpdateQty(order: Order, n: Integer): Order {
+  return order with { Items[0].Quantity: match n {
+    n when n > 0 => 1,
+    n when n < 0 => -1,
+  } };
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
+    }
+
+    [Fact]
     public void MatchExhaustiveness_DecimalSubject_Verifies()
     {
         // Subject typed as Decimal — exercises the second supported sort.

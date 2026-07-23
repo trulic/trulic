@@ -1,0 +1,264 @@
+using System.Collections.Generic;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Analysis.Binding;
+
+/// <summary>
+/// Expression-level declared-type resolution over a binding scope (name →
+/// declared type) and a <see cref="ModuleAnalysis"/>: the single owner of
+/// "what type does this expression denote here" for the binder walkers and the
+/// verification tier. Resolution is DECLARED-type-first (a refined alias keeps
+/// its alias name so inherited <c>check</c> clauses can be found); use
+/// <see cref="ModuleAnalysis.ResolveBaseTypeName"/> on the result to reach the
+/// primitive base.
+/// </summary>
+internal static class ExpressionTypes
+{
+    /// <summary>The wildcard pattern <c>_</c> (matches every value).</summary>
+    public static bool IsWildcard(AstNode pattern) =>
+        pattern is IdentifierExpr { Name: "_" };
+
+    /// <summary>
+    /// The declared type name of <paramref name="node"/> under
+    /// <paramref name="scope"/>, or null when it isn't resolvable — a bare
+    /// identifier resolves through the scope; a member / qualified path through
+    /// the field and variant-payload indices; numeric arithmetic (<c>+ - *</c>
+    /// and unary <c>-</c>) to its WIDENED base primitive (never a refined alias
+    /// — arithmetic doesn't preserve a refinement, and Trulic widens to
+    /// Decimal/Money when either operand does, mirroring
+    /// <c>NumericNarrowingAnalyzer</c>); a literal by its kind. Plain and
+    /// <c>rounded</c> division are deliberately NOT typed: the SMT encoder
+    /// cannot encode them, so a column defined by one must refuse honestly
+    /// rather than reason over a value disconnected from its definition.
+    /// </summary>
+    public static string? ResolveDeclaredType(
+        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        switch (node)
+        {
+            case IdentifierExpr id:
+                return scope.TryGetValue(id.Name, out var t) ? t : null;
+            case MemberAccessExpr m:
+            {
+                var objType = ResolveDeclaredType(m.Object, scope, analysis);
+                return objType is null ? null : ResolveMember(objType, m.MemberName, analysis);
+            }
+            case QualifiedIdentifierExpr q when q.Parts.Count >= 1:
+            {
+                if (!scope.TryGetValue(q.Parts[0], out var cur)) return null;
+                for (var i = 1; i < q.Parts.Count; i++)
+                {
+                    var next = ResolveMember(cur, q.Parts[i], analysis);
+                    if (next is null) return null;
+                    cur = next;
+                }
+                return cur;
+            }
+            case BinaryExpr { Operator: "+" or "-" or "*" } b:
+            {
+                var leftBase = BaseTypeOf(b.Left, scope, analysis);
+                var rightBase = BaseTypeOf(b.Right, scope, analysis);
+                if (IsRealBase(leftBase)) return leftBase;
+                if (IsRealBase(rightBase)) return rightBase;
+                return leftBase ?? rightBase;
+            }
+            case UnaryExpr { Operator: "-" } neg:
+                return BaseTypeOf(neg.Operand, scope, analysis);
+            case LiteralExpr lit:
+                return lit.Kind switch
+                {
+                    LiteralKind.Integer => "Integer",
+                    LiteralKind.Decimal => "Decimal",
+                    LiteralKind.Boolean => "Boolean",
+                    LiteralKind.String => "String",
+                    _ => null,
+                };
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>The primitive base of <paramref name="node"/>'s declared type
+    /// (alias chain resolved), or null when untypeable.</summary>
+    public static string? BaseTypeOf(
+        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        var t = ResolveDeclaredType(node, scope, analysis);
+        return t is null ? null : analysis.ResolveBaseTypeName(t);
+    }
+
+    // Whether a base primitive is Real-sorted (Decimal / Money — the same set
+    // SmtEncodingPolicy maps to RealSort), so arithmetic widening picks it over
+    // an Integer operand.
+    private static bool IsRealBase(string? baseType) =>
+        baseType is "Decimal" or "Money";
+
+    /// <summary>
+    /// Resolve a member of <paramref name="objType"/>. An owner-qualified
+    /// variant type <c>Union.Variants.Variant</c> (a projection handler's event
+    /// binding, or a rewriter-qualified subject) resolves its payload field via
+    /// the owner-keyed variant index, bypassing the bare-name poison a
+    /// same-named variant in another visible union would cause. Anything else
+    /// uses the aggregate <c>(type, member)</c> index (shape/entity fields, and
+    /// non-colliding variant payloads).
+    /// </summary>
+    public static string? ResolveMember(string objType, string member, ModuleAnalysis analysis)
+    {
+        var parts = objType.Split('.');
+        if (parts.Length >= 3 && parts[parts.Length - 2] == "Variants")
+            return analysis.VariantNamedFieldTypeName(parts[parts.Length - 3], parts[parts.Length - 1], member);
+        return analysis.MemberDeclaredTypeName(objType, member);
+    }
+
+    /// <summary>
+    /// See through the <c>.Value</c> access the code-gen rewriter inserts to
+    /// unwrap a refined alias into its primitive — but ONLY that. A refined
+    /// alias is a fieldless primitive wrapper, so a <c>.Value</c> whose object
+    /// resolves to a refined-alias type must be the rewriter's unwrap; a
+    /// <c>.Value</c> whose object is a shape / entity / union variant is a real
+    /// declared field and is kept. An unresolvable object is left unpeeled — a
+    /// column over it then resolves null and refuses honestly rather than
+    /// mis-typing. Also normalizes a transition arrow's synthetic
+    /// <c>self.&lt;field&gt;</c> handle to the bare field name, gated on
+    /// <c>self</c> not being a real in-scope binding.
+    /// </summary>
+    public static AstNode PeelValueAccess(
+        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        if (node is MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } selfField
+            && !scope.ContainsKey("self"))
+        {
+            node = new IdentifierExpr(selfField.MemberName, selfField.Location);
+        }
+        while (node is MemberAccessExpr { MemberName: "Value" } m)
+        {
+            var objType = ResolveDeclaredType(m.Object, scope, analysis);
+            if (objType is not null && analysis.ResolveBaseTypeName(objType) != objType)
+                node = m.Object; // refined-alias unwrap inserted by the rewriter
+            else
+                break; // a real `.Value` field (or unresolvable) — keep it
+        }
+        return node;
+    }
+
+    /// <summary>A short human-readable label for a column/binding input.</summary>
+    public static string DescribeInput(AstNode input) => input switch
+    {
+        IdentifierExpr id => id.Name,
+        QualifiedIdentifierExpr q => string.Join(".", q.Parts),
+        MemberAccessExpr m => $"{DescribeInput(m.Object)}.{m.MemberName}",
+        _ => "column",
+    };
+
+    /// <summary>
+    /// The declared type a <c>let</c> binds — its annotation when present, else
+    /// the initializer's resolved declared type (seeing through the rewriter's
+    /// <c>.Value</c> unwrap). Null leaves the name unbound so a consumer
+    /// refuses honestly rather than reasoning over a stale outer type.
+    /// </summary>
+    public static string? InferLetType(
+        LetStatement let, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
+    {
+        if (let.TypeAnnotation is not null) return let.TypeAnnotation.Name;
+        return ResolveDeclaredType(PeelValueAccess(let.Value, scope, analysis), scope, analysis);
+    }
+
+    /// <summary>
+    /// A match arm pattern binds payload variables (<c>Bumped(amount)</c>,
+    /// <c>Bumped(Amount: amount)</c>) that its guard/body see. Type each
+    /// binding from the matched variant's payload field: positional index i →
+    /// the variant's i-th declared payload field type; named path → that
+    /// field's declared type. A pattern that QUALIFIES its union
+    /// (<c>SomeUnion.Variants.Bumped</c>) — or a bare pattern whose match
+    /// subject's union is known (<paramref name="subjectOwner"/>) — types via
+    /// the owner-keyed lookup, bypassing the bare-name poison. A binding whose
+    /// type can't be resolved is REMOVED from the copied scope, never left
+    /// bound to an outer shadowed type — so a consumer refuses honestly rather
+    /// than reasoning over the wrong domain.
+    /// </summary>
+    public static Dictionary<string, string> ExtendWithArmBindings(
+        AstNode pattern, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
+        string? subjectOwner = null)
+    {
+        var armScope = new Dictionary<string, string>(System.StringComparer.Ordinal);
+        foreach (var kv in scope) armScope[kv.Key] = kv.Value;
+        var variant = MatchArmSubsumption.VariantName(pattern);
+        if (variant is null) return armScope;
+
+        var owner = PatternUnionOwner(pattern) ?? subjectOwner;
+
+        string? Positional(int i) =>
+            (owner is not null ? analysis.VariantPayloadTypeName(owner, variant, i) : null)
+            ?? analysis.VariantPayloadTypeName(variant, i);
+        string? Named(string field) =>
+            (owner is not null ? analysis.VariantNamedFieldTypeName(owner, variant, field) : null)
+            ?? analysis.VariantNamedFieldTypeName(variant, field);
+
+        void Bind(string name, string? declaredType)
+        {
+            if (name == "_") return;
+            if (declaredType is not null) armScope[name] = declaredType;
+            else armScope.Remove(name);
+        }
+
+        switch (pattern)
+        {
+            case CallExpr call:
+                // Positional destructuring: `Bumped(amount, _)`.
+                for (var i = 0; i < call.Arguments.Count; i++)
+                    if (call.Arguments[i] is IdentifierExpr id)
+                        Bind(id.Name, Positional(i));
+                break;
+            case ConstructExpr ctor:
+                // Named destructuring: `Bumped { Amount: a }` — bind by field
+                // name against the VARIANT's own payload, not the aggregate
+                // `(name, field)` index (which a same-named shape would own).
+                foreach (var asn in ctor.Assignments)
+                    if (asn is FieldAssignment { Path.Count: 1 } fa && fa.Value is IdentifierExpr id)
+                        Bind(id.Name, Named(fa.Path[0]));
+                break;
+        }
+        return armScope;
+    }
+
+    /// <summary>
+    /// The union owner a match pattern names, or null when unqualified. The
+    /// rewriter emits <c>Union.Variants.Variant</c>; an unrewritten qualified
+    /// pattern is <c>Union.Variant</c>. Reads the owner from the segment before
+    /// the variant (skipping the <c>Variants</c> holder).
+    /// </summary>
+    public static string? PatternUnionOwner(AstNode pattern) => pattern switch
+    {
+        CallExpr { Target: { } target } => PatternUnionOwner(target),
+        ConstructExpr ctor => QualifiedOwner(ctor.Type.Name.Split('.')),
+        QualifiedIdentifierExpr q => QualifiedOwner(q.Parts),
+        _ => null,
+    };
+
+    private static string? QualifiedOwner(IReadOnlyList<string> parts)
+    {
+        if (parts.Count < 2) return null;
+        if (parts[parts.Count - 2] == "Variants")
+            return parts.Count >= 3 ? parts[parts.Count - 3] : null;
+        return parts[parts.Count - 2];
+    }
+
+    /// <summary>The plain-identifier names a match-arm pattern binds (positional
+    /// args / named field bindings), excluding the <c>_</c> discard.</summary>
+    public static IEnumerable<string> ArmBoundNames(AstNode pattern)
+    {
+        switch (pattern)
+        {
+            case CallExpr call:
+                foreach (var arg in call.Arguments)
+                    if (arg is IdentifierExpr { Name: var n } && n != "_")
+                        yield return n;
+                break;
+            case ConstructExpr ctor:
+                foreach (var asn in ctor.Assignments)
+                    if (asn is FieldAssignment { Value: IdentifierExpr { Name: var n } } && n != "_")
+                        yield return n;
+                break;
+        }
+    }
+}

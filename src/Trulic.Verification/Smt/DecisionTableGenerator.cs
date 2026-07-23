@@ -2,6 +2,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using Microsoft.Z3;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -39,11 +40,12 @@ namespace Trulic.Verification.Smt;
 /// reported unreachable syntactically on roots the syntactic tier doesn't run
 /// on).</para>
 ///
-/// <para><b>Code roots.</b> Tables are lowered from more than function bodies,
-/// so subjects are enumerated from every root a table can appear in: a
-/// function body and its <c>check</c> clauses, shape / entity / alias
-/// declaration checks, and projection <c>init</c> / <c>when</c> handler bodies
-/// (#394 completeness).</para>
+/// <para><b>Code roots and binding.</b> Root enumeration (with entry
+/// preconditions), scope/let/guard threading, and path narrowing live in the
+/// compiler's binder (<see cref="CodeRootEnumerator"/> /
+/// <see cref="BoundSites"/> / <see cref="ExpressionTypes"/>) — this generator
+/// only selects <c>table</c> sites and encodes them, so a new language
+/// construct is handled once, in the binder, for every consumer.</para>
 ///
 /// <para><b>Discharge shapes</b>, reusing
 /// <see cref="MatchExhaustivenessGenerator"/>'s negated-disjunction idiom:</para>
@@ -80,223 +82,13 @@ internal static class DecisionTableGenerator
         ModuleAnalysis analysis)
     {
         var subjects = new List<ModuleVcSubject>();
-        foreach (var decl in module.Declarations)
+        foreach (var root in CodeRootEnumerator.Enumerate(module))
         {
-            foreach (var root in CodeRoots(module, decl))
-            {
-                foreach (var site in TableSites.Collect(root.Node, root.Scope, analysis, root.InitialGuards))
-                    CollectTable(sourceFile, analysis, site.Scope, root.ContextName, root.TargetFqn,
-                        root.SyntacticExhaustiveness, site.Table, site.Guards, site.Lets, subjects);
-            }
+            foreach (var site in BoundSites.Collect(root, analysis, static n => n is TableExpr))
+                CollectTable(sourceFile, analysis, site.Scope, root.ContextName, root.TargetFqn,
+                    root.SyntacticExhaustiveness, (TableExpr)site.Node, site.Guards, site.Lets, subjects);
         }
         return subjects;
-    }
-
-    /// <summary>
-    /// A lowered code position that can contain a <c>table</c>, paired with the
-    /// value scope visible there (binding name → declared type) so columns type
-    /// correctly, the short context name used in messages, and the VC target FQN.
-    /// <see cref="SyntacticExhaustiveness"/> records whether the compiler's
-    /// syntactic tier (<c>SemanticAnalyzer</c> Phase 6 →
-    /// <c>TransitionAnalyzer.CheckTableExhaustiveness</c>) already runs boolean
-    /// exhaustiveness on this root; it does for function / projection /
-    /// shape / entity roots, but NOT for alias-check or transition roots, which
-    /// therefore need this tier to supply boolean coverage too (#394 review).
-    /// </summary>
-    private readonly record struct CodeRoot(
-        AstNode Node,
-        IReadOnlyDictionary<string, string> Scope,
-        string ContextName,
-        string TargetFqn,
-        bool SyntacticExhaustiveness,
-        IReadOnlyList<PathGuard> InitialGuards);
-
-    private static IEnumerable<CodeRoot> CodeRoots(ModuleDecl module, AstNode decl)
-    {
-        switch (decl)
-        {
-            case FunctionDecl fn:
-            {
-                var scope = ParamScope(fn.Params);
-                var target = $"{module.Name}.{fn.Name}";
-                // A function's `check` preconditions gate its body: the body runs
-                // only when every check passed, so a body table exhaustive under
-                // the checks isn't a false gap over the excluded domain (:122).
-                if (fn.Body is not null)
-                    yield return new CodeRoot(fn.Body, scope, fn.Name, target, SyntacticExhaustiveness: true,
-                        InitialGuards: AllChecksPassed(fn.Checks));
-                // A function's emitted validator short-circuits on the first
-                // failing check, so its checks sequence.
-                foreach (var root in CheckRoots(fn.Checks, scope, fn.Name, target, syntactic: true, sequenced: true))
-                    yield return root;
-                break;
-            }
-            case ShapeDecl shape:
-                foreach (var root in ShapeRoots(module, shape.Name, shape.Fields, shape.Checks, shape.Transitions))
-                    yield return root;
-                break;
-            case EntityDecl entity:
-                foreach (var root in ShapeRoots(module, entity.Name, entity.Fields, entity.Checks, entity.Transitions))
-                    yield return root;
-                break;
-            case TypeAliasDecl alias:
-            {
-                // A refined alias's check ranges over `value`, typed by the base.
-                // The syntactic tier does NOT run table exhaustiveness on alias
-                // checks, so this tier owns boolean coverage there too.
-                var scope = new Dictionary<string, string>(1) { ["value"] = alias.BaseType.Name };
-                // A refined alias's `Create` short-circuits on the first failing
-                // check, so its checks sequence (like a function's).
-                foreach (var root in CheckRoots(alias.Checks, scope, alias.Name, $"{module.Name}.{alias.Name}",
-                    syntactic: false, sequenced: true))
-                    yield return root;
-                break;
-            }
-            case ProjectionDecl proj:
-            {
-                var target = $"{module.Name}.{proj.Name}";
-                // The implicit `state` accumulator is typed by the projection.
-                var initScope = new Dictionary<string, string>(1) { ["state"] = proj.Name };
-                // A projection `init` block and its `when` handlers have no `check`
-                // preconditions — a handler runs on its event (the binding is the
-                // precondition, carried in scope), init runs unconditionally — so
-                // no entry guards to carry.
-                yield return new CodeRoot(proj.InitBlock, initScope, proj.Name, target, SyntacticExhaustiveness: true,
-                    InitialGuards: System.Array.Empty<PathGuard>());
-                foreach (var handler in proj.Handlers)
-                {
-                    // Type the event binding OWNER-QUALIFIED (`Union.Variants.Variant`)
-                    // so `evt.Amount` resolves via the owner-keyed variant index —
-                    // otherwise a same-named variant in another visible union
-                    // poisons the bare name and the payload un-types, Refusing an
-                    // otherwise-encodable table (:156).
-                    var scope = new Dictionary<string, string>(2)
-                    {
-                        ["state"] = proj.Name,
-                        [handler.BindingName] = $"{proj.EventUnion.Name}.Variants.{handler.EventVariantName}",
-                    };
-                    yield return new CodeRoot(handler.Body, scope, proj.Name, target, SyntacticExhaustiveness: true,
-                        InitialGuards: System.Array.Empty<PathGuard>());
-                }
-                break;
-            }
-        }
-    }
-
-    private static IEnumerable<CodeRoot> ShapeRoots(
-        ModuleDecl module, string name, IReadOnlyList<FieldDecl> fields,
-        IReadOnlyList<CheckClause> checks, TransitionsBlock? transitions)
-    {
-        var target = $"{module.Name}.{name}";
-        var fieldScope = FieldScope(fields);
-        // A shape/entity's `Validate` evaluates EVERY invariant independently for
-        // all inputs (accumulates errors), so its decl checks do NOT sequence —
-        // each invariant's table is discharged over the full declared domain
-        // (:188); sequencing them would mask a gap for inputs failing an earlier
-        // invariant.
-        foreach (var root in CheckRoots(checks, fieldScope, name, target, syntactic: true, sequenced: false))
-            yield return root;
-
-        // Transition arrows lower expression roots (guard/rejection checks and
-        // `with`-update values) that the syntactic tier never runs table
-        // exhaustiveness on — a table there would otherwise ship no VC (#394
-        // review). The scope adds the transition entry's params to the fields.
-        if (transitions is null) yield break;
-        foreach (var entry in transitions.Entries)
-        {
-            var scope = new Dictionary<string, string>(fieldScope, System.StringComparer.Ordinal);
-            foreach (var p in entry.Params)
-                scope[p.Name] = p.Type.Name;
-            foreach (var arrow in entry.Arrows)
-            {
-                // The arrow's own `check`s sequence like a function's: check_i is
-                // evaluated under earlier checks passed; its rejects payload under
-                // (earlier passed ∧ ¬check_i); and the TARGET payload + with-updates
-                // run only when EVERY arrow check passed (the transition succeeds).
-                // Carry those as entry preconditions so a table there isn't a false
-                // gap over the excluded domain (:217, extends round-12 roots).
-                var arrowPassed = new List<PathGuard>();
-                foreach (var check in arrow.Checks)
-                {
-                    yield return new CodeRoot(check.Condition, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(arrowPassed));
-                    var rej = new List<PathGuard>(arrowPassed) { new PathGuard(check.Condition, Negated: true) };
-                    yield return new CodeRoot(check.RejectsExpr, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: rej);
-                    arrowPassed.Add(new PathGuard(check.Condition, Negated: false));
-                }
-                // The target new-state is a postfix expression (ParseTransitionTarget),
-                // so a payload-carrying target (`Active => Closed(table (amount) {…})`)
-                // lowers an executable table in the payload — root it so a gap /
-                // dead row there is caught, not silently shipped (#394 review).
-                yield return new CodeRoot(arrow.TargetVariant, scope, name, target, SyntacticExhaustiveness: false,
-                    InitialGuards: new List<PathGuard>(arrowPassed));
-                foreach (var update in arrow.WithUpdates)
-                    yield return new CodeRoot(update.Value, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(arrowPassed));
-            }
-        }
-    }
-
-    // Yield a check-block's condition and rejects-payload roots with their ENTRY
-    // PRECONDITIONS carried as initial guards. Whether earlier checks gate a later
-    // one depends on the owner's runtime semantics:
-    //   * SEQUENCED (function `Create`/body, type-alias `Create`) — the emitted
-    //     validator SHORT-CIRCUITS: `if (!check_i) return/throw` — so check_i is
-    //     evaluated only under "checks 1..i-1 passed", and its rejects payload
-    //     under "(1..i-1 passed) ∧ ¬check_i" (FunctionEmitter / TypeEmitter).
-    //   * INDEPENDENT (shape / entity `Validate`) — the emitted validator
-    //     evaluates EVERY check for ALL inputs and accumulates errors
-    //     (`foreach c: if (!c) errors.Add(…)`, ShapeEmitter / EntityEmitter), so
-    //     a later invariant's table is discharged over the FULL declared domain
-    //     — carrying earlier-check preconditions would OVER-narrow and MASK a gap
-    //     for inputs that fail those earlier checks (a silent-pass, :188). Its
-    //     rejects payload still runs only when THIS check failed (¬check_i).
-    private static IEnumerable<CodeRoot> CheckRoots(
-        IReadOnlyList<CheckClause> checks,
-        IReadOnlyDictionary<string, string> scope,
-        string contextName,
-        string target,
-        bool syntactic,
-        bool sequenced)
-    {
-        var passed = new List<PathGuard>(); // conditions of the earlier checks (sequenced only)
-        foreach (var check in checks)
-        {
-            var condGuards = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
-            yield return new CodeRoot(check.Condition, scope, contextName, target, syntactic,
-                InitialGuards: condGuards);
-            var rej = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
-            rej.Add(new PathGuard(check.Condition, Negated: true));
-            yield return new CodeRoot(check.RejectsExpr, scope, contextName, target, syntactic, InitialGuards: rej);
-            if (sequenced) passed.Add(new PathGuard(check.Condition, Negated: false));
-        }
-    }
-
-    // The "every check passed" precondition of a function body: the conjunction
-    // of all the function's check conditions, as initial path guards.
-    private static List<PathGuard> AllChecksPassed(IReadOnlyList<CheckClause> checks)
-    {
-        var guards = new List<PathGuard>(checks.Count);
-        foreach (var c in checks)
-            guards.Add(new PathGuard(c.Condition, Negated: false));
-        return guards;
-    }
-
-    private static Dictionary<string, string> ParamScope(IReadOnlyList<ParamDecl> parameters)
-    {
-        var scope = new Dictionary<string, string>(parameters.Count, System.StringComparer.Ordinal);
-        foreach (var p in parameters)
-            scope[p.Name] = p.Type.Name;
-        return scope;
-    }
-
-    private static Dictionary<string, string> FieldScope(IReadOnlyList<FieldDecl> fields)
-    {
-        var scope = new Dictionary<string, string>(fields.Count, System.StringComparer.Ordinal);
-        foreach (var f in fields)
-            scope[f.Name] = f.Type.Name;
-        return scope;
     }
 
     private static void CollectTable(
@@ -867,206 +659,10 @@ internal static class DecisionTableGenerator
     private static (string? DeclaredType, string Label) ResolveColumn(
         AstNode input, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
     {
-        var node = PeelValueAccess(input, scope, analysis);
-        return (ResolveDeclaredType(node, scope, analysis), DescribeInput(node));
+        var node = ExpressionTypes.PeelValueAccess(input, scope, analysis);
+        return (ExpressionTypes.ResolveDeclaredType(node, scope, analysis), ExpressionTypes.DescribeInput(node));
     }
 
-    /// <summary>
-    /// See through the <c>.Value</c> access the code-gen rewriter inserts to
-    /// unwrap a refined alias into its primitive — but ONLY that. A refined
-    /// alias is a fieldless primitive wrapper, so a <c>.Value</c> whose object
-    /// resolves to a refined-alias type must be the rewriter's unwrap; a
-    /// <c>.Value</c> whose object is a shape / entity / union variant is a real
-    /// declared field (e.g. our dogfooded <c>Recognized(Value: ConfigSeverity)</c>)
-    /// and is kept. An unresolvable object is left unpeeled — the column then
-    /// resolves null and the table Refuses honestly rather than mis-typing.
-    /// </summary>
-    // Rewrite a transition arrow check / payload expression's `self.<field>`
-    // references (the UfcsRewriter's code-gen vocabulary) back to the bare field
-    // name the transition root scope + table columns use, so an arrow
-    // `check self.Balance >= 0` narrows a `table (Balance)` column (:209). The
-    // rewriter wraps ONLY field references as `self.<field>`, so any `self.X` is a
-    // field — strip it unconditionally. Recurses the boolean / arithmetic /
-    // projection forms a `check` condition or rejects payload can take.
-    private static AstNode StripSelfFieldRefs(AstNode node)
-    {
-        switch (node)
-        {
-            case MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } m:
-                return new IdentifierExpr(m.MemberName, m.Location);
-            case QualifiedIdentifierExpr q when q.Parts.Count >= 2 && q.Parts[0] == "self":
-            {
-                if (q.Parts.Count == 2) return new IdentifierExpr(q.Parts[1], q.Location);
-                var parts = new List<string>(q.Parts.Count - 1);
-                for (var i = 1; i < q.Parts.Count; i++) parts.Add(q.Parts[i]);
-                return new QualifiedIdentifierExpr(parts, q.Location);
-            }
-            case BinaryExpr b:
-                return b with { Left = StripSelfFieldRefs(b.Left), Right = StripSelfFieldRefs(b.Right) };
-            case UnaryExpr u:
-                return u with { Operand = StripSelfFieldRefs(u.Operand) };
-            case IfExpr ife:
-                return ife with
-                {
-                    Condition = StripSelfFieldRefs(ife.Condition),
-                    ThenBranch = StripSelfFieldRefs(ife.ThenBranch),
-                    ElseBranch = StripSelfFieldRefs(ife.ElseBranch),
-                };
-            case MemberAccessExpr m2:
-                return m2 with { Object = StripSelfFieldRefs(m2.Object) };
-            case IndexExpr ix:
-                return ix with { Collection = StripSelfFieldRefs(ix.Collection), Index = StripSelfFieldRefs(ix.Index) };
-            case RoundedDivisionExpr rde:
-                return rde with
-                {
-                    Left = StripSelfFieldRefs(rde.Left),
-                    Right = StripSelfFieldRefs(rde.Right),
-                    Increment = rde.Increment is null ? null : StripSelfFieldRefs(rde.Increment),
-                };
-            case CallExpr c:
-            {
-                var args = new List<AstNode>(c.Arguments.Count);
-                foreach (var a in c.Arguments) args.Add(StripSelfFieldRefs(a));
-                return c with { Target = StripSelfFieldRefs(c.Target), Arguments = args };
-            }
-            default:
-                return node;
-        }
-    }
-
-    private static AstNode PeelValueAccess(
-        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
-    {
-        // A `with`-update value the rewriter touched carries a table input as
-        // `self.<field>`; normalize it to the bare field so the column matches the
-        // transition scope (and the normalized arrow-check guards). Guarded on
-        // `self` not being a real binding, so a genuine value named `self` is left
-        // alone (the rewriter's synthetic handle never appears in scope).
-        if (node is MemberAccessExpr { Object: IdentifierExpr { Name: "self" } } selfField
-            && !scope.ContainsKey("self"))
-        {
-            node = new IdentifierExpr(selfField.MemberName, selfField.Location);
-        }
-        while (node is MemberAccessExpr { MemberName: "Value" } m)
-        {
-            var objType = ResolveDeclaredType(m.Object, scope, analysis);
-            if (objType is not null && analysis.ResolveBaseTypeName(objType) != objType)
-                node = m.Object; // refined-alias unwrap inserted by the rewriter
-            else
-                break; // a real `.Value` field (or unresolvable) — keep it
-        }
-        return node;
-    }
-
-    private static string? ResolveDeclaredType(
-        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
-    {
-        switch (node)
-        {
-            case IdentifierExpr id:
-                return scope.TryGetValue(id.Name, out var t) ? t : null;
-            case MemberAccessExpr m:
-            {
-                var objType = ResolveDeclaredType(m.Object, scope, analysis);
-                return objType is null ? null : ResolveMember(objType, m.MemberName, analysis);
-            }
-            case QualifiedIdentifierExpr q when q.Parts.Count >= 1:
-            {
-                if (!scope.TryGetValue(q.Parts[0], out var cur)) return null;
-                for (var i = 1; i < q.Parts.Count; i++)
-                {
-                    var next = ResolveMember(cur, q.Parts[i], analysis);
-                    if (next is null) return null;
-                    cur = next;
-                }
-                return cur;
-            }
-            case BinaryExpr { Operator: "+" or "-" or "*" } b:
-            {
-                // A numeric arithmetic result has the BASE primitive of its
-                // operands, never a refined alias — `+ - *` do NOT preserve a
-                // refinement (`x - 5` over `x: PositiveInt` can be ≤ 0). Resolving
-                // to the base (Integer / Decimal) types a `let s = x + 1` column so
-                // the solver-side `s == x + 1` equality can narrow it, WITHOUT
-                // falsely inheriting the operand's `value > 0` check. Trulic WIDENS
-                // to Decimal when EITHER operand is Decimal/Money (mirroring
-                // NumericNarrowingAnalyzer), so `i + d` is Decimal — its column
-                // const is Real, matching `encode(i + d)` so the defining equality
-                // asserts instead of being skipped on a sort mismatch (:909).
-                var leftBase = BaseTypeOf(b.Left, scope, analysis);
-                var rightBase = BaseTypeOf(b.Right, scope, analysis);
-                if (IsRealBase(leftBase)) return leftBase;
-                if (IsRealBase(rightBase)) return rightBase;
-                return leftBase ?? rightBase;
-            }
-            case UnaryExpr { Operator: "-" } neg:
-                // Unary negation preserves the operand's numeric BASE (Integer /
-                // Decimal) but not a refinement (`-x` over `PositiveInt` can be ≤ 0),
-                // so resolve to the base. The encoder encodes unary minus, so a
-                // `let n = -x` column's `n == -x` equality asserts and the table
-                // discharges instead of Refusing an untyped column (:979). Plain `/`
-                // and `rounded` division are intentionally NOT typed here: the SMT
-                // encoder cannot encode them, so their column's defining equality
-                // can't be asserted and the table Refuses honestly (four-state)
-                // rather than discharge over a free value disconnected from `x / y`.
-                return BaseTypeOf(neg.Operand, scope, analysis);
-            case LiteralExpr lit:
-                // A `let`-column bound to a literal (`let x = 42; table (x)`) types by
-                // the literal's kind so the column encodes and its `x == 42` equality
-                // asserts, instead of an untyped column being Refused (:965). A String
-                // literal types the id-hybrid column; the encoder can't equate a raw
-                // String literal (no String sort), so that column Refuses via the
-                // encode-or-refuse gate — the same honest outcome as before, never a
-                // silent pass.
-                return lit.Kind switch
-                {
-                    LiteralKind.Integer => "Integer",
-                    LiteralKind.Decimal => "Decimal",
-                    LiteralKind.Boolean => "Boolean",
-                    LiteralKind.String => "String",
-                    _ => null,
-                };
-            default:
-                return null;
-        }
-    }
-
-    private static string? BaseTypeOf(
-        AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
-    {
-        var t = ResolveDeclaredType(node, scope, analysis);
-        return t is null ? null : analysis.ResolveBaseTypeName(t);
-    }
-
-    // Whether a base primitive type name maps to the Z3 Real sort (Decimal /
-    // Money), so arithmetic widening picks it over an Integer operand.
-    private static bool IsRealBase(string? baseType) =>
-        baseType is not null && ClassifyColumn(baseType) == ColKind.Real;
-
-    /// <summary>
-    /// Resolve a member of <paramref name="objType"/>. An owner-qualified variant
-    /// type <c>Union.Variants.Variant</c> (a projection handler's event binding,
-    /// or a rewriter-qualified subject) resolves its payload field via the
-    /// owner-keyed variant index, bypassing the bare-name poison a same-named
-    /// variant in another visible union would cause (:156). Anything else uses the
-    /// aggregate <c>(type, member)</c> index (shape/entity fields, and
-    /// non-colliding variant payloads).
-    /// </summary>
-    private static string? ResolveMember(string objType, string member, ModuleAnalysis analysis)
-    {
-        var parts = objType.Split('.');
-        if (parts.Length >= 3 && parts[parts.Length - 2] == "Variants")
-            return analysis.VariantNamedFieldTypeName(parts[parts.Length - 3], parts[parts.Length - 1], member);
-        return analysis.MemberDeclaredTypeName(objType, member);
-    }
-
-    private static string DescribeInput(AstNode input) => input switch
-    {
-        IdentifierExpr id => id.Name,
-        QualifiedIdentifierExpr q => string.Join(".", q.Parts),
-        MemberAccessExpr m => $"{DescribeInput(m.Object)}.{m.MemberName}",
-        _ => "column",
-    };
 
     private static ColKind? ClassifyColumn(string baseType) =>
         SmtEncodingPolicy.SmtEncodingPolicyFunctions.SortFamily(baseType) switch
@@ -1116,7 +712,7 @@ internal static class DecisionTableGenerator
             var allWild = true;
             foreach (var p in row.Patterns)
             {
-                if (!IsWildcard(p)) { allWild = false; break; }
+                if (!ExpressionTypes.IsWildcard(p)) { allWild = false; break; }
             }
             if (allWild) return i;
         }
@@ -1330,20 +926,20 @@ internal static class DecisionTableGenerator
             if (!scope.ContainsKey("self"))
             {
                 var normLets = new Dictionary<string, AstNode>(lets.Count, System.StringComparer.Ordinal);
-                foreach (var (n, init) in lets) normLets[n] = StripSelfFieldRefs(init);
+                foreach (var (n, init) in lets) normLets[n] = SelfFieldNormalizer.Normalize(init);
                 var normGuards = new List<PathGuard>(guards.Count);
                 foreach (var g in guards)
                     normGuards.Add(g with
                     {
-                        Node = StripSelfFieldRefs(g.Node),
-                        CompanionGuard = g.CompanionGuard is null ? null : StripSelfFieldRefs(g.CompanionGuard),
+                        Node = SelfFieldNormalizer.Normalize(g.Node),
+                        CompanionGuard = g.CompanionGuard is null ? null : SelfFieldNormalizer.Normalize(g.CompanionGuard),
                     });
                 lets = normLets;
                 guards = normGuards;
             }
 
             // The COLUMN env keys each table column to its const — used for the
-            // column-relevance gates (`ReferencesAnyColumn`) and String-hybrid
+            // column-relevance gates (`FreeIdentifiers.ReferencesAny`) and String-hybrid
             // handling. The BINDING env additionally mints a const for every other
             // in-scope binding (parameters, fields, `let` names that aren't columns)
             // so a let initializer or guard that projects off one (`order.Amount`)
@@ -1370,16 +966,21 @@ internal static class DecisionTableGenerator
             var referenced = new HashSet<string>(System.StringComparer.Ordinal);
             var work = new Stack<string>();
             foreach (var c in columns) work.Push(c.Label);
+            var frontier = new HashSet<string>(System.StringComparer.Ordinal);
             foreach (var g in guards)
             {
-                if (g.SubjectVar is null && g.RowPatterns is null) PushFreeIdentifiers(g.Node, work);
-                if (g.CompanionGuard is { } comp) PushFreeIdentifiers(comp, work);
+                if (g.SubjectVar is null && g.RowPatterns is null) FreeIdentifiers.CollectHeads(g.Node, frontier);
+                if (g.CompanionGuard is { } comp) FreeIdentifiers.CollectHeads(comp, frontier);
             }
+            foreach (var name in frontier) work.Push(name);
             while (work.Count > 0)
             {
                 var name = work.Pop();
                 if (!referenced.Add(name)) continue;
-                if (lets.TryGetValue(name, out var init)) PushFreeIdentifiers(init, work);
+                if (!lets.TryGetValue(name, out var init)) continue;
+                var initHeads = new HashSet<string>(System.StringComparer.Ordinal);
+                FreeIdentifiers.CollectHeads(init, initHeads);
+                foreach (var head in initHeads) work.Push(head);
             }
             foreach (var name in referenced)
             {
@@ -1479,7 +1080,7 @@ internal static class DecisionTableGenerator
                         // ¬pattern alone would wrongly exclude the pattern ∧ ¬guard
                         // slice that DOES reach here — :1666). A guard that touches
                         // a column but can't be encoded throws → Refused.
-                        if (!ReferencesAnyColumn(companion, env)) continue;
+                        if (!FreeIdentifiers.ReferencesAny(companion, env.ContainsKey)) continue;
                         var gbool = EncodeGuardBool(companion, bindingEnv, byLabel); // may throw → Refused
                         var composite = _ctx.MkAnd(pat, gbool);
                         into.Add(g.Negated ? _ctx.MkNot(composite) : composite);
@@ -1496,7 +1097,7 @@ internal static class DecisionTableGenerator
                 // encode it over the binding env and assert on success; a genuinely
                 // unrelated or unencodable one (`if flag`, an unmodelled projection)
                 // is dropped, never Refused.
-                if (ReferencesAnyColumn(g.Node, env))
+                if (FreeIdentifiers.ReferencesAny(g.Node, env.ContainsKey))
                 {
                     var pred = EncodeGuardBool(g.Node, bindingEnv, byLabel); // may throw → Refused
                     into.Add(g.Negated ? _ctx.MkNot(pred) : pred);
@@ -1535,7 +1136,7 @@ internal static class DecisionTableGenerator
                     return _ctx.MkOr(EncodeGuardBool(b.Left, env, byLabel), EncodeGuardBool(b.Right, env, byLabel));
                 case UnaryExpr { Operator: "!" } u:
                     return _ctx.MkNot(EncodeGuardBool(u.Operand, env, byLabel));
-                case BinaryExpr { Operator: "==" or "!=" } b when TouchesStringColumn(b, byLabel):
+                case BinaryExpr { Operator: "==" or "!=" } b when TouchesAnyStringColumn(b, byLabel):
                 {
                     // Modellable iff `stringColumn ==/!= "literal"`; anything else
                     // touching a String column (member projection, cross-column,
@@ -1549,7 +1150,7 @@ internal static class DecisionTableGenerator
                     // reaching here (in a member / ordering / call form) is
                     // unmodellable → Refuse; otherwise the generic encoder handles
                     // the numeric / Boolean leaf.
-                    if (TouchesStringColumn(node, byLabel)) throw StringGuardUnmodelled();
+                    if (TouchesAnyStringColumn(node, byLabel)) throw StringGuardUnmodelled();
                     return _encoder.EncodeBool(node, env); // may throw → Refused
             }
         }
@@ -1567,28 +1168,12 @@ internal static class DecisionTableGenerator
             throw StringGuardUnmodelled();
         }
 
-        // Whether any leaf of the expression references a StringHybrid column
-        // (a bare column identifier, or the object of a member/index/call path).
-        private static bool TouchesStringColumn(AstNode node, Dictionary<string, Column> byLabel) => node switch
-        {
-            IdentifierExpr => StringColumn(node, byLabel) is not null,
-            BinaryExpr b => TouchesStringColumn(b.Left, byLabel) || TouchesStringColumn(b.Right, byLabel),
-            UnaryExpr u => TouchesStringColumn(u.Operand, byLabel),
-            MemberAccessExpr m => TouchesStringColumn(m.Object, byLabel),
-            IndexExpr ix => TouchesStringColumn(ix.Collection, byLabel) || TouchesStringColumn(ix.Index, byLabel),
-            CallExpr c => TouchesStringColumn(c.Target, byLabel) || AnyTouchesStringColumn(c.Arguments, byLabel),
-            RoundedDivisionExpr rde => TouchesStringColumn(rde.Left, byLabel) || TouchesStringColumn(rde.Right, byLabel),
-            IfExpr ife => TouchesStringColumn(ife.Condition, byLabel)
-                || TouchesStringColumn(ife.ThenBranch, byLabel) || TouchesStringColumn(ife.ElseBranch, byLabel),
-            _ => false,
-        };
-
-        private static bool AnyTouchesStringColumn(IReadOnlyList<AstNode> nodes, Dictionary<string, Column> byLabel)
-        {
-            foreach (var n in nodes)
-                if (TouchesStringColumn(n, byLabel)) return true;
-            return false;
-        }
+        // Whether any referenced head identifier names a StringHybrid column —
+        // via the shared, exhaustive FreeIdentifiers walk, so a node kind added
+        // to the traversal is covered here automatically.
+        private static bool TouchesAnyStringColumn(AstNode node, Dictionary<string, Column> byLabel) =>
+            FreeIdentifiers.ReferencesAny(node,
+                n => byLabel.TryGetValue(n, out var c) && c.Kind == ColKind.StringHybrid);
 
         // The StringHybrid column a bare identifier names, or null.
         private static Column? StringColumn(AstNode node, Dictionary<string, Column> byLabel) =>
@@ -1612,70 +1197,6 @@ internal static class DecisionTableGenerator
         private BoolExpr EncodeSubjectPattern(Column col, AstNode pattern) =>
             pattern is IdentifierExpr ? _ctx.MkTrue() : EncodePattern(col, pattern);
 
-        // Whether a guard mentions any table column by its label (a bare
-        // identifier, or the head of a qualified/member path). Only such guards
-        // constrain the discharge; a guard over unrelated names is skipped.
-        private static bool ReferencesAnyColumn(AstNode node, Dictionary<string, Expr> env) => node switch
-        {
-            IdentifierExpr id => env.ContainsKey(id.Name),
-            QualifiedIdentifierExpr q => q.Parts.Count > 0 && env.ContainsKey(q.Parts[0]),
-            BinaryExpr b => ReferencesAnyColumn(b.Left, env) || ReferencesAnyColumn(b.Right, env),
-            UnaryExpr u => ReferencesAnyColumn(u.Operand, env),
-            MemberAccessExpr m => ReferencesAnyColumn(m.Object, env),
-            RoundedDivisionExpr rde => ReferencesAnyColumn(rde.Left, env) || ReferencesAnyColumn(rde.Right, env),
-            IfExpr ife => ReferencesAnyColumn(ife.Condition, env)
-                || ReferencesAnyColumn(ife.ThenBranch, env) || ReferencesAnyColumn(ife.ElseBranch, env),
-            CallExpr c => ReferencesAnyColumn(c.Target, env) || AnyArgReferencesColumn(c.Arguments, env),
-            _ => false,
-        };
-
-        private static bool AnyArgReferencesColumn(IReadOnlyList<AstNode> args, Dictionary<string, Expr> env)
-        {
-            foreach (var a in args)
-                if (ReferencesAnyColumn(a, env)) return true;
-            return false;
-        }
-
-        // The free identifier names a node references — a bare identifier, or the
-        // head of a qualified / member path (`order` in `order.Amount`). Used to
-        // find which non-column bindings a let initializer or guard actually needs
-        // a minted const for.
-        private static void CollectFreeIdentifiers(AstNode? node, HashSet<string> into)
-        {
-            switch (node)
-            {
-                case null: break;
-                case IdentifierExpr id: into.Add(id.Name); break;
-                case QualifiedIdentifierExpr q when q.Parts.Count > 0: into.Add(q.Parts[0]); break;
-                case BinaryExpr b:
-                    CollectFreeIdentifiers(b.Left, into); CollectFreeIdentifiers(b.Right, into); break;
-                case UnaryExpr u: CollectFreeIdentifiers(u.Operand, into); break;
-                case MemberAccessExpr m: CollectFreeIdentifiers(m.Object, into); break;
-                case IndexExpr ix:
-                    CollectFreeIdentifiers(ix.Collection, into); CollectFreeIdentifiers(ix.Index, into); break;
-                case RoundedDivisionExpr rde:
-                    CollectFreeIdentifiers(rde.Left, into); CollectFreeIdentifiers(rde.Right, into); break;
-                case IfExpr ife:
-                    CollectFreeIdentifiers(ife.Condition, into);
-                    CollectFreeIdentifiers(ife.ThenBranch, into);
-                    CollectFreeIdentifiers(ife.ElseBranch, into);
-                    break;
-                case CallExpr c:
-                    CollectFreeIdentifiers(c.Target, into);
-                    foreach (var a in c.Arguments) CollectFreeIdentifiers(a, into);
-                    break;
-            }
-        }
-
-        // The free identifiers of a node, pushed onto a worklist — the reachability
-        // frontier for binding-relevance (:1339). Deduped by the caller's visited
-        // set, so pushing an already-seen name is harmless.
-        private static void PushFreeIdentifiers(AstNode? node, Stack<string> work)
-        {
-            var ids = new HashSet<string>(System.StringComparer.Ordinal);
-            CollectFreeIdentifiers(node, ids);
-            foreach (var id in ids) work.Push(id);
-        }
 
         public BoolExpr Coverage(TableExpr table, IReadOnlyList<Column> columns)
         {
@@ -1700,7 +1221,7 @@ internal static class DecisionTableGenerator
 
         private BoolExpr EncodePattern(Column col, AstNode pattern)
         {
-            if (IsWildcard(pattern)) return _ctx.MkTrue();
+            if (ExpressionTypes.IsWildcard(pattern)) return _ctx.MkTrue();
 
             if (col.Kind == ColKind.Bool)
             {
@@ -1867,9 +1388,6 @@ internal static class DecisionTableGenerator
         return sb.ToString();
     }
 
-    private static bool IsWildcard(AstNode pattern) =>
-        pattern is IdentifierExpr { Name: "_" };
-
     // ------------------------------------------------------------------
     // Result helpers
     // ------------------------------------------------------------------
@@ -1967,592 +1485,4 @@ internal static class DecisionTableGenerator
             Claim: claim,
             Reason: SolverUnknown.Classify(solver.ReasonUnknown),
             Tier: VcTier.Fast);
-
-    // ------------------------------------------------------------------
-    // Table-site collection (walks a single code root)
-    // ------------------------------------------------------------------
-
-    /// <summary>
-    /// A lexically-enclosing path predicate carried to a table site so a table
-    /// exhaustive only on its reachable path isn't a false gap. Two forms, both
-    /// asserted (negated when <see cref="Negated"/>) only over a table column
-    /// they constrain:
-    /// <list type="bullet">
-    ///   <item><b>Boolean condition</b> (<see cref="SubjectVar"/> null): an
-    ///   <c>if</c>/<c>else</c> condition or a match-arm <c>when</c> guard —
-    ///   <see cref="Node"/> is the condition, encoded over the column consts.</item>
-    ///   <item><b>Subject pattern</b> (<see cref="SubjectVar"/> set): a match-arm
-    ///   PATTERN (or a first-match exclusion of an earlier arm's pattern) on the
-    ///   bare-identifier match subject — <see cref="Node"/> is the pattern,
-    ///   asserted as "<see cref="SubjectVar"/> matches it" on the column named
-    ///   <see cref="SubjectVar"/> (same-variable only). When
-    ///   <see cref="CompanionGuard"/> is set the predicate is the COMPOSITE
-    ///   "<see cref="Node"/> ∧ <see cref="CompanionGuard"/>" — a guarded prior
-    ///   arm's first-match exclusion, which removes only the slice where both the
-    ///   arm pattern AND its <c>when</c> guard held (:1666), so it is strictly
-    ///   weaker than an unguarded arm's <c>¬pattern</c>.</item>
-    ///   <item><b>Row patterns</b> (<see cref="RowPatterns"/> set): a first-match
-    ///   exclusion of an EARLIER OUTER-TABLE ROW carried into a table nested in a
-    ///   later row's result — the composite "<c>⋀ (col ~ pattern)</c>" over that
-    ///   row's bare-identifier columns, asserted negated (:1602). Sound only when
-    ///   every listed variable is a column of the inner table (else the negated
-    ///   conjunction would over-exclude, so it's dropped); an unencodable pattern
-    ///   Refuses.</item>
-    /// </list>
-    /// </summary>
-    private readonly record struct PathGuard(
-        AstNode Node,
-        bool Negated,
-        string? SubjectVar = null,
-        AstNode? CompanionGuard = null,
-        IReadOnlyList<(string Var, AstNode Pattern)>? RowPatterns = null);
-
-    /// <summary>A table paired with the value scope visible at its position —
-    /// the root's binding scope extended with any <c>let</c> locals in effect
-    /// (so a column bound by <c>let s = state.Score</c> resolves to the field's
-    /// type) — and the lexically-enclosing if-branch guards in effect. The scope
-    /// and guards are snapshotted per table because the walk mutates them.</summary>
-    private readonly record struct TableSite(
-        TableExpr Table,
-        IReadOnlyDictionary<string, string> Scope,
-        IReadOnlyList<PathGuard> Guards,
-        // In-scope `let name = initializer` bindings (name → initializer AST). The
-        // discharge asserts each as a solver-side defining equality
-        // `nameConst == encode(initializer)`, so Z3 resolves aliasing uniformly.
-        IReadOnlyDictionary<string, AstNode> Lets);
-
-    private static class TableSites
-    {
-        public static List<TableSite> Collect(
-            AstNode root, IReadOnlyDictionary<string, string> baseScope, ModuleAnalysis analysis,
-            IReadOnlyList<PathGuard> initialGuards)
-        {
-            var sites = new List<TableSite>();
-            var scope = new Dictionary<string, string>(baseScope, System.StringComparer.Ordinal);
-            // In-scope `let` bindings (name → initializer AST): none at a root;
-            // established by `let` statements below and asserted as solver-side
-            // defining equalities at each table site.
-            var lets = new Dictionary<string, AstNode>(System.StringComparer.Ordinal);
-            // The root's entry preconditions (a function's passed checks, a rejects
-            // payload's ¬check, …) narrow the table like an enclosing if-branch.
-            Visit(root, scope, lets, sites, analysis, initialGuards);
-            return sites;
-        }
-
-        // Table input columns must be bare identifiers (the grammar rejects
-        // member access in the input list), so a `let s = state.Score` binding
-        // is how a field flows into a column. Infer such a let's type from an
-        // annotation, an in-scope identifier, or a resolvable member access so
-        // the column types; anything else leaves the name unbound (the table
-        // then Refuses rather than silently passing).
-        private static string? InferLetType(
-            LetStatement let, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
-        {
-            if (let.TypeAnnotation is not null) return let.TypeAnnotation.Name;
-            return ResolveDeclaredType(PeelValueAccess(let.Value, scope, analysis), scope, analysis);
-        }
-
-        // A match arm pattern binds payload variables (`Bumped(amount)`,
-        // `Bumped(Amount: amount)`) that its guard/body — and any nested table —
-        // see. Type each binding from the matched variant's payload field:
-        // positional index i → the variant's i-th declared payload field type;
-        // named path → that field's declared type. A binding whose type can't be
-        // resolved (unknown variant, poisoned, or a sub-pattern that isn't a
-        // plain binder) is REMOVED from a copied scope, never left bound to an
-        // outer shadowed type — so the nested table Refuses honestly rather than
-        // reasoning over the wrong domain (mirrors the let / lambda fixes).
-        private static Dictionary<string, string> ExtendWithArmBindings(
-            AstNode pattern, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis,
-            string? subjectOwner = null)
-        {
-            var armScope = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
-            var variant = MatchArmSubsumption.VariantName(pattern);
-            if (variant is null) return armScope;
-
-            // When the pattern QUALIFIES its union (`SomeUnion.Variants.Bumped` —
-            // the form the UfcsRewriter produces once the subject's union type is
-            // known), prefer the owner-keyed lookup: it bypasses the bare-name
-            // poison, so a qualified pattern types even when the bare variant name
-            // collides across unions (#394 :1449). A POSITIONAL arm (`Bumped(x)`)
-            // the rewriter leaves unqualified falls back to the match SUBJECT's
-            // union — recovered from the collector scope when the subject is a bare
-            // identifier — so a positional payload still types over the handled
-            // union despite a colliding bare name (:1615). Only a non-identifier
-            // subject whose type isn't in scope stays the honest-Refuse residual.
-            var owner = PatternUnionOwner(pattern) ?? subjectOwner;
-
-            string? Positional(int i) =>
-                (owner is not null ? analysis.VariantPayloadTypeName(owner, variant, i) : null)
-                ?? analysis.VariantPayloadTypeName(variant, i);
-            string? Named(string field) =>
-                (owner is not null ? analysis.VariantNamedFieldTypeName(owner, variant, field) : null)
-                ?? analysis.VariantNamedFieldTypeName(variant, field);
-
-            void Bind(string name, string? declaredType)
-            {
-                if (name == "_") return;
-                if (declaredType is not null) armScope[name] = declaredType;
-                else armScope.Remove(name);
-            }
-
-            switch (pattern)
-            {
-                case CallExpr call:
-                    // Positional destructuring: `Bumped(amount, _)`.
-                    for (var i = 0; i < call.Arguments.Count; i++)
-                        if (call.Arguments[i] is IdentifierExpr id)
-                            Bind(id.Name, Positional(i));
-                    break;
-                case ConstructExpr ctor:
-                    // Named destructuring: `Bumped { Amount: a }` — bind by field
-                    // name against the VARIANT's own payload, not the aggregate
-                    // `(name, field)` index (which a same-named shape would own),
-                    // so a variant/shape name collision types over the variant.
-                    foreach (var asn in ctor.Assignments)
-                        if (asn is FieldAssignment { Path.Count: 1 } fa && fa.Value is IdentifierExpr id)
-                            Bind(id.Name, Named(fa.Path[0]));
-                    break;
-            }
-            return armScope;
-        }
-
-        // The union owner a match pattern names, or null when unqualified. The
-        // rewriter emits `Union.Variants.Variant`; an unrewritten qualified
-        // pattern is `Union.Variant`. Reads the owner from the segment before the
-        // variant (skipping the `Variants` holder).
-        private static string? PatternUnionOwner(AstNode pattern) => pattern switch
-        {
-            CallExpr { Target: { } target } => PatternUnionOwner(target),
-            ConstructExpr ctor => QualifiedOwner(ctor.Type.Name.Split('.')),
-            QualifiedIdentifierExpr q => QualifiedOwner(q.Parts),
-            _ => null,
-        };
-
-        private static string? QualifiedOwner(IReadOnlyList<string> parts)
-        {
-            if (parts.Count < 2) return null;
-            if (parts[parts.Count - 2] == "Variants")
-                return parts.Count >= 3 ? parts[parts.Count - 3] : null;
-            return parts[parts.Count - 2];
-        }
-
-        private static void Visit(
-            AstNode? node, Dictionary<string, string> scope,
-            IReadOnlyDictionary<string, AstNode> lets, List<TableSite> sites,
-            ModuleAnalysis analysis, IReadOnlyList<PathGuard> guards)
-        {
-            if (node is null) return;
-            switch (node)
-            {
-                case TableExpr t:
-                    sites.Add(new TableSite(
-                        t,
-                        new Dictionary<string, string>(scope, System.StringComparer.Ordinal),
-                        guards,
-                        new Dictionary<string, AstNode>(lets, System.StringComparer.Ordinal)));
-                    foreach (var iv in t.InputVars) Visit(iv, scope, lets, sites, analysis,guards);
-                    // A table nested in a row's RESULT runs only when that row
-                    // matches under first-match — so it's narrowed by the row's own
-                    // pattern predicate and the negation of earlier rows' patterns,
-                    // exactly as a match arm is narrowed by its pattern + prior-arm
-                    // exclusions (:1602). Each outer column that is a bare identifier
-                    // is a variable a nested table can share; peel the `.Value`
-                    // unwrap for a constrained-alias column.
-                    var colVars = new string?[t.InputVars.Count];
-                    for (var j = 0; j < t.InputVars.Count; j++)
-                        colVars[j] = PeelValueAccess(t.InputVars[j], scope, analysis) is IdentifierExpr cid
-                            ? cid.Name
-                            : null;
-                    // Each earlier row's pattern predicate over its bare-id columns,
-                    // plus whether that predicate is COMPLETE (every non-wildcard
-                    // pattern sits on a bare-id column). Only a complete row can be
-                    // soundly excluded — a partial ¬(⋀ subset) would over-exclude.
-                    var priorRows = new List<(List<(string Var, AstNode Pattern)> Pairs, bool Complete)>();
-                    foreach (var row in t.Rows)
-                    {
-                        foreach (var p in row.Patterns) Visit(p, scope, lets, sites, analysis,guards);
-                        var narrowed = guards;
-                        foreach (var (pairs, complete) in priorRows)
-                            if (complete)
-                                narrowed = Append(narrowed, new PathGuard(row, Negated: true, RowPatterns: pairs));
-                        var mine = new List<(string Var, AstNode Pattern)>();
-                        // A wrong-arity row (over OR under the column count) is
-                        // malformed — PlanColumns will null → the table Refuses — so
-                        // it can't soundly exclude later rows, and the walk must stay
-                        // within the column bounds (an excess-arity row would index
-                        // colVars past its end, :1924). Bound the walk and mark
-                        // incomplete on any arity mismatch.
-                        var mineComplete = row.Patterns.Count == colVars.Length;
-                        var walk = System.Math.Min(row.Patterns.Count, colVars.Length);
-                        for (var j = 0; j < walk; j++)
-                        {
-                            if (IsWildcard(row.Patterns[j])) continue; // matches all — no constraint
-                            if (colVars[j] is { } cv)
-                            {
-                                narrowed = Append(narrowed, new PathGuard(row.Patterns[j], Negated: false, SubjectVar: cv));
-                                mine.Add((cv, row.Patterns[j]));
-                            }
-                            else
-                            {
-                                // A non-wildcard pattern on a non-bare-id column
-                                // can't be encoded as a column predicate (same-var
-                                // only), so this row can't be soundly excluded from
-                                // later rows — mark it incomplete.
-                                mineComplete = false;
-                            }
-                        }
-                        Visit(row.Result, scope, lets, sites, analysis,narrowed);
-                        priorRows.Add((mine, mineComplete));
-                    }
-                    break;
-                case Block b:
-                {
-                    // A block introduces its own let scope; extend a copy so
-                    // bindings don't leak to sibling blocks. A `let` that RE-BINDS
-                    // a name an active path guard references also DROPS that guard
-                    // for the rest of the block — the guard's `x` no longer refers
-                    // to the same binding as a later `table (x)` column, so
-                    // asserting it would be a false narrowing (#394 review :1481).
-                    var local = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
-                    var localLets = new Dictionary<string, AstNode>(lets, System.StringComparer.Ordinal);
-                    var blockGuards = guards;
-                    foreach (var s in b.Statements)
-                    {
-                        if (s is LetStatement let)
-                        {
-                            // The initializer is evaluated BEFORE the shadow, so it
-                            // still sees the outer guards.
-                            Visit(let.Value, local, localLets, sites, analysis, blockGuards);
-                            var inferred = InferLetType(let, local, analysis);
-                            if (inferred is not null)
-                            {
-                                local[let.Name] = inferred;
-                            }
-                            else
-                            {
-                                // An untypeable initializer must not leave the
-                                // name bound to an outer (shadowed) type — that
-                                // would type a `table(name)` column with the
-                                // wrong refined domain and produce a false
-                                // unreachable / gap. Drop it so the column is
-                                // untyped and the table Refuses honestly.
-                                local.Remove(let.Name);
-                            }
-                            // Rebinding `let.Name` invalidates every prior let it
-                            // shadows (same key) or whose initializer referenced the
-                            // OLD `let.Name` — drop those before recording this one,
-                            // so a stale defining equation is never re-encoded
-                            // against a different later binding.
-                            DropLetInPlace(localLets, let.Name);
-                            // Record this let's DEFINING EQUATION: `let.Name` equals
-                            // its initializer. The discharge asserts `nameConst ==
-                            // encode(initializer)` into the solver whenever the
-                            // initializer encodes, so Z3 handles ALL aliasing
-                            // uniformly — a bare identifier (`let s = x` → s == x), a
-                            // field projection (`let a = order.Amount`), or arithmetic
-                            // (`let s = x + 1`). An unencodable initializer simply
-                            // isn't asserted (the honest residual). Recorded only for
-                            // a typed binding whose initializer does NOT reference the
-                            // name being bound: a SELF-shadowing `let x = x + 1` refers
-                            // to the OLD `x`, which is gone from scope at the site, so
-                            // re-encoding it against the NEW `x` would assert a false
-                            // `x == x + 1` contradiction (a silent pass) — leave it
-                            // unrecorded (the sound residual).
-                            if (inferred is not null && !GuardReferencesName(let.Value, let.Name))
-                                localLets[let.Name] = let.Value;
-                            blockGuards = DropShadowed(blockGuards, let.Name);
-                        }
-                        else
-                        {
-                            Visit(s, local, localLets, sites, analysis, blockGuards);
-                        }
-                    }
-                    Visit(b.TrailingExpr, local, localLets, sites, analysis, blockGuards);
-                    break;
-                }
-                case ReturnStatement r: Visit(r.Value, scope, lets, sites, analysis,guards); break;
-                case LetStatement let2:
-                    // A let reached outside a block statement list (defensive).
-                    Visit(let2.Value, scope, lets, sites, analysis,guards);
-                    break;
-                case ExprStatement es: Visit(es.Expression, scope, lets, sites, analysis,guards); break;
-                case RejectStatement rej: Visit(rej.Error, scope, lets, sites, analysis,guards); break;
-                case EmitStatement em: Visit(em.Event, scope, lets, sites, analysis,guards); break;
-                case IfStatement ifs:
-                    // The condition is evaluated on the enclosing path (unguarded
-                    // by this if); each branch carries the condition (negated on
-                    // else) so a table there discharges over its reachable path.
-                    Visit(ifs.Condition, scope, lets, sites, analysis,guards);
-                    Visit(ifs.ThenBlock, scope, lets, sites, analysis,Append(guards, new PathGuard(ifs.Condition, false)));
-                    if (ifs.ElseBlock is not null)
-                        Visit(ifs.ElseBlock, scope, lets, sites, analysis,Append(guards, new PathGuard(ifs.Condition, true)));
-                    break;
-                case IfExpr ife:
-                    Visit(ife.Condition, scope, lets, sites, analysis,guards);
-                    Visit(ife.ThenBranch, scope, lets, sites, analysis,Append(guards, new PathGuard(ife.Condition, false)));
-                    Visit(ife.ElseBranch, scope, lets, sites, analysis,Append(guards, new PathGuard(ife.Condition, true)));
-                    break;
-                case MatchExpr m:
-                    // The subject is evaluated in the outer scope; each arm's
-                    // guard/body see the arm pattern's payload bindings typed by
-                    // the matched variant's payload fields (so `Bumped(amount) =>
-                    // table (amount) {…}` types `amount`). An un-resolvable
-                    // binding is dropped, never left bound to an outer (shadowed)
-                    // type — mirroring the let / lambda shadow fixes. A path guard
-                    // referencing a name the arm re-binds is dropped too (:1481).
-                    Visit(m.Subject, scope, lets, sites, analysis,guards);
-                    // When the subject is a bare identifier it can be a table
-                    // column, so an arm narrows a `table (v)` in its body by the
-                    // arm's PATTERN and the first-match exclusion of earlier
-                    // UNGUARDED arms (#394 :1613). A non-identifier subject narrows
-                    // nothing here. Peel the `.Value` unwrap the rewriter inserts
-                    // for a constrained-alias subject (predicate-dispatch match),
-                    // so `match x` over `x: Pct` still resolves to the column `x`.
-                    var subjectVar = PeelValueAccess(m.Subject, scope, analysis) is IdentifierExpr sid
-                        ? sid.Name
-                        : null;
-                    // The subject's declared type is the union a positional arm
-                    // (`Bumped(amount)`, which the rewriter leaves unqualified) owns
-                    // its payload from — recovered here so the owner-keyed lookup
-                    // bypasses the bare-name poison (:1615). Null for a non-identifier
-                    // subject (the honest-Refuse residual).
-                    var subjectOwner = ResolveDeclaredType(m.Subject, scope, analysis);
-                    var prior = new List<(AstNode Pattern, AstNode? Guard)>();
-                    foreach (var arm in m.Arms)
-                    {
-                        var armScope = ExtendWithArmBindings(arm.Pattern, scope, analysis, subjectOwner);
-                        var narrowed = guards;
-                        var armBound = new HashSet<string>(ArmBoundNames(arm.Pattern), System.StringComparer.Ordinal);
-                        // Each payload binder rebinds its name, so drop every alias
-                        // keyed OR rooted at it — a nested `table` binding aliased to
-                        // an outer value must not carry over across the rebind.
-                        var armLets = lets;
-                        foreach (var bound in armBound)
-                        {
-                            narrowed = DropShadowed(narrowed, bound);
-                            armLets = DropLet(armLets, bound);
-                        }
-                        // If this arm's payload binder REUSES the subject name
-                        // (`match x { Bumped(x) => table (x) {…} }`), then inside
-                        // this arm `subjectVar` denotes the PAYLOAD column, not the
-                        // match subject — so the subject-pattern exclusions below
-                        // (this arm's own pattern and the prior-arm exclusions, both
-                        // keyed by `subjectVar`) no longer refer to the subject and
-                        // must NOT be asserted: encoding `Bumped(x)` as a predicate
-                        // on the numeric payload column would falsely Refuse the
-                        // table. Skip them for this arm; later NON-shadowing arms
-                        // still exclude this arm's pattern against the outer subject
-                        // (the `prior` list is appended unconditionally below).
-                        var subjectShadowed = subjectVar is not null && armBound.Contains(subjectVar);
-                        if (subjectVar is not null && !subjectShadowed)
-                        {
-                            // First-match: this arm runs only when no earlier arm
-                            // matched, and when the subject matches this arm's
-                            // pattern. An UNGUARDED prior arm fully excludes its
-                            // pattern (`¬pattern`); a GUARDED prior arm excludes
-                            // only the slice where BOTH its pattern and its guard
-                            // held (`¬(pattern ∧ guard)`) — the weaker, sound
-                            // exclusion (:1666).
-                            foreach (var (pp, pg) in prior)
-                                narrowed = Append(narrowed,
-                                    new PathGuard(pp, Negated: true, subjectVar, CompanionGuard: pg));
-                            narrowed = Append(narrowed, new PathGuard(arm.Pattern, Negated: false, subjectVar));
-                        }
-                        // The `when` guard is evaluated under the pattern +
-                        // exclusions (never asserted over itself); the body
-                        // additionally carries the guard (:1563).
-                        if (arm.Guard is not null) Visit(arm.Guard, armScope, armLets, sites, analysis, narrowed);
-                        var bodyGuards = arm.Guard is not null
-                            ? Append(narrowed, new PathGuard(arm.Guard, Negated: false))
-                            : narrowed;
-                        Visit(arm.Body, armScope, armLets, sites, analysis, bodyGuards);
-                        if (subjectVar is not null)
-                            prior.Add((arm.Pattern, arm.Guard));
-                    }
-                    break;
-                case BinaryExpr be:
-                    Visit(be.Left, scope, lets, sites, analysis,guards); Visit(be.Right, scope, lets, sites, analysis,guards); break;
-                case UnaryExpr u: Visit(u.Operand, scope, lets, sites, analysis,guards); break;
-                case CallExpr c:
-                    Visit(c.Target, scope, lets, sites, analysis,guards);
-                    foreach (var a in c.Arguments) Visit(a, scope, lets, sites, analysis,guards);
-                    break;
-                case MemberAccessExpr ma: Visit(ma.Object, scope, lets, sites, analysis,guards); break;
-                case IndexExpr ix:
-                    Visit(ix.Collection, scope, lets, sites, analysis,guards); Visit(ix.Index, scope, lets, sites, analysis,guards); break;
-                case WithExpr we:
-                    Visit(we.Base, scope, lets, sites, analysis,guards);
-                    foreach (var asn in we.Assignments) Visit(asn, scope, lets, sites, analysis,guards);
-                    break;
-                case FieldAssignment fa: Visit(fa.Value, scope, lets, sites, analysis,guards); break;
-                case IndexedFieldAssignment ifa:
-                    foreach (var seg in ifa.Segments)
-                        if (seg.Index is not null) Visit(seg.Index, scope, lets, sites, analysis,guards);
-                    Visit(ifa.Value, scope, lets, sites, analysis,guards);
-                    break;
-                case ConstructExpr ce:
-                    foreach (var asn in ce.Assignments) Visit(asn, scope, lets, sites, analysis,guards);
-                    break;
-                case SomeExpr se: Visit(se.Value, scope, lets, sites, analysis,guards); break;
-                case ListExpr le:
-                    foreach (var e in le.Elements) Visit(e, scope, lets, sites, analysis,guards);
-                    break;
-                case LambdaExpr la:
-                {
-                    // The lambda parameter binds a fresh value inside the body; if
-                    // it reuses an outer name, that name must NOT keep the outer
-                    // (possibly refined) type — a nested `table(param)` would then
-                    // reason over the wrong domain. Un-type it in a copied scope so
-                    // the column resolves null (Refuses honestly). A path guard
-                    // referencing the param is dropped for the body too (:1481).
-                    var inner = new Dictionary<string, string>(scope, System.StringComparer.Ordinal);
-                    inner.Remove(la.Parameter);
-                    Visit(la.Body, inner, DropLet(lets, la.Parameter), sites, analysis, DropShadowed(guards, la.Parameter));
-                    break;
-                }
-                case RoundedDivisionExpr rde:
-                    Visit(rde.Left, scope, lets, sites, analysis,guards); Visit(rde.Right, scope, lets, sites, analysis,guards); break;
-            }
-        }
-
-        // Append a guard, producing a new list (each branch/scope gets its own so
-        // siblings never inherit each other's predicates).
-        private static List<PathGuard> Append(IReadOnlyList<PathGuard> guards, PathGuard g)
-        {
-            var next = new List<PathGuard>(guards.Count + 1);
-            next.AddRange(guards);
-            next.Add(g);
-            return next;
-        }
-
-        // Drop every let binding invalidated by rebinding <paramref name="name"/>:
-        // one KEYED by it (that name is being shadowed) or whose INITIALIZER
-        // references it (the value the initializer named was just rebound, so the
-        // stored defining equation no longer holds for the new binding). Dropping
-        // keeps the solver-side equalities sound under shadowing — a stale
-        // `s = x` is never re-encoded against a later, different `x`. Returns the
-        // original map when nothing is dropped (no allocation).
-        private static IReadOnlyDictionary<string, AstNode> DropLet(
-            IReadOnlyDictionary<string, AstNode> lets, string name)
-        {
-            if (lets.Count == 0) return lets;
-            Dictionary<string, AstNode>? kept = null;
-            foreach (var (k, v) in lets)
-            {
-                if (k == name || GuardReferencesName(v, name))
-                    kept ??= NewLetMapExcluding(lets, name);
-            }
-            return kept ?? lets;
-        }
-
-        private static Dictionary<string, AstNode> NewLetMapExcluding(
-            IReadOnlyDictionary<string, AstNode> lets, string name)
-        {
-            var next = new Dictionary<string, AstNode>(System.StringComparer.Ordinal);
-            foreach (var (k, v) in lets)
-                if (k != name && !GuardReferencesName(v, name))
-                    next[k] = v;
-            return next;
-        }
-
-        // In-place variant for the block loop's own mutable let map.
-        private static void DropLetInPlace(Dictionary<string, AstNode> lets, string name)
-        {
-            if (lets.Count == 0) return;
-            List<string>? toRemove = null;
-            foreach (var (k, v) in lets)
-                if (k == name || GuardReferencesName(v, name))
-                    (toRemove ??= new List<string>()).Add(k);
-            if (toRemove is null) return;
-            foreach (var k in toRemove) lets.Remove(k);
-        }
-
-        // Drop every active guard whose free variables include a name that has
-        // just been RE-BOUND (a shadowing let / lambda param / match-arm payload):
-        // the guard's name no longer denotes the same binding as a later
-        // same-named table column, so asserting it would be a false narrowing.
-        // Returns the original list when nothing is dropped (no allocation).
-        private static IReadOnlyList<PathGuard> DropShadowed(IReadOnlyList<PathGuard> guards, string boundName)
-        {
-            if (guards.Count == 0) return guards;
-            List<PathGuard>? kept = null;
-            for (var i = 0; i < guards.Count; i++)
-            {
-                // A row-patterns exclusion references the name iff one of its
-                // columns IS that variable; a boolean guard references it via its
-                // free identifiers; a subject-pattern guard references it iff it IS
-                // the subject var — or, for a composite exclusion, its companion.
-                var refs = guards[i].RowPatterns is { } rp
-                    ? RowPatternsReferenceName(rp, boundName)
-                    : guards[i].SubjectVar is { } v
-                        ? v == boundName
-                          || (guards[i].CompanionGuard is { } cg && GuardReferencesName(cg, boundName))
-                        : GuardReferencesName(guards[i].Node, boundName);
-                if (refs)
-                {
-                    kept ??= Prefix(guards, i);
-                }
-                else
-                {
-                    kept?.Add(guards[i]);
-                }
-            }
-            return kept ?? guards;
-        }
-
-        private static List<PathGuard> Prefix(IReadOnlyList<PathGuard> guards, int count)
-        {
-            var list = new List<PathGuard>(guards.Count);
-            for (var i = 0; i < count; i++) list.Add(guards[i]);
-            return list;
-        }
-
-        private static bool RowPatternsReferenceName(
-            IReadOnlyList<(string Var, AstNode Pattern)> rowPairs, string name)
-        {
-            foreach (var (var, _) in rowPairs)
-                if (var == name) return true;
-            return false;
-        }
-
-        // Whether a guard's free identifiers include <paramref name="name"/>
-        // (a bare identifier, or the head of a qualified / member path).
-        private static bool GuardReferencesName(AstNode node, string name) => node switch
-        {
-            IdentifierExpr id => id.Name == name,
-            QualifiedIdentifierExpr q => q.Parts.Count > 0 && q.Parts[0] == name,
-            BinaryExpr b => GuardReferencesName(b.Left, name) || GuardReferencesName(b.Right, name),
-            UnaryExpr u => GuardReferencesName(u.Operand, name),
-            MemberAccessExpr m => GuardReferencesName(m.Object, name),
-            RoundedDivisionExpr rde => GuardReferencesName(rde.Left, name) || GuardReferencesName(rde.Right, name),
-            CallExpr c => GuardReferencesName(c.Target, name) || AnyArgReferencesName(c.Arguments, name),
-            _ => false,
-        };
-
-        private static bool AnyArgReferencesName(IReadOnlyList<AstNode> args, string name)
-        {
-            foreach (var a in args)
-                if (GuardReferencesName(a, name)) return true;
-            return false;
-        }
-
-        // The plain-identifier names a match-arm pattern binds (positional args /
-        // named field bindings), excluding the `_` discard.
-        private static IEnumerable<string> ArmBoundNames(AstNode pattern)
-        {
-            switch (pattern)
-            {
-                case CallExpr call:
-                    foreach (var arg in call.Arguments)
-                        if (arg is IdentifierExpr { Name: var n } && n != "_")
-                            yield return n;
-                    break;
-                case ConstructExpr ctor:
-                    foreach (var asn in ctor.Assignments)
-                        if (asn is FieldAssignment { Value: IdentifierExpr { Name: var n } } && n != "_")
-                            yield return n;
-                    break;
-            }
-        }
-    }
 }

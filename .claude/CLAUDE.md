@@ -32,6 +32,16 @@ Trulic generates always up to date documentation from the source.
 - `Trulic.Compiler`, `Trulic.Runtime`, and `Trulic.SourceGenerator` target netstandard2.0 (for source generator compatibility); all other projects target net10.0 via `Directory.Build.props`
 - Tests blocked on an unimplemented feature are marked `[Fact(Skip = "Requires #NNN: <short reason>")]` with the tracking issue number
 
+## Expression binder (single owner of scope/typing/traversal)
+
+- Expression-level semantics live in `src/Trulic.Compiler/Analysis/` and are consumed — never re-derived — by downstream code (verification generators, future LSP features):
+  - `ModuleAnalysis` — name/type resolution over the import closure (field types, alias chains + inherited checks, union/error variant payload indices, poison-on-conflict for ambiguous names)
+  - `Binding/CodeRootEnumerator` — every executable code root a declaration lowers, with the entry preconditions the EMITTED code enforces (sequenced for function/alias checks and transition arrows, independent for shape/entity `Validate`)
+  - `Binding/BoundSites` — the scope/guard-threading walk (let-shadowing, lambda params, match-arm payload bindings, if/match/table-row path narrowing); consumers select node kinds via a predicate
+  - `Binding/ExpressionTypes` — declared-type resolution for expressions (member paths, arithmetic widening, literals, `.Value` peeling, arm bindings)
+  - `Binding/FreeIdentifiers` — the one referenced-names walk (rides on `AstWalk.Children`); `Binding/SelfFieldNormalizer` — the `self.<field>` rewrite
+- Adding an AST node kind requires cases in `AstWalk.Children`, `BoundSites.Visit`, and `SelfFieldNormalizer.Normalize`; `BindingWalkConvergenceTests` (compiler tests) fails until each has one or an allow-list reason, and the corpus sweep in `TableSiteCoverageConvergenceTests` (verification tests) asserts every corpus `table` still yields a VC. Do not add construct-specific traversal, scoping, or typing logic inside a consumer — extend the binder so every consumer inherits the fix.
+
 ## Parser
 
 - Hand-written recursive-descent parser in `src/Trulic.Compiler/Syntax/Parsing/`: `Parser.cs` (core: cursor, errors, recovery, speculation) plus `Parser.Expressions.cs`, `Parser.Statements.cs`, `Parser.Declarations.cs` partials and `Suggestions.cs` (keyword typo suggestions); operates on `Token` streams produced by the Lexer (not raw chars)
