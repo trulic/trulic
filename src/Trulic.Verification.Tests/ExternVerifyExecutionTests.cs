@@ -92,9 +92,11 @@ public class ExternVerifyExecutionTests : IDisposable
     [Fact]
     public void NullReturningImpl_BytesVector_IsAFailure_NotUnverified()
     {
-        // A buggy impl returning null must fail the vector cleanly (actual
-        // rendered as "null"), not surface as Unverified via a caught
-        // ArgumentNullException from SequenceEqual.
+        // A buggy impl returning null must fail the vector cleanly, not
+        // surface as Unverified. Since #475 the wrapper's Result.Ok factory
+        // rejects null inside the facade's try/catch, so the vector's actual
+        // is ExternFault.Unexpected naming the ArgumentNullException — the
+        // null never reaches the comparison.
         Write("M.trulic", """
             extern module Test.Ext impl "M.impl.cs"
 
@@ -114,8 +116,11 @@ public class ExternVerifyExecutionTests : IDisposable
         var run = VerifyRunner.Run(_tempDir);
         var result = Assert.Single(run.Results, r => r.TargetFunction == "Test.Ext.Sha256");
         Assert.Equal(VerificationState.Failed, result.State);
-        Assert.Equal("null", result.Actual);
-        Assert.Equal("00ff", result.Expected);
+        Assert.StartsWith("Unexpected { Extern = Test.Ext.Sha256", result.Actual, StringComparison.Ordinal);
+        Assert.Contains("System.ArgumentNullException", result.Actual, StringComparison.Ordinal);
+        // The unexpected-error arm of the generated harness reports the
+        // error against the "<value>" placeholder, not the vector literal.
+        Assert.Equal("<value>", result.Expected);
     }
 
     [Fact]

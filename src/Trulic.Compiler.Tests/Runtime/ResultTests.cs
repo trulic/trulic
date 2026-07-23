@@ -218,4 +218,50 @@ public class ResultTests
     public void MapError_NullSelector_Throws() =>
         Assert.Equal("mapError", Assert.Throws<ArgumentNullException>(
             () => Result.Ok<int, string>(1).MapError<int>(null!)).ParamName);
+
+    // --- No-null policy (#475) ---
+
+    [Fact]
+    public void Ok_NullValue_ThrowsArgumentNullException() =>
+        Assert.Equal("value", Assert.Throws<ArgumentNullException>(
+            () => Result.Ok<string, string>(null!)).ParamName);
+
+    [Fact]
+    public void Error_NullError_ThrowsArgumentNullException() =>
+        Assert.Equal("error", Assert.Throws<ArgumentNullException>(
+            () => Result.Error<string, string>(null!)).ParamName);
+
+    [Fact]
+    public void Map_NullSelector_Throws() =>
+        Assert.Equal("map", Assert.Throws<ArgumentNullException>(
+            () => Result.Ok<int, string>(1).Map<string>(null!)).ParamName);
+
+    [Fact]
+    public void Map_SelectorReturnsNull_ThrowsInvalidOperationException()
+    {
+        // A null selector result must fail as a selector-contract violation,
+        // not surface as a confusing ArgumentNullException("value") from the
+        // Ok factory.
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => Result.Ok<int, string>(1).Map<string>(_ => null!));
+        Assert.Contains("Result.Map", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MapError_SelectorReturnsNull_ThrowsInvalidOperationException()
+    {
+        var ex = Assert.Throws<InvalidOperationException>(
+            () => Result.Error<int, string>("boom").MapError<string>(_ => null!));
+        Assert.Contains("Result.MapError", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Map_OnDefaultResult_PropagatesErrorWithoutThrow()
+    {
+        // The policy governs the factories, not the degenerate default struct:
+        // propagating the (null) error payload of default(Result<,>) through
+        // Map/Bind must not trip the factory guards.
+        Assert.True(default(Result<int, string>).Map(v => v + 1).IsError);
+        Assert.True(default(Result<int, string>).Bind(v => Result.Ok<int, string>(v)).IsError);
+    }
 }
