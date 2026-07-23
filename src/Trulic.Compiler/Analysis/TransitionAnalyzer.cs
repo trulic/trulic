@@ -458,6 +458,303 @@ public static class TransitionAnalyzer
     }
 
     // -----------------------------------------------------------------------
+    // #365 — direct writes to transitions-governed fields (TRULIC2092)
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Flags every <c>with</c> assignment in a function's code roots (body and
+    /// <c>check</c> clauses) that writes a field named in a <c>transitions on</c>
+    /// block — directly or through a deep path (<c>Items[0].Status</c>). Such a
+    /// write bypasses the transition graph (a <c>forbidden</c> edge becomes
+    /// trivially re-enterable), so it is a hard error (#365): transition arrows
+    /// are the only sanctioned mutation path, and construction — which creates
+    /// initial state rather than traversing an edge — stays legal.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        FunctionDecl func, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var scope = FieldScope(func.Params.Select(p => (p.Name, p.Type.Name)));
+        foreach (var root in FunctionCodeRoots(func))
+            CollectGovernedWrites(root, scope, symbols, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// #365 for a projection's <c>init</c> block and <c>when</c> handler bodies:
+    /// the implicit <c>state</c> accumulator is typed by the projection's state
+    /// shape, so <c>state with { Status: … }</c> on a governed shape is flagged
+    /// exactly as in a function body.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        ProjectionDecl projection, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        CollectGovernedWrites(projection.InitBlock, ProjectionScope(projection, null), symbols, diagnostics);
+        foreach (var handler in projection.Handlers)
+            CollectGovernedWrites(handler.Body, ProjectionScope(projection, handler), symbols, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// #365 for declaration-level <c>check</c> clauses (shape / entity):
+    /// <paramref name="fields"/> seeds the scope so a bare field reference used
+    /// as a <c>with</c> base resolves to its declared type.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldDecl> fields, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var scope = FieldScope(fields.Select(f => (f.Name, f.Type.Name)));
+        foreach (var root in CheckClauseRoots(checks))
+            CollectGovernedWrites(root, scope, symbols, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// #365 for a whole shape: its <c>check</c> clauses plus the expression
+    /// roots its transition arrows lower (check conditions, rejects payloads,
+    /// target payloads, with-update values). An arrow's own with-updates are
+    /// the sanctioned mutation path for THIS shape's governed field — they are
+    /// <see cref="FieldAssignment"/>s applied by the transition, not
+    /// <see cref="WithExpr"/>s — but a <c>with</c> nested inside one of those
+    /// expressions can still write ANOTHER declaration's governed field and is
+    /// flagged like any other write.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(ShapeDecl shape, SymbolTable symbols) =>
+        GovernedWritesForDecl(shape.Fields, shape.Checks, shape.Transitions, symbols);
+
+    /// <summary>#365 for a whole entity — see the shape overload.</summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(EntityDecl entity, SymbolTable symbols) =>
+        GovernedWritesForDecl(entity.Fields, entity.Checks, entity.Transitions, symbols);
+
+    private static List<Diagnostic> GovernedWritesForDecl(
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<CheckClause> checks,
+        TransitionsBlock? transitions,
+        SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var fieldScope = FieldScope(fields.Select(f => (f.Name, f.Type.Name)));
+        foreach (var root in CheckClauseRoots(checks))
+            CollectGovernedWrites(root, fieldScope, symbols, diagnostics);
+
+        if (transitions is null)
+            return diagnostics;
+        foreach (var entry in transitions.Entries)
+        {
+            var scope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
+            foreach (var p in entry.Params)
+                scope[p.Name] = p.Type.Name;
+            foreach (var arrow in entry.Arrows)
+            {
+                foreach (var check in arrow.Checks)
+                {
+                    CollectGovernedWrites(check.Condition, scope, symbols, diagnostics);
+                    CollectGovernedWrites(check.RejectsExpr, scope, symbols, diagnostics);
+                }
+                CollectGovernedWrites(arrow.TargetVariant, scope, symbols, diagnostics);
+                foreach (var update in arrow.WithUpdates)
+                    CollectGovernedWrites(update.Value, scope, symbols, diagnostics);
+            }
+        }
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// The scope-threading walk behind the governed-write check: rides on
+    /// <see cref="AstWalk.Children"/> for traversal, adding only the binding
+    /// deltas it needs — <c>let</c> locals extend the block scope (typed by
+    /// annotation or a resolvable initializer, removed when unresolvable so a
+    /// stale outer type is never consulted), match-arm payload bindings and
+    /// lambda parameters shadow (removed — their types are not modeled here).
+    /// </summary>
+    private static void CollectGovernedWrites(
+        AstNode node,
+        Dictionary<string, string> scope,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics)
+    {
+        switch (node)
+        {
+            case Block block:
+            {
+                // `let` bindings are visible to later statements of THIS block
+                // only, so thread a copy.
+                var blockScope = new Dictionary<string, string>(scope, StringComparer.Ordinal);
+                foreach (var stmt in block.Statements)
+                {
+                    CollectGovernedWrites(stmt, blockScope, symbols, diagnostics);
+                    if (stmt is LetStatement let)
+                    {
+                        var letType = let.TypeAnnotation?.Name
+                            ?? ResolveValueTypeName(let.Value, blockScope, symbols);
+                        if (letType is not null)
+                            blockScope[let.Name] = letType;
+                        else
+                            blockScope.Remove(let.Name);
+                    }
+                }
+                if (block.TrailingExpr is not null)
+                    CollectGovernedWrites(block.TrailingExpr, blockScope, symbols, diagnostics);
+                return;
+            }
+            case MatchExpr match:
+            {
+                CollectGovernedWrites(match.Subject, scope, symbols, diagnostics);
+                foreach (var arm in match.Arms)
+                {
+                    var armScope = new Dictionary<string, string>(scope, StringComparer.Ordinal);
+                    foreach (var bound in Binding.ExpressionTypes.ArmBoundNames(arm.Pattern))
+                        armScope.Remove(bound);
+                    if (arm.Guard is not null)
+                        CollectGovernedWrites(arm.Guard, armScope, symbols, diagnostics);
+                    CollectGovernedWrites(arm.Body, armScope, symbols, diagnostics);
+                }
+                return;
+            }
+            case LambdaExpr lambda:
+            {
+                var lambdaScope = new Dictionary<string, string>(scope, StringComparer.Ordinal);
+                lambdaScope.Remove(lambda.Parameter);
+                CollectGovernedWrites(lambda.Body, lambdaScope, symbols, diagnostics);
+                return;
+            }
+            case WithExpr with:
+            {
+                var baseType = ResolveValueTypeName(with.Base, scope, symbols);
+                if (baseType is not null)
+                {
+                    foreach (var assignment in with.Assignments)
+                        CheckGovernedAssignment(baseType, assignment, symbols, diagnostics);
+                }
+                break; // fall through: base and assignment VALUES may nest more
+            }
+        }
+
+        foreach (var child in AstWalk.Children(node))
+            CollectGovernedWrites(child, scope, symbols, diagnostics);
+    }
+
+    /// <summary>
+    /// The declared type name a <c>with</c> base (or <c>let</c> initializer)
+    /// denotes, or null when unresolvable: a bare identifier via the scope, a
+    /// member chain via shape/entity fields, a nested <c>with</c> via its own
+    /// base (a with-update preserves the base's type), and a construction via
+    /// its constructed type.
+    /// </summary>
+    private static string? ResolveValueTypeName(
+        AstNode node, Dictionary<string, string> scope, SymbolTable symbols)
+    {
+        return node switch
+        {
+            IdentifierExpr or MemberAccessExpr => ResolveSubjectTypeName(node, scope, symbols),
+            WithExpr w => ResolveValueTypeName(w.Base, scope, symbols),
+            ConstructExpr c => c.Type.Name,
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// Walks one <c>with</c> assignment's path from the base type, flagging the
+    /// first segment that names a transitions-governed field of its container.
+    /// Intermediate segments resolve through shape/entity field types; an
+    /// indexed segment (<c>Items[0]</c>) peels the collection's element type.
+    /// An unresolvable step stays silent — the analyzer only flags writes it
+    /// can attribute to a governed declaration.
+    /// </summary>
+    private static void CheckGovernedAssignment(
+        string baseTypeName, AstNode assignment, SymbolTable symbols, List<Diagnostic> diagnostics)
+    {
+        IReadOnlyList<(string Field, bool Indexed)> segments;
+        SourceLocation location;
+        switch (assignment)
+        {
+            case FieldAssignment fa:
+                segments = fa.Path.Select(p => (p, false)).ToList();
+                location = fa.Location;
+                break;
+            case IndexedFieldAssignment ifa:
+                segments = ifa.Segments.Select(s => (s.FieldName, s.Index is not null)).ToList();
+                location = ifa.Location;
+                break;
+            default:
+                return;
+        }
+
+        var containerType = baseTypeName;
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var (field, indexed) = segments[i];
+            var governed = GovernedBy(containerType, field, symbols);
+            if (governed is not null)
+            {
+                var (declKind, declName) = governed.Value;
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.TransitionGovernedFieldWrite,
+                    $"Field '{field}' of {declKind} '{declName}' is governed by its " +
+                    $"'transitions on {field}' block and cannot be assigned in a 'with' update; " +
+                    "state changes must go through a declared transition — only construction " +
+                    $"('{declName} {{ … }}') may set the initial state",
+                    DiagnosticSeverity.Error,
+                    location));
+                return; // one diagnostic per assignment
+            }
+
+            if (i == segments.Count - 1)
+                return;
+            var next = FieldTypeRef(containerType, field, symbols);
+            if (next is null)
+                return;
+            if (indexed)
+            {
+                next = ElementTypeRef(next);
+                if (next is null)
+                    return;
+            }
+            containerType = next.Name;
+        }
+    }
+
+    /// <summary>The (kind, name) of the shape/entity whose <c>transitions on</c>
+    /// block governs <paramref name="fieldName"/> on <paramref name="typeName"/>,
+    /// or null when the field is not governed there.</summary>
+    private static (string DeclKind, string DeclName)? GovernedBy(
+        string typeName, string fieldName, SymbolTable symbols)
+    {
+        return symbols.ResolveType(typeName)?.Declaration switch
+        {
+            ShapeDecl s when s.Transitions is not null &&
+                s.Transitions.TargetField == fieldName => ("shape", s.Name),
+            EntityDecl e when e.Transitions is not null &&
+                e.Transitions.TargetField == fieldName => ("entity", e.Name),
+            _ => null,
+        };
+    }
+
+    /// <summary>The declared <see cref="TypeRef"/> of a shape/entity field, or
+    /// null when the type or field cannot be resolved.</summary>
+    private static TypeRef? FieldTypeRef(string typeName, string fieldName, SymbolTable symbols)
+    {
+        var fields = symbols.ResolveType(typeName)?.Declaration switch
+        {
+            ShapeDecl s => s.Fields,
+            EntityDecl e => e.Fields,
+            _ => null,
+        };
+        return fields?.FirstOrDefault(f => f.Name == fieldName)?.Type;
+    }
+
+    /// <summary>The element type an indexed path segment steps into:
+    /// <c>List&lt;T&gt;</c> → <c>T</c>, <c>Map&lt;K, V&gt;</c> → <c>V</c>.</summary>
+    private static TypeRef? ElementTypeRef(TypeRef collection) => collection switch
+    {
+        { Name: "List", TypeArgs.Count: 1 } => collection.TypeArgs[0],
+        { Name: "Map", TypeArgs.Count: 2 } => collection.TypeArgs[1],
+        _ => null,
+    };
+
+    // -----------------------------------------------------------------------
     // Match expression exhaustiveness analysis
     // -----------------------------------------------------------------------
 

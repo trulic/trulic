@@ -174,7 +174,10 @@ Returns whether an order can still be cancelled.
 
 ### `contextual SubmitOrder(order: Order): Order`
 
-Submits a draft order, emitting a tracking event.
+Records the submission of a draft order by emitting a tracking event.
+The Status change itself goes through the Confirm transition — a direct
+`with { Status: … }` write is rejected (TRULIC2092) because Status is
+governed by the transitions block.
 
 **Rejects:** `OrderError`
 

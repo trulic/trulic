@@ -114,6 +114,7 @@
 | TRULIC2089 | TypeParamCheckOperation |
 | TRULIC2090 | GenericIdentityField |
 | TRULIC2091 | GenericFunctionForbidden |
+| TRULIC2092 | TransitionGovernedFieldWrite |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

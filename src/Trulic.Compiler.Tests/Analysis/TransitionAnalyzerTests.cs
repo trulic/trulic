@@ -2255,7 +2255,7 @@ public class TransitionAnalyzerTests
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Contains("Status", error.Message);
         Assert.Contains("Item", error.Message);
-        Assert.Equal(16, error.Location.Line);
+        Assert.Equal(15, error.Location.Line);
     }
 
     [Fact]
@@ -2283,7 +2283,7 @@ public class TransitionAnalyzerTests
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
         Assert.Contains("Status", error.Message);
         Assert.Contains("Item", error.Message);
-        Assert.Equal(16, error.Location.Line);
+        Assert.Equal(15, error.Location.Line);
     }
 
     [Fact]
@@ -2401,7 +2401,7 @@ public class TransitionAnalyzerTests
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
         Assert.Contains("Phase", error.Message);
         Assert.Contains("Governed", error.Message);
-        Assert.Equal(13, error.Location.Line);
+        Assert.Equal(14, error.Location.Line);
     }
 
     [Fact]
@@ -2498,6 +2498,55 @@ public class TransitionAnalyzerTests
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
         Assert.Contains("Status", error.Message);
         Assert.Contains("entity 'Order'", error.Message);
+    }
+
+    [Fact]
+    public void TransitionArrow_NestedWithOnForeignGovernedShape_ProducesTRULIC2092()
+    {
+        // The transitions block sanctions the arrow's OWN with-updates, not an
+        // arbitrary `with` nested inside their values: writing ANOTHER shape's
+        // governed field from an arrow expression is still a graph bypass.
+        var module = TrulicParser.Parse("""
+            module Test.With
+            union ItemStatus { Pending, Packed }
+            union OrderStatus { Draft, Submitted }
+            shape Item {
+              Status: ItemStatus
+              transitions on Status {
+                Pack() {
+                  Pending => Packed
+                }
+              }
+            }
+            shape Order {
+              Status: OrderStatus
+              Snapshot: Item
+              transitions on Status {
+                Submit(extra: Item) {
+                  Draft => Submitted
+                    with { Snapshot: extra with { Status: ItemStatus.Packed } }
+                }
+              }
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var order = module.Declarations.OfType<ShapeDecl>().First(s => s.Name == "Order");
+
+        var diags = TransitionAnalyzer.CheckGovernedFieldWrites(order, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite);
+        Assert.Contains("Status", error.Message);
+        Assert.Contains("Item", error.Message);
+        Assert.Equal(18, error.Location.Line);
+    }
+
+    [Fact]
+    public void With_GovernedFieldWrite_IsNotOverridable()
+    {
+        // TRULIC2092 is a hard error: the trulic.json severity mechanism must
+        // refuse to downgrade it — a knob would void the graph guarantee.
+        Assert.False(Trulic.Compiler.Config.ConfigSeverityPolicy
+            .ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2092"));
     }
 
     [Fact]

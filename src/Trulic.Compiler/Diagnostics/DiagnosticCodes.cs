@@ -762,6 +762,19 @@ public static class DiagnosticCodes
     // 2089–2091 by #399 below).
 
     /// <summary>
+    /// A <c>with</c> update assigns a field named in a <c>transitions on</c>
+    /// block outside that block (#365) — directly (<c>o with { Status: … }</c>)
+    /// or through a deep path (<c>o with { Items[0].Status: … }</c>). Such a
+    /// write bypasses the transition graph entirely: <c>forbidden</c> edges,
+    /// documented as hard constraints, become trivially re-enterable. Transition
+    /// arrows are the only sanctioned mutation path for a governed field;
+    /// construction (<c>Order { Status: … }</c>) stays legal because it creates
+    /// initial state rather than traversing an edge. Hard error, band-2
+    /// non-overridable — a severity knob would void the graph's guarantee.
+    /// </summary>
+    public const string TransitionGovernedFieldWrite = "TRULIC2092";
+
+    /// <summary>
     /// A <c>check</c> on a generic <c>shape</c>/<c>entity</c> applies a
     /// type-specific operation to a value whose declared type is one of the
     /// declaration's type parameters (#399 case 1). Generic envelopes are

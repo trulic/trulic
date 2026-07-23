@@ -77,7 +77,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "AnonymizeEmail_declassified_output",
             SourceFile: "",
-            Line: 162,
+            Line: 165,
             Column: 5,
             Block: "declassified output",
             LogicHash: 0UL,
@@ -107,7 +107,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "OrderCount_counts_placements",
             SourceFile: "",
-            Line: 186,
+            Line: 189,
             Column: 5,
             Block: "counts placements",
             LogicHash: 0UL,

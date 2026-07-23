@@ -318,6 +318,26 @@ public sealed class SemanticAnalyzer
                 AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(entity.Checks, entity.Fields, table));
         }
 
+        // Phase 10b: `with` writes to transitions-governed fields (#365,
+        // TRULIC2092). A plain `with { Status: … }` — or a deep-path
+        // `with { Items[0].Status: … }` — bypasses the transition graph, so a
+        // forbidden edge would be trivially re-enterable. Runs over the same
+        // positions as phase 10; transition-arrow with-updates live inside the
+        // transitions block and are never walked here (they ARE the sanctioned
+        // path), and construction is exempt (initial state, not an edge).
+        foreach (var module in rewrittenModules)
+        {
+            var table = tables[module.Name];
+            foreach (var func in module.Declarations.OfType<FunctionDecl>())
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(func, table));
+            foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(projection, table));
+            foreach (var shape in module.Declarations.OfType<ShapeDecl>())
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(shape, table));
+            foreach (var entity in module.Declarations.OfType<EntityDecl>())
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(entity, table));
+        }
+
         // Phase 11: entity identity resolution
         foreach (var module in rewrittenModules)
         {
