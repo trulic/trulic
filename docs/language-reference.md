@@ -573,7 +573,7 @@ Example C# mapping:
 | `Byte`      | `byte`                 | 8-bit unsigned.                                    |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
 | `String`    | `string`               | Unicode text, canonically NFC at the boundary. `.length` counts code points; all comparison is ordinal (§3.1.2). **Cannot be null.** |
-| `Bytes`     | `ReadOnlyMemory<byte>` | Immutable binary data. Hex literals: `0xDEADBEEF`. |
+| `Bytes`     | `byte[]`               | Immutable binary data (the array is never mutated after construction). Hex literals: `0xDEADBEEF`. |
 | `Date`      | `DateOnly`             | No time component.                                 |
 | `Time`      | `TimeOnly`             | Time of day only.                                  |
 | `DateTime`  | `DateTimeOffset` (UTC) | Strict UTC point in time.                          |
