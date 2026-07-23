@@ -584,11 +584,11 @@ public class FunctionEmitterTests
             """);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("if (!((salt.Length >= 8)))", code);
-        Assert.Contains("return Result.Error<string, HashError>(HashError.WeakSalt(salt.Length, 8));", code);
+        Assert.Contains("if (!((TrulicString.Length(salt) >= 8)))", code);
+        Assert.Contains("return Result.Error<string, HashError>(HashError.WeakSalt(TrulicString.Length(salt), 8));", code);
         // The guard must precede the try/catch so a rejected input never
         // reaches the host implementation.
-        var guardIndex = code.IndexOf("if (!((salt.Length >= 8)))", StringComparison.Ordinal);
+        var guardIndex = code.IndexOf("if (!((TrulicString.Length(salt) >= 8)))", StringComparison.Ordinal);
         var tryIndex = code.IndexOf("try", StringComparison.Ordinal);
         Assert.True(guardIndex >= 0 && tryIndex > guardIndex,
             $"Expected check guard before try/catch; guardIndex={guardIndex}, tryIndex={tryIndex}");

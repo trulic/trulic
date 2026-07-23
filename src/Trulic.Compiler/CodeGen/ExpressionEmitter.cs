@@ -481,7 +481,14 @@ public static class ExpressionEmitter
         BinaryExpr bin => EmitBinary(bin),
         UnaryExpr un => EmitUnary(un),
         CallExpr call => EmitCall(call),
-        MemberAccessExpr ma => $"{Emit(ma.Object)}.{MapMemberName(ma.MemberName)}",
+        // `.length` is an intrinsic, not a host member: it lowers to the
+        // runtime's TrulicString.Length overloads so a string counts Unicode
+        // code points (#375) while lists, maps, and arrays keep their element
+        // count — the emitter has no receiver types, so C# overload resolution
+        // dispatches (and a constrained string alias resolves via its implicit
+        // conversion to string).
+        MemberAccessExpr { MemberName: "length" } ma => $"TrulicString.Length({Emit(ma.Object)})",
+        MemberAccessExpr ma => $"{Emit(ma.Object)}.{ma.MemberName}",
         IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
         WithExpr with => EmitWith(with),
         MatchExpr match => EmitMatch(match),
@@ -783,14 +790,18 @@ public static class ExpressionEmitter
         if (qid.Parts.Count == 2 && qid.Parts[0] == "Bytes" && qid.Parts[1] == "Empty")
             return "System.Array.Empty<byte>()";
         // The head names a type/value; trailing segments are member accesses, so
-        // map intrinsic member names exactly as the MemberAccessExpr path does —
-        // a bare capitalized field followed by `.length` (e.g. `Items.length` in a
-        // shape check, where `Items` parses as the head of a qualified name) must
-        // lower to `.Length`, not the invalid verbatim `.length`. MapMemberName
-        // only rewrites `length`, so union variants and module qualifiers are
-        // untouched.
+        // a trailing `.length` (e.g. `Items.length` in a shape check, where
+        // `Items` parses as the head of a qualified name) lowers through the
+        // same TrulicString.Length intrinsic as the MemberAccessExpr path —
+        // never the invalid verbatim `.length`. Union variants and module
+        // qualifiers are untouched.
         var head = CommonEmitter.MapType(qid.Parts[0]);
-        return string.Join(".", qid.Parts.Skip(1).Select(MapMemberName).Prepend(head));
+        if (qid.Parts.Count >= 2 && qid.Parts[qid.Parts.Count - 1] == "length")
+        {
+            var receiver = string.Join(".", qid.Parts.Skip(1).Take(qid.Parts.Count - 2).Prepend(head));
+            return $"TrulicString.Length({receiver})";
+        }
+        return string.Join(".", qid.Parts.Skip(1).Prepend(head));
     }
 
     private static string EmitIdentifier(IdentifierExpr id) => id.Name switch
@@ -837,12 +848,6 @@ public static class ExpressionEmitter
         return $"{op}({operand})";
     }
 
-    private static string MapMemberName(string name) => name switch
-    {
-        "length" => "Length",
-        _ => name
-    };
-
     // The canonical list of reserved intrinsic member-call names lives in
     // Analysis (IntrinsicMemberCalls) so the UfcsRewriter can consult it
     // without taking a dependency on CodeGen. Codegen's intrinsic dispatch
@@ -858,12 +863,15 @@ public static class ExpressionEmitter
         { ".set", ".Set" },
     };
 
-    /// <summary>LINQ methods that return collections — must wrap with ToImmutableList.</summary>
+    /// <summary>LINQ(-shaped) methods that return collections — must wrap with
+    /// ToImmutableList. `.sort` lowers to the runtime's TrulicSortBy extension
+    /// rather than raw OrderBy: the default comparer for a string key is
+    /// CurrentCulture, and Trulic string ordering is ordinal (#375).</summary>
     private static readonly Dictionary<string, string> CollectionLinqMap = new()
     {
         { ".map", ".Select" },
         { ".filter", ".Where" },
-        { ".sort", ".OrderBy" },
+        { ".sort", ".TrulicSortBy" },
     };
 
     /// <summary>LINQ methods that return scalars — no wrapping needed.</summary>
@@ -907,6 +915,16 @@ public static class ExpressionEmitter
                 case "FromHex": return $"System.Convert.FromHexString({arg})";
                 case "FromString": return $"System.Text.Encoding.UTF8.GetBytes({arg})";
             }
+        }
+
+        // Property-style call syntax on the length intrinsic (`x.length()`):
+        // the target already lowered to `TrulicString.Length(x)`, so appending
+        // an argument list would double-invoke it.
+        if (call.Arguments.Count == 0
+            && (call.Target is MemberAccessExpr { MemberName: "length" }
+                || call.Target is QualifiedIdentifierExpr { Parts: { Count: >= 2 } qp } && qp[qp.Count - 1] == "length"))
+        {
+            return Emit(call.Target);
         }
 
         var target = Emit(call.Target);
@@ -975,10 +993,6 @@ public static class ExpressionEmitter
             var obj = target.Substring(0, target.Length - ".split".Length);
             return $"((string)({obj})).Split({args})";
         }
-
-        // Property-style methods (.Length)
-        if (target.EndsWith(".Length"))
-            return target.Replace(".Length", ".Length");
 
         return $"{target}({args})";
     }
@@ -1315,7 +1329,10 @@ public static class ExpressionEmitter
         var typeName = CommonEmitter.ResolveType(ctor.Type);
         var fields = ctor.Assignments.Select(a =>
         {
-            var field = MapMemberName(a.Path[^1]);
+            // Pattern position matches record PROPERTIES, so the segment is a
+            // declared field name verbatim — the `.length` intrinsic cannot
+            // appear here and no name mapping applies.
+            var field = a.Path[^1];
             // In pattern position the field value is itself a pattern (parsed
             // under InPatternContext): a bare identifier binds (`var name`), a
             // wildcard discards, and a literal / relational / nested value is a

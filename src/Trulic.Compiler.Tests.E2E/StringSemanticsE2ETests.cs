@@ -1,0 +1,428 @@
+using System.Globalization;
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+using Trulic.Runtime;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// Round-trip pins for the canonical string model (#375): <c>.length</c> counts
+/// Unicode code points, all comparison and search operations are
+/// ordinal, and NFC normalization happens at the two sanctioned ingest seams —
+/// the generated boundary parsers and source string literals at lex time.
+/// Each test emits real C#, compiles it with Roslyn, and executes it, so the
+/// semantics are pinned end-to-end rather than by emitted-text substrings.
+/// </summary>
+public sealed class StringSemanticsE2ETests
+{
+    // "👍" (U+1F44D) is a single code point encoded as two UTF-16 units.
+    private const string ThumbsUp = "\U0001F44D";
+
+    // "café" in NFD: the "e" plus a combining acute accent (U+0301) — five code
+    // points, visually identical to the four-code-point NFC form.
+    private const string CafeNfd = "cafe\u0301";
+    private const string CafeNfc = "caf\u00e9";
+
+    [Fact]
+    public void Length_CountsUnicodeCodePoints_NotUtf16Units()
+    {
+        var len = LoadFunction("""
+            module Test.StrLen
+
+            pure Len(s: String): Int32
+              verify "length counts code points" {
+                ("abc") == 3
+              }
+            {
+              return s.length;
+            }
+            """, "Test.StrLen.StrLenFunctions", "Len");
+
+        Assert.Equal(0, (int)len.Invoke(null, new object[] { "" })!);
+        Assert.Equal(3, (int)len.Invoke(null, new object[] { "abc" })!);
+        // One astral code point is one, not two (UTF-16 units).
+        Assert.Equal(1, (int)len.Invoke(null, new object[] { ThumbsUp })!);
+        // Mixed astral + BMP.
+        Assert.Equal(3, (int)len.Invoke(null, new object[] { ThumbsUp + ThumbsUp + "a" })!);
+        // Values handed over host-side bypass boundary normalization, so an NFD
+        // combining mark counts as its own code point (documented caveat).
+        Assert.Equal(5, (int)len.Invoke(null, new object[] { CafeNfd })!);
+    }
+
+    [Fact]
+    public void ListAndSplitResult_Length_StillCountElements()
+    {
+        var assembly = LoadAssembly("""
+            module Test.LenKinds
+
+            pure Count(items: List<Integer>): Int32
+              verify "counts elements" { ([1, 2, 3]) == 3 }
+            {
+              return items.length;
+            }
+
+            pure Parts(s: String, sep: String): Int32
+              verify "counts split parts" { ("a,b", ",") == 2 }
+            {
+              return s.split(sep).length;
+            }
+            """);
+        var functions = assembly.GetType("Test.LenKinds.LenKindsFunctions")!;
+
+        var count = functions.GetMethod("Count", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.Equal(2, (int)count.Invoke(null, new object[] { TrulicList.Of(1L, 2L) })!);
+
+        var parts = functions.GetMethod("Parts", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.Equal(3, (int)parts.Invoke(null, new object[] { "a,b,c", "," })!);
+    }
+
+    [Fact]
+    public void StringAlias_OrderingOperators_AreOrdinal_NotCultureSensitive()
+    {
+        // Ordinal: 'B' (66) < 'a' (97). Every linguistic comparer (including
+        // the invariant culture) orders "a" before "B", so this pins ordinal
+        // deterministically regardless of the machine locale.
+        var assembly = LoadAssembly("""
+            module Test.StrOrd
+
+            type Code: String
+              check value.length > 0 rejects InvalidCode("must be non-empty")
+            """);
+
+        var codeType = assembly.GetType("Test.StrOrd.Code");
+        Assert.NotNull(codeType);
+        var fromString = codeType!
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == "op_Implicit"
+                && m.ReturnType == codeType
+                && m.GetParameters() is [{ ParameterType: var p }] && p == typeof(string));
+        var b = fromString.Invoke(null, new object[] { "B" })!;
+        var a = fromString.Invoke(null, new object[] { "a" })!;
+
+        var lessThan = codeType.GetMethod("op_LessThan", BindingFlags.Public | BindingFlags.Static)!;
+        var greaterThan = codeType.GetMethod("op_GreaterThan", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.True((bool)lessThan.Invoke(null, new[] { b, a })!);
+        Assert.False((bool)greaterThan.Invoke(null, new[] { b, a })!);
+
+        var compareTo = codeType.GetMethod("CompareTo", new[] { codeType })!;
+        Assert.True((int)compareTo.Invoke(b, new[] { a })! < 0);
+        Assert.True((int)compareTo.Invoke(a, new[] { b })! > 0);
+    }
+
+    [Fact]
+    public void BoundaryParser_NormalizesNfdInput_ToNfc()
+    {
+        // NFD "café" is five code points; the boundary parser must normalize to
+        // NFC before checks run, so the four-code-point invariant accepts it
+        // and the stored value is the canonical NFC form.
+        var assembly = LoadAssembly("""
+            module Test.StrNfc
+
+            type Tag: String
+              check value.length == 4 rejects InvalidLength("must be 4 code points")
+            """);
+
+        var tagType = assembly.GetType("Test.StrNfc.Tag")!;
+        var parse = tagType.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!;
+        var result = parse.Invoke(null, new object?[] { CafeNfd })!;
+
+        var isSuccess = (bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!;
+        Assert.True(isSuccess, "NFD input must parse after NFC normalization");
+        var value = result.GetType().GetProperty("Value")!.GetValue(result)!;
+        var raw = (string)tagType.GetProperty("Value")!.GetValue(value)!;
+        Assert.Equal(CafeNfc, raw);
+    }
+
+    [Fact]
+    public void BoundaryParser_IllFormedUtf16_IsInvalidFormat_NotACrash()
+    {
+        // A lone surrogate cannot be NFC-normalized; the parser must reject it
+        // as InvalidFormat rather than throw out of string.Normalize.
+        var assembly = LoadAssembly("""
+            module Test.StrBad
+
+            type Tag: String
+              check value.length > 0 rejects InvalidLength("must be non-empty")
+            """);
+
+        var tagType = assembly.GetType("Test.StrBad.Tag")!;
+        var parse = tagType.GetMethod("Parse", BindingFlags.Public | BindingFlags.Static)!;
+        var result = parse.Invoke(null, new object?[] { "\ud800" })!;
+
+        var isSuccess = (bool)result.GetType().GetProperty("IsSuccess")!.GetValue(result)!;
+        Assert.False(isSuccess);
+        var errors = ((System.Collections.IEnumerable)result.GetType()
+            .GetProperty("Errors")!.GetValue(result)!).Cast<ParseError>().ToList();
+        Assert.Contains(errors, e => e.Code == "InvalidFormat");
+    }
+
+    [Fact]
+    public void SourceStringLiteral_IsNfcNormalized_AtLexTime()
+    {
+        // The literal below is written in NFD in the source text; lexing must
+        // normalize the literal VALUE to NFC so `s == "café"` is independent of
+        // the editor's encoding form.
+        var isCafe = LoadFunction($$"""
+            module Test.StrLit
+
+            pure IsCafe(s: String): Boolean
+              verify "literal equality is form-insensitive" {
+                ("{{CafeNfc}}") == true
+              }
+            {
+              return s == "{{CafeNfd}}";
+            }
+            """, "Test.StrLit.StrLitFunctions", "IsCafe");
+
+        Assert.True((bool)isCafe.Invoke(null, new object[] { CafeNfc })!);
+        // A host-supplied NFD argument is NOT normalized (constructor bypass):
+        // it stays five code points and compares unequal to the NFC literal.
+        Assert.False((bool)isCafe.Invoke(null, new object[] { CafeNfd })!);
+    }
+
+    [Fact]
+    public void AstralAlias_ImplicitConversion_AcceptsSingleCodePoint()
+    {
+        var assembly = LoadAssembly("""
+            module Test.StrEmoji
+
+            type Reaction: String
+              check value.length == 1 rejects InvalidReaction("exactly one code point")
+            """);
+
+        var reactionType = assembly.GetType("Test.StrEmoji.Reaction")!;
+        var fromString = reactionType
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == "op_Implicit"
+                && m.ReturnType == reactionType
+                && m.GetParameters() is [{ ParameterType: var p }] && p == typeof(string));
+
+        // One astral code point is a valid single-code-point reaction.
+        var ok = fromString.Invoke(null, new object[] { ThumbsUp });
+        Assert.NotNull(ok);
+
+        // Two code points are not.
+        var ex = Assert.Throws<TargetInvocationException>(
+            () => fromString.Invoke(null, new object[] { "ab" }));
+        Assert.IsType<ArgumentException>(ex.InnerException);
+    }
+
+    [Fact]
+    public void SplitAndContains_PinnedOrdinalContracts()
+    {
+        var assembly = LoadAssembly("""
+            module Test.StrOps
+
+            pure PartCount(s: String, sep: String): Int32
+              verify "split part count" { ("a,b", ",") == 2 }
+            {
+              return s.split(sep).length;
+            }
+
+            pure Second(s: String, sep: String): String
+              verify "second split part" { ("a@b", "@") == "b" }
+            {
+              return s.split(sep)[1];
+            }
+
+            pure Has(s: String, t: String): Boolean
+              verify "ordinal substring test" { ("abc", "b") == true }
+            {
+              return s.contains(t);
+            }
+            """);
+        var functions = assembly.GetType("Test.StrOps.StrOpsFunctions")!;
+        var partCount = functions.GetMethod("PartCount")!;
+        var second = functions.GetMethod("Second")!;
+        var has = functions.GetMethod("Has")!;
+
+        // Adjacent separators keep empty parts; nothing is trimmed or collapsed.
+        Assert.Equal(3, (int)partCount.Invoke(null, new object[] { "a,,b", "," })!);
+        // Empty separator: the whole string comes back as the single part.
+        Assert.Equal(1, (int)partCount.Invoke(null, new object[] { "abc", "" })!);
+        // Splitting the empty string yields one empty part.
+        Assert.Equal(1, (int)partCount.Invoke(null, new object[] { "", "," })!);
+        Assert.Equal("b", (string)second.Invoke(null, new object[] { "a@b", "@" })!);
+
+        // contains is ordinal: no linguistic folding ("ß" never matches "ss").
+        Assert.False((bool)has.Invoke(null, new object[] { "Straße", "ss" })!);
+        // The empty string is a substring of everything.
+        Assert.True((bool)has.Invoke(null, new object[] { "abc", "" })!);
+        Assert.True((bool)has.Invoke(null, new object[] { "a@b", "@" })!);
+    }
+
+    [Fact]
+    public void AstralLiteral_RoundTripsThroughEmission()
+    {
+        var thumb = LoadFunction($$"""
+            module Test.StrRt
+
+            pure Thumb(flag: Boolean): String
+              verify "astral literal survives the pipeline" {
+                (true) == "{{ThumbsUp}}"
+              }
+            {
+              return "{{ThumbsUp}}";
+            }
+            """, "Test.StrRt.StrRtFunctions", "Thumb");
+
+        Assert.Equal(ThumbsUp, (string)thumb.Invoke(null, new object[] { true })!);
+    }
+
+    [Fact]
+    public void Sort_StringKey_IsOrdinal_RegardlessOfCurrentCulture()
+    {
+        // `.sort` with a raw String key must order by ordinal code points, not
+        // the machine locale: every linguistic comparer (en-US, invariant, …)
+        // orders "a" before "B", ordinal orders "B" (66) before "a" (97). The
+        // culture is pinned in-test so the discriminator cannot depend on the
+        // host's ambient locale.
+        var assembly = LoadAssembly("""
+            module Test.StrSort
+
+            shape Person {
+              Name: String
+            }
+
+            pure Sorted(items: List<String>): List<String>
+              verify "sorts ordinally" { (["b", "a"]) == ["a", "b"] }
+            {
+              return items.sort(s => s);
+            }
+
+            pure ByName(people: List<Person>): List<Person>
+              verify "sorts by name" {
+                ([Person { Name: "b" }, Person { Name: "a" }])
+                  == [Person { Name: "a" }, Person { Name: "b" }]
+              }
+            {
+              return people.sort(p => p.Name);
+            }
+            """);
+        var functions = assembly.GetType("Test.StrSort.StrSortFunctions")!;
+        var sorted = functions.GetMethod("Sorted", BindingFlags.Public | BindingFlags.Static)!;
+
+        var previous = Thread.CurrentThread.CurrentCulture;
+        try
+        {
+            foreach (var culture in new[]
+            {
+                CultureInfo.GetCultureInfo("en-US"),
+                CultureInfo.InvariantCulture,
+            })
+            {
+                Thread.CurrentThread.CurrentCulture = culture;
+                var result = (TrulicList<string>)sorted.Invoke(null, new object[] { TrulicList.Of("a", "B") })!;
+                Assert.Equal(TrulicList.Of("B", "a"), result);
+            }
+        }
+        finally
+        {
+            Thread.CurrentThread.CurrentCulture = previous;
+        }
+
+        // Field-selector form (`p => p.Name`): same ordinal order.
+        var personType = assembly.GetType("Test.StrSort.Person")!;
+        var ctor = personType.GetConstructor(new[] { typeof(string) })!;
+        var byName = functions.GetMethod("ByName", BindingFlags.Public | BindingFlags.Static)!;
+        var people = TrulicListOf(personType, ctor.Invoke(new object[] { "a" }), ctor.Invoke(new object[] { "B" }));
+        var byNameResult = (System.Collections.IEnumerable)byName.Invoke(null, new[] { people })!;
+        var names = byNameResult.Cast<object>()
+            .Select(p => (string)personType.GetProperty("Name")!.GetValue(p)!)
+            .ToList();
+        Assert.Equal(new[] { "B", "a" }, names);
+    }
+
+    [Fact]
+    public void Sort_StringAliasKey_IsOrdinal()
+    {
+        // A constrained-alias key sorts through the alias's own CompareTo,
+        // which is ordinal for string bases — the alias-keyed and raw-string
+        // sorts must order the same strings identically.
+        var assembly = LoadAssembly("""
+            module Test.AliasSort
+
+            type Code: String
+              check value.length > 0 rejects InvalidCode("must be non-empty")
+
+            pure Sorted(items: List<Code>): List<Code>
+              verify "sorts codes" { (["b", "a"]) == ["a", "b"] }
+            {
+              return items.sort(c => c);
+            }
+            """);
+
+        var codeType = assembly.GetType("Test.AliasSort.Code")!;
+        var fromString = codeType
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == "op_Implicit"
+                && m.ReturnType == codeType
+                && m.GetParameters() is [{ ParameterType: var p }] && p == typeof(string));
+        var items = TrulicListOf(codeType,
+            fromString.Invoke(null, new object[] { "a" })!,
+            fromString.Invoke(null, new object[] { "B" })!);
+
+        var functions = assembly.GetType("Test.AliasSort.AliasSortFunctions")!;
+        var sorted = functions.GetMethod("Sorted", BindingFlags.Public | BindingFlags.Static)!;
+        var result = (System.Collections.IEnumerable)sorted.Invoke(null, new[] { items })!;
+        var values = result.Cast<object>().Select(c => c.ToString()).ToList();
+        Assert.Equal(new[] { "B", "a" }, values);
+    }
+
+    /// <summary>Builds a <c>TrulicList&lt;T&gt;</c> for a reflection-only element type.</summary>
+    private static object TrulicListOf(Type elementType, params object[] elements)
+    {
+        var array = Array.CreateInstance(elementType, elements.Length);
+        for (var i = 0; i < elements.Length; i++)
+            array.SetValue(elements[i], i);
+        var of = typeof(TrulicList).GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Single(m => m.Name == "Of" && m.IsGenericMethodDefinition)
+            .MakeGenericMethod(elementType);
+        return of.Invoke(null, new object[] { array })!;
+    }
+
+    private static MethodInfo LoadFunction(string source, string functionsTypeName, string methodName)
+    {
+        var assembly = LoadAssembly(source);
+        var functionsType = assembly.GetType(functionsTypeName);
+        Assert.NotNull(functionsType);
+        var method = functionsType!.GetMethod(methodName, BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(method);
+        return method!;
+    }
+
+    private static Assembly LoadAssembly(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var analysisErrors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(analysisErrors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        Assert.NotEmpty(emitted);
+
+        var compilation = CSharpCompilation.Create(
+            "StringSemanticsAssembly_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var peStream = new MemoryStream();
+        var emitResult = compilation.Emit(peStream);
+        Assert.True(emitResult.Success,
+            "Emitted code failed to compile:\n" + string.Join(
+                Environment.NewLine,
+                emitResult.Diagnostics
+                    .Where(d => d.Severity == DiagnosticSeverity.Error)
+                    .Select(d => $"  {d.Location}: {d.GetMessage()}")));
+
+        return Assembly.Load(peStream.ToArray());
+    }
+}
