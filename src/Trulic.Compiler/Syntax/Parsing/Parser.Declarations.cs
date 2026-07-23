@@ -68,10 +68,10 @@ public sealed partial class Parser
     /// <summary>
     /// Reports and skips a removed <c>namespace</c> clause (ADR-0014). The
     /// keyword is gone from the lexer, so it now lexes as a plain identifier;
-    /// detected at every position the clause can be misplaced to — the
-    /// module-header position where it used to sit, among the imports, and at
-    /// declaration level (#400) — and before <c>module</c> via the header's
-    /// help text. Each occurrence is emitted as TRULIC1010 with a migration
+    /// this method detects the clause at the module-header position where it
+    /// used to sit, among the imports, and at declaration level (#400). A
+    /// clause before <c>module</c> is handled separately by the module-header
+    /// parse via its help text. Each occurrence is emitted as TRULIC1010 with a migration
     /// hint; the dotted operand is consumed so the following
     /// imports/declarations still parse and one parse still reports every
     /// independent error. Returns whether a clause was consumed.
