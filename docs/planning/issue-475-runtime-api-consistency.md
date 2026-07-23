@@ -12,7 +12,7 @@ partially or fully resolved on `main`; the plan below covers what remains.
 |---|------|-----------------|
 | 1 | Null-value policy inconsistent across `Option` / `Result` / `TrulicList` / `TrulicMap` | **Partial.** `Option` (#511) and `TrulicMap` (`Set`, `Of`, #517) already reject null. `Result.Ok/Error` and all `TrulicList` write paths still accept null. |
 | 2 | `ValidationError(Path, Message, Code)` vs `ParseError(Path, Code, Message)` transposed | Open |
-| 3 | `TrulicList.Get` split out-of-bounds exceptions | **Done** (landed with #517: `CheckIndex` in `TrulicList.cs:32`, pinned by `Get_IndexBeyondIntRange_ThrowsArgumentOutOfRange`). No work left. |
+| 3 | `TrulicList.Get` split out-of-bounds exceptions | **Done** (landed with #517: `CheckIndex` in `TrulicList.cs:32`, pinned by `Indexer_IndexBeyondIntRange_ThrowsArgumentOutOfRange` — the throwing path moved from `Get` to the `this[long]` indexer in #393). No work left. |
 | 4 | `TrulicMap.Of` silent last-wins on duplicate keys | Open (`TrulicMap.cs:113` — `builder[key] = value`) |
 | 5 | `Crc32` returns signed `Int32` | Open (`stdlib/Security.trulic:148`) |
 
