@@ -675,6 +675,74 @@ public class MessageSnapshotTests
         AssertMatchesSnapshot("semantic-transition-governed-field-write", rendered);
     }
 
+    /// <summary>
+    /// `==` mixing two distinct constrained aliases (#374, TRULIC2093).
+    /// Filtered to the one code so the golden captures the nominal-mixing
+    /// message alone. The rendered text names both alias types and the
+    /// explicit-unwrap fix.
+    /// </summary>
+    [Fact]
+    public void SemanticDiagnostic_DistinctAliasMixing_RenderedMessage_MatchesSnapshot()
+    {
+        const string source = """
+            module Test.Sem
+
+            type UserId: Integer
+            type OrderId: Integer
+
+            pure Same(a: UserId, b: OrderId): Boolean
+            { return a == b; }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.Empty(parseDiags);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module! });
+        var diagnostics = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.DistinctAliasMixing)
+            .ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(
+            diagnostics, source, "semantic-distinct-alias-mixing.trulic");
+
+        AssertMatchesSnapshot("semantic-distinct-alias-mixing", rendered);
+    }
+
+    /// <summary>
+    /// `==` comparing a constrained alias with its own base type (#374,
+    /// TRULIC2094). The rendered text names the alias, its base, and the
+    /// explicit-unwrap fix.
+    /// </summary>
+    [Fact]
+    public void SemanticDiagnostic_AliasBaseComparison_RenderedMessage_MatchesSnapshot()
+    {
+        const string source = """
+            module Test.Sem
+
+            type Email: String
+
+            pure Check(e: Email, s: String): Boolean
+            { return e == s; }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.Empty(parseDiags);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module! });
+        var diagnostics = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.AliasBaseComparison)
+            .ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(
+            diagnostics, source, "semantic-alias-base-comparison.trulic");
+
+        AssertMatchesSnapshot("semantic-alias-base-comparison", rendered);
+    }
+
     // -----------------------------------------------------------------------
     // Golden-file plumbing
     // -----------------------------------------------------------------------

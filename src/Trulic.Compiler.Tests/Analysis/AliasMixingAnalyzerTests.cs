@@ -1,0 +1,458 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// Tests for <see cref="AliasMixingAnalyzer"/> (#374, TRULIC2093/TRULIC2094):
+/// nominal isolation of constrained aliases. <c>==</c>/<c>!=</c> mixing two
+/// distinct aliases, or an alias with its own base type, and a call argument
+/// passing one alias where a distinct alias is declared, are refused.
+/// Alias→base widening stays implicit and legal, chain-related aliases widen
+/// (<c>type A: B</c> is not a sibling of <c>B</c>), and an unresolvable
+/// operand type stays silent — honest refusal, never a false positive.
+/// </summary>
+public class AliasMixingAnalyzerTests
+{
+    private static List<Diagnostic> Analyze(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        return AliasMixingAnalyzer.Analyze(module, new[] { module }, symbols).ToList();
+    }
+
+    // --- Error path: distinct aliases at `==` / `!=` -------------------------
+
+    [Fact]
+    public void SiblingAliasComparison_IsError_NamingBothTypesAndUnwrap()
+    {
+        var diags = Analyze("""
+            module Test.Alias
+
+            type UserId: Integer
+            type OrderId: Integer
+
+            pure Same(a: UserId, b: OrderId): Boolean
+            { return a == b; }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, d.Code);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+        Assert.Contains("`UserId`", d.Message);
+        Assert.Contains("`OrderId`", d.Message);
+        Assert.Contains("`==`", d.Message);
+        Assert.Contains(".Value", d.Help ?? "");
+        Assert.Equal(7, d.Location.Line);
+        Assert.Equal(10, d.Location.Column);
+    }
+
+    [Theory]
+    [InlineData("==")]
+    [InlineData("!=")]
+    public void BothEqualityOperators_AreFlagged(string op)
+    {
+        var diags = Analyze($$"""
+            module Test.Alias
+
+            type UserId: Integer
+            type OrderId: Integer
+
+            pure Same(a: UserId, b: OrderId): Boolean
+            { return a {{op}} b; }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, d.Code);
+        Assert.Contains($"`{op}`", d.Message);
+    }
+
+    [Fact]
+    public void DistinctAliasesOfDifferentBases_Comparison_IsError()
+    {
+        var diags = Analyze("""
+            module Test.Alias
+
+            type Email: String
+            type UserId: Integer
+
+            pure Cmp(e: Email, u: UserId): Boolean
+            { return e == u; }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, d.Code);
+        Assert.Contains("`Email`", d.Message);
+        Assert.Contains("`UserId`", d.Message);
+    }
+
+    // --- Error path: alias vs its own base at `==` / `!=` --------------------
+
+    [Fact]
+    public void AliasBaseComparison_IsError_NamingAliasAndBase()
+    {
+        var diags = Analyze("""
+            module Test.Alias
+
+            type Email: String
+
+            pure Check(e: Email, s: String): Boolean
+            { return e == s; }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.AliasBaseComparison, d.Code);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+        Assert.Contains("`Email`", d.Message);
+        Assert.Contains("`String`", d.Message);
+        Assert.Contains(".Value", d.Help ?? "");
+        Assert.Equal(6, d.Location.Line);
+        Assert.Equal(10, d.Location.Column);
+    }
+
+    [Fact]
+    public void AliasComparedToBaseLiteral_IsError()
+    {
+        var diags = Analyze("""
+            module Test.Alias
+
+            type Email: String
+
+            pure Check(e: Email): Boolean
+            { return e == "junk"; }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.AliasBaseComparison, d.Code);
+        Assert.Contains("`Email`", d.Message);
+        Assert.Contains("`String`", d.Message);
+    }
+
+    // --- Error path: distinct alias in argument position ---------------------
+
+    [Fact]
+    public void SiblingAliasArgument_IsError_NamingFunctionParameterAndTypes()
+    {
+        var diags = Analyze("""
+            module Test.Alias
+
+            type UserId: Integer
+            type OrderId: Integer
+
+            pure Find(user: UserId): Boolean
+            { return true; }
+
+            pure Caller(o: OrderId): Boolean
+            { return Find(o); }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, d.Code);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+        Assert.Contains("`Find`", d.Message);
+        Assert.Contains("`user`", d.Message);
+        Assert.Contains("`UserId`", d.Message);
+        Assert.Contains("`OrderId`", d.Message);
+        Assert.Equal(10, d.Location.Line);
+        Assert.Equal(15, d.Location.Column);
+    }
+
+    // --- Error path: every mix is reported, with exact counts ----------------
+
+    [Fact]
+    public void AllMixesReported_WithExactCodesAndLocations()
+    {
+        var diags = Analyze("""
+            module Test.Alias
+
+            type UserId: Integer
+            type OrderId: Integer
+
+            pure Multi(a: UserId, b: OrderId, n: Integer): Boolean
+            {
+              let first = a == b;
+              let second = a == n;
+              return first && second;
+            }
+            """);
+
+        Assert.Equal(2, diags.Count);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diags[0].Code);
+        Assert.Equal(8, diags[0].Location.Line);
+        Assert.Equal(15, diags[0].Location.Column);
+        Assert.Equal(DiagnosticCodes.AliasBaseComparison, diags[1].Code);
+        Assert.Equal(9, diags[1].Location.Line);
+        Assert.Equal(16, diags[1].Location.Column);
+    }
+
+    // --- Error path: non-function code roots ---------------------------------
+
+    [Fact]
+    public void ShapeCheckComparison_IsError()
+    {
+        var diags = Analyze("""
+            module Test.Alias
+
+            type UserId: Integer
+            type OrderId: Integer
+
+            shape Link {
+              A: UserId
+              B: OrderId
+              check A == B rejects Mismatch("ids must match")
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, d.Code);
+        Assert.Contains("`UserId`", d.Message);
+        Assert.Contains("`OrderId`", d.Message);
+        Assert.Equal(9, d.Location.Line);
+        Assert.Equal(9, d.Location.Column);
+    }
+
+    [Fact]
+    public void MatchArmBinding_ComparedToDistinctAlias_IsError()
+    {
+        var diags = Analyze("""
+            module Test.Alias
+
+            type UserId: Integer
+            type OrderId: Integer
+
+            union Ref {
+              ById(Id: UserId)
+              Anonymous
+            }
+
+            pure Matches(r: Ref, o: OrderId): Boolean
+            {
+              return match r {
+                ById(id) => id == o
+                Anonymous => false
+              };
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, d.Code);
+        Assert.Contains("`UserId`", d.Message);
+        Assert.Contains("`OrderId`", d.Message);
+        Assert.Equal(14, d.Location.Line);
+        Assert.Equal(17, d.Location.Column);
+    }
+
+    // --- Negative path: legal comparisons stay silent ------------------------
+
+    [Fact]
+    public void SameAliasComparison_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Alias
+
+            type UserId: Integer
+
+            pure Same(a: UserId, b: UserId): Boolean
+            { return a == b; }
+            """);
+
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void BaseOnlyComparison_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Alias
+
+            pure Same(a: Integer, b: Integer): Boolean
+            { return a == b; }
+            """);
+
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void WideningViaLet_ThenBaseComparison_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Alias
+
+            type Email: String
+
+            pure Widen(e: Email, s: String): Boolean
+            {
+              let raw: String = e;
+              return raw == s;
+            }
+            """);
+
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void ChainAliasComparedToItsAliasedBase_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Alias
+
+            type B: Integer
+            type A: B
+
+            pure Chain(a: A, b: B): Boolean
+            { return a == b; }
+            """);
+
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void ChainAliasArgument_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Alias
+
+            type B: Integer
+            type A: B
+
+            pure TakesBase(b: B): Boolean
+            { return true; }
+
+            pure Caller(a: A): Boolean
+            { return TakesBase(a); }
+            """);
+
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void AliasToItsBaseArgument_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Alias
+
+            type Email: String
+
+            pure TakesString(s: String): Boolean
+            { return true; }
+
+            pure Caller(e: Email): Boolean
+            { return TakesString(e); }
+            """);
+
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void BaseToAliasArgument_NoDiagnostic()
+    {
+        // Base→alias narrowing at a call is the construction seam's concern
+        // (#371: the emitted conversion validates); the first slice flags only
+        // the distinct-alias mix here.
+        var diags = Analyze("""
+            module Test.Alias
+
+            type Email: String
+
+            pure TakesEmail(e: Email): Boolean
+            { return true; }
+
+            pure Caller(s: String): Boolean
+            { return TakesEmail(s); }
+            """);
+
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void ExplicitValueUnwrap_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Alias
+
+            type Email: String
+
+            pure Check(e: Email, s: String): Boolean
+            { return e.Value == s; }
+            """);
+
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void UntypedLetFromCall_ComparisonStaysSilent()
+    {
+        // A call result is deliberately untyped by the binder (refuse
+        // honestly), so the shadowing `let` drops the name and the comparison
+        // stays silent rather than reasoning over a stale type.
+        var diags = Analyze("""
+            module Test.Alias
+
+            type UserId: Integer
+            type OrderId: Integer
+
+            pure Get(o: OrderId): OrderId
+            { return o; }
+
+            pure Cmp(u: UserId, o: OrderId): Boolean
+            {
+              let x = Get(o);
+              return x == u;
+            }
+            """);
+
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void CallResultComparison_NoDiagnostic()
+    {
+        var diags = Analyze("""
+            module Test.Alias
+
+            type UserId: Integer
+            type OrderId: Integer
+
+            pure Get(o: OrderId): OrderId
+            { return o; }
+
+            pure Cmp(u: UserId, o: OrderId): Boolean
+            { return Get(o) == u; }
+            """);
+
+        Assert.Empty(diags);
+    }
+
+    // --- Wiring: SemanticAnalyzer phase, cross-module aliases ----------------
+
+    [Fact]
+    public void ImportedAliases_MixedInConsumerModule_IsReportedThroughSemanticAnalyzer()
+    {
+        var shared = TrulicParser.Parse("""
+            module Test.Shared
+
+            type UserId: Integer
+            type OrderId: Integer
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Test.Consumer
+
+            import Test.Shared { UserId, OrderId }
+
+            pure Same(a: UserId, b: OrderId): Boolean
+            { return a == b; }
+            """);
+
+        var result = SemanticAnalyzer.Analyze(new[] { shared, consumer });
+
+        var mixing = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.DistinctAliasMixing)
+            .ToList();
+        var d = Assert.Single(mixing);
+        Assert.Contains("`UserId`", d.Message);
+        Assert.Contains("`OrderId`", d.Message);
+        Assert.DoesNotContain(result.Diagnostics, x => x.Code == DiagnosticCodes.AliasBaseComparison);
+    }
+}
