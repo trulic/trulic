@@ -469,12 +469,15 @@ public sealed class SemanticAnalyzer
 
         // Phase 22: nominal isolation of constrained aliases (#374,
         // TRULIC2093/2094). `==`/`!=` mixing two distinct aliases or an alias
-        // with its own base, and call arguments passing one alias where a
-        // distinct alias is declared, are refused per the §3.3 coercion
+        // with its own base, and DIRECT-call arguments passing one alias where
+        // a distinct alias is declared, are refused per the §3.3.1 coercion
         // lattice; alias→base widening stays implicit. Runs on the rewritten
-        // AST that codegen sees (UFCS-lowered calls carry their receiver as
-        // the first argument), consuming the binder (CodeRootEnumerator /
+        // AST that codegen sees, consuming the binder (CodeRootEnumerator /
         // BoundSites / ExpressionTypes / ModuleAnalysis) for scope and typing.
+        // A member-call whose alias-typed receiver mismatches the callee's
+        // first parameter is NOT argument-checked: UfcsRewriter refuses to
+        // lower it (the receiver type must match params[0]), so it fails
+        // closed at generated-code compile rather than silently coercing.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name,
                 AliasMixingAnalyzer.Analyze(module, rewrittenModules, tables[module.Name]));

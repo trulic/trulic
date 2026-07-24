@@ -40,14 +40,6 @@ public static class AliasMixingAnalyzer
         var analysis = ModuleAnalysis.Build(module, allModules);
         var diagnostics = new List<Diagnostic>();
 
-        // Module-local functions for callee resolution (first declaration wins
-        // on a duplicate name, matching symbol registration and
-        // NumericNarrowingAnalyzer).
-        var functionsByName = new Dictionary<string, FunctionDecl>(System.StringComparer.Ordinal);
-        foreach (var f in module.Declarations.OfType<FunctionDecl>())
-            if (!functionsByName.ContainsKey(f.Name))
-                functionsByName[f.Name] = f;
-
         foreach (var root in CodeRootEnumerator.Enumerate(module))
         {
             var sites = BoundSites.Collect(root, analysis,
@@ -60,7 +52,7 @@ public static class AliasMixingAnalyzer
                         CheckComparison(comparison, site.Scope, analysis, diagnostics);
                         break;
                     case CallExpr call:
-                        CheckArguments(call, site.Scope, analysis, functionsByName, symbols, diagnostics);
+                        CheckArguments(call, site.Scope, analysis, symbols, diagnostics);
                         break;
                 }
             }
@@ -141,11 +133,10 @@ public static class AliasMixingAnalyzer
         CallExpr call,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
-        IReadOnlyDictionary<string, FunctionDecl> functions,
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
-        if (ResolveCallee(call.Target, functions, symbols) is not { } callee
+        if (ResolveCallee(call.Target, analysis.FunctionsByName, symbols) is not { } callee
             || callee.Params.Count != call.Arguments.Count)
         {
             return;
@@ -179,8 +170,9 @@ public static class AliasMixingAnalyzer
         }
     }
 
-    /// <summary>Resolves a call target to its declaring function (module-local
-    /// first, then imported / alias-qualified), mirroring
+    /// <summary>Resolves a call target to its declaring function (the binder's
+    /// module-local <see cref="ModuleAnalysis.FunctionsByName"/> first, then
+    /// imported / alias-qualified through the symbol table), mirroring
     /// <c>NumericNarrowingAnalyzer.ResolveCallee</c>. Non-function targets
     /// return <c>null</c> and are not argument-checked.</summary>
     private static FunctionDecl? ResolveCallee(
