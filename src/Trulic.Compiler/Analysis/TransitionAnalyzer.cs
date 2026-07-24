@@ -1577,7 +1577,7 @@ public static class TransitionAnalyzer
     /// guarded duplicate is itself exempt (two arms on the same variant with
     /// distinct guards are not redundant). Warning severity, escalatable via
     /// <c>trulic.json</c>. Literal-value subsumption is out of scope
-    /// (TRULIC2087 / wave 2); this is variant-only.
+    /// (TRULIC2087, fail-closed); this is variant-only.
     /// </summary>
     private static void CheckDuplicateVariantArms(MatchExpr match, List<Diagnostic> diagnostics)
     {
@@ -1629,17 +1629,17 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// Refuses a <c>match</c> whose literal arms collide in the host C# compiler
-    /// (#377, TRULIC2087). A later <c>Decimal</c>/<c>String</c> literal arm whose
-    /// value equals an earlier <b>unguarded</b> literal arm's lowers to a C#
-    /// constant pattern Roslyn rejects as unreachable (CS8510) — a codegen crash.
-    /// Whether Trulic itself treats the literals as equal is <b>unspecified</b>
-    /// (gated on #373 Decimal equality / #375 String normalization), so the arms'
-    /// reachability cannot be determined: fail closed with a located diagnostic
-    /// rather than emit uncompilable C#. Only an earlier <b>unguarded</b> literal
-    /// subsumes; two guarded value-equal literals coexist in C# and are exempt.
-    /// The diagnostic does not claim the arm is dead — that would pre-empt the
-    /// equality decision.
+    /// Refuses a <c>match</c> with duplicate literal arms (#377, TRULIC2087). A
+    /// later <c>Decimal</c>/<c>String</c> literal arm whose value equals an
+    /// earlier <b>unguarded</b> literal arm's is the <em>same pattern</em> — the
+    /// equality semantics are decided: Decimal equality is value-based and
+    /// scale-insignificant (#373, <c>1.0 == 1.00</c>), String comparison is
+    /// ordinal (#375) — so the duplicate arm can never match. It also lowers to
+    /// a C# constant pattern Roslyn rejects as unreachable (CS8510), so the
+    /// match is refused with a located diagnostic rather than emitted as
+    /// uncompilable C#. Only an earlier <b>unguarded</b> literal subsumes; two
+    /// guarded value-equal literals coexist (guards keep both reachable) and
+    /// are exempt.
     /// </summary>
     private static void CheckLiteralPatternCollisions(MatchExpr match, List<Diagnostic> diagnostics)
     {
@@ -1659,15 +1659,22 @@ public static class TransitionAnalyzer
             if (partner.Lit is not null)
             {
                 var kind = lit.IsString ? "String" : "Decimal";
+                var rule = lit.IsString
+                    ? "String comparison is ordinal"
+                    : "Decimal equality is value-based and scale-insignificant";
+                // Guard-aware advice, mirroring TRULIC2086: a guarded duplicate
+                // is rescued by moving it above the unguarded arm (its guard
+                // then takes precedence); guarding the earlier arm instead
+                // would not consult the later guard first.
+                var advice = arm.Guard is not null
+                    ? $"Move it above arm {partner.Index + 1} if its guard should take precedence, or remove it."
+                    : $"Remove the duplicate arm, make the values distinct, or guard arm {partner.Index + 1} " +
+                      "if the earlier match was meant to be conditional.";
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.LiteralPatternHostCollision,
                     $"Match arms {partner.Index + 1} and {j + 1} use {kind} literal patterns " +
-                    $"({partner.Lit.Display} and {lit.Display}) that the host compiler treats " +
-                    "as equal, so the emitted patterns collide (CS8510). Whether Trulic considers these " +
-                    "literals equal is unspecified pending the Decimal-equality (#373) and " +
-                    "String-normalization (#375) decisions, so this match is refused rather than emitted " +
-                    "as C# the host rejects. Make the arms distinct, or defer the match until the " +
-                    "equality rule is decided.",
+                    $"({partner.Lit.Display} and {lit.Display}) that denote the same value: {rule}, " +
+                    $"so arm {j + 1} duplicates arm {partner.Index + 1} and can never match. {advice}",
                     DiagnosticSeverity.Error,
                     arm.Location));
             }
@@ -1678,12 +1685,13 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// A match-arm literal pattern whose equality is unspecified pending #373/#375
-    /// and which lowers to a host constant pattern: a <c>String</c> (ordinal) or a
-    /// possibly-signed <c>Decimal</c> (value, scale-insensitive). The sign is
-    /// folded into <see cref="DecimalValue"/> so <c>-1.0</c> collides with
-    /// <c>-1.00</c> but not with <c>1.0</c>. <see cref="Display"/> is the source
-    /// rendering used in the diagnostic message.
+    /// A match-arm literal pattern that lowers to a host constant pattern and
+    /// compares under the decided equality rules: a <c>String</c> (ordinal,
+    /// #375) or a possibly-signed <c>Decimal</c> (value-based and
+    /// scale-insignificant, #373). The sign is folded into
+    /// <see cref="DecimalValue"/> so <c>-1.0</c> collides with <c>-1.00</c> but
+    /// not with <c>1.0</c>. <see cref="Display"/> is the source rendering used
+    /// in the diagnostic message.
     /// </summary>
     private sealed record CollidableLiteral(bool IsString, string StringValue, decimal DecimalValue, string Display);
 
@@ -1725,9 +1733,10 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// Whether two literal patterns collide as the host C# compiler sees them:
-    /// value-equal (scale-insensitive, sign-folded) decimals or ordinal-equal
-    /// strings. Only same-kind literals can collide.
+    /// Whether two literal patterns denote the same value under Trulic's
+    /// equality rules (which the host compiler shares): value-equal
+    /// (scale-insignificant, sign-folded) decimals (#373) or ordinal-equal
+    /// strings (#375). Only same-kind literals can collide.
     /// </summary>
     private static bool LiteralsCollide(CollidableLiteral a, CollidableLiteral b) =>
         a.IsString == b.IsString
