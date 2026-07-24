@@ -820,6 +820,37 @@ public static class DiagnosticCodes
     /// </summary>
     public const string GenericFunctionForbidden = "TRULIC2091";
 
+    /// <summary>
+    /// <c>==</c>/<c>!=</c> — or a call argument against its declared parameter
+    /// — mixes two DISTINCT constrained aliases (#374): <c>userId ==
+    /// orderId</c> where both alias <c>Integer</c>, or passing an
+    /// <c>OrderId</c> where a <c>UserId</c> parameter is declared. Constrained
+    /// aliases are nominal (§3.3): both operands would silently widen to the
+    /// shared base and compare raw values, defeating the distinction the
+    /// aliases exist to create. Chain-related aliases (<c>type A: B</c> vs
+    /// <c>B</c>) are NOT siblings — <c>A</c> widens to <c>B</c> — and an
+    /// unresolvable operand type stays silent (honest refusal; the full
+    /// expression-level type checker remains future work). Hard error, band-2
+    /// non-overridable: a severity knob would re-open the sibling-<c>==</c>
+    /// hole. The fix is an explicit unwrap (<c>.Value</c>) when the raw values
+    /// are really meant to be compared.
+    /// </summary>
+    public const string DistinctAliasMixing = "TRULIC2093";
+
+    /// <summary>
+    /// <c>==</c>/<c>!=</c> compares a constrained alias with its own base type
+    /// (#374): <c>email == someString</c>, or against a base-typed literal
+    /// (<c>email == "junk"</c>). The base operand has not passed the alias's
+    /// validation, and post-#371 the emitted base→alias conversion THROWS on an
+    /// invalid base value — so what looks like a <c>false</c>-yielding
+    /// comparison is a host defect at the comparison site. Alias→base widening
+    /// stays implicit and legal everywhere else (arguments, <c>let</c>); only
+    /// the equality mix is refused. Hard error, band-2 non-overridable. The fix
+    /// is an explicit unwrap (<c>email.Value == s</c>) or widening the alias
+    /// through a base-annotated <c>let</c> first.
+    /// </summary>
+    public const string AliasBaseComparison = "TRULIC2094";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

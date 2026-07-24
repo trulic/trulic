@@ -682,6 +682,30 @@ type ZipCode: String
   check value.length == 5 rejects InvalidFormat("Zip must be 5 chars")
 ```
 
+### 3.3.1 Coercion Lattice (Nominal Isolation)
+
+A constrained alias is a **nominal** type: the name carries the meaning, so
+the type system keeps aliases apart even when they share a base.
+
+- **Alias → base widens implicitly.** An `Email` flows into any `String`
+  position — an argument, a return, a base-annotated `let` — without
+  ceremony. Widening loses the refinement, never validity.
+- **Base → alias only through a validating boundary.** A raw base value
+  becomes an alias value only where validation runs: a constructor position
+  (`User { Email: … }`) or a boundary parser. There is no unvalidated path
+  into an alias.
+- **Sibling aliases never mix.** Two distinct aliases — even over the same
+  base — are not comparable with `==`/`!=` (TRULIC2093) and never coerce to
+  each other in argument positions. `type A: B` is *not* a sibling of `B`:
+  `A` widens along its own chain.
+- **Alias `==` base requires an explicit unwrap.** `email == someString` is
+  TRULIC2094 — the base operand has not passed the alias's validation. Spell
+  the intent: `email.Value == someString`, or widen first
+  (`let raw: String = email;`).
+
+The unwrap spelling is `.Value`: every constrained alias exposes its
+validated base value as `Value`.
+
 ## 3.4 Standard Library and Boundary Types
 
 The standard library ships as ordinary `.trulic` modules under the `Standard.` namespace (§10), imported explicitly. It is deliberately small: a type or function earns a place in stdlib only when **all** of the following hold.

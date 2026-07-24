@@ -1,0 +1,212 @@
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>
+/// Enforces nominal isolation of constrained aliases (#374, the ratified
+/// coercion lattice of §3.3): <c>==</c>/<c>!=</c> whose operands mix two
+/// DISTINCT aliases (<see cref="DiagnosticCodes.DistinctAliasMixing"/>) or an
+/// alias with its own base type (<see
+/// cref="DiagnosticCodes.AliasBaseComparison"/>), and call arguments passing
+/// one alias where a distinct alias is declared — the two verified hazards
+/// where the emitted implicit conversions silently defeat (or, post-#371,
+/// throw across) the nominal boundary. Alias→base widening stays implicit and
+/// legal; base→alias narrowing at a call/construction stays the #371 seam's
+/// concern; chain-related aliases (<c>type A: B</c> vs <c>B</c>) widen and are
+/// never siblings.
+///
+/// <para>The pass CONSUMES the binder, never re-derives it: code roots come
+/// from <see cref="CodeRootEnumerator"/>, scope/shadowing from
+/// <see cref="BoundSites"/>, operand types from
+/// <see cref="ExpressionTypes.ResolveDeclaredType"/>, and alias chains from
+/// <see cref="ModuleAnalysis"/>. An operand the binder cannot type — a call
+/// result, a lambda parameter, an explicit <c>.Value</c> unwrap — stays
+/// SILENT (honest refusal, no false positives); the full expression-level
+/// type checker remains future work.</para>
+/// </summary>
+public static class AliasMixingAnalyzer
+{
+    public static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, SymbolTable symbols)
+    {
+        if (module is null) throw new System.ArgumentNullException(nameof(module));
+        if (allModules is null) throw new System.ArgumentNullException(nameof(allModules));
+        if (symbols is null) throw new System.ArgumentNullException(nameof(symbols));
+
+        var analysis = ModuleAnalysis.Build(module, allModules);
+        var diagnostics = new List<Diagnostic>();
+
+        // Module-local functions for callee resolution (first declaration wins
+        // on a duplicate name, matching symbol registration and
+        // NumericNarrowingAnalyzer).
+        var functionsByName = new Dictionary<string, FunctionDecl>(System.StringComparer.Ordinal);
+        foreach (var f in module.Declarations.OfType<FunctionDecl>())
+            if (!functionsByName.ContainsKey(f.Name))
+                functionsByName[f.Name] = f;
+
+        foreach (var root in CodeRootEnumerator.Enumerate(module))
+        {
+            var sites = BoundSites.Collect(root, analysis,
+                n => n is BinaryExpr { Operator: "==" or "!=" } or CallExpr);
+            foreach (var site in sites)
+            {
+                switch (site.Node)
+                {
+                    case BinaryExpr comparison:
+                        CheckComparison(comparison, site.Scope, analysis, diagnostics);
+                        break;
+                    case CallExpr call:
+                        CheckArguments(call, site.Scope, analysis, functionsByName, symbols, diagnostics);
+                        break;
+                }
+            }
+        }
+
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// Classifies a typed <c>==</c>/<c>!=</c> against the §3.3 lattice: same
+    /// declared type and base-only comparisons pass; two aliases pass only when
+    /// chain-related (one widens to the other); two unrelated aliases are
+    /// <c>TRULIC2093</c>; an alias against a type on its own chain — which,
+    /// for a non-alias operand, is its primitive base — is <c>TRULIC2094</c>.
+    /// An alias against an UNRELATED non-alias type is left to the future full
+    /// type checker: it is a plain type error, not an alias-coercion hazard.
+    /// </summary>
+    private static void CheckComparison(
+        BinaryExpr comparison,
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis analysis,
+        List<Diagnostic> diagnostics)
+    {
+        var left = ExpressionTypes.ResolveDeclaredType(comparison.Left, scope, analysis);
+        var right = ExpressionTypes.ResolveDeclaredType(comparison.Right, scope, analysis);
+        if (left is null || right is null) return;
+        if (string.Equals(left, right, System.StringComparison.Ordinal)) return;
+
+        var leftAlias = analysis.IsAliasName(left);
+        var rightAlias = analysis.IsAliasName(right);
+        if (!leftAlias && !rightAlias) return;
+
+        if (leftAlias && rightAlias)
+        {
+            if (analysis.AliasChainContains(left, right) || analysis.AliasChainContains(right, left))
+                return; // chain-related: the deeper alias widens to the other
+
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.DistinctAliasMixing,
+                $"operator `{comparison.Operator}` mixes distinct constrained aliases `{left}` and " +
+                $"`{right}` — sibling aliases are nominally distinct even when they share a base " +
+                "type, so comparing them defeats the distinction the aliases exist to create",
+                DiagnosticSeverity.Error,
+                comparison.Location)
+            {
+                Help = "unwrap both operands explicitly (`.Value`) if the underlying values are " +
+                       "really meant to be compared",
+            });
+            return;
+        }
+
+        var (alias, other) = leftAlias ? (left, right) : (right, left);
+        if (!analysis.AliasChainContains(alias, other))
+            return; // unrelated types — a plain type error, not an alias-coercion hazard
+
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.AliasBaseComparison,
+            $"operator `{comparison.Operator}` compares `{alias}` with its base type `{other}` — " +
+            $"the base operand has not passed `{alias}`'s validation, so the comparison crosses " +
+            "the alias's nominal boundary",
+            DiagnosticSeverity.Error,
+            comparison.Location)
+        {
+            Help = $"unwrap the alias explicitly (`.Value`) to compare raw `{other}` values, or " +
+                   $"widen it first through a `{other}`-annotated `let`",
+        });
+    }
+
+    /// <summary>
+    /// Flags a call argument whose declared type is a constrained alias bound
+    /// to a parameter declared as a DISTINCT alias. Alias→base widening
+    /// (alias argument, base parameter) stays implicit and legal; base→alias
+    /// narrowing stays the #371 validating-conversion seam's concern; a
+    /// chain-related pair widens. Non-function targets — variant constructors,
+    /// intrinsics, unresolved names — are not argument-checked.
+    /// </summary>
+    private static void CheckArguments(
+        CallExpr call,
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<string, FunctionDecl> functions,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics)
+    {
+        if (ResolveCallee(call.Target, functions, symbols) is not { } callee
+            || callee.Params.Count != call.Arguments.Count)
+        {
+            return;
+        }
+
+        for (var i = 0; i < call.Arguments.Count; i++)
+        {
+            var argType = ExpressionTypes.ResolveDeclaredType(call.Arguments[i], scope, analysis);
+            if (argType is null) continue;
+            var param = callee.Params[i];
+            var paramType = param.Type.Name;
+            if (string.Equals(argType, paramType, System.StringComparison.Ordinal)) continue;
+            if (!analysis.IsAliasName(argType) || !analysis.IsAliasName(paramType)) continue;
+            if (analysis.AliasChainContains(argType, paramType)
+                || analysis.AliasChainContains(paramType, argType))
+            {
+                continue; // chain-related: widening, not a sibling mix
+            }
+
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.DistinctAliasMixing,
+                $"argument {i + 1} of `{callee.Name}` has type `{argType}`, but parameter " +
+                $"`{param.Name}` is declared `{paramType}` — distinct constrained aliases never " +
+                "coerce to each other",
+                DiagnosticSeverity.Error,
+                call.Arguments[i].Location)
+            {
+                Help = $"pass a `{paramType}` value, or unwrap explicitly (`.Value`) and " +
+                       $"re-validate through `{paramType}` at the boundary",
+            });
+        }
+    }
+
+    /// <summary>Resolves a call target to its declaring function (module-local
+    /// first, then imported / alias-qualified), mirroring
+    /// <c>NumericNarrowingAnalyzer.ResolveCallee</c>. Non-function targets
+    /// return <c>null</c> and are not argument-checked.</summary>
+    private static FunctionDecl? ResolveCallee(
+        AstNode target,
+        IReadOnlyDictionary<string, FunctionDecl> functions,
+        SymbolTable symbols)
+    {
+        switch (target)
+        {
+            case IdentifierExpr id:
+                if (functions.TryGetValue(id.Name, out var local))
+                    return local;
+                return symbols.ResolveFunction(id.Name)?.Declaration as FunctionDecl;
+
+            case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
+            {
+                var name = qid.Parts[^1];
+                var qualifier = string.Join(".", qid.Parts.Take(qid.Parts.Count - 1));
+                if (symbols.ResolveFunction(qualifier + "." + name)?.Declaration is FunctionDecl direct)
+                    return direct;
+                var last = qid.Parts[^2];
+                return symbols.ResolveFunction(last + "." + name)?.Declaration as FunctionDecl;
+            }
+
+            default:
+                return null;
+        }
+    }
+}

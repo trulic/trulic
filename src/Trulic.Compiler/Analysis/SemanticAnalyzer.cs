@@ -467,6 +467,18 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, GuardCapabilityAnalyzer.Analyze(module));
 
+        // Phase 22: nominal isolation of constrained aliases (#374,
+        // TRULIC2093/2094). `==`/`!=` mixing two distinct aliases or an alias
+        // with its own base, and call arguments passing one alias where a
+        // distinct alias is declared, are refused per the §3.3 coercion
+        // lattice; alias→base widening stays implicit. Runs on the rewritten
+        // AST that codegen sees (UFCS-lowered calls carry their receiver as
+        // the first argument), consuming the binder (CodeRootEnumerator /
+        // BoundSites / ExpressionTypes / ModuleAnalysis) for scope and typing.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                AliasMixingAnalyzer.Analyze(module, rewrittenModules, tables[module.Name]));
+
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like
         // VerifyRunner pass empty lists when the input directory has no
