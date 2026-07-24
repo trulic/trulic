@@ -615,6 +615,80 @@ public class VerifyRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Verify_Row_Equality_Over_Nested_Entity_Uses_Identity()
+    {
+        // Ratification pin for #367 (Option A): `==` in a verify row applies
+        // each field's DECLARED equality, so an entity nested in the expected
+        // shape compares by identity — the expectation names a Buyer with the
+        // same Id but a different Name than the actual, and the row verifies.
+        WriteSource("entity-eq.trulic", """
+            module Test.EntityEq
+
+            entity Customer {
+              Id: String
+              Name: String
+            }
+
+            shape Order {
+              Buyer: Customer
+              Qty: Integer
+            }
+
+            pure Place(id: String): Order
+              verify "expectation follows the buyer's identity equality" {
+                ("c-1") == Order { Buyer: Customer { Id: "c-1", Name: "Bob" }, Qty: 3 }
+              }
+            {
+              return Order { Buyer: Customer { Id: id, Name: "Alice" }, Qty: 3 };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures, string.Join("; ",
+            run.Diagnostics.Select(d => $"{d.Code}:{d.Message}")
+                .Concat(run.Results.Where(r => r.State != VerificationState.Verified)
+                    .Select(r => $"{r.EntryName}={r.State}"))));
+        var row = Assert.Single(run.Results, r => r.Claim == ModuleVcClaim.None);
+        Assert.Equal(VerificationState.Verified, row.State);
+    }
+
+    [Fact]
+    public void Verify_Row_Equality_Over_Nested_Entity_Fails_On_Differing_Identity()
+    {
+        // The false direction of the same pin: a buyer with a different Id is
+        // a different entity, so the row must fail — identity equality still
+        // distinguishes, it does not collapse everything to "equal".
+        WriteSource("entity-eq-fail.trulic", """
+            module Test.EntityEqFail
+
+            entity Customer {
+              Id: String
+              Name: String
+            }
+
+            shape Order {
+              Buyer: Customer
+              Qty: Integer
+            }
+
+            pure Place(id: String): Order
+              verify "differing buyer identity fails the row" {
+                ("c-1") == Order { Buyer: Customer { Id: "c-2", Name: "Alice" }, Qty: 3 }
+              }
+            {
+              return Order { Buyer: Customer { Id: id, Name: "Alice" }, Qty: 3 };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.True(run.HasFailures);
+        var row = Assert.Single(run.Results, r => r.Claim == ModuleVcClaim.None);
+        Assert.Equal(VerificationState.Failed, row.State);
+    }
+
+    [Fact]
     public void Result_SourceFile_Is_Populated_From_Originating_Trulic_Path()
     {
         // Regression for the previously-empty SourceFile field. The

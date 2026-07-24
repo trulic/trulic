@@ -66,4 +66,204 @@ public class RuntimeAbiTests
     private sealed record TestEvent(string Name) : IDomainEvent;
 
     private sealed class TestNonEventIntent : IDomainIntent;
+
+    // ------------------------------------------------------------------
+    // Equality under composition — ratification pins for #367 (Option A).
+    //
+    // Every composite compares each field/element by that field's DECLARED
+    // equality; an entity's declared equality is identity. These are green
+    // ratification pins of shipped behavior, not red-first bug tests: the
+    // runtime containers and envelopes dispatch through
+    // EqualityComparer<T>.Default, which resolves to the element's
+    // IEquatable<T> — for an emitted entity, the identity-only override.
+    //
+    // IdentityCustomer mirrors EntityEmitter's emitted equality members
+    // exactly (identity-only Equals + GetHashCode); PayState mirrors
+    // UnionEmitter's abstract-record + nested-Variants form. The emitted
+    // originals are pinned end-to-end in
+    // Trulic.Compiler.Tests.E2E.EqualityCompositionTests; these tests pin
+    // the runtime half of the dispatch chain.
+    // ------------------------------------------------------------------
+
+    private sealed record IdentityCustomer(string CustomerId, string Name)
+    {
+        // Mirrors EntityEmitter.EmitEquality output.
+        public bool Equals(IdentityCustomer? other)
+        {
+            if (other is null) return false;
+            if (ReferenceEquals(this, other)) return true;
+            return EqualityComparer<string>.Default.Equals(CustomerId, other.CustomerId);
+        }
+
+        public override int GetHashCode() =>
+            EqualityComparer<string>.Default.GetHashCode(CustomerId!);
+    }
+
+    private sealed record OrderShape(IdentityCustomer Customer, int Qty);
+
+    private abstract record PayState
+    {
+        private PayState() { }
+
+        public static class Variants
+        {
+            public sealed record Draft() : PayState;
+
+            public sealed record Paid(IdentityCustomer By) : PayState;
+        }
+    }
+
+    private static readonly IdentityCustomer AliceU1 = new("u-1", "Alice");
+    private static readonly IdentityCustomer BobU1 = new("u-1", "Bob");
+    private static readonly IdentityCustomer AliceU2 = new("u-2", "Alice");
+
+    [Fact]
+    public void Entity_EqualIdentity_DifferingOtherFields_AreEqual_AndHashEqual()
+    {
+        Assert.True(AliceU1.Equals(BobU1));
+        Assert.True(BobU1.Equals(AliceU1));
+        Assert.Equal(AliceU1.GetHashCode(), BobU1.GetHashCode());
+    }
+
+    [Fact]
+    public void Entity_DifferingIdentity_AreNotEqual()
+    {
+        Assert.False(AliceU1.Equals(AliceU2));
+        Assert.False(AliceU2.Equals(AliceU1));
+        Assert.False(AliceU1.Equals(null));
+    }
+
+    [Fact]
+    public void Shape_RecursesIntoEntityField_ByIdentity()
+    {
+        // The #367 Order/Customer case: aggregate equality must not depend
+        // on a field the entity's own equality declares irrelevant.
+        var order1 = new OrderShape(AliceU1, Qty: 3);
+        var order2 = new OrderShape(BobU1, Qty: 3);
+
+        Assert.True(order1.Equals(order2));
+        Assert.Equal(order1.GetHashCode(), order2.GetHashCode());
+    }
+
+    [Fact]
+    public void Shape_DifferingEntityIdentity_AreNotEqual() =>
+        Assert.False(new OrderShape(AliceU1, Qty: 3).Equals(new OrderShape(AliceU2, Qty: 3)));
+
+    [Fact]
+    public void Shape_DifferingNonEntityField_AreNotEqual() =>
+        Assert.False(new OrderShape(AliceU1, Qty: 3).Equals(new OrderShape(BobU1, Qty: 4)));
+
+    [Fact]
+    public void TrulicList_Contains_FollowsElementDeclaredEquality()
+    {
+        var list = default(TrulicList<IdentityCustomer>).Add(AliceU1);
+
+        Assert.True(list.Contains(BobU1));
+        Assert.False(list.Contains(AliceU2));
+    }
+
+    [Fact]
+    public void TrulicList_Equality_IsElementWise_ByDeclaredEquality()
+    {
+        var alice = default(TrulicList<IdentityCustomer>).Add(AliceU1);
+        var bobSameId = default(TrulicList<IdentityCustomer>).Add(BobU1);
+        var otherId = default(TrulicList<IdentityCustomer>).Add(AliceU2);
+
+        Assert.True(alice.Equals(bobSameId));
+        Assert.Equal(alice.GetHashCode(), bobSameId.GetHashCode());
+        Assert.False(alice.Equals(otherId));
+        Assert.False(alice.Equals(alice.Add(AliceU2)));
+    }
+
+    [Fact]
+    public void TrulicMap_Equality_ComparesValues_ByDeclaredEquality()
+    {
+        var alice = default(TrulicMap<string, IdentityCustomer>).Set("k", AliceU1);
+        var bobSameId = default(TrulicMap<string, IdentityCustomer>).Set("k", BobU1);
+        var otherId = default(TrulicMap<string, IdentityCustomer>).Set("k", AliceU2);
+
+        Assert.True(alice.Equals(bobSameId));
+        Assert.Equal(alice.GetHashCode(), bobSameId.GetHashCode());
+        Assert.False(alice.Equals(otherId));
+    }
+
+    [Fact]
+    public void TrulicMap_EntityKey_IsRejected_NotComparable()
+    {
+        // Map keys must be comparable (language reference §3.9.2 / §3.7.5);
+        // an entity is not. The sorted store throws at the first key
+        // comparison rather than keying by the wrong equality — key by the
+        // identity field instead. (Inserting into an *empty* map compares
+        // nothing, so the failure surfaces on lookup or second insert.)
+        var single = default(TrulicMap<IdentityCustomer, int>).Set(AliceU1, 1);
+
+        Assert.ThrowsAny<ArgumentException>(() => single.ContainsKey(BobU1));
+        Assert.ThrowsAny<ArgumentException>(() => single.Set(AliceU2, 2));
+    }
+
+    [Fact]
+    public void Option_Equality_DerivesFromElementDeclaredEquality()
+    {
+        Assert.True(Option.Some(AliceU1).Equals(Option.Some(BobU1)));
+        Assert.Equal(
+            Option.Some(AliceU1).GetHashCode(),
+            Option.Some(BobU1).GetHashCode());
+        Assert.False(Option.Some(AliceU1).Equals(Option.Some(AliceU2)));
+        Assert.False(Option.Some(AliceU1).Equals(Option.None<IdentityCustomer>()));
+        Assert.True(Option.None<IdentityCustomer>().Equals(Option.None<IdentityCustomer>()));
+        Assert.Equal(
+            Option.None<IdentityCustomer>().GetHashCode(),
+            Option.None<IdentityCustomer>().GetHashCode());
+    }
+
+    [Fact]
+    public void Result_Equality_DerivesFromPayloadDeclaredEquality()
+    {
+        Assert.True(
+            Result.Ok<IdentityCustomer, string>(AliceU1)
+                .Equals(Result.Ok<IdentityCustomer, string>(BobU1)));
+        Assert.Equal(
+            Result.Ok<IdentityCustomer, string>(AliceU1).GetHashCode(),
+            Result.Ok<IdentityCustomer, string>(BobU1).GetHashCode());
+        Assert.False(
+            Result.Ok<IdentityCustomer, string>(AliceU1)
+                .Equals(Result.Ok<IdentityCustomer, string>(AliceU2)));
+        Assert.False(
+            Result.Ok<IdentityCustomer, string>(AliceU1)
+                .Equals(Result.Error<IdentityCustomer, string>("boom")));
+        Assert.True(
+            Result.Error<IdentityCustomer, string>("boom")
+                .Equals(Result.Error<IdentityCustomer, string>("boom")));
+        Assert.Equal(
+            Result.Error<IdentityCustomer, string>("boom").GetHashCode(),
+            Result.Error<IdentityCustomer, string>("boom").GetHashCode());
+        Assert.False(
+            Result.Error<IdentityCustomer, string>("boom")
+                .Equals(Result.Error<IdentityCustomer, string>("bang")));
+    }
+
+    [Fact]
+    public void UnionVariant_PayloadFree_InstancesAreEqual()
+    {
+        PayState draft1 = new PayState.Variants.Draft();
+        PayState draft2 = new PayState.Variants.Draft();
+
+        Assert.True(draft1.Equals(draft2));
+        Assert.Equal(draft1.GetHashCode(), draft2.GetHashCode());
+    }
+
+    [Fact]
+    public void UnionVariant_Payload_ComparesByDeclaredEquality()
+    {
+        PayState paidByAlice = new PayState.Variants.Paid(AliceU1);
+        PayState paidByBobSameId = new PayState.Variants.Paid(BobU1);
+        PayState paidByOtherId = new PayState.Variants.Paid(AliceU2);
+        PayState draft = new PayState.Variants.Draft();
+
+        Assert.True(paidByAlice.Equals(paidByBobSameId));
+        Assert.Equal(paidByAlice.GetHashCode(), paidByBobSameId.GetHashCode());
+        Assert.False(paidByAlice.Equals(paidByOtherId));
+        Assert.False(paidByAlice.Equals(draft));
+        Assert.False(draft.Equals(paidByAlice));
+    }
 }
