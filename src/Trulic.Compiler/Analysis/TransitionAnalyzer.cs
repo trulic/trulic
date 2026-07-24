@@ -1662,13 +1662,19 @@ public static class TransitionAnalyzer
                 var rule = lit.IsString
                     ? "String comparison is ordinal"
                     : "Decimal equality is value-based and scale-insignificant";
+                // Guard-aware advice, mirroring TRULIC2086: a guarded duplicate
+                // is rescued by moving it above the unguarded arm (its guard
+                // then takes precedence); guarding the earlier arm instead
+                // would not consult the later guard first.
+                var advice = arm.Guard is not null
+                    ? $"Move it above arm {partner.Index + 1} if its guard should take precedence, or remove it."
+                    : $"Remove the duplicate arm, make the values distinct, or guard arm {partner.Index + 1} " +
+                      "if the earlier match was meant to be conditional.";
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.LiteralPatternHostCollision,
                     $"Match arms {partner.Index + 1} and {j + 1} use {kind} literal patterns " +
                     $"({partner.Lit.Display} and {lit.Display}) that denote the same value: {rule}, " +
-                    $"so arm {j + 1} duplicates arm {partner.Index + 1} and can never match. " +
-                    $"Remove the duplicate arm, make the values distinct, or guard arm {partner.Index + 1} " +
-                    "if the earlier match was meant to be conditional.",
+                    $"so arm {j + 1} duplicates arm {partner.Index + 1} and can never match. {advice}",
                     DiagnosticSeverity.Error,
                     arm.Location));
             }

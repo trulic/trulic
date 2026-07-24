@@ -1963,12 +1963,43 @@ public class TransitionAnalyzerTests
         var errors = diags.Where(d => d.Code == DiagnosticCodes.LiteralPatternHostCollision)
             .OrderBy(d => d.Location.Line).ToList();
         Assert.Equal(2, errors.Count);
+        // Exact literal pairs: substring checks on "1.0" alone would be
+        // satisfied inside "1.00"/"1.000", letting a regression that
+        // chain-pairs arm 3 against arm 2 slip through.
         Assert.Equal(5, errors[0].Location.Line);
-        Assert.Contains("1.00", errors[0].Message);
+        Assert.Contains("(1.0 and 1.00)", errors[0].Message);
         Assert.Equal(6, errors[1].Location.Line);
-        Assert.Contains("1.000", errors[1].Message);
-        // Both name the subsuming first arm's literal.
-        Assert.All(errors, e => Assert.Contains("1.0", e.Message));
+        Assert.Contains("(1.0 and 1.000)", errors[1].Message);
+        // Both duplicate the FIRST arm, not each other.
+        Assert.All(errors, e => Assert.Contains("duplicates arm 1", e.Message));
+    }
+
+    [Fact]
+    public void Match_GuardedDuplicateDecimalArm_AdvisesReorder_NotGuardEarlier()
+    {
+        // A guarded later duplicate (`1.00 when hi` after unguarded `1.0`) is
+        // still flagged — the earlier unguarded arm always commits first, so
+        // the guard is never consulted. The advice must be reorder/remove
+        // (moving the guarded arm up lets its guard take precedence), never
+        // "guard arm 1" — mirroring TRULIC2086's guard-aware advice.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            pure Classify(d: Decimal, hi: Boolean): String {
+              return match d {
+                1.0          => "a"
+                1.00 when hi => "b"
+                _            => "c"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.LiteralPatternHostCollision);
+        Assert.Contains("(1.0 and 1.00)", error.Message);
+        Assert.Contains("duplicates arm 1", error.Message);
+        Assert.Contains("Move it above arm 1", error.Message);
+        Assert.DoesNotContain("guard arm 1", error.Message);
+        Assert.Equal(5, error.Location.Line); // the guarded duplicate arm
     }
 
     [Fact]

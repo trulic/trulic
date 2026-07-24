@@ -82,8 +82,9 @@ public sealed class DecimalSemanticsE2ETests
     [Fact]
     public void MapKeys_MixedScaleInsertions_AreOneEntry()
     {
-        // Inserting under 0.5 and then 0.50 updates ONE entry: Decimal map
-        // keys hash and compare by value, so the second set overwrites.
+        // Inserting under 0.5 and then 0.50 updates ONE entry: map keys
+        // compare by value (Comparer<decimal>.Default is scale-insensitive),
+        // so the second set overwrites.
         var setTwo = LoadFunction("""
             module Test.DecMap
 
