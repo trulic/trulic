@@ -145,15 +145,17 @@ public sealed class DecimalSemanticsE2ETests
     private static Assembly LoadAssembly(string source)
     {
         var module = TrulicParser.Parse(source);
-        // TRULIC3001 (missing happy-path verification) is excluded: a
-        // `Map<Decimal, _>` parameter cannot be constructed in a verify row
-        // (maps are supplied by the host boundary; there is no map literal),
-        // so the map-keyed pin cannot carry one — the same reason
-        // CollectionMapIntrinsicsE2ETests skips analysis entirely. Every other
-        // analysis error stays fatal.
+        // TRULIC3001 (missing happy-path verification) is excluded only for
+        // sources with a Map parameter: a `Map<Decimal, _>` parameter cannot
+        // be constructed in a verify row (maps are supplied by the host
+        // boundary; there is no map literal), so the map-keyed pin cannot
+        // carry one — the same reason CollectionMapIntrinsicsE2ETests skips
+        // analysis entirely. Non-Map pins keep the obligation, and every
+        // other analysis error stays fatal.
+        var usesMap = source.Contains("Map<", StringComparison.Ordinal);
         var analysisErrors = SemanticAnalyzer.Analyze([module]).Diagnostics
             .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error
-                && d.Code != Diagnostics.DiagnosticCodes.MissingHappyPathVerification)
+                && !(usesMap && d.Code == Diagnostics.DiagnosticCodes.MissingHappyPathVerification))
             .ToList();
         Assert.True(analysisErrors.Count == 0,
             "Semantic analysis reported errors:\n" + string.Join(

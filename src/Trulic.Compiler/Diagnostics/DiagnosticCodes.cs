@@ -736,8 +736,8 @@ public static class DiagnosticCodes
     /// severity mechanism). Guarded duplicates are exempt — a guarded arm never
     /// subsumes, so two arms on the same variant with distinct guards are not
     /// redundant. TRULIC2049 still covers arms shadowed by a wildcard; this is
-    /// the variant-duplicate case. Duplicate literal arms are TRULIC2087's
-    /// (fail-closed); this code is variant-only.
+    /// the variant-duplicate case. Duplicate literal arms are handled by
+    /// TRULIC2087 (fail-closed); this code is variant-only.
     /// </summary>
     public const string RedundantVariantMatchArm = "TRULIC2086";
 
