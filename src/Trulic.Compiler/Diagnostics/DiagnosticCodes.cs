@@ -736,25 +736,23 @@ public static class DiagnosticCodes
     /// severity mechanism). Guarded duplicates are exempt — a guarded arm never
     /// subsumes, so two arms on the same variant with distinct guards are not
     /// redundant. TRULIC2049 still covers arms shadowed by a wildcard; this is
-    /// the variant-duplicate case. Literal-value subsumption is out of scope
-    /// (gated on #373/#375); this code is variant-only.
+    /// the variant-duplicate case. Duplicate literal arms are TRULIC2087's
+    /// (fail-closed); this code is variant-only.
     /// </summary>
     public const string RedundantVariantMatchArm = "TRULIC2086";
 
     /// <summary>
     /// Two <c>match</c> arms carry literal patterns (<c>Decimal</c> or
-    /// <c>String</c>) that the host C# compiler treats as value-equal, so the
-    /// emitted constant patterns collide and Roslyn rejects the second as
-    /// unreachable (CS8510) — a codegen crash shipped to the user (#377). Whether
-    /// Trulic itself considers such literals equal is <b>unspecified</b>, pending
-    /// the Decimal-equality (#373) and String-normalization (#375) decisions, so
-    /// the arms' reachability cannot be determined. Rather than emit uncompilable
-    /// C#, the match is refused at analysis with a located diagnostic (the #404
-    /// fail-closed pattern). This does <b>not</b> assert the second arm is dead —
-    /// that would pre-empt #373/#375; it refuses because the collision's meaning
-    /// is undecided. Band-2 non-overridable. Scoped to the specific
-    /// host-uncompilable case: value-equal <c>Decimal</c> (scale-insensitive) or
-    /// ordinal-equal <c>String</c> constant patterns.
+    /// <c>String</c>) that denote the same value, so the later arm is a
+    /// duplicate that can never match (#377). The equality rules are decided
+    /// and value-based: Decimal equality is scale-insignificant (#373 —
+    /// <c>1.0</c> and <c>1.00</c> are the <em>same</em> pattern) and String
+    /// comparison is ordinal (#375). The emitted constant patterns would also
+    /// collide in the host compiler (Roslyn rejects the second as unreachable,
+    /// CS8510), so the duplicate is refused at analysis with a located error
+    /// (the #404 fail-closed pattern) rather than shipped as uncompilable C#.
+    /// Band-2 non-overridable. Only an earlier <b>unguarded</b> literal
+    /// subsumes; guarded value-equal literals coexist and are exempt.
     /// </summary>
     public const string LiteralPatternHostCollision = "TRULIC2087";
 

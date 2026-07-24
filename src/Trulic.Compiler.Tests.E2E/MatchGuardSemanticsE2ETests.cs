@@ -224,9 +224,10 @@ public class MatchGuardSemanticsE2ETests
     [Fact]
     public void ValueEqualDecimalLiterals_RefusedAtAnalysis_BeforeCodegen()
     {
-        // GREEN: `1.0` / `1.00` are refused with a located TRULIC2087 error at
-        // analysis, so the pipeline never emits the CS8510-producing C#. (RED, the
-        // raw CS8510 codegen crash, is what this fail-closed refusal replaces.)
+        // `1.0` / `1.00` denote the same value (#373: Decimal equality is
+        // value-based and scale-insignificant), so the duplicate arm is refused
+        // with a located TRULIC2087 error at analysis and the pipeline never
+        // emits the CS8510-producing C#.
         var module = TrulicParser.Parse("""
             module Test.Lit
             pure Classify(d: Decimal): String {
@@ -248,10 +249,10 @@ public class MatchGuardSemanticsE2ETests
     [Fact]
     public void NegativeValueEqualDecimalLiterals_RefusedAtAnalysis_BeforeCodegen()
     {
-        // Negative decimal patterns parse as UnaryExpr("-", LiteralExpr) and
-        // emit as value-equal C# constant patterns (`-(1.0m)` / `-(1.00m)`) that
-        // collide (CS8510). The fail-closed 2087 guard must fold the sign and
-        // refuse them at analysis, before codegen.
+        // Negative decimal patterns parse as UnaryExpr("-", LiteralExpr);
+        // `-1.0` and `-1.00` are the same value under #373's scale-insignificant
+        // equality. The duplicate-arm 2087 guard must fold the sign and refuse
+        // them at analysis, before codegen (CS8510).
         var module = TrulicParser.Parse("""
             module Test.NegLit
             pure Classify(d: Decimal): String {

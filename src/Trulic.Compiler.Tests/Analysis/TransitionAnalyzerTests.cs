@@ -1901,15 +1901,19 @@ public class TransitionAnalyzerTests
     }
 
     // -----------------------------------------------------------------------
-    // TRULIC2087 — literal-pattern host-codegen collision (#377, wave 1)
+    // TRULIC2087 — duplicate literal match arm (#377 wave 1; equality
+    // semantics ratified by #373 (Decimal, value-based scale-insignificant)
+    // and #375 (String, ordinal))
     // -----------------------------------------------------------------------
 
     [Fact]
     public void Match_ValueEqualDecimalLiterals_ProducesTRULIC2087()
     {
-        // `1.0` and `1.00` are value-equal to the host compiler, so their
-        // constant patterns collide (CS8510). Equality is unspecified pending
-        // #373, so the match is refused (error), not silently accepted.
+        // #373 (ratified): Decimal equality is value-based and
+        // scale-insignificant, so `1.0` and `1.00` are the SAME pattern — the
+        // second arm is a duplicate that can never match. The message states
+        // the decided rule (it no longer hedges on "unspecified" equality) and
+        // names both literals so the author can locate the pair.
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.Match
             pure Classify(d: Decimal): String {
@@ -1927,16 +1931,51 @@ public class TransitionAnalyzerTests
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Contains("1.0", error.Message);
         Assert.Contains("1.00", error.Message);
-        Assert.Contains("unspecified", error.Message);
-        Assert.Equal(5, error.Location.Line); // the colliding (second) arm
-        // The message must NOT pre-empt the #373 equality decision by asserting
-        // the arm is dead.
-        Assert.DoesNotContain("dead", error.Message);
+        // The decided rule is stated, not hedged.
+        Assert.Contains("value-based", error.Message);
+        Assert.Contains("scale-insignificant", error.Message);
+        Assert.Contains("duplicates", error.Message);
+        Assert.Contains("can never match", error.Message);
+        Assert.DoesNotContain("unspecified", error.Message);
+        Assert.Equal(5, error.Location.Line); // the duplicate (second) arm
+        Assert.True(error.Location.Column > 0);
+    }
+
+    [Fact]
+    public void Match_EveryDuplicateDecimalArm_IsReported_NotJustTheFirst()
+    {
+        // All duplicates are reported in one pass: `1.00` and `1.000` each
+        // duplicate arm 1's `1.0`, so exactly two errors — one per duplicate
+        // arm, each locating its own arm and naming its own literal pair.
+        var (func, symbols) = ParseFunctionWithSymbols("""
+            module Test.Match
+            pure Classify(d: Decimal): String {
+              return match d {
+                1.0   => "a"
+                1.00  => "b"
+                1.000 => "c"
+                _     => "d"
+              };
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+
+        var errors = diags.Where(d => d.Code == DiagnosticCodes.LiteralPatternHostCollision)
+            .OrderBy(d => d.Location.Line).ToList();
+        Assert.Equal(2, errors.Count);
+        Assert.Equal(5, errors[0].Location.Line);
+        Assert.Contains("1.00", errors[0].Message);
+        Assert.Equal(6, errors[1].Location.Line);
+        Assert.Contains("1.000", errors[1].Message);
+        // Both name the subsuming first arm's literal.
+        Assert.All(errors, e => Assert.Contains("1.0", e.Message));
     }
 
     [Fact]
     public void Match_ExactDuplicateStringLiterals_ProducesTRULIC2087()
     {
+        // #375 (ratified): String comparison is ordinal, so two identical
+        // literals are the same pattern — stated in the message.
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.Match
             pure Classify(s: String): String {
@@ -1951,14 +1990,16 @@ public class TransitionAnalyzerTests
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.LiteralPatternHostCollision);
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Contains("\"yes\"", error.Message);
+        Assert.Contains("ordinal", error.Message);
+        Assert.DoesNotContain("unspecified", error.Message);
     }
 
     [Fact]
     public void Match_ValueEqualNegativeDecimalLiterals_ProducesTRULIC2087()
     {
         // Negative decimal literal patterns parse as `UnaryExpr("-", LiteralExpr)`.
-        // `-1.0` and `-1.00` are value-equal, so their constant patterns collide
-        // (CS8510) — the fail-closed guard must fold the sign and catch them.
+        // `-1.0` and `-1.00` are the same value under #373's scale-insignificant
+        // equality — the duplicate-arm guard must fold the sign and catch them.
         var (func, symbols) = ParseFunctionWithSymbols("""
             module Test.Match
             pure Classify(d: Decimal): String {
