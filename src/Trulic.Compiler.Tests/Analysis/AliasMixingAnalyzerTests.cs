@@ -425,6 +425,74 @@ public class AliasMixingAnalyzerTests
         Assert.Empty(diags);
     }
 
+    // --- Ambiguity poison: cross-module alias-name clashes refuse ------------
+
+    [Fact]
+    public void AmbiguousAliasChainHop_StaysSilent()
+    {
+        // Two visible modules declare `Amount` with DIFFERING bases, so the
+        // bare name is ambiguity-poisoned. `A`'s chain (A → Amount → Integer in
+        // ModA) must refuse at the poisoned hop rather than resolve through the
+        // closure's first-wins winner (ModB's Decimal) and fire a WRONG
+        // non-overridable TRULIC2094 on code the lattice classifies as a plain
+        // type error (alias vs unrelated type → silent).
+        var modB = TrulicParser.Parse("""
+            module Test.ModB
+
+            type Amount: Decimal
+            """);
+        var modA = TrulicParser.Parse("""
+            module Test.ModA
+
+            type Amount: Integer
+            type A: Amount
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Test.Consumer
+
+            import Test.ModB { Amount }
+            import Test.ModA { A }
+
+            pure H(a: A): Boolean
+            { return a == 0.0; }
+            """);
+
+        var result = SemanticAnalyzer.Analyze(new[] { modB, modA, consumer });
+
+        Assert.DoesNotContain(result.Diagnostics,
+            d => d.Code == DiagnosticCodes.DistinctAliasMixing
+              || d.Code == DiagnosticCodes.AliasBaseComparison);
+    }
+
+    [Fact]
+    public void UnambiguousCrossModuleChain_StillResolves()
+    {
+        // Companion pin: with a single visible `Amount`, the imported chain
+        // A → Amount → Integer resolves and alias-vs-base still fires — the
+        // ambiguity refusal must not over-silence unpoisoned chains.
+        var shared = TrulicParser.Parse("""
+            module Test.Shared
+
+            type Amount: Integer
+            type A: Amount
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Test.Consumer
+
+            import Test.Shared { A }
+
+            pure H(a: A, n: Integer): Boolean
+            { return a == n; }
+            """);
+
+        var result = SemanticAnalyzer.Analyze(new[] { shared, consumer });
+
+        var d = Assert.Single(
+            result.Diagnostics, x => x.Code == DiagnosticCodes.AliasBaseComparison);
+        Assert.Contains("`A`", d.Message);
+        Assert.Contains("`Integer`", d.Message);
+    }
+
     // --- Wiring: SemanticAnalyzer phase, cross-module aliases ----------------
 
     [Fact]
