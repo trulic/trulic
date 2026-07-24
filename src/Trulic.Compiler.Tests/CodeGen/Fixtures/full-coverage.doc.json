@@ -398,7 +398,7 @@
         },
         {
           "name": "SubmitOrder",
-          "docs": "Submits a draft order, emitting a tracking event.",
+          "docs": "Records the submission of a draft order by emitting a tracking event.\nThe Status change itself goes through the Confirm transition — a direct\n`with { Status: … }` write is rejected (TRULIC2092) because Status is\ngoverned by the transitions block.",
           "kind": "contextual",
           "returns": "Order",
           "params": [

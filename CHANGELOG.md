@@ -72,6 +72,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **BREAKING: `TRULIC2092` — `with` writes to transitions-governed fields are
+  a hard error** (#365). A `with` update that assigns a field named in a
+  `transitions on` block outside that block bypassed the transition graph,
+  making `forbidden` edges trivially re-enterable. The analyzer now rejects
+  every such write it can attribute to a governed declaration: direct
+  (`o with { Status: … }`), deep-path (`o with { Items[0].Status: … }`),
+  and through resolvable bases — call results, `let` bindings, match-arm
+  payload bindings (declared unions and `Option`/`Result`), `.Value`
+  unwraps, indexed bases, and `map`/`filter` lambda parameters. Transition
+  arrows remain the only sanctioned mutation path; construction
+  (`Order { Status: … }`) stays legal because it creates initial state
+  rather than traversing an edge. Non-overridable via `trulic.json`.
+  Existing code that flipped a governed field with `with` must declare the
+  change as a transition.
+
 - **Pinned `VerificationResult` schema** (#293). The four-state
   (`Verified` / `Failed` / `Unverified` / `Refused`) verification-result shape
   produced by `Trulic.Verification` is now frozen at

@@ -396,6 +396,26 @@ public class TrulicProjectConfigLoaderTests
     }
 
     [Fact]
+    public void Load_NonOverridableCode_TRULIC2092_GovernedFieldWrite_EmitsWarning()
+    {
+        // #365: the governed-field write error is a hard soundness gate — a
+        // severity knob would let a config re-open the transition-graph bypass.
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC2092": "warning"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigNonOverridableDiagnosticCode, diags[0].Code);
+        Assert.Empty(config.Diagnostics);
+    }
+
+    [Fact]
     public void Load_OverridableCode_TRULIC3006_ProofRefusal_IsAccepted()
     {
         // Sibling check: a normal TRULIC3xxx verification code *is* overridable,

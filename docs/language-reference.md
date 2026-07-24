@@ -825,6 +825,7 @@ shape Order {
 6. **Immutable Updates**: The `with { ... }` clause specifies additional field updates that occur during the transition.
 7. **Validation**: Use `check ... rejects` clauses to add business rule validation to transitions.
 8. **Forbidden Paths**: Use `forbidden` declarations to explicitly ban state transitions at compile time.
+9. **Governed Field**: Declaring `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and `map`/`filter` lambda parameters — because such a write bypasses the graph and re-enters states the arrows (and `forbidden` paths) rule out. A value whose type the analyzer cannot attribute (for example an element of a `map` result, whose element type is not modeled) is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
 
 **Tooling Behavior:**
 
@@ -833,6 +834,7 @@ shape Order {
   - **Dead Ends** (`TRULIC2022`): Non-terminal states with no outgoing transitions.
   - **Forbidden Violations** (`TRULIC2020`): A `forbidden` path that is directly allowed by an existing transition.
   - **Transitive Forbidden Paths** (`TRULIC2026`): A path reachable through intermediate allowed transitions that violates a `forbidden` constraint.
+  - **Direct State Writes** (`TRULIC2092`): A `with` update that assigns the governed state field outside the transitions block, bypassing the graph.
 - **Deterministic Binding**: Tooling binds every transition arrow to the explicitly declared field after verifying that the source/target variants belong to that field's Union type.
 - **Documentation**: Tooling emits **Mermaid.js** state diagrams alongside the generated documentation, ensuring the "visual truth" always matches the logic. Forbidden paths are rendered as dashed red edges.
 - **Host Mapping**:
@@ -842,7 +844,7 @@ shape Order {
 
 **Forbidden Transition Paths:**
 
-The `forbidden` declaration makes compliance constraints explicit and compiler-enforced. It documents paths that must never be allowed — even indirectly — and prevents AI or developer shortcuts from accidentally enabling them.
+The `forbidden` declaration makes compliance constraints explicit and compiler-enforced. It documents paths that must never be allowed — even indirectly — and prevents AI or developer shortcuts from accidentally enabling them. This holds for plain field writes too: a `with { Status: ... }` update outside the transitions block is rejected with `TRULIC2092`, so a forbidden edge cannot be re-entered by sidestepping the arrows.
 
 Two syntactic forms are supported:
 
@@ -895,7 +897,7 @@ public Result<Order, Error> ProcessPayment(Order currentOrder, Money amount)
 3. **Automatic Documentation**: State diagrams are generated automatically and stay synchronized with code.
 4. **Reduced Boilerplate**: No need to write repetitive state validation logic in every transition function.
 5. **Graph Analysis**: Tooling can detect unreachable states, dead ends, and other state machine issues.
-6. **Hard Guardrails**: `forbidden` paths act as hard constraints — subsequent changes that accidentally enable banned paths fail the compiler.
+6. **Hard Guardrails**: `forbidden` paths act as hard constraints — subsequent changes that accidentally enable banned paths fail the compiler, and direct `with` writes to the governed field are rejected (`TRULIC2092`) so the constraints cannot be bypassed.
 
 For a complete example, see `examples/Core.trulic`.
 

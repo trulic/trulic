@@ -631,6 +631,50 @@ public class MessageSnapshotTests
         AssertMatchesSnapshot("semantic-generic-identity", rendered);
     }
 
+    /// <summary>
+    /// Direct `with` write to a transitions-governed field (#365, TRULIC2092).
+    /// Filtered to the one code so the golden captures the governed-write
+    /// message alone. The rendered text names the field, the declaring shape,
+    /// and the sanctioned alternatives (transition / construction).
+    /// </summary>
+    [Fact]
+    public void SemanticDiagnostic_TransitionGovernedFieldWrite_RenderedMessage_MatchesSnapshot()
+    {
+        const string source = """
+            module Test.Sem
+
+            union OrderStatus { Draft, Shipped }
+
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+
+            pure Reset(o: Order): Order {
+              return o with { Status: OrderStatus.Draft };
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.Empty(parseDiags);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module! });
+        var diagnostics = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite)
+            .ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(
+            diagnostics, source, "semantic-transition-governed-field-write.trulic");
+
+        AssertMatchesSnapshot("semantic-transition-governed-field-write", rendered);
+    }
+
     // -----------------------------------------------------------------------
     // Golden-file plumbing
     // -----------------------------------------------------------------------

@@ -458,6 +458,617 @@ public static class TransitionAnalyzer
     }
 
     // -----------------------------------------------------------------------
+    // #365 — direct writes to transitions-governed fields (TRULIC2092)
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Flags every <c>with</c> assignment in a function's code roots (body and
+    /// <c>check</c> clauses) that writes a field named in a <c>transitions on</c>
+    /// block — directly or through a deep path (<c>Items[0].Status</c>). Such a
+    /// write bypasses the transition graph (a <c>forbidden</c> edge becomes
+    /// trivially re-enterable), so it is a hard error (#365): transition arrows
+    /// are the only sanctioned mutation path, and construction — which creates
+    /// initial state rather than traversing an edge — stays legal.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        FunctionDecl func, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var scope = TypeScope(func.Params.Select(p => (p.Name, p.Type)));
+        foreach (var root in FunctionCodeRoots(func))
+            CollectGovernedWrites(root, scope, symbols, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// #365 for a projection's <c>init</c> block and <c>when</c> handler bodies:
+    /// the implicit <c>state</c> accumulator is typed by the projection's state
+    /// shape, so <c>state with { Status: … }</c> on a governed shape is flagged
+    /// exactly as in a function body.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        ProjectionDecl projection, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        CollectGovernedWrites(projection.InitBlock, ProjectionTypeScope(projection, null), symbols, diagnostics);
+        foreach (var handler in projection.Handlers)
+            CollectGovernedWrites(handler.Body, ProjectionTypeScope(projection, handler), symbols, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>The typed value scope of a projection root: the implicit
+    /// <c>state</c> accumulator, typed by the projection's state shape. A
+    /// handler's event-payload binding is a variant value with no
+    /// <see cref="TypeRef"/> of its own, so it stays unbound (and un-binds a
+    /// colliding <c>state</c> name honestly).</summary>
+    private static Dictionary<string, TypeRef> ProjectionTypeScope(ProjectionDecl projection, WhenHandler? handler)
+    {
+        var scope = new Dictionary<string, TypeRef>(StringComparer.Ordinal)
+        {
+            ["state"] = TypeRef.Simple(projection.Name),
+        };
+        if (handler is not null)
+            scope.Remove(handler.BindingName);
+        return scope;
+    }
+
+    /// <summary>
+    /// #365 for declaration-level <c>check</c> clauses (shape / entity):
+    /// <paramref name="fields"/> seeds the scope so a bare field reference used
+    /// as a <c>with</c> base resolves to its declared type.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldDecl> fields, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var scope = TypeScope(fields.Select(f => (f.Name, f.Type)));
+        foreach (var root in CheckClauseRoots(checks))
+            CollectGovernedWrites(root, scope, symbols, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// #365 for a refined alias's <c>check</c> clauses — executable code roots
+    /// like any other (CodeRootEnumerator's contract). The scope binds
+    /// <c>value</c> to the alias's base type.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        TypeAliasDecl alias, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var scope = new Dictionary<string, TypeRef>(StringComparer.Ordinal)
+        {
+            ["value"] = alias.BaseType,
+        };
+        foreach (var root in CheckClauseRoots(alias.Checks))
+            CollectGovernedWrites(root, scope, symbols, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// #365 for a whole shape: its <c>check</c> clauses plus the expression
+    /// roots its transition arrows lower (check conditions, rejects payloads,
+    /// target payloads, with-update values). An arrow's own with-updates are
+    /// the sanctioned mutation path for THIS shape's governed field — they are
+    /// <see cref="FieldAssignment"/>s applied by the transition, not
+    /// <see cref="WithExpr"/>s — but a <c>with</c> nested inside one of those
+    /// expressions can still write ANOTHER declaration's governed field and is
+    /// flagged like any other write.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(ShapeDecl shape, SymbolTable symbols) =>
+        GovernedWritesForDecl(shape.Fields, shape.Checks, shape.Transitions, symbols);
+
+    /// <summary>#365 for a whole entity — see the shape overload.</summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(EntityDecl entity, SymbolTable symbols) =>
+        GovernedWritesForDecl(entity.Fields, entity.Checks, entity.Transitions, symbols);
+
+    private static List<Diagnostic> GovernedWritesForDecl(
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<CheckClause> checks,
+        TransitionsBlock? transitions,
+        SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var fieldScope = TypeScope(fields.Select(f => (f.Name, f.Type)));
+        foreach (var root in CheckClauseRoots(checks))
+            CollectGovernedWrites(root, fieldScope, symbols, diagnostics);
+
+        if (transitions is null)
+            return diagnostics;
+        foreach (var entry in transitions.Entries)
+        {
+            var scope = new Dictionary<string, TypeRef>(fieldScope, StringComparer.Ordinal);
+            foreach (var p in entry.Params)
+                scope[p.Name] = p.Type;
+            foreach (var arrow in entry.Arrows)
+            {
+                foreach (var check in arrow.Checks)
+                {
+                    CollectGovernedWrites(check.Condition, scope, symbols, diagnostics);
+                    CollectGovernedWrites(check.RejectsExpr, scope, symbols, diagnostics);
+                }
+                CollectGovernedWrites(arrow.TargetVariant, scope, symbols, diagnostics);
+                foreach (var update in arrow.WithUpdates)
+                    CollectGovernedWrites(update.Value, scope, symbols, diagnostics);
+            }
+        }
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// The scope-threading walk behind the governed-write check: rides on
+    /// <see cref="AstWalk.Children"/> for traversal, adding only the binding
+    /// deltas it needs. The scope carries full <see cref="TypeRef"/>s (not bare
+    /// type names) so generic instantiations survive — an <c>Option&lt;Order&gt;</c>
+    /// subject types its <c>Some(o)</c> binding and a <c>List&lt;Order&gt;</c>
+    /// receiver types a <c>map</c>/<c>filter</c> lambda parameter. <c>let</c>
+    /// locals extend the block scope (typed by annotation or a resolvable
+    /// initializer); match-arm payload bindings are typed from the matched
+    /// variant's declared payload (or the built-in Option/Result type
+    /// arguments); any binding whose type cannot be resolved is REMOVED so a
+    /// stale outer type is never consulted. Default traversal is
+    /// <see cref="AstWalk.Children"/>, which the binder convergence gate
+    /// (<c>BindingWalkConvergenceTests</c>) pins — a new AST node kind fails
+    /// that gate until AstWalk covers it, so this walk inherits traversal of
+    /// new constructs automatically; only the scope-bearing kinds
+    /// (Block / MatchExpr / CallExpr-with-lambda / LambdaExpr / WithExpr) are
+    /// special-cased here.
+    /// </summary>
+    private static void CollectGovernedWrites(
+        AstNode node,
+        Dictionary<string, TypeRef> scope,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics)
+    {
+        switch (node)
+        {
+            case Block block:
+            {
+                // `let` bindings are visible to later statements of THIS block
+                // only, so thread a copy.
+                var blockScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
+                foreach (var stmt in block.Statements)
+                {
+                    CollectGovernedWrites(stmt, blockScope, symbols, diagnostics);
+                    if (stmt is LetStatement let)
+                    {
+                        var letType = let.TypeAnnotation
+                            ?? ResolveValueType(let.Value, blockScope, symbols);
+                        if (letType is not null)
+                            blockScope[let.Name] = letType;
+                        else
+                            blockScope.Remove(let.Name);
+                    }
+                }
+                if (block.TrailingExpr is not null)
+                    CollectGovernedWrites(block.TrailingExpr, blockScope, symbols, diagnostics);
+                return;
+            }
+            case MatchExpr match:
+            {
+                CollectGovernedWrites(match.Subject, scope, symbols, diagnostics);
+                var subjectType = ResolveValueType(match.Subject, scope, symbols);
+                foreach (var arm in match.Arms)
+                {
+                    var armScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
+                    foreach (var (name, type) in ArmPayloadBindings(arm.Pattern, subjectType, symbols))
+                    {
+                        if (type is not null)
+                            armScope[name] = type;
+                        else
+                            armScope.Remove(name);
+                    }
+                    if (arm.Guard is not null)
+                        CollectGovernedWrites(arm.Guard, armScope, symbols, diagnostics);
+                    CollectGovernedWrites(arm.Body, armScope, symbols, diagnostics);
+                }
+                return;
+            }
+            case CallExpr { Target: MemberAccessExpr member } call
+                when call.Arguments.Any(a => a is LambdaExpr):
+            {
+                // A collection method taking a lambda: a UNARY lambda passed to
+                // an element method binds its parameter to the receiver's
+                // element type (`c.Items.map(o => …)` with `Items: List<Order>`
+                // binds `o: Order`). A curried lambda (fold's `acc => x => …`)
+                // is not element-typed and shadows instead.
+                CollectGovernedWrites(member.Object, scope, symbols, diagnostics);
+                var element = LambdaElementType(member, scope, symbols);
+                foreach (var argument in call.Arguments)
+                {
+                    if (argument is LambdaExpr lambda)
+                    {
+                        var lambdaScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
+                        if (element is not null && lambda.Body is not LambdaExpr)
+                            lambdaScope[lambda.Parameter] = element;
+                        else
+                            lambdaScope.Remove(lambda.Parameter);
+                        CollectGovernedWrites(lambda.Body, lambdaScope, symbols, diagnostics);
+                    }
+                    else
+                    {
+                        CollectGovernedWrites(argument, scope, symbols, diagnostics);
+                    }
+                }
+                return;
+            }
+            case LambdaExpr lambda:
+            {
+                // A lambda outside the element-method context has no type
+                // source for its parameter — shadow it honestly.
+                var lambdaScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
+                lambdaScope.Remove(lambda.Parameter);
+                CollectGovernedWrites(lambda.Body, lambdaScope, symbols, diagnostics);
+                return;
+            }
+            case WithExpr with:
+            {
+                var baseType = ResolveValueType(with.Base, scope, symbols);
+                if (baseType is not null)
+                {
+                    foreach (var assignment in with.Assignments)
+                        CheckGovernedAssignment(baseType.Name, assignment, symbols, diagnostics);
+                }
+                break; // fall through: base and assignment VALUES may nest more
+            }
+        }
+
+        foreach (var child in AstWalk.Children(node))
+            CollectGovernedWrites(child, scope, symbols, diagnostics);
+    }
+
+    /// <summary>
+    /// The declared type a <c>with</c> base (or <c>let</c> initializer)
+    /// denotes, or null when unresolvable: a bare identifier via the scope, a
+    /// member / qualified chain via shape/entity fields (with Option/Result
+    /// <c>.Value</c> peeling), an indexed access via the collection's element
+    /// type, a nested <c>with</c> via its own base (a with-update preserves
+    /// the base's type), a construction via its constructed type, a call via
+    /// the callee's declared return type (or the receiver's type for a
+    /// same-shape intrinsic chain), and an if-expression when both branches
+    /// agree.
+    /// </summary>
+    private static TypeRef? ResolveValueType(
+        AstNode node, Dictionary<string, TypeRef> scope, SymbolTable symbols)
+    {
+        switch (node)
+        {
+            case IdentifierExpr id:
+                return scope.TryGetValue(id.Name, out var bound) ? bound : null;
+            case MemberAccessExpr member:
+            {
+                var objectType = ResolveValueType(member.Object, scope, symbols);
+                return objectType is null ? null : MemberStep(objectType, member.MemberName, symbols);
+            }
+            case QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified:
+            {
+                // An uppercase-rooted dotted chain (`W.Inner` in a check clause,
+                // where fields are PascalCase) parses as a qualified identifier,
+                // not a member access — walk it through the same field steps.
+                if (!scope.TryGetValue(qualified.Parts[0], out var current))
+                    return null;
+                for (var i = 1; i < qualified.Parts.Count; i++)
+                {
+                    var next = MemberStep(current, qualified.Parts[i], symbols);
+                    if (next is null)
+                        return null;
+                    current = next;
+                }
+                return current;
+            }
+            case IndexExpr index:
+            {
+                var collectionType = ResolveValueType(index.Collection, scope, symbols);
+                return collectionType is null ? null : ElementTypeRef(collectionType);
+            }
+            case IfExpr ifExpr:
+            {
+                // Attribute only when both branches agree — a diverging branch
+                // pair cannot be pinned to one declaration.
+                var thenType = ResolveValueType(ifExpr.ThenBranch, scope, symbols);
+                var elseType = ResolveValueType(ifExpr.ElseBranch, scope, symbols);
+                return thenType is not null && elseType is not null
+                    && string.Equals(thenType.Name, elseType.Name, StringComparison.Ordinal)
+                    ? thenType
+                    : null;
+            }
+            case Block { Statements.Count: 0, TrailingExpr: not null } block:
+                // An if-expression branch is a statement-less block whose value
+                // is its trailing expression. A block WITH statements may bind
+                // lets this scope doesn't carry — leave it unresolved.
+                return ResolveValueType(block.TrailingExpr, scope, symbols);
+            case WithExpr with:
+                return ResolveValueType(with.Base, scope, symbols);
+            case ConstructExpr construct:
+                return construct.Type;
+            case CallExpr call:
+                return CalleeReturnType(call, scope, symbols);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// One member step of a base-type chain: the declared shape/entity field
+    /// type, or — mirroring the binder's <c>.Value</c> peeling — the wrapped
+    /// type for <c>.Value</c> on an <c>Option&lt;T&gt;</c> /
+    /// <c>Result&lt;T, E&gt;</c> value.
+    /// </summary>
+    private static TypeRef? MemberStep(TypeRef objectType, string memberName, SymbolTable symbols)
+    {
+        var field = FieldTypeRef(objectType.Name, memberName, symbols);
+        if (field is not null)
+            return field;
+        if (memberName == "Value"
+            && objectType is { Name: "Option", TypeArgs.Count: 1 } or { Name: "Result", TypeArgs.Count: 2 })
+            return objectType.TypeArgs[0];
+        return null;
+    }
+
+    /// <summary>
+    /// Intrinsic member calls whose result type equals the receiver's type
+    /// (<c>filter</c>/<c>sort</c> return the same list, <c>add</c>/<c>set</c>
+    /// the same collection), so a chain like
+    /// <c>Items.filter(p).map(…)</c> keeps its element type. <c>map</c> is
+    /// deliberately absent — its result element is the lambda's result type,
+    /// which this walk does not model (the honest residual).
+    /// </summary>
+    private static readonly HashSet<string> SameShapeIntrinsics =
+        new(StringComparer.Ordinal) { "filter", "sort", "add", "set" };
+
+    /// <summary>
+    /// The declared return type of a user-function call — <c>MakeOrder()</c>,
+    /// or <c>Shared.MakeOrder()</c> via the joined alias-qualified name the
+    /// import registered — or the receiver's own type for a same-shape
+    /// intrinsic chain (<c>Items.filter(p)</c>). No bare-last-segment
+    /// fallback: <c>Extra.Cancelled("x")</c> is a variant construction, and
+    /// falling back to a user function that happens to share the variant's
+    /// name would misattribute the value's type (#365 review).
+    /// </summary>
+    private static TypeRef? CalleeReturnType(
+        CallExpr call, Dictionary<string, TypeRef> scope, SymbolTable symbols)
+    {
+        switch (call.Target)
+        {
+            case IdentifierExpr id:
+                return (symbols.ResolveFunction(id.Name)?.Declaration as FunctionDecl)?.ReturnType;
+            case QualifiedIdentifierExpr q:
+                return (symbols.ResolveFunction(string.Join(".", q.Parts))?.Declaration as FunctionDecl)
+                    ?.ReturnType;
+            case MemberAccessExpr member when SameShapeIntrinsics.Contains(member.MemberName):
+                return ResolveValueType(member.Object, scope, symbols);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// The value bindings a match-arm pattern introduces, typed where the type
+    /// is statically declared: a built-in <c>Some(o)</c> payload from the
+    /// subject's <c>Option&lt;T&gt;</c> argument (likewise <c>Ok</c>/<c>Error</c>
+    /// from <c>Result&lt;T, E&gt;</c>), and a declared union / error variant's
+    /// positional or named payload from its field declarations. A binding whose
+    /// type cannot be resolved is yielded with a null type so the caller
+    /// removes it from scope (honest shadow, never a stale outer type).
+    /// </summary>
+    private static IEnumerable<(string Name, TypeRef? Type)> ArmPayloadBindings(
+        AstNode pattern, TypeRef? subjectType, SymbolTable symbols)
+    {
+        // `Some(o)` parses as SomeExpr, not CallExpr — the payload is the
+        // subject's Option type argument.
+        if (pattern is SomeExpr { Value: IdentifierExpr someBinding })
+        {
+            if (someBinding.Name != "_")
+            {
+                yield return (someBinding.Name,
+                    subjectType is { Name: "Option", TypeArgs.Count: 1 } ? subjectType.TypeArgs[0] : null);
+            }
+            yield break;
+        }
+
+        var variantName = ExtractPatternVariantName(pattern);
+        if (variantName is null)
+            yield break;
+
+        var payloadFields = VariantPayloadFields(subjectType, variantName, symbols);
+        switch (pattern)
+        {
+            case CallExpr callPattern:
+            {
+                // Positional destructuring — `Loaded(o)`, `Ok(v)`, `Error(e)`.
+                for (var i = 0; i < callPattern.Arguments.Count; i++)
+                {
+                    if (callPattern.Arguments[i] is not IdentifierExpr { Name: not "_" } binding)
+                        continue;
+                    TypeRef? type = null;
+                    if (subjectType is { Name: "Result", TypeArgs.Count: 2 } && i == 0)
+                        type = variantName switch
+                        {
+                            "Ok" => subjectType.TypeArgs[0],
+                            "Error" => subjectType.TypeArgs[1],
+                            _ => null,
+                        };
+                    type ??= payloadFields is not null && i < payloadFields.Count
+                        ? payloadFields[i].Type
+                        : null;
+                    yield return (binding.Name, type);
+                }
+                break;
+            }
+            case ConstructExpr ctorPattern:
+            {
+                // Named-record destructuring (ADR-0013) — `Loaded { Value: o }`.
+                foreach (var assignment in ctorPattern.Assignments)
+                {
+                    if (assignment is not FieldAssignment { Path.Count: 1 } fa
+                        || fa.Value is not IdentifierExpr { Name: not "_" } binding)
+                        continue;
+                    yield return (binding.Name,
+                        payloadFields?.FirstOrDefault(f => f.Name == fa.Path[0])?.Type);
+                }
+                break;
+            }
+        }
+    }
+
+    /// <summary>The declared payload fields of <paramref name="variantName"/>
+    /// on the subject's union / error declaration, or null when the subject
+    /// type or variant cannot be resolved.</summary>
+    private static IReadOnlyList<FieldDecl>? VariantPayloadFields(
+        TypeRef? subjectType, string variantName, SymbolTable symbols)
+    {
+        if (subjectType is null)
+            return null;
+        var variants = symbols.ResolveType(subjectType.Name, includeErrorTypes: true)?.Declaration switch
+        {
+            UnionDecl union => union.Variants,
+            ErrorDecl error => error.Variants,
+            _ => null,
+        };
+        return variants?.FirstOrDefault(v => v.Name == variantName)?.Fields;
+    }
+
+    /// <summary>
+    /// Intrinsic member calls whose unary lambda argument ranges over the
+    /// receiver's ELEMENT — <c>map</c>/<c>filter</c>/<c>sort</c> and the
+    /// predicate quantifiers. <c>fold</c>/<c>reduce</c> take a curried
+    /// accumulator lambda, which the caller already excludes (a curried
+    /// lambda's body is itself a lambda).
+    /// </summary>
+    private static readonly HashSet<string> ElementLambdaIntrinsics =
+        new(StringComparer.Ordinal)
+        {
+            "map", "filter", "sort", "any", "exists", "some", "all", "forall", "every",
+        };
+
+    /// <summary>
+    /// The element type a unary lambda parameter binds to when passed to a
+    /// collection element method — the receiver's <c>List&lt;T&gt;</c> element
+    /// (or <c>Map&lt;K, V&gt;</c> value) for an
+    /// <see cref="ElementLambdaIntrinsics"/> call; null for any other method
+    /// or an unresolvable receiver.
+    /// </summary>
+    private static TypeRef? LambdaElementType(
+        MemberAccessExpr member, Dictionary<string, TypeRef> scope, SymbolTable symbols)
+    {
+        if (!ElementLambdaIntrinsics.Contains(member.MemberName))
+            return null;
+        var receiver = ResolveValueType(member.Object, scope, symbols);
+        return receiver is null ? null : ElementTypeRef(receiver);
+    }
+
+    /// <summary>The typed value scope seeded from parameter / field
+    /// declarations, keeping full <see cref="TypeRef"/>s so generic arguments
+    /// survive into arm-binding and lambda-parameter typing.</summary>
+    private static Dictionary<string, TypeRef> TypeScope(IEnumerable<(string Name, TypeRef Type)> bindings)
+    {
+        var scope = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        foreach (var (name, type) in bindings)
+            if (!scope.ContainsKey(name))
+                scope[name] = type;
+        return scope;
+    }
+
+    /// <summary>
+    /// Walks one <c>with</c> assignment's path from the base type, flagging the
+    /// first segment that names a transitions-governed field of its container.
+    /// Intermediate segments resolve through shape/entity field types; an
+    /// indexed segment (<c>Items[0]</c>) peels the collection's element type.
+    /// An unresolvable step stays silent — the analyzer only flags writes it
+    /// can attribute to a governed declaration.
+    /// </summary>
+    private static void CheckGovernedAssignment(
+        string baseTypeName, AstNode assignment, SymbolTable symbols, List<Diagnostic> diagnostics)
+    {
+        IReadOnlyList<(string Field, bool Indexed)> segments;
+        SourceLocation location;
+        switch (assignment)
+        {
+            case FieldAssignment fa:
+                segments = fa.Path.Select(p => (p, false)).ToList();
+                location = fa.Location;
+                break;
+            case IndexedFieldAssignment ifa:
+                segments = ifa.Segments.Select(s => (s.FieldName, s.Index is not null)).ToList();
+                location = ifa.Location;
+                break;
+            default:
+                return;
+        }
+
+        var containerType = baseTypeName;
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var (field, indexed) = segments[i];
+            var governed = GovernedBy(containerType, field, symbols);
+            if (governed is not null)
+            {
+                var (declKind, declName) = governed.Value;
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.TransitionGovernedFieldWrite,
+                    $"Field '{field}' of {declKind} '{declName}' is governed by its " +
+                    $"'transitions on {field}' block and cannot be assigned in a 'with' update; " +
+                    "state changes must go through a declared transition — only construction " +
+                    $"('{declName} {{ … }}') may set the initial state",
+                    DiagnosticSeverity.Error,
+                    location));
+                return; // one diagnostic per assignment
+            }
+
+            if (i == segments.Count - 1)
+                return;
+            var next = FieldTypeRef(containerType, field, symbols);
+            if (next is null)
+                return;
+            if (indexed)
+            {
+                next = ElementTypeRef(next);
+                if (next is null)
+                    return;
+            }
+            containerType = next.Name;
+        }
+    }
+
+    /// <summary>The (kind, name) of the shape/entity whose <c>transitions on</c>
+    /// block governs <paramref name="fieldName"/> on <paramref name="typeName"/>,
+    /// or null when the field is not governed there.</summary>
+    private static (string DeclKind, string DeclName)? GovernedBy(
+        string typeName, string fieldName, SymbolTable symbols)
+    {
+        return symbols.ResolveType(typeName)?.Declaration switch
+        {
+            ShapeDecl s when s.Transitions is not null &&
+                s.Transitions.TargetField == fieldName => ("shape", s.Name),
+            EntityDecl e when e.Transitions is not null &&
+                e.Transitions.TargetField == fieldName => ("entity", e.Name),
+            _ => null,
+        };
+    }
+
+    /// <summary>The declared <see cref="TypeRef"/> of a shape/entity field, or
+    /// null when the type or field cannot be resolved.</summary>
+    private static TypeRef? FieldTypeRef(string typeName, string fieldName, SymbolTable symbols)
+    {
+        var fields = symbols.ResolveType(typeName)?.Declaration switch
+        {
+            ShapeDecl s => s.Fields,
+            EntityDecl e => e.Fields,
+            _ => null,
+        };
+        return fields?.FirstOrDefault(f => f.Name == fieldName)?.Type;
+    }
+
+    /// <summary>The element type an indexed path segment steps into:
+    /// <c>List&lt;T&gt;</c> → <c>T</c>, <c>Map&lt;K, V&gt;</c> → <c>V</c>.</summary>
+    private static TypeRef? ElementTypeRef(TypeRef collection) => collection switch
+    {
+        { Name: "List", TypeArgs.Count: 1 } => collection.TypeArgs[0],
+        { Name: "Map", TypeArgs.Count: 2 } => collection.TypeArgs[1],
+        _ => null,
+    };
+
+    // -----------------------------------------------------------------------
     // Match expression exhaustiveness analysis
     // -----------------------------------------------------------------------
 
