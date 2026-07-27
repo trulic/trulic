@@ -123,11 +123,19 @@ public static class ExtractEngine
 
         foreach (var (_, matchedCheck, matchedParam) in matches)
         {
-            // Retype the parameter
+            // Retype the parameter. The replaced range ends at the type
+            // reference's recorded source END, not at Column + Name.Length: an
+            // AST name is the NFC-normalized token value (#579), so on a
+            // decomposed spelling Name.Length underruns the source and the
+            // leftover characters would re-attach to the new type name.
+            var typeLoc = matchedParam.Type.Location;
+            var typeEnd = matchedParam.Type.End is { } end && end.Line == typeLoc.Line
+                ? end.Column
+                : typeLoc.Column + baseTypeName.Length;
             edits.Add(new RangeEdit(
                 uri,
-                matchedParam.Type.Location.Line, matchedParam.Type.Location.Column,
-                matchedParam.Type.Location.Line, matchedParam.Type.Location.Column + baseTypeName.Length,
+                typeLoc.Line, typeLoc.Column,
+                typeLoc.Line, typeEnd,
                 newTypeName));
 
             // Remove the now-redundant check — the whole span, so a multi-line
@@ -522,7 +530,7 @@ public static class ExtractEngine
     private static bool IsValidTypeName(string name) =>
         !string.IsNullOrEmpty(name) &&
         char.IsUpper(name[0]) &&
-        name.All(c => char.IsLetterOrDigit(c) || c == '_');
+        TrulicIdentifier.IsValid(name);
 
     private static string ReplaceWholeWord(string text, string word, string replacement)
     {
@@ -538,10 +546,12 @@ public static class ExtractEngine
                 break;
             }
 
-            var beforeOk = found == 0 || !char.IsLetterOrDigit(text[found - 1]) && text[found - 1] != '_';
+            // Word boundaries use the lexer's identifier-continue rule (#579):
+            // a combining mark continues an identifier, so `cafe` must NOT match
+            // inside the decomposed spelling of `café`.
+            var beforeOk = found == 0 || !TrulicIdentifier.IsContinue(text[found - 1]);
             var afterIndex = found + word.Length;
-            var afterOk = afterIndex >= text.Length ||
-                !char.IsLetterOrDigit(text[afterIndex]) && text[afterIndex] != '_';
+            var afterOk = afterIndex >= text.Length || !TrulicIdentifier.IsContinue(text[afterIndex]);
 
             result.Append(text, index, found - index);
             result.Append(beforeOk && afterOk ? replacement : word);

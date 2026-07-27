@@ -22,6 +22,8 @@ public class AstDumpGoldenTests
     [Theory]
     [InlineData("language-tour")]
     [InlineData("expressions")]
+    // NFD identifiers: every AST name must be the canonical NFC value (#579).
+    [InlineData("unicode-identifiers")]
     public void Ast_MatchesGolden(string fixture)
     {
         // Normalize to LF so spans and verbatim-captured text (e.g. rationale

@@ -278,3 +278,52 @@ describe("removed namespace clause (ADR-0014)", () => {
     expect(namespaceScopes.some((s) => s.startsWith("keyword"))).toBe(false);
   });
 });
+
+describe("unicode identifiers (#579)", () => {
+  // The lexer accepts any Unicode letter plus combining marks in continue
+  // position, and normalizes identifier values to NFC. The grammar's character
+  // classes must match, or the shipped highlighter breaks an accented name
+  // mid-word and colours the tail as if it were separate source.
+  const NFD_CAFE = "Café"; // "Café" as e + combining acute
+
+  it("highlights a decomposed type name as one declaration name", () => {
+    const lines = tokenize(`type ${NFD_CAFE}: Decimal`);
+    const names = lines
+      .flat()
+      .filter((t) => t.scopes.some((s) => s.startsWith("entity.name.type")))
+      .map((t) => t.text.trim())
+      .filter((text) => text.length > 0);
+    expect(names).toContain(NFD_CAFE);
+  });
+
+  it("highlights a precomposed type name identically", () => {
+    const lines = tokenize("type Café: Decimal");
+    const names = lines
+      .flat()
+      .filter((t) => t.scopes.some((s) => s.startsWith("entity.name.type")))
+      .map((t) => t.text.trim())
+      .filter((text) => text.length > 0);
+    expect(names).toContain("Café");
+  });
+
+  it("keeps a decomposed module path in one token", () => {
+    const lines = tokenize(`module Acme.${NFD_CAFE}`);
+    const paths = lines
+      .flat()
+      .filter((t) => t.scopes.some((s) => s.startsWith("entity.name")))
+      .map((t) => t.text.trim())
+      .filter((text) => text.length > 0);
+    expect(paths).toContain(`Acme.${NFD_CAFE}`);
+  });
+
+  it("highlights a Hangul name, which has no case, as a declaration name", () => {
+    // Hangul is category Lo — no uppercase — so it must still match the
+    // any-identifier classes even though it can never be a PascalCase type.
+    const lines = tokenize("pure Twice(한: Integer): Integer");
+    const fn = lines
+      .flat()
+      .filter((t) => t.scopes.some((s) => s.startsWith("entity.name.function")))
+      .map((t) => t.text.trim());
+    expect(fn).toContain("Twice");
+  });
+});

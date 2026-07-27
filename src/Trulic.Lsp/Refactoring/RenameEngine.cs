@@ -81,6 +81,14 @@ public static class RenameEngine
         if (occurrence is null)
             return RenameOutcome.NotASymbol();
 
+        // Identifiers canonicalize to NFC at lex time (#579), so a new name the
+        // client sends in a decomposed form is the SAME name once written. Fold
+        // it here, before validation and conflict detection, so the checks and
+        // the emitted edits all speak the canonical spelling — otherwise a
+        // legal NFD name is refused as invalid and a "rename" to the equivalent
+        // spelling is treated as a change.
+        newName = TrulicIdentifier.Canonicalize(newName);
+
         var key = occurrence.Key;
 
         var refusal = CheckRenameable(workspace, graph, occurrence)
@@ -523,7 +531,11 @@ public static class RenameEngine
         if (requireUppercase != char.IsUpper(name[0]))
             return false;
 
-        return name.All(c => char.IsLetterOrDigit(c) || c == '_');
+        // Delegate the character rule to the lexer's owner (#579) so a new name
+        // typed in a decomposed form is not refused as illegal source. The name
+        // is canonicalized before it reaches here, so `IsValid` judges it in
+        // exactly the spelling the lexer would store.
+        return TrulicIdentifier.IsValid(name);
     }
 
     private static string KindLabel(SymbolKind kind) => kind switch

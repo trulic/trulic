@@ -864,4 +864,126 @@ public class RenameEngineTests
         Assert.Equal("file:///collide.trulic", outcome.Refusal.Uri);
         Assert.Equal(3, outcome.Refusal.Line);
     }
+
+    // -------------------------------------------------------------------------
+    // #579: NFC-normalized identifier VALUES vs raw source SPANS
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// Applies rename edits to one document's source, right-to-left so earlier
+    /// spans keep their coordinates.
+    /// </summary>
+    private static string ApplyRename(string source, IReadOnlyList<RenameEdit> edits, string uri)
+    {
+        var lines = source.Replace("\r\n", "\n").Split('\n').ToList();
+        foreach (var edit in edits
+            .Where(e => e.Uri == uri)
+            .OrderByDescending(e => e.Line)
+            .ThenByDescending(e => e.Column))
+        {
+            var line = lines[edit.Line - 1];
+            lines[edit.Line - 1] = line[..(edit.Column - 1)]
+                + edit.NewText
+                + line[(edit.Column - 1 + edit.Length)..];
+        }
+        return string.Join("\n", lines);
+    }
+
+    [Fact]
+    public void Rename_NfdIdentifier_ConsumesTheWholeRawSpan()
+    {
+        // #579: identifier VALUES are NFC-normalized, so Value.Length is SHORTER
+        // than the raw source span of an NFD name. Rename edits must be sized
+        // from the token span (EndColumn - Column) or the trailing combining
+        // mark survives and re-attaches to the new name ("Bistro" + U+0301).
+        const string source = "module Rn.Nfd\n\ntype Cafe\u0301: Decimal\n\nshape Bar {\n  Price: Cafe\u0301\n}\n";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///nfd.trulic", source);
+
+        var outcome = RenameEngine.Rename(workspace, "file:///nfd.trulic", 3, 7, "Bistro");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        // Definition + the field-type reference.
+        Assert.Equal(2, outcome.Edits.Count);
+        // Raw span is 5 chars ("Cafe" + U+0301), not the 4 of the NFC value.
+        Assert.All(outcome.Edits, e => Assert.Equal(5, e.Length));
+
+        var rewritten = ApplyRename(source, outcome.Edits, "file:///nfd.trulic");
+        Assert.Equal(
+            "module Rn.Nfd\n\ntype Bistro: Decimal\n\nshape Bar {\n  Price: Bistro\n}\n",
+            rewritten,
+            StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void Rename_HangulNfdIdentifier_ConsumesTheWholeRawSpan()
+    {
+        // The non-mark path: Hangul NFD (U+1112 U+1161 U+11AB) is three
+        // conjoining jamo, all Unicode category Lo — already accepted by the
+        // lexer BEFORE #579 widened identifier continue position. NFC composes
+        // them into one syllable, so the Value.Length/span mismatch exists with
+        // no combining mark involved at all: this is a strict regression the
+        // Nfc() call alone would introduce.
+        //
+        // The name is a parameter, not a type: Hangul has no case, so a
+        // syllable-initial name lexes as an Identifier and cannot fill a
+        // PascalCase type slot.
+        const string source =
+            "module Rn.Hangul\n\npure Twice(\ud55c\u1112\u1161\u11ab: Integer): Integer\n{\n  return \ud55c\u1112\u1161\u11ab + \ud55c\u1112\u1161\u11ab;\n}\n";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///hangul.trulic", source);
+
+        // Column 13 is the first conjoining jamo \u2014 inside the raw name, past
+        // the end of the 2-char NFC value.
+        var outcome = RenameEngine.Rename(workspace, "file:///hangul.trulic", 3, 13, "won");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        // Declaration + both operand references.
+        Assert.Equal(3, outcome.Edits.Count);
+        // Raw span: 1 precomposed syllable + 3 jamo = 4 chars; NFC value is 2.
+        Assert.All(outcome.Edits, e => Assert.Equal(4, e.Length));
+
+        var rewritten = ApplyRename(source, outcome.Edits, "file:///hangul.trulic");
+        Assert.Equal(
+            "module Rn.Hangul\n\npure Twice(won: Integer): Integer\n{\n  return won + won;\n}\n",
+            rewritten,
+            StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void PrepareRename_AtLastRawColumnOfNfdIdentifier_ResolvesTheSymbol()
+    {
+        // Hit-testing rides on the raw span too: the final combining mark of an
+        // NFD name is inside the identifier, so a cursor there must find the
+        // symbol rather than fall off the (shorter) NFC value and return null.
+        const string source = "module Rn.Hit\n\ntype Cafe\u0301: Decimal\n";
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///hit.trulic", source);
+
+        // Columns 6..10 are the raw name; column 10 is the combining mark.
+        var outcome = RenameEngine.PrepareRename(workspace, "file:///hit.trulic", 3, 10);
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Range);
+        Assert.Equal(6, outcome.Range.Column);
+        Assert.Equal(5, outcome.Range.Length);
+        Assert.Equal("Caf\u00e9", outcome.Range.Placeholder, StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void Rename_ToNfdName_IsAcceptedAndWritesTheNfcForm()
+    {
+        // A new name typed in NFD is legal source (#579), so validation must not
+        // refuse it — and since identifiers canonicalize to NFC, the edit writes
+        // the canonical spelling rather than the decomposed one that was typed.
+        var workspace = CreateWorkspace();
+
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 3, 8, "Cafe\u0301");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        Assert.All(outcome.Edits, e => Assert.Equal("Caf\u00e9", e.NewText, StringComparer.Ordinal));
+    }
 }

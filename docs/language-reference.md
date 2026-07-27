@@ -10,6 +10,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 - [2. File Structure & Modules](#2-file-structure--modules)
   - [2.1 Function Kinds and Capabilities](#21-function-kinds-and-capabilities)
   - [2.2 Documentation (Living Documentation)](#22-documentation-living-documentation)
+  - [2.3 Names and Identifiers](#23-names-and-identifiers)
 - [3. Type System & Host Mapping](#3-type-system--host-mapping-illustrative)
   - [3.1 Primitives](#31-primitives)
   - [3.2 Physical Quantities (Constrained Aliases)](#32-physical-quantities-constrained-aliases)
@@ -114,7 +115,10 @@ Constraints under `folders`:
 - Sibling folders that differ only by case or by `-`/`_` are refused on every OS
   (`TRULIC2073`) so identity stays portable across case-insensitive filesystems.
 - The `module` declaration supplies the leaf; a filename that does not match the
-  declared leaf is an advisory lint (`TRULIC6005`), not an error.
+  declared leaf is an advisory lint (`TRULIC6005`), not an error. The comparison
+  is made on canonical (NFC) names, so a filesystem that reports a decomposed
+  filename does not manufacture a mismatch between two identical-looking names
+  (§2.3).
 
 Moving a file across folders therefore renames the module. An import that no
 longer resolves but matches an existing module on leaf and declaration shape is
@@ -556,6 +560,39 @@ pure CalculateDiscount(amount: Money): Money
    - `///` for developers consuming the API
    - `rationale` for product owners and business analysts
 
+## 2.3 Names and Identifiers
+
+An identifier starts with a letter or `_` and continues with letters, digits,
+`_`, or Unicode combining marks (categories Mn/Mc, per UAX #31). A mark is legal
+only in *continue* position — a leading mark has no base to attach to and is
+rejected (`TRULIC1006`), as is an enclosing mark (Me) anywhere.
+
+**NFC normalization.** An identifier's *value* is NFC-normalized at lex time,
+exactly like a string literal's value (§3.1.2). `café` therefore names one
+symbol whether the editor saved the file with a precomposed `é` or with `e`
+plus a combining accent, so a definition and a reference written in different
+Unicode forms always resolve to each other. Normalization is silent — there is
+no "non-NFC identifier" diagnostic — and the canonical NFC spelling is what
+reaches generated C#, host bindings, and the generated documentation. Marks are
+admitted in continue position precisely so a decomposed name scans as one word;
+where a base and mark have no precomposed form (`q` + U+0301), the mark
+legitimately survives in the canonical value and is carried through verbatim.
+
+Only the value is normalized. Token spans still cover the raw source
+characters, so diagnostics, highlighting, and rename edits land on what is
+actually written — a name is not necessarily as long as its canonical value.
+
+A module's declared leaf is likewise compared against the filename in canonical
+form, so a file whose name the filesystem reports in a decomposed spelling
+(HFS+/APFS do) does not trip the filename lint (`TRULIC6005`).
+
+**Keyword casing.** Identifiers are case-sensitive and every keyword has exactly
+one canonical spelling. Type and value constructors are PascalCase (`Option`,
+`Result`, `List`, `Map`, `Some`, `None`); the boolean literals are lowercase
+(`true`, `false`). An off-casing such as `option` or `True` is an ordinary
+identifier, not a reserved word. Case-based classification means a script
+without case (Hangul, CJK) yields identifiers, not type names.
+
 ## 3. Type System & Host Mapping (Illustrative)
 
 Trulic employs a structural type system that can be mapped to idiomatic, safe host-language types.
@@ -605,18 +642,8 @@ through silently. The literal's *value* is NFC-normalized at lex time (§3.1.2),
 so `"café"` denotes the same string whether the editor saved the file with a
 precomposed `é` or a combining accent.
 
-**Identifiers.** Identifier and type names are NFC-normalized at lex time, the
-same way as string literal values (§3.1.2): `café` names the same symbol
-whether the editor saved the file with a precomposed `é` or a combining accent,
-so a definition and a reference in different Unicode forms always resolve to
-one symbol. Normalization is silent — no diagnostic — and the canonical NFC
-spelling is what reaches generated code, host bindings, and documentation.
-
-**Keyword casing.** Identifiers are case-sensitive and every keyword has exactly
-one canonical spelling. Type and value constructors are PascalCase (`Option`,
-`Result`, `List`, `Map`, `Some`, `None`); the boolean literals are lowercase
-(`true`, `false`). An off-casing such as `option` or `True` is an ordinary
-identifier, not a reserved word.
+Identifier spelling and normalization are covered in
+[§2.3 Names and Identifiers](#23-names-and-identifiers).
 
 ### 3.1.2 String Semantics
 

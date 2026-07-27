@@ -394,8 +394,7 @@ public static class Lexer
             {
                 int startCol = col;
                 int startPos = pos;
-                while (pos < source.Length
-                    && (char.IsLetterOrDigit(source[pos]) || source[pos] == '_' || IsCombiningMark(source[pos])))
+                while (pos < source.Length && TrulicIdentifier.IsContinue(source[pos]))
                 {
                     pos++;
                     col++;
@@ -405,8 +404,9 @@ public static class Lexer
                 // (editors differ) is one symbol, not two visually identical
                 // ones. Combining marks are accepted in continue position above
                 // so the NFD spelling scans as one word; the span still covers
-                // the raw source characters.
-                string word = TrulicString.Nfc(source.Substring(startPos, pos - startPos));
+                // the raw source characters, which is why every consumer sizes
+                // an identifier edit from EndColumn - Column, never Value.Length.
+                string word = TrulicIdentifier.Canonicalize(source.Substring(startPos, pos - startPos));
 
                 // `__`-prefixed names are reserved; report and recover as an
                 // identifier so downstream parsing continues (#483).
@@ -572,18 +572,6 @@ public static class Lexer
 
     private static bool IsHexDigit(char c) =>
         char.IsDigit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
-
-    /// <summary>
-    /// True for a Unicode combining mark (Mn/Mc), accepted in identifier
-    /// continue position so the NFD spelling of an accented name — base letter
-    /// plus combining mark — scans as one word for NFC normalization (#579).
-    /// <c>char.IsLetter</c> excludes marks, which would otherwise split the
-    /// identifier at the mark and diagnose it as an unexpected character.
-    /// </summary>
-    private static bool IsCombiningMark(char c) =>
-        System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c)
-            is System.Globalization.UnicodeCategory.NonSpacingMark
-            or System.Globalization.UnicodeCategory.SpacingCombiningMark;
 
     /// <summary>
     /// True when the run of <c>[0-9_]</c> characters starting at

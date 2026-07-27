@@ -421,6 +421,71 @@ public class LexerTests
     }
 
     [Fact]
+    public void Identifier_MarkRetainedWhenItDoesNotCompose_ValueKeepsTheMark()
+    {
+        // Not every base+mark pair has a precomposed form: `q` + U+0301 has no
+        // NFC singleton, so the mark SURVIVES in the canonical value. Widening
+        // continue position therefore admits names whose value legitimately
+        // contains a combining mark, which downstream (emitted C#, docs) must
+        // carry verbatim.
+        var result = Lexer.Tokenize("q\u0301x");
+        Assert.Empty(result.Diagnostics);
+        var token = result.Tokens.First(t => t.Kind != TokenKind.Newline);
+        Assert.Equal(TokenKind.Identifier, token.Kind);
+        Assert.Equal("q\u0301x", token.Value);
+        Assert.Equal(1, token.Column);
+        Assert.Equal(4, token.EndColumn);
+    }
+
+    [Fact]
+    public void CombiningMark_AtIdentifierStart_IsStillTRULIC1006()
+    {
+        // Marks are legal only in CONTINUE position (UAX #31): a leading mark
+        // has no base to attach to and must not start a word.
+        var result = Lexer.Tokenize("\u0301abc");
+        var error = Assert.Single(result.Diagnostics, d => d.Code == DiagnosticCodes.UnexpectedCharacter);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("U+0301", error.Message, StringComparison.Ordinal);
+        Assert.Equal(1, error.Location.Line);
+        Assert.Equal(1, error.Location.Column);
+        // The mark is skipped; `abc` still lexes as its own identifier.
+        var token = result.Tokens.First(t => t.Kind != TokenKind.Newline);
+        Assert.Equal(TokenKind.Identifier, token.Kind);
+        Assert.Equal("abc", token.Value);
+    }
+
+    [Fact]
+    public void EnclosingMark_IsRejected_NotAnIdentifierCharacter()
+    {
+        // The continue class is Mn/Mc only. U+20E3 COMBINING ENCLOSING KEYCAP
+        // is Me and stays out, so it ends the word and is diagnosed \u2014 the
+        // deliberate UAX #31 boundary, pinned so it can't drift silently.
+        var result = Lexer.Tokenize("a\u20e3");
+        var error = Assert.Single(result.Diagnostics, d => d.Code == DiagnosticCodes.UnexpectedCharacter);
+        Assert.Contains("U+20E3", error.Message, StringComparison.Ordinal);
+        var token = result.Tokens.First(t => t.Kind != TokenKind.Newline);
+        Assert.Equal(TokenKind.Identifier, token.Kind);
+        Assert.Equal("a", token.Value);
+        Assert.Equal(2, token.EndColumn);
+    }
+
+    [Theory]
+    [InlineData("123\u0301", TokenKind.IntegerLiteral, "123")]
+    [InlineData("0xFF\u0301", TokenKind.HexLiteral, "0xFF")]
+    public void CombiningMark_AfterNumericLiteral_DoesNotJoinTheNumber(
+        string source, TokenKind expectedKind, string expectedValue)
+    {
+        // The numeric scanner is untouched by the identifier widening: a mark
+        // after a number is not part of the literal, so the literal ends and
+        // the mark is diagnosed.
+        var result = Lexer.Tokenize(source);
+        Assert.Single(result.Diagnostics, d => d.Code == DiagnosticCodes.UnexpectedCharacter);
+        var token = result.Tokens.First(t => t.Kind != TokenKind.Newline);
+        Assert.Equal(expectedKind, token.Kind);
+        Assert.Equal(expectedValue, token.Value);
+    }
+
+    [Fact]
     public void StringLiteral_LoneSurrogateEscape_PassesThroughUnchanged()
     {
         // Ill-formed UTF-16 (a lone surrogate via \uD800) cannot be normalized;
@@ -433,7 +498,7 @@ public class LexerTests
     [Fact]
     public void StringLiteral_AstralCharacters_RoundTrip()
     {
-        // "👍" (U+1F44D) is already NFC; normalization must not disturb it.
+        // "\u1f44d" (U+1F44D) is already NFC; normalization must not disturb it.
         var token = FirstNonNewline("\"\U0001F44D\"");
         Assert.Equal("\U0001F44D", token.Value);
     }
@@ -688,9 +753,9 @@ public class LexerTests
     // -----------------------------------------------------------------------
 
     [Theory]
-    [InlineData("§")]
+    [InlineData("\u00a7")]
     [InlineData("#")]
-    [InlineData("​")] // zero-width space
+    [InlineData("\u200b")] // zero-width space
     public void UnknownCharacter_ReportsDiagnostic(string input)
     {
         var result = Lexer.Tokenize(input);
@@ -702,7 +767,7 @@ public class LexerTests
     [Fact]
     public void UnknownCharacter_StillRecoversAndLexesRest()
     {
-        var result = Lexer.Tokenize("§ 42");
+        var result = Lexer.Tokenize("\u00a7 42");
         Assert.Single(result.Diagnostics);
         var intToken = result.Tokens.First(t => t.Kind == TokenKind.IntegerLiteral);
         Assert.Equal("42", intToken.Value);
@@ -723,7 +788,7 @@ public class LexerTests
     public void UnknownCharacters_ContiguousRun_CollapseToOneDiagnostic()
     {
         // A run of garbage reports once, not per character (cascade suppression).
-        var result = Lexer.Tokenize("§§§");
+        var result = Lexer.Tokenize("\u00a7\u00a7\u00a7");
         Assert.Single(result.Diagnostics);
         Assert.Equal(DiagnosticCodes.UnexpectedCharacter, result.Diagnostics[0].Code);
     }
@@ -732,7 +797,7 @@ public class LexerTests
     public void UnknownCharacters_SeparatedRuns_ReportPerRun()
     {
         // Two runs split by whitespace report once each.
-        var result = Lexer.Tokenize("§§§ %%%");
+        var result = Lexer.Tokenize("\u00a7\u00a7\u00a7 %%%");
         Assert.Equal(2, result.Diagnostics.Count);
     }
 
@@ -1249,7 +1314,7 @@ public class LexerTests
     public void StringWithUnicodeEscape_FourDigits_Decodes()
     {
         var token = FirstNonNewline("\"\\u0041\\u00e9\"");
-        Assert.Equal("Aé", token.Value);
+        Assert.Equal("A\u00e9", token.Value);
     }
 
     [Fact]

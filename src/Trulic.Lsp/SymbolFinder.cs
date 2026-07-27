@@ -23,12 +23,20 @@ public static class SymbolFinder
             if (token.Line > line)
                 break;
 
-            if (token.Line == line &&
-                column >= token.Column &&
-                column < token.Column + Math.Max(1, token.Value.Length))
-            {
+            if (token.Line != line)
+                continue;
+
+            // The hit region is the RAW SOURCE span, not the decoded Value's
+            // length: Value strips the quotes and escapes from a string, `_`
+            // from a numeric literal (#507), and composes an NFD identifier to
+            // NFC (#579) — each of which makes Value.Length underrun the real
+            // token, so a cursor on the token's last source character would
+            // resolve to nothing. A multi-line token (a rationale body) runs to
+            // the end of its start line.
+            if (column < token.Column)
+                continue;
+            if (token.EndLine != token.Line || column < Math.Max(token.Column + 1, token.EndColumn))
                 return token;
-            }
         }
 
         return null;
