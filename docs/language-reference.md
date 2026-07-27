@@ -1701,7 +1701,7 @@ build.
 | `head` | List | First element → `Option<T>` |
 | `map` | List | Transform each element → `List` |
 | `reduce` | List | Left fold without a seed → scalar |
-| `set` | List / Map | Replace at an index / key, returning a new collection |
+| `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `some` | List | Alias of `any` |
 | `sort` | List | Stable ascending order by a key selector → `List`; string keys ordinal (§3.1.2) |
 | `split` | String | Split on an ordinal separator → `List<String>`; keeps empty parts (§3.1.2) |

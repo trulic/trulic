@@ -97,6 +97,7 @@ Trulic.Runtime.Verification.VerificationContext
 *REMOVED*Trulic.Runtime.TrulicList<T>.SetItem(int index, T value) -> Trulic.Runtime.TrulicList<T>
 *REMOVED*Trulic.Runtime.TrulicList<T>.UpdateItem(int index, System.Func<T, T>! update) -> Trulic.Runtime.TrulicList<T>
 Trulic.Runtime.TrulicList<T>.Get(long index) -> Trulic.Runtime.Option<T>
+Trulic.Runtime.TrulicList<T>.Set(long index, T value) -> Trulic.Runtime.TrulicList<T>
 Trulic.Runtime.TrulicList<T>.this[long index].get -> T
 Trulic.Runtime.TrulicList<T>.SetItem(long index, T value) -> Trulic.Runtime.TrulicList<T>
 Trulic.Runtime.TrulicList<T>.UpdateItem(long index, System.Func<T, T>! update) -> Trulic.Runtime.TrulicList<T>
