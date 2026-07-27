@@ -349,6 +349,23 @@ public static class LogicHasher
     {
         if (modules is null) throw new ArgumentNullException(nameof(modules));
 
+        var (ownHash, refs) = BuildReferenceGraph(modules);
+        return TransitiveHashes(ownHash, refs);
+    }
+
+    /// <summary>
+    /// The two halves of <see cref="ComputeTargetHashes"/>: each declaration's
+    /// own (non-transitive) content hash, and the name-reference edges between
+    /// declarations. Split out so the transitive fold
+    /// (<see cref="TransitiveHashes"/>) can be exercised — and compared against a
+    /// naive reference walk — over a real module set without re-deriving the
+    /// graph in a consumer.
+    /// </summary>
+    internal static (Dictionary<string, ulong> OwnHash, Dictionary<string, HashSet<string>> Refs)
+        BuildReferenceGraph(IReadOnlyList<ModuleDecl> modules)
+    {
+        if (modules is null) throw new ArgumentNullException(nameof(modules));
+
         // Lower UFCS the same way ManifestEmitter / ProofConjectureDispatcher
         // do before walking, so the hash matches what those paths normalize.
         var rewritten = modules.Select(m => UfcsRewriter.RewriteModule(m)).ToList();
@@ -408,7 +425,7 @@ public static class LogicHasher
             refs[qualified] = edges;
         }
 
-        return TransitiveHashes(ownHash, refs);
+        return (ownHash, refs);
     }
 
     /// <summary>
@@ -428,7 +445,7 @@ public static class LogicHasher
     /// #207 proof cache and #276's affected-target selection, so it must not
     /// drift — but the per-node BFS + sort (O(declarations²)) is gone.</para>
     /// </summary>
-    private static Dictionary<string, ulong> TransitiveHashes(
+    internal static Dictionary<string, ulong> TransitiveHashes(
         Dictionary<string, ulong> ownHash,
         Dictionary<string, HashSet<string>> refs)
     {
