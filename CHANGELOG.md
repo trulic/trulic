@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **BREAKING: constrained aliases are nominally isolated at `==`/`!=` and in
+  direct-call argument positions** (#374). `==`/`!=` mixing two distinct
+  aliases (`userId == orderId`, both aliasing `Integer`) is TRULIC2093; an
+  alias compared with its own base type (`email == someString`, `q != 0`) is
+  TRULIC2094; a direct function-call argument passing one alias where a
+  distinct alias is declared is TRULIC2093. Both are hard errors, band-2
+  non-overridable. Only equality is isolated: ordering comparisons against
+  the base (`q > 0`) stay legal and evaluate in the base domain, as do
+  literal patterns over an alias subject in `match` arms and decision-table
+  cells. Alias→base widening stays implicit and legal; within Trulic,
+  base→alias enters only at validating landing positions (constructor
+  fields, alias-typed argument/field positions, boundary parsers);
+  chain-related aliases (`type A: B` vs `B`) widen and are never siblings;
+  an operand the binder cannot type stays silent. The explicit unwrap
+  spelling is `.Value` (`q.Value != 0`). The coercion lattice is documented
+  in `docs/language-reference.md` §3.3.1.
+
 ### Removed
 
 - **BREAKING: `Standard.Money` leaves the stdlib** (#388, ADR-0015). The

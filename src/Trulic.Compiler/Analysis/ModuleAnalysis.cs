@@ -584,6 +584,43 @@ internal sealed class ModuleAnalysis
         return current;
     }
 
+    /// <summary>Whether <paramref name="typeName"/> names a declared
+    /// constrained alias — locally or through the import closure — resolved
+    /// exactly as <see cref="ResolveBaseTypeName"/> resolves a chain hop. A
+    /// name two visible modules declare with DIFFERING bases is
+    /// ambiguity-poisoned and refuses (<c>false</c>): the bare name cannot pin
+    /// a single declaration, matching the member-typing seams (:476).</summary>
+    public bool IsAliasName(string typeName) =>
+        !_ambiguousFieldAliases.Contains(typeName) && LookupAlias(typeName) is not null;
+
+    /// <summary>
+    /// Whether <paramref name="candidate"/> appears on the alias chain
+    /// STRICTLY BELOW <paramref name="typeName"/> — i.e. <paramref
+    /// name="typeName"/> widens to it. For <c>type A: B; type B: Integer</c>,
+    /// the chain below <c>A</c> contains <c>B</c> and <c>Integer</c>; it never
+    /// contains <c>A</c> itself. Consumers use this to distinguish
+    /// chain-related aliases (widening, legal) from siblings (nominally
+    /// distinct). An ambiguity-poisoned name anywhere on the walk — the start,
+    /// a hop, or the matched candidate — refuses the whole walk (<c>false</c>):
+    /// first-wins resolution could otherwise thread a chain through the WRONG
+    /// module's same-named alias. Bounded like
+    /// <see cref="ResolveBaseTypeName"/>.
+    /// </summary>
+    public bool AliasChainContains(string typeName, string candidate, int maxDepth = 32)
+    {
+        var current = typeName;
+        for (int i = 0; i < maxDepth; i++)
+        {
+            if (_ambiguousFieldAliases.Contains(current)) return false;
+            var alias = LookupAlias(current);
+            if (alias is null) return false;
+            current = alias.BaseType.Name;
+            if (string.Equals(current, candidate, StringComparison.Ordinal))
+                return !_ambiguousFieldAliases.Contains(current);
+        }
+        return false;
+    }
+
     // Resolve an alias by name, preferring the current module's declaration so a
     // local alias always wins a cross-module name clash, then falling back to any
     // alias imported into scope. Only the module-VC resolution paths use this;

@@ -705,6 +705,44 @@ type ZipCode: String
   check value.length == 5 rejects InvalidFormat("Zip must be 5 chars")
 ```
 
+### 3.3.1 Coercion Lattice (Nominal Isolation)
+
+A constrained alias is a **nominal** type: the name carries the meaning, so
+the type system keeps aliases apart even when they share a base.
+
+- **Alias → base widens implicitly.** An `Email` flows into any `String`
+  position — an argument, a return, a base-annotated `let` — without
+  ceremony. Widening loses the refinement, never validity.
+- **Base → alias only through a validating landing position.** Within
+  Trulic, a raw base value becomes an alias value only where the alias's
+  validation runs: a constructor field (`User { Email: … }`), an alias-typed
+  argument or field position, or a boundary parser. There is no unvalidated
+  path into an alias.
+- **Sibling aliases never mix.** Two distinct aliases — even over the same
+  base — are not comparable with `==`/`!=` (TRULIC2093), and a function-call
+  argument whose alias differs from the parameter's declared alias is
+  refused (TRULIC2093). `type A: B` is *not* a sibling of `B`: `A` widens
+  along its own chain.
+- **Alias `==` base requires an explicit unwrap.** `email == someString` and
+  `q != 0` are TRULIC2094 — the base operand has not passed the alias's
+  validation. Spell the intent: `email.Value == someString`, or widen first
+  (`let raw: String = email;`).
+
+The unwrap spelling is `.Value`: every constrained alias exposes its
+validated base value as `Value`.
+
+**Equality only.** Ordering comparisons against the base stay legal and
+evaluate in the base domain — `q > 0` on a positive-only `Quantity` is an
+ordinary guard, as `q >= 1`, `q < 10`, `q <= 10` are. Literal patterns over
+an alias subject in `match` arms and decision-table cells likewise keep
+implicit base-domain equality. Only `==`/`!=` demands the explicit unwrap.
+
+**Enforcement scope.** TRULIC2093/2094 cover typed `==`/`!=` operands and
+direct function-call arguments with a resolvable callee; an operand the
+compiler cannot type stays silent. Constructor fields and other landing
+positions validate at their own seam, and `verify` rows are not walked — a
+mixed argument in a row fails when the generated test compiles.
+
 ## 3.4 Standard Library and Boundary Types
 
 The standard library ships as ordinary `.trulic` modules under the `Standard.` namespace (§10), imported explicitly. It is deliberately small: a type or function earns a place in stdlib only when **all** of the following hold.

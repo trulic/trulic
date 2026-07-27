@@ -115,6 +115,8 @@
 | TRULIC2090 | GenericIdentityField |
 | TRULIC2091 | GenericFunctionForbidden |
 | TRULIC2092 | TransitionGovernedFieldWrite |
+| TRULIC2093 | DistinctAliasMixing |
+| TRULIC2094 | AliasBaseComparison |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

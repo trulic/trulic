@@ -139,11 +139,14 @@ public class EmittedCodeExecutionTests
     [Fact]
     public void ConstrainedAlias_ComparedToOutOfDomainLiteral_DoesNotThrow()
     {
-        // A `Quantity` is `> 0`, so 0 is outside its domain. Comparing a value to
-        // the literal 0 (`q != 0`, `q > 0`) is lowered to a `.Value` comparison
-        // (#371), so it evaluates in the base domain instead of forcing 0 through
-        // the validating base→alias conversion — which throws, turning an
-        // ordinary guard into a runtime crash.
+        // A `Quantity` is `> 0`, so 0 is outside its domain. An ordering guard
+        // against the literal 0 (`q > 0`) is lowered to a `.Value` comparison
+        // (#371), so it evaluates in the base domain instead of forcing 0
+        // through the validating base→alias conversion — which throws, turning
+        // an ordinary guard into a runtime crash. Equality against the base is
+        // nominally isolated (#374, TRULIC2094): its sanctioned spelling is the
+        // explicit unwrap (`q.Value != 0`), which trivially evaluates in the
+        // base domain — pinned here end to end.
         var assembly = LoadAssembly("""
             module Test.Alias
 
@@ -154,7 +157,7 @@ public class EmittedCodeExecutionTests
 
             pure IsNonZero(q: Quantity): Boolean
               verify "a positive quantity is non-zero" { (5) == true }
-            { return q != 0; }
+            { return q.Value != 0; }
 
             pure ExceedsZero(q: Quantity): Boolean
               verify "a positive quantity exceeds zero" { (5) == true }
