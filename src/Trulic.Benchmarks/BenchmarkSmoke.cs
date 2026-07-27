@@ -93,22 +93,6 @@ internal static class BenchmarkSmoke
 
         var benchmarks = BenchmarkMethodsOf(benchmarkClass);
 
-        // [Params]/[ParamsSource] members would need value injection before
-        // setup; no benchmark uses them today. Fail loudly rather than run
-        // with default values — a silently mis-set-up benchmark is exactly
-        // the bug class this gate exists to catch.
-        var paramMembers = benchmarkClass.GetMembers(AllMembers)
-            .Where(m => m.GetCustomAttribute<ParamsAttribute>() is not null ||
-                        m.GetCustomAttribute<ParamsSourceAttribute>() is not null)
-            .Select(m => m.Name)
-            .ToList();
-        if (paramMembers.Count > 0)
-        {
-            failures.Add($"{benchmarkClass.Name}: uses [Params]/[ParamsSource] " +
-                $"({string.Join(", ", paramMembers)}); extend BenchmarkSmoke to inject parameter values.");
-            return 0;
-        }
-
         object instance;
         try
         {
@@ -119,6 +103,13 @@ internal static class BenchmarkSmoke
             failures.Add(Describe(benchmarkClass.Name, "constructor", ex));
             return 0;
         }
+
+        // [Params]/[ParamsSource] members are left at their CLR defaults unless
+        // injected, which would silently mis-set-up the benchmark — exactly the
+        // bug class this gate exists to catch. Assign one real value per member
+        // before [GlobalSetup] runs.
+        var injected = InjectParameters(benchmarkClass, instance, failures);
+        if (injected is null) return 0;
 
         var ran = 0;
         try
@@ -174,8 +165,130 @@ internal static class BenchmarkSmoke
         }
 
         await Console.Out.WriteLineAsync(
-            $"  {benchmarkClass.Name}: {ran}/{benchmarks.Count} [Benchmark] methods OK").ConfigureAwait(false);
+            $"  {benchmarkClass.Name}: {ran}/{benchmarks.Count} [Benchmark] methods OK{injected}").ConfigureAwait(false);
         return ran;
+    }
+
+    /// <summary>
+    /// Assign one value to every <c>[Params]</c> / <c>[ParamsSource]</c> member
+    /// of <paramref name="benchmarkClass"/>, mirroring what BenchmarkDotNet does
+    /// before <c>[GlobalSetup]</c>.
+    /// <para>
+    /// BenchmarkDotNet runs the cartesian product of all parameter values as
+    /// separate cases; the smoke gate only asserts "it executes", so it uses the
+    /// first declared value of each member — enough to drive setup and every
+    /// benchmark body down a real code path without multiplying the gate's
+    /// runtime by the parameter matrix. The chosen values are echoed in the
+    /// per-class line so the output never implies the whole matrix ran.
+    /// </para>
+    /// <returns>
+    /// A suffix describing the injected values (empty when the class has no
+    /// parameters), or <c>null</c> if a parameter could not be resolved — in
+    /// which case a failure has been recorded.
+    /// </returns>
+    /// </summary>
+    private static string? InjectParameters(Type benchmarkClass, object instance, List<string> failures)
+    {
+        var members = benchmarkClass.GetMembers(AllMembers)
+            .Where(m => m.GetCustomAttribute<ParamsAttribute>() is not null ||
+                        m.GetCustomAttribute<ParamsSourceAttribute>() is not null)
+            .OrderBy(m => m.Name, StringComparer.Ordinal)
+            .ToList();
+        if (members.Count == 0) return "";
+
+        var assigned = new List<string>(members.Count);
+        foreach (var member in members)
+        {
+            // BenchmarkDotNet requires a public, writable property or a public
+            // field; anything else fails its declaration validation, so mirror
+            // that here rather than reflecting past it.
+            if (!IsWritablePublicMember(member))
+            {
+                failures.Add($"{benchmarkClass.Name}.{member.Name}: [Params]/[ParamsSource] member must be " +
+                    "a public writable property or a public field — BenchmarkDotNet cannot assign it.");
+                return null;
+            }
+
+            object? value;
+            try
+            {
+                var values = ValuesFor(member, benchmarkClass, instance).ToList();
+                if (values.Count == 0)
+                {
+                    failures.Add($"{benchmarkClass.Name}.{member.Name}: [Params]/[ParamsSource] yielded no values.");
+                    return null;
+                }
+                value = values[0];
+            }
+            catch (Exception ex)
+            {
+                failures.Add(Describe(benchmarkClass.Name, $"parameter {member.Name}", ex));
+                return null;
+            }
+
+            try
+            {
+                switch (member)
+                {
+                    case PropertyInfo property:
+                        property.SetValue(instance, value);
+                        break;
+                    case FieldInfo field:
+                        field.SetValue(instance, value);
+                        break;
+                }
+            }
+            catch (Exception ex)
+            {
+                failures.Add(Describe(benchmarkClass.Name, $"parameter {member.Name}", ex));
+                return null;
+            }
+
+            assigned.Add($"{member.Name}={value}");
+        }
+
+        return $" [params: {string.Join(", ", assigned)}]";
+    }
+
+    private static bool IsWritablePublicMember(MemberInfo member) => member switch
+    {
+        PropertyInfo p => p.SetMethod is { IsPublic: true } && p.GetMethod is { IsPublic: true },
+        FieldInfo f => f.IsPublic && !f.IsInitOnly && !f.IsLiteral,
+        _ => false,
+    };
+
+    /// <summary>
+    /// The candidate values for a parameter member: the literals on
+    /// <c>[Params]</c>, or the sequence produced by the member named by
+    /// <c>[ParamsSource]</c> (a property, field, or no-argument method, static
+    /// or instance).
+    /// </summary>
+    private static IEnumerable<object?> ValuesFor(MemberInfo member, Type benchmarkClass, object instance)
+    {
+        if (member.GetCustomAttribute<ParamsAttribute>() is { } literals)
+            return literals.Values ?? [];
+
+        var sourceName = member.GetCustomAttribute<ParamsSourceAttribute>()!.Name;
+        var source = benchmarkClass.GetMember(sourceName, AllMembers).FirstOrDefault()
+            ?? throw new InvalidOperationException(
+                $"[ParamsSource(\"{sourceName}\")] names no member on {benchmarkClass.Name}.");
+
+        var raw = source switch
+        {
+            PropertyInfo p => p.GetValue(p.GetMethod!.IsStatic ? null : instance),
+            FieldInfo f => f.GetValue(f.IsStatic ? null : instance),
+            MethodInfo m => m.Invoke(m.IsStatic ? null : instance, null),
+            _ => throw new InvalidOperationException(
+                $"[ParamsSource(\"{sourceName}\")] must name a property, field, or method."),
+        };
+
+        if (raw is not System.Collections.IEnumerable sequence)
+        {
+            throw new InvalidOperationException(
+                $"[ParamsSource(\"{sourceName}\")] must yield an IEnumerable of values.");
+        }
+
+        return sequence.Cast<object?>();
     }
 
     /// <summary>
