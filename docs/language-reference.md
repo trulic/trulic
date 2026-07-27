@@ -569,7 +569,7 @@ Example C# mapping:
 | `Integer`   | `long`                 | 64-bit signed; the default integer type. Guarded arithmetic — `+`, `-`, `*` are `checked`, so overflow throws rather than wrapping. |
 | `Int64`     | `long`                 | 64-bit signed, explicit-width spelling. Same representation as `Integer`, but a distinct (nominal) type name — the two are not interchangeable in type positions. Guarded arithmetic. |
 | `Int32`     | `int`                  | 32-bit signed, for interop with external contracts that are 32-bit by definition (wire formats, legacy host APIs). Guarded arithmetic. |
-| `Decimal`   | `decimal`              | 128-bit financial precision. In `proof` discharge: encoded as Z3 `Real`; non-exact division and rounding-bearing ops are statically refused (see #268). |
+| `Decimal`   | `decimal`              | 128-bit financial precision. Equality is value-based and scale-insignificant — `1.0 == 1.00` (§3.1.3); scale is presentation-only. In `proof` discharge: encoded as Z3 `Real`; non-exact division and rounding-bearing ops are statically refused (see #268). |
 | `Byte`      | `byte`                 | 8-bit unsigned.                                    |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
 | `String`    | `string`               | Unicode text, canonically NFC at the boundary. `.length` counts code points; all comparison is ordinal (§3.1.2). **Cannot be null.** |
@@ -652,6 +652,29 @@ separator and neither trims nor collapses: adjacent separators produce empty
 parts (`"a,,b".split(",")` is `["a", "", "b"]`), an empty separator returns the
 whole string as the single part, and splitting the empty string yields one
 empty part.
+
+### 3.1.3 Decimal Equality
+
+`Decimal` equality is **value-based and scale-insignificant**: `1.0 == 1.00`
+is `true`. A decimal denotes a quantity, not a spelling — `1.5` and `1.50` are
+the same amount of money or weight — and the proof tier's `Real` encoding is
+inherently scale-free, so value equality is the one rule the runtime and the
+prover share. Ordering (`<`, `<=`, `>`, `>=`) compares the same way.
+
+The rule is uniform across every equality-consuming construct:
+
+- **Literal patterns** in `match` compare by value, so `1.0 =>` and `1.00 =>`
+  are the *same* pattern — the duplicate arm is refused with `TRULIC2087`
+  (§4.7.6).
+- **`Map<Decimal, _>` keys** and **`List.contains`** operate by value:
+  inserting under `0.5` and then `0.50` updates one entry.
+- **Verify expectations** and `check` predicates assert value equality.
+
+**Scale is presentation-only.** A decimal value carries its stored scale into
+rendering — host `ToString` may print `1.00` where an equal value prints `1.0`
+— but no domain operation observes it. Rendered output (a trace binding, a
+host log) can therefore show different spellings of equal values; equality,
+matching, and keying never do.
 
 ## 3.2 Physical Quantities (Constrained Aliases)
 
@@ -1843,6 +1866,9 @@ explicitness stance. A fallible sub-expression rejects at its own call boundary
 A lifting form returns only inside an explicit pipe design, where the lift would
 carry a visible marker (see §4.5).
 
+Equality on `String` is ordinal (§3.1.2); on `Decimal` it is value-based and
+scale-insignificant (§3.1.3).
+
 ## 4.4 Capability Access in Contextual Functions
 
 Capabilities are accessed as named parameters within contextual functions:
@@ -2138,7 +2164,7 @@ A guarded wildcard (`_ when c`) can fail to fire, so it neither satisfies exhaus
 
 Codegen drops these statically-dead arms so the emitted host `switch` compiles; the warning tells the author to remove the dead source.
 
-**Literal-pattern collisions.** Two arms whose `Decimal` or `String` literal patterns the host compiler treats as equal (`1.0` and `1.00`; two identical strings) would lower to colliding constant patterns the host rejects as unreachable. Whether Trulic itself considers such literals equal is **unspecified** — it depends on the Decimal-equality (#373) and String-normalization (#375) decisions — so the match is **refused** at analysis with `TRULIC2087` (fail-closed, non-overridable) rather than shipped as uncompilable host code. The diagnostic does not claim either arm is dead; it refuses because the collision's meaning is undecided. Make the arms distinct, or defer the match until the equality rule is decided.
+**Duplicate literal patterns.** Two arms whose `Decimal` or `String` literal patterns denote the same value — `1.0` and `1.00` (Decimal equality is value-based and scale-insignificant, §3.1.3), or two ordinally-equal strings (§3.1.2) — are the *same* pattern, so the later arm can never match. The emitted constant patterns would also collide in the host compiler, so the match is **refused** at analysis with `TRULIC2087` (fail-closed, non-overridable) rather than shipped as uncompilable host code. Remove the duplicate arm, make the literals distinct, or guard the earlier arm if it was meant to be conditional. Guarded value-equal literals coexist (guards keep both reachable) and are exempt.
 
 **Verification obligations.** Predicate arms contribute to **TCC** exactly like variant arms (`+(arms − 1)`), because the construct is still single-input case analysis. They do **not** use `table`'s TableComplexity metric — that is reserved for the combinatorial grid.
 

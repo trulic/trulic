@@ -743,6 +743,44 @@ public class MessageSnapshotTests
         AssertMatchesSnapshot("semantic-alias-base-comparison", rendered);
     }
 
+    /// <summary>
+    /// Duplicate Decimal literal match arm (#373, TRULIC2087). Filtered to the
+    /// one code so the golden captures the duplicate-arm message alone, not the
+    /// happy-path-verification note the same pure function also raises. The
+    /// rendered text must name both literals and state the ratified rule —
+    /// Decimal equality is value-based and scale-insignificant.
+    /// </summary>
+    [Fact]
+    public void SemanticDiagnostic_DuplicateDecimalLiteralArm_RenderedMessage_MatchesSnapshot()
+    {
+        const string source = """
+            module Test.Sem
+
+            pure Classify(d: Decimal): String {
+              return match d {
+                1.0  => "a"
+                1.00 => "b"
+                _    => "c"
+              };
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.Empty(parseDiags);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module! });
+        var diagnostics = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.LiteralPatternHostCollision)
+            .ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(
+            diagnostics, source, "semantic-duplicate-decimal-literal-arm.trulic");
+
+        AssertMatchesSnapshot("semantic-duplicate-decimal-literal-arm", rendered);
+    }
+
     // -----------------------------------------------------------------------
     // Golden-file plumbing
     // -----------------------------------------------------------------------
