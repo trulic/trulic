@@ -198,6 +198,33 @@ public class CollectionMapIntrinsicsE2ETests
         Assert.Equal(2, result.Get("b").Value);
     }
 
+    [Fact]
+    public void ListSet_ReplacesAtIndex_AndThrowsOnOutOfRange()
+    {
+        // `.set` on a List replaces at an index that must exist (#577): the
+        // hit returns a new list, the original is untouched. An out-of-range
+        // index is the checked-throw defect path (§3.11), matching `[]` —
+        // unlike `Map.set`, which inserts an absent key, a list cannot extend.
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Put(items: List<Int32>, i: Integer, v: Int32): List<Int32>
+            {
+              return items.set(i, v);
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "Put");
+        var input = TrulicList.Of(10, 20, 30);
+
+        var result = (TrulicList<int>)method.Invoke(null, [input, 1L, 99])!;
+        Assert.Equal(TrulicList.Of(10, 99, 30), result);
+        Assert.Equal(TrulicList.Of(10, 20, 30), input);
+
+        var thrown = Assert.Throws<TargetInvocationException>(
+            () => method.Invoke(null, [input, 3L, 99]));
+        Assert.IsType<ArgumentOutOfRangeException>(thrown.InnerException);
+    }
+
     // -----------------------------------------------------------------
     // CollectionLinqMap — .sort. (.map, .filter already covered.)
     // -----------------------------------------------------------------
