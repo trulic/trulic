@@ -670,6 +670,9 @@ The rule is uniform across every equality-consuming construct:
   inserting under `0.5` and then `0.50` updates one entry.
 - **Verify expectations** and `check` predicates assert value equality.
 
+The same per-field recursion generalizes to every composite — see §3.7.5 for
+the full equality algebra under composition.
+
 **Scale is presentation-only.** A decimal value carries its stored scale into
 rendering — host `ToString` may print `1.00` where an equal value prints `1.0`
 — but no domain operation observes it. Rendered output (a trace binding, a
@@ -803,6 +806,7 @@ docs, where field names are the point.
 
 Shapes define invariants via `check` statements that establish domain constraints. Validation is deep, recursive, and fail-fast in the domain core.
 
+- **Equality**: Structural — two shapes are equal when all fields are equal, each field compared by its own declared equality (an entity-typed field by identity; see §3.7.5 for the full composition algebra).
 - **Fail-Fast Validation**: Checks execute in order and stop at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
 - **Naming**: Shape property names are PascalCase (C#-style properties).
 - **Host Mapping (Proposed)**: Map to host-language record/struct types.
@@ -1168,9 +1172,66 @@ Convention matching is **case-sensitive and exact**: only `Id` and `{EntityName}
 
 ### 3.7.4 Semantics
 
-- **Equality and hashing** are based on the identity field(s), not the full set of fields.
+- **Equality and hashing** are based on the identity field(s), not the full set of fields. Identity equality is the entity's *declared* equality, and it is what every containing composite uses (§3.7.5).
 - All other syntax — trait implementation, generic type parameters, fields, checks, transitions, verify blocks, examples — is identical to `shape`.
 - Generated documentation groups entities and value objects in distinct sections and always displays the canonical `Name(IdField...)` identity header.
+
+### 3.7.5 Equality Under Composition
+
+Every type has a **declared equality**: structural for shapes, identity for
+entities, value-based for `Decimal` (§3.1.3), ordinal for `String` (§3.1.2),
+underlying-value for constrained aliases. Composition follows one recursion
+rule with no exceptions: **a composite compares each field or element by that
+field's declared equality**. Equality never changes depending on where a value
+sits.
+
+- **Entity inside a shape.** A shape's structural equality compares an
+  entity-typed field by the entity's identity. Given
+  `entity Customer { Id, Name }` and `shape Order { Buyer: Customer, Qty }`,
+  two orders whose buyers share an `Id` but differ in `Name` are equal when
+  the remaining fields match — the entity's own equality decides, and it says
+  `Name` is irrelevant. Non-entity fields still compare structurally.
+- **Collections.** `List` equality is element-wise by the element's declared
+  equality; `contains` follows the same rule, so a list containing
+  one representation of an entity contains every identity-equal
+  representation. `Map` equality requires the same key set and compares each
+  value by the value type's declared equality.
+- **Map keys.** Keys follow their declared equality — `String` ordinal,
+  `Decimal` value-based (inserting under `0.5` then `0.50` updates one
+  entry), aliases by underlying value. Map keys must be comparable (§3.9.3);
+  an entity is not comparable and cannot key a `Map` — key by the identity
+  field instead (`Map<Uuid, Order>`, not `Map<Order, _>`).
+- **Generic envelopes.** `Option`, `Result`, and user-defined envelopes
+  (§3.9.5) derive equality from their type arguments' declared equality:
+  `Some(a) == Some(b)` exactly when `a == b` under `a`'s declared equality;
+  `None == None`; `Ok`/`Error` compare payloads the same way and never equal
+  each other. This is the same opacity that makes `==` the one operation a
+  bare type parameter supports (§3.9.5): the envelope delegates, it does not
+  redefine.
+- **Union variants.** Two values of the same payload-free variant are equal
+  (`Draft == Draft`). Payload-bearing variants compare per payload field by
+  its declared equality — `Paid(x) == Paid(y)` exactly when `x` equals `y`
+  under the payload's declared equality, so an entity payload compares by
+  identity. Values of different variants are never equal.
+- **One `==` everywhere.** Verify-row expectations (§6.1), `check`
+  predicates, and `match` value comparisons all apply declared equality
+  through the same recursion — a verify row expecting an `Order` passes for
+  any identity-equal `Buyer`, and asserts nothing about the buyer's
+  non-identity fields.
+- **Hashing follows equality.** Equal values hash equal at every level of
+  the recursion, so entity keys and elements behave consistently wherever
+  the host relies on hash-based identity.
+
+**Proof-tier caveat (deferred).** The SMT encoder currently maps shapes and
+entities alike to per-name uninterpreted sorts, which cannot express the
+identity-vs-structure distinction — two entities equal by identity but
+differing elsewhere are indistinguishable to the encoder, and vice versa.
+Equality-bearing `proof` claims over entities are therefore **not yet sound**:
+do not rely on a discharged proof whose truth depends on entity equality.
+Executable `verify` rows are unaffected — they run the real declared equality.
+The planned repair is an identity projection in the encoding
+(`eq(a, b) ⇔ id(a) = id(b)`), with such proofs refused rather than silently
+discharged until it lands (#367).
 
 ---
 
