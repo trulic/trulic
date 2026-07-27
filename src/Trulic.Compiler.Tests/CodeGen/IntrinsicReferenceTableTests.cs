@@ -26,7 +26,7 @@ public class IntrinsicReferenceTableTests
             ["contains"] = ("List / String", "Membership test (List) / ordinal substring test (String, §3.1.2) → `Boolean`"),
             ["containsKey"] = ("Map", "Key-presence test → `Boolean`"),
             ["get"] = ("List / Map", "Look up an index / key → `Option<T>` / `Option<V>`"),
-            ["set"] = ("List / Map", "Replace at an index / key, returning a new collection"),
+            ["set"] = ("List / Map", "Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts"),
             ["map"] = ("List", "Transform each element → `List`"),
             ["filter"] = ("List", "Keep elements matching a predicate → `List`"),
             ["sort"] = ("List", "Stable ascending order by a key selector → `List`; string keys ordinal (§3.1.2)"),

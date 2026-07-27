@@ -192,7 +192,7 @@ public class TrulicListTests
         Assert.False(list.Contains("d"));
     }
 
-    // --- SetItem / UpdateItem ---
+    // --- Set / SetItem / UpdateItem ---
 
     [Fact]
     public void SetItem_ReplacesElement()
@@ -200,6 +200,40 @@ public class TrulicListTests
         var list = TrulicList.Of(1, 2, 3).SetItem(1, 99);
         Assert.Equal(99, list[1]);
         Assert.Equal(3, list.Length);
+    }
+
+    [Fact]
+    public void Set_ReplacesElement_OriginalUntouched()
+    {
+        // `Set` is the compile target of the `.set` intrinsic (#577): replace
+        // at an index that must exist, returning a new list.
+        var original = TrulicList.Of(1, 2, 3);
+        var modified = original.Set(1, 99);
+        Assert.Equal(TrulicList.Of(1, 99, 3), modified);
+        Assert.Equal(TrulicList.Of(1, 2, 3), original);
+    }
+
+    [Fact]
+    public void Set_OutOfBounds_ThrowsArgumentOutOfRange()
+    {
+        // Unlike Map.Set, which inserts an absent key, a list cannot extend:
+        // an out-of-range index is a defect (§3.11) — one exception type even
+        // beyond int range (#475).
+        var list = TrulicList.Of(1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.Set(5, 9));
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.Set(-1, 9));
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.Set(long.MaxValue, 9));
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.Set(long.MinValue, 9));
+    }
+
+    [Fact]
+    public void Set_OutOfBounds_Message_NamesIndexAndLength()
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(
+            () => TrulicList.Of(1, 2).Set(7, 9));
+        Assert.Equal("index", ex.ParamName);
+        Assert.Contains("7", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("2", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -287,6 +321,11 @@ public class TrulicListTests
     public void SetItem_NullValue_ThrowsArgumentNullException() =>
         Assert.Equal("value", Assert.Throws<ArgumentNullException>(
             () => TrulicList.Of("a").SetItem(0, null!)).ParamName);
+
+    [Fact]
+    public void Set_NullValue_ThrowsArgumentNullException() =>
+        Assert.Equal("value", Assert.Throws<ArgumentNullException>(
+            () => TrulicList.Of("a").Set(0, null!)).ParamName);
 
     [Fact]
     public void Repeat_NullItem_ThrowsArgumentNullException_ForAnyCount()

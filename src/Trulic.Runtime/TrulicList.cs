@@ -49,6 +49,17 @@ public readonly struct TrulicList<T> : IEquatable<TrulicList<T>>, IEnumerable<T>
     /// </summary>
     public T this[long index] => Items[CheckIndex(index)];
 
+    /// <summary>
+    /// Compile target of the `.set` intrinsic: replaces the element at
+    /// <paramref name="index"/>, returning a new list. The index must exist —
+    /// unlike <see cref="TrulicMap{TKey, TValue}.Set"/>, which inserts an
+    /// absent key, a list cannot extend, so an out-of-range index throws
+    /// <see cref="ArgumentOutOfRangeException"/> like the
+    /// <see cref="this[long]">indexer</see> (a defect, never a domain
+    /// outcome; one exception type even beyond int range, #475).
+    /// </summary>
+    public TrulicList<T> Set(long index, T value) => SetItem(index, value);
+
     public TrulicList<T> SetItem(long index, T value)
     {
         if (value is null) throw new ArgumentNullException(nameof(value));
