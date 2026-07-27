@@ -190,7 +190,7 @@ public class RuntimeAbiTests
     [Fact]
     public void TrulicMap_EntityKey_IsRejected_NotComparable()
     {
-        // Map keys must be comparable (language reference §3.9.2 / §3.7.5);
+        // Map keys must be comparable (language reference §3.9.3 / §3.7.5);
         // an entity is not. The sorted store throws at the first key
         // comparison rather than keying by the wrong equality — key by the
         // identity field instead. (Inserting into an *empty* map compares

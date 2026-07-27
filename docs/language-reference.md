@@ -1160,7 +1160,7 @@ sits.
   value by the value type's declared equality.
 - **Map keys.** Keys follow their declared equality — `String` ordinal,
   `Decimal` value-based (inserting under `0.5` then `0.50` updates one
-  entry), aliases by underlying value. Map keys must be comparable (§3.9.2);
+  entry), aliases by underlying value. Map keys must be comparable (§3.9.3);
   an entity is not comparable and cannot key a `Map` — key by the identity
   field instead (`Map<Uuid, Order>`, not `Map<Order, _>`).
 - **Generic envelopes.** `Option`, `Result`, and user-defined envelopes
