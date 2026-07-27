@@ -347,8 +347,9 @@ public static class LogicHasher
     public static IReadOnlyDictionary<string, ulong> ComputeTargetHashes(
         IReadOnlyList<ModuleDecl> modules)
     {
-        if (modules is null) throw new ArgumentNullException(nameof(modules));
-
+        // The null guard lives in BuildReferenceGraph, which every path here
+        // goes through — duplicating it would be dead code, indistinguishable
+        // from its own removal.
         var (ownHash, refs) = BuildReferenceGraph(modules);
         return TransitiveHashes(ownHash, refs);
     }

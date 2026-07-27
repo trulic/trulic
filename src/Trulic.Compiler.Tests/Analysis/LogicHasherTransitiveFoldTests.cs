@@ -335,9 +335,13 @@ public class LogicHasherTransitiveFoldTests
         var modules = Corpus();
         var (ownHash, refs) = LogicHasher.BuildReferenceGraph(modules);
 
-        AssertMapsEqual(
-            NaiveTransitiveHashes(ownHash, refs),
-            (Dictionary<string, ulong>)LogicHasher.ComputeTargetHashes(modules));
+        // Materialized rather than downcast: ComputeTargetHashes is declared to
+        // return IReadOnlyDictionary, so a cast would couple this test to the
+        // concrete type it happens to return today.
+        var actual = LogicHasher.ComputeTargetHashes(modules)
+            .ToDictionary(kv => kv.Key, kv => kv.Value, StringComparer.Ordinal);
+
+        AssertMapsEqual(NaiveTransitiveHashes(ownHash, refs), actual);
     }
 
     [Fact]
@@ -373,9 +377,20 @@ public class LogicHasherTransitiveFoldTests
     }
 
     [Fact]
-    public void ComputeTargetHashes_BuildReferenceGraph_NullModules_Throws()
+    public void BuildReferenceGraph_NullModules_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => LogicHasher.BuildReferenceGraph(null!));
+        var ex = Assert.Throws<ArgumentNullException>(() => LogicHasher.BuildReferenceGraph(null!));
+        Assert.Equal("modules", ex.ParamName);
+    }
+
+    [Fact]
+    public void ComputeTargetHashes_NullModules_ThrowsThroughBuildReferenceGraph()
+    {
+        // ComputeTargetHashes carries no null guard of its own — it delegates to
+        // BuildReferenceGraph, whose guard must therefore surface the same
+        // exception and parameter name at the public entry point.
+        var ex = Assert.Throws<ArgumentNullException>(() => LogicHasher.ComputeTargetHashes(null!));
+        Assert.Equal("modules", ex.ParamName);
     }
 
     // -----------------------------------------------------------------

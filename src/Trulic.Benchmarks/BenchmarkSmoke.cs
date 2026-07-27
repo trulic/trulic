@@ -27,7 +27,7 @@ namespace Trulic.Benchmarks;
 /// is all this gate asserts.</para>
 /// </summary>
 [ExcludeFromCodeCoverage(Justification = "Dev/CI smoke harness, exercised via `Trulic.Benchmarks --smoke` in CI, not by unit tests.")]
-internal static class BenchmarkSmoke
+internal static partial class BenchmarkSmoke
 {
     /// <summary>
     /// Discovery casts the widest possible net (non-public members included) so
@@ -44,6 +44,12 @@ internal static class BenchmarkSmoke
         // where the csproj copies both. Match that so --smoke behaves the same
         // regardless of the caller's working directory.
         Environment.CurrentDirectory = AppContext.BaseDirectory;
+
+        // The gate's own parameter-injection logic has failure branches no
+        // well-formed benchmark reaches. Prove they still behave before trusting
+        // the sweep below — a broken gate reports success on a broken benchmark.
+        if (await RunSelfTestAsync().ConfigureAwait(false) > 0)
+            return 1;
 
         var benchmarkClasses = typeof(BenchmarkSmoke).Assembly.GetTypes()
             .Where(t => t is { IsClass: true, IsAbstract: false } &&
@@ -104,10 +110,10 @@ internal static class BenchmarkSmoke
             return 0;
         }
 
-        // [Params]/[ParamsSource] members are left at their CLR defaults unless
-        // injected, which would silently mis-set-up the benchmark — exactly the
-        // bug class this gate exists to catch. Assign one real value per member
-        // before [GlobalSetup] runs.
+        // Parameter members are left at their CLR defaults unless injected,
+        // which would silently mis-set-up the benchmark — exactly the bug class
+        // this gate exists to catch. Assign one real value per member before
+        // [GlobalSetup] runs.
         var injected = InjectParameters(benchmarkClass, instance, failures);
         if (injected is null) return 0;
 
@@ -170,9 +176,10 @@ internal static class BenchmarkSmoke
     }
 
     /// <summary>
-    /// Assign one value to every <c>[Params]</c> / <c>[ParamsSource]</c> member
-    /// of <paramref name="benchmarkClass"/>, mirroring what BenchmarkDotNet does
-    /// before <c>[GlobalSetup]</c>.
+    /// Assign one value to every parameter member of
+    /// <paramref name="benchmarkClass"/> — <c>[Params]</c>,
+    /// <c>[ParamsSource]</c>, or <c>[ParamsAllValues]</c> — mirroring what
+    /// BenchmarkDotNet does before <c>[GlobalSetup]</c>.
     /// <para>
     /// BenchmarkDotNet runs the cartesian product of all parameter values as
     /// separate cases; the smoke gate only asserts "it executes", so it uses the
@@ -181,17 +188,16 @@ internal static class BenchmarkSmoke
     /// runtime by the parameter matrix. The chosen values are echoed in the
     /// per-class line so the output never implies the whole matrix ran.
     /// </para>
+    /// </summary>
     /// <returns>
     /// A suffix describing the injected values (empty when the class has no
     /// parameters), or <c>null</c> if a parameter could not be resolved — in
     /// which case a failure has been recorded.
     /// </returns>
-    /// </summary>
     private static string? InjectParameters(Type benchmarkClass, object instance, List<string> failures)
     {
         var members = benchmarkClass.GetMembers(AllMembers)
-            .Where(m => m.GetCustomAttribute<ParamsAttribute>() is not null ||
-                        m.GetCustomAttribute<ParamsSourceAttribute>() is not null)
+            .Where(IsParameterMember)
             .OrderBy(m => m.Name, StringComparer.Ordinal)
             .ToList();
         if (members.Count == 0) return "";
@@ -204,7 +210,7 @@ internal static class BenchmarkSmoke
             // that here rather than reflecting past it.
             if (!IsWritablePublicMember(member))
             {
-                failures.Add($"{benchmarkClass.Name}.{member.Name}: [Params]/[ParamsSource] member must be " +
+                failures.Add($"{benchmarkClass.Name}.{member.Name}: parameter member must be " +
                     "a public writable property or a public field — BenchmarkDotNet cannot assign it.");
                 return null;
             }
@@ -215,14 +221,14 @@ internal static class BenchmarkSmoke
                 var values = ValuesFor(member, benchmarkClass, instance).ToList();
                 if (values.Count == 0)
                 {
-                    failures.Add($"{benchmarkClass.Name}.{member.Name}: [Params]/[ParamsSource] yielded no values.");
+                    failures.Add($"{benchmarkClass.Name}.{member.Name}: parameter yielded no values.");
                     return null;
                 }
                 value = values[0];
             }
             catch (Exception ex)
             {
-                failures.Add(Describe(benchmarkClass.Name, $"parameter {member.Name}", ex));
+                failures.Add(Describe(benchmarkClass.Name, $"{member.Name} (parameter)", ex));
                 return null;
             }
 
@@ -240,7 +246,7 @@ internal static class BenchmarkSmoke
             }
             catch (Exception ex)
             {
-                failures.Add(Describe(benchmarkClass.Name, $"parameter {member.Name}", ex));
+                failures.Add(Describe(benchmarkClass.Name, $"{member.Name} (parameter)", ex));
                 return null;
             }
 
@@ -250,6 +256,18 @@ internal static class BenchmarkSmoke
         return $" [params: {string.Join(", ", assigned)}]";
     }
 
+    /// <summary>
+    /// Every attribute through which BenchmarkDotNet supplies parameter values.
+    /// <c>[ParamsAllValues]</c> belongs here as much as the other two: a member
+    /// carrying it that the gate did not recognise would silently run at its CLR
+    /// default with no <c>[params:]</c> suffix printed — invisible in the output
+    /// and never exercised on its other values.
+    /// </summary>
+    private static bool IsParameterMember(MemberInfo member) =>
+        member.GetCustomAttribute<ParamsAttribute>() is not null ||
+        member.GetCustomAttribute<ParamsSourceAttribute>() is not null ||
+        member.GetCustomAttribute<ParamsAllValuesAttribute>() is not null;
+
     private static bool IsWritablePublicMember(MemberInfo member) => member switch
     {
         PropertyInfo p => p.SetMethod is { IsPublic: true } && p.GetMethod is { IsPublic: true },
@@ -257,21 +275,42 @@ internal static class BenchmarkSmoke
         _ => false,
     };
 
+    private static Type TypeOf(MemberInfo member) => member switch
+    {
+        PropertyInfo p => p.PropertyType,
+        FieldInfo f => f.FieldType,
+        _ => throw new InvalidOperationException($"{member.Name} is neither a property nor a field."),
+    };
+
     /// <summary>
     /// The candidate values for a parameter member: the literals on
-    /// <c>[Params]</c>, or the sequence produced by the member named by
-    /// <c>[ParamsSource]</c> (a property, field, or no-argument method, static
-    /// or instance).
+    /// <c>[Params]</c>; the sequence produced by the member named by
+    /// <c>[ParamsSource]</c> (a public property, field, or no-argument method,
+    /// static or instance); or, for <c>[ParamsAllValues]</c>, every value the
+    /// member's type inhabits.
     /// </summary>
     private static IEnumerable<object?> ValuesFor(MemberInfo member, Type benchmarkClass, object instance)
     {
         if (member.GetCustomAttribute<ParamsAttribute>() is { } literals)
             return literals.Values ?? [];
 
+        if (member.GetCustomAttribute<ParamsAllValuesAttribute>() is not null)
+            return AllValuesOf(TypeOf(member), member.Name);
+
         var sourceName = member.GetCustomAttribute<ParamsSourceAttribute>()!.Name;
         var source = benchmarkClass.GetMember(sourceName, AllMembers).FirstOrDefault()
             ?? throw new InvalidOperationException(
                 $"[ParamsSource(\"{sourceName}\")] names no member on {benchmarkClass.Name}.");
+
+        // BenchmarkDotNet requires the source member itself to be public. The
+        // gate searches non-public members too — otherwise a non-public source
+        // would look like "names no member" — so reject it explicitly here.
+        // Without this the gate passes while a real BDN run fails.
+        if (!IsPublicSource(source))
+        {
+            throw new InvalidOperationException(
+                $"[ParamsSource(\"{sourceName}\")] must name a public member — BenchmarkDotNet cannot read it.");
+        }
 
         var raw = source switch
         {
@@ -289,6 +328,37 @@ internal static class BenchmarkSmoke
         }
 
         return sequence.Cast<object?>();
+    }
+
+    private static bool IsPublicSource(MemberInfo source) => source switch
+    {
+        PropertyInfo p => p.GetMethod is { IsPublic: true },
+        FieldInfo f => f.IsPublic,
+        MethodInfo m => m.IsPublic,
+        _ => false,
+    };
+
+    /// <summary>
+    /// Every value of a <c>[ParamsAllValues]</c> member's type, in the order
+    /// BenchmarkDotNet uses: <c>bool</c> is false then true, an enum is its
+    /// declared members, and <c>Nullable&lt;T&gt;</c> is null followed by T's
+    /// values. Any other type has no enumerable value set and is an error —
+    /// BenchmarkDotNet rejects it too.
+    /// </summary>
+    private static IEnumerable<object?> AllValuesOf(Type type, string memberName)
+    {
+        if (Nullable.GetUnderlyingType(type) is { } underlying)
+            return AllValuesOf(underlying, memberName).Prepend(null);
+
+        if (type == typeof(bool))
+            return [false, true];
+
+        if (type.IsEnum)
+            return Enum.GetValues(type).Cast<object?>();
+
+        throw new InvalidOperationException(
+            $"[ParamsAllValues] on {memberName} requires a bool, an enum, or a Nullable of either; " +
+            $"{type.Name} has no enumerable value set.");
     }
 
     /// <summary>
