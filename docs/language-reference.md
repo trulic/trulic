@@ -605,6 +605,13 @@ through silently. The literal's *value* is NFC-normalized at lex time (§3.1.2),
 so `"café"` denotes the same string whether the editor saved the file with a
 precomposed `é` or a combining accent.
 
+**Identifiers.** Identifier and type names are NFC-normalized at lex time, the
+same way as string literal values (§3.1.2): `café` names the same symbol
+whether the editor saved the file with a precomposed `é` or a combining accent,
+so a definition and a reference in different Unicode forms always resolve to
+one symbol. Normalization is silent — no diagnostic — and the canonical NFC
+spelling is what reaches generated code, host bindings, and documentation.
+
 **Keyword casing.** Identifiers are case-sensitive and every keyword has exactly
 one canonical spelling. Type and value constructors are PascalCase (`Option`,
 `Result`, `List`, `Map`, `Some`, `None`); the boolean literals are lowercase
