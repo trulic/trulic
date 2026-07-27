@@ -1154,7 +1154,7 @@ sits.
   the remaining fields match — the entity's own equality decides, and it says
   `Name` is irrelevant. Non-entity fields still compare structurally.
 - **Collections.** `List` equality is element-wise by the element's declared
-  equality; `contains` and dedup follow the same rule, so a list containing
+  equality; `contains` follows the same rule, so a list containing
   one representation of an entity contains every identity-equal
   representation. `Map` equality requires the same key set and compares each
   value by the value type's declared equality.
@@ -1181,8 +1181,8 @@ sits.
   any identity-equal `Buyer`, and asserts nothing about the buyer's
   non-identity fields.
 - **Hashing follows equality.** Equal values hash equal at every level of
-  the recursion, so entity keys and elements behave consistently in hashed
-  and deduplicating contexts.
+  the recursion, so entity keys and elements behave consistently wherever
+  the host relies on hash-based identity.
 
 **Proof-tier caveat (deferred).** The SMT encoder currently maps shapes and
 entities alike to per-name uninterpreted sorts, which cannot express the
