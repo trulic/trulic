@@ -338,6 +338,82 @@ public class EmittedCodeExecutionTests
         Assert.Equal(3L, (long)caller.Invoke(null, new object[] { 6L })!);
     }
 
+    [Fact]
+    public void NfdIdentifierReference_RoundTrips_ThroughEmittedCSharp()
+    {
+        // #579: identifiers are NFC-normalized at lex time, so the NFD
+        // reference below binds the NFC declaration and the emitted C# carries
+        // ONE canonical (NFC) spelling. Roslyn does not normalize identifiers
+        // (NFC and NFD spellings are distinct C# symbols), so emitting mixed
+        // forms would fail to compile with CS0103.
+        var module = TrulicParser.Parse(
+            "module Test.Nfc\n"
+            + "pure Caf\u00e9(x: Int32): Int32\n"
+            + "  verify \"adds one\" { (1) == 2 }\n"
+            + "{ return x + 1; }\n"
+            + "pure Use(x: Int32): Int32\n"
+            + "  verify \"delegates\" { (1) == 2 }\n"
+            + "{ return Cafe\u0301(x); }\n");
+
+        var analysisErrors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(analysisErrors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var emittedText = string.Concat(emitted.Select(e => e.SourceText));
+        Assert.Contains("Caf\u00e9", emittedText);
+        Assert.DoesNotContain("Cafe\u0301", emittedText);
+
+        var assembly = CompileEmitted(emitted);
+        var functionsType = assembly.GetType("Test.Nfc.NfcFunctions");
+        Assert.NotNull(functionsType);
+
+        // The CLR member name is the NFC spelling.
+        var cafe = functionsType!.GetMethod("Caf\u00e9", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(cafe);
+
+        var use = functionsType.GetMethod("Use", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(use);
+        Assert.Equal(6, (int)use!.Invoke(null, new object[] { 5 })!);
+    }
+
+    [Fact]
+    public void NfdIdentifierDeclaration_EmitsNfcCSharpIdentifier()
+    {
+        // Mirror direction: declared NFD, referenced NFC. The emitted C#
+        // identifier — and hence the CLR member name host code or an extern
+        // impl binds to — is still the canonical NFC form.
+        var module = TrulicParser.Parse(
+            "module Test.Nfc2\n"
+            + "pure Cafe\u0301(x: Int32): Int32\n"
+            + "  verify \"adds one\" { (1) == 2 }\n"
+            + "{ return x + 1; }\n"
+            + "pure Use(x: Int32): Int32\n"
+            + "  verify \"delegates\" { (1) == 2 }\n"
+            + "{ return Caf\u00e9(x); }\n");
+
+        var analysisErrors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(analysisErrors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        var emittedText = string.Concat(emitted.Select(e => e.SourceText));
+        Assert.DoesNotContain("Cafe\u0301", emittedText);
+
+        var assembly = CompileEmitted(emitted);
+        var functionsType = assembly.GetType("Test.Nfc2.Nfc2Functions");
+        Assert.NotNull(functionsType);
+        var cafe = functionsType!.GetMethod("Caf\u00e9", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(cafe);
+        Assert.Equal(2, (int)cafe!.Invoke(null, new object[] { 1 })!);
+    }
+
     private static MethodInfo LoadFunction(string source, string functionsTypeName, string methodName)
     {
         var assembly = LoadAssembly(source);
@@ -361,6 +437,11 @@ public class EmittedCodeExecutionTests
         var emitted = CSharpEmitter.Emit(module).ToList();
         Assert.NotEmpty(emitted);
 
+        return CompileEmitted(emitted);
+    }
+
+    private static Assembly CompileEmitted(IReadOnlyList<(string HintName, string SourceText)> emitted)
+    {
         var compilation = CSharpCompilation.Create(
             "ExecAssembly_" + Guid.NewGuid().ToString("N"),
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),

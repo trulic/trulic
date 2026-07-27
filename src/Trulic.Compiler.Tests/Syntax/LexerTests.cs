@@ -343,7 +343,7 @@ public class LexerTests
     public void StringLiteral_NfdSource_IsNormalizedToNfc()
     {
         // #375: string literal VALUES are NFC-normalized at lex time, so
-        // `check value == "café"` behaves identically whether the editor saved
+        // `check value == "caf\u00e9"` behaves identically whether the editor saved
         // the literal as NFC (é) or NFD (e + combining U+0301). Only the value
         // is normalized — the token span still covers the raw source characters.
         var token = FirstNonNewline("\"cafe\u0301\"");
@@ -363,6 +363,61 @@ public class LexerTests
         // the pinned semantics is "string values are NFC", however produced.
         var token = FirstNonNewline("\"cafe\\u0301\"");
         Assert.Equal("caf\u00e9", token.Value);
+    }
+
+    [Fact]
+    public void Identifier_NfdSource_IsNormalizedToNfc()
+    {
+        // #579: identifier token VALUES are NFC-normalized at lex time,
+        // mirroring string literals (#375): a name declared in NFC and
+        // referenced in NFD (editors differ) must be one symbol, not two
+        // visually identical ones. Only the value is normalized — the token
+        // span still covers the raw source characters.
+        var result = Lexer.Tokenize("cafe\u0301");
+        Assert.Empty(result.Diagnostics);
+        var token = result.Tokens.First(t => t.Kind != TokenKind.Newline);
+        Assert.Equal(TokenKind.Identifier, token.Kind);
+        Assert.Equal("caf\u00e9", token.Value);
+        // Span reflects the raw NFD source: five chars, columns 1..6.
+        Assert.Equal(1, token.Column);
+        Assert.Equal(6, token.EndColumn);
+    }
+
+    [Fact]
+    public void Identifier_NfcSource_IsUnchanged()
+    {
+        var result = Lexer.Tokenize("caf\u00e9");
+        Assert.Empty(result.Diagnostics);
+        var token = result.Tokens.First(t => t.Kind != TokenKind.Newline);
+        Assert.Equal(TokenKind.Identifier, token.Kind);
+        Assert.Equal("caf\u00e9", token.Value);
+        Assert.Equal(1, token.Column);
+        Assert.Equal(5, token.EndColumn);
+    }
+
+    [Fact]
+    public void TypeIdentifier_NfdSource_IsNormalizedToNfc()
+    {
+        // Classification (upper-case first char => TypeIdentifier) and the
+        // stored value must both see the canonical form.
+        var result = Lexer.Tokenize("Cafe\u0301");
+        Assert.Empty(result.Diagnostics);
+        var token = result.Tokens.First(t => t.Kind != TokenKind.Newline);
+        Assert.Equal(TokenKind.TypeIdentifier, token.Kind);
+        Assert.Equal("Caf\u00e9", token.Value);
+    }
+
+    [Fact]
+    public void Identifier_CombiningMarkMidWord_ScansAsOneToken()
+    {
+        // A combining mark in continue position must not split the word:
+        // NFD "cafe\u0301s" is one identifier whose value composes to NFC.
+        var result = Lexer.Tokenize("cafe\u0301s");
+        Assert.Empty(result.Diagnostics);
+        var tokens = result.Tokens.Where(t => t.Kind != TokenKind.Newline && t.Kind != TokenKind.Eof).ToList();
+        var token = Assert.Single(tokens);
+        Assert.Equal(TokenKind.Identifier, token.Kind);
+        Assert.Equal("caf\u00e9s", token.Value);
     }
 
     [Fact]
