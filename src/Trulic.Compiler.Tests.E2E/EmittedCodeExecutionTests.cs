@@ -364,8 +364,10 @@ public class EmittedCodeExecutionTests
 
         var emitted = CSharpEmitter.Emit(module).ToList();
         var emittedText = string.Concat(emitted.Select(e => e.SourceText));
-        Assert.Contains("Caf\u00e9", emittedText);
-        Assert.DoesNotContain("Cafe\u0301", emittedText);
+        // Ordinal comparison: the culture-sensitive default treats NFC and NFD
+        // as equal, which is exactly the distinction being pinned here.
+        Assert.Contains("Caf\u00e9", emittedText, StringComparison.Ordinal);
+        Assert.DoesNotContain("Cafe\u0301", emittedText, StringComparison.Ordinal);
 
         var assembly = CompileEmitted(emitted);
         var functionsType = assembly.GetType("Test.Nfc.NfcFunctions");
@@ -404,7 +406,9 @@ public class EmittedCodeExecutionTests
 
         var emitted = CSharpEmitter.Emit(module).ToList();
         var emittedText = string.Concat(emitted.Select(e => e.SourceText));
-        Assert.DoesNotContain("Cafe\u0301", emittedText);
+        // Ordinal — see above: the culture-sensitive default would find the
+        // NFD needle inside the (correct) NFC output.
+        Assert.DoesNotContain("Cafe\u0301", emittedText, StringComparison.Ordinal);
 
         var assembly = CompileEmitted(emitted);
         var functionsType = assembly.GetType("Test.Nfc2.Nfc2Functions");
