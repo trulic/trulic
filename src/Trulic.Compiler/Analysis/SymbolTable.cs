@@ -13,7 +13,17 @@ public record SymbolEntry(string Name, AstNode Declaration, string ModuleName);
 /// </summary>
 public sealed class SymbolTable
 {
-    private static readonly HashSet<string> BuiltInTypeNames = new()
+    /// <summary>
+    /// The built-in type names. Internal rather than private because the SMT
+    /// tier's equality policy carries its own copy of the opaque-scalar subset
+    /// (#367): a name only reaches that table when NOTHING in the parsed module
+    /// set declares it, so the two lists must not drift — a name here that the
+    /// policy does not know falls to its sort family, and a name the policy
+    /// knows that is NOT here would be user-declarable, which is exactly the
+    /// name-trust hole the evidence-based classifier closed.
+    /// `SmtEncodingPolicyScalarTableTests` pins the correspondence.
+    /// </summary>
+    internal static readonly HashSet<string> BuiltInTypeNames = new()
     {
         "Integer", "Int32", "Int64", "Decimal", "String", "Boolean", "Byte",
         "Date", "Time", "DateTime", "Uuid", "Duration",

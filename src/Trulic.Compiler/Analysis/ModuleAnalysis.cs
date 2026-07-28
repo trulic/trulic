@@ -172,6 +172,21 @@ internal sealed class ModuleAnalysis
         _declaredNonAggregates = declaredNonAggregates;
     }
 
+    /// <summary>
+    /// Analyse a module as if it were the entire parsed set.
+    /// <para>
+    /// Prefer the <see cref="Build(ModuleDecl, IReadOnlyList{ModuleDecl})"/>
+    /// overload wherever the full set is available. The equality evidence index
+    /// (#367) classifies a type name by what the parsed set declares, so a
+    /// single-module set reports a legally-imported sibling's `entity`/`shape`
+    /// as undeclared — and an undeclared name whose spelling matches a built-in
+    /// scalar is then compared by value rather than by its declared equality.
+    /// The shipped pipeline always passes the full set (see
+    /// <c>ProofConjectureDispatcher</c> and <c>ModuleVcGenerator</c>); this
+    /// overload exists for single-module callers and tests, where that
+    /// weakening is a hazard to be aware of.
+    /// </para>
+    /// </summary>
     public static ModuleAnalysis Build(ModuleDecl module) => Build(module, new[] { module });
 
     /// <summary>
