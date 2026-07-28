@@ -151,26 +151,84 @@ public static class ExpressionEmitter
             : string.Empty;
 
     /// <summary>
-    /// Emits a match-arm <c>when</c> guard with branch instrumentation
-    /// suspended. Guards are deliberately not branch-instrumented
-    /// (<c>BranchSites.MatchGuard</c>): the arm-index recording already
-    /// captures which arm ran, and a guard is evaluated while probing arms
-    /// the row does not take — an instrumented decision inside it would
-    /// record outcomes the coverage walker gates behind the arm, making
-    /// 100% outcome coverage unsatisfiable.
+    /// Emits a match-arm <c>when</c> guard, instrumented so its outcome is
+    /// part of the trace fingerprint (#403). A guard is its own decision
+    /// point: it gets one branch id, and every leaf of its
+    /// <c>&amp;&amp;</c>/<c>||</c> spine — the operands TCC counts — reports
+    /// an outcome (<c>2i</c> false / <c>2i+1</c> true for leaf <c>i</c>)
+    /// through <c>VerificationContext.RecordGuard</c>, which returns the leaf
+    /// value unchanged so short-circuiting is untouched.
+    /// <para>
+    /// Recording the guard is what keeps the TCC-derived distinct-trace
+    /// obligation satisfiable: TCC charges the guard and each of its
+    /// short-circuit operators, so a guarded match must contribute
+    /// fingerprints per (arm index × guard outcome path), not one per arm.
+    /// Because a guard is evaluated while probing an arm the row may not
+    /// take, its site is gated by the enclosing decision chain rather than by
+    /// the arm — see <c>TrulicCoverage</c>.
+    /// </para>
     /// </summary>
     private static string EmitGuard(AstNode guard)
     {
-        var tracking = _emitBranchTracking;
-        _emitBranchTracking = false;
-        try
-        {
+        if (!_emitBranchTracking)
             return Emit(guard);
-        }
-        finally
+
+        // Allocated before the leaves so any decision nested inside a leaf
+        // gets a larger id, matching the if / match / table convention.
+        var guardBranchId = NextBranchId();
+        var leaves = new List<AstNode>();
+        CollectGuardLeaves(guard, leaves);
+        BranchTableCollector.Record(new EmittedBranchSite(guardBranchId, "guard", guard.Location,
+        [
+            .. leaves.SelectMany((leaf, i) => new[]
+            {
+                new BranchOutcome(2 * i, leaf.Location, leaf.End),
+                new BranchOutcome((2 * i) + 1, leaf.Location, leaf.End),
+            }),
+        ]));
+
+        var leafIndex = 0;
+        return EmitGuardSpine(guard, guardBranchId, ref leafIndex);
+    }
+
+    /// <summary>
+    /// The operands of a guard's top-level <c>&amp;&amp;</c>/<c>||</c> spine,
+    /// in evaluation order. Exactly the leaves
+    /// <c>ComplexityAnalyzer.CountBranchingInCondition</c> stops at, so the
+    /// recorded outcome paths and the TCC charge are derived from one
+    /// decomposition — a boolean operator under a <c>!</c> or inside a call
+    /// argument is a leaf to both.
+    /// </summary>
+    private static void CollectGuardLeaves(AstNode node, List<AstNode> leaves)
+    {
+        if (node is BinaryExpr { Operator: "&&" or "||" } bin)
         {
-            _emitBranchTracking = tracking;
+            CollectGuardLeaves(bin.Left, leaves);
+            CollectGuardLeaves(bin.Right, leaves);
+            return;
         }
+        leaves.Add(node);
+    }
+
+    /// <summary>
+    /// Rebuilds the guard expression with each spine leaf wrapped in its
+    /// outcome recording. Leaf emission keeps branch tracking on, so a
+    /// decision nested inside a leaf (a <c>match</c> in a guard operand) is
+    /// recorded like any other.
+    /// </summary>
+    private static string EmitGuardSpine(AstNode node, int branchId, ref int leafIndex)
+    {
+        if (node is BinaryExpr { Operator: "&&" or "||" } bin)
+        {
+            var left = EmitGuardSpine(bin.Left, branchId, ref leafIndex);
+            var right = EmitGuardSpine(bin.Right, branchId, ref leafIndex);
+            return $"({left} {CommonEmitter.MapOperator(bin.Operator)} {right})";
+        }
+
+        var falseOutcome = 2 * leafIndex;
+        leafIndex++;
+        return "Trulic.Runtime.Verification.VerificationContext.RecordGuard("
+            + $"{branchId}, {falseOutcome}, {falseOutcome + 1}, {Emit(node)})";
     }
 
     /// <summary>
@@ -1141,7 +1199,7 @@ public static class ExpressionEmitter
             var hasGuard = arm.Guard is not null;
 
             // Only an UNGUARDED wildcard is the catch-all. A guarded
-            // wildcard (`_ when cond`) becomes `case _ when cond:`, and
+            // wildcard (`_ when cond`) becomes `case var _ when cond:`, and
             // a guarded concrete pattern carries its guard through as a
             // C# pattern-match `when` clause — without this, guarded arms
             // would collapse to unconditional matches and arms sharing a
@@ -1154,7 +1212,11 @@ public static class ExpressionEmitter
             }
             else
             {
-                var pattern = isWildcard ? "_" : EmitPattern(arm.Pattern);
+                // A guarded wildcard in statement position must be `case var _`:
+                // C# reads a bare `_` in a switch *statement* label as a constant
+                // expression (CS0103), unlike a switch expression where the
+                // discard pattern is spelled `_`.
+                var pattern = isWildcard ? "var _" : EmitPattern(arm.Pattern);
                 var guard = hasGuard ? $" when {EmitGuard(arm.Guard!)}" : "";
                 sb.AppendLine($"{indent}    case {pattern}{guard}:");
             }
@@ -1162,8 +1224,9 @@ public static class ExpressionEmitter
             var bodyIndent = indent + "        ";
             // Record this arm being taken BEFORE the arm body runs. If the
             // body returns / rejects, the recording still happens because
-            // it's emitted first. Guards don't get separate recording —
-            // arm-index suffices to differentiate execution paths.
+            // it's emitted first. A guard has already recorded its own
+            // outcome path (#403) by the time the arm is selected, so the
+            // fingerprint carries both.
             sb.Append(RecordBranchCall(matchBranchId, armIndex, bodyIndent));
             var exits = EmitArmBody(sb, arm.Body, bodyIndent,
                 resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter);

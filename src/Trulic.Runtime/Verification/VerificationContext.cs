@@ -73,6 +73,23 @@ public static class VerificationContext
     }
 
     /// <summary>
+    /// Records a match-arm guard's short-circuit outcome and returns
+    /// <paramref name="value"/> unchanged, so instrumentation composes into a
+    /// C# <c>when</c> clause without changing what it evaluates to (#403).
+    /// One call per leaf of the guard's <c>&amp;&amp;</c>/<c>||</c> spine: the
+    /// leaf reports <paramref name="falseOutcomeId"/> when it evaluates false
+    /// and <paramref name="trueOutcomeId"/> when true, so the recorded
+    /// sequence identifies which conjunct decided the guard. Short-circuiting
+    /// is preserved — an unevaluated leaf records nothing, which is what makes
+    /// the paths distinguishable.
+    /// </summary>
+    public static bool RecordGuard(int branchId, int falseOutcomeId, int trueOutcomeId, bool value)
+    {
+        _current.Value?.RecordBranch(branchId, value ? trueOutcomeId : falseOutcomeId);
+        return value;
+    }
+
+    /// <summary>
     /// Records a binding's value for the value-level execution trace (#344),
     /// when a capture is in flight. Generic so the value is only formatted
     /// (<c>ToString</c>) when <see cref="IVerificationRunContext.CapturesBindings"/>

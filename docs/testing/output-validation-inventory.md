@@ -30,6 +30,7 @@ beyond the one fragment named — treat it as unpinned.
 | Emitted C# (per language form) | `CSharpEmitter` and member emitters | Golden snapshot | `CodegenSnapshotTests` (`Snapshots/<form>.cs`) |
 | Emitted C# (compiles) | `CSharpEmitter` | Round-trip (compile) | `CodeGenCompilationTests` |
 | Emitted C# (behaves) | `ExpressionEmitter`, `ParserEmitter`, function emitters | Round-trip (execute) | `EmittedCodeExecutionTests`, `CodeGenExecutionTests` |
+| Branch/guard trace instrumentation (emitted `RecordBranch` / `RecordGuard` ids and outcomes) | `ExpressionEmitter` | Golden snapshot + round-trip (recorded fingerprints of executed verifies) | `CodegenSnapshotTests` (`branch-instrumentation.cs`, `match-guard.cs`), `GuardTraceCoverageTests` |
 | Generated parser (`ParserEmitter`) | `ParserEmitter` | Golden snapshot + round-trip | `CodegenSnapshotTests` (`parser.cs`), `BoundaryParser*Tests` |
 | Manifest (`compile`-discoverable surface) | `ManifestEmitter` | Golden snapshot | `ManifestEmitterGoldenTests` (`Snapshots/manifest-language-tour.txt`) |
 | Markdown documentation | `DocumentationMarkdownEmitter` | Golden snapshot | `DocumentationMarkdownEmitterTests`, `CodegenSnapshotTests` (doc forms) |

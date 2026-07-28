@@ -2255,6 +2255,8 @@ return match booking {
 
 A capability inside a guard is refused with `TRULIC2085` (fail-closed, non-overridable), naming the capability and pointing at the body binding.
 
+A guard is a decision point in its own right: it adds to the function's complexity (§6.6.2) and its outcome path is recorded on the execution trace, so two rows that land on the same arm for different reasons — vetoed at the first conjunct versus the second — count as distinct traces.
+
 **Exhaustiveness.** A `match` must account for every input, and there are two shapes of the rule:
 
 - **Variant matches** must cover every variant of the union. A missing case warns `TRULIC2077` (naming the union and the uncovered variant); codegen still lowers a runtime guard, so an uncovered input throws rather than returning an undefined result.
@@ -3080,6 +3082,10 @@ So:
 **Why `/ 4`.** The step width keeps routine branching (TCC ≤ 4) at one obligation and adds one per cognitive jump beyond that; calibrated to the example corpus, may be revisited if #273 reveals a better ratio.
 
 **No Overrides**: No annotations, caps, or exemptions are supported in this model.
+
+**What the runtime records.** The obligation is discharged against *distinct execution-trace fingerprints*, so every construct TCC charges must be observable at runtime. Instrumented function bodies record: each `if` / if-expression outcome (then / else), each `match` arm index, each `table` row, and each **guard outcome path** — a guarded arm records, per operand of its `when` condition's `&&` / `||` chain, whether that operand decided the guard. A guarded match therefore contributes fingerprints per (arm index × guard outcome path): a two-arm match whose guard is `a && b && c` can produce four distinct traces (vetoed at `a`, at `b`, at `c`, or satisfied), which is what keeps its `+1` guard and `+1`-per-operator TCC charge satisfiable. Short-circuiting is unchanged — an operand that never evaluates records nothing, which is exactly what makes the paths distinguishable.
+
+`&&` / `||` inside an `if` condition are charged to TCC but *not* recorded: only the enclosing `if`'s outcome is. A single `if` with many short-circuit operators can therefore be charged more distinct traces than its two outcomes can produce.
 
 **TableComplexity (Decision Tables)**
 
