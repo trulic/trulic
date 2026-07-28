@@ -676,10 +676,13 @@ public static class ExpressionEmitter
                 break;
 
             case RejectStatement rej:
-                // #502: with no Result context (e.g. a projection handler,
-                // where rejection semantics are undecided — #370) the fallback
-                // is a thrown exception; `throw` is a statement here, never the
-                // operand of `return` (which emitted the invalid `return throw …`).
+                // With no Result context the fallback is a thrown exception;
+                // `throw` is a statement here, never the operand of `return`
+                // (which emitted the invalid `return throw …`). Post-#370 no
+                // analysed program reaches this: a `reject` in a projection
+                // handler requires the projection's `rejects` contract
+                // (TRULIC2095), which supplies the Result context. It stays as
+                // the fail-loud path for codegen invoked without analysis.
                 if (resultReturnType is not null && resultErrorType is not null)
                     sb.AppendLine($"{indent}return {EmitResultError(rej.Error, resultReturnType, resultErrorType)};");
                 else

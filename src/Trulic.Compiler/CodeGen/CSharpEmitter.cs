@@ -234,21 +234,23 @@ public static class CSharpEmitter
             yield return ($"{decl.Name}.g.cs", Wrap(sb.ToString()));
         }
 
+        // Map of function name → rejection type for auto-propagation codegen.
+        // Built once for the module: both function bodies and rejecting
+        // projection handlers (#370) propagate a callee's rejection through it.
+        var allFunctions = allModules is not null
+            ? allModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>())
+            : functions;
+        var rejectingFunctions = new Dictionary<string, string>();
+        foreach (var f in allFunctions)
+        {
+            var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
+            if (effectiveRejects is not null && !rejectingFunctions.ContainsKey(f.Name))
+                rejectingFunctions[f.Name] = CommonEmitter.ResolveType(effectiveRejects);
+        }
+
         // Emit functions as a static class per module
         if (functions.Count > 0)
         {
-            // Build a map of function name → rejection type for auto-propagation codegen
-            var allFunctions = allModules is not null
-                ? allModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>())
-                : functions;
-            var rejectingFunctions = new Dictionary<string, string>();
-            foreach (var f in allFunctions)
-            {
-                var effectiveRejects = ExternContracts.GetEffectiveRejects(f);
-                if (effectiveRejects is not null && !rejectingFunctions.ContainsKey(f.Name))
-                    rejectingFunctions[f.Name] = CommonEmitter.ResolveType(effectiveRejects);
-            }
-
             // Infer emit types from function bodies and transitive calls
             var inferredEmits = IntentInferrer.InferEmits(module, allModules);
 
@@ -281,7 +283,7 @@ public static class CSharpEmitter
         // its state shape share a name by convention.
         foreach (var decl in projections)
         {
-            var body = ProjectionEmitter.Emit(decl);
+            var body = ProjectionEmitter.Emit(decl, rejectingFunctions);
             yield return ($"{EmittedTypeNames.ForProjection(decl.Name)}.g.cs", Wrap(body));
         }
 

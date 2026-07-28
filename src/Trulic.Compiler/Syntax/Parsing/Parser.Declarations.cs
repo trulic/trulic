@@ -1120,6 +1120,16 @@ public sealed partial class Parser
             help: "projections declare the event union they fold: `projection Dashboard handles OrderEvent { ... }`");
         var eventType = ParseTypeRefInternal();
 
+        // #370: the optional error channel. Spelled exactly like a function's —
+        // `rejects <TypeRef>` after the clause that shapes the result — so one
+        // rejection contract syntax covers every declaration that has one.
+        TypeRef? rejects = null;
+        if (Kind == TokenKind.Rejects)
+        {
+            Advance();
+            rejects = ParseTypeRefInternal();
+        }
+
         Expect(TokenKind.LBrace, $"to open projection `{name.Value}`");
         SkipNewlines();
 
@@ -1160,13 +1170,13 @@ public sealed partial class Parser
         var verifies = new List<VerifyBlock>();
         while (Kind == TokenKind.Verify)
         {
-            verifies.Add(ParseProjectionVerifyBlock());
+            verifies.Add(ParseProjectionVerifyBlock(name.Value, eventType, rejects));
             SkipNewlines();
         }
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, $"to close projection `{name.Value}`");
-        return Spanned(new ProjectionDecl(name.Value, eventType, initBlock, handlers, verifies, loc));
+        return Spanned(new ProjectionDecl(name.Value, eventType, rejects, initBlock, handlers, verifies, loc));
     }
 
     private WhenHandler ParseWhenHandler()
@@ -1400,9 +1410,18 @@ public sealed partial class Parser
         /// <summary>Transition verifies: pattern, equality, rejects.</summary>
         Transition,
 
-        /// <summary>Projection verifies: pattern, equality.</summary>
+        /// <summary>Projection verifies: pattern, equality, and — only when the
+        /// projection declares a <c>rejects</c> contract (#370) — rejects.</summary>
         Projection,
     }
+
+    /// <summary>
+    /// The enclosing projection's header, carried into its verify rows so the
+    /// <c>rejects</c> expectation can be admitted (contract declared) or refused
+    /// with a message that names the projection, its event union, and the fix.
+    /// </summary>
+    private readonly record struct ProjectionVerifyContext(
+        string Name, TypeRef EventUnion, TypeRef? Rejects);
 
     private VerifyBlock ParseFunctionVerifyBlock()
     {
@@ -1475,7 +1494,8 @@ public sealed partial class Parser
         return ParseExpr();
     }
 
-    private VerifyExpectation ParseVerifyExpectation(VerifyExpectationSet set)
+    private VerifyExpectation ParseVerifyExpectation(
+        VerifyExpectationSet set, ProjectionVerifyContext? projection = null)
     {
         var loc = Loc;
         switch (Kind)
@@ -1486,7 +1506,11 @@ public sealed partial class Parser
             case TokenKind.EqualEqual:
                 return ParseEqualityExpectation(set, loc);
 
-            case TokenKind.Rejects when set != VerifyExpectationSet.Projection:
+            // #370: a projection verify may state a rejection only when the
+            // projection declared the error union its handlers produce; without
+            // the contract the fold is total, so the row could never be met.
+            case TokenKind.Rejects
+                when set != VerifyExpectationSet.Projection || projection?.Rejects is not null:
                 {
                     Advance();
                     var error = ParseExpr();
@@ -1494,10 +1518,17 @@ public sealed partial class Parser
                 }
 
             case TokenKind.Rejects:
-                throw Error(
-                    "projection verifies cannot use `rejects` — folding events over a projection is total and never rejects",
-                    Current,
-                    help: "assert the folded state instead: `[events...] is { Field: value }` or `== value`");
+                {
+                    var name = projection?.Name ?? "this projection";
+                    var union = projection is { } p ? p.EventUnion.Format() : "Event";
+                    throw Error(
+                        $"projection `{name}` declares no `rejects` contract, so folding its events "
+                        + "is total and never rejects",
+                        Current,
+                        help: "declare the error union on the projection header "
+                            + $"(`projection {name} handles {union} rejects SomeError`), or assert the "
+                            + "folded state instead: `[events...] is { Field: value }`");
+                }
 
             case TokenKind.LessEqual:
             case TokenKind.GreaterEqual:
@@ -2147,8 +2178,10 @@ public sealed partial class Parser
         return Spanned(new VerifyAssertion([call], expectation, loc));
     }
 
-    private VerifyBlock ParseProjectionVerifyBlock()
+    private VerifyBlock ParseProjectionVerifyBlock(
+        string projectionName, TypeRef eventUnion, TypeRef? rejects)
     {
+        var context = new ProjectionVerifyContext(projectionName, eventUnion, rejects);
         var loc = Loc;
         Advance(); // verify
 
@@ -2159,7 +2192,7 @@ public sealed partial class Parser
         var assertions = new List<VerifyAssertion>();
         while (Kind == TokenKind.LBracket)
         {
-            assertions.Add(ParseProjectionVerifyAssertion());
+            assertions.Add(ParseProjectionVerifyAssertion(context));
             if (Kind != TokenKind.Newline)
                 break;
             SkipNewlines();
@@ -2170,7 +2203,7 @@ public sealed partial class Parser
         return Spanned(new VerifyBlock(name, assertions, Array.Empty<string>(), loc));
     }
 
-    private VerifyAssertion ParseProjectionVerifyAssertion()
+    private VerifyAssertion ParseProjectionVerifyAssertion(ProjectionVerifyContext context)
     {
         var loc = Loc;
         Advance(); // [
@@ -2181,7 +2214,7 @@ public sealed partial class Parser
         var eventList = Spanned(new ListExpr(events, loc) { TrailingComma = eventsTrailingComma });
 
         SkipNewlines();
-        var expectation = ParseVerifyExpectation(VerifyExpectationSet.Projection);
+        var expectation = ParseVerifyExpectation(VerifyExpectationSet.Projection, context);
         return Spanned(new VerifyAssertion([eventList], expectation, loc));
     }
 }

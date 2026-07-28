@@ -420,6 +420,9 @@ public static class DocumentationJsonEmitter
         w.WriteStartObject();
         w.WriteString("name", projection.Name);
         w.WriteString("handles", projection.EventUnion.Format());
+        // #370: the declared error channel, absent when the fold is total.
+        if (projection.Rejects is not null)
+            w.WriteString("rejects", projection.Rejects.Format());
 
         // The parser models `init { ... }` as a Block whose Statements list
         // is always empty and whose TrailingExpr is a synthetic

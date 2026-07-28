@@ -15,12 +15,19 @@ namespace Trulic.Compiler.Analysis;
 ///   No TCC scaling — an arrow is structurally bounded.
 /// - Every non-trivial projection `when` handler must be exercised by at least one
 ///   verify event sequence. A handler is trivial iff its body is exactly
-///   <c>return state;</c>. No rejections (projections are total) and no TCC scaling.
+///   <c>return state;</c>. No TCC scaling. A projection that declares a
+///   <c>rejects</c> contract owes the function-shaped rejection obligations too,
+///   and its rejection verify rows only credit the prefix of their event list
+///   that the short-circuiting fold actually runs.
 /// </summary>
 public sealed class ContractValidator
 {
     private readonly SymbolTable _symbols;
     private readonly List<Diagnostic> _diagnostics = new();
+
+    /// <summary>The module's own functions, indexed for callee resolution —
+    /// needed to decide whether a projection handler is reject-capable.</summary>
+    private Dictionary<string, FunctionDecl> _moduleFunctions = new(StringComparer.Ordinal);
 
     public ContractValidator(SymbolTable symbols)
     {
@@ -29,6 +36,10 @@ public sealed class ContractValidator
 
     public IReadOnlyList<Diagnostic> Validate(ModuleDecl module)
     {
+        if (module is null) throw new ArgumentNullException(nameof(module));
+
+        _moduleFunctions = RejectionSites.IndexModuleFunctions(module);
+
         foreach (var decl in module.Declarations)
         {
             switch (decl)
@@ -176,16 +187,23 @@ public sealed class ContractValidator
     /// "non-trivial" if its body does anything beyond <c>return state;</c> — a
     /// pass-through has no behavior to drift against. Each non-trivial handler
     /// must be exercised by at least one verify event sequence (a list whose
-    /// elements include an event of the handler's variant). No rejections —
-    /// projections are total folds; no TCC scaling — a single-event reducer
-    /// step is structurally bounded.
+    /// elements include an event of the handler's variant). No TCC scaling — a
+    /// single-event reducer step is structurally bounded.
+    /// <para>
+    /// A projection that declares a <c>rejects</c> contract (#370) additionally
+    /// owes the same three rejection obligations a function does: every variant
+    /// a handler produces needs a rejection verify row (TRULIC3002), a rejected
+    /// variant must belong to the declared union (TRULIC3004), and a declared
+    /// variant no handler produces is a dead contract member (TRULIC3003).
+    /// </para>
     /// </summary>
     private void ValidateProjection(ProjectionDecl projection)
     {
         if (projection.Handlers.Count == 0)
             return;
 
-        var verifiedVariants = CollectProjectionVerifiedVariants(projection);
+        var (verifiedVariants, verifiedRejections) =
+            CollectProjectionVerifyTally(projection, RejectCapableVariants(projection));
 
         foreach (var handler in projection.Handlers)
         {
@@ -199,6 +217,50 @@ public sealed class ContractValidator
                     $"Projection '{projection.Name}' handler for '{handler.EventVariantName}' has non-trivial body but no verify case exercises it",
                     DiagnosticSeverity.Error,
                     handler.Location));
+            }
+        }
+
+        if (projection.Rejects is null)
+            return;
+
+        var rejectsTypeName = projection.Rejects.Name;
+        var declaredVariants = GetErrorVariants(rejectsTypeName);
+        var uses = new List<RejectionUse>();
+        foreach (var handler in projection.Handlers)
+            uses.AddRange(CollectRejectionUses(handler.Body));
+        var usedVariants = new HashSet<string>(uses.Select(u => u.Variant), StringComparer.Ordinal);
+
+        // Obligation: each rejection a handler can produce owes a verify row.
+        foreach (var used in usedVariants)
+        {
+            if (!verifiedRejections.Contains(used))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.MissingRejectionVerification,
+                    $"Rejection '{used}' is used in projection '{projection.Name}' but has no verification",
+                    DiagnosticSeverity.Warning,
+                    projection.Location));
+            }
+        }
+
+        // Obligation: closed rejection set.
+        ValidateClosedRejectionSet(
+            uses, rejectsTypeName, declaredVariants,
+            $"projection '{projection.Name}'", projection.Location);
+
+        if (declaredVariants is null)
+            return;
+
+        // Obligation: dead contract members.
+        foreach (var declared in declaredVariants)
+        {
+            if (!usedVariants.Contains(declared))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DeadContractMember,
+                    $"Rejection variant '{declared}' is declared in '{rejectsTypeName}' but never used in projection '{projection.Name}'",
+                    DiagnosticSeverity.Warning,
+                    projection.Location));
             }
         }
     }
@@ -219,29 +281,84 @@ public sealed class ContractValidator
     }
 
     /// <summary>
-    /// Collects the set of event-variant names referenced by any element of any
-    /// verify event-list assertion on the projection. A single multi-event
-    /// verify case covers each handler whose variant appears in its list.
+    /// Single pass over a projection's verify rows, yielding the event-variant
+    /// names any row's event list actually exercises and the rejection variants
+    /// any row expects.
+    /// <para>
+    /// How much of an event list a row proves depends on whether it rejects.
+    /// A non-rejecting (<c>is</c>) row folds to completion, so every event in
+    /// its list runs and every handler it names is exercised. A <c>rejects</c>
+    /// row does not: the emitted <c>Replay</c> returns the first error verbatim
+    /// and never applies the remaining events. Such a row therefore credits
+    /// only the prefix of its list up to <em>and including</em> the first event
+    /// whose handler is reject-capable — events dispatched to handlers that
+    /// cannot reject are guaranteed to run, and the first reject-capable
+    /// handler is guaranteed to be reached, but nothing after it is. Appending
+    /// a provably-dead event to a rejection row must not discharge that
+    /// handler's TRULIC3001.
+    /// </para>
+    /// <para>
+    /// Reject-capability comes from <see cref="RejectionSites.IsRejectCapable"/>
+    /// — the same determination that drives TRULIC2095 — so the coverage rule
+    /// and the contract rule can never disagree. An event literal whose variant
+    /// cannot be read is credited to nothing and truncates nothing.
+    /// </para>
     /// </summary>
-    private static HashSet<string> CollectProjectionVerifiedVariants(ProjectionDecl projection)
+    private static (HashSet<string> Events, HashSet<string> Rejections)
+        CollectProjectionVerifyTally(ProjectionDecl projection, HashSet<string> rejectCapableVariants)
     {
-        var variants = new HashSet<string>();
+        var variants = new HashSet<string>(StringComparer.Ordinal);
+        var rejections = new HashSet<string>(StringComparer.Ordinal);
         foreach (var verify in projection.VerifyBlocks)
         {
             foreach (var assertion in verify.Assertions)
             {
+                var shortCircuits = assertion.Expected.RejectsValue is not null;
+                if (shortCircuits)
+                {
+                    var rejected = ExtractVariantName(assertion.Expected.RejectsValue!);
+                    if (rejected is not null)
+                        rejections.Add(rejected);
+                }
+
                 if (assertion.Inputs.Count == 0 || assertion.Inputs[0] is not ListExpr eventList)
                     continue;
                 foreach (var evt in eventList.Elements)
                 {
                     var name = ExtractEventVariantName(evt);
-                    if (name is not null)
-                        variants.Add(name);
+                    if (name is null)
+                        continue;
+                    variants.Add(name);
+                    if (shortCircuits && rejectCapableVariants.Contains(name))
+                        break; // the fold stops here — the rest is dead
                 }
             }
         }
-        return variants;
+        return (variants, rejections);
     }
+
+    /// <summary>
+    /// The event variants whose handler can reject, so a rejection verify row
+    /// knows where its fold stops. Empty without a contract: a projection with
+    /// no <c>rejects</c> clause is total, and any reject-capable handler in it
+    /// is already TRULIC2095.
+    /// </summary>
+    private HashSet<string> RejectCapableVariants(ProjectionDecl projection)
+    {
+        var capable = new HashSet<string>(StringComparer.Ordinal);
+        if (projection.Rejects is null)
+            return capable;
+
+        foreach (var handler in projection.Handlers)
+        {
+            if (RejectionSites.IsRejectCapable(handler.Body, ResolveCallee))
+                capable.Add(handler.EventVariantName);
+        }
+        return capable;
+    }
+
+    private FunctionDecl? ResolveCallee(string? qualifier, string name) =>
+        RejectionSites.ResolveCallee(qualifier, name, _symbols, _moduleFunctions);
 
     /// <summary>
     /// Extracts the variant name from an event literal. Construct expressions
@@ -350,15 +467,16 @@ public sealed class ContractValidator
         // body, plus check clauses — `check ... rejects V` constructs V
         // through the emitted guard, so V is producible (and still owes a
         // rejection verify row via obligation 2).
-        var usedVariants = func.Body is not null
-            ? CollectRejectVariants(func.Body)
-            : new HashSet<string>();
+        var uses = func.Body is not null
+            ? CollectRejectionUses(func.Body)
+            : new List<RejectionUse>();
         foreach (var check in func.Checks)
         {
-            var checkVariant = ExtractVariantName(check.RejectsExpr);
-            if (checkVariant is not null)
-                usedVariants.Add(checkVariant);
+            var checkUse = DescribeRejectionUse(check.RejectsExpr, check.RejectsExpr.Location);
+            if (checkUse is not null)
+                uses.Add(checkUse.Value);
         }
+        var usedVariants = new HashSet<string>(uses.Select(u => u.Variant), StringComparer.Ordinal);
 
         // Obligation 2: each rejection kind used must have a verification
         foreach (var used in usedVariants)
@@ -374,20 +492,12 @@ public sealed class ContractValidator
         }
 
         // Obligation 3: closed rejection set
+        ValidateClosedRejectionSet(
+            uses, rejectsTypeName, declaredVariants,
+            $"function '{func.Name}'", func.Location);
+
         if (declaredVariants is not null)
         {
-            foreach (var used in usedVariants)
-            {
-                if (!declaredVariants.Contains(used))
-                {
-                    _diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.ClosedRejectionSetViolation,
-                        $"Rejection '{used}' is not a variant of '{rejectsTypeName}' in function '{func.Name}'",
-                        DiagnosticSeverity.Error,
-                        func.Location));
-                }
-            }
-
             // Obligation 4: dead contract members
             foreach (var declared in declaredVariants)
             {
@@ -430,72 +540,116 @@ public sealed class ContractValidator
         return null;
     }
 
-    /// <summary>Walk a function body collecting variant names from reject statements.</summary>
-    private HashSet<string> CollectRejectVariants(Block block)
-    {
-        var variants = new HashSet<string>();
-        CollectRejectVariantsFromBlock(block, variants);
-        return variants;
-    }
+    /// <summary>
+    /// One rejection the code can produce: the bare variant name, the union it
+    /// was written against (<c>null</c> when written bare, e.g. an
+    /// <c>ExternFault</c> alias), and where it was written.
+    /// </summary>
+    private readonly record struct RejectionUse(string Variant, string? Union, SourceLocation Location);
 
-    private void CollectRejectVariantsFromBlock(Block block, HashSet<string> variants)
+    /// <summary>
+    /// Every <c>reject</c> statement under a body, found via the shared
+    /// <see cref="AstWalk.Children"/> surface so a reject nested in any
+    /// expression or statement form is reached (a hand-enumerated walk silently
+    /// missed whole node kinds — the #468 traversal-hole class).
+    /// </summary>
+    private static List<RejectionUse> CollectRejectionUses(AstNode root)
     {
-        foreach (var stmt in block.Statements)
-            CollectRejectVariantsFromNode(stmt, variants);
+        var uses = new List<RejectionUse>();
+        Collect(root);
+        return uses;
 
-        if (block.TrailingExpr is not null)
-            CollectRejectVariantsFromNode(block.TrailingExpr, variants);
-    }
-
-    private void CollectRejectVariantsFromNode(AstNode node, HashSet<string> variants)
-    {
-        // Recurse through every node that can transitively hold a `reject`
-        // statement — a `reject` lives in a Block, and Blocks reach the body
-        // via match arms, if branches, and value-bearing statements.
-        switch (node)
+        void Collect(AstNode node)
         {
-            case RejectStatement reject:
-                var name = ExtractVariantName(reject.Error);
-                if (name is not null)
-                    variants.Add(name);
-                break;
-            case Block block:
-                CollectRejectVariantsFromBlock(block, variants);
-                break;
-            case IfStatement ifStmt:
-                CollectRejectVariantsFromNode(ifStmt.Condition, variants);
-                CollectRejectVariantsFromBlock(ifStmt.ThenBlock, variants);
-                if (ifStmt.ElseBlock is not null)
-                    CollectRejectVariantsFromBlock(ifStmt.ElseBlock, variants);
-                break;
-            case IfExpr ifExpr:
-                CollectRejectVariantsFromNode(ifExpr.Condition, variants);
-                CollectRejectVariantsFromNode(ifExpr.ThenBranch, variants);
-                CollectRejectVariantsFromNode(ifExpr.ElseBranch, variants);
-                break;
-            case MatchExpr matchExpr:
-                CollectRejectVariantsFromNode(matchExpr.Subject, variants);
-                foreach (var arm in matchExpr.Arms)
-                {
-                    if (arm.Guard is not null)
-                        CollectRejectVariantsFromNode(arm.Guard, variants);
-                    CollectRejectVariantsFromNode(arm.Body, variants);
-                }
-                break;
-            case LetStatement let:
-                CollectRejectVariantsFromNode(let.Value, variants);
-                break;
-            case ReturnStatement ret:
-                CollectRejectVariantsFromNode(ret.Value, variants);
-                break;
-            case EmitStatement emit:
-                CollectRejectVariantsFromNode(emit.Event, variants);
-                break;
-            case ExprStatement exprStmt:
-                CollectRejectVariantsFromNode(exprStmt.Expression, variants);
-                break;
+            if (node is RejectStatement reject
+                && DescribeRejectionUse(reject.Error, reject.Location) is { } use)
+            {
+                uses.Add(use);
+            }
+            foreach (var child in AstWalk.Children(node))
+                Collect(child);
         }
     }
+
+    /// <summary>
+    /// Splits a written rejection value into its variant and the union it names.
+    /// <c>E2.Boom</c> and <c>E2.Boom { ... }</c> both yield <c>("Boom", "E2")</c>;
+    /// a bare <c>Boom</c> yields a null union.
+    /// </summary>
+    private static RejectionUse? DescribeRejectionUse(AstNode error, SourceLocation location) => error switch
+    {
+        QualifiedIdentifierExpr q => new RejectionUse(
+            q.Parts[^1],
+            q.Parts.Count > 1 ? string.Join(".", q.Parts.Take(q.Parts.Count - 1)) : null,
+            location),
+        IdentifierExpr id => new RejectionUse(id.Name, null, location),
+        CallExpr call => DescribeRejectionUse(call.Target, location),
+        ConstructExpr construct => new RejectionUse(
+            LastSegment(construct.Type.Name),
+            QualifierOf(construct.Type.Name),
+            location),
+        _ => null,
+    };
+
+    private static string? QualifierOf(string qualified)
+    {
+        var idx = qualified.LastIndexOf('.');
+        return idx <= 0 ? null : qualified.Substring(0, idx);
+    }
+
+    /// <summary>
+    /// The closed rejection set: a <c>reject</c> may only produce a variant of
+    /// the declared union. The comparison is on the RESOLVED owning declaration,
+    /// not the bare variant name — two unions may each declare <c>Boom</c>, and
+    /// a name-only comparison lets <c>rejects E1</c> accept <c>reject E2.Boom</c>
+    /// and hands the emitter a value whose type does not match the declared
+    /// <c>Result</c> error parameter (C# CS1503 at build time). When the written
+    /// union resolves to a different error declaration the diagnostic names both
+    /// unions, so the mismatch is readable; otherwise it falls back to plain
+    /// variant membership. Both spellings are reported at the offending site.
+    /// </summary>
+    private void ValidateClosedRejectionSet(
+        IReadOnlyList<RejectionUse> uses,
+        string rejectsTypeName,
+        HashSet<string>? declaredVariants,
+        string subject,
+        SourceLocation fallbackLocation)
+    {
+        var declaredUnion = ResolveErrorDecl(rejectsTypeName);
+        var reported = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var use in uses)
+        {
+            var key = (use.Union ?? "") + "." + use.Variant;
+            if (!reported.Add(key))
+                continue;
+
+            if (declaredUnion is not null
+                && use.Union is not null
+                && ResolveErrorDecl(use.Union) is { } writtenUnion
+                && !ReferenceEquals(writtenUnion, declaredUnion))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ClosedRejectionSetViolation,
+                    $"Rejection '{use.Variant}' is a variant of '{use.Union}', not of '{rejectsTypeName}', in {subject}",
+                    DiagnosticSeverity.Error,
+                    use.Location));
+                continue;
+            }
+
+            if (declaredVariants is not null && !declaredVariants.Contains(use.Variant))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ClosedRejectionSetViolation,
+                    $"Rejection '{use.Variant}' is not a variant of '{rejectsTypeName}' in {subject}",
+                    DiagnosticSeverity.Error,
+                    fallbackLocation));
+            }
+        }
+    }
+
+    private ErrorDecl? ResolveErrorDecl(string name) =>
+        _symbols.ResolveType(name)?.Declaration as ErrorDecl;
 
     /// <summary>Extract a variant name from a reject/verify expression.</summary>
     private static string? ExtractVariantName(AstNode node)

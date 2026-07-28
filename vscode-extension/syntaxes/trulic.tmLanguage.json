@@ -1002,7 +1002,7 @@
     },
     "projectionDefs": {
       "name": "meta.projection.trulic",
-      "begin": "\\b(projection)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s+\\b(handles)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\{)",
+      "begin": "\\b(projection)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s+\\b(handles)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(?:\\b(rejects)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*)?(\\{)",
       "beginCaptures": {
         "1": {
           "name": "storage.type.projection.trulic"
@@ -1017,6 +1017,12 @@
           "name": "entity.name.union.trulic"
         },
         "5": {
+          "name": "keyword.control.trulic"
+        },
+        "6": {
+          "name": "entity.name.union.trulic"
+        },
+        "7": {
           "name": "punctuation.section.block.begin.trulic"
         }
       },

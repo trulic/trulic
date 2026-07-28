@@ -154,7 +154,11 @@ public static class HoverProvider
     {
         var sb = new StringBuilder();
         sb.Append("```trulic\nprojection ").Append(p.Name);
-        sb.Append(" handles ").AppendLine(p.EventUnion.Name);
+        sb.Append(" handles ").Append(p.EventUnion.Name);
+        // #370: the declared error channel is part of the projection's contract.
+        if (p.Rejects is not null)
+            sb.Append(" rejects ").Append(p.Rejects.Name);
+        sb.AppendLine();
         sb.Append("```");
         return sb.ToString();
     }

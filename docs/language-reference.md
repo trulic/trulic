@@ -1835,13 +1835,68 @@ projection UserDashboard handles OrderEvent {
 
 **Completeness**: Every variant of the event union must have a `when` handler. The compiler reports `TRULIC2029` (error) for any unhandled variant, preventing events from being silently ignored.
 
-**Total Purity**: Projections are strictly `(State, Event) -> State`. They cannot access databases, external services, or side effects, guaranteeing determinism and replayability.
+**Total Purity**: Projections cannot access databases, external services, or side effects, guaranteeing determinism and replayability.
 
 **Implicit State Parameter**: Within each `when` handler, the current projection state is available via the implicit `state` parameter.
 
 **Tag Propagation**: Governance tags (`@PII`, `@Secret`) automatically propagate from events to projection state through taint accumulation, preventing accidental data exposure.
 
 **Host Mapping (Proposed)**: Tooling can emit reducer functions suitable for event sourcing frameworks, maintaining idiomatic host-language patterns.
+
+### The Error Channel
+
+A projection is a **total** `(State, Event) -> State` fold by default. A `when` handler that could fail — a `reject` statement, or a call to a function that declares `rejects` — is refused with **`TRULIC2095`**, naming the offending operation. Totality is what makes "what is the state now" answerable: by the time an event exists it is a fact, and validation belongs in the domain functions that ran before it was committed.
+
+A projection that genuinely derives a failure from the stream opts in with a `rejects` clause on its header — the same spelling a function uses after its return type:
+
+```trulic ignore
+error LedgerError {
+  PaymentBeforeSubmission(OrderId: Uuid)
+}
+
+projection PaymentLedger handles OrderEvent rejects LedgerError {
+  init {
+    Submitted: false,
+    Received: 0.00,
+  }
+
+  when OrderSubmitted(evt) {
+    return state with { Submitted: true };
+  }
+
+  when PaymentCaptured(evt) {
+    if (state.Submitted == false) {
+      reject LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId };
+    }
+    return state with { Received: state.Received + evt.Amount };
+  }
+
+  when InventoryReserved(evt) {
+    return state;
+  }
+}
+```
+
+**Fold type**: with a contract the fold's result becomes `Result<State, E>`.
+
+**Short-circuit replay**: replay stops at the first rejection. The events after it are **never applied** and the read model is not advanced — the replay yields the error, not a partially-folded state. A partial view is not a view.
+
+**Closed set**: a handler may only reject variants of the declared union (`TRULIC3004`), and a callee rejecting a different union is `TRULIC2028` — exactly the rules a function's contract obeys.
+
+**Total `init`**: the `init` block is the fold's identity element. It takes no event, so it stays total under either regime; a reject-capable operation there is `TRULIC2095` even when a contract is declared.
+
+**Verification obligations**: unchanged for the happy path — every non-trivial handler must be exercised by at least one verify event sequence, with no TCC scaling (a single-event reducer step is structurally bounded). A contract adds the function-shaped rejection obligations: each variant a handler can produce owes a verify row expecting it (`TRULIC3002`), and a declared variant no handler produces is a dead contract member (`TRULIC3003`). A rejection row is written with the `rejects` expectation, legal only when the contract is declared:
+
+```trulic ignore
+verify "a capture before submission aborts the replay" {
+  [
+    OrderEvent.PaymentCaptured { OrderId: "…", Amount: 12.50, At: "…" },
+    OrderEvent.PaymentCaptured { OrderId: "…", Amount: 99.00, At: "…" },
+  ] rejects LedgerError.PaymentBeforeSubmission
+}
+```
+
+**Host Mapping (Proposed)**: the reducer exposes `Initial`, `Apply(state, event)`, and `Replay(events)`. Under a contract `Apply` and `Replay` return `Result<State, E>`; `Replay`'s loop is where the short-circuit lives.
 
 ### Benefits
 

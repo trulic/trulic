@@ -9,6 +9,40 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **BREAKING: projections get a declared error channel — `rejects` with
+  short-circuit fold semantics** (#370). A projection is a total
+  `(State, Event) -> State` fold by default, and a reject-capable operation
+  in a `when` handler — a `reject` statement, or a call to a function that
+  declares `rejects` — is now **TRULIC2095**, a band-2 non-overridable error
+  naming the offending operation. Previously such a handler had undefined
+  behavior: codegen had no error channel and lowered `reject` to a thrown
+  exception outside any Result contract. A projection that genuinely derives
+  a failure from the stream opts in with `rejects <ErrorUnion>` on its header,
+  spelled exactly like a function's clause:
+  `projection PaymentLedger handles OrderEvent rejects LedgerError`. With the
+  contract the fold's result becomes `Result<State, E>` and `Replay`
+  **short-circuits on the first rejection** — the events after it are never
+  applied and the read model is not advanced. The emitted reducer surface is
+  `Initial`, `Apply(state, event)`, and `Replay(events)` /
+  `Replay(state, events)`. The `init` block is the fold's identity element and
+  stays total under either regime. Handlers carry the function-shaped
+  obligations: rejected variants must belong to the declared union
+  (TRULIC3004), a callee rejecting another union is TRULIC2028, each produced
+  variant owes a `rejects` verify row (TRULIC3002), and an unused declared
+  variant is a dead contract member (TRULIC3003); the happy-path obligation
+  (one verify sequence per non-trivial handler, no TCC scaling) is unchanged.
+  Projection verify rows may now state `rejects Error.Variant`, but only when
+  the contract is declared. A `rejects` verify row credits only the prefix of
+  its event list that the short-circuiting fold actually runs — up to and
+  including the first event whose handler is reject-capable — so appending a
+  provably-dead event cannot discharge another handler's TRULIC3001.
+  Documented in `docs/language-reference.md` §3.14. No corpus module was
+  affected — no existing projection rejected.
+  **Source-level break for consumers of the public AST**: `ProjectionDecl`
+  gained a positional record parameter, `TypeRef? Rejects`, in the middle of
+  its signature (after `EventUnion`, before `InitBlock`). Positional
+  construction and deconstruction of `ProjectionDecl` must be updated.
+
 - **BREAKING: constrained aliases are nominally isolated at `==`/`!=` and in
   direct-call argument positions** (#374). `==`/`!=` mixing two distinct
   aliases (`userId == orderId`, both aliasing `Integer`) is TRULIC2093; an
@@ -36,6 +70,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Money.public.txt` ABI pin is retired.
 
 ### Fixed
+
+- **BREAKING: the closed rejection set is closed over the union, not the
+  variant name** (#370, TRULIC3004). Two error declarations may each declare a
+  variant of the same name, and the closed-set check compared bare names — so
+  a function or projection declaring `rejects E1` silently accepted
+  `reject E2.Boom`, passed `compile check` with zero diagnostics, and emitted
+  `Result.Error<…, E1>(E2.Boom)`, which the C# compiler rejects with CS1503.
+  The comparison is now on the resolved owning declaration; when the written
+  union differs the diagnostic names the variant and both unions and points at
+  the offending `reject` / `check … rejects` rather than the declaration
+  header. Plain variant membership is reported exactly as before when the
+  written union is absent or unresolvable. Programs that relied on the hole
+  were never compilable, but they now fail at `compile check` instead of at
+  build time.
 
 - **Match guards no longer make TRULIC3005 unsatisfiable** (#403). A `when`
   guard adds to a function's TCC (`+1` for the guard, `+1` per `&&`/`||`
