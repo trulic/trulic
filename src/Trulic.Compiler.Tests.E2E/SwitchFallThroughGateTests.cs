@@ -210,6 +210,65 @@ public class SwitchFallThroughGateTests
             .Where(e => e.HintName.Contains("Functions", StringComparison.Ordinal))
             .Select(e => e.SourceText.ReplaceLineEndings("\n")));
 
+    /// <summary>
+    /// The class of test that was missing, and the only kind that would have
+    /// caught the round-2 false negative (#598 review): emit → Roslyn → EXECUTE,
+    /// asserting the actual runtime behaviour rather than a diagnostic count.
+    /// <para>
+    /// This shape is the documented residual gap. `StatusOf` returns
+    /// <c>Cancelled</c>, which only the guarded arm can match, so a false guard
+    /// reaches no arm at all. TRULIC2097 skips it because the subject is a call
+    /// result the compiler cannot type (#603), and codegen has nothing to lower
+    /// it to — so it throws. Pinning the throw keeps the gap honest: if a future
+    /// change claims to close it, this test must be updated deliberately rather
+    /// than the gap being quietly re-opened or mis-described.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void UnpinnableSubject_NonTotalMatch_ThrowsAtRuntime_AndIsNotDiagnosed()
+    {
+        const string source = """
+            module Test.Gap
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            pure StatusOf(n: Integer): Status {
+              return Status.Cancelled;
+            }
+            pure Describe(n: Integer, urgent: Boolean): String {
+              return match StatusOf(n) {
+                Draft => "d"
+                Active => "a"
+                Cancelled when urgent => "c"
+              };
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+
+        // Tier 1: no diagnostic — the subject cannot be positively typed.
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+
+        // Tier 2: the emitted code carries the throwing fallback...
+        Assert.Contains(SynthesisedFallback, EmitFunctions(module), StringComparison.Ordinal);
+
+        // ...and reaching it really does throw, with the defined message.
+        var describe = Compile(module).GetType("Test.Gap.GapFunctions")!
+            .GetMethod("Describe", BindingFlags.Public | BindingFlags.Static)!;
+
+        // urgent = true selects the guarded arm and returns normally.
+        Assert.Equal("c", describe.Invoke(null, [1L, true]));
+
+        // urgent = false vetoes the only arm that could match: no arm runs.
+        var thrown = Assert.Throws<TargetInvocationException>(
+            () => describe.Invoke(null, [1L, false]));
+        var inner = Assert.IsType<InvalidOperationException>(thrown.InnerException);
+        Assert.Equal("Non-exhaustive match", inner.Message);
+    }
+
     private static Assembly Compile(ModuleDecl module)
     {
         var emitted = CSharpEmitter.Emit(module).ToList();

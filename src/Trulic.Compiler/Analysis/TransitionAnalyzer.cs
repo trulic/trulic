@@ -1299,6 +1299,35 @@ public static class TransitionAnalyzer
     /// and tightening it here would change programs unrelated to #587.
     /// </para>
     /// <para>
+    /// SCOPE: only matches whose subject the compiler can POSITIVELY type. A
+    /// computed subject (<c>match (x &gt; 0)</c>), a call result
+    /// (<c>match StatusOf(n)</c>), or a <c>let</c> binding is skipped, not
+    /// guessed at. That is a deliberate, load-bearing restriction, not an
+    /// oversight, and it cannot be relaxed by inferring the subject's union from
+    /// the arm names. Proof — two modules identical but for one type name:
+    /// <code>
+    /// union Sm { Draft, Active }
+    /// union Bg { Draft, Active, Cancelled }
+    ///
+    /// pure StatusOf(n: Integer): Sm      |  pure StatusOf(n: Integer): Bg
+    /// match StatusOf(n) { Draft  Active  _ when urgent }
+    /// </code>
+    /// The left match is total; the right is not (<c>Cancelled</c> is reachable
+    /// only through the guard). Both present identical arm names over an
+    /// identical set of visible unions, so NO predicate over inferred candidates
+    /// can accept one and reject the other. Any inferential rule therefore either
+    /// refuses a total match — unsuppressably, since this code is
+    /// non-overridable — or certifies a non-total one, and which of those it does
+    /// can be flipped by an unrelated bystander declaration elsewhere in the
+    /// module. Skipping is the only sound option (#598 review).
+    /// </para>
+    /// <para>
+    /// The cost is a real and stated gap: a genuinely non-total match over an
+    /// unpinnable subject goes undiagnosed and still throws at run time, exactly
+    /// as it did before #587. Closing it needs the subject to be typed, not the
+    /// rule to guess harder — tracked as #603.
+    /// </para>
+    /// <para>
     /// Reaches every position <see cref="Binding.CodeRootEnumerator"/> enumerates.
     /// <c>verify</c> block bodies are NOT among them, so a guarded closing arm
     /// inside a verify row still passes <c>compile check</c> and surfaces only as
@@ -1325,10 +1354,15 @@ public static class TransitionAnalyzer
         if (guardedArms.Count == 0)
             return;
 
+        // The subject must be POSITIVELY typed. When it is not, there is no
+        // sound answer available and the check is skipped entirely — see the
+        // remarks on this method.
+        var domain = ResolveSubjectDomain(match, subject, paramTypes, symbols);
+        if (domain is null)
+            return;
+
         if (MatchArmSubsumption.ClosedByUnguardedArms(
-                match,
-                CandidateVariantSets(match, subject, paramTypes, symbols),
-                SubjectIsBoolean(match.Subject, paramTypes, symbols)))
+                match, domain.Variants, domain.IsBoolean))
             return;
 
         var subjectText = DescribeSubject(match.Subject);
@@ -1344,81 +1378,65 @@ public static class TransitionAnalyzer
         }
     }
 
+    /// <summary>The subject's domain, once positively typed.</summary>
+    private sealed record SubjectDomain(IReadOnlyCollection<string>? Variants, bool IsBoolean);
+
     /// <summary>
-    /// Every union/error the subject might be, as variant-name sets. Feeds
-    /// <see cref="MatchArmSubsumption.ClosedByUnguardedArms"/>, which treats
-    /// covering ANY of them as closing the match.
+    /// The subject's domain when the compiler can <b>positively</b> determine it,
+    /// or null when it cannot — in which case TRULIC2097 is skipped rather than
+    /// approximated.
     /// <para>
-    /// Three sources, most-precise first. When
-    /// <see cref="ResolveMatchSubject"/> pinned the union there is exactly one.
-    /// Otherwise the declared type is resolved through its alias chain, which
-    /// reaches the union behind <c>type Doc: DocStatus</c> — a subject that IS
-    /// typeable, just not itself a union. Failing both, every visible union whose
-    /// variants are a superset of the arm names is a candidate.
+    /// Two sources, both positive. The union
+    /// <see cref="ResolveMatchSubject"/> pinned from the subject's own declared
+    /// type, or — for a subject that is typeable but not itself a union — the
+    /// union reached by walking the declared type's ALIAS chain
+    /// (<c>type Doc: DocStatus</c>). Failing those, the declared type decides
+    /// whether the subject is Boolean or some other closed/open domain.
     /// </para>
     /// <para>
-    /// That last step is where this differs from <see cref="ResolveMatchSubject"/>
-    /// strategy 3, and deliberately so. Strategy 3 refuses to pick when several
-    /// unions qualify (the #470 ambiguity guard) because naming the WRONG union
-    /// in a TRULIC2077 message is a false positive. Totality asks a weaker
-    /// question — is there any consistent reading under which these arms cover? —
-    /// so ambiguity is answerable without guessing. Without this, two unions
-    /// sharing variant names (ordinary domain modelling) made TRULIC2097 refuse
-    /// total matches, unsuppressably (#598 review).
+    /// There is deliberately no third, inferential source. An earlier revision
+    /// treated every visible union whose variants are a superset of the arm names
+    /// as a candidate and closed the match if ANY was covered; that certified
+    /// non-total matches as total, and made an unrelated bystander declaration
+    /// change a match's diagnosis. It cannot be repaired by tightening the
+    /// predicate — see the method remarks on
+    /// <see cref="CheckGuardedArmTotality"/>.
     /// </para>
     /// </summary>
-    private static List<IReadOnlyCollection<string>> CandidateVariantSets(
+    private static SubjectDomain? ResolveSubjectDomain(
         MatchExpr match,
         MatchSubject? subject,
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols)
     {
-        if (subject is not null)
-            return [subject.Variants.Select(v => v.Name).ToList()];
-
         var declared = ResolveSubjectTypeName(match.Subject, paramTypes, symbols);
-        if (declared is not null)
-        {
-            var entry = symbols.ResolveType(ResolveAliasChain(declared, symbols), includeErrorTypes: true);
-            var variants = entry?.Declaration switch
-            {
-                UnionDecl u => u.Variants.Select(v => v.Name).ToList(),
-                ErrorDecl e => e.Variants.Select(v => v.Name).ToList(),
-                _ => null,
-            };
-            // A subject that types to something concrete answers for itself —
-            // right or wrong, there is nothing to be ambiguous about.
-            return variants is null ? [] : [variants];
-        }
+        if (declared is null)
+            return null;
 
-        var armNames = new HashSet<string>(
-            match.Arms
-                .Where(a => a.Guard is null)
-                .Select(a => MatchArmSubsumption.VariantName(a.Pattern))
-                .Where(n => n is not null)
-                .Select(n => n!),
-            StringComparer.Ordinal);
-        if (armNames.Count == 0)
-            return [];
+        var baseName = ResolveAliasChain(declared, symbols);
 
-        var candidates = new List<IReadOnlyCollection<string>>();
-        var seen = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var entry in symbols.AllTypes)
+        // Prefer the pinned subject when it names this same type: it carries the
+        // EFFECTIVE error variants (extern faults, the injected InvalidState),
+        // which the raw declaration does not.
+        if (subject is not null && string.Equals(subject.Name, baseName, StringComparison.Ordinal))
+            return new SubjectDomain(subject.Variants.Select(v => v.Name).ToList(), IsBoolean: false);
+
+        var entry = symbols.ResolveType(baseName, includeErrorTypes: true);
+        if (entry is null)
+            return null;
+
+        var variants = entry.Declaration switch
         {
-            var names = entry.Declaration switch
-            {
-                UnionDecl u => u.Variants.Select(v => v.Name).ToList(),
-                ErrorDecl e => e.Variants.Select(v => v.Name).ToList(),
-                _ => null,
-            };
-            if (names is null || !armNames.IsSubsetOf(names))
-                continue;
-            // AllTypes can yield the same declaration twice (bare and
-            // alias-qualified); dedupe by name so a union is not double-counted.
-            if (seen.Add(string.Join(",", names)))
-                candidates.Add(names);
-        }
-        return candidates;
+            UnionDecl u => u.Variants.Select(v => v.Name).ToList(),
+            ErrorDecl e => e.Variants.Select(v => v.Name).ToList(),
+            _ => null,
+        };
+        if (variants is not null)
+            return new SubjectDomain(variants, IsBoolean: false);
+
+        return new SubjectDomain(
+            Variants: null,
+            IsBoolean: string.Equals(baseName, "Boolean", StringComparison.Ordinal));
     }
 
     /// <summary>
@@ -1438,36 +1456,6 @@ public static class TransitionAnalyzer
             current = alias.BaseType.Name;
         }
         return current;
-    }
-
-    /// <summary>
-    /// Whether the match subject is Boolean: <c>true</c> / <c>false</c> when its
-    /// declared type resolves, <c>null</c> when it cannot be typed here.
-    /// <para>
-    /// The distinction is load-bearing. <see cref="ResolveSubjectTypeName"/>
-    /// types a name or a member path and nothing else, so a computed subject
-    /// (<c>match (x &gt; 0)</c>), a call result, or a <c>let</c> binding yields
-    /// null — NOT "not Boolean". Collapsing those two cases made TRULIC2097
-    /// refuse exhaustive matches with an error the author cannot suppress
-    /// (#598 review). Returning null lets
-    /// <see cref="MatchArmSubsumption.ClosedByUnguardedArms"/> fail open.
-    /// </para>
-    /// <para>
-    /// The alias chain is resolved before comparing, so <c>type Flag: Boolean</c>
-    /// counts — mirroring <c>ModuleAnalysis.ResolveBaseTypeName</c>, which is not
-    /// reachable from here (this phase carries a <see cref="SymbolTable"/>, not a
-    /// <c>ModuleAnalysis</c>), including its bounded-depth defence.
-    /// </para>
-    /// </summary>
-    private static bool? SubjectIsBoolean(
-        AstNode subject,
-        IReadOnlyDictionary<string, string> paramTypes,
-        SymbolTable symbols)
-    {
-        var declared = ResolveSubjectTypeName(subject, paramTypes, symbols);
-        if (declared is null) return null;
-        return string.Equals(
-            ResolveAliasChain(declared, symbols), "Boolean", StringComparison.Ordinal);
     }
 
     /// <summary>

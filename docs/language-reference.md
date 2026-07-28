@@ -2359,7 +2359,26 @@ match n {
 
 `TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
 
-`TRULIC2097` only fires where the compiler can **positively show** a gap. When it cannot determine the subject's domain — a computed subject (`match (x > 0)`), a call result, a `let` binding, or arm names consistent with more than one union — it stays silent rather than refuse a match that may well be total. The code is non-overridable, so an unsuppressable false positive would be worse than a missed one; the cost is that a genuinely non-total match over an untypeable subject is not caught. Spelling the subject as a typed binding restores the check.
+`TRULIC2097` is checked only where the compiler can **positively type the subject**: a parameter or field whose declared type is a union, an error union, or `Boolean` — reached through the alias chain, so `type Doc: DocStatus` counts. There the rule is sound in both directions: a genuine gap fires, a genuine cover stays silent.
+
+Every other subject is **skipped**, not guessed at — a computed subject (`match (x > 0)`), a call result (`match StatusOf(n)`), or a `let` binding. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.**
+
+The restriction is not an oversight. The subject's union cannot be recovered from the arm names, because two modules identical but for one type name can present the same arm names over the same visible unions while one match is total and the other is not:
+
+```trulic ignore
+union Sm { Draft, Active }
+union Bg { Draft, Active, Cancelled }
+
+pure StatusOf(n: Integer): Sm      // ... or: Bg
+
+match StatusOf(n) {
+  Draft => "d"
+  Active => "a"
+  _ when urgent => "u"             // total for Sm; NOT total for Bg
+}
+```
+
+No rule over inferred candidates can accept the first and reject the second. Since the code is non-overridable, an inferential rule would either refuse a total match with no way to silence it, or certify a non-total one — and which it did could be flipped by an unrelated declaration elsewhere in the module. Skipping is the only sound option until subjects are typed through calls and bindings.
 
 **TRULIC2077 vs TRULIC2030: two codes, one escalatable.** Both of *these* are warnings by default (unlike `TRULIC2097` above), and they sit on opposite sides of a **decidability boundary**, which is why they are separate codes:
 

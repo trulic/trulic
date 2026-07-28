@@ -313,11 +313,8 @@ public class GuardedArmExhaustivenessTests
               }
 
               when Bump(evt) {
-                return state with {
-                  Total: match evt.By {
-                    0 => state.Total
-                    _ when evt.By > 0 => state.Total + evt.By
-                  },
+                return match state {
+                  _ when evt.By > 0 => state
                 };
               }
             }
@@ -500,12 +497,14 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
-    public void GuardedArm_ComputedBooleanSubject_MissingFalseArm_StillProducesTRULIC2097()
+    public void GuardedArm_ComputedSubject_IsSkipped_EvenWhenGenuinelyNonTotal()
     {
-        // Failing open on an untypeable subject must not disarm the rule: with
-        // no `false` arm the pair never forms, so the guard is still the only
-        // thing that could close the match.
-        var diag = Assert.Single(GuardedArmErrors("""
+        // THE DOCUMENTED GAP. This match really is non-total — `x > 0` false with
+        // `p` false reaches no arm and throws at run time — but the subject
+        // cannot be positively typed, so the check is skipped rather than guessed
+        // at. Diagnosing it needs the subject to be typed (#603), not the rule to
+        // infer harder: see the twin-fixture proof on CheckGuardedArmTotality.
+        Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
             pure Pick(x: Integer, p: Boolean): Integer {
               return match (x > 0) {
@@ -514,7 +513,6 @@ public class GuardedArmExhaustivenessTests
               };
             }
             """));
-        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
     }
 
     [Theory]
@@ -719,26 +717,158 @@ public class GuardedArmExhaustivenessTests
     }
 
     // -----------------------------------------------------------------------
+    // Why the union cannot be inferred from the arm names (#598 review round 2)
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// The twin fixtures: two modules identical but for ONE type name. Whichever
+    /// union `StatusOf` returns, the match presents the same arm names over the
+    /// same pair of visible unions — yet the `Sm` version is total and the `Bg`
+    /// version is not (`Cancelled` is reachable only through the guard).
+    /// </summary>
+    private static string Twin(string returns) => $$"""
+        module Test.Guarded
+        union Sm {
+          Draft
+          Active
+        }
+        union Bg {
+          Draft
+          Active
+          Cancelled
+        }
+        pure StatusOf(n: Integer): {{returns}} {
+          return {{returns}}.Draft;
+        }
+        pure Describe(n: Integer, urgent: Boolean): String {
+          return match StatusOf(n) {
+            Draft => "d"
+            Active => "a"
+            _ when urgent => "u"
+          };
+        }
+        """;
+
+    [Theory]
+    [InlineData("Sm")]  // the match IS total
+    [InlineData("Bg")]  // the match is NOT total
+    public void TwinFixtures_AreIndistinguishable_SoBothAreSkipped(string returns)
+    {
+        // No predicate over inferred candidates can accept the first and reject
+        // the second — they differ only in a type name the check cannot see. An
+        // inferential rule must therefore either refuse a total match
+        // (unsuppressably, since TRULIC2097 is non-overridable) or certify a
+        // non-total one. Skipping both is the only sound answer available
+        // without typing the subject (#603).
+        Assert.Empty(GuardedArmErrors(Twin(returns)));
+    }
+
+    [Fact]
+    public void LetBoundSubject_IsSkipped_WithOrWithoutABystanderUnion()
+    {
+        // A `let` binding is not in the subject scope, so the subject is not
+        // positively typed whatever else the module contains.
+        const string withoutBystander = """
+            module Test.Guarded
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            pure Describe(s: Status, urgent: Boolean): String {
+              let t = s;
+              return match t {
+                Draft => "d"
+                Active when urgent => "a"
+              };
+            }
+            """;
+        const string withBystander = """
+            module Test.Guarded
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            union Small3 {
+              Draft
+              Active
+            }
+            pure Describe(s: Status, urgent: Boolean): String {
+              let t = s;
+              return match t {
+                Draft => "d"
+                Active when urgent => "a"
+              };
+            }
+            """;
+        Assert.Empty(GuardedArmErrors(withoutBystander));
+        Assert.Empty(GuardedArmErrors(withBystander));
+    }
+
+    [Fact]
+    public void BystanderUnionDeclaration_DoesNotChangeAnyDiagnosis()
+    {
+        // THE PROPERTY THAT FAILED. Adding an unrelated union to a module must
+        // never change the verdict on a match that does not mention it. The
+        // superseded candidate-inference rule violated this: a bystander whose
+        // variants happened to be a superset of the arm names silenced the error,
+        // and deleting it brought the error back.
+        const string body = """
+            pure Describe(s: Status, urgent: Boolean): String {
+              return match s {
+                Draft => "d"
+                Active when urgent => "a"
+              };
+            }
+            """;
+        const string statusUnion = """
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            """;
+        const string bystander = """
+            union Unrelated {
+              Draft
+              Active
+            }
+            """;
+
+        var without = GuardedArmErrors($"module Test.Guarded\n{statusUnion}\n{body}");
+        var with = GuardedArmErrors($"module Test.Guarded\n{statusUnion}\n{bystander}\n{body}");
+
+        // The match is genuinely non-total (`Cancelled` is guard-only) and the
+        // subject IS positively typed, so it fires — in both modules, identically.
+        var onlyWithout = Assert.Single(without);
+        var onlyWith = Assert.Single(with);
+        Assert.Equal(onlyWithout.Message, onlyWith.Message);
+    }
+
+    // -----------------------------------------------------------------------
     // Message rendering
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void Message_NamesTheComputedSubjectExpression_NotAPlaceholder()
+    public void Message_NamesTheSubjectPath_NotAPlaceholder()
     {
         // Repo convention: the message names the offending thing so the author
-        // can locate it. A computed subject previously rendered as the useless
-        // literal text "match subject".
+        // can locate it. A member path is rendered in full.
         var diag = Assert.Single(GuardedArmErrors("""
             module Test.Guarded
-            pure Pick(x: Integer, p: Boolean): Integer {
-              return match (x > 0) {
-                true => 1
+            shape Order {
+              Total: Integer
+            }
+            pure Pick(o: Order, p: Boolean): Integer {
+              return match o.Total {
+                1 => 1
                 _ when p => 3
               };
             }
             """));
         Assert.Equal(
-            "Non-exhaustive match on 'x > 0': arm 2 carries a guard, so it cannot close "
+            "Non-exhaustive match on 'o.Total': arm 2 carries a guard, so it cannot close "
             + "the match — when the guard is false no arm matches. Add an unguarded "
             + "wildcard (_) catch-all arm.",
             diag.Message);

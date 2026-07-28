@@ -559,11 +559,9 @@ public class MessageSnapshotTests
     }
 
     /// <summary>
-    /// #587 / TRULIC2097. Pins the rendered text for a COMPUTED match subject —
-    /// the shape with no name or member path to quote, which previously rendered
-    /// the useless placeholder "match subject". The snapshot holds the analyzer
-    /// to naming the offending expression and the offending arm, and holds the
-    /// caret to the guarded arm rather than the match head.
+    /// #587 / TRULIC2097. The snapshot holds the analyzer to naming the match
+    /// subject and the offending arm, and holds the caret to the guarded arm
+    /// rather than the match head.
     /// </summary>
     [Fact]
     public void SemanticDiagnostic_GuardedArmCannotCloseMatch_RenderedMessage_MatchesSnapshot()
@@ -571,8 +569,8 @@ public class MessageSnapshotTests
         const string source = """
             module Test.Sem
 
-            pure Pick(x: Integer, p: Boolean): Integer {
-              return match (x > 0) {
+            pure Pick(n: Boolean, p: Boolean): Integer {
+              return match n {
                 true => 1
                 _ when p => 0
               };
