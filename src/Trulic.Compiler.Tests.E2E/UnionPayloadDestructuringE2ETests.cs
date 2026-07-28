@@ -1,0 +1,167 @@
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// Round-trip pins for union payload destructuring (#586): emit → Roslyn
+/// compile → execute, asserting the destructured payload is the value the
+/// pattern bound — not merely that the emitted C# compiles.
+/// <para>
+/// The generated <c>Union.Variants.X</c> records are plain sealed records with
+/// no <c>Deconstruct</c>, so a positional Trulic pattern (<c>Circle(r)</c>) must
+/// lower to a C# property pattern over the variant's declared payload fields.
+/// Emitting a C# positional pattern instead produced source Roslyn rejects.
+/// </para>
+/// <para>
+/// The module under test is the codegen snapshot fixture
+/// <c>match-destructure.trulic</c>, so the exact source whose emitted text is
+/// pinned byte-for-byte by <c>CodegenSnapshotTests</c> is also the source
+/// executed here: the golden cannot drift away from behaviour that is proven.
+/// </para>
+/// </summary>
+public class UnionPayloadDestructuringE2ETests
+{
+    private static readonly string FixturePath =
+        Path.Combine(AppContext.BaseDirectory, "snapshots", "match-destructure.trulic");
+
+    private static readonly Lazy<Assembly> Compiled = new(() =>
+        CompileToAssembly(File.ReadAllText(FixturePath)));
+
+    private const string ModuleName = "Test.MatchDestructure";
+
+    // -----------------------------------------------------------------------
+    // Unguarded positional destructuring — the bound payload drives the result.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(0L, 0L)]
+    [InlineData(2L, 12L)]
+    [InlineData(5L, 75L)]
+    public void PositionalArm_BindsPayload_IntoArmBody(long radius, long expected)
+    {
+        // `Circle(r) => r * r * 3` — the arm body reads the bound radius, so a
+        // wrong (or unbound) payload changes the answer rather than merely
+        // failing to compile.
+        var area = Invoke("Area", Circle(radius));
+        Assert.Equal(expected, area);
+    }
+
+    [Fact]
+    public void NamedArm_And_UnitVariantArm_StillBindAndMatch()
+    {
+        // The named-record form (two-field variant, ADR-0013) and the bare unit
+        // variant share the arm list with the positional arms; all three lower
+        // to property / type patterns over the same `Variants` records.
+        Assert.Equal(12L, Invoke("Area", Rect(3, 4)));
+        Assert.Equal(0L, Invoke("Area", Point()));
+    }
+
+    // -----------------------------------------------------------------------
+    // Guarded positional destructuring — §4.7.6's documented form.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(20L, "big circle")]
+    [InlineData(11L, "big circle")]
+    [InlineData(10L, "circle")]   // guard false → falls through to `Circle(_)`
+    [InlineData(2L, "circle")]
+    public void GuardedPositionalArm_GuardReadsBoundPayload(long radius, string expected)
+    {
+        // `Circle(r) when r > 10` — the guard is a predicate over the payload the
+        // pattern bound. A guard that could not see `r` would not compile; one
+        // reading the wrong field would misclassify the boundary cases pinned here.
+        Assert.Equal(expected, Invoke("Label", Circle(radius)));
+    }
+
+    [Fact]
+    public void ZeroArityPositionalArm_MatchesUnitVariant()
+    {
+        // `Point()` — positional destructuring of a variant with no payload.
+        Assert.Equal("point", Invoke("Label", Point()));
+        Assert.Equal("rect", Invoke("Label", Rect(3, 4)));
+    }
+
+    // -----------------------------------------------------------------------
+    // Statement-shaped match — a switch STATEMENT, not a switch expression.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(0L, "flat")]    // literal sub-pattern in payload position
+    [InlineData(9L, "big")]     // guarded positional arm
+    [InlineData(4L, "big")]
+    [InlineData(3L, "small")]   // guard false → next arm on the same variant
+    [InlineData(1L, "small")]
+    public void StatementShapedMatch_PositionalArmsBindAndGuard(long radius, string expected)
+    {
+        Assert.Equal(expected, Invoke("Describe", Circle(radius)));
+    }
+
+    [Fact]
+    public void StatementShapedMatch_CoversRemainingVariants()
+    {
+        Assert.Equal("rect", Invoke("Describe", Rect(2, 7)));
+        Assert.Equal("dot", Invoke("Describe", Point()));
+    }
+
+    // -----------------------------------------------------------------------
+    // Helpers
+    // -----------------------------------------------------------------------
+
+    private static object Circle(long radius) => Variant("Circle", radius);
+
+    private static object Rect(long width, long height) => Variant("Rect", width, height);
+
+    private static object Point() =>
+        ShapeType().GetField("Point", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+    private static Type ShapeType() =>
+        Compiled.Value.GetType($"{ModuleName}.Shape")
+        ?? throw new InvalidOperationException($"Type '{ModuleName}.Shape' not found");
+
+    private static object Variant(string name, params object[] args) =>
+        ShapeType().GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, args)!;
+
+    private static object Invoke(string function, object shape)
+    {
+        var typeName = $"{ModuleName}.MatchDestructureFunctions";
+        var type = Compiled.Value.GetType(typeName)
+            ?? throw new InvalidOperationException($"Type '{typeName}' not found");
+        var method = type.GetMethod(function, BindingFlags.Public | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"Method '{function}' not found");
+        return method.Invoke(null, [shape])!;
+    }
+
+    private static Assembly CompileToAssembly(string trulicSource)
+    {
+        ModuleDecl module = TrulicParser.Parse(trulicSource);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Unexpected analysis errors:\n" + string.Join("\n", errors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        Assert.NotEmpty(emitted);
+
+        var trees = emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)).ToList();
+        var compilation = CSharpCompilation.Create(
+            "UnionPayloadDestructuring_" + Guid.NewGuid().ToString("N"),
+            trees,
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted,
+            "Union payload destructuring emitted C# that does not compile");
+        pe.Seek(0, SeekOrigin.Begin);
+        return Assembly.Load(pe.ToArray());
+    }
+}
