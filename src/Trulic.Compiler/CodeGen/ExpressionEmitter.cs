@@ -1381,6 +1381,10 @@ public static class ExpressionEmitter
         BinaryExpr { Operator: "<=" } bin => $"<= {Emit(bin.Right)}",
         BinaryExpr { Operator: ">" } bin => $"> {Emit(bin.Right)}",
         BinaryExpr { Operator: "<" } bin => $"< {Emit(bin.Right)}",
+        // Positional destructuring pattern `Variant(binding)` — lowered to the
+        // SAME property pattern the named form emits (#586); see
+        // EmitPositionalVariantPattern.
+        CallExpr call when EmitPositionalVariantPattern(call) is { } positional => positional,
         CallExpr call => $"{Emit(call.Target)}({string.Join(", ", call.Arguments.Select(Emit))})",
         // Named-record destructuring pattern `Variant { Field: binding }`
         // (ADR-0013): a C# property pattern binding each field to a `var`. The
@@ -1390,28 +1394,82 @@ public static class ExpressionEmitter
         _ => Emit(pattern)
     };
 
-    private static string EmitVariantPropertyPattern(ConstructExpr ctor)
+    /// <summary>
+    /// Lowers a positional variant destructuring pattern — <c>Circle(r)</c> — to
+    /// a C# <b>property</b> pattern over the variant's declared payload fields,
+    /// <c>Shape.Variants.Circle { Radius: var r }</c> (#586). The generated
+    /// backing records (<see cref="UnionEmitter"/>) are plain sealed records
+    /// with no <c>Deconstruct</c>, so the positional C# pattern the emitter used
+    /// to produce did not compile (CS0246 on the bare variant name, CS0103 on
+    /// every binding). Reusing the named form's lowering also means the two
+    /// surface syntaxes converge on one emitted shape.
+    /// <para>
+    /// A zero-payload variant emits the bare type pattern
+    /// (<c>Shape.Variants.Point</c>) — identical to what the bare variant
+    /// pattern <c>Point</c> emits, and the form a <c>switch</c> case label
+    /// accepts.
+    /// </para>
+    /// <para>
+    /// Returns <c>null</c> — falling back to the previous emission — when the
+    /// target does not name a variant visible to this module, or when the
+    /// pattern's arity does not match the variant's declared payload. Inventing
+    /// or dropping field names there would silently mis-bind; the arity mismatch
+    /// is refused up front by <c>TRULIC2095</c>, so a compiled program never
+    /// reaches the fallback.
+    /// </para>
+    /// </summary>
+    private static string? EmitPositionalVariantPattern(CallExpr call)
     {
-        var typeName = CommonEmitter.ResolveType(ctor.Type);
-        var fields = ctor.Assignments.Select(a =>
-        {
+        if (PatternTargetName(call.Target) is not { } targetName) return null;
+        if (ResolveVariantFactory(targetName) is not { } variant) return null;
+        if (variant.Fields.Count != call.Arguments.Count) return null;
+
+        var typeName = $"{variant.OwnerName}.Variants.{variant.VariantName}";
+        return variant.Fields.Count == 0
+            ? typeName
+            : EmitPropertyPattern(
+                typeName,
+                variant.Fields.Select((f, i) => (f.Name, call.Arguments[i])));
+    }
+
+    /// <summary>The dotted name a pattern's target spells, or <c>null</c> when
+    /// the target is not a name (so it cannot denote a variant).</summary>
+    private static string? PatternTargetName(AstNode target) => target switch
+    {
+        IdentifierExpr id => id.Name,
+        QualifiedIdentifierExpr qid => string.Join(".", qid.Parts),
+        _ => null,
+    };
+
+    private static string EmitVariantPropertyPattern(ConstructExpr ctor) =>
+        EmitPropertyPattern(
+            CommonEmitter.ResolveType(ctor.Type),
             // Pattern position matches record PROPERTIES, so the segment is a
             // declared field name verbatim — the `.length` intrinsic cannot
             // appear here and no name mapping applies.
-            var field = a.Path[^1];
-            // In pattern position the field value is itself a pattern (parsed
-            // under InPatternContext): a bare identifier binds (`var name`), a
-            // wildcard discards, and a literal / relational / nested value is a
-            // sub-pattern. Emitting `var 3` for a literal would be uncompilable.
-            var pattern = a.Value switch
+            ctor.Assignments.Select(a => (a.Path[a.Path.Count - 1], a.Value)));
+
+    /// <summary>
+    /// A C# property pattern <c>Type { Field: sub-pattern, … }</c> over
+    /// <paramref name="fields"/>. Each field value is itself a pattern (parsed
+    /// under <c>InPatternContext</c>): a bare identifier binds (<c>var name</c>),
+    /// a wildcard discards, and a literal / relational / nested value is a
+    /// sub-pattern. Emitting <c>var 3</c> for a literal would be uncompilable.
+    /// </summary>
+    private static string EmitPropertyPattern(
+        string typeName, IEnumerable<(string Field, AstNode Pattern)> fields)
+    {
+        var parts = fields.Select(f =>
+        {
+            var pattern = f.Pattern switch
             {
                 IdentifierExpr { Name: "_" } => "_",
                 IdentifierExpr id => $"var {Emit(id)}",
-                _ => EmitPattern(a.Value),
+                _ => EmitPattern(f.Pattern),
             };
-            return $"{field}: {pattern}";
+            return $"{f.Field}: {pattern}";
         });
-        return $"{typeName} {{ {string.Join(", ", fields)} }}";
+        return $"{typeName} {{ {string.Join(", ", parts)} }}";
     }
 
     private static string EmitTable(TableExpr table)

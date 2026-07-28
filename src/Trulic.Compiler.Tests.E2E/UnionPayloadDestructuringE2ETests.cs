@@ -111,6 +111,25 @@ public class UnionPayloadDestructuringE2ETests
     }
 
     // -----------------------------------------------------------------------
+    // `table` rows use the same pattern grammar as match arms.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(true, 2L)]
+    [InlineData(false, 1L)]
+    public void TableRow_PositionalPattern_SelectsTheRow(bool urgent, long expected)
+    {
+        Assert.Equal(expected, Invoke("Score", Circle(1), urgent));
+    }
+
+    [Fact]
+    public void TableRow_FallsThroughToCatchAll_ForOtherVariants()
+    {
+        Assert.Equal(0L, Invoke("Score", Point(), true));
+        Assert.Equal(0L, Invoke("Score", Rect(1, 1), false));
+    }
+
+    // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------
 
@@ -129,14 +148,14 @@ public class UnionPayloadDestructuringE2ETests
         ShapeType().GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
             .Invoke(null, args)!;
 
-    private static object Invoke(string function, object shape)
+    private static object Invoke(string function, params object[] args)
     {
         var typeName = $"{ModuleName}.MatchDestructureFunctions";
         var type = Compiled.Value.GetType(typeName)
             ?? throw new InvalidOperationException($"Type '{typeName}' not found");
         var method = type.GetMethod(function, BindingFlags.Public | BindingFlags.Static)
             ?? throw new InvalidOperationException($"Method '{function}' not found");
-        return method.Invoke(null, [shape])!;
+        return method.Invoke(null, args)!;
     }
 
     private static Assembly CompileToAssembly(string trulicSource)

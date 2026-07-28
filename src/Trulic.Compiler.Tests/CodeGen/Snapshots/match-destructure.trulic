@@ -77,3 +77,40 @@ pure Describe(s: Shape): String
         }
     };
 }
+
+/// The subject of a pattern-predicate verification.
+shape Box {
+    Content: Shape
+}
+
+/// A pattern-predicate verification (`is { … }`) lowers its arm patterns in the
+/// generated verification MANIFEST, a second emission site for the same
+/// pattern grammar.
+pure Wrap(s: Shape): Box
+    verify "pattern predicate destructures the payload" {
+        (Shape.Circle(4)) is {
+            match Content {
+                Circle(r) => r == 4
+                _ => false
+            },
+        }
+    }
+{
+    return Box { Content: s };
+}
+
+/// A `table` row dispatches on a variant with the same pattern grammar a match
+/// arm uses, so positional destructuring must lower identically there.
+pure Score(s: Shape, urgent: Boolean): Integer
+    verify "table rows destructure too" {
+        (Shape.Circle(1), true) == 2
+        (Shape.Circle(1), false) == 1
+        (Shape.Point, true) == 0
+    }
+{
+    return table (s, urgent) {
+        (Circle(_), true) => 2
+        (Circle(_), false) => 1
+        (_, _) => 0
+    };
+}
