@@ -136,18 +136,37 @@ public class UnionPayloadDestructuringE2ETests
     // -----------------------------------------------------------------------
 
     [Theory]
-    [InlineData(true, 2L)]
-    [InlineData(false, 1L)]
-    public void TableRow_PositionalPattern_SelectsTheRow(bool urgent, long expected)
+    [InlineData(9L, true, 18L)]    // row 1: `(Circle(r), true) => r * 2`
+    [InlineData(9L, false, 9L)]    // row 2: `(Circle(r), false) => r`
+    [InlineData(0L, true, 0L)]
+    [InlineData(7L, false, 7L)]
+    public void TableRow_PositionalPattern_BindsPayloadIntoTheRowResult(
+        long radius, bool urgent, long expected)
     {
-        Assert.Equal(expected, Invoke("Score", Circle(1), urgent));
+        // The row RESULT reads the payload the row pattern bound. A discarding
+        // row (`Circle(_) => 2`) would exercise the emitted pattern but not the
+        // binding — which is exactly what hid the row-scope defect, so these
+        // rows bind and the expectations differ per radius.
+        Assert.Equal(expected, Invoke("Score", Circle(radius), urgent));
+    }
+
+    [Theory]
+    [InlineData(3L, 4L, 12L)]
+    [InlineData(5L, 6L, 30L)]
+    public void TableRow_NamedRecordPattern_BindsBothFields(
+        long width, long height, long expected)
+    {
+        // `(Rect { Width: w, Height: h }, _) => w * h` — both bindings must
+        // reach the result, and the product distinguishes a field swap only if
+        // the operands differ, which is why no square is used here.
+        Assert.Equal(expected, Invoke("Score", Rect(width, height), true));
     }
 
     [Fact]
     public void TableRow_FallsThroughToCatchAll_ForOtherVariants()
     {
         Assert.Equal(0L, Invoke("Score", Point(), true));
-        Assert.Equal(0L, Invoke("Score", Rect(1, 1), false));
+        Assert.Equal(0L, Invoke("Score", Point(), false));
     }
 
     // -----------------------------------------------------------------------

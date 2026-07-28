@@ -299,14 +299,18 @@ public static class MatchDestructureFunctions
 
     /// <summary>
     /// A `table` row dispatches on a variant with the same pattern grammar a match
-    /// arm uses, so positional destructuring must lower identically there.
+    /// arm uses, so destructuring must lower identically there — and the payload it
+    /// binds must be readable from the row RESULT. The rows bind rather than
+    /// discard on purpose: a discarding row (`Circle(_)`) exercises the emitted
+    /// pattern but not the binding, which is what let the row-scope defect hide.
     /// </summary>
     /// <remarks>
     /// <para><strong>Verified behavior:</strong></para>
     /// <list type="bullet">
-    ///   <item><description>table rows destructure too: (Shape.Circle(1), true) == 2</description></item>
-    ///   <item><description>table rows destructure too: (Shape.Circle(1), false) == 1</description></item>
-    ///   <item><description>table rows destructure too: (Shape.Point, true) == 0</description></item>
+    ///   <item><description>table rows bind the payload they destructure: (Shape.Circle(9), true) == 18</description></item>
+    ///   <item><description>table rows bind the payload they destructure: (Shape.Circle(9), false) == 9</description></item>
+    ///   <item><description>table rows bind the payload they destructure: (Shape.Rect { Width: 3, Height: 4 }, true) == 12</description></item>
+    ///   <item><description>table rows bind the payload they destructure: (Shape.Point, true) == 0</description></item>
     /// </list>
     /// </remarks>
     public static long Score(this Shape s, bool urgent)
@@ -315,9 +319,10 @@ public static class MatchDestructureFunctions
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "urgent", urgent);
         return (s, urgent) switch
         {
-            (Shape.Variants.Circle { Radius: _ }, true) => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, 2),
-            (Shape.Variants.Circle { Radius: _ }, false) => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, 1),
-            (_, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 2, 0),
+            (Shape.Variants.Circle { Radius: var r }, true) => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, checked(r * 2)),
+            (Shape.Variants.Circle { Radius: var r }, false) => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, r),
+            (Shape.Variants.Rect { Width: var w, Height: var h }, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 2, checked(w * h)),
+            (_, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 3, 0),
         };
     }
 

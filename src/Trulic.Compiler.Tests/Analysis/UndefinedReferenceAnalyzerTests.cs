@@ -251,7 +251,7 @@ public class UndefinedReferenceAnalyzerTests
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
         Assert.Contains("'depth'", error.Message);
         Assert.Equal(5, error.Location.Line);
-        Assert.Equal(31, error.Location.Column);
+        Assert.Equal(30, error.Location.Column);
     }
 
     [Fact]

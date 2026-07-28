@@ -311,9 +311,20 @@ public static class UndefinedReferenceAnalyzer
                 foreach (var input in table.InputVars)
                     Walk(input, scope, context);
                 foreach (var row in table.Rows)
-                    // Row patterns are literals / comparison predicates over
-                    // the inputs, not value references; only results resolve.
-                    Walk(row.Result, scope, context);
+                {
+                    // A row pattern is usually a literal or comparison
+                    // predicate over the input — no value reference. But a
+                    // column dispatching on a union destructures exactly as a
+                    // match arm does, and those payload bindings ARE visible in
+                    // the row result (#586). Scope is per ROW and accumulates
+                    // across the row's columns, mirroring the emitted tuple
+                    // pattern: `(Circle(r), true) => r * 2` binds `r` for that
+                    // row only, never for the next one.
+                    var rowScope = Scope(scope);
+                    foreach (var pattern in row.Patterns)
+                        AddPayloadBindings(pattern, rowScope);
+                    Walk(row.Result, rowScope, context);
+                }
                 break;
 
             case IfExpr ifExpr:
@@ -482,6 +493,19 @@ public static class UndefinedReferenceAnalyzer
             scope.Add(name);
             return;
         }
+        AddPayloadBindings(pattern, scope);
+    }
+
+    /// <summary>
+    /// Adds only the payload values a destructuring pattern binds, from the
+    /// binder. Used for <c>table</c> row patterns, where — unlike a match arm —
+    /// a bare identifier is a variant or constant, never a binding: the grammar
+    /// has no binding-style row pattern. Taking only the payload keeps a row's
+    /// scope exactly as wide as the emitted tuple pattern makes it, so a name
+    /// the row did not bind still reports honestly.
+    /// </summary>
+    private static void AddPayloadBindings(AstNode pattern, HashSet<string> scope)
+    {
         foreach (var bound in Binding.ExpressionTypes.ArmBoundNames(pattern))
             scope.Add(bound);
     }

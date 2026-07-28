@@ -108,17 +108,22 @@ pure Wrap(s: Shape): Box
 }
 
 /// A `table` row dispatches on a variant with the same pattern grammar a match
-/// arm uses, so positional destructuring must lower identically there.
+/// arm uses, so destructuring must lower identically there — and the payload it
+/// binds must be readable from the row RESULT. The rows bind rather than
+/// discard on purpose: a discarding row (`Circle(_)`) exercises the emitted
+/// pattern but not the binding, which is what let the row-scope defect hide.
 pure Score(s: Shape, urgent: Boolean): Integer
-    verify "table rows destructure too" {
-        (Shape.Circle(1), true) == 2
-        (Shape.Circle(1), false) == 1
+    verify "table rows bind the payload they destructure" {
+        (Shape.Circle(9), true) == 18
+        (Shape.Circle(9), false) == 9
+        (Shape.Rect { Width: 3, Height: 4 }, true) == 12
         (Shape.Point, true) == 0
     }
 {
     return table (s, urgent) {
-        (Circle(_), true) => 2
-        (Circle(_), false) => 1
+        (Circle(r), true) => r * 2
+        (Circle(r), false) => r
+        (Rect { Width: w, Height: h }, _) => w * h
         (_, _) => 0
     };
 }
