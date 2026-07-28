@@ -182,8 +182,8 @@ public sealed class ContractValidator
     /// A projection that declares a <c>rejects</c> contract (#370) additionally
     /// owes the same three rejection obligations a function does: every variant
     /// a handler produces needs a rejection verify row (TRULIC3002), a rejected
-    /// variant must belong to the declared union (TRULIC3003), and a declared
-    /// variant no handler produces is a dead contract member (TRULIC3004).
+    /// variant must belong to the declared union (TRULIC3004), and a declared
+    /// variant no handler produces is a dead contract member (TRULIC3003).
     /// </para>
     /// </summary>
     private void ValidateProjection(ProjectionDecl projection)
