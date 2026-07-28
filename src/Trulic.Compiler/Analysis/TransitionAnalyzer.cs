@@ -1222,7 +1222,18 @@ public static class TransitionAnalyzer
                 match.Location));
         }
 
-        var subject = ResolveMatchSubject(match, paramTypes, symbols);
+        // Resolve the subject only when something below actually needs it.
+        // ResolveMatchSubject's third strategy scans `symbols.AllTypes`, and
+        // moving the totality check above the wildcard return (below) would
+        // otherwise make every `_`-terminated match pay for that scan — a
+        // compile-time regression against main, where the return came first.
+        // The totality check needs the subject only if some arm is guarded, and
+        // it returns immediately when none is; the variant loop needs it only
+        // when there is no unguarded wildcard.
+        var hasGuardedArm = match.Arms.Any(a => a.Guard is not null);
+        var subject = hasGuardedArm || !hasUnguardedWildcard
+            ? ResolveMatchSubject(match, paramTypes, symbols)
+            : null;
 
         // #587: a guarded arm cannot close a match. Runs whether or not the
         // subject resolves to a union, because the defect is the guard, not the
