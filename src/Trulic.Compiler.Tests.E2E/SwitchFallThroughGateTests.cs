@@ -11,29 +11,46 @@ using TrulicSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// #587, emitted-code side. A <c>match</c> lowers to a C# <c>switch</c>
-/// expression whose arms are the source arms plus — when the source has no
-/// unguarded <c>_</c> — a synthesised
-/// <c>_ =&gt; throw new InvalidOperationException("Non-exhaustive match")</c>.
-/// So codegen already has a <i>defined</i> lowering for a non-total match; what
-/// it does not have is any way to avoid the host exception. Reaching that arm is
-/// an unhandled defect with no Trulic diagnostic, which is the whole of #587.
+/// #587, emitted-code side. A <c>match</c> lowers to a C# <c>switch</c>, and
+/// whenever the source has no unguarded <c>_</c> the emitter synthesises a
+/// fallback that throws
+/// <c>InvalidOperationException("Non-exhaustive match")</c>. BOTH match shapes
+/// do this: the expression form appends a trailing <c>_ =&gt;</c> arm, the
+/// statement form a <c>default:</c> label. Neither silently falls out of the
+/// block — a statement-shaped match is not the softer case.
 /// <para>
-/// These tests pin the two halves that keep it unreachable: the corpus carries
-/// no match a guard is left to close (TRULIC2097 would fire), and the defined
-/// lowering itself does not drift into a raw <c>SwitchExpressionException</c>.
+/// So codegen already has a <i>defined</i> lowering for a non-total match; what
+/// it does not have is any way to avoid the host exception. Reaching either
+/// fallback is an unhandled defect with no Trulic diagnostic, which is the whole
+/// of #587.
+/// </para>
+/// <para>
+/// These tests pin the halves that keep it unreachable: the corpus carries no
+/// match a guard is left to close (TRULIC2097 would fire), and neither defined
+/// lowering drifts — in particular not into a bare
+/// <c>SwitchExpressionException</c>, which is what the host would throw if the
+/// synthesised fallback were ever dropped.
 /// </para>
 /// </summary>
 public class SwitchFallThroughGateTests
 {
     /// <summary>
-    /// The exact synthesised fallback arm. Pinned as a whole line: it is the
-    /// single point where a non-total match becomes a host-level throw, so a
-    /// change to its form (or to a bare <c>SwitchExpressionException</c>) must be
-    /// a reviewed edit, not a silent one.
+    /// The exact synthesised fallback arm of an EXPRESSION-shaped match. Pinned
+    /// as a whole line: it is one of the two points where a non-total match
+    /// becomes a host-level throw, so a change to its form (or a silent drop
+    /// leaving a bare <c>SwitchExpressionException</c>) must be a reviewed edit.
     /// </summary>
     private const string SynthesisedFallback =
         "            _ => throw new InvalidOperationException(\"Non-exhaustive match\")\n";
+
+    /// <summary>
+    /// The STATEMENT-shaped counterpart. Pinned separately because it is emitted
+    /// by a different method (<c>EmitMatchStatement</c>) with a different form —
+    /// a <c>default:</c> label, not an arm — so the expression pin above cannot
+    /// catch a drift here.
+    /// </summary>
+    private const string SynthesisedStatementFallback =
+        "default:\n                throw new InvalidOperationException(\"Non-exhaustive match\");\n";
 
     private static IEnumerable<string> CorpusFiles()
     {
@@ -107,6 +124,42 @@ public class SwitchFallThroughGateTests
 
         var functions = EmitFunctions(module);
         Assert.Contains(SynthesisedFallback, functions, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The statement-shaped half of the same claim. Copilot's review of #598
+    /// suggested a statement-shaped match falls through rather than throwing;
+    /// it does not — <c>EmitMatchStatement</c> synthesises a <c>default:</c>
+    /// label throwing the same exception. Pinned so that stays true, and so the
+    /// two lowerings cannot drift apart.
+    /// </summary>
+    [Fact]
+    public void GuardedClosingArm_StatementShaped_AlsoLowersToTheDefinedThrow()
+    {
+        const string source = """
+            module Test.Veto
+            pure Route(a: Boolean, b: Boolean): String {
+              match a {
+                true => {
+                  return "first";
+                }
+                _ when b => {
+                  return "second";
+                }
+              };
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+
+        var error = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.Equal(TrulicSeverity.Error, error.Severity);
+
+        var functions = EmitFunctions(module);
+        Assert.Contains(SynthesisedStatementFallback, functions, StringComparison.Ordinal);
+        // It is the statement lowering, not the expression one.
+        Assert.DoesNotContain(SynthesisedFallback, functions, StringComparison.Ordinal);
     }
 
     /// <summary>

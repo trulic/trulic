@@ -7,9 +7,13 @@ namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
 /// #587: a guarded arm never discharges exhaustiveness. When the guard is false
-/// no arm matches and the emitted <c>switch</c> expression throws
-/// <c>SwitchExpressionException</c> — an unhandled defect with no Trulic
-/// diagnostic. TRULIC2097 makes that shape a compile error.
+/// no arm matches, and the emitted C# falls into the fallback the emitter
+/// synthesises whenever the source has no unguarded <c>_</c>:
+/// <c>throw new InvalidOperationException("Non-exhaustive match")</c>. Both
+/// match shapes reach it — the expression form via a trailing <c>_ =&gt;</c> arm,
+/// the statement form via a <c>default:</c> label — so neither quietly falls out
+/// of the block; both throw the same defined host exception with no Trulic
+/// diagnostic behind it. TRULIC2097 makes that shape a compile error.
 /// </summary>
 public class GuardedArmExhaustivenessTests
 {
@@ -142,9 +146,12 @@ public class GuardedArmExhaustivenessTests
     [Fact]
     public void GuardedArm_StatementPositionMatch_ProducesTRULIC2097()
     {
-        // Statement-shaped `match` lowers to a C# switch *statement*, which
-        // falls out of the block instead of throwing — the defect is the same
-        // (no arm ran) and must be diagnosed identically.
+        // Statement-shaped `match` lowers to a C# switch *statement*. It does
+        // NOT quietly fall out of the block: EmitMatchStatement synthesises a
+        // `default:` label throwing the same
+        // InvalidOperationException("Non-exhaustive match") the expression form
+        // appends as a trailing arm. Same defect, same host exception, so it is
+        // diagnosed identically.
         var diag = Assert.Single(GuardedArmErrors("""
             module Test.Guarded
             pure Route(a: Boolean, b: Boolean): String {

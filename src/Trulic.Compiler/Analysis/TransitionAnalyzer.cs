@@ -1271,9 +1271,14 @@ public static class TransitionAnalyzer
     /// nothing unguarded closes. A guard is an arbitrary runtime predicate, so a
     /// guarded arm — a guarded wildcard included — may fail to fire; when no
     /// unguarded arm covers the domain, all guards being false leaves no arm to
-    /// run and the emitted <c>switch</c> expression throws
-    /// <c>SwitchExpressionException</c> (statement-shaped matches fall out of the
-    /// block instead — same defect, no result).
+    /// run and the emitted <c>switch</c> falls into the fallback the emitter
+    /// synthesises whenever the source has no unguarded <c>_</c>:
+    /// <c>throw new InvalidOperationException("Non-exhaustive match")</c>. Both
+    /// match shapes do this — the expression form as a trailing <c>_ =&gt;</c> arm
+    /// and the statement form as a <c>default:</c> label (see
+    /// <c>ExpressionEmitter.EmitMatch</c> / <c>EmitMatchStatement</c>) — so
+    /// neither silently falls out of the block; both throw the same defined
+    /// host exception, with no Trulic diagnostic behind it.
     /// <para>
     /// The totality question is delegated to
     /// <see cref="MatchArmSubsumption.ClosedByUnguardedArms"/>, the single owner
@@ -1303,13 +1308,10 @@ public static class TransitionAnalyzer
         if (guardedArms.Count == 0)
             return;
 
-        var subjectIsBoolean = string.Equals(
-            ResolveSubjectTypeName(match.Subject, paramTypes, symbols), "Boolean", StringComparison.Ordinal);
-
         if (MatchArmSubsumption.ClosedByUnguardedArms(
                 match,
                 subjectVariants?.Select(v => v.Name).ToList(),
-                subjectIsBoolean))
+                SubjectIsBoolean(match.Subject, paramTypes, symbols)))
             return;
 
         var subjectText = DescribeSubject(match.Subject);
@@ -1326,16 +1328,59 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
+    /// Whether the match subject is Boolean: <c>true</c> / <c>false</c> when its
+    /// declared type resolves, <c>null</c> when it cannot be typed here.
+    /// <para>
+    /// The distinction is load-bearing. <see cref="ResolveSubjectTypeName"/>
+    /// types a name or a member path and nothing else, so a computed subject
+    /// (<c>match (x &gt; 0)</c>), a call result, or a <c>let</c> binding yields
+    /// null — NOT "not Boolean". Collapsing those two cases made TRULIC2097
+    /// refuse exhaustive matches with an error the author cannot suppress
+    /// (#598 review). Returning null lets
+    /// <see cref="MatchArmSubsumption.ClosedByUnguardedArms"/> fail open.
+    /// </para>
+    /// <para>
+    /// The alias chain is resolved before comparing, so <c>type Flag: Boolean</c>
+    /// counts — mirroring <c>ModuleAnalysis.ResolveBaseTypeName</c>, which is not
+    /// reachable from here (this phase carries a <see cref="SymbolTable"/>, not a
+    /// <c>ModuleAnalysis</c>), including its bounded-depth defence.
+    /// </para>
+    /// </summary>
+    private static bool? SubjectIsBoolean(
+        AstNode subject,
+        IReadOnlyDictionary<string, string> paramTypes,
+        SymbolTable symbols)
+    {
+        var declared = ResolveSubjectTypeName(subject, paramTypes, symbols);
+        if (declared is null) return null;
+
+        // Walk the alias chain to its base. Cycles are rejected by the semantic
+        // analyzer; the bound is a defensive limit, as in ResolveBaseTypeName.
+        var current = declared;
+        for (var i = 0; i < 32; i++)
+        {
+            if (symbols.ResolveType(current)?.Declaration is not TypeAliasDecl alias)
+                break;
+            current = alias.BaseType.Name;
+        }
+        return string.Equals(current, "Boolean", StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The source text of a match subject for diagnostics: a bare name
-    /// (<c>n</c>) or a dotted member path (<c>order.Status</c>). Falls back to
-    /// <c>match subject</c> for computed subjects that have no readable path.
+    /// (<c>n</c>), a dotted member path (<c>order.Status</c>), or — for a
+    /// computed subject — the expression rendered in canonical form via
+    /// <see cref="Formatting.Formatter.FormatExpression"/>, the same renderer
+    /// TRULIC6001 uses for its suggested <c>check</c>. A diagnostic has to name
+    /// the offending thing so the author can find it; the previous
+    /// <c>match subject</c> placeholder named nothing (#598 review).
     /// </summary>
     private static string DescribeSubject(AstNode subject) => subject switch
     {
         IdentifierExpr id => id.Name,
         QualifiedIdentifierExpr q => string.Join(".", q.Parts),
         MemberAccessExpr m => $"{DescribeSubject(m.Object)}.{m.MemberName}",
-        _ => "match subject",
+        _ => Formatting.Formatter.FormatExpression(subject),
     };
 
     /// <summary>

@@ -559,6 +559,43 @@ public class MessageSnapshotTests
     }
 
     /// <summary>
+    /// #587 / TRULIC2097. Pins the rendered text for a COMPUTED match subject —
+    /// the shape with no name or member path to quote, which previously rendered
+    /// the useless placeholder "match subject". The snapshot holds the analyzer
+    /// to naming the offending expression and the offending arm, and holds the
+    /// caret to the guarded arm rather than the match head.
+    /// </summary>
+    [Fact]
+    public void SemanticDiagnostic_GuardedArmCannotCloseMatch_RenderedMessage_MatchesSnapshot()
+    {
+        const string source = """
+            module Test.Sem
+
+            pure Pick(x: Integer, p: Boolean): Integer {
+              return match (x > 0) {
+                true => 1
+                _ when p => 0
+              };
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.Empty(parseDiags);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module! });
+        var diagnostics = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch)
+            .ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(
+            diagnostics, source, "semantic-guarded-arm-cannot-close-match.trulic");
+
+        AssertMatchesSnapshot("semantic-guarded-arm-cannot-close-match", rendered);
+    }
+
+    /// <summary>
     /// Type-parameter opacity in a generic shape check (#399 case 1, TRULIC2089).
     /// Filtered to the one code — like the examples-import case — so the golden
     /// captures the parametricity message alone, not the unrelated undefined-

@@ -129,10 +129,23 @@ internal static class MatchArmSubsumption
     /// Three closers are recognized, all decidable:
     /// an unguarded wildcard <c>_</c>; an unguarded <b>total</b> arm for every
     /// variant of a closed union/error subject (<paramref name="subjectVariants"/>,
-    /// null when the subject is not one); and both Boolean literals for a Boolean
-    /// subject (<paramref name="subjectIsBoolean"/>). Anything else — an open
-    /// numeric/string domain, an unresolved subject — is not closed, so a match
-    /// over it needs a wildcard.
+    /// null when the subject is not one); and both Boolean literals when the
+    /// subject can be Boolean (<paramref name="subjectIsBoolean"/>). Anything
+    /// else — an open numeric/string domain, an unresolved subject — is not
+    /// closed, so a match over it needs a wildcard.
+    /// </para>
+    /// <para>
+    /// <paramref name="subjectIsBoolean"/> is deliberately TRI-STATE, and
+    /// <c>null</c> ("cannot tell") credits the Boolean pair. The caller can only
+    /// type a subject spelled as a name or a member path; a computed subject
+    /// (<c>match (x &gt; 0)</c>), a call result, or a <c>let</c> binding types as
+    /// unknown. Since this feeds a hard, non-overridable error, an untypeable
+    /// subject must fail OPEN — refusing an exhaustive match the author cannot
+    /// even suppress is strictly worse than missing one. Failing open is
+    /// narrowly scoped: it only ever applies to a match that already carries
+    /// BOTH Boolean literals unguarded, which is total for every Boolean
+    /// subject. A positively-known non-Boolean type still returns <c>false</c>,
+    /// so `true`/`false` arms over an Integer are not blessed as a cover.
     /// </para>
     /// <para>
     /// This is the single owner of "what closes a match": TransitionAnalyzer's
@@ -145,7 +158,7 @@ internal static class MatchArmSubsumption
     public static bool ClosedByUnguardedArms(
         MatchExpr match,
         IReadOnlyCollection<string>? subjectVariants,
-        bool subjectIsBoolean)
+        bool? subjectIsBoolean)
     {
         var unguarded = match.Arms.Where(a => a.Guard is null).ToList();
 
@@ -165,7 +178,9 @@ internal static class MatchArmSubsumption
                 return true;
         }
 
-        if (subjectIsBoolean)
+        // `true` (known Boolean) and null (untypeable) both credit the pair;
+        // only a positively-known non-Boolean subject declines it.
+        if (subjectIsBoolean != false)
         {
             var sawTrue = false;
             var sawFalse = false;
