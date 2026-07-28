@@ -1379,8 +1379,26 @@ public static class TransitionAnalyzer
     {
         IdentifierExpr id => id.Name,
         QualifiedIdentifierExpr q => string.Join(".", q.Parts),
-        MemberAccessExpr m => $"{DescribeSubject(m.Object)}.{m.MemberName}",
+        // Only a path built entirely from names may be concatenated. Recursing
+        // into an arbitrary object drops the parentheses its precedence needs —
+        // `(x + y).Z` would render as `x + y.Z`, naming an expression the author
+        // never wrote (#598 review). Anything else goes to the formatter, which
+        // owns precedence.
+        MemberAccessExpr m when IsNamePath(m.Object) =>
+            $"{DescribeSubject(m.Object)}.{m.MemberName}",
         _ => Formatting.Formatter.FormatExpression(subject),
+    };
+
+    /// <summary>
+    /// Whether an expression is a path of plain names (<c>a</c>, <c>a.b.c</c>) —
+    /// the only shape that can be rendered by concatenation without parentheses.
+    /// </summary>
+    private static bool IsNamePath(AstNode node) => node switch
+    {
+        IdentifierExpr => true,
+        QualifiedIdentifierExpr => true,
+        MemberAccessExpr m => IsNamePath(m.Object),
+        _ => false,
     };
 
     /// <summary>
