@@ -176,6 +176,12 @@ internal sealed class SmtExprEncoder
     // context available; the encoder falls back to the name heuristic.
     private readonly Func<string, string, string?>? _memberType;
 
+    // The §3.7.5 declared-equality algebra (#367): which fields an `==` over a
+    // shape / entity expands to. Null → no module context, in which case an
+    // equality over an opaque sort refuses rather than assume Z3's `=` matches
+    // the declared equality.
+    private readonly DeclaredEqualityModel? _equality;
+
     public SmtExprEncoder(Context ctx)
         : this(ctx, fallback: null) { }
 
@@ -203,11 +209,26 @@ internal sealed class SmtExprEncoder
         Context ctx,
         Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
         Func<string, string, string?>? memberType)
+        : this(ctx, fallback, memberType, equality: null) { }
+
+    /// <summary>
+    /// Construct with the declared-equality model as well (#367), so an
+    /// <c>==</c> over a shape / entity expands to the fields §3.7.5 says decide
+    /// it — an entity by its identity projection. Without a model, equality
+    /// over an opaque sort refuses instead of falling back to Z3's <c>=</c>,
+    /// which is not the declared equality for any composite.
+    /// </summary>
+    public SmtExprEncoder(
+        Context ctx,
+        Func<AstNode, IReadOnlyDictionary<string, Expr>, Expr>? fallback,
+        Func<string, string, string?>? memberType,
+        DeclaredEqualityModel? equality)
     {
         ArgumentNullException.ThrowIfNull(ctx);
         _ctx = ctx;
         _fallback = fallback;
         _memberType = memberType;
+        _equality = equality;
     }
 
     public Expr Encode(AstNode node, IReadOnlyDictionary<string, Expr> env)
@@ -289,8 +310,8 @@ internal sealed class SmtExprEncoder
             "-" => TrackArithmetic(_ctx.MkSub(ToArith(left), ToArith(right)), width),
             "*" => TrackArithmetic(_ctx.MkMul(ToArith(left), ToArith(right)), width),
             "/" => throw new EncoderUnknownException("`/` is not encoded by the SMT expression encoder"),
-            "==" => _ctx.MkEq(left, right),
-            "!=" => _ctx.MkNot(_ctx.MkEq(left, right)),
+            "==" => Equate(left, right),
+            "!=" => _ctx.MkNot(Equate(left, right)),
             "<" => _ctx.MkLt(ToArith(left), ToArith(right)),
             "<=" => _ctx.MkLe(ToArith(left), ToArith(right)),
             ">" => _ctx.MkGt(ToArith(left), ToArith(right)),
@@ -300,6 +321,113 @@ internal sealed class SmtExprEncoder
             _ => throw new EncoderUnknownException($"binary operator `{b.Operator}` is not encoded"),
         };
     }
+
+    /// <summary>
+    /// Trulic <c>==</c> between two encoded values, expanded to the §3.7.5
+    /// declared equality of their type (#367). A primitive sort carries its own
+    /// value, so Z3 <c>=</c> is exact; a shape expands to the conjunction of
+    /// its declared fields' equalities; an entity expands to its identity
+    /// projection (<c>eq(a, b) ⇔ id(a) = id(b)</c>), which is what makes an
+    /// equality-bearing proof over entities sound rather than a claim about
+    /// two opaque sort elements. A position with no expandable declared
+    /// equality throws <see cref="EncoderRefusalException"/> so the obligation
+    /// Refuses instead of discharging against an opaque sort.
+    ///
+    /// <para>The expansion is an <em>iff</em> with the runtime semantics, so it
+    /// is exact in both polarities: as a <c>where</c> antecedent and as a goal.</para>
+    /// </summary>
+    public BoolExpr Equate(Expr left, Expr right)
+    {
+        ArgumentNullException.ThrowIfNull(left);
+        ArgumentNullException.ThrowIfNull(right);
+        return Equate(left, right, path: null, visiting: null);
+    }
+
+    private BoolExpr Equate(Expr left, Expr right, string? path, HashSet<string>? visiting)
+    {
+        // Int / Real / Bool sorts ARE the value (an Integer, a Decimal as Real,
+        // a Boolean), so `=` is the declared equality already. Two operands of
+        // DIFFERENT sorts are a type error the encoder does not model; leave
+        // them to Z3's own sort check rather than invent a comparison.
+        if (!IsOpaque(left.Sort) || !IsOpaque(right.Sort) || left.Sort != right.Sort)
+        {
+            return _ctx.MkEq(left, right);
+        }
+
+        var typeName = left.Sort.Name.ToString();
+        path ??= typeName;
+
+        if (_equality is null)
+        {
+            throw new EncoderRefusalException(
+                $"equality over `{typeName}` is refused: no module context is available to resolve its "
+                + "declared equality (§3.7.5), and the encoder's opaque sort is not that equality");
+        }
+
+        var plan = _equality.PlanFor(typeName);
+        if (plan.EqualityKind == DeclaredEqualityModel.Kind.ByValue)
+        {
+            return _ctx.MkEq(left, right);
+        }
+        if (plan.EqualityKind == DeclaredEqualityModel.Kind.Inexpressible)
+        {
+            throw new EncoderRefusalException(
+                $"equality at `{path}` is refused: type `{typeName}` has no declared equality the SMT "
+                + "encoder can expand (§3.7.5) — collections, envelopes, unions, traits and bare type "
+                + "parameters are opaque to it, so the obligation is not discharged");
+        }
+
+        // A self-referential type would expand forever; the encoder models an
+        // envelope as one opaque sort, so refuse it the same way the recursive
+        // envelope gate does (#399) rather than bound the unfolding arbitrarily.
+        visiting ??= new HashSet<string>(StringComparer.Ordinal);
+        if (!visiting.Add(typeName))
+        {
+            throw new EncoderRefusalException(
+                $"equality at `{path}` is refused: type `{typeName}` transitively contains itself, and "
+                + "the encoder's single-uninterpreted-sort model cannot unfold a recursive envelope");
+        }
+
+        try
+        {
+            var conjuncts = new List<BoolExpr>(plan.Fields.Count);
+            foreach (var field in plan.Fields)
+            {
+                // The field's declared base type must resolve, or the projection
+                // range sort below is a name-heuristic guess and comparing it
+                // would be comparing the wrong thing.
+                if (_equality.FieldBaseType(typeName, field) is null)
+                {
+                    throw new EncoderRefusalException(
+                        $"equality at `{path}` is refused: the declared type of field `{typeName}.{field}` "
+                        + "does not resolve to a single visible declaration, so its equality is unpinned");
+                }
+                conjuncts.Add(Equate(
+                    EncodeProjection(left, field),
+                    EncodeProjection(right, field),
+                    $"{path}.{field}",
+                    visiting));
+            }
+
+            return conjuncts.Count switch
+            {
+                // A fieldless composite has nothing to distinguish its values.
+                0 => _ctx.MkTrue(),
+                1 => conjuncts[0],
+                _ => _ctx.MkAnd(conjuncts.ToArray()),
+            };
+        }
+        finally
+        {
+            visiting.Remove(typeName);
+        }
+    }
+
+    // An "opaque" sort is one whose elements the encoder cannot read as values:
+    // everything that is not Int / Real / Bool. Mirrors the sort-family policy —
+    // SmtTypeMapping maps exactly those three families to interpreted sorts.
+    private bool IsOpaque(Sort sort)
+        => sort != _ctx.IntSort && sort != _ctx.RealSort && sort != _ctx.BoolSort;
 
     private Expr EncodeUnary(UnaryExpr u, IReadOnlyDictionary<string, Expr> env)
     {

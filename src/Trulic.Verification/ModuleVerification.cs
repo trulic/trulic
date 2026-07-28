@@ -145,6 +145,19 @@ public enum VerificationFailureReason
     RecursiveEnvelope,
 
     /// <summary>
+    /// The obligation reaches an <c>==</c> whose §3.7.5 declared equality the
+    /// SMT encoder cannot expand (#367): a collection, envelope, union, trait,
+    /// bare type parameter, or a name two visible declarations claim with
+    /// differing structure. Shapes expand field-wise and entities to their
+    /// identity projection (<c>eq(a, b) ⇔ id(a) = id(b)</c>); everything else
+    /// would be discharged against an opaque sort whose <c>=</c> is not the
+    /// declared equality, so the outcome is <c>Refused</c> carrying this reason.
+    /// A widenable "can't-yet": a datatype / sequence encoding for the position
+    /// closes it.
+    /// </summary>
+    EqualityInexpressible,
+
+    /// <summary>
     /// A decision table's row predicates leave a <em>bounded</em> gap in the
     /// input domain (#394): the negated coverage disjunction is SAT, and every
     /// uncovered point lies inside the range the table's thresholds bound (no

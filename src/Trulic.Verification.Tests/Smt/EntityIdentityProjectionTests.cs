@@ -406,6 +406,107 @@ pure SameContact(x: Contact, y: Contact): Boolean
         Assert.Contains("Contact.Email", r.Detail!, System.StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Refuses_EqualityOverAmbiguouslyDeclaredType()
+    {
+        // Two visible declarations claim `Customer` with a different declared
+        // equality; the name pins neither, so the site refuses rather than
+        // expand the wrong structure.
+        var a = TrulicParser.Parse(@"
+module A
+
+import B { Customer }
+
+shape Customer {
+  Id: String
+  Name: String
+}
+
+pure SameCustomer(x: Customer, y: Customer): Boolean
+  proof ""ambiguous customers"" forall (x, y) where x.Id == y.Id {
+    (x, y) == true
+  }
+{
+  return x == y;
+}
+");
+        var b = TrulicParser.Parse(@"
+module B
+
+entity Customer {
+  Id: String
+  Name: String
+}
+");
+        var fn = a.Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
+        var analysis = Trulic.Compiler.Analysis.ModuleAnalysis.Build(a, new[] { a, b });
+        var r = ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, a, analysis);
+
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.EqualityInexpressible, r.Reason);
+    }
+
+    [Fact]
+    public void RefusedEquality_CarriesTheEqualityInexpressibleReason()
+    {
+        // The four-state contract: a refusal is reported as Refused WITH its
+        // reason, never flattened into an encoder error (#396's precedent).
+        var r = Discharge(@"
+module T
+
+shape Basket {
+  Items: List<String>
+  Owner: String
+}
+
+pure SameBasket(x: Basket, y: Basket): Boolean
+  proof ""baskets with the same owner are equal"" forall (x, y) where x.Owner == y.Owner {
+    (x, y) == true
+  }
+{
+  return x == y;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.EqualityInexpressible, r.Reason);
+    }
+
+    // ----------------------------------------------------------------------
+    // The encoding must not over-claim: entity equality says the identity
+    // fields agree and nothing else.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Fails_ClaimThatEqualEntitiesShareANonIdentityField()
+    {
+        var r = Discharge(CustomerModule + @"
+pure SameName(a: Customer, b: Customer): Boolean
+  proof ""equal customers share a name"" forall (a, b) where a == b {
+    (a, b) == true
+  }
+{
+  return a.Name == b.Name;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Failed, r.Outcome);
+    }
+
+    [Fact]
+    public void Verifies_EqualEntitiesShareTheirIdentityField()
+    {
+        // The other half of the same contract: what entity equality DOES give.
+        var r = Discharge(CustomerModule + @"
+pure SameId(a: Customer, b: Customer): Boolean
+  proof ""equal customers share an id"" forall (a, b) where a == b {
+    (a, b) == true
+  }
+{
+  return a.Id == b.Id;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
     // ----------------------------------------------------------------------
     // Scalars keep exact `=`: the identity projection must not disturb the
     // positions the encoder already models soundly.

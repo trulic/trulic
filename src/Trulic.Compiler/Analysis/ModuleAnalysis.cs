@@ -6,6 +6,45 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
+/// The §3.7.5 declared equality of one visible shape / entity: the fields
+/// whose equality decides equality for a value of that type. A shape compares
+/// by <em>every</em> declared field; an entity by its identity field(s) only,
+/// which is what <see cref="EqualityFields"/> exposes uniformly so consumers
+/// never re-derive the rule. <see cref="IdentityFields"/> is empty for a shape
+/// and for an entity whose identity failed to resolve (the semantic analyzer
+/// reports that separately) — an empty <see cref="EqualityFields"/> is the
+/// caller's signal to refuse rather than compare on nothing.
+/// </summary>
+internal sealed class AggregateEquality
+{
+    public AggregateEquality(
+        string name, bool isEntity,
+        IReadOnlyList<string> declaredFields, IReadOnlyList<string> identityFields)
+    {
+        Name = name;
+        IsEntity = isEntity;
+        DeclaredFields = declaredFields;
+        IdentityFields = identityFields;
+    }
+
+    public string Name { get; }
+    public bool IsEntity { get; }
+    public IReadOnlyList<string> DeclaredFields { get; }
+    public IReadOnlyList<string> IdentityFields { get; }
+
+    /// <summary>The fields an equality site must compare for this type.</summary>
+    public IReadOnlyList<string> EqualityFields => IsEntity ? IdentityFields : DeclaredFields;
+
+    /// <summary>Whether two visible declarations of the same name agree on the
+    /// equality they declare; a disagreement poisons the name.</summary>
+    public bool SameModelAs(AggregateEquality other) =>
+        other is not null
+        && IsEntity == other.IsEntity
+        && DeclaredFields.SequenceEqual(other.DeclaredFields, StringComparer.Ordinal)
+        && IdentityFields.SequenceEqual(other.IdentityFields, StringComparer.Ordinal);
+}
+
+/// <summary>
 /// Cached per-module name/type resolution over the raw AST: functions and
 /// aliases by name, shape/entity/variant field types, alias chains and their
 /// inherited <c>check</c> clauses, and union/error variant payload indices —
@@ -77,6 +116,12 @@ internal sealed class ModuleAnalysis
     private readonly IReadOnlyDictionary<(string Union, string Variant), IReadOnlyList<string>> _ownerPositionalFieldTypes;
     private readonly IReadOnlyDictionary<(string Union, string Variant), Dictionary<string, string>> _ownerNamedFieldTypes;
 
+    // Declared-equality model per visible shape / entity (#367): the fields
+    // whose equality decides a value's equality. Poisoned names are removed
+    // and listed in _ambiguousAggregates so the equality site refuses.
+    private readonly IReadOnlyDictionary<string, AggregateEquality> _equalityModels;
+    private readonly IReadOnlyCollection<string> _ambiguousAggregates;
+
     private ModuleAnalysis(
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<string, TypeAliasDecl> aliases,
@@ -87,7 +132,9 @@ internal sealed class ModuleAnalysis
         IReadOnlyDictionary<string, IReadOnlyList<string>> variantPositionalFieldTypes,
         IReadOnlyDictionary<string, Dictionary<string, string>> variantNamedFieldTypes,
         IReadOnlyDictionary<(string, string), IReadOnlyList<string>> ownerPositionalFieldTypes,
-        IReadOnlyDictionary<(string, string), Dictionary<string, string>> ownerNamedFieldTypes)
+        IReadOnlyDictionary<(string, string), Dictionary<string, string>> ownerNamedFieldTypes,
+        IReadOnlyDictionary<string, AggregateEquality> equalityModels,
+        IReadOnlyCollection<string> ambiguousAggregates)
     {
         FunctionsByName = functions;
         AliasesByName = aliases;
@@ -99,6 +146,8 @@ internal sealed class ModuleAnalysis
         _variantNamedFieldTypes = variantNamedFieldTypes;
         _ownerPositionalFieldTypes = ownerPositionalFieldTypes;
         _ownerNamedFieldTypes = ownerNamedFieldTypes;
+        _equalityModels = equalityModels;
+        _ambiguousAggregates = ambiguousAggregates;
     }
 
     public static ModuleAnalysis Build(ModuleDecl module) => Build(module, new[] { module });
@@ -215,13 +264,13 @@ internal sealed class ModuleAnalysis
     /// alias still resolves its base through the transitive
     /// <see cref="ImportClosure"/> (that loop stays transitive for #364 chains).
     /// </summary>
-    private static IEnumerable<(string Name, IReadOnlyList<FieldDecl> Fields)> VisibleAggregates(
+    private static IEnumerable<(string Name, IReadOnlyList<FieldDecl> Fields, EntityDecl? Entity)> VisibleAggregates(
         ModuleDecl module, Dictionary<string, ModuleDecl> byName)
     {
         foreach (var s in module.Declarations.OfType<ShapeDecl>())
-            yield return (s.Name, s.Fields);
+            yield return (s.Name, s.Fields, null);
         foreach (var e in module.Declarations.OfType<EntityDecl>())
-            yield return (e.Name, e.Fields);
+            yield return (e.Name, e.Fields, e);
         foreach (var import in module.Imports)
         {
             if (!byName.TryGetValue(import.ModulePath, out var source))
@@ -231,10 +280,10 @@ internal sealed class ModuleAnalysis
                 : null; // bare import → all of the source's own aggregates
             foreach (var s in source.Declarations.OfType<ShapeDecl>())
                 if (selected is null || selected.Contains(s.Name))
-                    yield return (s.Name, s.Fields);
+                    yield return (s.Name, s.Fields, null);
             foreach (var e in source.Declarations.OfType<EntityDecl>())
                 if (selected is null || selected.Contains(e.Name))
-                    yield return (e.Name, e.Fields);
+                    yield return (e.Name, e.Fields, e);
         }
     }
 
@@ -298,9 +347,36 @@ internal sealed class ModuleAnalysis
         // reference — that produced a false Failed/Refused (#394 review). Alias
         // chains still resolve transitively (the alias loop below), so a selected
         // type's field alias defined in a transitively-imported module resolves.
-        foreach (var (name, fields) in VisibleAggregates(module, byName))
+        foreach (var (name, fields, _) in VisibleAggregates(module, byName))
             foreach (var f in fields)
                 fieldTypes[(name, f.Name)] = f.Type;
+
+        // #367 — the declared-equality model per visible aggregate: which
+        // fields decide a value's equality (all of them for a shape, the
+        // identity fields for an entity). Same visibility rule as the
+        // field-type index, with poison-on-conflict: two visible aggregates
+        // claiming the name with a DIFFERENT model leave the name unpinned, so
+        // the equality site refuses rather than expand the wrong structure.
+        var equalityModels = new Dictionary<string, AggregateEquality>(StringComparer.Ordinal);
+        var ambiguousAggregates = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (name, fields, entity) in VisibleAggregates(module, byName))
+        {
+            var model = new AggregateEquality(
+                name,
+                entity is not null,
+                fields.Select(f => f.Name).ToList(),
+                entity is null
+                    ? Array.Empty<string>()
+                    : EntityIdentityAnalyzer.ResolveForCodeGen(entity));
+            if (equalityModels.TryGetValue(name, out var existing))
+            {
+                if (!existing.SameModelAs(model)) ambiguousAggregates.Add(name);
+                continue;
+            }
+            equalityModels[name] = model;
+        }
+        foreach (var poisoned in ambiguousAggregates)
+            equalityModels.Remove(poisoned);
         // Pass 2 — union AND error variant payload fields (both destructure the
         // same way, so an error arm binder types like a union arm's — #394 :134),
         // so a projection column bound from an event field (`evt.Amount`) or a
@@ -463,8 +539,24 @@ internal sealed class ModuleAnalysis
 
         return new ModuleAnalysis(
             functions, aliases, fieldTypes, fieldAliasBase, allAliases, ambiguousFieldAliases,
-            variantPositional, variantNamed, ownerPositional, ownerNamed);
+            variantPositional, variantNamed, ownerPositional, ownerNamed,
+            equalityModels, ambiguousAggregates);
     }
+
+    /// <summary>
+    /// The §3.7.5 declared-equality model of a visible shape or entity: which
+    /// declared fields decide equality for a value of that type. Returns
+    /// <see langword="null"/> when no visible aggregate owns the name, or the
+    /// name is ambiguity-poisoned (<see cref="IsAmbiguousAggregate"/>), so the
+    /// caller refuses instead of expanding the wrong structure.
+    /// </summary>
+    public AggregateEquality? AggregateEqualityFor(string typeName) =>
+        _equalityModels.TryGetValue(typeName, out var model) ? model : null;
+
+    /// <summary>Whether two visible declarations claim <paramref name="typeName"/>
+    /// with differing equality models, leaving the name unable to pin one
+    /// declared equality.</summary>
+    public bool IsAmbiguousAggregate(string typeName) => _ambiguousAggregates.Contains(typeName);
 
     /// <summary>
     /// The declared base-type name of a member projection — e.g. the field

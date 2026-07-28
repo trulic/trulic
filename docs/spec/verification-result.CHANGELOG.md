@@ -24,7 +24,24 @@ When the shape changes:
 3. Add an entry below describing what changed and why.
 4. Update `VerificationResultSchemaTests` if a new field / enum member is added.
 
-## 0.2 — 2026-07 (current)
+## 0.3 — 2026-07 (current)
+
+### 2026-07 — Entity identity projection in the SMT tier (#367)
+
+The proof tier now expands `==` to the §3.7.5 declared equality of the operand
+type: a shape compares field-wise, an entity by its identity projection
+(`eq(a, b) ⇔ id(a) = id(b)`) over uninterpreted projections of its identity
+fields. Additive to the record shape — no property added or removed — but the
+`Reason` vocabulary gains a member, which is part of the frozen contract.
+
+- **`verificationFailureReason`** gains `EqualityInexpressible`: the obligation
+  reaches an equality position whose declared equality the encoder cannot
+  expand (a collection, envelope, union, trait, bare type parameter, or a name
+  two visible declarations claim with differing structure). The outcome is
+  `Refused` rather than a discharge against an opaque sort whose `=` is not the
+  declared equality.
+
+## 0.2 — 2026-07
 
 ### 2026-07 — Decision-table coverage & reachability VCs (#394)
 

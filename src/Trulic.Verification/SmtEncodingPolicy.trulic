@@ -6,8 +6,11 @@ rationale {
   sort; Decimal and Money encode as Real (Money's currency tag rides on
   the Trulic type system, so the day-one encoder reasons about the
   amount only); everything else — strings, shapes, traits, lists — is a
-  per-name uninterpreted sort reasoned about by structural equality.
-  The encoder calls the function generated from this module; widening
+  per-name uninterpreted sort. Alongside it, the #367 equality contract:
+  which declared equality (§3.7.5) the encoder expands at an `==` site,
+  so an entity compares by its identity projection and a position the
+  encoder cannot express refuses instead of discharging.
+  The encoder calls the functions generated from this module; widening
   the mapping (datatype encodings for unions, sequence theory for
   lists) means changing this file.
 }
@@ -41,5 +44,122 @@ pure SortFamily(typeName: String): SmtSort
     "Decimal" => SmtSort.RealSort
     "Money" => SmtSort.RealSort
     _ => SmtSort.Uninterpreted
+  };
+}
+
+/// What the visible declarations say about a type name at an equality site.
+union TypeDeclKind {
+  /// No visible shape or entity declares the name.
+  Undeclared
+  ShapeType
+  EntityType
+  /// Two visible declarations claim the name with differing structure, so
+  /// the name cannot pin one declared equality.
+  Ambiguous
+}
+
+/// How the encoder compares two values of a Trulic type (§3.7.5).
+union EqualityEncoding {
+  /// The SMT sort element is the value, so Z3 `=` is exact.
+  ByValue
+  /// Expand to the conjunction of every declared field's equality.
+  ByFields
+  /// Expand to the conjunction of the declared identity fields' equality.
+  ByIdentity
+  /// The encoder cannot express this position: refuse the obligation.
+  Inexpressible
+}
+
+/// Declared equality for a type name at an SMT equality site. A shape
+/// compares field-wise, an entity by its identity projection, and a name no
+/// visible declaration pins refuses.
+pure EqualityEncodingFor(typeName: String, declared: TypeDeclKind): EqualityEncoding
+  verify "Declared equality by declaration kind" {
+    ("Order", TypeDeclKind.ShapeType) == EqualityEncoding.ByFields
+    ("Customer", TypeDeclKind.EntityType) == EqualityEncoding.ByIdentity
+    ("Order", TypeDeclKind.Ambiguous) == EqualityEncoding.Inexpressible
+    ("String", TypeDeclKind.Undeclared) == EqualityEncoding.ByValue
+    ("List", TypeDeclKind.Undeclared) == EqualityEncoding.Inexpressible
+  }
+{
+  return match declared {
+    TypeDeclKind.ShapeType => EqualityEncoding.ByFields
+    TypeDeclKind.EntityType => EqualityEncoding.ByIdentity
+    TypeDeclKind.Ambiguous => EqualityEncoding.Inexpressible
+    TypeDeclKind.Undeclared => UndeclaredEquality(typeName)
+  };
+}
+
+/// Equality for a name no visible shape or entity declares: the built-in
+/// opaque scalars carry their value in the sort element, everything else
+/// falls to its sort family.
+pure UndeclaredEquality(typeName: String): EqualityEncoding
+  verify "Opaque scalars compare by value" {
+    ("String") == EqualityEncoding.ByValue
+    ("Uuid") == EqualityEncoding.ByValue
+    ("Date") == EqualityEncoding.ByValue
+    ("Time") == EqualityEncoding.ByValue
+    ("DateTime") == EqualityEncoding.ByValue
+    ("Duration") == EqualityEncoding.ByValue
+    ("Byte") == EqualityEncoding.ByValue
+    ("Bytes") == EqualityEncoding.ByValue
+    ("Sku") == EqualityEncoding.ByValue
+    ("Email") == EqualityEncoding.ByValue
+    ("Quantity") == EqualityEncoding.ByValue
+    ("Weight") == EqualityEncoding.ByValue
+    ("Length") == EqualityEncoding.ByValue
+    ("Volume") == EqualityEncoding.ByValue
+  }
+  verify "Numeric and boolean names reach a primitive sort" {
+    ("Integer") == EqualityEncoding.ByValue
+    ("Decimal") == EqualityEncoding.ByValue
+    ("Boolean") == EqualityEncoding.ByValue
+    ("Money") == EqualityEncoding.ByValue
+  }
+  verify "Containers, envelopes, unions and type parameters refuse" {
+    ("List") == EqualityEncoding.Inexpressible
+    ("Map") == EqualityEncoding.Inexpressible
+    ("Option") == EqualityEncoding.Inexpressible
+    ("Result") == EqualityEncoding.Inexpressible
+    ("OrderStatus") == EqualityEncoding.Inexpressible
+    ("T") == EqualityEncoding.Inexpressible
+  }
+{
+  return match typeName {
+    "String" => EqualityEncoding.ByValue
+    "Uuid" => EqualityEncoding.ByValue
+    "Date" => EqualityEncoding.ByValue
+    "Time" => EqualityEncoding.ByValue
+    "DateTime" => EqualityEncoding.ByValue
+    "Duration" => EqualityEncoding.ByValue
+    "Byte" => EqualityEncoding.ByValue
+    "Bytes" => EqualityEncoding.ByValue
+    "Sku" => EqualityEncoding.ByValue
+    "Email" => EqualityEncoding.ByValue
+    "Quantity" => EqualityEncoding.ByValue
+    "Weight" => EqualityEncoding.ByValue
+    "Length" => EqualityEncoding.ByValue
+    "Volume" => EqualityEncoding.ByValue
+    _ => PrimitiveEquality(SortFamily(typeName))
+  };
+}
+
+/// A name that reaches a primitive sort carries its value in that sort, so
+/// `=` is exact. A name left on the uninterpreted family is a container,
+/// envelope, union, trait, or type parameter whose declared equality the
+/// encoder has no fields to expand.
+pure PrimitiveEquality(sort: SmtSort): EqualityEncoding
+  verify "Primitive sorts compare by value" {
+    (SmtSort.IntSort) == EqualityEncoding.ByValue
+    (SmtSort.RealSort) == EqualityEncoding.ByValue
+    (SmtSort.BoolSort) == EqualityEncoding.ByValue
+    (SmtSort.Uninterpreted) == EqualityEncoding.Inexpressible
+  }
+{
+  return match sort {
+    SmtSort.IntSort => EqualityEncoding.ByValue
+    SmtSort.RealSort => EqualityEncoding.ByValue
+    SmtSort.BoolSort => EqualityEncoding.ByValue
+    SmtSort.Uninterpreted => EqualityEncoding.Inexpressible
   };
 }

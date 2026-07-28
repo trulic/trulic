@@ -4,7 +4,7 @@
     {
       "name": "Trulic.Verification.SmtEncodingPolicy",
       "isExtern": false,
-      "rationale": "The #268 proof-encoding contract: which SMT sort family each Trulic\ntype name is discharged under. Integer widths share the unbounded Int\nsort; Decimal and Money encode as Real (Money's currency tag rides on\nthe Trulic type system, so the day-one encoder reasons about the\namount only); everything else — strings, shapes, traits, lists — is a\nper-name uninterpreted sort reasoned about by structural equality.\nThe encoder calls the function generated from this module; widening\nthe mapping (datatype encodings for unions, sequence theory for\nlists) means changing this file.",
+      "rationale": "The #268 proof-encoding contract: which SMT sort family each Trulic\ntype name is discharged under. Integer widths share the unbounded Int\nsort; Decimal and Money encode as Real (Money's currency tag rides on\nthe Trulic type system, so the day-one encoder reasons about the\namount only); everything else — strings, shapes, traits, lists — is a\nper-name uninterpreted sort. Alongside it, the #367 equality contract:\nwhich declared equality (§3.7.5) the encoder expands at an `==` site,\nso an entity compares by its identity projection and a position the\nencoder cannot express refuses instead of discharging.\nThe encoder calls the functions generated from this module; widening\nthe mapping (datatype encodings for unions, sequence theory for\nlists) means changing this file.",
       "imports": [],
       "tags": [],
       "types": [],
@@ -25,6 +25,48 @@
             },
             {
               "name": "Uninterpreted"
+            }
+          ]
+        },
+        {
+          "name": "TypeDeclKind",
+          "docs": "What the visible declarations say about a type name at an equality site.",
+          "variants": [
+            {
+              "name": "Undeclared",
+              "docs": "No visible shape or entity declares the name."
+            },
+            {
+              "name": "ShapeType"
+            },
+            {
+              "name": "EntityType"
+            },
+            {
+              "name": "Ambiguous",
+              "docs": "Two visible declarations claim the name with differing structure, so\nthe name cannot pin one declared equality."
+            }
+          ]
+        },
+        {
+          "name": "EqualityEncoding",
+          "docs": "How the encoder compares two values of a Trulic type (§3.7.5).",
+          "variants": [
+            {
+              "name": "ByValue",
+              "docs": "The SMT sort element is the value, so Z3 `=` is exact."
+            },
+            {
+              "name": "ByFields",
+              "docs": "Expand to the conjunction of every declared field's equality."
+            },
+            {
+              "name": "ByIdentity",
+              "docs": "Expand to the conjunction of the declared identity fields' equality."
+            },
+            {
+              "name": "Inexpressible",
+              "docs": "The encoder cannot express this position: refuse the obligation."
             }
           ]
         }
@@ -119,6 +161,384 @@
                   "expected": {
                     "kind": "equality",
                     "value": "SmtSort.Uninterpreted"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "EqualityEncodingFor",
+          "docs": "Declared equality for a type name at an SMT equality site. A shape\ncompares field-wise, an entity by its identity projection, and a name no\nvisible declaration pins refuses.",
+          "kind": "pure",
+          "returns": "EqualityEncoding",
+          "params": [
+            {
+              "name": "typeName",
+              "type": "String"
+            },
+            {
+              "name": "declared",
+              "type": "TypeDeclKind"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Declared equality by declaration kind",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Order\"",
+                    "TypeDeclKind.ShapeType"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByFields"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Customer\"",
+                    "TypeDeclKind.EntityType"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByIdentity"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Order\"",
+                    "TypeDeclKind.Ambiguous"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.Inexpressible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\"",
+                    "TypeDeclKind.Undeclared"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\"",
+                    "TypeDeclKind.Undeclared"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.Inexpressible"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "UndeclaredEquality",
+          "docs": "Equality for a name no visible shape or entity declares: the built-in\nopaque scalars carry their value in the sort element, everything else\nfalls to its sort family.",
+          "kind": "pure",
+          "returns": "EqualityEncoding",
+          "params": [
+            {
+              "name": "typeName",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Opaque scalars compare by value",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"String\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Uuid\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Date\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Time\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"DateTime\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Duration\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Byte\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Bytes\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Sku\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Email\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Quantity\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Weight\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Length\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Volume\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Numeric and boolean names reach a primitive sort",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Boolean\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Money\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                }
+              ]
+            },
+            {
+              "name": "Containers, envelopes, unions and type parameters refuse",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"List\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.Inexpressible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Map\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.Inexpressible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Option\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.Inexpressible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Result\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.Inexpressible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"OrderStatus\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.Inexpressible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"T\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.Inexpressible"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "PrimitiveEquality",
+          "docs": "A name that reaches a primitive sort carries its value in that sort, so\n`=` is exact. A name left on the uninterpreted family is a container,\nenvelope, union, trait, or type parameter whose declared equality the\nencoder has no fields to expand.",
+          "kind": "pure",
+          "returns": "EqualityEncoding",
+          "params": [
+            {
+              "name": "sort",
+              "type": "SmtSort"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Primitive sorts compare by value",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "SmtSort.IntSort"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "SmtSort.RealSort"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "SmtSort.BoolSort"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.ByValue"
+                  }
+                },
+                {
+                  "inputs": [
+                    "SmtSort.Uninterpreted"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.Inexpressible"
                   }
                 }
               ]

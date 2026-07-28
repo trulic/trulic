@@ -366,4 +366,107 @@ public class ModuleAnalysisTests
         var analysis = ModuleAnalysis.Build(a, new[] { a, b });
         Assert.Null(analysis.VariantPayloadTypeName("Bumped", 0));
     }
+
+    // ------------------------------------------------------------------
+    // #367 — the declared-equality model backing the SMT identity projection.
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void AggregateEquality_Shape_ComparesEveryDeclaredField()
+    {
+        var module = TrulicParser.Parse("module M\nshape Order {\n  Buyer: String\n  Qty: Integer\n}");
+        var model = ModuleAnalysis.Build(module).AggregateEqualityFor("Order");
+
+        Assert.NotNull(model);
+        Assert.False(model!.IsEntity);
+        Assert.Equal(new[] { "Buyer", "Qty" }, model.DeclaredFields);
+        Assert.Empty(model.IdentityFields);
+        Assert.Equal(new[] { "Buyer", "Qty" }, model.EqualityFields);
+    }
+
+    [Fact]
+    public void AggregateEquality_Entity_ComparesConventionIdentityOnly()
+    {
+        var module = TrulicParser.Parse("module M\nentity Customer {\n  Id: String\n  Name: String\n}");
+        var model = ModuleAnalysis.Build(module).AggregateEqualityFor("Customer");
+
+        Assert.NotNull(model);
+        Assert.True(model!.IsEntity);
+        Assert.Equal(new[] { "Id", "Name" }, model.DeclaredFields);
+        Assert.Equal(new[] { "Id" }, model.EqualityFields);
+    }
+
+    [Fact]
+    public void AggregateEquality_Entity_HonorsTheExplicitIdentityClause()
+    {
+        var module = TrulicParser.Parse(
+            "module M\nentity Booking(Region, Number) {\n  Region: String\n  Number: Integer\n  Note: String\n}");
+        var model = ModuleAnalysis.Build(module).AggregateEqualityFor("Booking");
+
+        Assert.Equal(new[] { "Region", "Number" }, model!.EqualityFields);
+    }
+
+    [Fact]
+    public void AggregateEquality_Entity_WithUnresolvableIdentity_ComparesOnNothing()
+    {
+        // No `Id` / `{Name}Id` field and no explicit clause: the semantic
+        // analyzer reports that separately, and the equality model exposes an
+        // EMPTY decider set so the encoder refuses rather than treat every
+        // value as equal.
+        var module = TrulicParser.Parse("module M\nentity Ghost {\n  Label: String\n}");
+        var model = ModuleAnalysis.Build(module).AggregateEqualityFor("Ghost");
+
+        Assert.True(model!.IsEntity);
+        Assert.Empty(model.EqualityFields);
+    }
+
+    [Fact]
+    public void AggregateEquality_ImportedType_IsVisible()
+    {
+        var a = TrulicParser.Parse("module A\nimport B { Customer }\nshape Wrap {\n  C: Customer\n}");
+        var b = TrulicParser.Parse("module B\nentity Customer {\n  Id: String\n  Name: String\n}");
+        var analysis = ModuleAnalysis.Build(a, new[] { a, b });
+
+        Assert.Equal(new[] { "Id" }, analysis.AggregateEqualityFor("Customer")!.EqualityFields);
+    }
+
+    [Fact]
+    public void AggregateEquality_ConflictingVisibleDeclarations_ArePoisoned()
+    {
+        // Two visible declarations claim `Customer` with a DIFFERENT equality
+        // (entity by identity vs shape structurally). The name cannot pin one
+        // declared equality, so it is poisoned and the site refuses.
+        var a = TrulicParser.Parse(
+            "module A\nimport B { Customer }\nshape Customer {\n  Id: String\n  Name: String\n}");
+        var b = TrulicParser.Parse("module B\nentity Customer {\n  Id: String\n  Name: String\n}");
+        var analysis = ModuleAnalysis.Build(a, new[] { a, b });
+
+        Assert.True(analysis.IsAmbiguousAggregate("Customer"));
+        Assert.Null(analysis.AggregateEqualityFor("Customer"));
+    }
+
+    [Fact]
+    public void AggregateEquality_IdenticalDuplicateDeclarations_StayPinned()
+    {
+        // Control: the same model declared twice is not ambiguity — the name
+        // still pins one declared equality.
+        var a = TrulicParser.Parse(
+            "module A\nimport B { Customer }\nentity Customer {\n  Id: String\n  Name: String\n}");
+        var b = TrulicParser.Parse("module B\nentity Customer {\n  Id: String\n  Name: String\n}");
+        var analysis = ModuleAnalysis.Build(a, new[] { a, b });
+
+        Assert.False(analysis.IsAmbiguousAggregate("Customer"));
+        Assert.Equal(new[] { "Id" }, analysis.AggregateEqualityFor("Customer")!.EqualityFields);
+    }
+
+    [Fact]
+    public void AggregateEquality_UndeclaredName_HasNoModel()
+    {
+        var module = TrulicParser.Parse("module M\nunion Status {\n  Draft\n  Paid\n}");
+        var analysis = ModuleAnalysis.Build(module);
+
+        Assert.Null(analysis.AggregateEqualityFor("Status"));
+        Assert.Null(analysis.AggregateEqualityFor("String"));
+        Assert.False(analysis.IsAmbiguousAggregate("Status"));
+    }
 }
