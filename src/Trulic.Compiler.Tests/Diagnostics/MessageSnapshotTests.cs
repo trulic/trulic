@@ -781,6 +781,56 @@ public class MessageSnapshotTests
         AssertMatchesSnapshot("semantic-duplicate-decimal-literal-arm", rendered);
     }
 
+    /// <summary>
+    /// A <c>reject</c> in a projection handler with no declared contract
+    /// (#370, TRULIC2095). The rendered text must name the projection, the
+    /// handler, the offending rejection, and offer the contract as the fix.
+    /// </summary>
+    [Fact]
+    public void SemanticDiagnostic_ProjectionRejectionWithoutContract_RenderedMessage_MatchesSnapshot()
+    {
+        const string source = """
+            module Test.Sem
+
+            error LedgerError {
+              Overdrawn(Attempted: Integer)
+            }
+
+            union LedgerEvent {
+              Withdrawn(Amount: Integer)
+            }
+
+            shape Ledger {
+              Balance: Integer
+            }
+
+            projection Ledger handles LedgerEvent {
+              init {
+                Balance: 0,
+              }
+
+              when Withdrawn(evt) {
+                reject LedgerError.Overdrawn(evt.Amount);
+              }
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.Empty(parseDiags);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module! });
+        var diagnostics = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.ProjectionRejectionWithoutContract)
+            .ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(
+            diagnostics, source, "semantic-projection-reject-no-contract.trulic");
+
+        AssertMatchesSnapshot("semantic-projection-reject-no-contract", rendered);
+    }
+
     // -----------------------------------------------------------------------
     // Golden-file plumbing
     // -----------------------------------------------------------------------

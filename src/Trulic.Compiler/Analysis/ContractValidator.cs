@@ -176,16 +176,22 @@ public sealed class ContractValidator
     /// "non-trivial" if its body does anything beyond <c>return state;</c> — a
     /// pass-through has no behavior to drift against. Each non-trivial handler
     /// must be exercised by at least one verify event sequence (a list whose
-    /// elements include an event of the handler's variant). No rejections —
-    /// projections are total folds; no TCC scaling — a single-event reducer
-    /// step is structurally bounded.
+    /// elements include an event of the handler's variant). No TCC scaling — a
+    /// single-event reducer step is structurally bounded.
+    /// <para>
+    /// A projection that declares a <c>rejects</c> contract (#370) additionally
+    /// owes the same three rejection obligations a function does: every variant
+    /// a handler produces needs a rejection verify row (TRULIC3002), a rejected
+    /// variant must belong to the declared union (TRULIC3003), and a declared
+    /// variant no handler produces is a dead contract member (TRULIC3004).
+    /// </para>
     /// </summary>
     private void ValidateProjection(ProjectionDecl projection)
     {
         if (projection.Handlers.Count == 0)
             return;
 
-        var verifiedVariants = CollectProjectionVerifiedVariants(projection);
+        var (verifiedVariants, verifiedRejections) = CollectProjectionVerifyTally(projection);
 
         foreach (var handler in projection.Handlers)
         {
@@ -199,6 +205,57 @@ public sealed class ContractValidator
                     $"Projection '{projection.Name}' handler for '{handler.EventVariantName}' has non-trivial body but no verify case exercises it",
                     DiagnosticSeverity.Error,
                     handler.Location));
+            }
+        }
+
+        if (projection.Rejects is null)
+            return;
+
+        var rejectsTypeName = projection.Rejects.Name;
+        var declaredVariants = GetErrorVariants(rejectsTypeName);
+        var usedVariants = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var handler in projection.Handlers)
+            usedVariants.UnionWith(CollectRejectVariants(handler.Body));
+
+        // Obligation: each rejection a handler can produce owes a verify row.
+        foreach (var used in usedVariants)
+        {
+            if (!verifiedRejections.Contains(used))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.MissingRejectionVerification,
+                    $"Rejection '{used}' is used in projection '{projection.Name}' but has no verification",
+                    DiagnosticSeverity.Warning,
+                    projection.Location));
+            }
+        }
+
+        if (declaredVariants is null)
+            return;
+
+        // Obligation: closed rejection set.
+        foreach (var used in usedVariants)
+        {
+            if (!declaredVariants.Contains(used))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ClosedRejectionSetViolation,
+                    $"Rejection '{used}' is not a variant of '{rejectsTypeName}' in projection '{projection.Name}'",
+                    DiagnosticSeverity.Error,
+                    projection.Location));
+            }
+        }
+
+        // Obligation: dead contract members.
+        foreach (var declared in declaredVariants)
+        {
+            if (!usedVariants.Contains(declared))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.DeadContractMember,
+                    $"Rejection variant '{declared}' is declared in '{rejectsTypeName}' but never used in projection '{projection.Name}'",
+                    DiagnosticSeverity.Warning,
+                    projection.Location));
             }
         }
     }
@@ -219,17 +276,28 @@ public sealed class ContractValidator
     }
 
     /// <summary>
-    /// Collects the set of event-variant names referenced by any element of any
-    /// verify event-list assertion on the projection. A single multi-event
-    /// verify case covers each handler whose variant appears in its list.
+    /// Single pass over a projection's verify rows, yielding the event-variant
+    /// names any row's event list exercises (a multi-event case covers every
+    /// handler whose variant appears in its list) and the rejection variants any
+    /// row expects. A rejection row exercises its handlers too — the fold runs
+    /// until it rejects — so it discharges both obligations at once.
     /// </summary>
-    private static HashSet<string> CollectProjectionVerifiedVariants(ProjectionDecl projection)
+    private static (HashSet<string> Events, HashSet<string> Rejections)
+        CollectProjectionVerifyTally(ProjectionDecl projection)
     {
-        var variants = new HashSet<string>();
+        var variants = new HashSet<string>(StringComparer.Ordinal);
+        var rejections = new HashSet<string>(StringComparer.Ordinal);
         foreach (var verify in projection.VerifyBlocks)
         {
             foreach (var assertion in verify.Assertions)
             {
+                if (assertion.Expected.RejectsValue is not null)
+                {
+                    var rejected = ExtractVariantName(assertion.Expected.RejectsValue);
+                    if (rejected is not null)
+                        rejections.Add(rejected);
+                }
+
                 if (assertion.Inputs.Count == 0 || assertion.Inputs[0] is not ListExpr eventList)
                     continue;
                 foreach (var evt in eventList.Elements)
@@ -240,7 +308,7 @@ public sealed class ContractValidator
                 }
             }
         }
-        return variants;
+        return (variants, rejections);
     }
 
     /// <summary>
@@ -430,70 +498,28 @@ public sealed class ContractValidator
         return null;
     }
 
-    /// <summary>Walk a function body collecting variant names from reject statements.</summary>
-    private HashSet<string> CollectRejectVariants(Block block)
+    /// <summary>
+    /// Variant names of every <c>reject</c> statement under a body, found via
+    /// the shared <see cref="AstWalk.Children"/> surface so a reject nested in
+    /// any expression or statement form is reached (a hand-enumerated walk
+    /// silently missed whole node kinds — the #468 traversal-hole class).
+    /// </summary>
+    private static HashSet<string> CollectRejectVariants(AstNode root)
     {
-        var variants = new HashSet<string>();
-        CollectRejectVariantsFromBlock(block, variants);
+        var variants = new HashSet<string>(StringComparer.Ordinal);
+        Collect(root);
         return variants;
-    }
 
-    private void CollectRejectVariantsFromBlock(Block block, HashSet<string> variants)
-    {
-        foreach (var stmt in block.Statements)
-            CollectRejectVariantsFromNode(stmt, variants);
-
-        if (block.TrailingExpr is not null)
-            CollectRejectVariantsFromNode(block.TrailingExpr, variants);
-    }
-
-    private void CollectRejectVariantsFromNode(AstNode node, HashSet<string> variants)
-    {
-        // Recurse through every node that can transitively hold a `reject`
-        // statement — a `reject` lives in a Block, and Blocks reach the body
-        // via match arms, if branches, and value-bearing statements.
-        switch (node)
+        void Collect(AstNode node)
         {
-            case RejectStatement reject:
+            if (node is RejectStatement reject)
+            {
                 var name = ExtractVariantName(reject.Error);
                 if (name is not null)
                     variants.Add(name);
-                break;
-            case Block block:
-                CollectRejectVariantsFromBlock(block, variants);
-                break;
-            case IfStatement ifStmt:
-                CollectRejectVariantsFromNode(ifStmt.Condition, variants);
-                CollectRejectVariantsFromBlock(ifStmt.ThenBlock, variants);
-                if (ifStmt.ElseBlock is not null)
-                    CollectRejectVariantsFromBlock(ifStmt.ElseBlock, variants);
-                break;
-            case IfExpr ifExpr:
-                CollectRejectVariantsFromNode(ifExpr.Condition, variants);
-                CollectRejectVariantsFromNode(ifExpr.ThenBranch, variants);
-                CollectRejectVariantsFromNode(ifExpr.ElseBranch, variants);
-                break;
-            case MatchExpr matchExpr:
-                CollectRejectVariantsFromNode(matchExpr.Subject, variants);
-                foreach (var arm in matchExpr.Arms)
-                {
-                    if (arm.Guard is not null)
-                        CollectRejectVariantsFromNode(arm.Guard, variants);
-                    CollectRejectVariantsFromNode(arm.Body, variants);
-                }
-                break;
-            case LetStatement let:
-                CollectRejectVariantsFromNode(let.Value, variants);
-                break;
-            case ReturnStatement ret:
-                CollectRejectVariantsFromNode(ret.Value, variants);
-                break;
-            case EmitStatement emit:
-                CollectRejectVariantsFromNode(emit.Event, variants);
-                break;
-            case ExprStatement exprStmt:
-                CollectRejectVariantsFromNode(exprStmt.Expression, variants);
-                break;
+            }
+            foreach (var child in AstWalk.Children(node))
+                Collect(child);
         }
     }
 

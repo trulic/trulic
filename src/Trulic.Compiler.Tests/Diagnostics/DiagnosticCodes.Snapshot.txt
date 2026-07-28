@@ -100,6 +100,7 @@ TRULIC2091	GenericFunctionForbidden
 TRULIC2092	TransitionGovernedFieldWrite
 TRULIC2093	DistinctAliasMixing
 TRULIC2094	AliasBaseComparison
+TRULIC2095	ProjectionRejectionWithoutContract
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

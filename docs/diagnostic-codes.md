@@ -117,6 +117,7 @@
 | TRULIC2092 | TransitionGovernedFieldWrite |
 | TRULIC2093 | DistinctAliasMixing |
 | TRULIC2094 | AliasBaseComparison |
+| TRULIC2095 | ProjectionRejectionWithoutContract |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

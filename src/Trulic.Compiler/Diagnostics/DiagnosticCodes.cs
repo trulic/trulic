@@ -858,6 +858,22 @@ public static class DiagnosticCodes
     /// </summary>
     public const string AliasBaseComparison = "TRULIC2094";
 
+    /// <summary>
+    /// A projection <c>init</c> block or <c>when</c> handler performs a
+    /// reject-capable operation — a <c>reject</c> statement, or a call to a
+    /// function that declares <c>rejects</c> — while the projection declares no
+    /// rejection contract (#370). A projection is a left fold with no error
+    /// channel unless it opts in, so such a handler has no defined result: the
+    /// emitted reducer would have to trap. The fix is to declare the union on
+    /// the header (<c>projection P handles E rejects U</c>), which makes the
+    /// fold's result <c>Result&lt;State, U&gt;</c> and short-circuits replay on
+    /// the first rejection; or to keep the projection total by moving the
+    /// fallible step into the domain function that runs before the event is
+    /// committed. The message names the offending operation. Hard error, band-2
+    /// non-overridable: totality is what makes a replay answerable.
+    /// </summary>
+    public const string ProjectionRejectionWithoutContract = "TRULIC2095";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
