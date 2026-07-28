@@ -525,9 +525,11 @@ public static class RenameEngine
         if (string.IsNullOrEmpty(name))
             return false;
 
-        if (!char.IsLetter(name[0]))
-            return false;
-
+        // The start rule belongs to TrulicIdentifier.IsValid below — `_name` is
+        // a legal identifier (only `__` is reserved), so re-deriving it here as
+        // `char.IsLetter` would refuse a name the lexer accepts. Casing is a
+        // separate question: it is what splits type names from value names, and
+        // an underscore is neither upper nor lower, so `_Foo` is a value name.
         if (requireUppercase != char.IsUpper(name[0]))
             return false;
 

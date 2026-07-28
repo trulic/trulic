@@ -498,7 +498,8 @@ public class LexerTests
     [Fact]
     public void StringLiteral_AstralCharacters_RoundTrip()
     {
-        // "\u1f44d" (U+1F44D) is already NFC; normalization must not disturb it.
+        // "\U0001F44D" (U+1F44D) is already NFC; normalization must not disturb
+        // it. Written as an 8-digit \U escape: \u takes exactly four.
         var token = FirstNonNewline("\"\U0001F44D\"");
         Assert.Equal("\U0001F44D", token.Value);
     }

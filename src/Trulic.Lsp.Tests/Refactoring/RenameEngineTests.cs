@@ -986,4 +986,21 @@ public class RenameEngineTests
         Assert.NotNull(outcome.Edits);
         Assert.All(outcome.Edits, e => Assert.Equal("Caf\u00e9", e.NewText, StringComparer.Ordinal));
     }
+
+    [Fact]
+    public void Rename_ToUnderscoreLeadingValueName_IsAccepted()
+    {
+        // The lexer admits a single leading underscore \u2014 only `__` is reserved
+        // (#483) \u2014 so rename must not re-derive a stricter start rule of its own.
+        // Renaming a value symbol to `_total` is legal source and must not be
+        // refused as an invalid name.
+        var workspace = CreateWorkspace();
+
+        // `amount`, the first parameter of Discount (lib.trulic line 10).
+        var outcome = RenameEngine.Rename(workspace, "file:///lib.trulic", 10, 16, "_total");
+
+        Assert.Null(outcome.Refusal);
+        Assert.NotNull(outcome.Edits);
+        Assert.All(outcome.Edits, e => Assert.Equal("_total", e.NewText, StringComparer.Ordinal));
+    }
 }
