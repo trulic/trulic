@@ -64,8 +64,12 @@ public class DocExampleCompilationTests
 
     private static string FirstTrulicBlock(string path)
     {
+        // The opening fence may carry an info string (`emit`, `ignore`), so the
+        // language token is not necessarily the whole line — #586 flagged
+        // getting-started's first block `emit` and an anchored `\n` here
+        // silently skipped past it to a LATER block.
         var text = File.ReadAllText(path).Replace("\r\n", "\n");
-        var match = Regex.Match(text, "```trulic\n(.*?)```", RegexOptions.Singleline);
+        var match = Regex.Match(text, "```trulic[^\n]*\n(.*?)```", RegexOptions.Singleline);
         Assert.True(match.Success, $"No ```trulic code block found in {path}");
         return match.Groups[1].Value;
     }

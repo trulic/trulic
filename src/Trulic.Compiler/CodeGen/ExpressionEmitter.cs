@@ -329,6 +329,7 @@ public static class ExpressionEmitter
     {
         _constructFieldTypes = null;
         _variantFactories = null;
+        _ambiguousBareVariantNames = null;
     }
 
     /// <summary>Test hook: true when both AST-holding registries are cleared.</summary>
@@ -358,6 +359,20 @@ public static class ExpressionEmitter
     public static void SetVariantFactories(IReadOnlyDictionary<string, VariantFactory>? variants) =>
         _variantFactories = variants;
 
+    /// <summary>
+    /// Bare variant names declared by MORE than one visible union — the names
+    /// the bare-name registry answers on a first-declaration-wins basis and
+    /// therefore cannot answer honestly. A pattern lowering that must pick an
+    /// owner consults this before trusting a bare-name hit (#586): emitting the
+    /// first-declared union's backing record for a match on the other one is a
+    /// CS8121 the author never wrote. Rebuilt with the registry.
+    /// </summary>
+    [System.ThreadStatic]
+    private static HashSet<string>? _ambiguousBareVariantNames;
+
+    private static HashSet<string> AmbiguousBareVariantNames =>
+        _ambiguousBareVariantNames ??= new HashSet<string>(StringComparer.Ordinal);
+
     /// <summary>Builds the variant registry from every visible union/error
     /// declaration across <paramref name="modules"/>, keyed by both the
     /// qualified (<c>Owner.Variant</c>) and bare (<c>Variant</c>) name. The first
@@ -366,12 +381,15 @@ public static class ExpressionEmitter
         IEnumerable<Ast.ModuleDecl> modules)
     {
         var map = new Dictionary<string, VariantFactory>(StringComparer.Ordinal);
+        var ambiguous = new HashSet<string>(StringComparer.Ordinal);
         void Add(string owner, Ast.UnionVariant v)
         {
             var factory = new VariantFactory(owner, v.Name, v.Fields);
             map[$"{owner}.{v.Name}"] = factory;
-            if (!map.ContainsKey(v.Name))
+            if (!map.TryGetValue(v.Name, out var existing))
                 map[v.Name] = factory;
+            else if (!string.Equals(existing.OwnerName, owner, StringComparison.Ordinal))
+                ambiguous.Add(v.Name);
         }
         foreach (var m in modules)
             foreach (var d in m.Declarations)
@@ -384,6 +402,7 @@ public static class ExpressionEmitter
                         foreach (var v in e.Variants) Add(e.Name, v);
                         break;
                 }
+        _ambiguousBareVariantNames = ambiguous;
         return map;
     }
 
@@ -1381,6 +1400,10 @@ public static class ExpressionEmitter
         BinaryExpr { Operator: "<=" } bin => $"<= {Emit(bin.Right)}",
         BinaryExpr { Operator: ">" } bin => $"> {Emit(bin.Right)}",
         BinaryExpr { Operator: "<" } bin => $"< {Emit(bin.Right)}",
+        // Positional destructuring pattern `Variant(binding)` — lowered to the
+        // SAME property pattern the named form emits (#586); see
+        // EmitPositionalVariantPattern.
+        CallExpr call when EmitPositionalVariantPattern(call) is { } positional => positional,
         CallExpr call => $"{Emit(call.Target)}({string.Join(", ", call.Arguments.Select(Emit))})",
         // Named-record destructuring pattern `Variant { Field: binding }`
         // (ADR-0013): a C# property pattern binding each field to a `var`. The
@@ -1390,28 +1413,104 @@ public static class ExpressionEmitter
         _ => Emit(pattern)
     };
 
-    private static string EmitVariantPropertyPattern(ConstructExpr ctor)
+    /// <summary>
+    /// Lowers a positional variant destructuring pattern — <c>Circle(r)</c> — to
+    /// a C# <b>property</b> pattern over the variant's declared payload fields,
+    /// <c>Shape.Variants.Circle { Radius: var r }</c> (#586). The generated
+    /// backing records (<see cref="UnionEmitter"/>) are plain sealed records
+    /// with no <c>Deconstruct</c>, so the positional C# pattern the emitter used
+    /// to produce did not compile (CS0246 on the bare variant name, CS0103 on
+    /// every binding). Reusing the named form's lowering also means the two
+    /// surface syntaxes converge on one emitted shape.
+    /// <para>
+    /// A zero-payload variant emits the bare type pattern
+    /// (<c>Shape.Variants.Point</c>) — identical to what the bare variant
+    /// pattern <c>Point</c> emits, and the form a <c>switch</c> case label
+    /// accepts.
+    /// </para>
+    /// <para>
+    /// Returns <c>null</c> — falling back to the previous emission — when the
+    /// target does not name a variant visible to this module, or when the
+    /// pattern's arity does not match the variant's declared payload. Inventing
+    /// or dropping field names there would silently mis-bind; the arity mismatch
+    /// is refused up front by <c>TRULIC2096</c>, so a compiled program never
+    /// reaches the fallback.
+    /// </para>
+    /// </summary>
+    private static string? EmitPositionalVariantPattern(CallExpr call)
     {
-        var typeName = CommonEmitter.ResolveType(ctor.Type);
-        var fields = ctor.Assignments.Select(a =>
-        {
+        if (PatternTargetVariantName(call.Target) is not { } simpleName) return null;
+        // Prefer the OWNER the pattern names. UfcsRewriter.QualifyVariantPattern
+        // has already rewritten the target to `Union.Variants.Variant` using the
+        // resolved match SUBJECT's type — the same qualification the bare
+        // variant pattern gets — so the owner is read off the pattern, never
+        // guessed. `Analysis.Binding.ExpressionTypes.PatternUnionOwner` is the
+        // binder's own reader for that shape; reusing it means one place decides
+        // what a qualified pattern owner is.
+        var owner = Analysis.Binding.ExpressionTypes.PatternUnionOwner(call.Target);
+        var variant = owner is not null
+            ? ResolveVariantFactory($"{owner}.{simpleName}")
+            // Unqualified: the subject's union was not resolvable (an extern or
+            // manifest context), so fall back to the bare-name registry — but
+            // only when the name is unambiguous across the visible unions.
+            // Guessing first-declaration-wins is what emitted the wrong union's
+            // backing record (CS8121).
+            : AmbiguousBareVariantNames.Contains(simpleName)
+                ? null
+                : ResolveVariantFactory(simpleName);
+        if (variant is not { } resolved) return null;
+        if (resolved.Fields.Count != call.Arguments.Count) return null;
+
+        var typeName = $"{resolved.OwnerName}.Variants.{resolved.VariantName}";
+        return resolved.Fields.Count == 0
+            ? typeName
+            : EmitPropertyPattern(
+                typeName,
+                resolved.Fields.Select((f, i) => (f.Name, call.Arguments[i])));
+    }
+
+    /// <summary>
+    /// The VARIANT name a pattern's target spells — the last segment, since the
+    /// owner is read separately by
+    /// <c>Analysis.Binding.ExpressionTypes.PatternUnionOwner</c>. Returns
+    /// <c>null</c> when the target is not a name, so it cannot denote a variant.
+    /// </summary>
+    private static string? PatternTargetVariantName(AstNode target) => target switch
+    {
+        IdentifierExpr id => id.Name,
+        QualifiedIdentifierExpr qid => qid.Parts[qid.Parts.Count - 1],
+        _ => null,
+    };
+
+    private static string EmitVariantPropertyPattern(ConstructExpr ctor) =>
+        EmitPropertyPattern(
+            CommonEmitter.ResolveType(ctor.Type),
             // Pattern position matches record PROPERTIES, so the segment is a
             // declared field name verbatim — the `.length` intrinsic cannot
             // appear here and no name mapping applies.
-            var field = a.Path[^1];
-            // In pattern position the field value is itself a pattern (parsed
-            // under InPatternContext): a bare identifier binds (`var name`), a
-            // wildcard discards, and a literal / relational / nested value is a
-            // sub-pattern. Emitting `var 3` for a literal would be uncompilable.
-            var pattern = a.Value switch
+            ctor.Assignments.Select(a => (a.Path[a.Path.Count - 1], a.Value)));
+
+    /// <summary>
+    /// A C# property pattern <c>Type { Field: sub-pattern, … }</c> over
+    /// <paramref name="fields"/>. Each field value is itself a pattern (parsed
+    /// under <c>InPatternContext</c>): a bare identifier binds (<c>var name</c>),
+    /// a wildcard discards, and a literal / relational / nested value is a
+    /// sub-pattern. Emitting <c>var 3</c> for a literal would be uncompilable.
+    /// </summary>
+    private static string EmitPropertyPattern(
+        string typeName, IEnumerable<(string Field, AstNode Pattern)> fields)
+    {
+        var parts = fields.Select(f =>
+        {
+            var pattern = f.Pattern switch
             {
                 IdentifierExpr { Name: "_" } => "_",
                 IdentifierExpr id => $"var {Emit(id)}",
-                _ => EmitPattern(a.Value),
+                _ => EmitPattern(f.Pattern),
             };
-            return $"{field}: {pattern}";
+            return $"{f.Field}: {pattern}";
         });
-        return $"{typeName} {{ {string.Join(", ", fields)} }}";
+        return $"{typeName} {{ {string.Join(", ", parts)} }}";
     }
 
     private static string EmitTable(TableExpr table)

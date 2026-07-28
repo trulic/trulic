@@ -563,8 +563,12 @@ public class ManifestEmitterTests
             """);
 
         Assert.Contains("__value.Current", code);
-        // The bound pattern variable is used as-is in the arm body.
-        Assert.Contains("Cancelled(Reason) => (Reason == \"x\")", code);
+        // The bound pattern variable is used as-is in the arm body. #586: the
+        // positional pattern lowers to a property pattern over the variant's
+        // declared payload field — the emitted `Variants.Cancelled` record has
+        // no `Deconstruct`, so `Cancelled(Reason)` was not compilable C#.
+        Assert.Contains(
+            "Status.Variants.Cancelled { Reason: var Reason } => (Reason == \"x\")", code);
         // It is never rooted at the subject despite a same-named field.
         Assert.DoesNotContain("__value.Reason", code);
     }

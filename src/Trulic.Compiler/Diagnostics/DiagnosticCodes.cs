@@ -874,6 +874,33 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ProjectionRejectionWithoutContract = "TRULIC2095";
 
+    /// <summary>
+    /// A union / error variant is applied positionally with the wrong number of
+    /// arguments — <c>Circle(a, b)</c> against <c>Circle(Radius: Integer)</c>,
+    /// <c>Point(x)</c> against a unit variant, or <c>Shape.Circle()</c> in value
+    /// position (#586). Positional application is legal only at 0–1 payload
+    /// fields (arity ≥ 2 is TRULIC2067's named-record rule), so this is the code
+    /// that owns argument count wherever the positional form is sanctioned. It
+    /// applies equally to construction and to a <c>match</c> / <c>table</c>
+    /// pattern that destructures the payload — one is the mirror of the other.
+    /// <para>
+    /// Without it the mismatch reached codegen, where no lowering can invent or
+    /// drop a payload field, and the author saw only a raw Roslyn error
+    /// (CS0246 / CS1501) over generated C# they never wrote. Hard error, band-2
+    /// non-overridable: a severity knob would ship uncompilable host code. The
+    /// message names the variant, its declared payload fields, and the argument
+    /// count written.
+    /// </para>
+    /// <para>
+    /// Band-2 membership is by numeric range, not by an explicit list — only
+    /// the three deliberately-overridable band-2 codes are named in
+    /// <c>ConfigSeverityPolicy.trulic</c>, and everything else in the band
+    /// falls through its <c>(2, _) =&gt; false</c> row. So this code is
+    /// non-overridable without any policy change.
+    /// </para>
+    /// </summary>
+    public const string PositionalVariantArity = "TRULIC2096";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

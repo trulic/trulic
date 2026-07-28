@@ -42,7 +42,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gained a positional record parameter, `TypeRef? Rejects`, in the middle of
   its signature (after `EventUnion`, before `InitBlock`). Positional
   construction and deconstruction of `ProjectionDecl` must be updated.
-
+- **TRULIC2096 — wrong-arity positional variant application** (#586).
+  `Circle(a, b)` against a one-field variant, `Point(x)` against a unit
+  variant, and `Shape.Circle()` in value position are refused with a located
+  error naming the variant and its declared payload, instead of reaching
+  codegen and leaking a raw Roslyn error. Positional form stays legal at 0-1
+  payload fields; arity 2 or more remains TRULIC2067's named-record rule.
+  Hard error, band-2 non-overridable.
+- **Documentation examples can be gated through codegen** (#586). A fenced
+  block whose info string carries an `emit` flag must not only pass
+  `compile check` but also emit C# that compiles under Roslyn. `compile check`
+  stops at semantic analysis, so a documented example could pass it and still
+  not build. The §4.7.6 guard examples are the first two blocks to opt in —
+  they were previously marked `ignore` and were not checked at all.
 - **BREAKING: constrained aliases are nominally isolated at `==`/`!=` and in
   direct-call argument positions** (#374). `==`/`!=` mixing two distinct
   aliases (`userId == orderId`, both aliasing `Integer`) is TRULIC2093; an
@@ -84,7 +96,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   written union is absent or unresolvable. Programs that relied on the hole
   were never compilable, but they now fail at `compile check` instead of at
   build time.
-
+- **Union payload destructuring emits compilable C#** (#586). A `match` or
+  `table` pattern that destructures a variant's payload positionally
+  (`Circle(r)`) was emitted verbatim as a C# positional pattern over the
+  generated `Union.Variants.X` record, which has no `Deconstruct` — so the
+  generated code failed with CS0246 on the variant name and CS0103 on every
+  binding. Every position was affected: match-expression arms, match-statement
+  arms, guarded and unguarded, `table` rows, and the pattern predicates in a
+  verification manifest. The language reference's own guard example
+  (§4.7.6) was one of them. Positional patterns now lower to a property
+  pattern over the variant's declared payload fields, the same lowering the
+  named-record form (ADR-0013) already used; the emitted host ABI is
+  unchanged (no `Deconstruct` is added).
+- **Named-record arm bindings are visible to the guard and body** (#586).
+  `Rect { Width: w, Height: h } when h > w` raised a false TRULIC2002 on both
+  bindings — the reference analyzer re-derived arm bindings and handled only
+  the positional form. It now reads them from the binder
+  (`ExpressionTypes.ArmBoundNames`), which has always covered both spellings.
 - **Match guards no longer make TRULIC3005 unsatisfiable** (#403). A `when`
   guard adds to a function's TCC (`+1` for the guard, `+1` per `&&`/`||`
   inside it) but the runtime trace fingerprint recorded only the arm index, so

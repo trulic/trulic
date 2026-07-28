@@ -311,9 +311,20 @@ public static class UndefinedReferenceAnalyzer
                 foreach (var input in table.InputVars)
                     Walk(input, scope, context);
                 foreach (var row in table.Rows)
-                    // Row patterns are literals / comparison predicates over
-                    // the inputs, not value references; only results resolve.
-                    Walk(row.Result, scope, context);
+                {
+                    // A row pattern is usually a literal or comparison
+                    // predicate over the input — no value reference. But a
+                    // column dispatching on a union destructures exactly as a
+                    // match arm does, and those payload bindings ARE visible in
+                    // the row result (#586). Scope is per ROW and accumulates
+                    // across the row's columns, mirroring the emitted tuple
+                    // pattern: `(Circle(r), true) => r * 2` binds `r` for that
+                    // row only, never for the next one.
+                    var rowScope = Scope(scope);
+                    foreach (var pattern in row.Patterns)
+                        AddPayloadBindings(pattern, rowScope);
+                    Walk(row.Result, rowScope, context);
+                }
                 break;
 
             case IfExpr ifExpr:
@@ -460,23 +471,42 @@ public static class UndefinedReferenceAnalyzer
     }
 
     /// <summary>
-    /// Adds the value bindings a match-arm pattern introduces: the payload
-    /// bindings of a constructor pattern (<c>Ok(score)</c>, qualified or bare)
-    /// and — conservatively — a bare identifier pattern's own name, so a
-    /// binding-style arm never yields a false "undefined" in its body.
+    /// Adds the value bindings a match-arm pattern introduces. The payload
+    /// bindings come from the binder — <see cref="Binding.ExpressionTypes.ArmBoundNames"/>,
+    /// the single owner of what an arm pattern binds — so BOTH destructuring
+    /// spellings are covered: positional (<c>Ok(score)</c>) and ADR-0013's
+    /// named record (<c>Rect { Width: w }</c>). Re-deriving them here covered
+    /// only the positional form and raised a false TRULIC2002 on every use of a
+    /// named-record binding (#586); extending the binder instead means every
+    /// consumer inherits the fix.
+    /// <para>
+    /// A bare identifier pattern additionally binds its own name — that is
+    /// binding-style arm scoping rather than payload destructuring, so it stays
+    /// here (and stays conservative: it never yields a false "undefined" in an
+    /// arm body).
+    /// </para>
     /// </summary>
     private static void AddPatternBindings(AstNode pattern, HashSet<string> scope)
     {
-        switch (pattern)
+        if (pattern is IdentifierExpr { Name: var name } && name != "_")
         {
-            case IdentifierExpr id when id.Name != "_":
-                scope.Add(id.Name);
-                break;
-            case CallExpr call:
-                foreach (var argument in call.Arguments)
-                    if (argument is IdentifierExpr binding && binding.Name != "_")
-                        scope.Add(binding.Name);
-                break;
+            scope.Add(name);
+            return;
         }
+        AddPayloadBindings(pattern, scope);
+    }
+
+    /// <summary>
+    /// Adds only the payload values a destructuring pattern binds, from the
+    /// binder. Used for <c>table</c> row patterns, where — unlike a match arm —
+    /// a bare identifier is a variant or constant, never a binding: the grammar
+    /// has no binding-style row pattern. Taking only the payload keeps a row's
+    /// scope exactly as wide as the emitted tuple pattern makes it, so a name
+    /// the row did not bind still reports honestly.
+    /// </summary>
+    private static void AddPayloadBindings(AstNode pattern, HashSet<string> scope)
+    {
+        foreach (var bound in Binding.ExpressionTypes.ArmBoundNames(pattern))
+            scope.Add(bound);
     }
 }

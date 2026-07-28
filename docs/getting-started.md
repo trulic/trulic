@@ -12,7 +12,7 @@ Most business logic is expressed as `pure` functions. When controlled access to 
 
 ## Quick Example
 
-```trulic
+```trulic emit
 module Commerce.Orders
 
 rationale {

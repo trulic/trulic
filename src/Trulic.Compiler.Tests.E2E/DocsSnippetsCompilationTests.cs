@@ -1,5 +1,9 @@
 using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -13,6 +17,13 @@ namespace Trulic.Compiler.Tests.E2E;
 /// A block that is a deliberately-invalid example, an illustrative fragment, or
 /// pseudo-code opts out with an <c>ignore</c> flag on its info string
 /// (<c>```trulic ignore</c>).
+/// <para>
+/// A block that is a complete, copy-pasteable module opts IN to the stronger
+/// contract with an <c>emit</c> flag: its emitted C# must also compile. Semantic
+/// analysis cannot see a codegen defect, so a documented example can pass
+/// <c>compile check</c> and still fail to build — which is how #586 shipped a
+/// language-reference guard example whose generated pattern Roslyn rejected.
+/// </para>
 /// </summary>
 public class DocsSnippetsCompilationTests
 {
@@ -55,6 +66,130 @@ public class DocsSnippetsCompilationTests
             $"(checked {checkedCount}, ignored {ignoredCount}). Fix the example, or mark " +
             $"an illustrative fragment with ```trulic ignore.\n\n{failures}");
     }
+
+    /// <summary>
+    /// The doc locations that carry the <c>emit</c> flag, pinned exactly. The
+    /// gate is opt-in per block, so a flag lost to an edit would silently stop
+    /// gating the very example it was added for (#586) — and a bare
+    /// "at least one" assertion would not notice. Add a line here when a new
+    /// block opts in.
+    /// </summary>
+    private static readonly string[] ExpectedEmitGatedBlocks =
+    [
+        "docs/getting-started.md#Commerce.Orders",
+        "docs/language-reference.md#Docs.Booking",
+        "docs/language-reference.md#Docs.BookingNow",
+    ];
+
+    [Fact]
+    public void EmitGatedBlocks_AreExactlyTheExpectedSet()
+    {
+        var actual = AllSnippets(GoldenFile.RepoRoot())
+            .Where(s => s.RequiresEmit)
+            .Select(Identity)
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(ExpectedEmitGatedBlocks.OrderBy(s => s, StringComparer.Ordinal), actual);
+    }
+
+    /// <summary>
+    /// A flagged block's stable identity: its file plus the MODULE NAME it
+    /// declares. Not the ordinal block index — inserting an unrelated fenced
+    /// block earlier in the same file renumbers every later one and breaks the
+    /// pin for no reason, which is exactly what happened when #588 added
+    /// §3.14's examples ahead of §4.7.6. The module name survives both that and
+    /// ordinary prose edits inside the block, and it tells a reader which
+    /// example is meant.
+    /// </summary>
+    private static string Identity(DocSnippet snippet)
+    {
+        var (module, _) = TrulicParser.TryParse(DocSnippetChecker.Prepare(snippet.Code));
+        return $"{snippet.RelativePath}#{module?.Name ?? "<unparseable>"}";
+    }
+
+    [Fact]
+    public void NoBlock_IsBothIgnoredAndEmitGated()
+    {
+        // The two flags contradict: `ignore` says "do not check this", `emit`
+        // says "check it harder". A block carrying both is an authoring mistake
+        // that would silently resolve in favour of `ignore`.
+        var conflicting = AllSnippets(GoldenFile.RepoRoot())
+            .Where(s => s.IsIgnored && s.RequiresEmit)
+            .Select(s => $"{s.RelativePath}#{s.BlockIndex} (line {s.StartLine})")
+            .ToList();
+
+        Assert.True(conflicting.Count == 0,
+            "Blocks marked both `ignore` and `emit`: " + string.Join(", ", conflicting));
+    }
+
+    [Fact]
+    public void EveryEmitGatedSnippet_EmitsCompilableCSharp()
+    {
+        // `compile check` proves the SOURCE is true; it says nothing about the
+        // C# the compiler generates from it. #586 shipped a documented `match`
+        // guard whose emitted pattern Roslyn rejected — analysis was clean, the
+        // generated code was not. A block that claims to be a complete,
+        // copy-pasteable module is held to the stronger contract.
+        var root = GoldenFile.RepoRoot();
+        var failures = new StringBuilder();
+
+        foreach (var snippet in AllSnippets(root).Where(s => s.RequiresEmit))
+        {
+            var where = $"{snippet.RelativePath}: block #{snippet.BlockIndex} (opens at line {snippet.StartLine})";
+
+            var fatal = DocSnippetChecker.Check(snippet.Code);
+            if (fatal.Count > 0)
+            {
+                failures.AppendLine($"{where} — failed `compile check`:");
+                foreach (var d in fatal)
+                    failures.AppendLine($"    {d.Code} @ {d.Location.Line}:{d.Location.Column}: {d.Message}");
+                continue;
+            }
+
+            // Parse the SAME source the checker just validated. Parsing
+            // `snippet.Code` directly would skip the synthetic-header wrap and
+            // throw an unhandled ParseException on a headerless flagged block,
+            // replacing this method's actionable report with a stack trace.
+            var (module, _) = TrulicParser.TryParse(DocSnippetChecker.Prepare(snippet.Code));
+            if (module is null)
+            {
+                failures.AppendLine($"{where} — could not be parsed for emission.");
+                continue;
+            }
+            // Host code and the verification manifest form one compilation: the
+            // manifest's Run delegates reference the emitted functions and types.
+            var emitted = CSharpEmitter.Emit(module)
+                .Concat(ManifestEmitter.Emit(module))
+                .ToList();
+            var compilation = CSharpCompilation.Create(
+                "DocsSnippetAssembly_" + Guid.NewGuid().ToString("N"),
+                emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+                RoslynReferences.Shared,
+                new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+            var errors = compilation.GetDiagnostics()
+                .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+                .ToList();
+            if (errors.Count == 0)
+                continue;
+
+            failures.AppendLine($"{where} — emitted C# does not compile:");
+            foreach (var e in errors)
+                failures.AppendLine($"    {e.Id}: {e.GetMessage()}");
+        }
+
+        Assert.True(failures.Length == 0,
+            "Documentation blocks marked ```trulic emit must emit compilable C#. "
+            + "Fix the example, or drop the `emit` flag if the block is an "
+            + $"illustrative fragment rather than a complete module.\n\n{failures}");
+    }
+
+    private static IEnumerable<DocSnippet> AllSnippets(string root) =>
+        DocMarkdownFiles(root).SelectMany(file =>
+            DocSnippetExtractor.Extract(
+                Path.GetRelativePath(root, file).Replace('\\', '/'),
+                File.ReadAllText(file)));
 
     // Filesystem path case behavior: Linux paths are case-sensitive, Windows and
     // macOS are case-insensitive. Match the host so the docs/generated exclusion

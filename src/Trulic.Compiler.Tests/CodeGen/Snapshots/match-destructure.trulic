@@ -1,0 +1,157 @@
+module Test.MatchDestructure
+
+/// Payload destructuring in `match` patterns (#586). Positional destructuring
+/// lowers to a C# property pattern over the variant's declared payload fields —
+/// the emitted `Variants.X` records carry no `Deconstruct`, so a positional C#
+/// pattern would not compile.
+union Shape {
+    /// A circle with a radius.
+    Circle(Radius: Integer)
+    /// A rectangle with two sides — destructured by name (ADR-0013).
+    Rect(Width: Integer, Height: Integer)
+    /// The degenerate shape, no payload.
+    Point
+}
+
+/// Unguarded positional destructuring in a match EXPRESSION arm, alongside the
+/// named-record form for the two-field variant and a bare unit variant.
+pure Area(s: Shape): Integer
+    verify "area per variant" {
+        (Shape.Circle(2)) == 12
+        (Shape.Rect { Width: 3, Height: 4 }) == 12
+        (Shape.Point) == 0
+    }
+{
+    return match s {
+        Circle(r) => r * r * 3
+        Rect { Width: w, Height: h } => w * h
+        Point => 0
+    };
+}
+
+/// GUARDED destructuring — the form §4.7.6 documents. The guard reads the
+/// payload the pattern bound, and a false guard falls through to the next arm
+/// on the same variant. Both spellings appear: positional for the one-field
+/// variant, named record for the two-field one (positional is forbidden there
+/// by TRULIC2067).
+pure Label(s: Shape): String
+    verify "guard reads the bound payload" {
+        (Shape.Circle(20)) == "big circle"
+        (Shape.Circle(2)) == "circle"
+        (Shape.Rect { Width: 3, Height: 3 }) == "square"
+        (Shape.Rect { Width: 3, Height: 4 }) == "rect"
+        (Shape.Point) == "point"
+    }
+{
+    return match s {
+        Circle(r) when r > 10 => "big circle"
+        Circle(_) => "circle"
+        Rect { Width: w, Height: h } when w == h => "square"
+        Rect { Width: _, Height: _ } => "rect"
+        Point() => "point"
+    };
+}
+
+/// Positional destructuring in a match STATEMENT arm (block bodies), guarded
+/// and unguarded, with a literal sub-pattern in payload position.
+pure Describe(s: Shape): String
+    verify "statement-shaped destructuring" {
+        (Shape.Circle(0)) == "flat"
+        (Shape.Circle(9)) == "big"
+        (Shape.Circle(1)) == "small"
+        (Shape.Rect { Width: 2, Height: 7 }) == "tall"
+        (Shape.Rect { Width: 7, Height: 2 }) == "wide"
+        (Shape.Point) == "dot"
+    }
+{
+    match s {
+        Circle(0) => {
+            return "flat";
+        }
+        Circle(r) when r > 3 => {
+            return "big";
+        }
+        Circle(_) => {
+            return "small";
+        }
+        Rect { Width: w, Height: h } when h > w => {
+            return "tall";
+        }
+        Rect { Width: _, Height: _ } => {
+            return "wide";
+        }
+        _ => {
+            return "dot";
+        }
+    };
+}
+
+/// A SECOND union declaring a variant with the same name and payload shape as
+/// `Shape.Circle`. A positional pattern must resolve through the match
+/// SUBJECT's union, exactly as the bare variant pattern already does — a
+/// first-declaration-wins lookup on the bare name would reach `Shape.Circle`
+/// here and emit a type pattern the host rejects (CS8121).
+union Blob {
+    /// Same name and payload as `Shape.Circle`, different owner.
+    Circle(Radius: Integer)
+    /// Same shape as `Shape.Point`, different owner.
+    Blank
+}
+
+/// Destructuring over the SECOND union — every spelling, so none of them can
+/// silently bind against the first union's variant.
+pure BlobKind(b: Blob): String
+    verify "the subject's union wins over a same-named variant" {
+        (Blob.Circle(9)) == "wide blob"
+        (Blob.Circle(1)) == "blob"
+        (Blob.Blank) == "blank"
+    }
+{
+    return match b {
+        Circle(r) when r > 3 => "wide blob"
+        Circle(_) => "blob"
+        Blank() => "blank"
+    };
+}
+
+/// The subject of a pattern-predicate verification.
+shape Box {
+    Content: Shape
+}
+
+/// A pattern-predicate verification (`is { … }`) lowers its arm patterns in the
+/// generated verification MANIFEST, a second emission site for the same
+/// pattern grammar.
+pure Wrap(s: Shape): Box
+    verify "pattern predicate destructures the payload" {
+        (Shape.Circle(4)) is {
+            match Content {
+                Circle(r) => r == 4
+                _ => false
+            },
+        }
+    }
+{
+    return Box { Content: s };
+}
+
+/// A `table` row dispatches on a variant with the same pattern grammar a match
+/// arm uses, so destructuring must lower identically there — and the payload it
+/// binds must be readable from the row RESULT. The rows bind rather than
+/// discard on purpose: a discarding row (`Circle(_)`) exercises the emitted
+/// pattern but not the binding, which is what let the row-scope defect hide.
+pure Score(s: Shape, urgent: Boolean): Integer
+    verify "table rows bind the payload they destructure" {
+        (Shape.Circle(9), true) == 18
+        (Shape.Circle(9), false) == 9
+        (Shape.Rect { Width: 3, Height: 4 }, true) == 12
+        (Shape.Point, true) == 0
+    }
+{
+    return table (s, urgent) {
+        (Circle(r), true) => r * 2
+        (Circle(r), false) => r
+        (Rect { Width: w, Height: h }, _) => w * h
+        (_, _) => 0
+    };
+}

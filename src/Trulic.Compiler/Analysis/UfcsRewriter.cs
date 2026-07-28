@@ -1023,6 +1023,21 @@ internal static class UfcsRewriter
             if (ownerMatches && variants.Contains(variant))
                 return ctor with { Type = ctor.Type with { Name = $"{unionName}.Variants.{variant}" } };
         }
+        // Positional destructuring pattern `Variant(binding)` /
+        // `Union.Variant(binding)` (#586): qualify the TARGET by the same rules,
+        // so the emitter reads the owner off the pattern instead of guessing it
+        // from a bare-name registry. Without this a variant name shared by two
+        // unions resolved to whichever was declared first, and a match on the
+        // other union emitted a type pattern the host rejects (CS8121) — while
+        // the bare spelling of the same pattern was already correct here.
+        // Arguments are left untouched: they are sub-patterns, not variants of
+        // the subject's union.
+        if (pattern is CallExpr call)
+        {
+            var qualifiedTarget = QualifyVariantPattern(call.Target, unionName, variants);
+            if (!ReferenceEquals(qualifiedTarget, call.Target))
+                return call with { Target = qualifiedTarget };
+        }
         return pattern;
     }
 
