@@ -2338,10 +2338,26 @@ A capability inside a guard is refused with `TRULIC2085` (fail-closed, non-overr
 
 A guard is a decision point in its own right: it adds to the function's complexity (§6.6.2) and its outcome path is recorded on the execution trace, so two rows that land on the same arm for different reasons — vetoed at the first conjunct versus the second — count as distinct traces.
 
-**Exhaustiveness.** A `match` must account for every input, and there are two shapes of the rule:
+**Exhaustiveness.** A `match` must account for every input, and there are three shapes of the rule:
 
 - **Variant matches** must cover every variant of the union. A missing case warns `TRULIC2077` (naming the union and the uncovered variant); codegen still lowers a runtime guard, so an uncovered input throws rather than returning an undefined result.
 - **Predicate matches** — dispatch on comparison predicates (`>`, `>=`, `<`, `<=`) over an open numeric or string domain — must end in an unguarded wildcard `_` catch-all. Without one the compiler cannot prove the predicates are total and warns `TRULIC2030`. This is the same catch-all rule `table` uses (`TRULIC2014`), so authors don't learn two.
+- **Guarded matches** — a match carrying any `when` guard — must be closed by its **unguarded** arms. A guard is an arbitrary runtime predicate, so a guarded arm may fail to fire; if nothing unguarded covers the domain, every guard being false leaves no arm to run. That is refused with `TRULIC2096` (error, non-overridable), naming the subject and the offending arm. Only three things close a match, all decidable: an unguarded `_`, an unguarded total arm for every variant of a closed union, or both Boolean literals on a Boolean subject.
+
+```trulic ignore
+match n {
+  true => 1
+  _ when p => 0     // TRULIC2096 — p may be false and nothing else matches
+}
+
+match n {
+  true => 1
+  _ when p => 0
+  _ => 2            // ok — the unguarded catch-all closes it
+}
+```
+
+`TRULIC2096` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2096` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
 
 **Two codes, one escalatable.** Both are warnings by default, but they sit on opposite sides of a **decidability boundary**, which is why they are separate codes:
 
@@ -2360,7 +2376,7 @@ A guard is a decision point in its own right: it adds to the function's complexi
 - Any arm **after an unguarded wildcard** is unreachable and warns `TRULIC2049` — the arm-level analogue of decision-table row shadowing (`TRULIC2013`).
 - An arm naming a **variant already matched by an earlier unguarded arm** is a redundant duplicate and warns `TRULIC2086`. It is the one deliberately overridable band-2 pattern-matching code — strict teams escalate it to an error via `trulic.json` (`{ "diagnostics": { "TRULIC2086": "error" } }`). Guarded duplicates are **exempt**: two arms on the same variant with distinct guards are not redundant (a guarded arm never subsumes).
 
-A guarded wildcard (`_ when c`) can fail to fire, so it neither satisfies exhaustiveness nor shadows later arms — a missing variant after one still warns.
+A guarded wildcard (`_ when c`) can fail to fire, so it neither satisfies exhaustiveness nor shadows later arms — a missing variant after one still warns, and a match nothing else closes is refused with `TRULIC2096`.
 
 Codegen drops these statically-dead arms so the emitted host `switch` compiles; the warning tells the author to remove the dead source.
 

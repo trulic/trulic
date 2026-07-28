@@ -114,4 +114,74 @@ internal static class MatchArmSubsumption
     /// <summary>A field/argument sub-pattern that binds rather than constrains: a
     /// plain identifier or the <c>_</c> discard.</summary>
     private static bool IsBindingSubPattern(AstNode node) => node is IdentifierExpr;
+
+    // -----------------------------------------------------------------------
+    // Totality (#587)
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Whether the match's <b>unguarded</b> arms alone cover every value of the
+    /// subject — the only way a match can be total. A guard is an arbitrary
+    /// runtime predicate, so a guarded arm may fail to fire and can never be
+    /// counted towards the cover; when nothing else closes the match, every guard
+    /// being false leaves no arm to run and the emitted <c>switch</c> throws.
+    /// <para>
+    /// Three closers are recognized, all decidable:
+    /// an unguarded wildcard <c>_</c>; an unguarded <b>total</b> arm for every
+    /// variant of a closed union/error subject (<paramref name="subjectVariants"/>,
+    /// null when the subject is not one); and both Boolean literals for a Boolean
+    /// subject (<paramref name="subjectIsBoolean"/>). Anything else — an open
+    /// numeric/string domain, an unresolved subject — is not closed, so a match
+    /// over it needs a wildcard.
+    /// </para>
+    /// <para>
+    /// This is the single owner of "what closes a match": TransitionAnalyzer's
+    /// TRULIC2096 asks it, and it deliberately reuses
+    /// <see cref="IsTotalVariantPattern"/> so a partial destructuring
+    /// (<c>Rect { Width: 1 }</c>) never counts as covering its variant — the same
+    /// predicate the emitter's dead-arm drop and TRULIC2086 already share.
+    /// </para>
+    /// </summary>
+    public static bool ClosedByUnguardedArms(
+        MatchExpr match,
+        IReadOnlyCollection<string>? subjectVariants,
+        bool subjectIsBoolean)
+    {
+        var unguarded = match.Arms.Where(a => a.Guard is null).ToList();
+
+        if (unguarded.Any(a => a.Pattern is IdentifierExpr { Name: "_" }))
+            return true;
+
+        if (subjectVariants is { Count: > 0 })
+        {
+            var covered = new HashSet<string>(System.StringComparer.Ordinal);
+            foreach (var arm in unguarded)
+            {
+                var variant = VariantName(arm.Pattern);
+                if (variant is not null && IsTotalVariantPattern(arm.Pattern))
+                    covered.Add(variant);
+            }
+            if (subjectVariants.All(covered.Contains))
+                return true;
+        }
+
+        if (subjectIsBoolean)
+        {
+            var sawTrue = false;
+            var sawFalse = false;
+            foreach (var arm in unguarded)
+            {
+                if (arm.Pattern is not LiteralExpr { Kind: LiteralKind.Boolean } lit)
+                    continue;
+                if (string.Equals(lit.RawValue, "true", System.StringComparison.Ordinal))
+                    sawTrue = true;
+                else if (string.Equals(lit.RawValue, "false", System.StringComparison.Ordinal))
+                    sawFalse = true;
+            }
+            if (sawTrue && sawFalse)
+                return true;
+        }
+
+        return false;
+    }
 }

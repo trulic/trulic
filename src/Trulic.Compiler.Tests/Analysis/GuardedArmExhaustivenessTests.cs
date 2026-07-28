@@ -84,14 +84,14 @@ public class GuardedArmExhaustivenessTests
 
     [Theory]
     // wildcard
-    [InlineData("_ when p => Shape.Circle", 1)]
+    [InlineData("_ when p => Shape.Circle")]
     // bare variant
-    [InlineData("Square when p => Shape.Circle", 2)]
+    [InlineData("Square when p => Shape.Circle")]
     // positional destructuring
-    [InlineData("Square(w) when p => Shape.Circle", 2)]
+    [InlineData("Square(w) when p => Shape.Circle")]
     // named-record destructuring
-    [InlineData("Square { Width: w } when p => Shape.Circle", 2)]
-    public void GuardedFinalArm_EveryPatternKind_ProducesTRULIC2096(string finalArm, int expectedVariantWarnings)
+    [InlineData("Square { Width: w } when p => Shape.Circle")]
+    public void GuardedFinalArm_EveryPatternKind_ProducesTRULIC2096(string finalArm)
     {
         var diags = Analyze($$"""
             module Test.Guarded
@@ -112,11 +112,14 @@ public class GuardedArmExhaustivenessTests
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Contains("arm 2", error.Message, StringComparison.Ordinal);
 
-        // TRULIC2077 keeps its own job: naming the uncovered variant(s). It is a
-        // separate, advisory code and must not be swallowed by the new error.
-        Assert.Equal(
-            expectedVariantWarnings,
-            diags.Count(d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch));
+        // TRULIC2077 keeps its own job: naming the uncovered variant. `Circle` is
+        // covered by the unguarded first arm, so exactly one variant (`Square`)
+        // is reported — the advisory code must not be swallowed by the new error,
+        // nor duplicated by it.
+        var variantWarning = Assert.Single(
+            diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+        Assert.Contains("Square", variantWarning.Message, StringComparison.Ordinal);
+        Assert.Equal(DiagnosticSeverity.Warning, variantWarning.Severity);
     }
 
     [Fact]
@@ -208,6 +211,95 @@ public class GuardedArmExhaustivenessTests
         Assert.Contains(diags, d => d.Message.Contains("arm 1", StringComparison.Ordinal));
         Assert.Contains(diags, d => d.Message.Contains("arm 2", StringComparison.Ordinal));
         Assert.Equal([4, 5], diags.Select(d => d.Location.Line).OrderBy(l => l).ToArray());
+    }
+
+    // -----------------------------------------------------------------------
+    // Code roots the per-declaration walk never reached (#587)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void GuardedArm_InRefinedAliasCheck_ProducesTRULIC2096()
+    {
+        // A refined alias's `check` lowers into its `Create`, but the syntactic
+        // tier never walked alias checks — a guarded closing arm there shipped
+        // silently. CodeRootEnumerator now drives the walk, so it is covered.
+        var module = TrulicParser.Parse("""
+            module Test.Guarded
+            error AliasError { Bad }
+            type Even: Integer
+              check match value {
+                0 => true
+                _ when value > 0 => true
+              } rejects AliasError.Bad
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var diag = Assert.Single(
+            result.Diagnostics, d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("match on 'value'", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(6, diag.Location.Line);
+    }
+
+    [Fact]
+    public void GuardedArm_InTransitionArrowCheck_ProducesTRULIC2096()
+    {
+        // Same gap on the other side: transition-arrow checks, target payloads
+        // and with-updates were also unwalked roots.
+        var module = TrulicParser.Parse("""
+            module Test.Guarded
+            error AliasError { Bad }
+            union St { Open, Shut }
+            entity Door {
+              Id: String
+              State: St
+
+              transitions on State {
+                Close(p: Boolean) {
+                  Open => Shut
+                    check match p {
+                      true => true
+                      _ when p => false
+                    } rejects AliasError.Bad
+                }
+              }
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var diag = Assert.Single(
+            result.Diagnostics, d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("match on 'p'", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(13, diag.Location.Line);
+    }
+
+    [Fact]
+    public void GuardedArm_InProjectionHandler_ProducesTRULIC2096()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Guarded
+            union Ev { Bump(By: Integer) }
+            shape Counter {
+              Total: Integer
+            }
+            projection Counter handles Ev {
+              init {
+                Total: 0,
+              }
+
+              when Bump(evt) {
+                return state with {
+                  Total: match evt.By {
+                    0 => state.Total
+                    _ when evt.By > 0 => state.Total + evt.By
+                  },
+                };
+              }
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var diag = Assert.Single(
+            result.Diagnostics, d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
     }
 
     // -----------------------------------------------------------------------

@@ -1073,6 +1073,35 @@ public static class TransitionAnalyzer
     // -----------------------------------------------------------------------
 
     /// <summary>
+    /// Match exhaustiveness / reachability over <b>every</b> code root a module's
+    /// declarations lower, enumerated by
+    /// <see cref="Binding.CodeRootEnumerator"/> — the single owner of "where does
+    /// executable code live, and what is in scope there". This is the entry point
+    /// <c>SemanticAnalyzer</c> uses.
+    /// <para>
+    /// #587: the per-declaration overloads below reach function bodies +
+    /// function/shape/entity <c>check</c> clauses and projection bodies, but not
+    /// refined-alias checks or transition-arrow checks / target payloads /
+    /// <c>with</c>-update values. A <c>match</c> with a guarded closing arm in one
+    /// of those positions shipped with no diagnostic and threw at runtime exactly
+    /// like the function-body case. Routing through the enumerator closes them all
+    /// at once and keeps future roots covered by construction rather than by a
+    /// second list of positions maintained here.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
+        ModuleDecl module, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        // Roots are disjoint by construction (a body, a check condition, a
+        // rejects payload, a transition target are distinct subtrees), so no
+        // match is visited twice.
+        foreach (var root in Binding.CodeRootEnumerator.Enumerate(module))
+            CheckMatchesIn(root.Node, root.Scope, symbols, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
     /// Checks match expressions in a function body for missing union variants.
     /// Emits a warning for each variant not covered when no wildcard arm is present.
     /// </summary>
@@ -1121,7 +1150,7 @@ public static class TransitionAnalyzer
 
     private static void CheckMatchesIn(
         AstNode root,
-        Dictionary<string, string> paramTypes,
+        IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
@@ -1157,7 +1186,7 @@ public static class TransitionAnalyzer
 
     private static void CheckMatch(
         MatchExpr match,
-        Dictionary<string, string> paramTypes,
+        IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
@@ -1197,6 +1226,13 @@ public static class TransitionAnalyzer
             return;
 
         var subject = ResolveMatchSubject(match, paramTypes, symbols);
+
+        // #587: a guarded arm cannot close a match. Runs whether or not the
+        // subject resolves to a union, because the defect is the guard, not the
+        // subject: `match n { true => 1  _ when p => 0 }` over a Boolean has no
+        // variant list to enumerate, yet falls through exactly the same way.
+        CheckGuardedArmTotality(match, subject?.Variants, paramTypes, symbols, diagnostics);
+
         if (subject is null) return;
 
         // A variant is structurally covered only when at least one arm
@@ -1231,6 +1267,78 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
+    /// #587: emits TRULIC2096 for every guarded arm of a <c>match</c> that
+    /// nothing unguarded closes. A guard is an arbitrary runtime predicate, so a
+    /// guarded arm — a guarded wildcard included — may fail to fire; when no
+    /// unguarded arm covers the domain, all guards being false leaves no arm to
+    /// run and the emitted <c>switch</c> expression throws
+    /// <c>SwitchExpressionException</c> (statement-shaped matches fall out of the
+    /// block instead — same defect, no result).
+    /// <para>
+    /// The totality question is delegated to
+    /// <see cref="MatchArmSubsumption.ClosedByUnguardedArms"/>, the single owner
+    /// of what closes a match, so the emitter's dead-arm drop, TRULIC2086, and
+    /// this check all reason over one definition of "covers".
+    /// </para>
+    /// <para>
+    /// A match with <b>no</b> guarded arm is left untouched: an open-domain
+    /// literal match without a catch-all is a separate, pre-existing gap, and
+    /// tightening it here would change programs unrelated to #587.
+    /// </para>
+    /// </summary>
+    private static void CheckGuardedArmTotality(
+        MatchExpr match,
+        IReadOnlyList<UnionVariant>? subjectVariants,
+        IReadOnlyDictionary<string, string> paramTypes,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics)
+    {
+        // Only arms up to the first unguarded wildcard can run. That wildcard
+        // also closes the match, so in practice the prefix is the whole match
+        // here; scanning it keeps this consistent with every other arm-level
+        // check and never flags an arm codegen has already dropped.
+        var guardedArms = MatchArmSubsumption.ReachablePrefix(match)
+            .Where(a => a.Arm.Guard is not null)
+            .ToList();
+        if (guardedArms.Count == 0)
+            return;
+
+        var subjectIsBoolean = string.Equals(
+            ResolveSubjectTypeName(match.Subject, paramTypes, symbols), "Boolean", StringComparison.Ordinal);
+
+        if (MatchArmSubsumption.ClosedByUnguardedArms(
+                match,
+                subjectVariants?.Select(v => v.Name).ToList(),
+                subjectIsBoolean))
+            return;
+
+        var subjectText = DescribeSubject(match.Subject);
+        foreach (var (arm, index) in guardedArms)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.GuardedArmCannotCloseMatch,
+                $"Non-exhaustive match on '{subjectText}': arm {index + 1} carries a guard, " +
+                "so it cannot close the match — when the guard is false no arm matches. " +
+                "Add an unguarded wildcard (_) catch-all arm.",
+                DiagnosticSeverity.Error,
+                arm.Location));
+        }
+    }
+
+    /// <summary>
+    /// The source text of a match subject for diagnostics: a bare name
+    /// (<c>n</c>) or a dotted member path (<c>order.Status</c>). Falls back to
+    /// <c>match subject</c> for computed subjects that have no readable path.
+    /// </summary>
+    private static string DescribeSubject(AstNode subject) => subject switch
+    {
+        IdentifierExpr id => id.Name,
+        QualifiedIdentifierExpr q => string.Join(".", q.Parts),
+        MemberAccessExpr m => $"{DescribeSubject(m.Object)}.{m.MemberName}",
+        _ => "match subject",
+    };
+
+    /// <summary>
     /// Resolves the union declaration being matched using three strategies:
     /// 1. Subject is a bare identifier whose type is a function parameter of union type.
     /// 2. Arm patterns are qualified identifiers (e.g. <c>Status.Draft</c>).
@@ -1240,7 +1348,7 @@ public static class TransitionAnalyzer
 
     private static MatchSubject? ResolveMatchSubject(
         MatchExpr match,
-        Dictionary<string, string> paramTypes,
+        IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols)
     {
         static MatchSubject? FromTypeEntry(SymbolEntry? entry, SymbolTable symbols)
@@ -1351,7 +1459,7 @@ public static class TransitionAnalyzer
     /// </summary>
     private static string? ResolveSubjectTypeName(
         AstNode subject,
-        Dictionary<string, string> paramTypes,
+        IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols)
     {
         switch (subject)
