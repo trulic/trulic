@@ -41,6 +41,33 @@ public static class MatchGuardFunctions
         };
     }
 
+    /// <summary>
+    /// #587: a guarded arm cannot close a match — when its guard is false no arm
+    /// matches. An unguarded catch-all is required, and the golden pins that it
+    /// removes the synthesised `throw new InvalidOperationException` fallback the
+    /// emitter otherwise appends. Without the `_ =&gt; 2` arm this module is refused
+    /// with TRULIC2097.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Verified behavior:</strong></para>
+    /// <list type="bullet">
+    ///   <item><description>guard veto lands on the catch-all: (true, true) == 1</description></item>
+    ///   <item><description>guard veto lands on the catch-all: (false, true) == 0</description></item>
+    ///   <item><description>guard veto lands on the catch-all: (false, false) == 2</description></item>
+    /// </list>
+    /// </remarks>
+    public static long Veto(bool n, bool p)
+    {
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "n", n);
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "p", p);
+        return n switch
+        {
+            true => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, 1),
+            _ when Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, p) => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, 0),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 2, 2),
+        };
+    }
+
     /// <remarks>
     /// <para><strong>Verified behavior:</strong></para>
     /// <list type="bullet">

@@ -901,6 +901,36 @@ public static class DiagnosticCodes
     /// </summary>
     public const string PositionalVariantArity = "TRULIC2096";
 
+    /// <summary>
+    /// A <c>match</c> carries a guarded arm and nothing else closes it (#587).
+    /// A guard is an arbitrary runtime predicate, so a guarded arm — including a
+    /// guarded wildcard <c>_ when p</c> — can fail to fire: when every guard is
+    /// false no arm matches and the emitted C# <c>switch</c> falls through to
+    /// the synthesised
+    /// <c>throw new InvalidOperationException("Non-exhaustive match")</c> arm,
+    /// an unhandled defect with no Trulic diagnostic. Only <b>unguarded</b> arms
+    /// can close a match: an unguarded wildcard, an unguarded total arm per
+    /// union variant, or both Boolean literals on a Boolean subject. The fix is
+    /// an unguarded catch-all after the guarded arms. Hard error, band-2
+    /// non-overridable — totality is the "no unhandled defects" floor, not a
+    /// style preference. The message names the match subject and the offending
+    /// guarded arm; the location is the arm.
+    /// <para>
+    /// Distinct from TRULIC2077, which names <i>which</i> union variant is
+    /// uncovered and stays an advisory warning: TRULIC2097 is the totality
+    /// verdict and fires for primitive subjects too, where no variant list
+    /// exists to enumerate.
+    /// </para>
+    /// <para>
+    /// Band-2 membership is by numeric range, not by an explicit list — only
+    /// the three deliberately-overridable band-2 codes are named in
+    /// <c>ConfigSeverityPolicy.trulic</c>, and everything else in the band
+    /// falls through its <c>(2, _) =&gt; false</c> row. So this code is
+    /// non-overridable without any policy change.
+    /// </para>
+    /// </summary>
+    public const string GuardedArmCannotCloseMatch = "TRULIC2097";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

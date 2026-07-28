@@ -1073,6 +1073,35 @@ public static class TransitionAnalyzer
     // -----------------------------------------------------------------------
 
     /// <summary>
+    /// Match exhaustiveness / reachability over <b>every</b> code root a module's
+    /// declarations lower, enumerated by
+    /// <see cref="Binding.CodeRootEnumerator"/> — the single owner of "where does
+    /// executable code live, and what is in scope there". This is the entry point
+    /// <c>SemanticAnalyzer</c> uses.
+    /// <para>
+    /// #587: the per-declaration overloads below reach function bodies +
+    /// function/shape/entity <c>check</c> clauses and projection bodies, but not
+    /// refined-alias checks or transition-arrow checks / target payloads /
+    /// <c>with</c>-update values. A <c>match</c> with a guarded closing arm in one
+    /// of those positions shipped with no diagnostic and threw at runtime exactly
+    /// like the function-body case. Routing through the enumerator closes them all
+    /// at once and keeps future roots covered by construction rather than by a
+    /// second list of positions maintained here.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
+        ModuleDecl module, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        // Roots are disjoint by construction (a body, a check condition, a
+        // rejects payload, a transition target are distinct subtrees), so no
+        // match is visited twice.
+        foreach (var root in Binding.CodeRootEnumerator.Enumerate(module))
+            CheckMatchesIn(root.Node, root.Scope, symbols, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
     /// Checks match expressions in a function body for missing union variants.
     /// Emits a warning for each variant not covered when no wildcard arm is present.
     /// </summary>
@@ -1121,7 +1150,7 @@ public static class TransitionAnalyzer
 
     private static void CheckMatchesIn(
         AstNode root,
-        Dictionary<string, string> paramTypes,
+        IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
@@ -1157,7 +1186,7 @@ public static class TransitionAnalyzer
 
     private static void CheckMatch(
         MatchExpr match,
-        Dictionary<string, string> paramTypes,
+        IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
@@ -1193,10 +1222,38 @@ public static class TransitionAnalyzer
                 match.Location));
         }
 
+        // Resolve the subject only when something below actually needs it.
+        // ResolveMatchSubject's third strategy scans `symbols.AllTypes`, and
+        // moving the totality check above the wildcard return (below) would
+        // otherwise make every `_`-terminated match pay for that scan — a
+        // compile-time regression against main, where the return came first.
+        //
+        // An unguarded wildcard settles both consumers without the subject: it
+        // closes the match for the totality check (which returns on the arms
+        // alone) and it short-circuits the TRULIC2077 variant loop below. So a
+        // `_`-terminated match never pays for resolution, including the
+        // idiomatic `… _ when p => …; _ => …` shape (Copilot, PR #598).
+        var subject = hasUnguardedWildcard
+            ? null
+            : ResolveMatchSubject(match, paramTypes, symbols);
+
+        // #587: a guarded arm cannot close a match. Runs whether or not the
+        // subject resolves to a union, because the defect is the guard, not the
+        // subject: `match n { true => 1  _ when p => 0 }` over a Boolean has no
+        // variant list to enumerate, yet falls through exactly the same way.
+        //
+        // Deliberately BEFORE the wildcard early-return below. That return is
+        // this method's own shortcut for the TRULIC2077 variant loop; letting it
+        // also skip the totality check would leave
+        // MatchArmSubsumption.ClosedByUnguardedArms' `_` closer permanently
+        // shadowed — an owner in name only, with the real decision duplicated
+        // here (#598 review). Now the owner decides, and the duplicate guard
+        // governs only what it actually owns.
+        CheckGuardedArmTotality(match, subject, paramTypes, symbols, diagnostics);
+
         if (hasUnguardedWildcard)
             return;
 
-        var subject = ResolveMatchSubject(match, paramTypes, symbols);
         if (subject is null) return;
 
         // A variant is structurally covered only when at least one arm
@@ -1231,6 +1288,248 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
+    /// #587: emits TRULIC2097 for every guarded arm of a <c>match</c> that
+    /// nothing unguarded closes. A guard is an arbitrary runtime predicate, so a
+    /// guarded arm — a guarded wildcard included — may fail to fire; when no
+    /// unguarded arm covers the domain, all guards being false leaves no arm to
+    /// run and the emitted <c>switch</c> falls into the fallback the emitter
+    /// synthesises whenever the source has no unguarded <c>_</c>:
+    /// <c>throw new InvalidOperationException("Non-exhaustive match")</c>. Both
+    /// match shapes do this — the expression form as a trailing <c>_ =&gt;</c> arm
+    /// and the statement form as a <c>default:</c> label (see
+    /// <c>ExpressionEmitter.EmitMatch</c> / <c>EmitMatchStatement</c>) — so
+    /// neither silently falls out of the block; both throw the same defined
+    /// host exception, with no Trulic diagnostic behind it.
+    /// <para>
+    /// The totality question is delegated to
+    /// <see cref="MatchArmSubsumption.ClosedByUnguardedArms"/>, the single owner
+    /// of what closes a match, so the emitter's dead-arm drop, TRULIC2086, and
+    /// this check all reason over one definition of "covers".
+    /// </para>
+    /// <para>
+    /// A match with <b>no</b> guarded arm is left untouched: an open-domain
+    /// literal match without a catch-all is a separate, pre-existing gap (#599),
+    /// and tightening it here would change programs unrelated to #587.
+    /// </para>
+    /// <para>
+    /// SCOPE: only matches whose subject the compiler can POSITIVELY type. A
+    /// computed subject (<c>match (x &gt; 0)</c>), a call result
+    /// (<c>match StatusOf(n)</c>), or a <c>let</c> binding is skipped, not
+    /// guessed at. That is a deliberate, load-bearing restriction, not an
+    /// oversight, and it cannot be relaxed by inferring the subject's union from
+    /// the arm names. Proof — two modules identical but for one type name:
+    /// <code>
+    /// union Sm { Draft, Active }
+    /// union Bg { Draft, Active, Cancelled }
+    ///
+    /// pure StatusOf(n: Integer): Sm      |  pure StatusOf(n: Integer): Bg
+    /// match StatusOf(n) { Draft  Active  _ when urgent }
+    /// </code>
+    /// The left match is total; the right is not (<c>Cancelled</c> is reachable
+    /// only through the guard). Both present identical arm names over an
+    /// identical set of visible unions, so NO predicate over inferred candidates
+    /// can accept one and reject the other. Any inferential rule therefore either
+    /// refuses a total match — unsuppressably, since this code is
+    /// non-overridable — or certifies a non-total one, and which of those it does
+    /// can be flipped by an unrelated bystander declaration elsewhere in the
+    /// module. Skipping is the only sound option (#598 review).
+    /// </para>
+    /// <para>
+    /// The cost is a real and stated gap: a genuinely non-total match over an
+    /// unpinnable subject goes undiagnosed and still throws at run time, exactly
+    /// as it did before #587. Closing it needs the subject to be typed, not the
+    /// rule to guess harder — tracked as #603.
+    /// </para>
+    /// <para>
+    /// Reaches every position <see cref="Binding.CodeRootEnumerator"/> enumerates.
+    /// <c>verify</c> block bodies are NOT among them, so a guarded closing arm
+    /// inside a verify row still passes <c>compile check</c> and surfaces only as
+    /// an <c>Unverified</c> row at run time — #587's reported symptom, tracked
+    /// separately as #600 because adding that root moves VC enumeration for every
+    /// consumer of the enumerator, not just this check.
+    /// </para>
+    /// </summary>
+    private static void CheckGuardedArmTotality(
+        MatchExpr match,
+        MatchSubject? subject,
+        IReadOnlyDictionary<string, string> paramTypes,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics)
+    {
+        // Every arm, not ReachablePrefix: the prefix boundary is an unguarded
+        // wildcard, and that same wildcard closes the match, so the owner below
+        // has already returned true before any arm past it could matter. Walking
+        // the prefix here would be dead logic dressed as caution (#598 review).
+        var guardedArms = match.Arms
+            .Select((arm, index) => (Arm: arm, Index: index))
+            .Where(a => a.Arm.Guard is not null)
+            .ToList();
+        if (guardedArms.Count == 0)
+            return;
+
+        // An unguarded `_` closes the match whatever the subject's domain is, so
+        // ask the owner before paying for domain resolution. This keeps the
+        // owner authoritative — its `_` closer is what decides, and is now the
+        // branch that short-circuits — while skipping a resolution whose answer
+        // cannot change the outcome (Copilot, PR #598).
+        if (MatchArmSubsumption.ClosedByUnguardedArms(match, null, subjectIsBoolean: false))
+            return;
+
+        // The subject must be POSITIVELY typed. When it is not, there is no
+        // sound answer available and the check is skipped entirely — see the
+        // remarks on this method.
+        var domain = ResolveSubjectDomain(match, subject, paramTypes, symbols);
+        if (domain is null)
+            return;
+
+        if (MatchArmSubsumption.ClosedByUnguardedArms(
+                match, domain.Variants, domain.IsBoolean))
+            return;
+
+        var subjectText = DescribeSubject(match.Subject);
+        foreach (var (arm, index) in guardedArms)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.GuardedArmCannotCloseMatch,
+                $"Non-exhaustive match on '{subjectText}': arm {index + 1} carries a guard, " +
+                "so it cannot close the match — when the guard is false no arm matches. " +
+                "Add an unguarded wildcard (_) catch-all arm.",
+                DiagnosticSeverity.Error,
+                arm.Location));
+        }
+    }
+
+    /// <summary>The subject's domain, once positively typed.</summary>
+    private sealed record SubjectDomain(IReadOnlyCollection<string>? Variants, bool IsBoolean);
+
+    /// <summary>
+    /// The subject's domain when the compiler can <b>positively</b> determine it,
+    /// or null when it cannot — in which case TRULIC2097 is skipped rather than
+    /// approximated.
+    /// <para>
+    /// One source for variants: the union <see cref="ResolveMatchSubject"/>
+    /// pinned from the subject's own declared type, which carries the EFFECTIVE
+    /// error variants. A union or error reached ONLY by walking an alias chain
+    /// (<c>type Doc: DocStatus</c>) is declined — see the comment at that branch.
+    /// <para>
+    /// The alias chain is still walked, but for the domain rather than the
+    /// variants: it resolves the declared type to its base so a subject can be
+    /// recognised as Boolean (<c>type Flag: Boolean</c>, whose <c>true</c>/
+    /// <c>false</c> pair genuinely closes a match) or as some other closed/open
+    /// domain, where only an unguarded wildcard closes.
+    /// </para>
+    /// <para>
+    /// There is deliberately no third, inferential source. An earlier revision
+    /// treated every visible union whose variants are a superset of the arm names
+    /// as a candidate and closed the match if ANY was covered; that certified
+    /// non-total matches as total, and made an unrelated bystander declaration
+    /// change a match's diagnosis. It cannot be repaired by tightening the
+    /// predicate — see the method remarks on
+    /// <see cref="CheckGuardedArmTotality"/>.
+    /// </para>
+    /// </summary>
+    private static SubjectDomain? ResolveSubjectDomain(
+        MatchExpr match,
+        MatchSubject? subject,
+        IReadOnlyDictionary<string, string> paramTypes,
+        SymbolTable symbols)
+    {
+        var declared = ResolveSubjectTypeName(match.Subject, paramTypes, symbols);
+        if (declared is null)
+            return null;
+
+        var baseName = ResolveAliasChain(declared, symbols);
+
+        // Prefer the pinned subject when it names this same type: it carries the
+        // EFFECTIVE error variants (extern faults, the injected InvalidState),
+        // which the raw declaration does not.
+        if (subject is not null && string.Equals(subject.Name, baseName, StringComparison.Ordinal))
+            return new SubjectDomain(subject.Variants.Select(v => v.Name).ToList(), IsBoolean: false);
+
+        var entry = symbols.ResolveType(baseName, includeErrorTypes: true);
+        if (entry is null)
+            return null;
+
+        // A union/error reached only by walking an ALIAS chain is deliberately
+        // NOT enumerated here (#598 review). ResolveMatchSubject returns null for
+        // a TypeAliasDecl, so the effective-variant path above never engages, and
+        // reading `ErrorDecl.Variants` raw would miss the injected InvalidState
+        // and extern faults — concluding "total" for a match that is not, which
+        // is the exact failure class this round removed everywhere else.
+        //
+        // Rather than mirror ExternContracts.GetEffectiveErrorVariants here and
+        // keep it in lockstep forever, the question is declined: an alias-typed
+        // union subject does not compile at all today (`match d { Draft => … }`
+        // over `type Doc: DocStatus` emits "The name 'Draft' does not exist in
+        // the current context", at base and at head), so this source could only
+        // ever answer about code Trulic cannot emit. Skipping costs a true
+        // positive on unemittable code and removes a latent false negative.
+        // If that lowering is fixed (tracked with #602, the sibling
+        // alias/emitter gap), enumerate the union HERE via the effective-variant
+        // helper — do not reintroduce raw variants.
+        if (entry.Declaration is UnionDecl or ErrorDecl)
+            return null;
+
+        return new SubjectDomain(
+            Variants: null,
+            IsBoolean: string.Equals(baseName, "Boolean", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Walks a type name through its alias chain to the base. Mirrors
+    /// <c>ModuleAnalysis.ResolveBaseTypeName</c>, which is not reachable from
+    /// this phase (it carries a <see cref="SymbolTable"/>, not a
+    /// <c>ModuleAnalysis</c>), including its bounded-depth defence — cycles are
+    /// rejected by the semantic analyzer, so the bound is belt-and-braces.
+    /// </summary>
+    private static string ResolveAliasChain(string typeName, SymbolTable symbols)
+    {
+        var current = typeName;
+        for (var i = 0; i < 32; i++)
+        {
+            if (symbols.ResolveType(current)?.Declaration is not TypeAliasDecl alias)
+                break;
+            current = alias.BaseType.Name;
+        }
+        return current;
+    }
+
+    /// <summary>
+    /// The source text of a match subject for diagnostics: a bare name
+    /// (<c>n</c>), a dotted member path (<c>order.Status</c>), or — for a
+    /// computed subject — the expression rendered in canonical form via
+    /// <see cref="Formatting.Formatter.FormatExpression"/>, the same renderer
+    /// TRULIC6001 uses for its suggested <c>check</c>. A diagnostic has to name
+    /// the offending thing so the author can find it; the previous
+    /// <c>match subject</c> placeholder named nothing (#598 review).
+    /// </summary>
+    private static string DescribeSubject(AstNode subject) => subject switch
+    {
+        IdentifierExpr id => id.Name,
+        QualifiedIdentifierExpr q => string.Join(".", q.Parts),
+        // Only a path built entirely from names may be concatenated. Recursing
+        // into an arbitrary object drops the parentheses its precedence needs —
+        // `(x + y).Z` would render as `x + y.Z`, naming an expression the author
+        // never wrote (#598 review). Anything else goes to the formatter, which
+        // owns precedence.
+        MemberAccessExpr m when IsNamePath(m.Object) =>
+            $"{DescribeSubject(m.Object)}.{m.MemberName}",
+        _ => Formatting.Formatter.FormatExpression(subject),
+    };
+
+    /// <summary>
+    /// Whether an expression is a path of plain names (<c>a</c>, <c>a.b.c</c>) —
+    /// the only shape that can be rendered by concatenation without parentheses.
+    /// </summary>
+    private static bool IsNamePath(AstNode node) => node switch
+    {
+        IdentifierExpr => true,
+        QualifiedIdentifierExpr => true,
+        MemberAccessExpr m => IsNamePath(m.Object),
+        _ => false,
+    };
+
+    /// <summary>
     /// Resolves the union declaration being matched using three strategies:
     /// 1. Subject is a bare identifier whose type is a function parameter of union type.
     /// 2. Arm patterns are qualified identifiers (e.g. <c>Status.Draft</c>).
@@ -1240,7 +1539,7 @@ public static class TransitionAnalyzer
 
     private static MatchSubject? ResolveMatchSubject(
         MatchExpr match,
-        Dictionary<string, string> paramTypes,
+        IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols)
     {
         static MatchSubject? FromTypeEntry(SymbolEntry? entry, SymbolTable symbols)
@@ -1351,7 +1650,7 @@ public static class TransitionAnalyzer
     /// </summary>
     private static string? ResolveSubjectTypeName(
         AstNode subject,
-        Dictionary<string, string> paramTypes,
+        IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols)
     {
         switch (subject)

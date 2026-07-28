@@ -2338,12 +2338,57 @@ A capability inside a guard is refused with `TRULIC2085` (fail-closed, non-overr
 
 A guard is a decision point in its own right: it adds to the function's complexity (§6.6.2) and its outcome path is recorded on the execution trace, so two rows that land on the same arm for different reasons — vetoed at the first conjunct versus the second — count as distinct traces.
 
-**Exhaustiveness.** A `match` must account for every input, and there are two shapes of the rule:
+**Exhaustiveness.** A `match` must account for every input, and there are three shapes of the rule:
 
 - **Variant matches** must cover every variant of the union. A missing case warns `TRULIC2077` (naming the union and the uncovered variant); codegen still lowers a runtime guard, so an uncovered input throws rather than returning an undefined result.
 - **Predicate matches** — dispatch on comparison predicates (`>`, `>=`, `<`, `<=`) over an open numeric or string domain — must end in an unguarded wildcard `_` catch-all. Without one the compiler cannot prove the predicates are total and warns `TRULIC2030`. This is the same catch-all rule `table` uses (`TRULIC2014`), so authors don't learn two.
+- **Guarded matches** — a match carrying any `when` guard — must be closed by its **unguarded** arms. A guard is an arbitrary runtime predicate, so a guarded arm may fail to fire; if nothing unguarded covers the domain, every guard being false leaves no arm to run. That is refused with `TRULIC2097` (error, non-overridable), naming the subject and the offending arm. Only three things close a match, all decidable: an unguarded `_`, an unguarded total arm for every variant of a closed union, or both Boolean literals on a Boolean subject.
 
-**Two codes, one escalatable.** Both are warnings by default, but they sit on opposite sides of a **decidability boundary**, which is why they are separate codes:
+```trulic ignore
+match n {
+  true => 1
+  _ when p => 0     // TRULIC2097 — p may be false and nothing else matches
+}
+
+match n {
+  true => 1
+  _ when p => 0
+  _ => 2            // ok — the unguarded catch-all closes it
+}
+```
+
+`TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
+
+`TRULIC2097` is checked only where the compiler can **positively type the subject** — a parameter or field whose declared type resolves. What closes the match then depends on that type:
+
+| subject type | closed by |
+| :--- | :--- |
+| a union or error union | an unguarded **total** arm for every variant |
+| `Boolean` (including an alias of it, `type Flag: Boolean`) | unguarded `true` **and** `false` |
+| any other resolved type — `Integer`, `String`, `Decimal`, a shape or entity, and fields thereof | an unguarded `_` only; literal arms cannot cover an open domain |
+
+There the rule is sound in both directions: a genuine gap fires, a genuine cover stays silent.
+
+Every other subject is **skipped**, not guessed at — a computed subject (`match (x > 0)`), a call result (`match StatusOf(n)`), a `let` binding, or a union reached only through an alias (`type Doc: DocStatus`), whose variants are deliberately not enumerated. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.**
+
+The restriction is not an oversight. The subject's union cannot be recovered from the arm names, because two modules identical but for one type name can present the same arm names over the same visible unions while one match is total and the other is not:
+
+```trulic ignore
+union Sm { Draft, Active }
+union Bg { Draft, Active, Cancelled }
+
+pure StatusOf(n: Integer): Sm      // ... or: Bg
+
+match StatusOf(n) {
+  Draft => "d"
+  Active => "a"
+  _ when urgent => "u"             // total for Sm; NOT total for Bg
+}
+```
+
+No rule over inferred candidates can accept the first and reject the second. Since the code is non-overridable, an inferential rule would either refuse a total match with no way to silence it, or certify a non-total one — and which it did could be flipped by an unrelated declaration elsewhere in the module. Skipping is the only sound option until subjects are typed through calls and bindings.
+
+**TRULIC2077 vs TRULIC2030: two codes, one escalatable.** Both of *these* are warnings by default (unlike `TRULIC2097` above), and they sit on opposite sides of a **decidability boundary**, which is why they are separate codes:
 
 - `TRULIC2077` (variant) is **decidable** — the union enumerates its cases — so the diagnostic is never a false positive. It stays a locked, non-overridable semantic code: a missing union case can't be silenced away.
 - `TRULIC2030` (predicate) is **not** decidable by the analyzer today; forcing an error there would demand a dead `_ =>` arm even on matches whose predicates provably cover (e.g. `>= 0` / `< 0`). So it defaults to a warning that strict teams escalate per-project:
@@ -2360,7 +2405,7 @@ A guard is a decision point in its own right: it adds to the function's complexi
 - Any arm **after an unguarded wildcard** is unreachable and warns `TRULIC2049` — the arm-level analogue of decision-table row shadowing (`TRULIC2013`).
 - An arm naming a **variant already matched by an earlier unguarded arm** is a redundant duplicate and warns `TRULIC2086`. It is the one deliberately overridable band-2 pattern-matching code — strict teams escalate it to an error via `trulic.json` (`{ "diagnostics": { "TRULIC2086": "error" } }`). Guarded duplicates are **exempt**: two arms on the same variant with distinct guards are not redundant (a guarded arm never subsumes).
 
-A guarded wildcard (`_ when c`) can fail to fire, so it neither satisfies exhaustiveness nor shadows later arms — a missing variant after one still warns.
+A guarded wildcard (`_ when c`) can fail to fire, so it neither satisfies exhaustiveness nor shadows later arms — a missing variant after one still warns, and a match nothing else closes is refused with `TRULIC2097`.
 
 Codegen drops these statically-dead arms so the emitted host `switch` compiles; the warning tells the author to remove the dead source.
 

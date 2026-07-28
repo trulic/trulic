@@ -308,14 +308,11 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
-            foreach (var func in module.Declarations.OfType<FunctionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(func, table));
-            foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(projection, table));
-            foreach (var shape in module.Declarations.OfType<ShapeDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(shape.Checks, shape.Fields, table));
-            foreach (var entity in module.Declarations.OfType<EntityDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(entity.Checks, entity.Fields, table));
+            // #587: driven by CodeRootEnumerator so refined-alias checks and
+            // transition-arrow checks / payloads / with-updates are walked too —
+            // positions the per-declaration walk missed, where a guarded closing
+            // arm shipped undiagnosed and threw at runtime.
+            AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(module, table));
         }
 
         // Phase 10b: `with` writes to transitions-governed fields (#365,
