@@ -42,6 +42,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gained a positional record parameter, `TypeRef? Rejects`, in the middle of
   its signature (after `EventUnion`, before `InitBlock`). Positional
   construction and deconstruction of `ProjectionDecl` must be updated.
+- **TRULIC2097 — a guarded arm cannot close a `match`** (#587). A guard is an
+  arbitrary runtime predicate, so a guarded arm may fail to fire; when nothing
+  unguarded covers the domain, every guard being false leaves no arm to run and
+  the emitted `switch` falls into its synthesised
+  `throw new InvalidOperationException("Non-exhaustive match")` arm — an
+  unhandled defect that previously shipped with no Trulic diagnostic at all.
+  Only unguarded arms close a match: an unguarded `_`, an unguarded total arm
+  per variant of a closed union, or both Boolean literals on a Boolean subject.
+  Hard error, band-2 non-overridable. Distinct from TRULIC2077, which names
+  *which* variant is uncovered and stays an advisory warning; a guarded variant
+  match trips both. Match exhaustiveness is now driven by `CodeRootEnumerator`,
+  so refined-alias `check`s and transition-arrow checks / target payloads /
+  `with`-updates are analyzed too — positions the previous per-declaration walk
+  never reached. A match with no guarded arm is unaffected. No corpus module was
+  affected — none relied on a guarded final arm.
 - **TRULIC2096 — wrong-arity positional variant application** (#586).
   `Circle(a, b)` against a one-field variant, `Point(x)` against a unit
   variant, and `Shape.Circle()` in value position are refused with a located

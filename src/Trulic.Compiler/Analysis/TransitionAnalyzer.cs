@@ -1267,7 +1267,7 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// #587: emits TRULIC2096 for every guarded arm of a <c>match</c> that
+    /// #587: emits TRULIC2097 for every guarded arm of a <c>match</c> that
     /// nothing unguarded closes. A guard is an arbitrary runtime predicate, so a
     /// guarded arm — a guarded wildcard included — may fail to fire; when no
     /// unguarded arm covers the domain, all guards being false leaves no arm to

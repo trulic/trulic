@@ -20,7 +20,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// an unhandled defect with no Trulic diagnostic, which is the whole of #587.
 /// <para>
 /// These tests pin the two halves that keep it unreachable: the corpus carries
-/// no match a guard is left to close (TRULIC2096 would fire), and the defined
+/// no match a guard is left to close (TRULIC2097 would fire), and the defined
 /// lowering itself does not drift into a raw <c>SwitchExpressionException</c>.
 /// </para>
 /// </summary>
@@ -81,9 +81,9 @@ public class SwitchFallThroughGateTests
 
     /// <summary>
     /// The gate is load-bearing, both directions. Analysis refuses the #587
-    /// shape with TRULIC2096 <b>before</b> the emitter runs; emitting past the
+    /// shape with TRULIC2097 <b>before</b> the emitter runs; emitting past the
     /// refusal shows codegen's only answer is the throwing fallback. If
-    /// TRULIC2096 were ever weakened, this shape would reach codegen and that
+    /// TRULIC2097 were ever weakened, this shape would reach codegen and that
     /// throw would ship.
     /// </summary>
     [Fact]

@@ -9,7 +9,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// #587: a guarded arm never discharges exhaustiveness. When the guard is false
 /// no arm matches and the emitted <c>switch</c> expression throws
 /// <c>SwitchExpressionException</c> — an unhandled defect with no Trulic
-/// diagnostic. TRULIC2096 makes that shape a compile error.
+/// diagnostic. TRULIC2097 makes that shape a compile error.
 /// </summary>
 public class GuardedArmExhaustivenessTests
 {
@@ -35,7 +35,7 @@ public class GuardedArmExhaustivenessTests
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void GuardedWildcardFinalArm_BooleanSubject_ProducesTRULIC2096()
+    public void GuardedWildcardFinalArm_BooleanSubject_ProducesTRULIC2097()
     {
         // The exact shape from #587. `compile check` accepted it; the emitted
         // switch expression threw at runtime when `p` was false.
@@ -49,7 +49,7 @@ public class GuardedArmExhaustivenessTests
             }
             """));
 
-        Assert.Equal("TRULIC2096", diag.Code);
+        Assert.Equal("TRULIC2097", diag.Code);
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
         // The message names the match subject and the guarded arm's position.
         Assert.Contains("match on 'n'", diag.Message, StringComparison.Ordinal);
@@ -91,7 +91,7 @@ public class GuardedArmExhaustivenessTests
     [InlineData("Square(w) when p => Shape.Circle")]
     // named-record destructuring
     [InlineData("Square { Width: w } when p => Shape.Circle")]
-    public void GuardedFinalArm_EveryPatternKind_ProducesTRULIC2096(string finalArm)
+    public void GuardedFinalArm_EveryPatternKind_ProducesTRULIC2097(string finalArm)
     {
         var diags = Analyze($$"""
             module Test.Guarded
@@ -123,7 +123,7 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
-    public void GuardedFinalArm_LiteralPattern_ProducesTRULIC2096()
+    public void GuardedFinalArm_LiteralPattern_ProducesTRULIC2097()
     {
         var diag = Assert.Single(GuardedArmErrors("""
             module Test.Guarded
@@ -139,7 +139,7 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
-    public void GuardedArm_StatementPositionMatch_ProducesTRULIC2096()
+    public void GuardedArm_StatementPositionMatch_ProducesTRULIC2097()
     {
         // Statement-shaped `match` lowers to a C# switch *statement*, which
         // falls out of the block instead of throwing — the defect is the same
@@ -213,12 +213,30 @@ public class GuardedArmExhaustivenessTests
         Assert.Equal([4, 5], diags.Select(d => d.Location.Line).OrderBy(l => l).ToArray());
     }
 
+    [Fact]
+    public void GuardedArmCannotCloseMatch_IsNonOverridable()
+    {
+        // Band membership is by numeric RANGE, not an explicit code list: only
+        // the three deliberately-overridable band-2 codes are named in the
+        // dogfooded ConfigSeverityPolicy, and everything else in band 2 falls
+        // through its `(2, _) => false` row. Pinned through the policy function
+        // itself because a renumber is exactly the edit that can silently move
+        // a code out of its band — and totality is a soundness floor that must
+        // not be silenceable via trulic.json.
+        Assert.False(Trulic.Compiler.Config.ConfigSeverityPolicy
+            .ConfigSeverityPolicyFunctions.IsOverridable(
+                2, DiagnosticCodes.GuardedArmCannotCloseMatch));
+
+        // The band the code actually sits in, so the two cannot drift apart.
+        Assert.StartsWith("TRULIC2", DiagnosticCodes.GuardedArmCannotCloseMatch, StringComparison.Ordinal);
+    }
+
     // -----------------------------------------------------------------------
     // Code roots the per-declaration walk never reached (#587)
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void GuardedArm_InRefinedAliasCheck_ProducesTRULIC2096()
+    public void GuardedArm_InRefinedAliasCheck_ProducesTRULIC2097()
     {
         // A refined alias's `check` lowers into its `Create`, but the syntactic
         // tier never walked alias checks — a guarded closing arm there shipped
@@ -241,7 +259,7 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
-    public void GuardedArm_InTransitionArrowCheck_ProducesTRULIC2096()
+    public void GuardedArm_InTransitionArrowCheck_ProducesTRULIC2097()
     {
         // Same gap on the other side: transition-arrow checks, target payloads
         // and with-updates were also unwalked roots.
@@ -273,7 +291,7 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
-    public void GuardedArm_InProjectionHandler_ProducesTRULIC2096()
+    public void GuardedArm_InProjectionHandler_ProducesTRULIC2097()
     {
         var module = TrulicParser.Parse("""
             module Test.Guarded
@@ -370,11 +388,19 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
-    public void NoGuardsAtAll_NonExhaustiveLiteralMatch_DoesNotProduceTRULIC2096()
+    public void NoGuardsAtAll_NonExhaustiveLiteralMatch_DoesNotProduceTRULIC2097()
     {
-        // TRULIC2096 is scoped to the guarded-arm defect (#587). A literal match
+        // TRULIC2097 is scoped to the guarded-arm defect (#587). A literal match
         // with no guard at all is a separate, pre-existing gap and is left
         // exactly as it was so this change cannot alter unrelated programs.
+        //
+        // That gap is real and unsound — this shape still throws
+        // InvalidOperationException("Non-exhaustive match") on any input outside
+        // the listed literals — and is tracked as #599. It is deliberately NOT
+        // fixed here: firing TRULIC2097 for it would change the verdict on
+        // programs containing no guard at all, and the right rule for it likely
+        // mirrors TRULIC2030 (warning, escalatable) rather than TRULIC2097's
+        // hard error. This test pins the boundary so the decision stays visible.
         Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
             pure Name(n: Integer): String {
@@ -390,7 +416,7 @@ public class GuardedArmExhaustivenessTests
     public void GuardedArm_UnderAnUnguardedWildcard_IsUnreachable_NotReportedTwice()
     {
         // An unguarded `_` closes the match; the later guarded arm is dead and
-        // already reported by TRULIC2049. TRULIC2096 must stay silent.
+        // already reported by TRULIC2049. TRULIC2097 must stay silent.
         var diags = Analyze("""
             module Test.Guarded
             pure Pick(n: Boolean, p: Boolean): Integer {

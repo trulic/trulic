@@ -119,6 +119,7 @@
 | TRULIC2094 | AliasBaseComparison |
 | TRULIC2095 | ProjectionRejectionWithoutContract |
 | TRULIC2096 | PositionalVariantArity |
+| TRULIC2097 | GuardedArmCannotCloseMatch |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

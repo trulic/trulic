@@ -136,7 +136,7 @@ internal static class MatchArmSubsumption
     /// </para>
     /// <para>
     /// This is the single owner of "what closes a match": TransitionAnalyzer's
-    /// TRULIC2096 asks it, and it deliberately reuses
+    /// TRULIC2097 asks it, and it deliberately reuses
     /// <see cref="IsTotalVariantPattern"/> so a partial destructuring
     /// (<c>Rect { Width: 1 }</c>) never counts as covering its variant — the same
     /// predicate the emitter's dead-arm drop and TRULIC2086 already share.

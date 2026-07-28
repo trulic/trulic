@@ -46,7 +46,7 @@ public static class MatchGuardFunctions
     /// matches. An unguarded catch-all is required, and the golden pins that it
     /// removes the synthesised `throw new InvalidOperationException` fallback the
     /// emitter otherwise appends. Without the `_ =&gt; 2` arm this module is refused
-    /// with TRULIC2096.
+    /// with TRULIC2097.
     /// </summary>
     /// <remarks>
     /// <para><strong>Verified behavior:</strong></para>
