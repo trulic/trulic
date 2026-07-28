@@ -1256,16 +1256,38 @@ sits.
   the recursion, so entity keys and elements behave consistently wherever
   the host relies on hash-based identity.
 
-**Proof-tier caveat (deferred).** The SMT encoder currently maps shapes and
-entities alike to per-name uninterpreted sorts, which cannot express the
-identity-vs-structure distinction — two entities equal by identity but
-differing elsewhere are indistinguishable to the encoder, and vice versa.
-Equality-bearing `proof` claims over entities are therefore **not yet sound**:
-do not rely on a discharged proof whose truth depends on entity equality.
-Executable `verify` rows are unaffected — they run the real declared equality.
-The planned repair is an identity projection in the encoding
-(`eq(a, b) ⇔ id(a) = id(b)`), with such proofs refused rather than silently
-discharged until it lands (#367).
+**Proof-tier encoding.** The SMT tier discharges `==` against the same
+algebra. It expands an equality to the operand type's declared equality: a
+shape to the conjunction of its fields' equalities, an entity to its
+**identity projection** — `eq(a, b) ⇔ id(a) = id(b)` over uninterpreted
+projections of the identity fields — recursing through nesting, so a `proof`
+over an entity inside a shape means what §3.7.5 says it means. Primitives,
+`String`, `Uuid`, and the other opaque scalars compare exactly; a constrained
+alias compares by its underlying value.
+
+Two consequences are worth stating. Entity equality does **not** imply field
+equality: from `a == b` a proof may conclude the identity fields agree and
+nothing more, so a claim that two equal customers share a `Name` is correctly
+refuted. And a position with no expandable declared equality is **refused**
+(TRULIC3006, reason `EqualityInexpressible`) rather than discharged against an
+opaque sort. A shape carrying such a field refuses as a whole, naming the
+field. Refused positions are:
+
+- a `List` or `Map`, an `Option` / `Result` / user envelope, a union value, a
+  trait-typed view, or a bare type parameter — no fields to expand;
+- a type whose declaration this module cannot see, including one hidden behind
+  a selective `import B { … }` — importing it makes the equality expandable.
+  The *name* alone never settles this: a hidden `entity Sku` and the built-in
+  `Sku` scalar are the same name and different equalities, so the encoder
+  decides on the declaration, never on the spelling;
+- a name two visible modules declare with differing structure — differing field
+  *types* count, not just differing field names;
+- a type graph whose expansion exceeds the encoder's comparison budget (a
+  diamond of nested shapes is exponential in its depth), which refuses rather
+  than degrading into a solver timeout.
+
+Executable `verify` rows are unaffected throughout: they run the real declared
+equality.
 
 ---
 
@@ -3293,6 +3315,8 @@ The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality
 
 `Decimal` and `Money` encode as Z3 `Real` (§4.8.8). Non-exact division and any `rounded` operator trigger refusal before any solver invocation.
 
+`==` encodes as the operand type's declared equality (§3.7.5): a shape field-wise, an entity by its identity projection `eq(a, b) ⇔ id(a) = id(b)`. A position with no expandable declared equality — a collection, envelope, union, trait, bare type parameter, a type this module cannot see, or a name two visible modules declare differently — is refused rather than compared as an opaque sort element.
+
 ### 6.9.3 Four-state outcome
 
 | State | Meaning | Default severity |
@@ -3300,7 +3324,7 @@ The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality
 | `verified` | Solver discharged the negated goal as unsatisfiable **and no defect is reachable** over the domain | — |
 | `failed` | Solver produced a counter-example | error |
 | `unverified` | Solver returned `unknown` or timed out | error |
-| `refused` | Refusal predicate declined (Decimal `/`, `rounded`, opaque callee) | warning |
+| `refused` | The engine declined: the refusal predicate (Decimal `/`, `rounded`, opaque callee), an unexpandable equality position (§3.7.5), or an undischarged defect-freedom side-condition | warning |
 
 Severities are overridable via `trulic.json` per the #194 policy.
 

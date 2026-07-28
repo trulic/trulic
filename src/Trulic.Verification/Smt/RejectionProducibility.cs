@@ -86,7 +86,8 @@ internal static class RejectionProducibility
                 if (path is { Count: 0 }) return Verdict.Producible;
 
         using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "false" });
-        var exprEncoder = new SmtExprEncoder(ctx, fallback: null, analysis.MemberBaseTypeName);
+        var exprEncoder = new SmtExprEncoder(
+            ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis));
 
         // Bind parameters as fresh consts and assume each one's refined-alias
         // constraints (#458): a variant is only producible over legal inputs.

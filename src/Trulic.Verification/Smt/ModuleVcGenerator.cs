@@ -191,4 +191,17 @@ public static class ModuleVcGenerator
             $"Encoder failure while discharging {claim} VC for `{subject}`: {detail}",
             DiagnosticSeverity.Warning,
             location);
+
+    /// <summary>
+    /// Why a claim-family discharge refused, from the exception that stopped
+    /// it. An <see cref="EncoderRefusalException"/> is a deliberate decline at
+    /// an equality position whose declared semantics the encoder cannot express
+    /// (#367); everything else the encoder could not translate keeps the
+    /// widenable operator refusal. Both are <c>Refused</c> — this only decides
+    /// which reason the row carries, so the outcome names its own cause.
+    /// </summary>
+    internal static VerificationFailureReason RefusalReasonFor(EncoderUnknownException ex)
+        => ex is EncoderRefusalException
+            ? VerificationFailureReason.EqualityInexpressible
+            : VerificationFailureReason.RefusedOperator;
 }
