@@ -12,6 +12,14 @@ name: Docs Snippets Gate
 # An illustrative fragment, a deliberately-invalid example, or pseudo-code opts
 # out per-block with an `ignore` flag on its info string: ```trulic ignore.
 #
+# A block that is a complete, copy-pasteable module opts IN to the stronger
+# contract with an `emit` flag (```trulic emit): its emitted C# — host code and
+# verification manifest — must also compile under Roslyn. `compile check` stops
+# at semantic analysis and cannot see a codegen defect, so a documented example
+# can pass it and still fail to build (#586). The flagged blocks are pinned by
+# name in DocsSnippetsCompilationTests.ExpectedEmitGatedBlocks, so a flag lost
+# to an edit fails the gate rather than silently disabling it.
+#
 # To resolve a failure locally:
 #   dotnet test src/Trulic.Compiler.Tests.E2E/Trulic.Compiler.Tests.E2E.csproj \
 #     -c Release --filter FullyQualifiedName~DocsSnippetsCompilationTests

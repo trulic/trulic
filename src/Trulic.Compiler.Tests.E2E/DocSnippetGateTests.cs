@@ -32,6 +32,35 @@ public class DocSnippetGateTests
         Assert.True(snippets[1].IsIgnored);
     }
 
+    [Theory]
+    // Every flag combination the info string can carry, and what each means.
+    [InlineData("", false, false)]
+    [InlineData("ignore", true, false)]
+    [InlineData("no-check", true, false)]
+    [InlineData("emit", false, true)]
+    // Order-independent, and one flag never implies the other.
+    [InlineData("emit ignore", true, true)]
+    [InlineData("ignore emit", true, true)]
+    // Flags are exact tokens: a longer word that merely contains one is not it.
+    [InlineData("emitted", false, false)]
+    [InlineData("ignored", false, false)]
+    [InlineData("Emit", false, false)]
+    public void Extract_ReadsInfoStringFlags(string info, bool ignored, bool emit)
+    {
+        // #586: `emit` opts a block IN to the emit + Roslyn-compile gate, the
+        // one that catches a documented example whose generated C# does not
+        // build. `ignore` opts out of checking entirely. A block carrying both
+        // is contradictory — the extractor reports both honestly and
+        // DocsSnippetsCompilationTests.NoBlock_IsBothIgnoredAndEmitGated
+        // refuses it rather than silently picking a winner.
+        var snippet = Assert.Single(
+            DocSnippetExtractor.Extract("docs/x.md", $"```trulic {info}\nmodule A\n```\n"));
+
+        Assert.Equal(info.Trim(), snippet.InfoString);
+        Assert.Equal(ignored, snippet.IsIgnored);
+        Assert.Equal(emit, snippet.RequiresEmit);
+    }
+
     [Fact]
     public void Extract_SkipsBackticksInsideOtherLanguageBlocks()
     {

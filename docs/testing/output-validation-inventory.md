@@ -45,6 +45,8 @@ beyond the one fragment named — treat it as unpinned.
 | Cobertura coverage report | `CoberturaExporter` + `TrulicCoverage` | Golden (inline whole-document) + round-trip (exact per-line/per-outcome hits from executed verifies) | `TrulicCoverageTests` (`CoberturaReport_PinsTheWholeDocument`, alignment tests), `VerificationPolicyCorpusTests` (100% gate) |
 | Bootstrap stage-0 snapshot (`src/Trulic.Compiler/Generated/`) | `CodeGenPipeline.EmitProject` over compiler-internal `.trulic` modules | Golden snapshot + stale-file detection (ADR-0018) | `BootstrapSnapshotTests` |
 | Transitive Logic Hash (proof-cache keys) | `LogicHasher.ComputeTargetHashes` | Golden (exact per-shape hashes) + reference-implementation equivalence | `LogicHasherTransitiveFoldTests` |
+| Emitted C# for a `match` / `table` pattern (variant destructuring, guarded and unguarded) | `ExpressionEmitter.EmitPattern` | Golden snapshot + round-trip (compile AND execute, asserting the destructured payload) | `CodegenSnapshotTests` (`match-destructure.cs`), `CodegenSnapshotCompilationTests`, `UnionPayloadDestructuringE2ETests` |
+| Emitted C# for a documentation example marked `trulic emit` | `CSharpEmitter` + `ManifestEmitter` | Round-trip (compile) | `DocsSnippetsCompilationTests.EveryEmitGatedSnippet_EmitsCompilableCSharp` |
 
 ## Known gaps
 

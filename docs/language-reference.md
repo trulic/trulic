@@ -2290,22 +2290,48 @@ pure DiscountTier(amount: Money): String {
 - A **guard that evaluates false falls through** to the next arm — exactly as if the pattern had not matched. The subject is then re-tested against the following arms in order.
 - Because order is significant, place the most specific arms first. A guarded arm and an unguarded arm for the same shape are *not* interchangeable: the guarded one may fall through, the unguarded one always commits.
 
-```trulic ignore
-match booking {
-  Confirmed(at) when at > cutoff => "late"   // pattern Confirmed matches, guard decides
-  Confirmed(at)                  => "ontime"  // reached only when the guard above was false
-  Pending                        => "waiting"
+```trulic emit
+module Docs.Booking
+
+union Booking {
+    Confirmed(At: Integer)
+    Pending
+}
+
+pure Timeliness(booking: Booking, cutoff: Integer): String
+    verify "the guard decides between two arms on the same variant" {
+        (Booking.Confirmed(9), 5) == "late"
+        (Booking.Confirmed(3), 5) == "ontime"
+        (Booking.Pending, 5) == "waiting"
+    }
+{
+    return match booking {
+        Confirmed(at) when at > cutoff => "late"    // pattern matches, guard decides
+        Confirmed(at) => "ontime"                   // reached only when that guard was false
+        Pending => "waiting"
+    };
 }
 ```
 
 Guards are pure functions of already-bound values. **Capability access (`Moment`, `CauseId`) is forbidden inside a guard** — a capability read would make arm order observable and defeat the reorderability the ordered-first-match rule relies on. Bind the capability in a `let` before the match and reference the binding:
 
-```trulic ignore
-let now = Moment;                 // bind once, in the body
-return match booking {
-  Confirmed(at) when at > now => "late"
-  _                           => "ontime"
-};
+```trulic emit
+module Docs.BookingNow
+
+union Slot {
+    Confirmed(At: DateTime)
+    Pending
+}
+
+contextual Timeliness(slot: Slot): String
+    using [Moment]
+{
+    let now = Moment;                              // bind once, in the body
+    return match slot {
+        Confirmed(at) when at > now => "late"
+        _ => "ontime"
+    };
+}
 ```
 
 A capability inside a guard is refused with `TRULIC2085` (fail-closed, non-overridable), naming the capability and pointing at the body binding.

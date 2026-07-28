@@ -25,9 +25,25 @@ public sealed record DocSnippet(
     /// examples, illustrative fragments, and pseudo-code that cannot stand alone
     /// as a compilable module.
     /// </summary>
-    public bool IsIgnored =>
+    public bool IsIgnored => HasFlag("ignore") || HasFlag("no-check");
+
+    /// <summary>
+    /// A block opts IN to the strongest gate with an <c>emit</c> flag
+    /// (<c>```trulic emit</c>): beyond parse + semantic analysis, its emitted C#
+    /// (host code and verification manifest) must compile under Roslyn.
+    /// <para>
+    /// Semantic analysis alone cannot see a codegen defect — #586 shipped a
+    /// documented <c>match</c> guard whose emitted pattern Roslyn rejected, and
+    /// the gate was blind to it twice over: the block was <c>ignore</c>d, and
+    /// the gate stopped at analysis. A block carrying this flag must be a
+    /// complete, self-contained module.
+    /// </para>
+    /// </summary>
+    public bool RequiresEmit => HasFlag("emit");
+
+    private bool HasFlag(string flag) =>
         InfoString.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries)
-            .Any(t => t is "ignore" or "no-check");
+            .Any(t => string.Equals(t, flag, StringComparison.Ordinal));
 }
 
 /// <summary>
