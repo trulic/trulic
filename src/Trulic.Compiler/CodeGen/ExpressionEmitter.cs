@@ -1199,7 +1199,7 @@ public static class ExpressionEmitter
             var hasGuard = arm.Guard is not null;
 
             // Only an UNGUARDED wildcard is the catch-all. A guarded
-            // wildcard (`_ when cond`) becomes `case _ when cond:`, and
+            // wildcard (`_ when cond`) becomes `case var _ when cond:`, and
             // a guarded concrete pattern carries its guard through as a
             // C# pattern-match `when` clause — without this, guarded arms
             // would collapse to unconditional matches and arms sharing a

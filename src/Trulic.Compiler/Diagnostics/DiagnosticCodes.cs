@@ -72,11 +72,13 @@ public static class DiagnosticCodes
     /// counting verify rows to counting distinct execution-trace
     /// fingerprints, but the diagnostic slot is reused.
     /// <para>
-    /// The obligation is only dischargeable when the body can produce that
-    /// many fingerprints (<c>BranchSites.AchievableDistinctTraces</c>): every
-    /// construct TCC charges must be recorded, which is why match guards
-    /// record their short-circuit outcome path (#403) rather than relying on
-    /// the arm index alone.
+    /// Discharging the obligation needs the body to actually record that many
+    /// fingerprints, so every construct TCC charges should be recorded — which
+    /// is why match guards record their short-circuit outcome path (#403)
+    /// rather than relying on the arm index alone.
+    /// <c>BranchSites.AchievableDistinctTraces</c> models that count and the
+    /// runtime message quotes it as a hint when the requirement exceeds it;
+    /// the model is not a bound, so it never turns into a verdict.
     /// </para>
     /// </summary>
     public const string InsufficientHappyPathDistinctTraces = "TRULIC3005";

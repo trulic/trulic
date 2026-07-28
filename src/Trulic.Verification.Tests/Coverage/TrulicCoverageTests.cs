@@ -622,7 +622,7 @@ public class TrulicCoverageTests : IDisposable
           }
         {
           return match n {
-            _ when (match m { 0 => true, _ => false }) => 1
+            _ when (match m { 0 => true, 1 => true, _ => false }) => 1
             _ => 0
           };
         }
@@ -642,10 +642,18 @@ public class TrulicCoverageTests : IDisposable
         var fn = Assert.Single(coverage);
         var byLine = fn.Lines.ToDictionary(l => l.Line);
 
-        // Line 9 hosts the nested match (2 arms, both taken) and the guard
-        // (one true/false pair for its single leaf, both taken): 4 outcomes.
+        // Line 9 is the outer match: 2 arms, both taken.
         Assert.True(byLine[9].IsBranchLine);
-        Assert.Equal(4, byLine[9].TotalOutcomes);
-        Assert.Equal(4, byLine[9].CoveredOutcomes);
+        Assert.Equal(2, byLine[9].TotalOutcomes);
+        Assert.Equal(2, byLine[9].CoveredOutcomes);
+
+        // Line 10 hosts two sites at the same column: the guard (a true/false
+        // pair for its single leaf, both taken) and the nested 3-arm match it
+        // evaluates (arms 0 and 2 taken). 2 + 3 outcomes, 2 + 2 covered.
+        // Keyed by position alone the match shadowed the guard and was then
+        // counted twice — 6 outcomes, with the guard's pair invisible.
+        Assert.True(byLine[10].IsBranchLine);
+        Assert.Equal(5, byLine[10].TotalOutcomes);
+        Assert.Equal(4, byLine[10].CoveredOutcomes);
     }
 }

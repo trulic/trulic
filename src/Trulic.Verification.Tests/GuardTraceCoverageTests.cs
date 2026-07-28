@@ -219,9 +219,9 @@ public class GuardTraceCoverageTests : IDisposable
         // ...hedged, never as a fact...
         Assert.Contains("may not be reachable", diagnostic.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("no set of rows can satisfy", diagnostic.Message, StringComparison.Ordinal);
-        // ...without blaming a construct the checker did not look for...
-        Assert.DoesNotContain("`&&`", diagnostic.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("if", diagnostic.Message.Replace("verify", "", StringComparison.Ordinal), StringComparison.Ordinal);
+        // ...without blaming a construct the checker never looked for...
+        Assert.DoesNotContain("&&", diagnostic.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("condition", diagnostic.Message, StringComparison.Ordinal);
         // ...and the actionable advice survives.
         Assert.Contains("add row(s) that exercise different paths", diagnostic.Message, StringComparison.Ordinal);
     }

@@ -26,9 +26,11 @@ public static class TraceCoverageChecker
     /// with no executed rows are skipped, so the check is sound on the
     /// incremental path where only affected functions run.
     /// <para>
-    /// The message distinguishes "not enough rows yet" from "unreachable by
-    /// any rows" by comparing the requirement against
-    /// <see cref="BranchSites.AchievableDistinctTraces"/>.
+    /// When the requirement exceeds
+    /// <see cref="BranchSites.AchievableDistinctTraces"/>, the message adds
+    /// that modelled limit as a hint that the obligation may be unreachable.
+    /// It is a hint, not a verdict: that counter models the recorded decision
+    /// points and can undercount what the body really records.
     /// </para>
     /// </summary>
     public static IReadOnlyList<(string File, CompilerDiagnostic Diagnostic)> Check(
@@ -68,12 +70,16 @@ public static class TraceCoverageChecker
 
                 if (distinctTraces < required)
                 {
-                    // When the body's recorded decision points cannot produce
-                    // the required count at all, "add row(s)" is impossible
-                    // advice — say so instead (#403).
+                    // Surface the modelled limit when the requirement exceeds
+                    // it, as a possibility rather than a verdict (#403):
+                    // AchievableDistinctTraces models the recorded decision
+                    // points and is neither an upper nor a lower bound on what
+                    // the body can really record, so an impossibility claim
+                    // could tell an author to rewrite working code. The
+                    // actionable advice stays first either way.
                     var achievable = BranchSites.AchievableDistinctTraces(func);
                     var advice = achievable < required
-                        ? $"; the recorded decision points of '{func.Name}' can produce at most {achievable} distinct trace(s), so no set of rows can satisfy this — reduce the branching (`&&`/`||` inside an `if` condition count toward TCC but are not recorded)"
+                        ? $"; add row(s) that exercise different paths — though the decision points this checker models for '{func.Name}' account for at most {achievable} distinct trace(s), so the requirement may not be reachable at all"
                         : "; add row(s) that exercise different paths";
                     extra.Add((resultsForFunc[0].SourceFile, new CompilerDiagnostic(
                         Code: DiagnosticCodes.InsufficientHappyPathDistinctTraces,

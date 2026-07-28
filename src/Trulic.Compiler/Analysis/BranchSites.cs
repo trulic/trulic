@@ -123,24 +123,36 @@ public static class BranchSites
     }
 
     /// <summary>
-    /// How many distinct trace fingerprints a function body can produce from
-    /// the sites the emitter actually records — if/if-expression outcomes,
-    /// match arm indices, table rows, and (since #403) match-guard outcome
-    /// paths. Composition follows control flow: sequential decisions multiply,
-    /// mutually exclusive outcomes add.
+    /// A model of how many distinct trace fingerprints a function body
+    /// produces from the sites the emitter records — if/if-expression
+    /// outcomes, match arm indices, table rows, and (since #403) match-guard
+    /// outcome paths. Composition follows control flow: sequential decisions
+    /// multiply, mutually exclusive outcomes add. It answers "does the
+    /// recording model keep up with what TCC charges", which is the question
+    /// <see cref="ComplexityAnalyzer.RequiredDistinctTraces"/> raises for
+    /// TRULIC3005.
     /// <para>
-    /// This is the satisfiability side of TRULIC3005: an obligation of
-    /// <see cref="ComplexityAnalyzer.RequiredDistinctTraces"/> can only be
-    /// discharged when it does not exceed this count. The count is optimistic
-    /// in exactly the way TCC is — each recorded decision is assumed
-    /// independently reachable — so the two are comparable by construction.
+    /// <b>Not a bound in either direction</b> — treat the number as a hint,
+    /// never as proof that an obligation is (un)satisfiable:
     /// </para>
+    /// <list type="bullet">
+    ///   <item>It can <i>undercount</i>. A guarded arm whose pattern is not
+    ///   total also has a pattern-miss path, which records the arm without any
+    ///   guard outcome — a real fingerprint counted here as none. Branches
+    ///   inside a <see cref="LambdaExpr"/> body are excluded from the walk (a
+    ///   callee-scope decision, #42 grilling Q5) yet still record at runtime
+    ///   when the lambda runs inline.</item>
+    ///   <item>It can <i>overcount</i>. Statements in a block multiply, so a
+    ///   body of early-return <c>if</c>s is credited combinations that its
+    ///   control flow makes mutually exclusive. Reachability of an individual
+    ///   outcome is assumed, exactly as TCC assumes it.</item>
+    /// </list>
     /// <para>
-    /// Known blind spot: <c>&amp;&amp;</c>/<c>||</c> inside an <c>if</c>
-    /// condition are counted by TCC but not recorded (see
+    /// Known recording gap the model does reflect: <c>&amp;&amp;</c>/<c>||</c>
+    /// inside an <c>if</c> condition are counted by TCC but not recorded (see
     /// <see cref="BranchKind.AndOperator"/>), so a condition-heavy single
-    /// <c>if</c> can still be charged more than it can produce. Guards, which
-    /// are recorded, are not affected.
+    /// <c>if</c> is charged more than it records. Guards, which are recorded,
+    /// are not affected.
     /// </para>
     /// </summary>
     public static int AchievableDistinctTraces(FunctionDecl func)
