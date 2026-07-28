@@ -1222,16 +1222,24 @@ public static class TransitionAnalyzer
                 match.Location));
         }
 
-        if (hasUnguardedWildcard)
-            return;
-
         var subject = ResolveMatchSubject(match, paramTypes, symbols);
 
         // #587: a guarded arm cannot close a match. Runs whether or not the
         // subject resolves to a union, because the defect is the guard, not the
         // subject: `match n { true => 1  _ when p => 0 }` over a Boolean has no
         // variant list to enumerate, yet falls through exactly the same way.
-        CheckGuardedArmTotality(match, subject?.Variants, paramTypes, symbols, diagnostics);
+        //
+        // Deliberately BEFORE the wildcard early-return below. That return is
+        // this method's own shortcut for the TRULIC2077 variant loop; letting it
+        // also skip the totality check would leave
+        // MatchArmSubsumption.ClosedByUnguardedArms' `_` closer permanently
+        // shadowed — an owner in name only, with the real decision duplicated
+        // here (#598 review). Now the owner decides, and the duplicate guard
+        // governs only what it actually owns.
+        CheckGuardedArmTotality(match, subject, paramTypes, symbols, diagnostics);
+
+        if (hasUnguardedWildcard)
+            return;
 
         if (subject is null) return;
 
@@ -1287,22 +1295,31 @@ public static class TransitionAnalyzer
     /// </para>
     /// <para>
     /// A match with <b>no</b> guarded arm is left untouched: an open-domain
-    /// literal match without a catch-all is a separate, pre-existing gap, and
-    /// tightening it here would change programs unrelated to #587.
+    /// literal match without a catch-all is a separate, pre-existing gap (#599),
+    /// and tightening it here would change programs unrelated to #587.
+    /// </para>
+    /// <para>
+    /// Reaches every position <see cref="Binding.CodeRootEnumerator"/> enumerates.
+    /// <c>verify</c> block bodies are NOT among them, so a guarded closing arm
+    /// inside a verify row still passes <c>compile check</c> and surfaces only as
+    /// an <c>Unverified</c> row at run time — #587's reported symptom, tracked
+    /// separately as #600 because adding that root moves VC enumeration for every
+    /// consumer of the enumerator, not just this check.
     /// </para>
     /// </summary>
     private static void CheckGuardedArmTotality(
         MatchExpr match,
-        IReadOnlyList<UnionVariant>? subjectVariants,
+        MatchSubject? subject,
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
-        // Only arms up to the first unguarded wildcard can run. That wildcard
-        // also closes the match, so in practice the prefix is the whole match
-        // here; scanning it keeps this consistent with every other arm-level
-        // check and never flags an arm codegen has already dropped.
-        var guardedArms = MatchArmSubsumption.ReachablePrefix(match)
+        // Every arm, not ReachablePrefix: the prefix boundary is an unguarded
+        // wildcard, and that same wildcard closes the match, so the owner below
+        // has already returned true before any arm past it could matter. Walking
+        // the prefix here would be dead logic dressed as caution (#598 review).
+        var guardedArms = match.Arms
+            .Select((arm, index) => (Arm: arm, Index: index))
             .Where(a => a.Arm.Guard is not null)
             .ToList();
         if (guardedArms.Count == 0)
@@ -1310,7 +1327,7 @@ public static class TransitionAnalyzer
 
         if (MatchArmSubsumption.ClosedByUnguardedArms(
                 match,
-                subjectVariants?.Select(v => v.Name).ToList(),
+                CandidateVariantSets(match, subject, paramTypes, symbols),
                 SubjectIsBoolean(match.Subject, paramTypes, symbols)))
             return;
 
@@ -1325,6 +1342,102 @@ public static class TransitionAnalyzer
                 DiagnosticSeverity.Error,
                 arm.Location));
         }
+    }
+
+    /// <summary>
+    /// Every union/error the subject might be, as variant-name sets. Feeds
+    /// <see cref="MatchArmSubsumption.ClosedByUnguardedArms"/>, which treats
+    /// covering ANY of them as closing the match.
+    /// <para>
+    /// Three sources, most-precise first. When
+    /// <see cref="ResolveMatchSubject"/> pinned the union there is exactly one.
+    /// Otherwise the declared type is resolved through its alias chain, which
+    /// reaches the union behind <c>type Doc: DocStatus</c> — a subject that IS
+    /// typeable, just not itself a union. Failing both, every visible union whose
+    /// variants are a superset of the arm names is a candidate.
+    /// </para>
+    /// <para>
+    /// That last step is where this differs from <see cref="ResolveMatchSubject"/>
+    /// strategy 3, and deliberately so. Strategy 3 refuses to pick when several
+    /// unions qualify (the #470 ambiguity guard) because naming the WRONG union
+    /// in a TRULIC2077 message is a false positive. Totality asks a weaker
+    /// question — is there any consistent reading under which these arms cover? —
+    /// so ambiguity is answerable without guessing. Without this, two unions
+    /// sharing variant names (ordinary domain modelling) made TRULIC2097 refuse
+    /// total matches, unsuppressably (#598 review).
+    /// </para>
+    /// </summary>
+    private static List<IReadOnlyCollection<string>> CandidateVariantSets(
+        MatchExpr match,
+        MatchSubject? subject,
+        IReadOnlyDictionary<string, string> paramTypes,
+        SymbolTable symbols)
+    {
+        if (subject is not null)
+            return [subject.Variants.Select(v => v.Name).ToList()];
+
+        var declared = ResolveSubjectTypeName(match.Subject, paramTypes, symbols);
+        if (declared is not null)
+        {
+            var entry = symbols.ResolveType(ResolveAliasChain(declared, symbols), includeErrorTypes: true);
+            var variants = entry?.Declaration switch
+            {
+                UnionDecl u => u.Variants.Select(v => v.Name).ToList(),
+                ErrorDecl e => e.Variants.Select(v => v.Name).ToList(),
+                _ => null,
+            };
+            // A subject that types to something concrete answers for itself —
+            // right or wrong, there is nothing to be ambiguous about.
+            return variants is null ? [] : [variants];
+        }
+
+        var armNames = new HashSet<string>(
+            match.Arms
+                .Where(a => a.Guard is null)
+                .Select(a => MatchArmSubsumption.VariantName(a.Pattern))
+                .Where(n => n is not null)
+                .Select(n => n!),
+            StringComparer.Ordinal);
+        if (armNames.Count == 0)
+            return [];
+
+        var candidates = new List<IReadOnlyCollection<string>>();
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var entry in symbols.AllTypes)
+        {
+            var names = entry.Declaration switch
+            {
+                UnionDecl u => u.Variants.Select(v => v.Name).ToList(),
+                ErrorDecl e => e.Variants.Select(v => v.Name).ToList(),
+                _ => null,
+            };
+            if (names is null || !armNames.IsSubsetOf(names))
+                continue;
+            // AllTypes can yield the same declaration twice (bare and
+            // alias-qualified); dedupe by name so a union is not double-counted.
+            if (seen.Add(string.Join(",", names)))
+                candidates.Add(names);
+        }
+        return candidates;
+    }
+
+    /// <summary>
+    /// Walks a type name through its alias chain to the base. Mirrors
+    /// <c>ModuleAnalysis.ResolveBaseTypeName</c>, which is not reachable from
+    /// this phase (it carries a <see cref="SymbolTable"/>, not a
+    /// <c>ModuleAnalysis</c>), including its bounded-depth defence — cycles are
+    /// rejected by the semantic analyzer, so the bound is belt-and-braces.
+    /// </summary>
+    private static string ResolveAliasChain(string typeName, SymbolTable symbols)
+    {
+        var current = typeName;
+        for (var i = 0; i < 32; i++)
+        {
+            if (symbols.ResolveType(current)?.Declaration is not TypeAliasDecl alias)
+                break;
+            current = alias.BaseType.Name;
+        }
+        return current;
     }
 
     /// <summary>
@@ -1353,17 +1466,8 @@ public static class TransitionAnalyzer
     {
         var declared = ResolveSubjectTypeName(subject, paramTypes, symbols);
         if (declared is null) return null;
-
-        // Walk the alias chain to its base. Cycles are rejected by the semantic
-        // analyzer; the bound is a defensive limit, as in ResolveBaseTypeName.
-        var current = declared;
-        for (var i = 0; i < 32; i++)
-        {
-            if (symbols.ResolveType(current)?.Declaration is not TypeAliasDecl alias)
-                break;
-            current = alias.BaseType.Name;
-        }
-        return string.Equals(current, "Boolean", StringComparison.Ordinal);
+        return string.Equals(
+            ResolveAliasChain(declared, symbols), "Boolean", StringComparison.Ordinal);
     }
 
     /// <summary>

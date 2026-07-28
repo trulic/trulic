@@ -126,26 +126,31 @@ internal static class MatchArmSubsumption
     /// counted towards the cover; when nothing else closes the match, every guard
     /// being false leaves no arm to run and the emitted <c>switch</c> throws.
     /// <para>
-    /// Three closers are recognized, all decidable:
-    /// an unguarded wildcard <c>_</c>; an unguarded <b>total</b> arm for every
-    /// variant of a closed union/error subject (<paramref name="subjectVariants"/>,
-    /// null when the subject is not one); and both Boolean literals when the
-    /// subject can be Boolean (<paramref name="subjectIsBoolean"/>). Anything
-    /// else — an open numeric/string domain, an unresolved subject — is not
-    /// closed, so a match over it needs a wildcard.
+    /// Three closers, all decidable: an unguarded wildcard <c>_</c>; an unguarded
+    /// <b>total</b> arm for every variant of some union the subject may be
+    /// (<paramref name="candidateVariantSets"/>); and both Boolean literals when
+    /// the subject may be Boolean (<paramref name="subjectIsBoolean"/>).
     /// </para>
     /// <para>
-    /// <paramref name="subjectIsBoolean"/> is deliberately TRI-STATE, and
-    /// <c>null</c> ("cannot tell") credits the Boolean pair. The caller can only
-    /// type a subject spelled as a name or a member path; a computed subject
-    /// (<c>match (x &gt; 0)</c>), a call result, or a <c>let</c> binding types as
-    /// unknown. Since this feeds a hard, non-overridable error, an untypeable
-    /// subject must fail OPEN — refusing an exhaustive match the author cannot
-    /// even suppress is strictly worse than missing one. Failing open is
-    /// narrowly scoped: it only ever applies to a match that already carries
-    /// BOTH Boolean literals unguarded, which is total for every Boolean
-    /// subject. A positively-known non-Boolean type still returns <c>false</c>,
-    /// so `true`/`false` arms over an Integer are not blessed as a cover.
+    /// Both subject parameters express what the caller COULD DETERMINE, not what
+    /// is true, and both fail OPEN on ignorance — the single rule this owner
+    /// enforces. <paramref name="candidateVariantSets"/> holds every union the
+    /// subject might be: exactly one when it was pinned, several when the arm
+    /// names are consistent with more than one union (two unions sharing variant
+    /// names is ordinary domain modelling, and the #470 ambiguity guard refuses
+    /// to pick), none when the subject is not a union. Covering ANY candidate
+    /// closes the match, because a gap must hold under every consistent reading
+    /// to be a gap at all. Likewise <paramref name="subjectIsBoolean"/> is
+    /// tri-state and <c>null</c> ("cannot tell") credits the Boolean pair.
+    /// </para>
+    /// <para>
+    /// Failing open is what keeps a hard, NON-OVERRIDABLE error honest: refusing
+    /// an exhaustive match the author cannot even suppress is strictly worse than
+    /// missing one. It is also narrow — it only ever applies to a match whose
+    /// unguarded arms ALREADY form a total cover of some domain the subject could
+    /// have. A positively-known domain still decides normally, so `true`/`false`
+    /// arms over an Integer are not blessed, and a pinned union missing a variant
+    /// still fires.
     /// </para>
     /// <para>
     /// This is the single owner of "what closes a match": TransitionAnalyzer's
@@ -157,15 +162,16 @@ internal static class MatchArmSubsumption
     /// </summary>
     public static bool ClosedByUnguardedArms(
         MatchExpr match,
-        IReadOnlyCollection<string>? subjectVariants,
+        IReadOnlyCollection<IReadOnlyCollection<string>> candidateVariantSets,
         bool? subjectIsBoolean)
     {
         var unguarded = match.Arms.Where(a => a.Guard is null).ToList();
 
+        // An unguarded `_` matches every value, so nothing else need be known.
         if (unguarded.Any(a => a.Pattern is IdentifierExpr { Name: "_" }))
             return true;
 
-        if (subjectVariants is { Count: > 0 })
+        if (candidateVariantSets.Count > 0)
         {
             var covered = new HashSet<string>(System.StringComparer.Ordinal);
             foreach (var arm in unguarded)
@@ -174,7 +180,9 @@ internal static class MatchArmSubsumption
                 if (variant is not null && IsTotalVariantPattern(arm.Pattern))
                     covered.Add(variant);
             }
-            if (subjectVariants.All(covered.Contains))
+            // ANY candidate fully covered closes it: a gap the subject might not
+            // have is not a gap we can charge a hard error for.
+            if (candidateVariantSets.Any(set => set.Count > 0 && set.All(covered.Contains)))
                 return true;
         }
 

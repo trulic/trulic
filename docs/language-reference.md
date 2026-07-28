@@ -2359,7 +2359,9 @@ match n {
 
 `TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
 
-**Two codes, one escalatable.** Both are warnings by default, but they sit on opposite sides of a **decidability boundary**, which is why they are separate codes:
+`TRULIC2097` only fires where the compiler can **positively show** a gap. When it cannot determine the subject's domain — a computed subject (`match (x > 0)`), a call result, a `let` binding, or arm names consistent with more than one union — it stays silent rather than refuse a match that may well be total. The code is non-overridable, so an unsuppressable false positive would be worse than a missed one; the cost is that a genuinely non-total match over an untypeable subject is not caught. Spelling the subject as a typed binding restores the check.
+
+**TRULIC2077 vs TRULIC2030: two codes, one escalatable.** Both of *these* are warnings by default (unlike `TRULIC2097` above), and they sit on opposite sides of a **decidability boundary**, which is why they are separate codes:
 
 - `TRULIC2077` (variant) is **decidable** — the union enumerates its cases — so the diagnostic is never a false positive. It stays a locked, non-overridable semantic code: a missing union case can't be silenced away.
 - `TRULIC2030` (predicate) is **not** decidable by the analyzer today; forcing an error there would demand a dead `_ =>` arm even on matches whose predicates provably cover (e.g. `>= 0` / `< 0`). So it defaults to a warning that strict teams escalate per-project:
