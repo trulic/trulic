@@ -24,6 +24,10 @@ public class TokenStreamGoldenTests
     [Theory]
     [InlineData("language-tour")]
     [InlineData("expressions")]
+    // Identifiers spelled in NFD (combining marks AND conjoining Hangul jamo,
+    // which need no mark): the dump pins that the VALUE is the composed NFC
+    // form while the SPAN still covers the raw source characters (#579).
+    [InlineData("unicode-identifiers")]
     public void TokenStream_MatchesGolden(string fixture)
     {
         // Normalize to LF so the golden is platform-independent: the

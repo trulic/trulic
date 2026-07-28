@@ -72,6 +72,34 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     [Fact]
+    public void NfdReference_ToNfcDeclaration_Resolves()
+    {
+        // #579: identifiers are NFC-normalized at lex time, so a function
+        // declared with a precomposed "Caf\u00e9" (NFC) and referenced with the
+        // decomposed spelling (NFD, e + combining U+0301 — editors differ)
+        // is ONE symbol, not a baffling undefined-symbol error between two
+        // visually identical names.
+        var diags = Analyze("module Test.Undef\n"
+            + "pure Caf\u00e9(raw: Integer): Integer { return raw; }\n"
+            + "pure Use(x: Integer): Integer {\n"
+            + "  return Cafe\u0301(x);\n"
+            + "}\n");
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void NfcReference_ToNfdDeclaration_Resolves()
+    {
+        // The mirror direction: declared NFD, referenced NFC.
+        var diags = Analyze("module Test.Undef\n"
+            + "pure Cafe\u0301(raw: Integer): Integer { return raw; }\n"
+            + "pure Use(x: Integer): Integer {\n"
+            + "  return Caf\u00e9(x);\n"
+            + "}\n");
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
     public void BareErrorVariantConstructorCall_NoDiagnostic()
     {
         // Alias checks construct rejection variants bare (`InvalidUserId(...)`),

@@ -24,6 +24,18 @@ public class FormatterTests
     }
 
     [Fact]
+    public void NfdIdentifiers_AreCanonicalizedToNfc()
+    {
+        // #579: the formatter prints AST names, whose values are NFC-normalized
+        // at lex time — so formatting converges an NFD-saved file to the
+        // canonical NFC spelling (ordinal compare: the culture-sensitive
+        // default would treat the two forms as equal).
+        var src = "module M\ntype Cafe\u0301: String\n";
+        var output = Fmt(src);
+        Assert.Equal("module M\n\ntype Caf\u00e9: String\n", output, StringComparer.Ordinal);
+    }
+
+    [Fact]
     public void TopLevelDeclarations_AreSeparatedByExactlyOneBlankLine()
     {
         var src = "module M\n\n\n\ntrait A { X: Integer }\n\n\n\ntrait B { Y: Integer }\n";
