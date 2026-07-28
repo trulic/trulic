@@ -540,6 +540,185 @@ public class GuardedArmExhaustivenessTests
     }
 
     // -----------------------------------------------------------------------
+    // The union closer must fail open too (PR #598 adversarial review, B1).
+    // `subjectVariants` is null both for "not a union" and for "could not pin
+    // WHICH union" — two unions sharing variant names is ordinary domain
+    // modelling and trips the #470 ambiguity guard. Treating the second as the
+    // first manufactures a hard error from ignorance, exactly as the Boolean
+    // path used to.
+    // -----------------------------------------------------------------------
+
+    /// <summary>Two unions that share variant names, so no strategy can pin one.</summary>
+    private const string AmbiguousUnions = """
+        union DocStatus {
+          Draft
+          Active
+        }
+        union OrderStatus {
+          Draft
+          Active
+          Cancelled
+        }
+        pure StatusOf(n: Integer): DocStatus {
+          if (n > 0) {
+            return DocStatus.Active;
+          }
+          return DocStatus.Draft;
+        }
+        """;
+
+    [Fact]
+    public void GuardedArm_CallSubject_AllVariantsUnguarded_Passes()
+    {
+        // `Draft` and `Active` are both covered by unguarded arms, so the match
+        // is total — the guarded arm is an extra, more specific case.
+        Assert.Empty(GuardedArmErrors($$"""
+            module Test.Guarded
+            {{AmbiguousUnions}}
+            pure Describe(n: Integer, urgent: Boolean): String {
+              return match StatusOf(n) {
+                Draft when urgent => "urgent draft"
+                Draft => "draft"
+                Active => "active"
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_LetBoundUnionSubject_AllVariantsUnguarded_Passes()
+    {
+        Assert.Empty(GuardedArmErrors($$"""
+            module Test.Guarded
+            {{AmbiguousUnions}}
+            pure Describe(n: Integer, urgent: Boolean): String {
+              let s = StatusOf(n);
+              return match s {
+                Draft when urgent => "urgent draft"
+                Draft => "draft"
+                Active => "active"
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_AliasOfUnionSubject_AllVariantsUnguarded_Passes()
+    {
+        // Here the subject IS typeable — `Doc` resolves, it just is not itself a
+        // union. Walking the alias chain reaches `DocStatus` and its variants,
+        // so this one is closed positively rather than by failing open.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            union DocStatus {
+              Draft
+              Active
+            }
+            type Doc: DocStatus
+            pure Describe(d: Doc, urgent: Boolean): String {
+              return match d {
+                Draft when urgent => "urgent draft"
+                Draft => "draft"
+                Active => "active"
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_AliasOfUnionSubject_MissingVariant_StillProducesTRULIC2097()
+    {
+        // The alias case resolves positively, so it must still catch a real gap:
+        // `Active` is only reachable through the guard.
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            union DocStatus {
+              Draft
+              Active
+            }
+            type Doc: DocStatus
+            pure Describe(d: Doc, urgent: Boolean): String {
+              return match d {
+                Draft => "draft"
+                Active when urgent => "urgent"
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    [Fact]
+    public void GuardedArm_ResolvableUnionSubject_MissingVariant_StillProducesTRULIC2097()
+    {
+        // The rule must keep firing wherever the union IS pinned — failing open
+        // is for ignorance, not a general amnesty.
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            union Status {
+              Draft
+              Active
+            }
+            pure Describe(s: Status, urgent: Boolean): String {
+              return match s {
+                Draft => "draft"
+                Active when urgent => "urgent"
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    // -----------------------------------------------------------------------
+    // The predicates the totality owner is advertised to reuse
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void PartialDestructuring_DoesNotCoverItsVariant()
+    {
+        // ClosedByUnguardedArms reuses MatchArmSubsumption.IsTotalVariantPattern
+        // rather than a second notion of "covers". A partial destructuring
+        // constrains a field value, so it matches only a subset of the variant
+        // and cannot close the match — dropping that reuse would silently accept
+        // this.
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            union Shape {
+              Circle
+              Square(Width: Integer)
+            }
+            pure Flip(s: Shape, p: Boolean): Integer {
+              return match s {
+                Circle => 0
+                Square { Width: 1 } => 1
+                _ when p => 2
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    [Fact]
+    public void TotalDestructuring_DoesCoverItsVariant()
+    {
+        // The companion direction: a destructuring whose every field binds is
+        // total, so the same match IS closed and must stay silent.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            union Shape {
+              Circle
+              Square(Width: Integer)
+            }
+            pure Flip(s: Shape, p: Boolean): Integer {
+              return match s {
+                Circle => 0
+                Square { Width: w } => w
+                _ when p => 2
+              };
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
     // Message rendering
     // -----------------------------------------------------------------------
 
