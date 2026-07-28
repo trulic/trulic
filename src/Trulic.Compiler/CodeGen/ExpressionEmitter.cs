@@ -329,6 +329,7 @@ public static class ExpressionEmitter
     {
         _constructFieldTypes = null;
         _variantFactories = null;
+        _ambiguousBareVariantNames = null;
     }
 
     /// <summary>Test hook: true when both AST-holding registries are cleared.</summary>
@@ -362,16 +363,33 @@ public static class ExpressionEmitter
     /// declaration across <paramref name="modules"/>, keyed by both the
     /// qualified (<c>Owner.Variant</c>) and bare (<c>Variant</c>) name. The first
     /// declaration wins on a bare-name collision, matching the field registry.</summary>
+    /// <summary>
+    /// Bare variant names declared by MORE than one visible union — the names
+    /// the bare-name registry answers on a first-declaration-wins basis and
+    /// therefore cannot answer honestly. A pattern lowering that must pick an
+    /// owner consults this before trusting a bare-name hit (#586): emitting the
+    /// first-declared union's backing record for a match on the other one is a
+    /// CS8121 the author never wrote. Rebuilt with the registry.
+    /// </summary>
+    [System.ThreadStatic]
+    private static HashSet<string>? _ambiguousBareVariantNames;
+
+    private static HashSet<string> AmbiguousBareVariantNames =>
+        _ambiguousBareVariantNames ??= new HashSet<string>(StringComparer.Ordinal);
+
     public static IReadOnlyDictionary<string, VariantFactory> BuildVariantFactories(
         IEnumerable<Ast.ModuleDecl> modules)
     {
         var map = new Dictionary<string, VariantFactory>(StringComparer.Ordinal);
+        var ambiguous = new HashSet<string>(StringComparer.Ordinal);
         void Add(string owner, Ast.UnionVariant v)
         {
             var factory = new VariantFactory(owner, v.Name, v.Fields);
             map[$"{owner}.{v.Name}"] = factory;
-            if (!map.ContainsKey(v.Name))
+            if (!map.TryGetValue(v.Name, out var existing))
                 map[v.Name] = factory;
+            else if (!string.Equals(existing.OwnerName, owner, StringComparison.Ordinal))
+                ambiguous.Add(v.Name);
         }
         foreach (var m in modules)
             foreach (var d in m.Declarations)
@@ -384,6 +402,7 @@ public static class ExpressionEmitter
                         foreach (var v in e.Variants) Add(e.Name, v);
                         break;
                 }
+        _ambiguousBareVariantNames = ambiguous;
         return map;
     }
 
@@ -1420,24 +1439,46 @@ public static class ExpressionEmitter
     /// </summary>
     private static string? EmitPositionalVariantPattern(CallExpr call)
     {
-        if (PatternTargetName(call.Target) is not { } targetName) return null;
-        if (ResolveVariantFactory(targetName) is not { } variant) return null;
-        if (variant.Fields.Count != call.Arguments.Count) return null;
+        if (PatternTargetVariantName(call.Target) is not { } simpleName) return null;
+        // Prefer the OWNER the pattern names. UfcsRewriter.QualifyVariantPattern
+        // has already rewritten the target to `Union.Variants.Variant` using the
+        // resolved match SUBJECT's type — the same qualification the bare
+        // variant pattern gets — so the owner is read off the pattern, never
+        // guessed. `Analysis.Binding.ExpressionTypes.PatternUnionOwner` is the
+        // binder's own reader for that shape; reusing it means one place decides
+        // what a qualified pattern owner is.
+        var owner = Analysis.Binding.ExpressionTypes.PatternUnionOwner(call.Target);
+        var variant = owner is not null
+            ? ResolveVariantFactory($"{owner}.{simpleName}")
+            // Unqualified: the subject's union was not resolvable (an extern or
+            // manifest context), so fall back to the bare-name registry — but
+            // only when the name is unambiguous across the visible unions.
+            // Guessing first-declaration-wins is what emitted the wrong union's
+            // backing record (CS8121).
+            : AmbiguousBareVariantNames.Contains(simpleName)
+                ? null
+                : ResolveVariantFactory(simpleName);
+        if (variant is not { } resolved) return null;
+        if (resolved.Fields.Count != call.Arguments.Count) return null;
 
-        var typeName = $"{variant.OwnerName}.Variants.{variant.VariantName}";
-        return variant.Fields.Count == 0
+        var typeName = $"{resolved.OwnerName}.Variants.{resolved.VariantName}";
+        return resolved.Fields.Count == 0
             ? typeName
             : EmitPropertyPattern(
                 typeName,
-                variant.Fields.Select((f, i) => (f.Name, call.Arguments[i])));
+                resolved.Fields.Select((f, i) => (f.Name, call.Arguments[i])));
     }
 
-    /// <summary>The dotted name a pattern's target spells, or <c>null</c> when
-    /// the target is not a name (so it cannot denote a variant).</summary>
-    private static string? PatternTargetName(AstNode target) => target switch
+    /// <summary>
+    /// The VARIANT name a pattern's target spells — the last segment, since the
+    /// owner is read separately by
+    /// <c>Analysis.Binding.ExpressionTypes.PatternUnionOwner</c>. Returns
+    /// <c>null</c> when the target is not a name, so it cannot denote a variant.
+    /// </summary>
+    private static string? PatternTargetVariantName(AstNode target) => target switch
     {
         IdentifierExpr id => id.Name,
-        QualifiedIdentifierExpr qid => string.Join(".", qid.Parts),
+        QualifiedIdentifierExpr qid => qid.Parts[qid.Parts.Count - 1],
         _ => null,
     };
 

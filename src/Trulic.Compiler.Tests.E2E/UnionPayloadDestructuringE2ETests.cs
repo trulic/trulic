@@ -170,6 +170,42 @@ public class UnionPayloadDestructuringE2ETests
     }
 
     // -----------------------------------------------------------------------
+    // A variant name shared by two unions resolves through the match SUBJECT.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(9L, "wide blob")]
+    [InlineData(4L, "wide blob")]
+    [InlineData(3L, "blob")]   // guard false → falls through
+    [InlineData(1L, "blob")]
+    public void SameNamedVariant_ResolvesThroughTheSubjectsUnion(long radius, string expected)
+    {
+        // `Blob.Circle` and `Shape.Circle` share a name AND a payload shape.
+        // Resolving the positional pattern through a bare-name registry picked
+        // whichever union was declared first, emitting `Shape.Variants.Circle`
+        // for a `Blob` subject — CS8121. Executing proves the arm both compiles
+        // and selects, and the guard proves the payload is the Blob's radius.
+        Assert.Equal(expected, Invoke("BlobKind", Blob("Circle", radius)));
+    }
+
+    [Fact]
+    public void SameNamedVariant_ZeroArityArm_ResolvesThroughTheSubjectsUnion()
+    {
+        Assert.Equal("blank", Invoke("BlobKind", BlobBlank()));
+    }
+
+    [Fact]
+    public void ShapeAndBlob_AreDistinctTypes_SoTheArmsCannotBeInterchangeable()
+    {
+        // Guards the test above against being satisfied by an accidental
+        // single-type model: if the emitter collapsed both unions onto one
+        // backing record the assertion above would pass vacuously.
+        Assert.NotEqual(ShapeType(), BlobType());
+        Assert.Equal("circle", Invoke("Label", Circle(2)));
+        Assert.Equal("blob", Invoke("BlobKind", Blob("Circle", 2)));
+    }
+
+    // -----------------------------------------------------------------------
     // Error path: a pattern the lowering cannot serve must be refused by
     // Trulic, not leaked as a Roslyn error over generated C# nobody wrote.
     // -----------------------------------------------------------------------
@@ -220,9 +256,20 @@ public class UnionPayloadDestructuringE2ETests
     private static object Point() =>
         ShapeType().GetField("Point", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
 
-    private static Type ShapeType() =>
-        Compiled.Value.GetType($"{ModuleName}.Shape")
-        ?? throw new InvalidOperationException($"Type '{ModuleName}.Shape' not found");
+    private static Type ShapeType() => UnionType("Shape");
+
+    private static Type BlobType() => UnionType("Blob");
+
+    private static Type UnionType(string name) =>
+        Compiled.Value.GetType($"{ModuleName}.{name}")
+        ?? throw new InvalidOperationException($"Type '{ModuleName}.{name}' not found");
+
+    private static object Blob(string variant, long radius) =>
+        BlobType().GetMethod(variant, BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [radius])!;
+
+    private static object BlobBlank() =>
+        BlobType().GetField("Blank", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
 
     private static object Variant(string name, params object[] args) =>
         ShapeType().GetMethod(name, BindingFlags.Public | BindingFlags.Static)!
