@@ -1407,12 +1407,16 @@ public static class TransitionAnalyzer
     /// or null when it cannot — in which case TRULIC2097 is skipped rather than
     /// approximated.
     /// <para>
-    /// Two sources, both positive. The union
-    /// <see cref="ResolveMatchSubject"/> pinned from the subject's own declared
-    /// type, or — for a subject that is typeable but not itself a union — the
-    /// union reached by walking the declared type's ALIAS chain
-    /// (<c>type Doc: DocStatus</c>). Failing those, the declared type decides
-    /// whether the subject is Boolean or some other closed/open domain.
+    /// One source for variants: the union <see cref="ResolveMatchSubject"/>
+    /// pinned from the subject's own declared type, which carries the EFFECTIVE
+    /// error variants. A union or error reached ONLY by walking an alias chain
+    /// (<c>type Doc: DocStatus</c>) is declined — see the comment at that branch.
+    /// <para>
+    /// The alias chain is still walked, but for the domain rather than the
+    /// variants: it resolves the declared type to its base so a subject can be
+    /// recognised as Boolean (<c>type Flag: Boolean</c>, whose <c>true</c>/
+    /// <c>false</c> pair genuinely closes a match) or as some other closed/open
+    /// domain, where only an unguarded wildcard closes.
     /// </para>
     /// <para>
     /// There is deliberately no third, inferential source. An earlier revision
