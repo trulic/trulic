@@ -1881,11 +1881,11 @@ projection PaymentLedger handles OrderEvent rejects LedgerError {
 
 **Short-circuit replay**: replay stops at the first rejection. The events after it are **never applied** and the read model is not advanced — the replay yields the error, not a partially-folded state. A partial view is not a view.
 
-**Closed set**: a handler may only reject variants of the declared union (`TRULIC3003`), and a callee rejecting a different union is `TRULIC2028` — exactly the rules a function's contract obeys.
+**Closed set**: a handler may only reject variants of the declared union (`TRULIC3004`), and a callee rejecting a different union is `TRULIC2028` — exactly the rules a function's contract obeys.
 
 **Total `init`**: the `init` block is the fold's identity element. It takes no event, so it stays total under either regime; a reject-capable operation there is `TRULIC2095` even when a contract is declared.
 
-**Verification obligations**: unchanged for the happy path — every non-trivial handler must be exercised by at least one verify event sequence, with no TCC scaling (a single-event reducer step is structurally bounded). A contract adds the function-shaped rejection obligations: each variant a handler can produce owes a verify row expecting it (`TRULIC3002`), and a declared variant no handler produces is a dead contract member (`TRULIC3004`). A rejection row is written with the `rejects` expectation, legal only when the contract is declared:
+**Verification obligations**: unchanged for the happy path — every non-trivial handler must be exercised by at least one verify event sequence, with no TCC scaling (a single-event reducer step is structurally bounded). A contract adds the function-shaped rejection obligations: each variant a handler can produce owes a verify row expecting it (`TRULIC3002`), and a declared variant no handler produces is a dead contract member (`TRULIC3003`). A rejection row is written with the `rejects` expectation, legal only when the contract is declared:
 
 ```trulic ignore
 verify "a capture before submission aborts the replay" {

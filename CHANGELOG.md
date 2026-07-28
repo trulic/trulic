@@ -27,9 +27,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Replay(state, events)`. The `init` block is the fold's identity element and
   stays total under either regime. Handlers carry the function-shaped
   obligations: rejected variants must belong to the declared union
-  (TRULIC3003), a callee rejecting another union is TRULIC2028, each produced
+  (TRULIC3004), a callee rejecting another union is TRULIC2028, each produced
   variant owes a `rejects` verify row (TRULIC3002), and an unused declared
-  variant is a dead contract member (TRULIC3004); the happy-path obligation
+  variant is a dead contract member (TRULIC3003); the happy-path obligation
   (one verify sequence per non-trivial handler, no TCC scaling) is unchanged.
   Projection verify rows may now state `rejects Error.Variant`, but only when
   the contract is declared. Documented in `docs/language-reference.md` §3.14.
