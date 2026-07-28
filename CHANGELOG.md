@@ -32,8 +32,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   variant is a dead contract member (TRULIC3003); the happy-path obligation
   (one verify sequence per non-trivial handler, no TCC scaling) is unchanged.
   Projection verify rows may now state `rejects Error.Variant`, but only when
-  the contract is declared. Documented in `docs/language-reference.md` §3.14.
-  No corpus module was affected — no existing projection rejected.
+  the contract is declared. A `rejects` verify row credits only the prefix of
+  its event list that the short-circuiting fold actually runs — up to and
+  including the first event whose handler is reject-capable — so appending a
+  provably-dead event cannot discharge another handler's TRULIC3001.
+  Documented in `docs/language-reference.md` §3.14. No corpus module was
+  affected — no existing projection rejected.
+  **Source-level break for consumers of the public AST**: `ProjectionDecl`
+  gained a positional record parameter, `TypeRef? Rejects`, in the middle of
+  its signature (after `EventUnion`, before `InitBlock`). Positional
+  construction and deconstruction of `ProjectionDecl` must be updated.
 
 - **BREAKING: constrained aliases are nominally isolated at `==`/`!=` and in
   direct-call argument positions** (#374). `==`/`!=` mixing two distinct
@@ -62,6 +70,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Money.public.txt` ABI pin is retired.
 
 ### Fixed
+
+- **BREAKING: the closed rejection set is closed over the union, not the
+  variant name** (#370, TRULIC3004). Two error declarations may each declare a
+  variant of the same name, and the closed-set check compared bare names — so
+  a function or projection declaring `rejects E1` silently accepted
+  `reject E2.Boom`, passed `compile check` with zero diagnostics, and emitted
+  `Result.Error<…, E1>(E2.Boom)`, which the C# compiler rejects with CS1503.
+  The comparison is now on the resolved owning declaration; when the written
+  union differs the diagnostic names the variant and both unions and points at
+  the offending `reject` / `check … rejects` rather than the declaration
+  header. Plain variant membership is reported exactly as before when the
+  written union is absent or unresolvable. Programs that relied on the hole
+  were never compilable, but they now fail at `compile check` instead of at
+  build time.
 
 - **Match guards no longer make TRULIC3005 unsatisfiable** (#403). A `when`
   guard adds to a function's TCC (`+1` for the guard, `+1` per `&&`/`||`

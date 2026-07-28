@@ -144,6 +144,6 @@ Received: 0.00
 
 - **accumulates captures made after submission**
   - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]` is { Received: 12.50 }
-- **a capture before submission aborts the replay (the 99.00 capture is never applied)**
-  - `[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 99.00, At: "2026-01-03T00:00:00Z" }]` rejects LedgerError.PaymentBeforeSubmission
+- **a capture before submission aborts the replay; the later submission never rescues it**
+  - `[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-03T00:00:00Z" }]` rejects LedgerError.PaymentBeforeSubmission
 

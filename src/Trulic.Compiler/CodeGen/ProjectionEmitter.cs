@@ -57,7 +57,14 @@ public static class ProjectionEmitter
         sb.AppendLine("        switch (@event)");
         sb.AppendLine("        {");
 
-        ExpressionEmitter.SetSuccessReturnType(TypeRef.Simple(stateType));
+        // Only a contract-bearing projection needs a success-return context:
+        // its handler `return`s are wrapped as `Result.Ok<State, E>(…)`, so the
+        // emitter has to know the success type to coerce the payload. A total
+        // projection returns the state directly and never had that context —
+        // leave it untouched rather than silently widening the no-contract path.
+        var needsSuccessReturnType = errorType is not null;
+        if (needsSuccessReturnType)
+            ExpressionEmitter.SetSuccessReturnType(TypeRef.Simple(stateType));
         try
         {
             foreach (var handler in decl.Handlers)
@@ -74,7 +81,8 @@ public static class ProjectionEmitter
         }
         finally
         {
-            ExpressionEmitter.SetSuccessReturnType(null);
+            if (needsSuccessReturnType)
+                ExpressionEmitter.SetSuccessReturnType(null);
         }
 
         sb.AppendLine("            default:");
