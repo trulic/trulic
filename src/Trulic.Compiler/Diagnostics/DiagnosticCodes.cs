@@ -71,6 +71,13 @@ public static class DiagnosticCodes
     /// per the 2026-05-27 grilling on #42 — the semantic shifted from
     /// counting verify rows to counting distinct execution-trace
     /// fingerprints, but the diagnostic slot is reused.
+    /// <para>
+    /// The obligation is only dischargeable when the body can produce that
+    /// many fingerprints (<c>BranchSites.AchievableDistinctTraces</c>): every
+    /// construct TCC charges must be recorded, which is why match guards
+    /// record their short-circuit outcome path (#403) rather than relying on
+    /// the arm index alone.
+    /// </para>
     /// </summary>
     public const string InsufficientHappyPathDistinctTraces = "TRULIC3005";
 

@@ -32,11 +32,13 @@ public sealed record FunctionCoverage(
 /// A line is hit by a row when every decision outcome enclosing it was taken
 /// by that row, joined through the emission-time branch table
 /// (<see cref="EmittedBranchSite"/>) — authoritative because the emitter records it
-/// as it allocates the runtime branch ids. Documented blind spots:
-/// <c>&amp;&amp;</c>/<c>||</c> short-circuits are not branch-instrumented
-/// (only the enclosing decision's outcome is recorded), and match guards
-/// carry no separate outcome — a guard's true/false is observable only
-/// through which arm was taken.</para>
+/// as it allocates the runtime branch ids. A match guard is its own decision
+/// (#403): each leaf of its short-circuit spine reports a false/true outcome,
+/// and because a guard runs while its arm is probed, its outcomes are gated by
+/// the chain enclosing the match rather than by the arm. Documented blind spot:
+/// <c>&amp;&amp;</c>/<c>||</c> short-circuits inside an <c>if</c> condition are
+/// not branch-instrumented — only the enclosing decision's outcome is
+/// recorded.</para>
 /// </summary>
 public static class TrulicCoverage
 {
@@ -265,7 +267,11 @@ public static class TrulicCoverage
                             var arm = match.Arms[i];
                             var armChain = Extend(ch, site, i);
                             state.Lines.AddLine(arm.Location.Line, HitCount(state, armChain));
-                            if (arm.Guard is not null) Walk(arm.Guard, state, armChain);
+                            // A guard runs while the arm is being probed, so it
+                            // is gated by the chain enclosing the match, not by
+                            // the arm's outcome (#403) — a row that the guard
+                            // vetoed still recorded the guard's outcomes.
+                            if (arm.Guard is not null) WalkGuard(arm.Guard, state, ch);
                             Walk(arm.Body, state, armChain);
                         }
                     });
@@ -297,6 +303,17 @@ public static class TrulicCoverage
                 break;
         }
     }
+
+    /// <summary>
+    /// Reports a match-arm guard as its own decision (#403). Its outcomes are
+    /// the false/true pair of every leaf of the guard's short-circuit spine,
+    /// so a guard is fully covered only when each conjunct has been observed
+    /// both deciding and passing. Nested decisions inside a leaf inherit the
+    /// guard's own chain — the leaf that reached them is not itself gated.
+    /// </summary>
+    private static void WalkGuard(AstNode guard, WalkState state, List<(int, int)> chain) =>
+        WalkDecision(guard.Location, state, chain,
+            walkOutcomes: (_, ch) => Walk(guard, state, ch));
 
     private static void WalkOutcome(
         Block block, EmittedBranchSite? site, int outcomeId, WalkState state, List<(int, int)> chain)

@@ -826,7 +826,9 @@ public class ExpressionEmitterTests
 
         Assert.Contains("switch (x)", code);
         Assert.Contains("case 0 when (y > 0):", code);
-        Assert.Contains("case _ when (y < 0):", code);
+        // A guarded wildcard is `case var _ when …`: a bare `_` in a switch
+        // *statement* label is read as a constant expression by C# (CS0103).
+        Assert.Contains("case var _ when (y < 0):", code);
         // Only the unguarded wildcard becomes the catch-all `default:`.
         Assert.Contains("default:", code);
     }

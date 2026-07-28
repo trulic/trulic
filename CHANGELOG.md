@@ -35,6 +35,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   self-verifying template owned by the adopter from the moment of copy. The
   `Money.public.txt` ABI pin is retired.
 
+### Fixed
+
+- **Match guards no longer make TRULIC3005 unsatisfiable** (#403). A `when`
+  guard adds to a function's TCC (`+1` for the guard, `+1` per `&&`/`||`
+  inside it) but the runtime trace fingerprint recorded only the arm index, so
+  a two-arm guarded match could produce at most 2 distinct traces while its
+  TCC-derived obligation demanded 3 or more — an obligation no set of verify
+  rows could satisfy. Guard outcomes are now part of the fingerprint: each
+  operand of a guard's short-circuit chain records whether it decided the
+  guard, so a guarded match contributes traces per (arm index × guard outcome
+  path) and the obligation stays reachable. Complexity counting is unchanged,
+  guard-free bodies fingerprint exactly as before, and short-circuit
+  evaluation is untouched. Source coverage now reports guard outcomes, gated
+  on the chain enclosing the match rather than on the arm the guard may veto.
+  A statement-position guarded wildcard arm also emitted uncompilable C#
+  (`case _ when …`, CS0103); it now lowers to `case var _ when …`.
+
 ### Changed
 
 - **BREAKING: `ValidationError` is reshaped to the `ParseError` contract**

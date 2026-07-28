@@ -116,6 +116,101 @@ public class GuardTraceCoverageTests : IDisposable
         Assert.Equal(3, rows.Select(Path).Distinct(StringComparer.Ordinal).Count());
     }
 
+    // Every outcome path of the same guard, one row each: the all-true path
+    // plus one veto per conjunct. The static model says 8 are achievable; this
+    // makes all 8 run.
+    private const string AllGuardPathsSource = """
+        module Test.GuardPaths
+
+        pure Pick(a: Boolean, b: Boolean, c: Boolean, d: Boolean, e: Boolean, f: Boolean, g: Boolean): Integer
+          verify "every guard outcome path" {
+            (true, true, true, true, true, true, true) == 1
+            (false, true, true, true, true, true, true) == 0
+            (true, false, true, true, true, true, true) == 0
+            (true, true, false, true, true, true, true) == 0
+            (true, true, true, false, true, true, true) == 0
+            (true, true, true, true, false, true, true) == 0
+            (true, true, true, true, true, false, true) == 0
+            (true, true, true, true, true, true, false) == 0
+          }
+        {
+          return match a {
+            _ when a && b && c && d && e && f && g => 1
+            _ => 0
+          };
+        }
+        """;
+
+    [Fact]
+    public void EveryGuardOutcomePath_ProducesItsOwnFingerprint()
+    {
+        // Round-trip check on the static model: BranchSites says 8 distinct
+        // fingerprints are achievable for this shape, and the emitted code
+        // produces exactly 8 when every path is exercised.
+        var run = RunSource("GuardPaths.trulic", AllGuardPathsSource);
+        var errors = Errors(run);
+        Assert.True(errors.Count == 0, "Unexpected diagnostics:\n" + Render(errors));
+
+        var func = Function(run, "Pick");
+        Assert.Equal(8, BranchSites.AchievableDistinctTraces(func));
+        Assert.Equal(8, DistinctFingerprints(run, "Test.GuardPaths.Pick"));
+    }
+
+    [Fact]
+    public void GuardSite_IsRecorded_InTheBranchTable()
+    {
+        var run = RunSource("GuardTrace.trulic", GuardHeavySource);
+
+        var sites = run.BranchTables["Test.GuardTrace.Pick"];
+        Assert.Equal(2, sites.Count);
+
+        var match = sites.Single(s => s.Kind == "match");
+        Assert.Equal(0, match.BranchId);
+        Assert.Equal(new[] { 0, 1 }, match.Outcomes.Select(o => o.OutcomeId));
+
+        // One site for the guard, two outcomes per short-circuit leaf
+        // (false = 2i, true = 2i+1) over the guard's seven operands.
+        var guard = sites.Single(s => s.Kind == "guard");
+        Assert.Equal(1, guard.BranchId);
+        Assert.Equal(Enumerable.Range(0, 14), guard.Outcomes.Select(o => o.OutcomeId));
+    }
+
+    [Fact]
+    public void UnreachableObligation_SaysSo_InsteadOfAskingForMoreRows()
+    {
+        // The blind spot #403 does not close: `&&` inside an `if` condition is
+        // charged to TCC but never recorded. Eight of them make the function
+        // owe 3 distinct traces while its single `if` can only ever produce 2,
+        // whatever the rows do. Enough rows are present to clear the
+        // analyze-time count precondition, so the runtime checker speaks — and
+        // it must not tell the author to add rows that cannot exist.
+        var run = RunSource("Unreachable.trulic", """
+            module Test.Unreachable
+
+            pure Gate(a: Boolean, b: Boolean, c: Boolean, d: Boolean, e: Boolean, f: Boolean, g: Boolean, h: Boolean, i: Boolean): Integer
+              verify "three rows, two reachable traces" {
+                (true, true, true, true, true, true, true, true, true) == 1
+                (false, true, true, true, true, true, true, true, true) == 0
+                (true, false, true, true, true, true, true, true, true) == 0
+              }
+            {
+              if (a && b && c && d && e && f && g && h && i) {
+                return 1;
+              }
+              return 0;
+            }
+            """);
+
+        var func = Function(run, "Gate");
+        Assert.Equal(3, ComplexityAnalyzer.RequiredDistinctTraces(func));
+        Assert.Equal(2, BranchSites.AchievableDistinctTraces(func));
+
+        var diagnostic = Assert.Single(
+            run.Diagnostics, d => d.Code == DiagnosticCodes.InsufficientHappyPathDistinctTraces);
+        Assert.Contains("can produce at most 2 distinct trace(s)", diagnostic.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("add row(s)", diagnostic.Message, StringComparison.Ordinal);
+    }
+
     // Regression: a match with no guards keeps the arm-index-only fingerprint —
     // one recorded step per row, at the match's own branch id.
     private const string UnguardedSource = """

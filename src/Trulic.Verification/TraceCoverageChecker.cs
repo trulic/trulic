@@ -25,6 +25,11 @@ public static class TraceCoverageChecker
     /// executed rows) so callers can attribute it to a document. Functions
     /// with no executed rows are skipped, so the check is sound on the
     /// incremental path where only affected functions run.
+    /// <para>
+    /// The message distinguishes "not enough rows yet" from "unreachable by
+    /// any rows" by comparing the requirement against
+    /// <see cref="BranchSites.AchievableDistinctTraces"/>.
+    /// </para>
     /// </summary>
     public static IReadOnlyList<(string File, CompilerDiagnostic Diagnostic)> Check(
         IReadOnlyList<ModuleDecl> modules,
@@ -63,9 +68,16 @@ public static class TraceCoverageChecker
 
                 if (distinctTraces < required)
                 {
+                    // When the body's recorded decision points cannot produce
+                    // the required count at all, "add row(s)" is impossible
+                    // advice — say so instead (#403).
+                    var achievable = BranchSites.AchievableDistinctTraces(func);
+                    var advice = achievable < required
+                        ? $"; the recorded decision points of '{func.Name}' can produce at most {achievable} distinct trace(s), so no set of rows can satisfy this — reduce the branching (`&&`/`||` inside an `if` condition count toward TCC but are not recorded)"
+                        : "; add row(s) that exercise different paths";
                     extra.Add((resultsForFunc[0].SourceFile, new CompilerDiagnostic(
                         Code: DiagnosticCodes.InsufficientHappyPathDistinctTraces,
-                        Message: $"Function '{func.Name}' requires {required} distinct happy-path execution trace(s) (TCC-scaled) but the executed verify rows produced only {distinctTraces}; add row(s) that exercise different paths",
+                        Message: $"Function '{func.Name}' requires {required} distinct happy-path execution trace(s) (TCC-scaled) but the executed verify rows produced only {distinctTraces}{advice}",
                         Severity: DiagnosticSeverity.Error,
                         Location: func.Location)));
                 }

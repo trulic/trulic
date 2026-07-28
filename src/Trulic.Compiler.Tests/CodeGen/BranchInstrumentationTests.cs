@@ -158,9 +158,13 @@ public class BranchInstrumentationTests
               }
             {
               match a {
-                _ when a || b => { return 1; }
-                _ => { return 0; }
-              }
+                _ when a || b => {
+                  return 1;
+                }
+                _ => {
+                  return 0;
+                }
+              };
             }
             """);
 
