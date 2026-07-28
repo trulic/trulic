@@ -151,9 +151,9 @@ public static class EntityIdentityAnalyzer
                 // (#399 case 3). Option and the collection containers are handled
                 // above with their own dedicated messages; any other
                 // type-argument-bearing type is a generic envelope. Identity must
-                // stay a scalar or alias key: a composite envelope key lands on
-                // the unresolved entity-vs-structural equality algebra (#367) and
-                // has no host persistence story. Loosening later is non-breaking.
+                // stay a scalar or alias key: an envelope's equality is one the
+                // SMT tier refuses to expand (§3.7.5) and it has no host
+                // persistence story. Loosening later is non-breaking.
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.GenericIdentityField,
                     $"entity '{decl.Name}' identity field '{name}' must not be a generic type; "

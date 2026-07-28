@@ -796,9 +796,9 @@ public static class DiagnosticCodes
     /// <summary>
     /// An entity's identity field has a generic (type-argument-bearing) type —
     /// e.g. <c>Id: Wrapper&lt;Uuid&gt;</c> (#399 case 3). Identity must stay a
-    /// scalar or an alias key: a generic envelope as identity lands on the
-    /// unresolved entity-vs-structural equality algebra (#367) and has no host
-    /// persistence story for a composite wrapper key. Rejected alongside the
+    /// scalar or an alias key: an envelope's equality is one the SMT tier
+    /// refuses to expand (§3.7.5) and it has no host persistence story for a
+    /// composite wrapper key. Rejected alongside the
     /// existing optional (TRULIC2034) and collection (TRULIC2035) identity
     /// restrictions, naming the entity, the field, and its type. Loosening
     /// later (composite keys, #273) is non-breaking.

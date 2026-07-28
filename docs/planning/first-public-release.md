@@ -254,7 +254,7 @@ deciding ≠ fully implementing beyond the soundness fixes):
 - Large `needs-decision` features: #353 (enum), #368 (units — docs cut via #477),
   #309 (stdlib hashing/dep policy), #66 (package manager), #346, #338, #339, #341,
   #352, #250, #165.
-- Ergonomics/spec-completion that the preview banner honestly covers: #365, #367,
+- Ergonomics/spec-completion that the preview banner honestly covers: #365,
   #369, #370, #373–#379, #386, #394, #396–#401, #403, #417, #418, #428, #425,
   #302, #337, #362, #440. Triage individually post-launch.
 - #355 implementation (fallible `/` with `Result`-threading) — pairs with the

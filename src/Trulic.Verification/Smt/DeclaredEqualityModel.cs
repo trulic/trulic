@@ -36,17 +36,22 @@ internal sealed class DeclaredEqualityModel
     }
 
     /// <summary>A type's equality plan: its <see cref="Kind"/> plus, for the
-    /// expanding kinds, the field names whose equality decides it.</summary>
+    /// expanding kinds, the field names whose equality decides it. On
+    /// <see cref="Kind.Inexpressible"/>, <see cref="Note"/> says WHY — a
+    /// selective import that hid the declaration reads very differently from
+    /// an envelope the encoder has no theory for.</summary>
     public readonly struct Plan
     {
-        public Plan(Kind kind, IReadOnlyList<string> fields)
+        public Plan(Kind kind, IReadOnlyList<string> fields, string? note = null)
         {
             EqualityKind = kind;
             Fields = fields;
+            Note = note;
         }
 
         public Kind EqualityKind { get; }
         public IReadOnlyList<string> Fields { get; }
+        public string? Note { get; }
     }
 
     private static readonly string[] NoFields = Array.Empty<string>();
@@ -76,16 +81,8 @@ internal sealed class DeclaredEqualityModel
 
     private Plan Build(string typeName)
     {
-        var ambiguous = _analysis.IsAmbiguousAggregate(typeName);
-        var aggregate = ambiguous ? null : _analysis.AggregateEqualityFor(typeName);
-
-        var declared = ambiguous
-            ? SmtEncodingPolicy.TypeDeclKind.Ambiguous
-            : aggregate is null
-                ? SmtEncodingPolicy.TypeDeclKind.Undeclared
-                : aggregate.IsEntity
-                    ? SmtEncodingPolicy.TypeDeclKind.EntityType
-                    : SmtEncodingPolicy.TypeDeclKind.ShapeType;
+        var (declared, note) = Classify(typeName);
+        var aggregate = _analysis.AggregateEqualityFor(typeName);
 
         var encoding = SmtEncodingPolicy.SmtEncodingPolicyFunctions.EqualityEncodingFor(typeName, declared);
         return encoding switch
@@ -97,9 +94,47 @@ internal sealed class DeclaredEqualityModel
             // comparing on no fields would make every value equal, so refuse.
             SmtEncodingPolicy.EqualityEncoding.Variants.ByIdentity =>
                 aggregate!.EqualityFields.Count == 0
-                    ? new Plan(Kind.Inexpressible, NoFields)
+                    ? new Plan(Kind.Inexpressible, NoFields,
+                        "its identity fields did not resolve, so there is no identity to project")
                     : new Plan(Kind.ByIdentity, aggregate.EqualityFields),
-            _ => new Plan(Kind.Inexpressible, NoFields),
+            _ => new Plan(Kind.Inexpressible, NoFields, note),
         };
+    }
+
+    /// <summary>
+    /// What the declarations say about the name, and — when that is a refusal —
+    /// the sentence explaining it. The order matters: ambiguity and visible
+    /// declarations are decided before the name is allowed anywhere near the
+    /// built-in scalar table, because a name is evidence of nothing on its own.
+    /// </summary>
+    private (SmtEncodingPolicy.TypeDeclKind Kind, string? Note) Classify(string typeName)
+    {
+        if (_analysis.IsAmbiguousAggregate(typeName))
+        {
+            return (SmtEncodingPolicy.TypeDeclKind.Ambiguous,
+                "two visible declarations claim the name with a different structure, so it pins no single declared equality");
+        }
+
+        if (_analysis.AggregateEqualityFor(typeName) is { } aggregate)
+        {
+            return (aggregate.IsEntity
+                ? SmtEncodingPolicy.TypeDeclKind.EntityType
+                : SmtEncodingPolicy.TypeDeclKind.ShapeType, null);
+        }
+
+        if (_analysis.IsDeclaredNonAggregate(typeName))
+        {
+            return (SmtEncodingPolicy.TypeDeclKind.NonAggregate,
+                "it is declared as a union, error, trait, or alias, whose equality is not a field expansion");
+        }
+
+        if (_analysis.IsDeclaredAggregateSomewhere(typeName))
+        {
+            return (SmtEncodingPolicy.TypeDeclKind.Hidden,
+                "a shape or entity of that name is declared elsewhere but is not visible here — import it to read its declared equality");
+        }
+
+        return (SmtEncodingPolicy.TypeDeclKind.Undeclared,
+            "collections, envelopes, unions, traits and bare type parameters are opaque to the encoder");
     }
 }

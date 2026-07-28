@@ -36,10 +36,11 @@ fields. Additive to the record shape — no property added or removed — but th
 
 - **`verificationFailureReason`** gains `EqualityInexpressible`: the obligation
   reaches an equality position whose declared equality the encoder cannot
-  expand (a collection, envelope, union, trait, bare type parameter, or a name
-  two visible declarations claim with differing structure). The outcome is
-  `Refused` rather than a discharge against an opaque sort whose `=` is not the
-  declared equality.
+  expand — a collection, envelope, union, trait, or bare type parameter; a type
+  the module cannot see (including one hidden behind a selective import); a
+  name two visible declarations claim with differing structure; or an expansion
+  past the encoder's comparison budget. The outcome is `Refused` rather than a
+  discharge against an opaque sort whose `=` is not the declared equality.
 
 ## 0.2 — 2026-07
 

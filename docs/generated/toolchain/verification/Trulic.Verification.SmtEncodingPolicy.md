@@ -28,11 +28,16 @@ The sort families the day-one encoder discharges under.
 
 ### `TypeDeclKind`
 
-What the visible declarations say about a type name at an equality site.
+What the declarations say about a type name at an equality site. The
+distinction that matters is EVIDENCE: only a name nothing declares can be
+read as a built-in scalar, so every "declared but unreadable here" case is
+its own variant rather than being folded into Undeclared.
 
-- **`Undeclared`** — No visible shape or entity declares the name.
+- **`Undeclared`** — Nothing in the parsed module set declares the name, so it can only be a built-in.
 - **`ShapeType`**
 - **`EntityType`**
+- **`NonAggregate`** — A union, error, trait, or type alias declares the name: there is a declared equality, but not one made of fields to expand.
+- **`Hidden`** — A shape or entity declares the name, but not one this module can see (a non-imported module, or a selective import that did not select it), so its declared equality cannot be read here.
 - **`Ambiguous`** — Two visible declarations claim the name with differing structure, so the name cannot pin one declared equality.
 
 ### `EqualityEncoding`
@@ -65,8 +70,11 @@ Sort family for a Trulic type name.
 ### `pure EqualityEncodingFor(typeName: String, declared: TypeDeclKind): EqualityEncoding`
 
 Declared equality for a type name at an SMT equality site. A shape
-compares field-wise, an entity by its identity projection, and a name no
-visible declaration pins refuses.
+compares field-wise, an entity by its identity projection, and a name
+whose declared equality this module cannot read refuses. The built-in
+scalar table is reached only for a name nothing declares — deciding by
+name alone would let a hidden entity or a trait borrow the exact `=` of a
+same-named built-in.
 
 **Verified behaviors:**
 
@@ -76,12 +84,15 @@ visible declaration pins refuses.
   - `("Order", TypeDeclKind.Ambiguous)` == EqualityEncoding.Inexpressible
   - `("String", TypeDeclKind.Undeclared)` == EqualityEncoding.ByValue
   - `("List", TypeDeclKind.Undeclared)` == EqualityEncoding.Inexpressible
+- **A declared name never reaches the built-in scalar table** _[verified]_
+  - `("Email", TypeDeclKind.NonAggregate)` == EqualityEncoding.Inexpressible
+  - `("Sku", TypeDeclKind.Hidden)` == EqualityEncoding.Inexpressible
 
 ### `pure UndeclaredEquality(typeName: String): EqualityEncoding`
 
-Equality for a name no visible shape or entity declares: the built-in
-opaque scalars carry their value in the sort element, everything else
-falls to its sort family.
+Equality for a name nothing in the parsed module set declares: the
+built-in opaque scalars carry their value in the sort element, everything
+else falls to its sort family.
 
 **Verified behaviors:**
 

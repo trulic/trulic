@@ -340,10 +340,20 @@ internal sealed class SmtExprEncoder
     {
         ArgumentNullException.ThrowIfNull(left);
         ArgumentNullException.ThrowIfNull(right);
-        return Equate(left, right, path: null, visiting: null);
+        var budget = MaxEqualityConjuncts;
+        return Equate(left, right, path: null, visiting: null, budget: ref budget);
     }
 
-    private BoolExpr Equate(Expr left, Expr right, string? path, HashSet<string>? visiting)
+    // The expansion unfolds a type GRAPH, so a diamond (`shape Li { A: L(i-1),
+    // B: L(i-1) }`) doubles per level even though the cycle guard never fires:
+    // depth 18 is a quarter-million conjuncts, which Z3 turns into a timeout —
+    // a decidable obligation degrading into an Unverified. Cap the leaf
+    // comparisons one `==` may expand to and Refuse past it, so the boundary is
+    // reported as a boundary. Comfortably above any hand-written model: a
+    // 20-field shape of 20-field shapes of 10-field shapes is 4000.
+    private const int MaxEqualityConjuncts = 4096;
+
+    private BoolExpr Equate(Expr left, Expr right, string? path, HashSet<string>? visiting, ref int budget)
     {
         // Int / Real / Bool sorts ARE the value (an Integer, a Decimal as Real,
         // a Boolean), so `=` is the declared equality already. Two operands of
@@ -351,7 +361,7 @@ internal sealed class SmtExprEncoder
         // them to Z3's own sort check rather than invent a comparison.
         if (!IsOpaque(left.Sort) || !IsOpaque(right.Sort) || left.Sort != right.Sort)
         {
-            return _ctx.MkEq(left, right);
+            return Leaf(left, right, path, ref budget);
         }
 
         var typeName = left.Sort.Name.ToString();
@@ -359,22 +369,25 @@ internal sealed class SmtExprEncoder
 
         if (_equality is null)
         {
+            // No module context at all (the bare encoder): the name alone is not
+            // evidence of anything — it may be a built-in scalar, or a shape,
+            // entity, union or trait whose declared equality is something else
+            // entirely. Refusing is the honest reading of no evidence.
             throw new EncoderRefusalException(
-                $"equality over `{typeName}` is refused: no module context is available to resolve its "
-                + "declared equality (§3.7.5), and the encoder's opaque sort is not that equality");
+                $"equality over `{typeName}` is refused: this encoder has no module context, so the type's "
+                + "declared equality (§3.7.5) cannot be established");
         }
 
         var plan = _equality.PlanFor(typeName);
         if (plan.EqualityKind == DeclaredEqualityModel.Kind.ByValue)
         {
-            return _ctx.MkEq(left, right);
+            return Leaf(left, right, path, ref budget);
         }
         if (plan.EqualityKind == DeclaredEqualityModel.Kind.Inexpressible)
         {
             throw new EncoderRefusalException(
                 $"equality at `{path}` is refused: type `{typeName}` has no declared equality the SMT "
-                + "encoder can expand (§3.7.5) — collections, envelopes, unions, traits and bare type "
-                + "parameters are opaque to it, so the obligation is not discharged");
+                + $"encoder can expand (§3.7.5) — {plan.Note}, so the obligation is not discharged");
         }
 
         // A self-referential type would expand forever; the encoder models an
@@ -406,7 +419,8 @@ internal sealed class SmtExprEncoder
                     EncodeProjection(left, field),
                     EncodeProjection(right, field),
                     $"{path}.{field}",
-                    visiting));
+                    visiting,
+                    ref budget));
             }
 
             return conjuncts.Count switch
@@ -421,6 +435,19 @@ internal sealed class SmtExprEncoder
         {
             visiting.Remove(typeName);
         }
+    }
+
+    // One comparison the expansion actually emits, charged against the budget.
+    private BoolExpr Leaf(Expr left, Expr right, string? path, ref int budget)
+    {
+        if (--budget < 0)
+        {
+            throw new EncoderRefusalException(
+                $"equality at `{path}` is refused: expanding it to the declared equality (§3.7.5) exceeds "
+                + $"the {MaxEqualityConjuncts}-comparison budget — the type graph unfolds exponentially, "
+                + "and the resulting formula would be reported as a solver timeout rather than a result");
+        }
+        return _ctx.MkEq(left, right);
     }
 
     // An "opaque" sort is one whose elements the encoder cannot read as values:

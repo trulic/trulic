@@ -47,12 +47,23 @@ pure SortFamily(typeName: String): SmtSort
   };
 }
 
-/// What the visible declarations say about a type name at an equality site.
+/// What the declarations say about a type name at an equality site. The
+/// distinction that matters is EVIDENCE: only a name nothing declares can be
+/// read as a built-in scalar, so every "declared but unreadable here" case is
+/// its own variant rather than being folded into Undeclared.
 union TypeDeclKind {
-  /// No visible shape or entity declares the name.
+  /// Nothing in the parsed module set declares the name, so it can only be a
+  /// built-in.
   Undeclared
   ShapeType
   EntityType
+  /// A union, error, trait, or type alias declares the name: there is a
+  /// declared equality, but not one made of fields to expand.
+  NonAggregate
+  /// A shape or entity declares the name, but not one this module can see (a
+  /// non-imported module, or a selective import that did not select it), so
+  /// its declared equality cannot be read here.
+  Hidden
   /// Two visible declarations claim the name with differing structure, so
   /// the name cannot pin one declared equality.
   Ambiguous
@@ -71,8 +82,11 @@ union EqualityEncoding {
 }
 
 /// Declared equality for a type name at an SMT equality site. A shape
-/// compares field-wise, an entity by its identity projection, and a name no
-/// visible declaration pins refuses.
+/// compares field-wise, an entity by its identity projection, and a name
+/// whose declared equality this module cannot read refuses. The built-in
+/// scalar table is reached only for a name nothing declares — deciding by
+/// name alone would let a hidden entity or a trait borrow the exact `=` of a
+/// same-named built-in.
 pure EqualityEncodingFor(typeName: String, declared: TypeDeclKind): EqualityEncoding
   verify "Declared equality by declaration kind" {
     ("Order", TypeDeclKind.ShapeType) == EqualityEncoding.ByFields
@@ -81,18 +95,24 @@ pure EqualityEncodingFor(typeName: String, declared: TypeDeclKind): EqualityEnco
     ("String", TypeDeclKind.Undeclared) == EqualityEncoding.ByValue
     ("List", TypeDeclKind.Undeclared) == EqualityEncoding.Inexpressible
   }
+  verify "A declared name never reaches the built-in scalar table" {
+    ("Email", TypeDeclKind.NonAggregate) == EqualityEncoding.Inexpressible
+    ("Sku", TypeDeclKind.Hidden) == EqualityEncoding.Inexpressible
+  }
 {
   return match declared {
     TypeDeclKind.ShapeType => EqualityEncoding.ByFields
     TypeDeclKind.EntityType => EqualityEncoding.ByIdentity
+    TypeDeclKind.NonAggregate => EqualityEncoding.Inexpressible
+    TypeDeclKind.Hidden => EqualityEncoding.Inexpressible
     TypeDeclKind.Ambiguous => EqualityEncoding.Inexpressible
     TypeDeclKind.Undeclared => UndeclaredEquality(typeName)
   };
 }
 
-/// Equality for a name no visible shape or entity declares: the built-in
-/// opaque scalars carry their value in the sort element, everything else
-/// falls to its sort family.
+/// Equality for a name nothing in the parsed module set declares: the
+/// built-in opaque scalars carry their value in the sort element, everything
+/// else falls to its sort family.
 pure UndeclaredEquality(typeName: String): EqualityEncoding
   verify "Opaque scalars compare by value" {
     ("String") == EqualityEncoding.ByValue

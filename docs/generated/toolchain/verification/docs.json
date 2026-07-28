@@ -30,17 +30,25 @@
         },
         {
           "name": "TypeDeclKind",
-          "docs": "What the visible declarations say about a type name at an equality site.",
+          "docs": "What the declarations say about a type name at an equality site. The\ndistinction that matters is EVIDENCE: only a name nothing declares can be\nread as a built-in scalar, so every \"declared but unreadable here\" case is\nits own variant rather than being folded into Undeclared.",
           "variants": [
             {
               "name": "Undeclared",
-              "docs": "No visible shape or entity declares the name."
+              "docs": "Nothing in the parsed module set declares the name, so it can only be a\nbuilt-in."
             },
             {
               "name": "ShapeType"
             },
             {
               "name": "EntityType"
+            },
+            {
+              "name": "NonAggregate",
+              "docs": "A union, error, trait, or type alias declares the name: there is a\ndeclared equality, but not one made of fields to expand."
+            },
+            {
+              "name": "Hidden",
+              "docs": "A shape or entity declares the name, but not one this module can see (a\nnon-imported module, or a selective import that did not select it), so\nits declared equality cannot be read here."
             },
             {
               "name": "Ambiguous",
@@ -169,7 +177,7 @@
         },
         {
           "name": "EqualityEncodingFor",
-          "docs": "Declared equality for a type name at an SMT equality site. A shape\ncompares field-wise, an entity by its identity projection, and a name no\nvisible declaration pins refuses.",
+          "docs": "Declared equality for a type name at an SMT equality site. A shape\ncompares field-wise, an entity by its identity projection, and a name\nwhose declared equality this module cannot read refuses. The built-in\nscalar table is reached only for a name nothing declares — deciding by\nname alone would let a hidden entity or a trait borrow the exact `=` of a\nsame-named built-in.",
           "kind": "pure",
           "returns": "EqualityEncoding",
           "params": [
@@ -238,12 +246,38 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "A declared name never reaches the built-in scalar table",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Email\"",
+                    "TypeDeclKind.NonAggregate"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.Inexpressible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Sku\"",
+                    "TypeDeclKind.Hidden"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "EqualityEncoding.Inexpressible"
+                  }
+                }
+              ]
             }
           ]
         },
         {
           "name": "UndeclaredEquality",
-          "docs": "Equality for a name no visible shape or entity declares: the built-in\nopaque scalars carry their value in the sort element, everything else\nfalls to its sort family.",
+          "docs": "Equality for a name nothing in the parsed module set declares: the\nbuilt-in opaque scalars carry their value in the sort element, everything\nelse falls to its sort family.",
           "kind": "pure",
           "returns": "EqualityEncoding",
           "params": [
