@@ -13,18 +13,19 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class GuardedArmExhaustivenessTests
 {
-    private static (FunctionDecl Func, SymbolTable Symbols) ParseFunctionWithSymbols(string source)
+    /// <summary>
+    /// Runs the MODULE-level entry point — the one <c>SemanticAnalyzer</c> uses,
+    /// which walks every code root. A per-declaration overload taking
+    /// <c>Declarations.OfType&lt;FunctionDecl&gt;().First()</c> would silently
+    /// analyze the wrong function in any fixture with a helper declared first,
+    /// making the test vacuous.
+    /// </summary>
+    private static IReadOnlyList<Diagnostic> Analyze(string source)
     {
         var module = TrulicParser.Parse(source);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
-        return (module.Declarations.OfType<FunctionDecl>().First(), symbols);
-    }
-
-    private static IReadOnlyList<Diagnostic> Analyze(string source)
-    {
-        var (func, symbols) = ParseFunctionWithSymbols(source);
-        return TransitionAnalyzer.CheckMatchExhaustiveness(func, symbols);
+        return TransitionAnalyzer.CheckMatchExhaustiveness(module, symbols);
     }
 
     private static List<Diagnostic> GuardedArmErrors(string source) =>
@@ -385,6 +386,177 @@ public class GuardedArmExhaustivenessTests
               };
             }
             """));
+    }
+
+    // -----------------------------------------------------------------------
+    // The Boolean pair must close the match however the subject is spelled
+    // (PR #598 review). TRULIC2097 is a hard, NON-OVERRIDABLE error, so a
+    // false positive here is unsuppressable — the check must fail open on a
+    // subject it cannot type, never closed.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    // Control: a plain Boolean parameter. Always worked; pins that the
+    // computed cases below are fixed for the right reason.
+    [InlineData("b: Boolean, p: Boolean", "b")]
+    // Computed subjects — no declared type to look up anywhere.
+    [InlineData("x: Integer, p: Boolean", "(x > 0)")]
+    [InlineData("x: Integer, p: Boolean", "(x == 0)")]
+    [InlineData("a: Boolean, b: Boolean, p: Boolean", "(a && b)")]
+    [InlineData("a: Boolean, p: Boolean", "(!a)")]
+    [InlineData("x: Integer, p: Boolean", "((x > 0))")]
+    public void GuardedArm_BooleanSubjectHoweverSpelled_ClosedByBothLiterals_Passes(
+        string parameters, string subject)
+    {
+        Assert.Empty(GuardedArmErrors($$"""
+            module Test.Guarded
+            pure Pick({{parameters}}): Integer {
+              return match {{subject}} {
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_BooleanReturningCallSubject_ClosedByBothLiterals_Passes()
+    {
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            pure Positive(x: Integer): Boolean {
+              return x > 0;
+            }
+            pure Pick(x: Integer, p: Boolean): Integer {
+              return match Positive(x) {
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_LetBoundBooleanSubject_ClosedByBothLiterals_Passes()
+    {
+        // A `let` binding is not in the subject scope this check sees, so the
+        // subject types as unknown — which must not manufacture a hard error.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            pure Pick(x: Integer, p: Boolean): Integer {
+              let b = x > 0;
+              return match b {
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_AliasOfBooleanSubject_ClosedByBothLiterals_Passes()
+    {
+        // The subject types as `Flag`, not `Boolean`. Resolving the alias chain
+        // to its base is what makes the pair count.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            type Flag: Boolean
+            pure Pick(f: Flag, p: Boolean): Integer {
+              return match f {
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_BooleanShapeFieldSubject_ClosedByBothLiterals_Passes()
+    {
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            shape S {
+              Flag: Boolean
+            }
+            pure Pick(s: S, p: Boolean): Integer {
+              return match s.Flag {
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_ComputedBooleanSubject_MissingFalseArm_StillProducesTRULIC2097()
+    {
+        // Failing open on an untypeable subject must not disarm the rule: with
+        // no `false` arm the pair never forms, so the guard is still the only
+        // thing that could close the match.
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            pure Pick(x: Integer, p: Boolean): Integer {
+              return match (x > 0) {
+                true => 1
+                _ when p => 3
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    [Theory]
+    [InlineData("n: Integer, p: Boolean", "n")]
+    [InlineData("s: String, p: Boolean", "s")]
+    public void GuardedArm_PositivelyNonBooleanSubject_BooleanLiteralArms_StillProducesTRULIC2097(
+        string parameters, string subject)
+    {
+        // A subject whose declared type is KNOWN and is not Boolean-based does
+        // not get the pair credited: `true`/`false` arms against an Integer are
+        // a typing defect, not a total match, and blessing them here would let
+        // TRULIC2097 certify a match that genuinely has no arm to run.
+        Assert.NotEmpty(GuardedArmErrors($$"""
+            module Test.Guarded
+            pure Pick({{parameters}}): Integer {
+              return match {{subject}} {
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
+    // Message rendering
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Message_NamesTheComputedSubjectExpression_NotAPlaceholder()
+    {
+        // Repo convention: the message names the offending thing so the author
+        // can locate it. A computed subject previously rendered as the useless
+        // literal text "match subject".
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            pure Pick(x: Integer, p: Boolean): Integer {
+              return match (x > 0) {
+                true => 1
+                _ when p => 3
+              };
+            }
+            """));
+        Assert.Equal(
+            "Non-exhaustive match on 'x > 0': arm 2 carries a guard, so it cannot close "
+            + "the match — when the guard is false no arm matches. Add an unguarded "
+            + "wildcard (_) catch-all arm.",
+            diag.Message);
+        Assert.DoesNotContain("match subject", diag.Message, StringComparison.Ordinal);
     }
 
     [Fact]
