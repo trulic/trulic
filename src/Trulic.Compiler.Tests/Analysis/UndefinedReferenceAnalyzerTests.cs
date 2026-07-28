@@ -207,6 +207,77 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     [Fact]
+    public void TableRowPatternBindings_InRowResult_NoDiagnostic()
+    {
+        // A `table` row destructures with the same pattern grammar a match arm
+        // uses, and the emitted switch binds the payload identically — but the
+        // analyzer's TableExpr case skipped row-pattern bindings outright, on
+        // the stated assumption that "row patterns are literals / comparison
+        // predicates over the inputs, not value references". Variant
+        // destructuring falsifies that, so `r` raised a false TRULIC2002 and
+        // analysis alone blocked a feature codegen handles correctly (#586).
+        var diags = Analyze("""
+            module Test.Undef
+            union Shape { Circle(Radius: Integer), Rect(Width: Integer, Height: Integer), Point }
+            pure Score(s: Shape, urgent: Boolean): Integer {
+              return table (s, urgent) {
+                (Circle(r), true) => r * 2
+                (Circle(r), false) => r
+                (Rect { Width: w, Height: h }, _) => w * h
+                (_, _) => 0
+              };
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void UndefinedName_InTableRowResult_StillProducesTRULIC2002()
+    {
+        // Widening the row scope to the pattern's bindings must not switch the
+        // row-result check off: a name no column pattern bound is still
+        // undefined, and each column contributes only its own bindings.
+        var diags = Analyze("""
+            module Test.Undef
+            union Shape { Circle(Radius: Integer), Point }
+            pure Score(s: Shape, urgent: Boolean): Integer {
+              return table (s, urgent) {
+                (Circle(r), true) => r + depth
+                (_, _) => 0
+              };
+            }
+            """);
+
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("'depth'", error.Message);
+        Assert.Equal(5, error.Location.Line);
+        Assert.Equal(31, error.Location.Column);
+    }
+
+    [Fact]
+    public void TableRowBinding_DoesNotLeakIntoAnotherRow()
+    {
+        // Row scopes are per-row: `r` bound by row 1's pattern must not make
+        // row 2's use of `r` resolve. Without this the fix would trade a false
+        // negative for a false positive-free-but-wrong scope.
+        var diags = Analyze("""
+            module Test.Undef
+            union Shape { Circle(Radius: Integer), Point }
+            pure Score(s: Shape, urgent: Boolean): Integer {
+              return table (s, urgent) {
+                (Circle(r), true) => r
+                (Point, false) => r
+                (_, _) => 0
+              };
+            }
+            """);
+
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("'r'", error.Message);
+        Assert.Equal(6, error.Location.Line);
+    }
+
+    [Fact]
     public void UndefinedName_InNamedRecordArmGuard_StillProducesTRULIC2002()
     {
         // The fix must widen the arm scope to the pattern's bindings, not switch
