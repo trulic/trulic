@@ -27,6 +27,17 @@ public class EntityIdentityProjectionTests
         return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, module);
     }
 
+    /// <summary>Discharge the proof in the FIRST source against the whole
+    /// parsed set, so visibility (selective imports) and cross-module name
+    /// collisions are modelled exactly as a real compile sees them.</summary>
+    private static ProofDischargeEngine.Result Discharge(params string[] sources)
+    {
+        var modules = sources.Select(TrulicParser.Parse).ToArray();
+        var fn = modules[0].Declarations.OfType<FunctionDecl>().Single(f => f.ProofBlocks.Count > 0);
+        var analysis = Trulic.Compiler.Analysis.ModuleAnalysis.Build(modules[0], modules);
+        return ProofDischargeEngine.Discharge(fn.ProofBlocks[0], fn, modules[0], analysis);
+    }
+
     private const string CustomerModule = @"
 module T
 
@@ -469,6 +480,241 @@ pure SameBasket(x: Basket, y: Basket): Boolean
 ");
         Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
         Assert.Equal(VerificationFailureReason.EqualityInexpressible, r.Reason);
+    }
+
+    // ----------------------------------------------------------------------
+    // The built-in scalar table may only be reached on EVIDENCE that the name
+    // is a built-in — i.e. nothing in the parsed module set declares it.
+    // Deciding "this compares by value" from the name alone let a hidden or
+    // non-aggregate declaration borrow Z3's `=` and discharge a false claim.
+    // Each pair below differs ONLY in the type's name: the outcome must not.
+    // ----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Sku")]      // shares a name with a built-in scalar
+    [InlineData("Widget")]   // shares nothing
+    public void Refuses_EqualityOverEntityHiddenByASelectiveImport(string entityName)
+    {
+        // `Item` is imported selectively, so the entity typing its field is NOT
+        // visible here: its declared equality (identity) cannot be read, and
+        // the encoder must not fall back to comparing the opaque sort.
+        var r = Discharge(
+            @"
+module A
+
+import B { Item }
+
+pure SameCode(x: Item, y: Item): Boolean
+  proof ""equal items share a code"" forall (x, y) where x == y {
+    (x, y) == true
+  }
+{
+  return x.S.Code == y.S.Code;
+}
+",
+            $@"
+module B
+
+entity {entityName} {{
+  Id: String
+  Code: String
+}}
+
+shape Item {{
+  S: {entityName}
+  Ref: String
+}}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.EqualityInexpressible, r.Reason);
+    }
+
+    [Theory]
+    [InlineData("Email")]    // shares a name with a built-in scalar
+    [InlineData("Billable")] // shares nothing
+    public void Refuses_EqualityOverTraitTypedField(string traitName)
+    {
+        // A trait-typed view is a contract, not a value with declared fields;
+        // §3.7.5 gives the encoder nothing to expand for it.
+        var r = Discharge($@"
+module T
+
+trait {traitName} {{
+  Total: Integer
+}}
+
+shape Holder {{
+  Addr: {traitName}
+  Ref: String
+}}
+
+pure SameTotal(x: Holder, y: Holder): Boolean
+  proof ""equal holders share a total"" forall (x, y) where x == y {{
+    (x, y) == true
+  }}
+{{
+  return x.Addr.Total == y.Addr.Total;
+}}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.EqualityInexpressible, r.Reason);
+    }
+
+    [Fact]
+    public void Refuses_EqualityOverUnionTypedFieldNamedLikeAScalar()
+    {
+        var r = Discharge(@"
+module T
+
+union Duration {
+  Short
+  Long
+}
+
+shape Window {
+  Span: Duration
+  Ref: String
+}
+
+pure SameSpan(x: Window, y: Window): Boolean
+  proof ""equal windows share a span"" forall (x, y) where x == y {
+    (x, y) == true
+  }
+{
+  return x.Ref == y.Ref;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.EqualityInexpressible, r.Reason);
+    }
+
+    [Fact]
+    public void Verifies_EqualityOverGenuineBuiltInScalarField()
+    {
+        // Control for the two theories above: when NOTHING declares the name,
+        // the built-in scalar table is reached and `=` stays exact.
+        var r = Discharge(@"
+module T
+
+shape Holder {
+  Addr: Email
+  Ref: String
+}
+
+pure SameAddr(x: Holder, y: Holder): Boolean
+  proof ""equal holders share an address"" forall (x, y) where x == y {
+    (x, y) == true
+  }
+{
+  return x.Addr == y.Addr;
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
+    }
+
+    // ----------------------------------------------------------------------
+    // Ambiguity poison must key on the whole field signature. Two visible
+    // declarations that agree on field NAMES but differ on field TYPES pin
+    // neither equality — and must not let one declaration's plan run against
+    // the other's field types, whichever import happens to be indexed last.
+    // ----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("import B { W }\nimport C { W }")]
+    [InlineData("import C { W }\nimport B { W }")]
+    public void Refuses_EqualityWhenCollidingDeclarationsDifferOnlyInFieldTypes(string imports)
+    {
+        var r = Discharge(
+            $@"
+module A
+
+{imports}
+
+pure SameInner(x: W, y: W): Boolean
+  proof ""equal wrappers share an inner name"" forall (x, y) where x == y {{
+    (x, y) == true
+  }}
+{{
+  return x.Inner.Name == y.Inner.Name;
+}}
+",
+            @"
+module B
+
+entity Customer {
+  Id: String
+  Name: String
+}
+
+shape W {
+  Inner: Customer
+  K: String
+}
+",
+            @"
+module C
+
+shape W {
+  Inner: String
+  K: String
+}
+");
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.EqualityInexpressible, r.Reason);
+    }
+
+    // ----------------------------------------------------------------------
+    // The expansion is a DAG unfolding, so a diamond-shaped type graph is
+    // exponential in its depth. Past a budget the obligation refuses — an
+    // honest "can't-yet" — instead of degrading into a solver timeout.
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void Refuses_EqualityWhoseExpansionExceedsTheBudget()
+    {
+        var source = new System.Text.StringBuilder("module T\n\nshape L0 {\n  V: Integer\n}\n");
+        for (int i = 1; i <= 16; i++)
+        {
+            source.Append($"\nshape L{i} {{\n  A: L{i - 1}\n  B: L{i - 1}\n}}\n");
+        }
+        source.Append(@"
+pure SameDeep(x: L16, y: L16): Boolean
+  proof ""deep equality"" forall (x, y) where x == y {
+    (x, y) == true
+  }
+{
+  return x == y;
+}
+");
+        var r = Discharge(source.ToString());
+
+        Assert.Equal(ProofDischargeEngine.Outcome.Refused, r.Outcome);
+        Assert.Equal(VerificationFailureReason.EqualityInexpressible, r.Reason);
+        Assert.Contains("budget", r.Detail!, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Verifies_DeepButAffordableExpansion()
+    {
+        // Control: the same shape of type graph, comfortably inside the budget,
+        // still discharges — the budget must not swallow ordinary models.
+        var source = new System.Text.StringBuilder("module T\n\nshape L0 {\n  V: Integer\n}\n");
+        for (int i = 1; i <= 6; i++)
+        {
+            source.Append($"\nshape L{i} {{\n  A: L{i - 1}\n  B: L{i - 1}\n}}\n");
+        }
+        source.Append(@"
+pure SameDeep(x: L6, y: L6): Boolean
+  proof ""deep equality"" forall (x, y) where x == y {
+    (x, y) == true
+  }
+{
+  return x == y;
+}
+");
+        var r = Discharge(source.ToString());
+
+        Assert.Equal(ProofDischargeEngine.Outcome.Verified, r.Outcome);
     }
 
     // ----------------------------------------------------------------------
