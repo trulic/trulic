@@ -600,13 +600,27 @@ public class GuardedArmExhaustivenessTests
             """));
     }
 
-    [Fact]
-    public void GuardedArm_AliasOfUnionSubject_AllVariantsUnguarded_Passes()
+    [Theory]
+    // Total: every variant covered by an unguarded arm.
+    [InlineData("""
+                Draft when urgent => "urgent draft"
+                Draft => "draft"
+                Active => "active"
+        """)]
+    // NOT total: `Active` is reachable only through the guard.
+    [InlineData("""
+                Draft => "draft"
+                Active when urgent => "urgent"
+        """)]
+    public void GuardedArm_AliasOfUnionSubject_IsSkipped_WhetherTotalOrNot(string arms)
     {
-        // Here the subject IS typeable — `Doc` resolves, it just is not itself a
-        // union. Walking the alias chain reaches `DocStatus` and its variants,
-        // so this one is closed positively rather than by failing open.
-        Assert.Empty(GuardedArmErrors("""
+        // The union behind an alias is deliberately not enumerated (#598 review).
+        // ResolveMatchSubject returns null for a TypeAliasDecl, so the
+        // effective-variant path never engages and raw variants would miss an
+        // error union's injected InvalidState — concluding "total" for a match
+        // that is not. Declining is sound; the cost is the second case here,
+        // a true positive given up on code that does not compile anyway.
+        Assert.Empty(GuardedArmErrors($$"""
             module Test.Guarded
             union DocStatus {
               Draft
@@ -615,34 +629,118 @@ public class GuardedArmExhaustivenessTests
             type Doc: DocStatus
             pure Describe(d: Doc, urgent: Boolean): String {
               return match d {
-                Draft when urgent => "urgent draft"
-                Draft => "draft"
-                Active => "active"
+            {{arms}}
               };
             }
             """));
     }
 
     [Fact]
-    public void GuardedArm_AliasOfUnionSubject_MissingVariant_StillProducesTRULIC2097()
+    public void GuardedArm_AliasOfErrorUnionSubject_IsSkipped_NotMisReportedAsClosed()
     {
-        // The alias case resolves positively, so it must still catch a real gap:
-        // `Active` is only reachable through the guard.
+        // The shape that made declining necessary. `RejE` is a
+        // transition-rejection union, so `InvalidState` is injected into its
+        // EFFECTIVE variants; the raw declaration lists only `Bad`. Reading raw
+        // variants here found `Bad` covered and returned "closed" — a false
+        // negative on a positively-typed subject. Skipped now.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            error RejE {
+              Bad
+            }
+            union St {
+              Open
+              Shut
+            }
+            type AliasE: RejE
+            entity Door {
+              Id: String
+              State: St
+
+              transitions on State {
+                Close() {
+                  Open => Shut
+                    check Id.length > 0 rejects RejE.Bad
+                }
+              }
+            }
+            pure Describe(e: AliasE, p: Boolean): String {
+              return match e {
+                Bad => "bad"
+                _ when p => "u"
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_DirectErrorUnionSubject_UsesEffectiveVariants_AndFires()
+    {
+        // The companion direction, and the reason the effective-variant path
+        // exists: spelled directly, the injected `InvalidState` is uncovered, so
+        // the match is not total and TRULIC2097 fires. Declining the alias case
+        // must not weaken this one.
         var diag = Assert.Single(GuardedArmErrors("""
             module Test.Guarded
-            union DocStatus {
-              Draft
-              Active
+            error RejE {
+              Bad
             }
-            type Doc: DocStatus
-            pure Describe(d: Doc, urgent: Boolean): String {
-              return match d {
-                Draft => "draft"
-                Active when urgent => "urgent"
+            union St {
+              Open
+              Shut
+            }
+            entity Door {
+              Id: String
+              State: St
+
+              transitions on State {
+                Close() {
+                  Open => Shut
+                    check Id.length > 0 rejects RejE.Bad
+                }
+              }
+            }
+            pure Describe(e: RejE, p: Boolean): String {
+              return match e {
+                Bad => "bad"
+                _ when p => "u"
               };
             }
             """));
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    [Fact]
+    public void GuardedArm_AliasOfBooleanSubject_IsStillChecked()
+    {
+        // Only the UNION source is dropped from the alias path. Resolving an
+        // alias to `Boolean` stays, because dropping it would reintroduce the
+        // round-1 false positive: `true` + `false` close this match, and firing
+        // here would be unsuppressable.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            type Flag: Boolean
+            pure Pick(f: Flag, p: Boolean): Integer {
+              return match f {
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+            """));
+
+        // ...and it is a real check, not a blanket skip: without the `false` arm
+        // the pair never forms and the guard is all that is left.
+        Assert.NotEmpty(GuardedArmErrors("""
+            module Test.Guarded
+            type Flag: Boolean
+            pure Pick(f: Flag, p: Boolean): Integer {
+              return match f {
+                true => 1
+                _ when p => 3
+              };
+            }
+            """));
     }
 
     [Fact]
@@ -711,6 +809,59 @@ public class GuardedArmExhaustivenessTests
                 Circle => 0
                 Square { Width: w } => w
                 _ when p => 2
+              };
+            }
+            """));
+    }
+
+    /// <summary>
+    /// The broadest part of the rule, and the part both texts used to omit
+    /// (#598 review): any subject whose declared type resolves to something
+    /// other than a union or Boolean is an OPEN domain, closed only by an
+    /// unguarded `_`. Literal arms cannot cover it however many there are.
+    /// </summary>
+    [Theory]
+    [InlineData("n: Integer, p: Boolean", "n", "1 => 1\n    2 => 2")]
+    [InlineData("s: String, p: Boolean", "s", "\"a\" => 1\n    \"b\" => 2")]
+    [InlineData("d: Decimal, p: Boolean", "d", "1.00 => 1\n    2.00 => 2")]
+    public void OpenDomainSubject_IsChecked_AndOnlyAWildcardCloses(
+        string parameters, string subject, string arms)
+    {
+        Assert.NotEmpty(GuardedArmErrors($$"""
+            module Test.Guarded
+            pure Pick({{parameters}}): Integer {
+              return match {{subject}} {
+                {{arms}}
+                _ when p => 9
+              };
+            }
+            """));
+
+        // The same match with an unguarded catch-all is closed.
+        Assert.Empty(GuardedArmErrors($$"""
+            module Test.Guarded
+            pure Pick({{parameters}}): Integer {
+              return match {{subject}} {
+                {{arms}}
+                _ when p => 9
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void ShapeFieldSubject_OfOpenDomainType_IsChecked()
+    {
+        Assert.NotEmpty(GuardedArmErrors("""
+            module Test.Guarded
+            shape Order {
+              Total: Integer
+            }
+            pure Pick(o: Order, p: Boolean): Integer {
+              return match o.Total {
+                1 => 1
+                _ when p => 9
               };
             }
             """));

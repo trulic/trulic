@@ -1436,14 +1436,25 @@ public static class TransitionAnalyzer
         if (entry is null)
             return null;
 
-        var variants = entry.Declaration switch
-        {
-            UnionDecl u => u.Variants.Select(v => v.Name).ToList(),
-            ErrorDecl e => e.Variants.Select(v => v.Name).ToList(),
-            _ => null,
-        };
-        if (variants is not null)
-            return new SubjectDomain(variants, IsBoolean: false);
+        // A union/error reached only by walking an ALIAS chain is deliberately
+        // NOT enumerated here (#598 review). ResolveMatchSubject returns null for
+        // a TypeAliasDecl, so the effective-variant path above never engages, and
+        // reading `ErrorDecl.Variants` raw would miss the injected InvalidState
+        // and extern faults — concluding "total" for a match that is not, which
+        // is the exact failure class this round removed everywhere else.
+        //
+        // Rather than mirror ExternContracts.GetEffectiveErrorVariants here and
+        // keep it in lockstep forever, the question is declined: an alias-typed
+        // union subject does not compile at all today (`match d { Draft => … }`
+        // over `type Doc: DocStatus` emits "The name 'Draft' does not exist in
+        // the current context", at base and at head), so this source could only
+        // ever answer about code Trulic cannot emit. Skipping costs a true
+        // positive on unemittable code and removes a latent false negative.
+        // If that lowering is fixed (tracked with #602, the sibling
+        // alias/emitter gap), enumerate the union HERE via the effective-variant
+        // helper — do not reintroduce raw variants.
+        if (entry.Declaration is UnionDecl or ErrorDecl)
+            return null;
 
         return new SubjectDomain(
             Variants: null,

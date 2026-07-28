@@ -2359,9 +2359,17 @@ match n {
 
 `TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
 
-`TRULIC2097` is checked only where the compiler can **positively type the subject**: a parameter or field whose declared type is a union, an error union, or `Boolean` — reached through the alias chain, so `type Doc: DocStatus` counts. There the rule is sound in both directions: a genuine gap fires, a genuine cover stays silent.
+`TRULIC2097` is checked only where the compiler can **positively type the subject** — a parameter or field whose declared type resolves. What closes the match then depends on that type:
 
-Every other subject is **skipped**, not guessed at — a computed subject (`match (x > 0)`), a call result (`match StatusOf(n)`), or a `let` binding. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.**
+| subject type | closed by |
+| :--- | :--- |
+| a union or error union | an unguarded **total** arm for every variant |
+| `Boolean` (including an alias of it, `type Flag: Boolean`) | unguarded `true` **and** `false` |
+| any other resolved type — `Integer`, `String`, `Decimal`, a shape or entity, and fields thereof | an unguarded `_` only; literal arms cannot cover an open domain |
+
+There the rule is sound in both directions: a genuine gap fires, a genuine cover stays silent.
+
+Every other subject is **skipped**, not guessed at — a computed subject (`match (x > 0)`), a call result (`match StatusOf(n)`), a `let` binding, or a union reached only through an alias (`type Doc: DocStatus`), whose variants are deliberately not enumerated. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.**
 
 The restriction is not an oversight. The subject's union cannot be recovered from the arm names, because two modules identical but for one type name can present the same arm names over the same visible unions while one match is total and the other is not:
 
