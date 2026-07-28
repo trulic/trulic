@@ -42,9 +42,7 @@ public static class DocSnippetChecker
     /// </summary>
     public static IReadOnlyList<Diagnostic> Check(string code)
     {
-        var source = HasModuleHeader(code) ? code : "module Docs.Snippet\n\n" + code;
-
-        var (module, parseDiagnostics) = TrulicParser.TryParse(source);
+        var (module, parseDiagnostics) = TrulicParser.TryParse(Prepare(code));
         if (module is null)
             return Fatal(parseDiagnostics);
 
@@ -55,6 +53,17 @@ public static class DocSnippetChecker
         var analysis = SemanticAnalyzer.Analyze([module]);
         return Fatal(parseDiagnostics.Concat(analysis.Diagnostics));
     }
+
+    /// <summary>
+    /// The source a snippet is compiled as: itself when it carries a module
+    /// header, otherwise wrapped in a synthetic one so declaration-level
+    /// examples parse. Public because every consumer of a doc snippet MUST use
+    /// the same preparation — a gate that parses <c>snippet.Code</c> directly
+    /// would throw on a headerless block instead of reporting it, and would
+    /// disagree with <see cref="Check"/> about what the snippet even is.
+    /// </summary>
+    public static string Prepare(string code) =>
+        HasModuleHeader(code) ? code : "module Docs.Snippet\n\n" + code;
 
     private static List<Diagnostic> Fatal(IEnumerable<Diagnostic> diagnostics) =>
         diagnostics

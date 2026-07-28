@@ -76,8 +76,9 @@ public class DocsSnippetsCompilationTests
     /// </summary>
     private static readonly string[] ExpectedEmitGatedBlocks =
     [
-        "docs/language-reference.md#55",
-        "docs/language-reference.md#56",
+        "docs/getting-started.md#Commerce.Orders",
+        "docs/language-reference.md#Docs.Booking",
+        "docs/language-reference.md#Docs.BookingNow",
     ];
 
     [Fact]
@@ -85,11 +86,26 @@ public class DocsSnippetsCompilationTests
     {
         var actual = AllSnippets(GoldenFile.RepoRoot())
             .Where(s => s.RequiresEmit)
-            .Select(s => $"{s.RelativePath}#{s.BlockIndex}")
+            .Select(Identity)
             .OrderBy(s => s, StringComparer.Ordinal)
             .ToList();
 
         Assert.Equal(ExpectedEmitGatedBlocks.OrderBy(s => s, StringComparer.Ordinal), actual);
+    }
+
+    /// <summary>
+    /// A flagged block's stable identity: its file plus the MODULE NAME it
+    /// declares. Not the ordinal block index — inserting an unrelated fenced
+    /// block earlier in the same file renumbers every later one and breaks the
+    /// pin for no reason, which is exactly what happened when #588 added
+    /// §3.14's examples ahead of §4.7.6. The module name survives both that and
+    /// ordinary prose edits inside the block, and it tells a reader which
+    /// example is meant.
+    /// </summary>
+    private static string Identity(DocSnippet snippet)
+    {
+        var (module, _) = TrulicParser.TryParse(DocSnippetChecker.Prepare(snippet.Code));
+        return $"{snippet.RelativePath}#{module?.Name ?? "<unparseable>"}";
     }
 
     [Fact]
@@ -131,7 +147,16 @@ public class DocsSnippetsCompilationTests
                 continue;
             }
 
-            var module = TrulicParser.Parse(snippet.Code);
+            // Parse the SAME source the checker just validated. Parsing
+            // `snippet.Code` directly would skip the synthetic-header wrap and
+            // throw an unhandled ParseException on a headerless flagged block,
+            // replacing this method's actionable report with a stack trace.
+            var (module, _) = TrulicParser.TryParse(DocSnippetChecker.Prepare(snippet.Code));
+            if (module is null)
+            {
+                failures.AppendLine($"{where} — could not be parsed for emission.");
+                continue;
+            }
             // Host code and the verification manifest form one compilation: the
             // manifest's Run delegates reference the emitted functions and types.
             var emitted = CSharpEmitter.Emit(module)
