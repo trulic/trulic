@@ -1434,12 +1434,37 @@ public static class ManifestEmitter
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         var events = ((ListExpr)assertion.Inputs[0]).Elements;
-        sb.AppendLine($"                    var __state = {EmittedTypeNames.ForProjection(projection.Name)}.Initial;");
-        foreach (var evt in events)
+        var reducer = EmittedTypeNames.ForProjection(projection.Name);
+        var eventType = CommonEmitter.ResolveType(projection.EventUnion);
+        var emittedEvents = events
+            .Select(evt => EmitProjectionEvent(evt, module, importedModules))
+            .ToList();
+
+        // #370: a projection with a declared contract folds through `Replay`,
+        // whose loop short-circuits on the first rejection — so a verify row
+        // exercises the real replay path, not a re-implementation of it.
+        if (projection.Rejects is not null)
         {
-            var emittedEvent = EmitProjectionEvent(evt, module, importedModules);
-            sb.AppendLine(
-                $"                    __state = {EmittedTypeNames.ForProjection(projection.Name)}.Apply(__state, {emittedEvent});");
+            var replay = $"{reducer}.Replay(new {eventType}[] {{ {string.Join(", ", emittedEvents)} }})";
+            if (assertion.Expected.RejectsValue is not null)
+            {
+                EmitRejectsCheck(sb, replay, assertion.Expected.RejectsValue);
+                return;
+            }
+
+            sb.AppendLine($"                    var __outcome = {replay};");
+            sb.AppendLine("                    if (__outcome.IsError)");
+            sb.AppendLine("                    {");
+            sb.AppendLine("                        ctx.Fail(__outcome.Error?.GetType().Name ?? \"<null>\", \"<folded state>\");");
+            sb.AppendLine("                        return;");
+            sb.AppendLine("                    }");
+            sb.AppendLine("                    var __state = __outcome.Value;");
+        }
+        else
+        {
+            sb.AppendLine($"                    var __state = {reducer}.Initial;");
+            foreach (var emittedEvent in emittedEvents)
+                sb.AppendLine($"                    __state = {reducer}.Apply(__state, {emittedEvent});");
         }
 
         var expected = assertion.Expected;

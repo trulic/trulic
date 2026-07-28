@@ -982,4 +982,147 @@ public class CodeGenExecutionTests
         Assert.True((bool)method.Invoke(null, [make(7), make(1)])!);
         Assert.False((bool)method.Invoke(null, [make(7), make(7)])!);
     }
+
+    // -----------------------------------------------------------------
+    // #370 — the projection error channel. A projection that declares a
+    // `rejects` contract folds as Result<State, E> and SHORT-CIRCUITS on the
+    // first rejection: the events after it are never applied.
+    // -----------------------------------------------------------------
+
+    private const string ShortCircuitProjection = """
+        module Test.Proj
+
+        error FoldError {
+          SecondFailed
+          ThirdFailed
+        }
+
+        union Tick {
+          Add(N: Integer)
+          Bad
+          Worse
+        }
+
+        shape Counter {
+          Total: Integer
+        }
+
+        projection Counter handles Tick rejects FoldError {
+          init { Total: 0 }
+
+          when Add(evt) {
+            return state with { Total: state.Total + evt.N };
+          }
+
+          when Bad(evt) {
+            reject FoldError.SecondFailed;
+          }
+
+          when Worse(evt) {
+            reject FoldError.ThirdFailed;
+          }
+        }
+        """;
+
+    private static object InvokeReplay(Assembly asm, params object[] events)
+    {
+        var reducer = asm.GetType("Test.Proj.CounterProjection")
+            ?? throw new InvalidOperationException("CounterProjection not emitted");
+        var eventType = asm.GetType("Test.Proj.Tick")!;
+        var replay = reducer.GetMethod("Replay", [typeof(IEnumerable<>).MakeGenericType(eventType)])
+            ?? throw new InvalidOperationException("Replay(IEnumerable<Tick>) not emitted");
+        var array = Array.CreateInstance(eventType, events.Length);
+        for (var i = 0; i < events.Length; i++)
+            array.SetValue(events[i], i);
+        return replay.Invoke(null, [array])!;
+    }
+
+    [Fact]
+    public void RejectingProjection_Replay_ShortCircuitsOnTheFirstRejection()
+    {
+        var asm = CompileToAssembly(ShortCircuitProjection);
+        var tick = asm.GetType("Test.Proj.Tick")!;
+        var add = (long n) => tick.GetMethod("Add")!.Invoke(null, [n])!;
+        var bad = tick.GetField("Bad")!.GetValue(null)!;
+        var worse = tick.GetField("Worse")!.GetValue(null)!;
+
+        // 2nd of 3 events rejects: the fold must stop there. If the third were
+        // still applied the error would be ThirdFailed, not SecondFailed.
+        var outcome = InvokeReplay(asm, add(1), bad, worse);
+        var type = outcome.GetType();
+        Assert.True((bool)type.GetProperty("IsError")!.GetValue(outcome)!);
+        var error = type.GetProperty("Error")!.GetValue(outcome)!;
+        Assert.Equal("SecondFailed", error.GetType().Name);
+    }
+
+    [Fact]
+    public void RejectingProjection_Replay_FoldsEveryEventWhenNoneReject()
+    {
+        var asm = CompileToAssembly(ShortCircuitProjection);
+        var tick = asm.GetType("Test.Proj.Tick")!;
+        var add = (long n) => tick.GetMethod("Add")!.Invoke(null, [n])!;
+
+        var outcome = InvokeReplay(asm, add(1), add(10), add(100));
+        var type = outcome.GetType();
+        Assert.True((bool)type.GetProperty("IsOk")!.GetValue(outcome)!);
+        var state = type.GetProperty("Value")!.GetValue(outcome)!;
+        Assert.Equal(111L, state.GetType().GetProperty("Total")!.GetValue(state));
+    }
+
+    [Fact]
+    public void RejectingProjection_Apply_ReturnsResultPerStep()
+    {
+        var asm = CompileToAssembly(ShortCircuitProjection);
+        var reducer = asm.GetType("Test.Proj.CounterProjection")!;
+        var tick = asm.GetType("Test.Proj.Tick")!;
+        var initial = reducer.GetProperty("Initial")!.GetValue(null)!;
+        var apply = reducer.GetMethod("Apply")!;
+
+        var ok = apply.Invoke(null, [initial, tick.GetMethod("Add")!.Invoke(null, [5L])!])!;
+        Assert.True((bool)ok.GetType().GetProperty("IsOk")!.GetValue(ok)!);
+
+        var err = apply.Invoke(null, [initial, tick.GetField("Bad")!.GetValue(null)!])!;
+        Assert.True((bool)err.GetType().GetProperty("IsError")!.GetValue(err)!);
+    }
+
+    [Fact]
+    public void TotalProjection_KeepsBareStateSurface_AndGainsReplay()
+    {
+        // Without a contract the fold stays total: Apply returns the state
+        // itself (no Result wrapper) and Replay is the plain left fold.
+        var asm = CompileToAssembly("""
+            module Test.Total
+
+            union Tick {
+              Add(N: Integer)
+            }
+
+            shape Counter {
+              Total: Integer
+            }
+
+            projection Counter handles Tick {
+              init { Total: 0 }
+
+              when Add(evt) {
+                return state with { Total: state.Total + evt.N };
+              }
+            }
+            """);
+
+        var reducer = asm.GetType("Test.Total.CounterProjection")!;
+        var counter = asm.GetType("Test.Total.Counter")!;
+        var tick = asm.GetType("Test.Total.Tick")!;
+        Assert.Equal(counter, reducer.GetMethod("Apply")!.ReturnType);
+
+        var replay = reducer.GetMethod("Replay", [typeof(IEnumerable<>).MakeGenericType(tick)])!;
+        Assert.Equal(counter, replay.ReturnType);
+
+        var add = (long n) => tick.GetMethod("Add")!.Invoke(null, [n])!;
+        var events = Array.CreateInstance(tick, 2);
+        events.SetValue(add(3), 0);
+        events.SetValue(add(4), 1);
+        var state = replay.Invoke(null, [events])!;
+        Assert.Equal(7L, counter.GetProperty("Total")!.GetValue(state));
+    }
 }

@@ -1,0 +1,49 @@
+module Snapshot.RejectingProjections
+
+// Pins the emitted reducer for a projection that declares a `rejects`
+// contract (#370): `Apply` returns `Result<State, E>` and `Replay`
+// short-circuits the fold on the first rejection.
+
+error LedgerError {
+  Overdrawn(Attempted: Integer)
+}
+
+union LedgerEvent {
+  Deposited(Amount: Integer)
+  Withdrawn(Amount: Integer)
+}
+
+shape Ledger {
+  Balance: Integer
+}
+
+projection Ledger handles LedgerEvent rejects LedgerError {
+  init {
+    Balance: 0,
+  }
+
+  when Deposited(evt) {
+    return state with { Balance: state.Balance + evt.Amount };
+  }
+
+  when Withdrawn(evt) {
+    if (evt.Amount > state.Balance) {
+      reject LedgerError.Overdrawn(evt.Amount);
+    }
+    return state with { Balance: state.Balance - evt.Amount };
+  }
+
+  verify "deposits accumulate" {
+    [
+      LedgerEvent.Deposited { Amount: 30 },
+      LedgerEvent.Withdrawn { Amount: 10 },
+    ] is { Balance: 20 }
+  }
+
+  verify "an overdraw aborts the fold" {
+    [
+      LedgerEvent.Deposited { Amount: 5 },
+      LedgerEvent.Withdrawn { Amount: 50 },
+    ] rejects LedgerError.Overdrawn(50)
+  }
+}
