@@ -86,6 +86,34 @@ pure Describe(s: Shape): String
     };
 }
 
+/// A SECOND union declaring a variant with the same name and payload shape as
+/// `Shape.Circle`. A positional pattern must resolve through the match
+/// SUBJECT's union, exactly as the bare variant pattern already does — a
+/// first-declaration-wins lookup on the bare name would reach `Shape.Circle`
+/// here and emit a type pattern the host rejects (CS8121).
+union Blob {
+    /// Same name and payload as `Shape.Circle`, different owner.
+    Circle(Radius: Integer)
+    /// Same shape as `Shape.Point`, different owner.
+    Blank
+}
+
+/// Destructuring over the SECOND union — every spelling, so none of them can
+/// silently bind against the first union's variant.
+pure BlobKind(b: Blob): String
+    verify "the subject's union wins over a same-named variant" {
+        (Blob.Circle(9)) == "wide blob"
+        (Blob.Circle(1)) == "blob"
+        (Blob.Blank) == "blank"
+    }
+{
+    return match b {
+        Circle(r) when r > 3 => "wide blob"
+        Circle(_) => "blob"
+        Blank() => "blank"
+    };
+}
+
 /// The subject of a pattern-predicate verification.
 shape Box {
     Content: Shape
