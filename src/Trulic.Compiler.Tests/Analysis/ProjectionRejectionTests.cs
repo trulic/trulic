@@ -386,4 +386,198 @@ public class ProjectionRejectionTests
 
         Assert.Empty(diags);
     }
+
+    // ---- Short-circuit coverage credit (multi-event rejection rows) ---------
+    //
+    // Under a contract the fold SHORT-CIRCUITS: `Replay` returns the first
+    // error verbatim and never applies the remaining events. So a rejection
+    // row only proves the prefix of its event list up to and including the
+    // first event whose handler is reject-capable — everything after it is
+    // provably dead and must not discharge TRULIC3001 for its handler.
+    // A non-rejecting (`is`) row is unaffected: every event in it runs.
+
+    [Fact]
+    public void RejectionRow_EventsAfterTheRejectingOne_DoNotCreditTheirHandlers()
+    {
+        var diags = Contracts("""
+            module Test.P
+
+            error E1 { Boom }
+
+            union Ev {
+              A(N: Integer)
+              B(N: Integer)
+            }
+
+            shape S { T: Integer }
+
+            projection S handles Ev rejects E1 {
+              init { T: 0 }
+              when A(evt) { reject E1.Boom; }
+              when B(evt) { return state with { T: state.T + evt.N * 7 }; }
+
+              verify "one row claims both" {
+                [ Ev.A { N: 1 }, Ev.B { N: 2 } ] rejects E1.Boom
+              }
+            }
+            """);
+
+        var d = Assert.Single(diags, x => x.Code == DiagnosticCodes.MissingHappyPathVerification);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+        Assert.Equal(
+            "Projection 'S' handler for 'B' has non-trivial body but no verify case exercises it",
+            d.Message);
+        // Points at the `when B` handler, not the header or the verify row.
+        Assert.Equal(15, d.Location.Line);
+        Assert.Equal(3, d.Location.Column);
+    }
+
+    [Fact]
+    public void RejectionRow_EveryDeadHandler_IsReported_NotJustTheFirst()
+    {
+        var diags = Contracts("""
+            module Test.P
+
+            error E1 { Boom }
+
+            union Ev {
+              A(N: Integer)
+              B(N: Integer)
+              C(N: Integer)
+            }
+
+            shape S { T: Integer }
+
+            projection S handles Ev rejects E1 {
+              init { T: 0 }
+              when A(evt) { reject E1.Boom; }
+              when B(evt) { return state with { T: state.T + evt.N * 7 }; }
+              when C(evt) { return state with { T: state.T - evt.N }; }
+
+              verify "one row claims all three" {
+                [ Ev.A { N: 1 }, Ev.B { N: 2 }, Ev.C { N: 3 } ] rejects E1.Boom
+              }
+            }
+            """);
+
+        var dead = diags
+            .Where(x => x.Code == DiagnosticCodes.MissingHappyPathVerification)
+            .OrderBy(x => x.Location.Line)
+            .ToList();
+        Assert.Equal(2, dead.Count);
+        Assert.Contains("handler for 'B'", dead[0].Message);
+        Assert.Equal(16, dead[0].Location.Line);
+        Assert.Contains("handler for 'C'", dead[1].Message);
+        Assert.Equal(17, dead[1].Location.Line);
+    }
+
+    [Fact]
+    public void RejectionRow_CreditsThePrefixUpToAndIncludingTheRejectingEvent()
+    {
+        // B cannot reject, so it is guaranteed to run; A is the first
+        // reject-capable handler, so it too is guaranteed to be reached.
+        // Both are credited — the row needs no companion.
+        var diags = Contracts("""
+            module Test.P
+
+            error E1 { Boom }
+
+            union Ev {
+              A(N: Integer)
+              B(N: Integer)
+            }
+
+            shape S { T: Integer }
+
+            projection S handles Ev rejects E1 {
+              init { T: 0 }
+              when A(evt) { reject E1.Boom; }
+              when B(evt) { return state with { T: state.T + evt.N * 7 }; }
+
+              verify "runs B, then aborts on A" {
+                [ Ev.B { N: 2 }, Ev.A { N: 1 } ] rejects E1.Boom
+              }
+            }
+            """);
+
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void NonRejectingRow_CreditsEveryEventInTheList()
+    {
+        // No short-circuit without a rejection: every event in an `is` row
+        // runs, so every handler it names is exercised.
+        var diags = Contracts("""
+            module Test.P
+
+            error E1 { Boom }
+
+            union Ev {
+              A(N: Integer)
+              B(N: Integer)
+            }
+
+            shape S { T: Integer }
+
+            projection S handles Ev rejects E1 {
+              init { T: 0 }
+              when A(evt) { reject E1.Boom; }
+              when B(evt) { return state with { T: state.T + evt.N * 7 }; }
+
+              verify "folds" {
+                [ Ev.B { N: 2 }, Ev.B { N: 3 } ] is { T: 35 }
+              }
+              verify "aborts" {
+                [ Ev.A { N: 1 } ] rejects E1.Boom
+              }
+            }
+            """);
+
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void RejectionRow_RejectCapabilityThroughACall_AlsoTruncatesCredit()
+    {
+        // Reject-capability is the same determination TRULIC2095 makes: a
+        // `reject` statement OR an unhandled call to a rejecting function.
+        var diags = Contracts("""
+            module Test.P
+
+            error E1 { Boom }
+
+            union Ev {
+              A(N: Integer)
+              B(N: Integer)
+            }
+
+            shape S { T: Integer }
+
+            pure Risky(n: Integer): Integer
+              rejects E1
+              check n > 0 rejects E1.Boom
+              verify "risky" {
+                (1) is 1
+                (0) rejects E1.Boom
+              }
+            { return n; }
+
+            projection S handles Ev rejects E1 {
+              init { T: 0 }
+              when A(evt) { return state with { T: Risky(evt.N) }; }
+              when B(evt) { return state with { T: state.T + evt.N * 7 }; }
+
+              verify "one row claims both" {
+                [ Ev.A { N: 1 }, Ev.B { N: 2 } ] rejects E1.Boom
+              }
+            }
+            """);
+
+        var d = Assert.Single(diags, x => x.Code == DiagnosticCodes.MissingHappyPathVerification);
+        Assert.Equal(
+            "Projection 'S' handler for 'B' has non-trivial body but no verify case exercises it",
+            d.Message);
+        Assert.Equal(25, d.Location.Line);
+    }
 }
