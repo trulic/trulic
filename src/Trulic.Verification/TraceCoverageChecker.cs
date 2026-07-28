@@ -76,10 +76,12 @@ public static class TraceCoverageChecker
                     // points and is neither an upper nor a lower bound on what
                     // the body can really record, so an impossibility claim
                     // could tell an author to rewrite working code. The
-                    // actionable advice stays first either way.
+                    // actionable advice stays first either way, and the count is
+                    // reported as the model's own figure — not "at most", which
+                    // would smuggle the upper-bound claim back into the wording.
                     var achievable = BranchSites.AchievableDistinctTraces(func);
                     var advice = achievable < required
-                        ? $"; add row(s) that exercise different paths — though the decision points this checker models for '{func.Name}' account for at most {achievable} distinct trace(s), so the requirement may not be reachable at all"
+                        ? $"; add row(s) that exercise different paths — though the decision points this checker models for '{func.Name}' account for {achievable} distinct trace(s), so the requirement may not be reachable at all"
                         : "; add row(s) that exercise different paths";
                     extra.Add((resultsForFunc[0].SourceFile, new CompilerDiagnostic(
                         Code: DiagnosticCodes.InsufficientHappyPathDistinctTraces,

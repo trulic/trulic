@@ -214,11 +214,13 @@ public class GuardTraceCoverageTests : IDisposable
 
         var diagnostic = Assert.Single(
             run.Diagnostics, d => d.Code == DiagnosticCodes.InsufficientHappyPathDistinctTraces);
-        // The modelled limit is surfaced...
-        Assert.Contains("at most 2 distinct trace(s)", diagnostic.Message, StringComparison.Ordinal);
-        // ...hedged, never as a fact...
+        // The modelled limit is surfaced as the model's own count...
+        Assert.Contains("account for 2 distinct trace(s)", diagnostic.Message, StringComparison.Ordinal);
+        // ...hedged, never as a fact — and never as a bound, which "at most"
+        // would claim just as surely as "no set of rows can satisfy".
         Assert.Contains("may not be reachable", diagnostic.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("no set of rows can satisfy", diagnostic.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("at most", diagnostic.Message, StringComparison.Ordinal);
         // ...without blaming a construct the checker never looked for...
         Assert.DoesNotContain("&&", diagnostic.Message, StringComparison.Ordinal);
         Assert.DoesNotContain("condition", diagnostic.Message, StringComparison.Ordinal);
