@@ -359,10 +359,6 @@ public static class ExpressionEmitter
     public static void SetVariantFactories(IReadOnlyDictionary<string, VariantFactory>? variants) =>
         _variantFactories = variants;
 
-    /// <summary>Builds the variant registry from every visible union/error
-    /// declaration across <paramref name="modules"/>, keyed by both the
-    /// qualified (<c>Owner.Variant</c>) and bare (<c>Variant</c>) name. The first
-    /// declaration wins on a bare-name collision, matching the field registry.</summary>
     /// <summary>
     /// Bare variant names declared by MORE than one visible union — the names
     /// the bare-name registry answers on a first-declaration-wins basis and
@@ -377,6 +373,10 @@ public static class ExpressionEmitter
     private static HashSet<string> AmbiguousBareVariantNames =>
         _ambiguousBareVariantNames ??= new HashSet<string>(StringComparer.Ordinal);
 
+    /// <summary>Builds the variant registry from every visible union/error
+    /// declaration across <paramref name="modules"/>, keyed by both the
+    /// qualified (<c>Owner.Variant</c>) and bare (<c>Variant</c>) name. The first
+    /// declaration wins on a bare-name collision, matching the field registry.</summary>
     public static IReadOnlyDictionary<string, VariantFactory> BuildVariantFactories(
         IEnumerable<Ast.ModuleDecl> modules)
     {
