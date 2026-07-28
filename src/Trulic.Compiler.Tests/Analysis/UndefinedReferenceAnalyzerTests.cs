@@ -182,6 +182,53 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     [Fact]
+    public void NamedRecordPatternBindings_InArmBodyAndGuard_NoDiagnostic()
+    {
+        // ADR-0013's named-record destructure binds payload values exactly as
+        // the positional form does — `Rect { Width: w }` binds `w`. The binder
+        // (ExpressionTypes.ArmBoundNames) has always known that; this analyzer
+        // re-derived the bindings and handled only the positional form, so the
+        // named form's bindings were invisible and every use raised a false
+        // TRULIC2002 (#586). The guard is the load-bearing case: a two-field
+        // variant CANNOT be destructured positionally (TRULIC2067), so the named
+        // form is the only way to write a guard over its payload.
+        var diags = Analyze("""
+            module Test.Undef
+            union Shape { Circle(Radius: Integer), Rect(Width: Integer, Height: Integer) }
+            pure Describe(s: Shape): String {
+              return match s {
+                Rect { Width: w, Height: h } when h > w => "tall"
+                Rect { Width: w, Height: _ } => "wide"
+                Circle { Radius: r } => "round"
+              };
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void UndefinedName_InNamedRecordArmGuard_StillProducesTRULIC2002()
+    {
+        // The fix must widen the arm scope to the pattern's bindings, not switch
+        // the guard off: a name the pattern did not bind is still undefined.
+        var diags = Analyze("""
+            module Test.Undef
+            union Shape { Rect(Width: Integer, Height: Integer) }
+            pure Describe(s: Shape): String {
+              return match s {
+                Rect { Width: w, Height: _ } when depth > w => "deep"
+                _ => "flat"
+              };
+            }
+            """);
+
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("'depth'", error.Message);
+        Assert.Equal(5, error.Location.Line);
+        Assert.Equal(39, error.Location.Column);
+    }
+
+    [Fact]
     public void CapabilityReference_InContextualFunction_NoDiagnostic()
     {
         var diags = Analyze("""
