@@ -669,6 +669,7 @@ public class ContractValidatorTests
         var projection = new ProjectionDecl(
             "Dashboard",
             new TypeRef("OrderEvent", [], Loc),
+            null,
             new Block([], null, Loc),
             [new WhenHandler("Submitted", "evt", NonTrivialHandlerBody(), Loc)],
             [MakeVerifyBlock("ok", ProjectionVerifyAssertion("Submitted"))],
@@ -685,6 +686,7 @@ public class ContractValidatorTests
         var projection = new ProjectionDecl(
             "Dashboard",
             new TypeRef("OrderEvent", [], Loc),
+            null,
             new Block([], null, Loc),
             [new WhenHandler("Submitted", "evt", NonTrivialHandlerBody(), Loc)],
             [], Loc);
@@ -703,6 +705,7 @@ public class ContractValidatorTests
         var projection = new ProjectionDecl(
             "Dashboard",
             new TypeRef("OrderEvent", [], Loc),
+            null,
             new Block([], null, Loc),
             [new WhenHandler("InventoryReserved", "evt", TrivialPassthroughBody(), Loc)],
             [], Loc);
@@ -721,6 +724,7 @@ public class ContractValidatorTests
         var projection = new ProjectionDecl(
             "Dashboard",
             new TypeRef("OrderEvent", [], Loc),
+            null,
             new Block([], null, Loc),
             [
                 new WhenHandler("Submitted", "evt", NonTrivialHandlerBody(), Loc),
@@ -759,6 +763,7 @@ public class ContractValidatorTests
         var projection = new ProjectionDecl(
             "Dashboard",
             new TypeRef("OrderEvent", [], Loc),
+            null,
             new Block([], null, Loc),
             [new WhenHandler("Submitted", "evt", NonTrivialHandlerBody(), Loc)],
             [MakeVerifyBlock("ok", assertion)],
@@ -777,6 +782,7 @@ public class ContractValidatorTests
         var projection = new ProjectionDecl(
             "Dashboard",
             new TypeRef("OrderEvent", [], Loc),
+            null,
             new Block([], null, Loc),
             [
                 new WhenHandler("Submitted", "evt", NonTrivialHandlerBody(), Loc),

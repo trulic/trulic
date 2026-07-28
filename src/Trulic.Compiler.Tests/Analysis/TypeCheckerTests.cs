@@ -308,7 +308,7 @@ public class TypeCheckerTests
         var union = MakeUnion("OrderEvent",
             new UnionVariant("Created", [MakeField("Id", "Uuid")], null, Loc));
         var projection = new ProjectionDecl(
-            "OrderView", TypeRef.Simple("OrderEvent"),
+            "OrderView", TypeRef.Simple("OrderEvent"), null,
             EmptyBlock(),
             [new WhenHandler("Created", "e", EmptyBlock(), Loc)],
             [],
@@ -323,7 +323,7 @@ public class TypeCheckerTests
     public void Projection_ReferencingUndefinedType_ProducesTRULIC2001()
     {
         var projection = new ProjectionDecl(
-            "OrderView", TypeRef.Simple("GhostEvent"),
+            "OrderView", TypeRef.Simple("GhostEvent"), null,
             EmptyBlock(),
             [new WhenHandler("Created", "e", EmptyBlock(), Loc)],
             [],

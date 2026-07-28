@@ -463,9 +463,25 @@ public record FieldAliasMapping(
 // Projections
 // ---------------------------------------------------------------------------
 
+/// <summary>
+/// A verified read model: a left fold of an event union into a state shape
+/// that shares the projection's name (§3.14).
+/// </summary>
+/// <param name="Rejects">
+/// The declared error channel (#370), written <c>rejects &lt;ErrorUnion&gt;</c>
+/// after the <c>handles</c> clause — the same spelling a function uses after
+/// its return type. <c>null</c> (the default) means the fold is TOTAL: the
+/// emitted <c>Apply</c> returns the state itself, and any reject-capable
+/// operation in <c>init</c> or a <c>when</c> handler is
+/// <see cref="F:Trulic.Compiler.Diagnostics.DiagnosticCodes.ProjectionRejectionWithoutContract"/>.
+/// When present the fold's result type becomes <c>Result&lt;State, E&gt;</c>
+/// and <c>Replay</c> SHORT-CIRCUITS on the first rejection: the events after
+/// it are never applied and the read model is not advanced.
+/// </param>
 public record ProjectionDecl(
     string Name,
     TypeRef EventUnion,
+    TypeRef? Rejects,
     Block InitBlock,
     IReadOnlyList<WhenHandler> Handlers,
     IReadOnlyList<VerifyBlock> VerifyBlocks,

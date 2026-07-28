@@ -612,6 +612,7 @@ ModuleDecl @1:1-191:3
       EventUnion: TypeRef @179:31-179:41
         Name: "OrderEvent"
         TypeArgs: []
+      Rejects: <null>
       InitBlock: Block @180:3
         Statements: []
         TrailingExpr: ConstructExpr @180:3

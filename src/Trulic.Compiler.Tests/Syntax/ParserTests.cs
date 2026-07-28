@@ -1141,6 +1141,87 @@ projection Dashboard handles OrderEvent {
         Assert.NotNull(verify.Assertions[0].Expected.PatternItems);
     }
 
+    // #370: a projection may declare the error union its handlers produce.
+    // The spelling mirrors a function's — the `rejects <TypeRef>` clause
+    // follows the declaration's result-shaping header (`handles <Union>`).
+    [Fact]
+    public void Projection_RejectsContract_Parses()
+    {
+        var module = Parse("""
+            module Test.Projections
+
+            projection Dashboard handles OrderEvent rejects DashboardError {
+              init {
+                Count: 0
+              }
+
+              when OrderSubmitted(evt) {
+                if (evt.Amount < 0) {
+                  reject DashboardError.NegativeAmount { Amount: evt.Amount };
+                }
+                return state with { Count: state.Count + 1 };
+              }
+            }
+            """);
+        var decl = module.Declarations.OfType<ProjectionDecl>().Single();
+        Assert.Equal("OrderEvent", decl.EventUnion.Name);
+        Assert.NotNull(decl.Rejects);
+        Assert.Equal("DashboardError", decl.Rejects!.Name);
+        // The clause's location points at the type, not the projection header,
+        // so a contract diagnostic can underline the union the author wrote.
+        Assert.Equal(3, decl.Rejects.Location.Line);
+    }
+
+    [Fact]
+    public void Projection_WithoutRejectsContract_HasNullRejects()
+    {
+        var module = Parse("""
+            module Test.Projections
+
+            projection Dashboard handles OrderEvent {
+              init {
+                Count: 0
+              }
+
+              when OrderSubmitted(evt) {
+                return state;
+              }
+            }
+            """);
+        var decl = module.Declarations.OfType<ProjectionDecl>().Single();
+        Assert.Null(decl.Rejects);
+    }
+
+    // #370: with a contract declared, a projection verify row may state a
+    // rejection expectation — the fold's result type is Result<State, E>.
+    [Fact]
+    public void ProjectionVerify_RejectsExpectation_ParsesWhenContractDeclared()
+    {
+        var module = Parse("""
+            module Test.Projections
+
+            projection Dashboard handles OrderEvent rejects DashboardError {
+              init {
+                Count: 0
+              }
+
+              when OrderSubmitted(evt) {
+                reject DashboardError.NegativeAmount { Amount: evt.Amount };
+              }
+
+              verify "a negative amount aborts the fold" {
+                [ OrderEvent.OrderSubmitted { Id: 1 } ] rejects DashboardError.NegativeAmount
+              }
+            }
+            """);
+        var decl = module.Declarations.OfType<ProjectionDecl>().Single();
+        var verify = Assert.Single(decl.VerifyBlocks);
+        var assertion = Assert.Single(verify.Assertions);
+        Assert.NotNull(assertion.Expected.RejectsValue);
+        Assert.Null(assertion.Expected.PatternItems);
+        Assert.Null(assertion.Expected.EqualityValue);
+    }
+
     // -----------------------------------------------------------------------
     // Rationale
     // -----------------------------------------------------------------------
