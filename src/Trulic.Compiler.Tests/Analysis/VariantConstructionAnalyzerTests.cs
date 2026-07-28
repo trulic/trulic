@@ -387,15 +387,15 @@ public class VariantConstructionAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal("TRULIC2095", d.Code);
+        Assert.Equal(DiagnosticCodes.PositionalVariantArity, d.Code);
         Assert.Equal(DiagnosticSeverity.Error, d.Severity);
         // Names the offending variant, its declared payload, and what was written.
         Assert.Contains("Shape.Circle", d.Message);
         Assert.Contains("1 payload field", d.Message);
         Assert.Contains("2 argument", d.Message);
         Assert.Contains("Radius", d.Message);
-        // Locates the offending application: `Circle(a, b)` on line 7, column 5.
-        Assert.Equal(7, d.Location.Line);
+        // Locates the offending application: `Circle(a, b)` on line 8, column 5.
+        Assert.Equal(8, d.Location.Line);
         Assert.Equal(5, d.Location.Column);
     }
 
@@ -414,11 +414,11 @@ public class VariantConstructionAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal("TRULIC2095", d.Code);
+        Assert.Equal(DiagnosticCodes.PositionalVariantArity, d.Code);
         Assert.Contains("Shape.Point", d.Message);
         Assert.Contains("no payload", d.Message);
         Assert.Contains("1 argument", d.Message);
-        Assert.Equal(7, d.Location.Line);
+        Assert.Equal(8, d.Location.Line);
         Assert.Equal(5, d.Location.Column);
     }
 
@@ -436,11 +436,11 @@ public class VariantConstructionAnalyzerTests
             """);
 
         var d = Assert.Single(diags);
-        Assert.Equal("TRULIC2095", d.Code);
+        Assert.Equal(DiagnosticCodes.PositionalVariantArity, d.Code);
         Assert.Contains("Shape.Circle", d.Message);
         Assert.Contains("1 payload field", d.Message);
         Assert.Contains("0 arguments", d.Message);
-        Assert.Equal(6, d.Location.Line);
+        Assert.Equal(7, d.Location.Line);
         Assert.Equal(10, d.Location.Column);
     }
 
@@ -459,9 +459,9 @@ public class VariantConstructionAnalyzerTests
             }
             """);
 
-        var arity = diags.Where(d => d.Code == "TRULIC2095").ToList();
+        var arity = diags.Where(d => d.Code == DiagnosticCodes.PositionalVariantArity).ToList();
         Assert.Equal(2, arity.Count);
-        Assert.Equal([7, 8], arity.Select(d => d.Location.Line).ToList());
+        Assert.Equal([8, 9], arity.Select(d => d.Location.Line).ToList());
     }
 
     [Fact]
@@ -528,6 +528,6 @@ public class VariantConstructionAnalyzerTests
               return Circle(n) + Circle(n);
             }
             """);
-        Assert.DoesNotContain(diags, d => d.Code == "TRULIC2095");
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.PositionalVariantArity);
     }
 }

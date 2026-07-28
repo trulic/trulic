@@ -136,9 +136,9 @@ public class UnionPayloadDestructuringE2ETests
 
     [Theory]
     // Too many bindings for the declared payload.
-    [InlineData("Circle(a, b)", "Shape.Circle", 8, 5)]
+    [InlineData("Circle(a, b)", "Shape.Circle", 8, 9)]
     // Payload bindings on a unit variant.
-    [InlineData("Point(x)", "Shape.Point", 8, 5)]
+    [InlineData("Point(x)", "Shape.Point", 8, 9)]
     public void WrongArityDestructure_IsRefusedByTheAnalysisPipeline(
         string pattern, string variant, int line, int column)
     {
@@ -160,7 +160,7 @@ public class UnionPayloadDestructuringE2ETests
             """);
 
         var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
-            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code == "TRULIC2095")
+            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.PositionalVariantArity)
             .ToList();
 
         var d = Assert.Single(errors);

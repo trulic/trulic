@@ -38,11 +38,41 @@ public static class VariantConstructionAnalyzer
                 site.Call.Location);
         }
 
+        var variants = BuildVariantIndex(module, importedModules);
+        var shadowing = BuildShadowingNames(module, importedModules);
+
+        // Argument count where the positional form IS sanctioned (0–1 payload
+        // fields; arity ≥ 2 already reported above, and repeating the count
+        // there would point at the same fix twice). Covers construction and the
+        // mirror-image `match` / `table` destructure alike — codegen can neither
+        // invent nor drop a payload field, so a mismatch that reaches it leaks a
+        // raw Roslyn error over C# the author never wrote (#586).
+        foreach (var root in RootNodes(module))
+            foreach (var node in Descendants(root))
+            {
+                if (node is not CallExpr call
+                    || Resolve(call.Target, variants, shadowing) is not { } target
+                    || target.Variant.Fields.Count >= 2
+                    || target.Variant.Fields.Count == call.Arguments.Count)
+                {
+                    continue;
+                }
+                var payload = target.Variant.Fields.Count == 0
+                    ? "no payload"
+                    : $"1 payload field ({target.Variant.Fields[0].Name}: "
+                      + $"{target.Variant.Fields[0].Type.Name})";
+                yield return new Diagnostic(
+                    DiagnosticCodes.PositionalVariantArity,
+                    $"Variant '{target.Owner}.{target.Variant.Name}' has {payload} "
+                    + $"but is applied to {call.Arguments.Count} "
+                    + $"{(call.Arguments.Count == 1 ? "argument" : "arguments")}.",
+                    DiagnosticSeverity.Error,
+                    call.Location);
+            }
+
         // Named-record variant construction must name exactly the variant's
         // declared fields — an unknown/misspelled field would be dropped by
         // codegen, a missing one misaligned (ADR-0013).
-        var variants = BuildVariantIndex(module, importedModules);
-        var shadowing = BuildShadowingNames(module, importedModules);
         foreach (var root in RootNodes(module))
             foreach (var node in Descendants(root))
             {

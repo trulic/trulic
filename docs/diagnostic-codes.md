@@ -118,6 +118,7 @@
 | TRULIC2093 | DistinctAliasMixing |
 | TRULIC2094 | AliasBaseComparison |
 | TRULIC2095 | ProjectionRejectionWithoutContract |
+| TRULIC2096 | PositionalVariantArity |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 
