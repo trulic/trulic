@@ -578,6 +578,6 @@ public class ProjectionRejectionTests
         Assert.Equal(
             "Projection 'S' handler for 'B' has non-trivial body but no verify case exercises it",
             d.Message);
-        Assert.Equal(25, d.Location.Line);
+        Assert.Equal(24, d.Location.Line);
     }
 }

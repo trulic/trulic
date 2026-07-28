@@ -15,12 +15,19 @@ namespace Trulic.Compiler.Analysis;
 ///   No TCC scaling — an arrow is structurally bounded.
 /// - Every non-trivial projection `when` handler must be exercised by at least one
 ///   verify event sequence. A handler is trivial iff its body is exactly
-///   <c>return state;</c>. No rejections (projections are total) and no TCC scaling.
+///   <c>return state;</c>. No TCC scaling. A projection that declares a
+///   <c>rejects</c> contract owes the function-shaped rejection obligations too,
+///   and its rejection verify rows only credit the prefix of their event list
+///   that the short-circuiting fold actually runs.
 /// </summary>
 public sealed class ContractValidator
 {
     private readonly SymbolTable _symbols;
     private readonly List<Diagnostic> _diagnostics = new();
+
+    /// <summary>The module's own functions, indexed for callee resolution —
+    /// needed to decide whether a projection handler is reject-capable.</summary>
+    private Dictionary<string, FunctionDecl> _moduleFunctions = new(StringComparer.Ordinal);
 
     public ContractValidator(SymbolTable symbols)
     {
@@ -29,6 +36,10 @@ public sealed class ContractValidator
 
     public IReadOnlyList<Diagnostic> Validate(ModuleDecl module)
     {
+        if (module is null) throw new ArgumentNullException(nameof(module));
+
+        _moduleFunctions = RejectionSites.IndexModuleFunctions(module);
+
         foreach (var decl in module.Declarations)
         {
             switch (decl)
@@ -191,7 +202,8 @@ public sealed class ContractValidator
         if (projection.Handlers.Count == 0)
             return;
 
-        var (verifiedVariants, verifiedRejections) = CollectProjectionVerifyTally(projection);
+        var (verifiedVariants, verifiedRejections) =
+            CollectProjectionVerifyTally(projection, RejectCapableVariants(projection));
 
         foreach (var handler in projection.Handlers)
         {
@@ -277,13 +289,30 @@ public sealed class ContractValidator
 
     /// <summary>
     /// Single pass over a projection's verify rows, yielding the event-variant
-    /// names any row's event list exercises (a multi-event case covers every
-    /// handler whose variant appears in its list) and the rejection variants any
-    /// row expects. A rejection row exercises its handlers too — the fold runs
-    /// until it rejects — so it discharges both obligations at once.
+    /// names any row's event list actually exercises and the rejection variants
+    /// any row expects.
+    /// <para>
+    /// How much of an event list a row proves depends on whether it rejects.
+    /// A non-rejecting (<c>is</c>) row folds to completion, so every event in
+    /// its list runs and every handler it names is exercised. A <c>rejects</c>
+    /// row does not: the emitted <c>Replay</c> returns the first error verbatim
+    /// and never applies the remaining events. Such a row therefore credits
+    /// only the prefix of its list up to <em>and including</em> the first event
+    /// whose handler is reject-capable — events dispatched to handlers that
+    /// cannot reject are guaranteed to run, and the first reject-capable
+    /// handler is guaranteed to be reached, but nothing after it is. Appending
+    /// a provably-dead event to a rejection row must not discharge that
+    /// handler's TRULIC3001.
+    /// </para>
+    /// <para>
+    /// Reject-capability comes from <see cref="RejectionSites.IsRejectCapable"/>
+    /// — the same determination that drives TRULIC2095 — so the coverage rule
+    /// and the contract rule can never disagree. An event literal whose variant
+    /// cannot be read is credited to nothing and truncates nothing.
+    /// </para>
     /// </summary>
     private static (HashSet<string> Events, HashSet<string> Rejections)
-        CollectProjectionVerifyTally(ProjectionDecl projection)
+        CollectProjectionVerifyTally(ProjectionDecl projection, HashSet<string> rejectCapableVariants)
     {
         var variants = new HashSet<string>(StringComparer.Ordinal);
         var rejections = new HashSet<string>(StringComparer.Ordinal);
@@ -291,9 +320,10 @@ public sealed class ContractValidator
         {
             foreach (var assertion in verify.Assertions)
             {
-                if (assertion.Expected.RejectsValue is not null)
+                var shortCircuits = assertion.Expected.RejectsValue is not null;
+                if (shortCircuits)
                 {
-                    var rejected = ExtractVariantName(assertion.Expected.RejectsValue);
+                    var rejected = ExtractVariantName(assertion.Expected.RejectsValue!);
                     if (rejected is not null)
                         rejections.Add(rejected);
                 }
@@ -303,13 +333,39 @@ public sealed class ContractValidator
                 foreach (var evt in eventList.Elements)
                 {
                     var name = ExtractEventVariantName(evt);
-                    if (name is not null)
-                        variants.Add(name);
+                    if (name is null)
+                        continue;
+                    variants.Add(name);
+                    if (shortCircuits && rejectCapableVariants.Contains(name))
+                        break; // the fold stops here — the rest is dead
                 }
             }
         }
         return (variants, rejections);
     }
+
+    /// <summary>
+    /// The event variants whose handler can reject, so a rejection verify row
+    /// knows where its fold stops. Empty without a contract: a projection with
+    /// no <c>rejects</c> clause is total, and any reject-capable handler in it
+    /// is already TRULIC2095.
+    /// </summary>
+    private HashSet<string> RejectCapableVariants(ProjectionDecl projection)
+    {
+        var capable = new HashSet<string>(StringComparer.Ordinal);
+        if (projection.Rejects is null)
+            return capable;
+
+        foreach (var handler in projection.Handlers)
+        {
+            if (RejectionSites.IsRejectCapable(handler.Body, ResolveCallee))
+                capable.Add(handler.EventVariantName);
+        }
+        return capable;
+    }
+
+    private FunctionDecl? ResolveCallee(string? qualifier, string name) =>
+        RejectionSites.ResolveCallee(qualifier, name, _symbols, _moduleFunctions);
 
     /// <summary>
     /// Extracts the variant name from an event literal. Construct expressions

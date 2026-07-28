@@ -815,19 +815,10 @@ public sealed class TypeChecker
     // Rejection call-graph analysis
     // -----------------------------------------------------------------------
 
-    /// <summary>A resolvable call written in a function body: the call node
-    /// (its identity distinguishes sites that share a callee name), the
-    /// optional qualifier written before the name (an import alias or module
-    /// path), and the short callee name.</summary>
-    private readonly record struct RejectionCallSite(CallExpr Call, string? Qualifier, string Name);
-
     private void CheckRejectionCallGraph(ModuleDecl module)
     {
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
-        var functionsByName = new Dictionary<string, FunctionDecl>();
-        foreach (var f in functions)
-            if (!functionsByName.ContainsKey(f.Name))
-                functionsByName[f.Name] = f;
+        var functionsByName = RejectionSites.IndexModuleFunctions(module);
 
         foreach (var func in functions)
         {
@@ -838,11 +829,11 @@ public sealed class TypeChecker
             // not by callee name — one handled `match Parse(x)` must not
             // suppress a different, unhandled `Parse(x)` elsewhere in the same
             // function (#468(a)).
-            var handledSites = new HashSet<CallExpr>(ReferenceComparer<CallExpr>.Instance);
-            foreach (var site in FindMatchSubjectCallSites(func.Body))
+            var handledSites = RejectionSites.NewCallSiteSet();
+            foreach (var site in RejectionSites.FindMatchSubjectCallSites(func.Body))
                 handledSites.Add(site);
 
-            foreach (var site in FindCallSites(func.Body))
+            foreach (var site in RejectionSites.FindCallSites(func.Body))
             {
                 if (handledSites.Contains(site.Call))
                     continue;
@@ -889,31 +880,8 @@ public sealed class TypeChecker
     /// (<c>Lib.Validation.Risky</c>). Returns <c>null</c> when nothing resolves
     /// — a variant constructor or an out-of-scope name.
     /// </summary>
-    private FunctionDecl? ResolveCallee(string? qualifier, string name, Dictionary<string, FunctionDecl> functionsByName)
-    {
-        if (qualifier is null)
-        {
-            if (functionsByName.TryGetValue(name, out var local))
-                return local;
-            return _symbols.ResolveFunction(name)?.Declaration as FunctionDecl;
-        }
-
-        if (_symbols.ResolveFunction(qualifier + "." + name)?.Declaration is FunctionDecl direct)
-            return direct;
-
-        var lastSegment = LastSegment(qualifier);
-        if (!string.Equals(lastSegment, qualifier, StringComparison.Ordinal)
-            && _symbols.ResolveFunction(lastSegment + "." + name)?.Declaration is FunctionDecl viaLastSegment)
-            return viaLastSegment;
-
-        return null;
-    }
-
-    private static string LastSegment(string qualified)
-    {
-        var idx = qualified.LastIndexOf('.');
-        return idx < 0 ? qualified : qualified.Substring(idx + 1);
-    }
+    private FunctionDecl? ResolveCallee(string? qualifier, string name, Dictionary<string, FunctionDecl> functionsByName) =>
+        RejectionSites.ResolveCallee(qualifier, name, _symbols, functionsByName);
 
     // -----------------------------------------------------------------------
     // Projections (#370) — the declared error channel
@@ -962,10 +930,7 @@ public sealed class TypeChecker
         if (projections.Count == 0)
             return;
 
-        var functionsByName = new Dictionary<string, FunctionDecl>(StringComparer.Ordinal);
-        foreach (var f in module.Declarations.OfType<FunctionDecl>())
-            if (!functionsByName.ContainsKey(f.Name))
-                functionsByName[f.Name] = f;
+        var functionsByName = RejectionSites.IndexModuleFunctions(module);
 
         foreach (var projection in projections)
         {
@@ -992,7 +957,7 @@ public sealed class TypeChecker
         // `init` is never allowed a rejection channel — see CheckProjectionRejections.
         var contract = site is null ? null : projection.Rejects;
 
-        foreach (var reject in FindRejectStatements(body))
+        foreach (var reject in RejectionSites.FindRejectStatements(body))
         {
             if (contract is not null)
                 continue; // variant membership is ContractValidator's obligation
@@ -1003,11 +968,11 @@ public sealed class TypeChecker
 
         // A call whose result is the subject of a `match` is explicitly handled
         // — the same site-identity rule the function call graph uses.
-        var handled = new HashSet<CallExpr>(ReferenceComparer<CallExpr>.Instance);
-        foreach (var subject in FindMatchSubjectCallSites(body))
+        var handled = RejectionSites.NewCallSiteSet();
+        foreach (var subject in RejectionSites.FindMatchSubjectCallSites(body))
             handled.Add(subject);
 
-        foreach (var callSite in FindCallSites(body))
+        foreach (var callSite in RejectionSites.FindCallSites(body))
         {
             if (handled.Contains(callSite.Call))
                 continue;
@@ -1085,83 +1050,4 @@ public sealed class TypeChecker
         ConstructExpr construct => construct.Type.Name,
         _ => "an error",
     };
-
-    /// <summary>Every <c>reject</c> statement under a node, via the shared
-    /// <see cref="AstWalk.Children"/> surface so a reject nested in any
-    /// expression or statement form is reached.</summary>
-    private static IEnumerable<RejectStatement> FindRejectStatements(AstNode node)
-    {
-        if (node is RejectStatement reject)
-            yield return reject;
-        foreach (var child in AstWalk.Children(node))
-            foreach (var nested in FindRejectStatements(child))
-                yield return nested;
-    }
-
-    /// <summary>Reference-identity comparer so a value-equality record (every
-    /// AST node) can key a set on node identity rather than structural
-    /// equality.</summary>
-    private sealed class ReferenceComparer<T> : IEqualityComparer<T> where T : class
-    {
-        public static readonly ReferenceComparer<T> Instance = new();
-        public bool Equals(T? a, T? b) => ReferenceEquals(a, b);
-        public int GetHashCode(T obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
-    }
-
-    /// <summary>
-    /// Yields every <see cref="CallExpr"/> that is the direct subject of a
-    /// <c>match</c> — these are explicitly handled. Yields the call node itself
-    /// (not its name), so the caller keys handled state on site identity, and
-    /// regardless of whether the subject was written bare (<c>Parse(x)</c>) or
-    /// qualified (<c>E1.Parse(x)</c>). The traversal recurses through the shared
-    /// <see cref="AstWalk.Children"/> surface, so a match nested in any
-    /// expression form is reached.
-    /// </summary>
-    private static IEnumerable<CallExpr> FindMatchSubjectCallSites(AstNode node)
-    {
-        if (node is MatchExpr { Subject: CallExpr subjectCall })
-            yield return subjectCall;
-        foreach (var child in AstWalk.Children(node))
-            foreach (var site in FindMatchSubjectCallSites(child))
-                yield return site;
-    }
-
-    /// <summary>
-    /// Yields every resolvable call site in an expression tree: calls whose
-    /// target is a bare identifier (<c>Fn(x)</c>) or a qualified identifier
-    /// (<c>E1.Fn(x)</c> — an import alias or module path). Qualified targets
-    /// were previously invisible, so an alias-qualified rejecter escaped the
-    /// call-graph obligations entirely (#468(b)). UFCS member calls are lowered
-    /// to bare static calls before this runs, so member-access targets carry no
-    /// resolvable rejection callee.
-    /// <para>
-    /// The walk recurses through the shared <see cref="AstWalk.Children"/>
-    /// surface — including the call's own children (target and arguments) — so
-    /// a rejecter reached through any expression form (if-expression branch,
-    /// list element, unary/index/table position, …) is seen, closing the
-    /// hand-enumerated-node-kinds hole in the #468 follow-up.
-    /// </para>
-    /// </summary>
-    private static IEnumerable<RejectionCallSite> FindCallSites(AstNode node)
-    {
-        if (node is CallExpr call)
-        {
-            switch (call.Target)
-            {
-                case IdentifierExpr id:
-                    yield return new RejectionCallSite(call, null, id.Name);
-                    break;
-                case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
-                    yield return new RejectionCallSite(
-                        call,
-                        string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)),
-                        qid.Parts[^1]);
-                    break;
-            }
-        }
-
-        foreach (var child in AstWalk.Children(node))
-            foreach (var site in FindCallSites(child))
-                yield return site;
-    }
 }
