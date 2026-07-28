@@ -302,6 +302,46 @@ public class ProjectionRejectionTests
     }
 
     [Fact]
+    public void RejectedVariant_SameNamedInAnotherUnion_IsClosedRejectionSetViolation()
+    {
+        // Two unions may each declare `Boom`. Comparing bare variant names lets
+        // `rejects E1` accept `reject E2.Boom`, and the emitter then produces
+        // `Result.Error<S, E1>(E2.Boom)` — C# CS1503. The closed set is a set of
+        // variants OF ONE UNION, so the comparison is on the resolved owner.
+        var diags = Contracts("""
+            module Test.P
+
+            error E1 { Boom }
+
+            error E2 { Boom }
+
+            union Ev {
+              A(N: Integer)
+            }
+
+            shape S { T: Integer }
+
+            projection S handles Ev rejects E1 {
+              init { T: 0 }
+              when A(evt) { reject E2.Boom; }
+
+              verify "aborts" {
+                [ Ev.A { N: 1 } ] rejects E2.Boom
+              }
+            }
+            """);
+
+        var d = Assert.Single(diags, x => x.Code == DiagnosticCodes.ClosedRejectionSetViolation);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+        Assert.Equal(
+            "Rejection 'Boom' is a variant of 'E2', not of 'E1', in projection 'S'",
+            d.Message);
+        // Points at the offending `reject`, not the projection header.
+        Assert.Equal(15, d.Location.Line);
+        Assert.Equal(17, d.Location.Column);
+    }
+
+    [Fact]
     public void UsedRejectionVariant_WithoutVerify_Warns()
     {
         var diags = Contracts("""

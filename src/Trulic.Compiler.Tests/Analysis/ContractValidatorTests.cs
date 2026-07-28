@@ -177,6 +177,95 @@ public class ContractValidatorTests
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.ClosedRejectionSetViolation);
     }
 
+    // Cross-union variant-name shadowing. Two unions may each declare `Boom`;
+    // comparing the bare variant name lets `rejects E1` accept `reject E2.Boom`,
+    // and codegen then emits `Result.Error<..., E1>(E2.Boom)` — CS1503. The
+    // closed set is a set of variants OF ONE UNION, so the comparison must be
+    // on the resolved owning declaration, not the name.
+    [Fact]
+    public void Function_RejectsSameNamedVariantOfAnotherUnion_ProducesTRULIC3004()
+    {
+        var diagnostics = ValidateSource("""
+            module Test.M
+
+            error E1 { Boom }
+
+            error E2 { Boom }
+
+            pure Process(n: Integer): Integer
+              rejects E1
+              verify "rows" {
+                (1) is 1
+                (0) rejects E2.Boom
+              }
+            {
+              reject E2.Boom;
+            }
+            """);
+
+        var d = Assert.Single(diagnostics, x => x.Code == DiagnosticCodes.ClosedRejectionSetViolation);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+        // Names the variant AND both unions, so the mismatch is visible.
+        Assert.Equal(
+            "Rejection 'Boom' is a variant of 'E2', not of 'E1', in function 'Process'",
+            d.Message);
+        // Points at the offending `reject`, not the function header.
+        Assert.Equal(14, d.Location.Line);
+        Assert.Equal(3, d.Location.Column);
+    }
+
+    [Fact]
+    public void Function_CheckClauseRejectingAnotherUnionsVariant_ProducesTRULIC3004()
+    {
+        var diagnostics = ValidateSource("""
+            module Test.M
+
+            error E1 { Boom }
+
+            error E2 { Boom }
+
+            pure Process(n: Integer): Integer
+              rejects E1
+              check n > 0 rejects E2.Boom
+              verify "rows" {
+                (1) is 1
+                (0) rejects E2.Boom
+              }
+            { return n; }
+            """);
+
+        var d = Assert.Single(diagnostics, x => x.Code == DiagnosticCodes.ClosedRejectionSetViolation);
+        Assert.Equal(
+            "Rejection 'Boom' is a variant of 'E2', not of 'E1', in function 'Process'",
+            d.Message);
+        Assert.Equal(9, d.Location.Line);
+        Assert.Equal(15, d.Location.Column);
+    }
+
+    [Fact]
+    public void Function_RejectsItsOwnUnionsVariant_ProducesNoClosedSetViolation()
+    {
+        var diagnostics = ValidateSource("""
+            module Test.M
+
+            error E1 { Boom }
+
+            error E2 { Boom }
+
+            pure Process(n: Integer): Integer
+              rejects E1
+              verify "rows" {
+                (1) is 1
+                (0) rejects E1.Boom
+              }
+            {
+              reject E1.Boom;
+            }
+            """);
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.ClosedRejectionSetViolation);
+    }
+
     // =========================================================================
     // Dead contract members
     // =========================================================================
