@@ -29,13 +29,16 @@ pure Area(s: Shape): Integer
     };
 }
 
-/// GUARDED positional destructuring — the form §4.7.6 documents. The guard
-/// reads the payload the pattern bound, and a false guard falls through to the
-/// next arm on the same variant.
+/// GUARDED destructuring — the form §4.7.6 documents. The guard reads the
+/// payload the pattern bound, and a false guard falls through to the next arm
+/// on the same variant. Both spellings appear: positional for the one-field
+/// variant, named record for the two-field one (positional is forbidden there
+/// by TRULIC2067).
 pure Label(s: Shape): String
     verify "guard reads the bound payload" {
         (Shape.Circle(20)) == "big circle"
         (Shape.Circle(2)) == "circle"
+        (Shape.Rect { Width: 3, Height: 3 }) == "square"
         (Shape.Rect { Width: 3, Height: 4 }) == "rect"
         (Shape.Point) == "point"
     }
@@ -43,6 +46,7 @@ pure Label(s: Shape): String
     return match s {
         Circle(r) when r > 10 => "big circle"
         Circle(_) => "circle"
+        Rect { Width: w, Height: h } when w == h => "square"
         Rect { Width: _, Height: _ } => "rect"
         Point() => "point"
     };
@@ -55,7 +59,8 @@ pure Describe(s: Shape): String
         (Shape.Circle(0)) == "flat"
         (Shape.Circle(9)) == "big"
         (Shape.Circle(1)) == "small"
-        (Shape.Rect { Width: 2, Height: 7 }) == "rect"
+        (Shape.Rect { Width: 2, Height: 7 }) == "tall"
+        (Shape.Rect { Width: 7, Height: 2 }) == "wide"
         (Shape.Point) == "dot"
     }
 {
@@ -69,8 +74,11 @@ pure Describe(s: Shape): String
         Circle(_) => {
             return "small";
         }
+        Rect { Width: w, Height: h } when h > w => {
+            return "tall";
+        }
         Rect { Width: _, Height: _ } => {
-            return "rect";
+            return "wide";
         }
         _ => {
             return "dot";

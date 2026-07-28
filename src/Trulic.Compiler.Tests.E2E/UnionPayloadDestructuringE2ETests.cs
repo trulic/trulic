@@ -85,7 +85,19 @@ public class UnionPayloadDestructuringE2ETests
     {
         // `Point()` — positional destructuring of a variant with no payload.
         Assert.Equal("point", Invoke("Label", Point()));
-        Assert.Equal("rect", Invoke("Label", Rect(3, 4)));
+    }
+
+    [Theory]
+    [InlineData(3L, 3L, "square")]
+    [InlineData(3L, 4L, "rect")]   // guard false → falls through
+    [InlineData(4L, 3L, "rect")]
+    public void GuardedNamedRecordArm_GuardReadsBothBoundFields(
+        long width, long height, string expected)
+    {
+        // `Rect { Width: w, Height: h } when w == h` — a two-field variant CANNOT
+        // be destructured positionally (TRULIC2067), so the named form is the only
+        // way to guard on its payload. Both bindings must reach the guard.
+        Assert.Equal(expected, Invoke("Label", Rect(width, height)));
     }
 
     // -----------------------------------------------------------------------
@@ -103,10 +115,19 @@ public class UnionPayloadDestructuringE2ETests
         Assert.Equal(expected, Invoke("Describe", Circle(radius)));
     }
 
+    [Theory]
+    [InlineData(2L, 7L, "tall")]
+    [InlineData(7L, 2L, "wide")]   // guard false → next arm on the same variant
+    [InlineData(5L, 5L, "wide")]
+    public void StatementShapedMatch_GuardedNamedRecordArm(
+        long width, long height, string expected)
+    {
+        Assert.Equal(expected, Invoke("Describe", Rect(width, height)));
+    }
+
     [Fact]
     public void StatementShapedMatch_CoversRemainingVariants()
     {
-        Assert.Equal("rect", Invoke("Describe", Rect(2, 7)));
         Assert.Equal("dot", Invoke("Describe", Point()));
     }
 

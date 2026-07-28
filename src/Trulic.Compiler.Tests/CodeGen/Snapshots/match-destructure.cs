@@ -197,15 +197,18 @@ public static class MatchDestructureFunctions
     }
 
     /// <summary>
-    /// GUARDED positional destructuring — the form §4.7.6 documents. The guard
-    /// reads the payload the pattern bound, and a false guard falls through to the
-    /// next arm on the same variant.
+    /// GUARDED destructuring — the form §4.7.6 documents. The guard reads the
+    /// payload the pattern bound, and a false guard falls through to the next arm
+    /// on the same variant. Both spellings appear: positional for the one-field
+    /// variant, named record for the two-field one (positional is forbidden there
+    /// by TRULIC2067).
     /// </summary>
     /// <remarks>
     /// <para><strong>Verified behavior:</strong></para>
     /// <list type="bullet">
     ///   <item><description>guard reads the bound payload: Shape.Circle(20) == &quot;big circle&quot;</description></item>
     ///   <item><description>guard reads the bound payload: Shape.Circle(2) == &quot;circle&quot;</description></item>
+    ///   <item><description>guard reads the bound payload: Shape.Rect { Width: 3, Height: 3 } == &quot;square&quot;</description></item>
     ///   <item><description>guard reads the bound payload: Shape.Rect { Width: 3, Height: 4 } == &quot;rect&quot;</description></item>
     ///   <item><description>guard reads the bound payload: Shape.Point == &quot;point&quot;</description></item>
     /// </list>
@@ -217,8 +220,9 @@ public static class MatchDestructureFunctions
         {
             Shape.Variants.Circle { Radius: var r } when Trulic.Runtime.Verification.VerificationContext.RecordGuard(1, 0, 1, (r > 10)) => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, "big circle"),
             Shape.Variants.Circle { Radius: _ } => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, "circle"),
-            Shape.Variants.Rect { Width: _, Height: _ } => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 2, "rect"),
-            Shape.Variants.Point => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 3, "point"),
+            Shape.Variants.Rect { Width: var w, Height: var h } when Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, (w == h)) => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 2, "square"),
+            Shape.Variants.Rect { Width: _, Height: _ } => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 3, "rect"),
+            Shape.Variants.Point => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 4, "point"),
             _ => throw new InvalidOperationException("Non-exhaustive match")
         };
     }
@@ -233,7 +237,8 @@ public static class MatchDestructureFunctions
     ///   <item><description>statement-shaped destructuring: Shape.Circle(0) == &quot;flat&quot;</description></item>
     ///   <item><description>statement-shaped destructuring: Shape.Circle(9) == &quot;big&quot;</description></item>
     ///   <item><description>statement-shaped destructuring: Shape.Circle(1) == &quot;small&quot;</description></item>
-    ///   <item><description>statement-shaped destructuring: Shape.Rect { Width: 2, Height: 7 } == &quot;rect&quot;</description></item>
+    ///   <item><description>statement-shaped destructuring: Shape.Rect { Width: 2, Height: 7 } == &quot;tall&quot;</description></item>
+    ///   <item><description>statement-shaped destructuring: Shape.Rect { Width: 7, Height: 2 } == &quot;wide&quot;</description></item>
     ///   <item><description>statement-shaped destructuring: Shape.Point == &quot;dot&quot;</description></item>
     /// </list>
     /// </remarks>
@@ -257,14 +262,19 @@ public static class MatchDestructureFunctions
                 Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 2);
                 return "small";
             }
-            case Shape.Variants.Rect { Width: _, Height: _ }:
+            case Shape.Variants.Rect { Width: var w, Height: var h } when Trulic.Runtime.Verification.VerificationContext.RecordGuard(2, 0, 1, (h > w)):
             {
                 Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 3);
-                return "rect";
+                return "tall";
+            }
+            case Shape.Variants.Rect { Width: _, Height: _ }:
+            {
+                Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 4);
+                return "wide";
             }
             default:
             {
-                Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 4);
+                Trulic.Runtime.Verification.VerificationContext.RecordBranch(0, 5);
                 return "dot";
             }
         }
