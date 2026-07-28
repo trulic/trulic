@@ -239,7 +239,7 @@ public class ContractValidatorTests
             "Rejection 'Boom' is a variant of 'E2', not of 'E1', in function 'Process'",
             d.Message);
         Assert.Equal(9, d.Location.Line);
-        Assert.Equal(15, d.Location.Column);
+        Assert.Equal(23, d.Location.Column);
     }
 
     [Fact]

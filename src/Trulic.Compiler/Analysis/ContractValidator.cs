@@ -225,9 +225,10 @@ public sealed class ContractValidator
 
         var rejectsTypeName = projection.Rejects.Name;
         var declaredVariants = GetErrorVariants(rejectsTypeName);
-        var usedVariants = new HashSet<string>(StringComparer.Ordinal);
+        var uses = new List<RejectionUse>();
         foreach (var handler in projection.Handlers)
-            usedVariants.UnionWith(CollectRejectVariants(handler.Body));
+            uses.AddRange(CollectRejectionUses(handler.Body));
+        var usedVariants = new HashSet<string>(uses.Select(u => u.Variant), StringComparer.Ordinal);
 
         // Obligation: each rejection a handler can produce owes a verify row.
         foreach (var used in usedVariants)
@@ -242,21 +243,13 @@ public sealed class ContractValidator
             }
         }
 
+        // Obligation: closed rejection set.
+        ValidateClosedRejectionSet(
+            uses, rejectsTypeName, declaredVariants,
+            $"projection '{projection.Name}'", projection.Location);
+
         if (declaredVariants is null)
             return;
-
-        // Obligation: closed rejection set.
-        foreach (var used in usedVariants)
-        {
-            if (!declaredVariants.Contains(used))
-            {
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.ClosedRejectionSetViolation,
-                    $"Rejection '{used}' is not a variant of '{rejectsTypeName}' in projection '{projection.Name}'",
-                    DiagnosticSeverity.Error,
-                    projection.Location));
-            }
-        }
 
         // Obligation: dead contract members.
         foreach (var declared in declaredVariants)
@@ -474,15 +467,16 @@ public sealed class ContractValidator
         // body, plus check clauses — `check ... rejects V` constructs V
         // through the emitted guard, so V is producible (and still owes a
         // rejection verify row via obligation 2).
-        var usedVariants = func.Body is not null
-            ? CollectRejectVariants(func.Body)
-            : new HashSet<string>();
+        var uses = func.Body is not null
+            ? CollectRejectionUses(func.Body)
+            : new List<RejectionUse>();
         foreach (var check in func.Checks)
         {
-            var checkVariant = ExtractVariantName(check.RejectsExpr);
-            if (checkVariant is not null)
-                usedVariants.Add(checkVariant);
+            var checkUse = DescribeRejectionUse(check.RejectsExpr, check.RejectsExpr.Location);
+            if (checkUse is not null)
+                uses.Add(checkUse.Value);
         }
+        var usedVariants = new HashSet<string>(uses.Select(u => u.Variant), StringComparer.Ordinal);
 
         // Obligation 2: each rejection kind used must have a verification
         foreach (var used in usedVariants)
@@ -498,20 +492,12 @@ public sealed class ContractValidator
         }
 
         // Obligation 3: closed rejection set
+        ValidateClosedRejectionSet(
+            uses, rejectsTypeName, declaredVariants,
+            $"function '{func.Name}'", func.Location);
+
         if (declaredVariants is not null)
         {
-            foreach (var used in usedVariants)
-            {
-                if (!declaredVariants.Contains(used))
-                {
-                    _diagnostics.Add(new Diagnostic(
-                        DiagnosticCodes.ClosedRejectionSetViolation,
-                        $"Rejection '{used}' is not a variant of '{rejectsTypeName}' in function '{func.Name}'",
-                        DiagnosticSeverity.Error,
-                        func.Location));
-                }
-            }
-
             // Obligation 4: dead contract members
             foreach (var declared in declaredVariants)
             {
@@ -555,29 +541,115 @@ public sealed class ContractValidator
     }
 
     /// <summary>
-    /// Variant names of every <c>reject</c> statement under a body, found via
-    /// the shared <see cref="AstWalk.Children"/> surface so a reject nested in
-    /// any expression or statement form is reached (a hand-enumerated walk
-    /// silently missed whole node kinds — the #468 traversal-hole class).
+    /// One rejection the code can produce: the bare variant name, the union it
+    /// was written against (<c>null</c> when written bare, e.g. an
+    /// <c>ExternFault</c> alias), and where it was written.
     /// </summary>
-    private static HashSet<string> CollectRejectVariants(AstNode root)
+    private readonly record struct RejectionUse(string Variant, string? Union, SourceLocation Location);
+
+    /// <summary>
+    /// Every <c>reject</c> statement under a body, found via the shared
+    /// <see cref="AstWalk.Children"/> surface so a reject nested in any
+    /// expression or statement form is reached (a hand-enumerated walk silently
+    /// missed whole node kinds — the #468 traversal-hole class).
+    /// </summary>
+    private static List<RejectionUse> CollectRejectionUses(AstNode root)
     {
-        var variants = new HashSet<string>(StringComparer.Ordinal);
+        var uses = new List<RejectionUse>();
         Collect(root);
-        return variants;
+        return uses;
 
         void Collect(AstNode node)
         {
-            if (node is RejectStatement reject)
+            if (node is RejectStatement reject
+                && DescribeRejectionUse(reject.Error, reject.Location) is { } use)
             {
-                var name = ExtractVariantName(reject.Error);
-                if (name is not null)
-                    variants.Add(name);
+                uses.Add(use);
             }
             foreach (var child in AstWalk.Children(node))
                 Collect(child);
         }
     }
+
+    /// <summary>
+    /// Splits a written rejection value into its variant and the union it names.
+    /// <c>E2.Boom</c> and <c>E2.Boom { ... }</c> both yield <c>("Boom", "E2")</c>;
+    /// a bare <c>Boom</c> yields a null union.
+    /// </summary>
+    private static RejectionUse? DescribeRejectionUse(AstNode error, SourceLocation location) => error switch
+    {
+        QualifiedIdentifierExpr q => new RejectionUse(
+            q.Parts[^1],
+            q.Parts.Count > 1 ? string.Join(".", q.Parts.Take(q.Parts.Count - 1)) : null,
+            location),
+        IdentifierExpr id => new RejectionUse(id.Name, null, location),
+        CallExpr call => DescribeRejectionUse(call.Target, location),
+        ConstructExpr construct => new RejectionUse(
+            LastSegment(construct.Type.Name),
+            QualifierOf(construct.Type.Name),
+            location),
+        _ => null,
+    };
+
+    private static string? QualifierOf(string qualified)
+    {
+        var idx = qualified.LastIndexOf('.');
+        return idx <= 0 ? null : qualified.Substring(0, idx);
+    }
+
+    /// <summary>
+    /// The closed rejection set: a <c>reject</c> may only produce a variant of
+    /// the declared union. The comparison is on the RESOLVED owning declaration,
+    /// not the bare variant name — two unions may each declare <c>Boom</c>, and
+    /// a name-only comparison lets <c>rejects E1</c> accept <c>reject E2.Boom</c>
+    /// and hands the emitter a value whose type does not match the declared
+    /// <c>Result</c> error parameter (C# CS1503 at build time). When the written
+    /// union resolves to a different error declaration the diagnostic names both
+    /// unions, so the mismatch is readable; otherwise it falls back to plain
+    /// variant membership. Both spellings are reported at the offending site.
+    /// </summary>
+    private void ValidateClosedRejectionSet(
+        IReadOnlyList<RejectionUse> uses,
+        string rejectsTypeName,
+        HashSet<string>? declaredVariants,
+        string subject,
+        SourceLocation fallbackLocation)
+    {
+        var declaredUnion = ResolveErrorDecl(rejectsTypeName);
+        var reported = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var use in uses)
+        {
+            var key = (use.Union ?? "") + "." + use.Variant;
+            if (!reported.Add(key))
+                continue;
+
+            if (declaredUnion is not null
+                && use.Union is not null
+                && ResolveErrorDecl(use.Union) is { } writtenUnion
+                && !ReferenceEquals(writtenUnion, declaredUnion))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ClosedRejectionSetViolation,
+                    $"Rejection '{use.Variant}' is a variant of '{use.Union}', not of '{rejectsTypeName}', in {subject}",
+                    DiagnosticSeverity.Error,
+                    use.Location));
+                continue;
+            }
+
+            if (declaredVariants is not null && !declaredVariants.Contains(use.Variant))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.ClosedRejectionSetViolation,
+                    $"Rejection '{use.Variant}' is not a variant of '{rejectsTypeName}' in {subject}",
+                    DiagnosticSeverity.Error,
+                    fallbackLocation));
+            }
+        }
+    }
+
+    private ErrorDecl? ResolveErrorDecl(string name) =>
+        _symbols.ResolveType(name)?.Declaration as ErrorDecl;
 
     /// <summary>Extract a variant name from a reject/verify expression.</summary>
     private static string? ExtractVariantName(AstNode node)

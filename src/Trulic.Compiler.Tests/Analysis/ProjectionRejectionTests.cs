@@ -296,9 +296,12 @@ public class ProjectionRejectionTests
 
         var d = Assert.Single(diags, x => x.Code == DiagnosticCodes.ClosedRejectionSetViolation);
         Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+        // The written union resolves, so the message names both unions.
         Assert.Equal(
-            "Rejection 'Nope' is not a variant of 'LedgerError' in projection 'Ledger'",
+            "Rejection 'Nope' is a variant of 'OtherError', not of 'LedgerError', in projection 'Ledger'",
             d.Message);
+        Assert.Equal(11, d.Location.Line);
+        Assert.Equal(5, d.Location.Column);
     }
 
     [Fact]
