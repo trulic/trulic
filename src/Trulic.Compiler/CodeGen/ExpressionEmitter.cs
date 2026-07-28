@@ -1414,7 +1414,7 @@ public static class ExpressionEmitter
     /// target does not name a variant visible to this module, or when the
     /// pattern's arity does not match the variant's declared payload. Inventing
     /// or dropping field names there would silently mis-bind; the arity mismatch
-    /// is refused up front by <c>TRULIC2095</c>, so a compiled program never
+    /// is refused up front by <c>TRULIC2096</c>, so a compiled program never
     /// reaches the fallback.
     /// </para>
     /// </summary>

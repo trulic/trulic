@@ -359,7 +359,7 @@ public class VariantConstructionAnalyzerTests
     }
 
     // -------------------------------------------------------------------------
-    // TRULIC2095 — positional arity (#586). Positional application is legal at
+    // TRULIC2096 — positional arity (#586). Positional application is legal at
     // 0–1 payload fields (TRULIC2067 owns arity >= 2), so THIS is where a wrong
     // argument count must be refused. Untreated it reached codegen and leaked a
     // raw Roslyn CS0246/CS1501 with nothing pointing at the Trulic cause.
@@ -510,6 +510,20 @@ public class VariantConstructionAnalyzerTests
 
         var d = Assert.Single(diags);
         Assert.Equal(DiagnosticCodes.PositionalVariantConstruction, d.Code);
+    }
+
+    [Fact]
+    public void PositionalVariantArity_IsNonOverridable()
+    {
+        // Band membership is by numeric RANGE, not an explicit code list: only
+        // the three deliberately-overridable band-2 codes are named in the
+        // dogfooded ConfigSeverityPolicy, and everything else in band 2 falls
+        // through its `(2, _) => false` row. Pinned here because the whole
+        // point of the diagnostic is that uncompilable host code cannot be
+        // silenced into shipping.
+        Assert.False(Trulic.Compiler.Config.ConfigSeverityPolicy
+            .ConfigSeverityPolicyFunctions.IsOverridable(
+                2, DiagnosticCodes.PositionalVariantArity));
     }
 
     [Fact]
