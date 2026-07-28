@@ -472,6 +472,64 @@ pure SameBasket(x: Basket, y: Basket): Boolean
     }
 
     // ----------------------------------------------------------------------
+    // The whole-module tier shares the substrate, so it inherits both halves:
+    // an entity check discharges through the identity projection, and an
+    // unexpandable one refuses with the same reason (never "operator").
+    // ----------------------------------------------------------------------
+
+    [Fact]
+    public void ModuleVc_CheckOverEntityEquality_Discharges()
+    {
+        var output = ModuleVcGenerator.Run(
+            new[] { TrulicParser.Parse(@"
+module Test.Eq
+
+entity Customer {
+  Id: String
+  Name: String
+}
+
+shape Pairing {
+  Left: Customer
+  Right: Customer
+  check Left == Right rejects Mismatched(String)
+}
+") },
+            new[] { "test.trulic" });
+
+        var checkVc = output.Results.Single(r =>
+            r.Claim == ModuleVcClaim.CheckSatisfiability && r.TargetFunction.EndsWith("Pairing", System.StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Verified, checkVc.State);
+    }
+
+    [Fact]
+    public void ModuleVc_CheckOverUnexpandableEquality_RefusesWithTheEqualityReason()
+    {
+        var output = ModuleVcGenerator.Run(
+            new[] { TrulicParser.Parse(@"
+module Test.Eq
+
+shape Basket {
+  Items: List<String>
+  Owner: String
+}
+
+shape Pairing {
+  Left: Basket
+  Right: Basket
+  check Left == Right rejects Mismatched(String)
+}
+") },
+            new[] { "test.trulic" });
+
+        var checkVc = output.Results.Single(r =>
+            r.Claim == ModuleVcClaim.CheckSatisfiability && r.TargetFunction.EndsWith("Pairing", System.StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Refused, checkVc.State);
+        Assert.Equal(VerificationFailureReason.EqualityInexpressible, checkVc.Reason);
+        Assert.Contains("Basket.Items", checkVc.Message, System.StringComparison.Ordinal);
+    }
+
+    // ----------------------------------------------------------------------
     // The encoding must not over-claim: entity equality says the identity
     // fields agree and nothing else.
     // ----------------------------------------------------------------------

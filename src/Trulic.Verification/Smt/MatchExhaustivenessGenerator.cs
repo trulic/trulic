@@ -257,7 +257,7 @@ internal static class MatchExhaustivenessGenerator
                 Message: $"refused by match-exhaustiveness encoder: {ex.Message}",
                 TargetFunction: target,
                 Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
-                Reason: VerificationFailureReason.RefusedOperator,
+                Reason: ModuleVcGenerator.RefusalReasonFor(ex),
                 Tier: VcTier.Fast);
         }
         catch (System.Exception ex)

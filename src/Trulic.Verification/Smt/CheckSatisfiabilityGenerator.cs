@@ -149,7 +149,7 @@ internal static class CheckSatisfiabilityGenerator
         }
         catch (EncoderUnknownException ex)
         {
-            return RefusedResult(subject, ex.Message);
+            return RefusedResult(subject, ex.Message, ModuleVcGenerator.RefusalReasonFor(ex));
         }
         catch (System.Exception ex)
         {
@@ -207,7 +207,7 @@ internal static class CheckSatisfiabilityGenerator
         }
         catch (EncoderUnknownException ex)
         {
-            return RefusedResult(subject, ex.Message);
+            return RefusedResult(subject, ex.Message, ModuleVcGenerator.RefusalReasonFor(ex));
         }
         catch (System.Exception ex)
         {
@@ -336,7 +336,8 @@ internal static class CheckSatisfiabilityGenerator
     // Fast: a Background-enumerated subject (uninterpreted base sort) that
     // refuses or throws must still report Background, or the descriptor and the
     // discharged row disagree on tier (#311 review).
-    private static VerificationResult RefusedResult(ModuleVcSubject subject, string detail)
+    private static VerificationResult RefusedResult(
+        ModuleVcSubject subject, string detail, VerificationFailureReason reason)
         => new(
             EntryName: subject.EntryName,
             SourceFile: subject.SourceFile,
@@ -346,7 +347,7 @@ internal static class CheckSatisfiabilityGenerator
             Message: $"refused by check-satisfiability encoder: {detail}",
             TargetFunction: subject.TargetFunction,
             Claim: ModuleVcClaim.CheckSatisfiability,
-            Reason: VerificationFailureReason.RefusedOperator,
+            Reason: reason,
             Tier: subject.Tier);
 
     private static VerificationResult EncoderErrorResult(ModuleVcSubject subject, string detail)

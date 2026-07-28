@@ -310,7 +310,7 @@ internal static class DecisionTableGenerator
         catch (EncoderUnknownException ex)
         {
             return Refused(subject, ModuleVcClaim.DecisionTableCoverage,
-                VerificationFailureReason.RefusedOperator,
+                ModuleVcGenerator.RefusalReasonFor(ex),
                 $"refused by decision-table encoder: {ex.Message}");
         }
         catch (System.Exception ex)
@@ -558,7 +558,7 @@ internal static class DecisionTableGenerator
         catch (EncoderUnknownException ex)
         {
             return Refused(subject, ModuleVcClaim.DecisionTableReachability,
-                VerificationFailureReason.RefusedOperator,
+                ModuleVcGenerator.RefusalReasonFor(ex),
                 $"refused by decision-table encoder: {ex.Message}");
         }
         catch (System.Exception ex)
