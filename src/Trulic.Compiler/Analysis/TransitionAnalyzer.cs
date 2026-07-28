@@ -1227,13 +1227,15 @@ public static class TransitionAnalyzer
         // moving the totality check above the wildcard return (below) would
         // otherwise make every `_`-terminated match pay for that scan — a
         // compile-time regression against main, where the return came first.
-        // The totality check needs the subject only if some arm is guarded, and
-        // it returns immediately when none is; the variant loop needs it only
-        // when there is no unguarded wildcard.
-        var hasGuardedArm = match.Arms.Any(a => a.Guard is not null);
-        var subject = hasGuardedArm || !hasUnguardedWildcard
-            ? ResolveMatchSubject(match, paramTypes, symbols)
-            : null;
+        //
+        // An unguarded wildcard settles both consumers without the subject: it
+        // closes the match for the totality check (which returns on the arms
+        // alone) and it short-circuits the TRULIC2077 variant loop below. So a
+        // `_`-terminated match never pays for resolution, including the
+        // idiomatic `… _ when p => …; _ => …` shape (Copilot, PR #598).
+        var subject = hasUnguardedWildcard
+            ? null
+            : ResolveMatchSubject(match, paramTypes, symbols);
 
         // #587: a guarded arm cannot close a match. Runs whether or not the
         // subject resolves to a union, because the defect is the guard, not the
@@ -1363,6 +1365,14 @@ public static class TransitionAnalyzer
             .Where(a => a.Arm.Guard is not null)
             .ToList();
         if (guardedArms.Count == 0)
+            return;
+
+        // An unguarded `_` closes the match whatever the subject's domain is, so
+        // ask the owner before paying for domain resolution. This keeps the
+        // owner authoritative — its `_` closer is what decides, and is now the
+        // branch that short-circuits — while skipping a resolution whose answer
+        // cannot change the outcome (Copilot, PR #598).
+        if (MatchArmSubsumption.ClosedByUnguardedArms(match, null, subjectIsBoolean: false))
             return;
 
         // The subject must be POSITIVELY typed. When it is not, there is no
