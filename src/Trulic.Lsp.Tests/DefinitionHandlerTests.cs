@@ -62,6 +62,24 @@ public class DefinitionHandlerTests
     }
 
     [Fact]
+    public void Handle_OnNfdReference_ResolvesToNfcDeclaration()
+    {
+        // #579: identifiers are NFC-normalized at lex time, so a reference
+        // typed in NFD (e + combining U+0301) resolves to a declaration saved
+        // in NFC. Position mapping still works because token spans cover the
+        // raw (NFD) source characters.
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument("file:///nfc.trulic",
+            "module Test.Nfc\n\ntype Caf\u00e9: String\n\nshape Menu {\n    Name: Cafe\u0301\n}\n");
+
+        // The NFD "Caf<e + U+0301>" in "Name: ..." on line 6.
+        var result = DefinitionResolver.Resolve(workspace, "file:///nfc.trulic", 6, 12);
+        Assert.NotNull(result);
+        // Points to "type Caf\u00e9: String" (NFC) on line 3.
+        Assert.Equal(3, result.Line);
+    }
+
+    [Fact]
     public void Handle_OnUnionReference_ReturnsUnionLocation()
     {
         var workspace = CreateWorkspace();
