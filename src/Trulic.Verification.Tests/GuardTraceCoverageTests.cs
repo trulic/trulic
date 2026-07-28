@@ -176,19 +176,26 @@ public class GuardTraceCoverageTests : IDisposable
     }
 
     [Fact]
-    public void UnreachableObligation_SaysSo_InsteadOfAskingForMoreRows()
+    public void ModelledLimit_IsReported_AsAPossibility_NotAnImpossibilityClaim()
     {
         // The blind spot #403 does not close: `&&` inside an `if` condition is
         // charged to TCC but never recorded. Eight of them make the function
-        // owe 3 distinct traces while its single `if` can only ever produce 2,
-        // whatever the rows do. Enough rows are present to clear the
-        // analyze-time count precondition, so the runtime checker speaks — and
-        // it must not tell the author to add rows that cannot exist.
+        // owe 3 distinct traces while its single `if` records only 2, whatever
+        // the rows do. Enough rows are present to clear the analyze-time count
+        // precondition, so the runtime checker speaks.
+        //
+        // What it may NOT say is that no rows can satisfy the requirement:
+        // AchievableDistinctTraces is a model of the recorded decision points,
+        // not a bound on them (see
+        // ModelledLimit_CanUndercount_WhatTheRuntimeActuallyRecords), so an
+        // impossibility claim would sometimes tell an author to rewrite working
+        // code. Nor may it name `if` conditions as the cause: the same shortfall
+        // arises with no `if` in the function at all.
         var run = RunSource("Unreachable.trulic", """
             module Test.Unreachable
 
             pure Gate(a: Boolean, b: Boolean, c: Boolean, d: Boolean, e: Boolean, f: Boolean, g: Boolean, h: Boolean, i: Boolean): Integer
-              verify "three rows, two reachable traces" {
+              verify "three rows, two recorded traces" {
                 (true, true, true, true, true, true, true, true, true) == 1
                 (false, true, true, true, true, true, true, true, true) == 0
                 (true, false, true, true, true, true, true, true, true) == 0
@@ -207,8 +214,58 @@ public class GuardTraceCoverageTests : IDisposable
 
         var diagnostic = Assert.Single(
             run.Diagnostics, d => d.Code == DiagnosticCodes.InsufficientHappyPathDistinctTraces);
-        Assert.Contains("can produce at most 2 distinct trace(s)", diagnostic.Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("add row(s)", diagnostic.Message, StringComparison.Ordinal);
+        // The modelled limit is surfaced...
+        Assert.Contains("at most 2 distinct trace(s)", diagnostic.Message, StringComparison.Ordinal);
+        // ...hedged, never as a fact...
+        Assert.Contains("may not be reachable", diagnostic.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("no set of rows can satisfy", diagnostic.Message, StringComparison.Ordinal);
+        // ...without blaming a construct the checker did not look for...
+        Assert.DoesNotContain("`&&`", diagnostic.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("if", diagnostic.Message.Replace("verify", "", StringComparison.Ordinal), StringComparison.Ordinal);
+        // ...and the actionable advice survives.
+        Assert.Contains("add row(s) that exercise different paths", diagnostic.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ModelledLimit_CanUndercount_WhatTheRuntimeActuallyRecords()
+    {
+        // Why the message may not claim impossibility: the model charges a
+        // guarded arm only its guard's true/false paths, but a guarded arm with
+        // a NON-TOTAL pattern also has a pattern-miss path that records nothing
+        // from the guard — a reachable fingerprint the model never counts. Here
+        // the requirement (4) exceeds the modelled count (3), yet four rows
+        // really do produce four distinct traces and the function verifies
+        // clean.
+        var run = RunSource("Undercount.trulic", """
+            module Test.Undercount
+
+            pure Pick(n: Integer, z: Boolean, a: Boolean, b: Boolean, c: Boolean, d: Boolean, e: Boolean, f: Boolean, g: Boolean, h: Boolean, i: Boolean, j: Boolean, k: Boolean, l: Boolean): Integer
+              verify "four reachable traces" {
+                (0, true, true, true, true, true, true, true, true, true, true, true, true, true) == 1
+                (0, false, true, true, true, true, true, true, true, true, true, true, true, true) == 2
+                (5, true, true, true, true, true, true, true, true, true, true, true, true, true) == 2
+                (5, true, false, true, true, true, true, true, true, true, true, true, true, true) == 3
+              }
+            {
+              if (a && b && c && d && e && f && g && h && i && j && k && l) {
+                return match n {
+                  0 when z => 1
+                  _ => 2
+                };
+              }
+              return 3;
+            }
+            """);
+
+        var func = Function(run, "Pick");
+        Assert.Equal(15, ComplexityAnalyzer.ComputeTCC(func));
+        Assert.Equal(4, ComplexityAnalyzer.RequiredDistinctTraces(func));
+        Assert.Equal(3, BranchSites.AchievableDistinctTraces(func));
+
+        // Four rows, four distinct fingerprints — the model undercounted.
+        Assert.Equal(4, DistinctFingerprints(run, "Test.Undercount.Pick"));
+        var errors = Errors(run);
+        Assert.True(errors.Count == 0, "Unexpected diagnostics:\n" + Render(errors));
     }
 
     // Regression: a match with no guards keeps the arm-index-only fingerprint —

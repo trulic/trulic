@@ -610,4 +610,42 @@ public class TrulicCoverageTests : IDisposable
         Assert.Equal(2, byLine[8].TotalOutcomes);
         Assert.Equal(1, byLine[10].Hits);
     }
+
+    // Line numbers are load-bearing: assertions below reference them.
+    private const string GuardWithNestedMatchSource = """
+        module Test.CoverageGuardNested
+
+        pure Pick(n: Integer, m: Integer): Integer
+          verify "both guard polarities" {
+            (1, 0) == 1
+            (1, 5) == 0
+          }
+        {
+          return match n {
+            _ when (match m { 0 => true, _ => false }) => 1
+            _ => 0
+          };
+        }
+        """;
+
+    [Fact]
+    public void GuardAndNestedMatchOnOneLine_BothReportTheirOwnOutcomes()
+    {
+        // A guard whose whole condition is a `match` puts two decision sites at
+        // the same (line, column). Keying coverage by location alone made one
+        // shadow the other, so a guard outcome could sit uncovered while the
+        // line reported 100%.
+        var run = RunSource("GuardNested.trulic", GuardWithNestedMatchSource);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+        var byLine = fn.Lines.ToDictionary(l => l.Line);
+
+        // Line 9 hosts the nested match (2 arms, both taken) and the guard
+        // (one true/false pair for its single leaf, both taken): 4 outcomes.
+        Assert.True(byLine[9].IsBranchLine);
+        Assert.Equal(4, byLine[9].TotalOutcomes);
+        Assert.Equal(4, byLine[9].CoveredOutcomes);
+    }
 }
