@@ -357,4 +357,177 @@ public class VariantConstructionAnalyzerTests
         Assert.Equal(DiagnosticCodes.PositionalVariantConstruction, d.Code);
         Assert.Contains("Rect", d.Message);
     }
+
+    // -------------------------------------------------------------------------
+    // TRULIC2095 — positional arity (#586). Positional application is legal at
+    // 0–1 payload fields (TRULIC2067 owns arity >= 2), so THIS is where a wrong
+    // argument count must be refused. Untreated it reached codegen and leaked a
+    // raw Roslyn CS0246/CS1501 with nothing pointing at the Trulic cause.
+    // -------------------------------------------------------------------------
+
+    private const string ShapeUnion = """
+        union Shape {
+          Circle(Radius: Integer)
+          Point
+        }
+        """;
+
+    [Fact]
+    public void PositionalPattern_TooManyArguments_ForOneFieldVariant_IsRejected()
+    {
+        var diags = Analyze($$"""
+            module Test
+            {{ShapeUnion}}
+            pure Area(s: Shape): Integer {
+              return match s {
+                Circle(a, b) => 1,
+                _ => 0,
+              };
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal("TRULIC2095", d.Code);
+        Assert.Equal(DiagnosticSeverity.Error, d.Severity);
+        // Names the offending variant, its declared payload, and what was written.
+        Assert.Contains("Shape.Circle", d.Message);
+        Assert.Contains("1 payload field", d.Message);
+        Assert.Contains("2 argument", d.Message);
+        Assert.Contains("Radius", d.Message);
+        // Locates the offending application: `Circle(a, b)` on line 7, column 5.
+        Assert.Equal(7, d.Location.Line);
+        Assert.Equal(5, d.Location.Column);
+    }
+
+    [Fact]
+    public void PositionalPattern_ArgumentsOnUnitVariant_IsRejected()
+    {
+        var diags = Analyze($$"""
+            module Test
+            {{ShapeUnion}}
+            pure Area(s: Shape): Integer {
+              return match s {
+                Point(x) => 1,
+                _ => 0,
+              };
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal("TRULIC2095", d.Code);
+        Assert.Contains("Shape.Point", d.Message);
+        Assert.Contains("no payload", d.Message);
+        Assert.Contains("1 argument", d.Message);
+        Assert.Equal(7, d.Location.Line);
+        Assert.Equal(5, d.Location.Column);
+    }
+
+    [Fact]
+    public void PositionalConstruction_MissingArgument_IsRejected()
+    {
+        // The same rule holds in value position: `Shape.Circle()` builds nothing
+        // the factory can accept.
+        var diags = Analyze($$"""
+            module Test
+            {{ShapeUnion}}
+            pure Make(): Shape {
+              return Shape.Circle();
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal("TRULIC2095", d.Code);
+        Assert.Contains("Shape.Circle", d.Message);
+        Assert.Contains("1 payload field", d.Message);
+        Assert.Contains("0 arguments", d.Message);
+        Assert.Equal(6, d.Location.Line);
+        Assert.Equal(10, d.Location.Column);
+    }
+
+    [Fact]
+    public void EveryArityViolation_IsReported_NotJustTheFirst()
+    {
+        var diags = Analyze($$"""
+            module Test
+            {{ShapeUnion}}
+            pure Area(s: Shape): Integer {
+              return match s {
+                Circle(a, b) => 1,
+                Point(x) => 2,
+                _ => 0,
+              };
+            }
+            """);
+
+        var arity = diags.Where(d => d.Code == "TRULIC2095").ToList();
+        Assert.Equal(2, arity.Count);
+        Assert.Equal([7, 8], arity.Select(d => d.Location.Line).ToList());
+    }
+
+    [Fact]
+    public void MatchingArity_IsAccepted_ForEveryLegalPositionalForm()
+    {
+        // Arity 1 bound / discarded / literal, arity 0 with empty parens, and the
+        // qualified spellings — all legal, none may be flagged.
+        var diags = Analyze($$"""
+            module Test
+            {{ShapeUnion}}
+            pure Area(s: Shape): Integer {
+              return match s {
+                Circle(0) => 1,
+                Circle(_) => 2,
+                Shape.Circle(r) => r,
+                Point() => 3,
+                _ => 0,
+              };
+            }
+            pure Make(n: Integer): Shape {
+              return Shape.Circle(n);
+            }
+            """);
+        Assert.Empty(diags);
+    }
+
+    [Fact]
+    public void ArityViolation_AtTwoFields_ReportsOnlyTRULIC2067()
+    {
+        // A >=2-field variant applied positionally is already refused by
+        // TRULIC2067, whose message tells the author to use the named form. A
+        // second arity diagnostic would be noise pointing at the same fix.
+        var diags = Analyze($$"""
+            module Test
+            union Shape {
+              Rect(Width: Integer, Height: Integer)
+              Dot
+            }
+            pure Area(s: Shape): Integer {
+              return match s {
+                Rect(w) => w,
+                Dot => 0,
+              };
+            }
+            """);
+
+        var d = Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.PositionalVariantConstruction, d.Code);
+    }
+
+    [Fact]
+    public void UnresolvableTarget_IsNotFlagged()
+    {
+        // A bare name shared with a function is a real call, and a name that is
+        // no visible variant at all cannot be arity-checked. Both stay silent —
+        // guessing would false-positive on an unresolved import.
+        var diags = Analyze($$"""
+            module Test
+            {{ShapeUnion}}
+            pure Circle(n: Integer): Integer {
+              return n;
+            }
+            pure Use(n: Integer): Integer {
+              return Circle(n) + Circle(n);
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == "TRULIC2095");
+    }
 }

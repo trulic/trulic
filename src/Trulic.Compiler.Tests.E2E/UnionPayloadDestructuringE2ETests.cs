@@ -130,6 +130,46 @@ public class UnionPayloadDestructuringE2ETests
     }
 
     // -----------------------------------------------------------------------
+    // Error path: a pattern the lowering cannot serve must be refused by
+    // Trulic, not leaked as a Roslyn error over generated C# nobody wrote.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    // Too many bindings for the declared payload.
+    [InlineData("Circle(a, b)", "Shape.Circle", 8, 5)]
+    // Payload bindings on a unit variant.
+    [InlineData("Point(x)", "Shape.Point", 8, 5)]
+    public void WrongArityDestructure_IsRefusedByTheAnalysisPipeline(
+        string pattern, string variant, int line, int column)
+    {
+        // Asserted through the whole SemanticAnalyzer (not the analyzer in
+        // isolation) so the wiring is pinned too: without it the pipeline stayed
+        // silent and codegen produced source Roslyn rejected.
+        var module = TrulicParser.Parse($$"""
+            module Test.BadDestructure
+            union Shape {
+                Circle(Radius: Integer)
+                Point
+            }
+            pure Area(s: Shape): Integer {
+                return match s {
+                    {{pattern}} => 1
+                    _ => 0
+                };
+            }
+            """);
+
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Code == "TRULIC2095")
+            .ToList();
+
+        var d = Assert.Single(errors);
+        Assert.Contains(variant, d.Message, StringComparison.Ordinal);
+        Assert.Equal(line, d.Location.Line);
+        Assert.Equal(column, d.Location.Column);
+    }
+
+    // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------
 
