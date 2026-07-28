@@ -76,11 +76,10 @@ internal sealed class DeclaredEqualityModel
 
     private Plan Build(string typeName)
     {
-        var aggregate = _analysis.IsAmbiguousAggregate(typeName)
-            ? null
-            : _analysis.AggregateEqualityFor(typeName);
+        var ambiguous = _analysis.IsAmbiguousAggregate(typeName);
+        var aggregate = ambiguous ? null : _analysis.AggregateEqualityFor(typeName);
 
-        var declared = _analysis.IsAmbiguousAggregate(typeName)
+        var declared = ambiguous
             ? SmtEncodingPolicy.TypeDeclKind.Ambiguous
             : aggregate is null
                 ? SmtEncodingPolicy.TypeDeclKind.Undeclared
