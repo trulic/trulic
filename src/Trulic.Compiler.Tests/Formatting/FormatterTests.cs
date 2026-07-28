@@ -206,4 +206,30 @@ public class FormatterTests
         var output = Fmt("module M\npure Empty(): List<Integer>\n{ return []; }\n");
         Assert.Contains("[]", output);
     }
+
+    // #370: the projection header round-trips its `rejects` contract, and a
+    // total projection gains no phantom clause.
+    [Fact]
+    public void ProjectionRejectsContract_RoundTripsInTheHeader()
+    {
+        var output = Fmt(
+            "module M\nprojection L handles E rejects Err { init { X: 0 }\nwhen A(e) { return state; } }\n");
+        Assert.Equal(
+            "module M\n\nprojection L handles E rejects Err {\n  init {\n    X: 0,\n  }\n\n"
+            + "  when A(e) {\n    return state;\n  }\n}\n",
+            output,
+            StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void TotalProjection_HeaderCarriesNoRejectsClause()
+    {
+        var output = Fmt(
+            "module M\nprojection L handles E { init { X: 0 }\nwhen A(e) { return state; } }\n");
+        Assert.Equal(
+            "module M\n\nprojection L handles E {\n  init {\n    X: 0,\n  }\n\n"
+            + "  when A(e) {\n    return state;\n  }\n}\n",
+            output,
+            StringComparer.Ordinal);
+    }
 }

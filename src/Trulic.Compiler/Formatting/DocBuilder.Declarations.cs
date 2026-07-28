@@ -269,7 +269,8 @@ internal sealed partial class DocBuilder
 
     private Doc BuildProjection(ProjectionDecl p)
     {
-        var header = T("projection " + p.Name + " handles " + TypeRefText(p.EventUnion));
+        var rejects = p.Rejects is null ? "" : " rejects " + TypeRefText(p.Rejects);
+        var header = T("projection " + p.Name + " handles " + TypeRefText(p.EventUnion) + rejects);
 
         var entries = new List<Doc> { BuildInitBlock(p.InitBlock) };
         foreach (var h in p.Handlers)

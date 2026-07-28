@@ -264,6 +264,33 @@ describe("grammar coverage (drift regression)", () => {
   });
 });
 
+describe("projection rejection contract (#370)", () => {
+  /** Texts of tokens scoped as a union name inside the projection header. */
+  function unionNames(source: string): string[] {
+    return tokenize(source)
+      .flat()
+      .filter((t) => t.scopes.includes("entity.name.union.trulic"))
+      .map((t) => t.text.trim())
+      .filter((text) => text.length > 0);
+  }
+
+  it("highlights both the event union and the declared error union", () => {
+    const source = ["projection Ledger handles LedgerEvent rejects LedgerError {", "}"].join("\n");
+    expect(unionNames(source)).toEqual(["LedgerEvent", "LedgerError"]);
+
+    const rejects = tokenize(source)
+      .flat()
+      .filter((t) => t.text.trim() === "rejects")
+      .flatMap((t) => t.scopes);
+    expect(rejects).toContain("keyword.control.trulic");
+  });
+
+  it("still highlights a total projection header with no contract", () => {
+    const source = ["projection Ledger handles LedgerEvent {", "}"].join("\n");
+    expect(unionNames(source)).toEqual(["LedgerEvent"]);
+  });
+});
+
 describe("removed namespace clause (ADR-0014)", () => {
   it("does not highlight 'namespace' as a keyword", () => {
     // The `namespace` clause was removed from the language; the grammar must

@@ -377,12 +377,19 @@ public class DocumentationGenerationTests
         var eventsModule = doc.RootElement.GetProperty("modules").EnumerateArray()
             .First(m => m.GetProperty("name").GetString() == "Examples.EventsAndProjections");
         var projections = eventsModule.GetProperty("projections");
-        Assert.Equal(1, projections.GetArrayLength());
+        Assert.Equal(2, projections.GetArrayLength());
         var dashboard = projections[0];
         Assert.Equal("CustomerDashboard", dashboard.GetProperty("name").GetString());
         Assert.Equal("OrderEvent", dashboard.GetProperty("handles").GetString());
         var handlers = dashboard.GetProperty("handlers");
         Assert.Equal(3, handlers.GetArrayLength());
+        // #370: a total projection carries no `rejects` key at all.
+        Assert.False(dashboard.TryGetProperty("rejects", out _));
+
+        // #370: the rejecting projection surfaces its declared error channel.
+        var ledger = projections[1];
+        Assert.Equal("PaymentLedger", ledger.GetProperty("name").GetString());
+        Assert.Equal("LedgerError", ledger.GetProperty("rejects").GetString());
 
         // Markdown: rendered section with the handler table.
         var md = DocumentationMarkdownEmitter.Emit(events);
@@ -392,6 +399,10 @@ public class DocumentationGenerationTests
         Assert.Contains("| `OrderSubmitted` |", md);
         Assert.Contains("| `PaymentCaptured` |", md);
         Assert.Contains("| `InventoryReserved` |", md);
+        Assert.Contains(
+            "Rejects: `LedgerError` — the fold yields `Result<PaymentLedger, LedgerError>` "
+            + "and replay stops at the first rejection.",
+            md);
     }
 
     // =========================================================================

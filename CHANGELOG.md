@@ -9,6 +9,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **BREAKING: projections get a declared error channel — `rejects` with
+  short-circuit fold semantics** (#370). A projection is a total
+  `(State, Event) -> State` fold by default, and a reject-capable operation
+  in a `when` handler — a `reject` statement, or a call to a function that
+  declares `rejects` — is now **TRULIC2095**, a band-2 non-overridable error
+  naming the offending operation. Previously such a handler had undefined
+  behavior: codegen had no error channel and lowered `reject` to a thrown
+  exception outside any Result contract. A projection that genuinely derives
+  a failure from the stream opts in with `rejects <ErrorUnion>` on its header,
+  spelled exactly like a function's clause:
+  `projection PaymentLedger handles OrderEvent rejects LedgerError`. With the
+  contract the fold's result becomes `Result<State, E>` and `Replay`
+  **short-circuits on the first rejection** — the events after it are never
+  applied and the read model is not advanced. The emitted reducer surface is
+  `Initial`, `Apply(state, event)`, and `Replay(events)` /
+  `Replay(state, events)`. The `init` block is the fold's identity element and
+  stays total under either regime. Handlers carry the function-shaped
+  obligations: rejected variants must belong to the declared union
+  (TRULIC3003), a callee rejecting another union is TRULIC2028, each produced
+  variant owes a `rejects` verify row (TRULIC3002), and an unused declared
+  variant is a dead contract member (TRULIC3004); the happy-path obligation
+  (one verify sequence per non-trivial handler, no TCC scaling) is unchanged.
+  Projection verify rows may now state `rejects Error.Variant`, but only when
+  the contract is declared. Documented in `docs/language-reference.md` §3.14.
+  No corpus module was affected — no existing projection rejected.
+
 - **BREAKING: constrained aliases are nominally isolated at `==`/`!=` and in
   direct-call argument positions** (#374). `==`/`!=` mixing two distinct
   aliases (`userId == orderId`, both aliasing `Integer`) is TRULIC2093; an

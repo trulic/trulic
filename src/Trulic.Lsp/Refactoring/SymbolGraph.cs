@@ -393,6 +393,9 @@ internal sealed class DocumentSymbolWalker
     {
         AddDefinition(SymbolKind.Function, "", projection.Name, projection, projection.Location);
         WalkTypeRef(projection.EventUnion);
+        // #370: the declared error union is a renameable type reference too.
+        if (projection.Rejects is not null)
+            WalkTypeRef(projection.Rejects);
 
         // `state` inside handlers is the projection's shape (same name by convention)
         WithLocals(projection.Name, new Dictionary<string, string?> { ["state"] = projection.Name }, () =>

@@ -501,6 +501,10 @@
       "properties": {
         "name": { "type": "string" },
         "handles": { "type": "string", "description": "Event union type the projection consumes." },
+        "rejects": {
+          "type": "string",
+          "description": "Declared error union the projection's `when` handlers may produce (#370). Absent when the fold is total; when present the fold's result is `Result<State, E>` and replay short-circuits on the first rejection."
+        },
         "init": {
           "type": "array",
           "items": { "$ref": "#/$defs/pathValue" },

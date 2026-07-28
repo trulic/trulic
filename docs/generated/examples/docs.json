@@ -1332,6 +1332,20 @@
               ]
             }
           ]
+        },
+        {
+          "name": "LedgerError",
+          "variants": [
+            {
+              "name": "PaymentBeforeSubmission",
+              "fields": [
+                {
+                  "name": "OrderId",
+                  "type": "Uuid"
+                }
+              ]
+            }
+          ]
         }
       ],
       "shapes": [
@@ -1401,6 +1415,21 @@
             {
               "name": "LastActivityAt",
               "type": "Option<DateTime>"
+            }
+          ],
+          "examples": [],
+          "transitionGraph": null
+        },
+        {
+          "name": "PaymentLedger",
+          "fields": [
+            {
+              "name": "Submitted",
+              "type": "Boolean"
+            },
+            {
+              "name": "Received",
+              "type": "Money"
             }
           ],
           "examples": [],
@@ -1539,6 +1568,73 @@
                         "value": "25.50"
                       }
                     ]
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "PaymentLedger",
+          "handles": "OrderEvent",
+          "rejects": "LedgerError",
+          "init": [
+            {
+              "path": "Submitted",
+              "value": "false"
+            },
+            {
+              "path": "Received",
+              "value": "0.00"
+            }
+          ],
+          "handlers": [
+            {
+              "event": "OrderSubmitted",
+              "binding": "evt",
+              "statements": 1
+            },
+            {
+              "event": "PaymentCaptured",
+              "binding": "evt",
+              "statements": 2
+            },
+            {
+              "event": "InventoryReserved",
+              "binding": "evt",
+              "statements": 1
+            }
+          ],
+          "verifications": [
+            {
+              "name": "accumulates captures made after submission",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[OrderEvent.OrderSubmitted { OrderId: \"11111111-1111-1111-1111-111111111111\", CustomerId: \"22222222-2222-2222-2222-222222222222\", At: \"2026-01-01T00:00:00Z\" }, OrderEvent.PaymentCaptured { OrderId: \"11111111-1111-1111-1111-111111111111\", Amount: 12.50, At: \"2026-01-02T00:00:00Z\" }]"
+                  ],
+                  "expected": {
+                    "kind": "pattern",
+                    "fields": [
+                      {
+                        "path": "Received",
+                        "value": "12.50"
+                      }
+                    ]
+                  }
+                }
+              ]
+            },
+            {
+              "name": "a capture before submission aborts the replay (the 99.00 capture is never applied)",
+              "assertions": [
+                {
+                  "inputs": [
+                    "[OrderEvent.PaymentCaptured { OrderId: \"11111111-1111-1111-1111-111111111111\", Amount: 12.50, At: \"2026-01-02T00:00:00Z\" }, OrderEvent.PaymentCaptured { OrderId: \"11111111-1111-1111-1111-111111111111\", Amount: 99.00, At: \"2026-01-03T00:00:00Z\" }]"
+                  ],
+                  "expected": {
+                    "kind": "rejects",
+                    "value": "LedgerError.PaymentBeforeSubmission"
                   }
                 }
               ]

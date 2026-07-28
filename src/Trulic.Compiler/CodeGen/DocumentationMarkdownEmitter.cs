@@ -730,6 +730,17 @@ public static class DocumentationMarkdownEmitter
             sb.Append("### `").Append(p.Name).Append("`\n\n");
             sb.Append("Handles: `").Append(p.EventUnion.Format()).Append("`\n\n");
 
+            // #370: the declared error channel. Spelled out because it changes
+            // the fold's result type and its replay semantics, which a reader
+            // of the read model needs to know.
+            if (p.Rejects is not null)
+            {
+                sb.Append("Rejects: `").Append(p.Rejects.Format())
+                  .Append("` — the fold yields `Result<").Append(p.Name).Append(", ")
+                  .Append(p.Rejects.Format())
+                  .Append(">` and replay stops at the first rejection.\n\n");
+            }
+
             // Initial state: the parser encodes `init { ... }` as a
             // `ConstructExpr` on the block's `TrailingExpr`. Render the
             // assignments as a fenced trulic block so readers can see the

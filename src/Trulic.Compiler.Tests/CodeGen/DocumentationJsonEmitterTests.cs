@@ -924,6 +924,45 @@ public class DocumentationJsonEmitterTests
         Assert.Equal(2, handlers.GetArrayLength());
         Assert.Equal("Submitted", handlers[0].GetProperty("event").GetString());
         Assert.Equal("evt", handlers[0].GetProperty("binding").GetString());
+        // #370: a total fold declares no error channel, so the key is absent
+        // rather than null — consumers distinguish "total" from "rejects null".
+        Assert.False(proj.TryGetProperty("rejects", out _));
+    }
+
+    // #370: the declared error channel surfaces in the artifact.
+    [Fact]
+    public void Projection_RejectsContract_EmitsRejectsKey()
+    {
+        var json = EmitJson("""
+            module Test.Projection
+
+            error LedgerError {
+              Overdrawn(Attempted: Integer)
+            }
+
+            union LedgerEvent {
+              Withdrawn(Amount: Integer)
+            }
+
+            shape Ledger {
+              Balance: Integer
+            }
+
+            projection Ledger handles LedgerEvent rejects LedgerError {
+              init {
+                Balance: 0,
+              }
+
+              when Withdrawn(evt) {
+                return state with { Balance: state.Balance - evt.Amount };
+              }
+            }
+            """);
+        var doc = ParseJson(json);
+        var proj = doc.RootElement.GetProperty("modules")[0].GetProperty("projections")[0];
+        Assert.Equal("Ledger", proj.GetProperty("name").GetString());
+        Assert.Equal("LedgerEvent", proj.GetProperty("handles").GetString());
+        Assert.Equal("LedgerError", proj.GetProperty("rejects").GetString());
     }
 
     [Fact]

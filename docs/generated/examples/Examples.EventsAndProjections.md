@@ -30,6 +30,10 @@
 
 - **`InvalidStateTransition`(From: String, To: String)**
 
+### `LedgerError`
+
+- **`PaymentBeforeSubmission`(OrderId: Uuid)**
+
 ## Shapes
 
 ### `Order`
@@ -60,6 +64,13 @@ Total: 120.00
 | `OrdersSubmitted` | `Integer` | — | — |
 | `TotalPaid` | `Money` | — | — |
 | `LastActivityAt` | `Option<DateTime>` | — | — |
+
+### `PaymentLedger`
+
+| Field | Type | Tags | Description |
+|-------|------|------|-------------|
+| `Submitted` | `Boolean` | — | — |
+| `Received` | `Money` | — | — |
 
 ## Functions
 
@@ -109,4 +120,30 @@ LastActivityAt: None
 
 - **counts submissions and accumulates payments**
   - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 20.00, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 5.50, At: "2026-01-03T00:00:00Z" }]` is { OrdersSubmitted: 1, TotalPaid: 25.50 }
+
+### `PaymentLedger`
+
+Handles: `OrderEvent`
+
+Rejects: `LedgerError` — the fold yields `Result<PaymentLedger, LedgerError>` and replay stops at the first rejection.
+
+**Initial state:**
+
+```trulic
+Submitted: false
+Received: 0.00
+```
+
+| Event | Binding | Body size |
+|-------|---------|:---------:|
+| `OrderSubmitted` | `evt` | 1 |
+| `PaymentCaptured` | `evt` | 2 |
+| `InventoryReserved` | `evt` | 1 |
+
+**Verified behaviors:**
+
+- **accumulates captures made after submission**
+  - `[OrderEvent.OrderSubmitted { OrderId: "11111111-1111-1111-1111-111111111111", CustomerId: "22222222-2222-2222-2222-222222222222", At: "2026-01-01T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }]` is { Received: 12.50 }
+- **a capture before submission aborts the replay (the 99.00 capture is never applied)**
+  - `[OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 12.50, At: "2026-01-02T00:00:00Z" }, OrderEvent.PaymentCaptured { OrderId: "11111111-1111-1111-1111-111111111111", Amount: 99.00, At: "2026-01-03T00:00:00Z" }]` rejects LedgerError.PaymentBeforeSubmission
 
