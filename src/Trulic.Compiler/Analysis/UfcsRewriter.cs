@@ -211,11 +211,24 @@ internal static class UfcsRewriter
         // mis-qualify a valid match arm. Each import's type filter is honored so
         // only actually-visible unions contribute.
         //
-        // Built on both paths: the payload half types a projection handler's
-        // event-payload binding, which is a scoping fact both paths need. Only
-        // the name half feeds bare-pattern qualification, and that stays
-        // code-gen-only (below) so the match exhaustiveness analyzer keeps
-        // seeing variant names directly.
+        // The payload half (variant name -> declared fields) is built on BOTH
+        // paths, because it types a projection handler's event-payload binding.
+        // The name half feeds bare-pattern qualification and stays code-gen-only
+        // (below), so the match exhaustiveness analyzer keeps seeing variant
+        // names directly.
+        //
+        // The imported-union block below is reached only when a caller supplies
+        // `moduleLookup` or `allModules`. Code gen and VC generation do;
+        // SemanticAnalyzer does NOT (it passes the symbol table alone), so on
+        // the analysis path this index holds the module's OWN unions only. A
+        // projection whose event union is IMPORTED therefore does not type its
+        // payload binding during analysis, and a UFCS call on that payload
+        // (`evt.G.Risky()`) is left un-lowered — measured: TRULIC2095 fires for
+        // a local event union and is missed for an imported one. Code gen still
+        // lowers both, so nothing is mis-emitted; the gap is a missed analysis-
+        // path diagnostic, and closing it means widening what SemanticAnalyzer
+        // passes here. Tracked separately — do not "fix" it by assuming this
+        // index is complete on the analysis path.
         var unionVariantFields = new Dictionary<string, Dictionary<string, IReadOnlyList<FieldDecl>>>(StringComparer.Ordinal);
         AddUnionVariants(unionVariantFields, module.Declarations, nameFilter: null);
         if (moduleLookup is not null || allModules is not null)

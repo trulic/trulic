@@ -253,8 +253,87 @@ public class ProjectionHandlerPatternE2ETests
     }
 
     // -----------------------------------------------------------------------
+    // The event union declared in ANOTHER module. Code gen passes `allModules`
+    // to the rewrite, so the imported union's variants and payload fields are
+    // both visible and the handler lowers exactly as a local one does. Pinned
+    // by execution because the index that carries those payload fields is NOT
+    // populated with imports on the analysis path (SemanticAnalyzer supplies
+    // neither `allModules` nor `moduleLookup`) — so nothing but this test
+    // distinguishes "code gen resolves it" from "nobody resolves it".
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Pass", 1L)]
+    [InlineData("Fail", 0L)]
+    public void ImportedEventUnion_HandlerPatternsLowerAndSelectTheArm(
+        string grade, long expectedPassed)
+    {
+        var assembly = ImportedEventCompiled.Value;
+        var gradeType = assembly.GetType("Alpha.Lib.Grade")!;
+        var value = gradeType.GetField(grade, BindingFlags.Public | BindingFlags.Static)!
+            .GetValue(null)!;
+        var ev = assembly.GetType("Alpha.Lib.Ev")!;
+        var scored = ev.GetMethod("Scored", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [value])!;
+
+        var projection = assembly.GetType("Beta.App.TallyProjection")!;
+        var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
+            .GetValue(null)!;
+        var next = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [initial, scored])!;
+
+        var passed = next.GetType()
+            .GetProperty("Passed", BindingFlags.Public | BindingFlags.Instance)!
+            .GetValue(next)!;
+        Assert.Equal(expectedPassed, (long)passed);
+    }
+
+    // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------
+
+    private const string ImportedEventLibrarySource = """
+        module Alpha.Lib
+
+        union Grade {
+            Pass
+            Fail
+        }
+
+        union Ev {
+            Scored(G: Grade)
+        }
+        """;
+
+    private const string ImportedEventConsumerSource = """
+        module Beta.App
+
+        import Alpha.Lib
+
+        shape Tally {
+            Passed: Integer
+        }
+
+        projection Tally handles Ev {
+            init {
+                Passed: 0,
+            }
+
+            when Scored(evt) {
+                return match evt.G {
+                    Pass => state with { Passed: state.Passed + 1 }
+                    Fail => state
+                };
+            }
+
+            verify "counts a passing score" {
+                [ Ev.Scored { G: Grade.Pass } ] is { Passed: 1 }
+            }
+        }
+        """;
+
+    private static readonly Lazy<Assembly> ImportedEventCompiled = new(() =>
+        CompileModulesToAssembly(ImportedEventLibrarySource, ImportedEventConsumerSource));
 
     private const string CrossModuleLibrarySource = """
         module Alpha.Lib
