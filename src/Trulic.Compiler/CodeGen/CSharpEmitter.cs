@@ -103,6 +103,12 @@ public static class CSharpEmitter
                     variantScopeModules.Add(imported);
         ExpressionEmitter.SetVariantFactories(ExpressionEmitter.BuildVariantFactories(
             VariantDomains.BuildIndex(variantScopeModules)));
+        // #593: an import qualifier (alias / module short name / full module
+        // path) names a Trulic module, which has no C# counterpart — register
+        // what each spelling brings into scope so a qualified reference lowers
+        // to exactly what the unqualified spelling lowers to.
+        ExpressionEmitter.SetImportedTypesByQualifier(
+            ExpressionEmitter.BuildImportedTypesByQualifier(module, lookupForNamespaces));
 
         // The emit namespace (#306, ADR-0006): file-level `namespace` clause,
         // else trulic.json namespace_prefix, else the module name unchanged.

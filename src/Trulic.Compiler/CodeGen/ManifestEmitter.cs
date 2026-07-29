@@ -100,6 +100,13 @@ public static class ManifestEmitter
         ExpressionEmitter.SetVariantFactories(
             ExpressionEmitter.BuildVariantFactories(
                 VariantDomains.BuildIndex([module, .. importedModules])));
+        // #593: the import-qualifier registry, for the same reason — a verify
+        // block's `rejects L.OrderError.NotFound` reaches the emitted type test
+        // through this entry point, not CSharpEmitter's.
+        ExpressionEmitter.SetImportedTypesByQualifier(
+            ExpressionEmitter.BuildImportedTypesByQualifier(
+                module,
+                importedModules.Count > 0 ? CSharpEmitter.BuildModuleLookup(importedModules) : null));
 
         // Which functions return DomainOutcome<T> (they emit, directly or
         // transitively). The verify Run body must unwrap that wrapper before
@@ -1290,12 +1297,18 @@ public static class ManifestEmitter
     private static string? ExtractVariantTypeName(AstNode node)
     {
         // OrderError.NotFound → OrderError.Variants.NotFound  (nested backing record, #402)
+        // A leading import qualifier is stripped first (#593) — it names a
+        // Trulic module, so `L.OrderError.NotFound` would otherwise emit an
+        // `is L.OrderError.Variants.NotFound` type test over a name that does
+        // not exist in C#.
         switch (node)
         {
             case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
-                return CommonEmitter.VariantBackingType(string.Join(".", qid.Parts));
+                return CommonEmitter.VariantBackingType(
+                    string.Join(".", ExpressionEmitter.StripImportQualifier(qid.Parts)));
             case CallExpr { Target: QualifiedIdentifierExpr cqid } when cqid.Parts.Count >= 2:
-                return CommonEmitter.VariantBackingType(string.Join(".", cqid.Parts));
+                return CommonEmitter.VariantBackingType(
+                    string.Join(".", ExpressionEmitter.StripImportQualifier(cqid.Parts)));
             default:
                 return null;
         }

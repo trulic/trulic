@@ -330,6 +330,7 @@ public static class ExpressionEmitter
         _constructFieldTypes = null;
         _variantFactories = null;
         _ambiguousBareVariantNames = null;
+        _importedTypesByQualifier = null;
     }
 
     /// <summary>Test hook: true when both AST-holding registries are cleared.</summary>
@@ -408,6 +409,125 @@ public static class ExpressionEmitter
         var lastDot = typeName.LastIndexOf('.');
         if (lastDot < 0) return null;
         return _variantFactories.TryGetValue(typeName[(lastDot + 1)..], out var byBare) ? byBare : (VariantFactory?)null;
+    }
+
+    /// <summary>
+    /// Type names each <b>import qualifier</b> visible to the module being
+    /// emitted brings into scope, keyed by every spelling that names the
+    /// import: its explicit <c>as</c> alias, the module path's last segment,
+    /// and the full (dotted) module path. Set per emit by
+    /// <see cref="CSharpEmitter"/> and <see cref="ManifestEmitter"/>;
+    /// <c>null</c> (isolated emitter tests) simply disables the stripping.
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<string, IReadOnlyCollection<string>>? _importedTypesByQualifier;
+
+    /// <summary>Sets (or clears) the import-qualifier registry used to strip a
+    /// Trulic-level import qualifier off a qualified reference (#593).</summary>
+    public static void SetImportedTypesByQualifier(
+        IReadOnlyDictionary<string, IReadOnlyCollection<string>>? typesByQualifier) =>
+        _importedTypesByQualifier = typesByQualifier;
+
+    /// <summary>
+    /// Builds the import-qualifier registry for <paramref name="module"/> from
+    /// the modules it imports. An import with an explicit <c>{ … }</c> list
+    /// only brings in the listed names; an empty list imports everything —
+    /// matching <c>CSharpEmitter.BuildCrossModuleFunctionContext</c>.
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyCollection<string>> BuildImportedTypesByQualifier(
+        Ast.ModuleDecl module,
+        IReadOnlyDictionary<string, Ast.ModuleDecl>? moduleLookup)
+    {
+        var map = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal);
+        if (moduleLookup is null) return map;
+
+        foreach (var import in module.Imports)
+        {
+            if (!moduleLookup.TryGetValue(import.ModulePath, out var source))
+                continue;
+
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
+            var names = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var name in DeclaredTypeNames(source))
+                if (selected is null || selected.Contains(name))
+                    names.Add(name);
+            if (names.Count == 0)
+                continue;
+
+            var shortName = import.ModulePath.Split('.')[^1];
+            foreach (var qualifier in import.Alias is null
+                ? new[] { shortName, import.ModulePath }
+                : [import.Alias, shortName, import.ModulePath])
+            {
+                if (map.TryGetValue(qualifier, out var existing))
+                {
+                    // Two imports answering to one spelling (an alias that
+                    // shadows another import's short name): union the sets —
+                    // either way the reference resolves through a `using`.
+                    var merged = new HashSet<string>(existing, StringComparer.Ordinal);
+                    merged.UnionWith(names);
+                    map[qualifier] = merged;
+                }
+                else
+                {
+                    map[qualifier] = names;
+                }
+            }
+        }
+
+        return map;
+    }
+
+    /// <summary>Every declaration of <paramref name="module"/> that emits a
+    /// named C# type. Mirrors <c>CrossModuleGraph.CollectDeclaredTypeNames</c>;
+    /// functions are excluded because a qualified call is resolved upstream by
+    /// <c>UfcsRewriter</c> against the imported module's functions class.</summary>
+    private static IEnumerable<string> DeclaredTypeNames(Ast.ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case Ast.TypeAliasDecl t: yield return t.Name; break;
+                case Ast.TraitDecl tr: yield return tr.Name; break;
+                case Ast.UnionDecl u: yield return u.Name; break;
+                case Ast.ErrorDecl e: yield return e.Name; break;
+                case Ast.ShapeDecl s: yield return s.Name; break;
+                case Ast.EntityDecl en: yield return en.Name; break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// Strips a leading import qualifier off a dotted name so it lowers to
+    /// exactly what the unqualified spelling lowers to (#593). An import
+    /// qualifier names a Trulic module, which has no C# counterpart — the
+    /// imported module's emit namespace is already in scope through the
+    /// <c>using</c> every emitted file carries — so leaking it produced a raw
+    /// <c>CS0103</c> over generated code. The longest qualifier wins, so the
+    /// full module path is preferred over its last segment. Returns
+    /// <paramref name="parts"/> unchanged when no prefix names an import whose
+    /// next segment is a type it exports, which leaves member paths that merely
+    /// start with an uppercase name (<c>Items.length</c>) untouched.
+    /// </summary>
+    internal static IReadOnlyList<string> StripImportQualifier(IReadOnlyList<string> parts)
+    {
+        if (_importedTypesByQualifier is null || parts.Count < 3)
+            return parts;
+
+        for (var take = parts.Count - 2; take >= 1; take--)
+        {
+            var qualifier = take == 1 ? parts[0] : string.Join(".", parts.Take(take));
+            if (_importedTypesByQualifier.TryGetValue(qualifier, out var types)
+                && types.Contains(parts[take]))
+            {
+                return parts.Skip(take).ToList();
+            }
+        }
+
+        return parts;
     }
 
     /// <summary>
@@ -848,10 +968,13 @@ public static class ExpressionEmitter
             : raw;
 
     /// <summary>
-    /// Emits a dotted name. When the head names a built-in Trulic type it is
+    /// Emits a dotted name. A leading <b>import qualifier</b> is stripped first
+    /// (#593): it names a Trulic module, not a C# one, and the imported
+    /// module's emit namespace is already in scope through the file's
+    /// <c>using</c>. When the head then names a built-in Trulic type it is
     /// mapped to its C# equivalent so static accesses like <c>Uuid.Empty</c>
-    /// emit as <c>Guid.Empty</c>; union and module-qualified names are left
-    /// untouched because they are not built-in type names.
+    /// emit as <c>Guid.Empty</c>; union names are left untouched because they
+    /// are not built-in type names.
     /// </summary>
     private static string EmitQualifiedIdentifier(QualifiedIdentifierExpr qid)
     {
@@ -862,19 +985,19 @@ public static class ExpressionEmitter
         // would otherwise emit the invalid `byte[].Empty`.
         if (qid.Parts.Count == 2 && qid.Parts[0] == "Bytes" && qid.Parts[1] == "Empty")
             return "System.Array.Empty<byte>()";
+        var parts = StripImportQualifier(qid.Parts);
         // The head names a type/value; trailing segments are member accesses, so
         // a trailing `.length` (e.g. `Items.length` in a shape check, where
         // `Items` parses as the head of a qualified name) lowers through the
         // same TrulicString.Length intrinsic as the MemberAccessExpr path —
-        // never the invalid verbatim `.length`. Union variants and module
-        // qualifiers are untouched.
-        var head = CommonEmitter.MapType(qid.Parts[0]);
-        if (qid.Parts.Count >= 2 && qid.Parts[qid.Parts.Count - 1] == "length")
+        // never the invalid verbatim `.length`. Union variants are untouched.
+        var head = CommonEmitter.MapType(parts[0]);
+        if (parts.Count >= 2 && parts[parts.Count - 1] == "length")
         {
-            var receiver = string.Join(".", qid.Parts.Skip(1).Take(qid.Parts.Count - 2).Prepend(head));
+            var receiver = string.Join(".", parts.Skip(1).Take(parts.Count - 2).Prepend(head));
             return $"TrulicString.Length({receiver})";
         }
-        return string.Join(".", qid.Parts.Skip(1).Prepend(head));
+        return string.Join(".", parts.Skip(1).Prepend(head));
     }
 
     private static string EmitIdentifier(IdentifierExpr id) => id.Name switch

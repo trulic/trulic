@@ -23,6 +23,14 @@ namespace Trulic.Compiler.Tests.E2E;
 /// the verify blocks whose <c>rejects</c> expectations the verification
 /// manifest lowers, and a plain union value in return position.
 /// </para>
+/// <para>
+/// <b>Not covered here:</b> a qualifier on a <c>match</c>/<c>table</c>
+/// <i>pattern</i> (<c>L.Ev.Stopped =&gt; …</c>). Patterns are qualified upstream
+/// by <c>UfcsRewriter.QualifyVariantPattern</c>, which only accepts a two-part
+/// <c>Union.Variant</c>, so a three-part spelling falls through unqualified.
+/// That is the same seam #595 and #613 own; fixing it here would collide with
+/// them.
+/// </para>
 /// </summary>
 public class QualifiedVariantReferenceE2ETests
 {
@@ -66,6 +74,9 @@ public class QualifiedVariantReferenceE2ETests
           }
           if (n == 1) {
             reject {{q}}SharedError.Fizz("d");
+          }
+          if (n == 2) {
+            reject {{q}}SharedError.Fizz { Reason: "named-record form" };
           }
           return n;
         }
@@ -203,6 +214,26 @@ public class QualifiedVariantReferenceE2ETests
         }
     }
 
+    /// <summary>
+    /// The verification manifest is its own emission entry point (source
+    /// generator, LSP), so it must establish the import-qualifier registry
+    /// itself rather than inherit whatever a preceding <see cref="CSharpEmitter"/>
+    /// run left behind. Clearing the registry first is what makes this test
+    /// distinguish the two.
+    /// </summary>
+    [Fact]
+    public void Manifest_StripsTheQualifier_WhenEmittedOnItsOwn()
+    {
+        var modules = ParseAndAnalyze(AliasImport, "L.");
+        ExpressionEmitter.ClearRegistries();
+
+        var manifest = string.Join(
+            "\n", modules.SelectMany(m => ManifestEmitter.Emit(m, modules)).Select(o => o.SourceText));
+
+        Assert.Contains("__result.Error is SharedError.Variants.Boom", manifest, StringComparison.Ordinal);
+        Assert.DoesNotContain("L.SharedError", manifest, StringComparison.Ordinal);
+    }
+
     /// <summary>Execution round-trip: the alias-qualified rejects are the ones
     /// the emitted code actually returns.</summary>
     [Fact]
@@ -269,13 +300,25 @@ public class QualifiedVariantReferenceE2ETests
         return emitted;
     }
 
-    /// <summary>The emitted text with XML doc-comment lines removed. Doc
-    /// comments render the author's Trulic source verbatim (qualifier
-    /// included); everything else is C# that must be qualifier-free.</summary>
+    /// <summary>
+    /// The emitted text with the two lines that legitimately differ between
+    /// two <b>different source programs</b> removed:
+    /// <list type="bullet">
+    ///   <item><description>XML doc comments render the author's Trulic source
+    ///   verbatim, qualifier included — that is the point of them.</description></item>
+    ///   <item><description>The Logic Hash is a content hash of the normalized
+    ///   AST (#207) and is purely source-derived, so two spellings of the same
+    ///   reference hash differently. The fix never rewrites the AST, so it does
+    ///   not move any hash; the manifest goldens and
+    ///   <c>BootstrapSnapshotTests</c> pin that.</description></item>
+    /// </list>
+    /// Everything else — every character of emitted C# — must match.
+    /// </summary>
     private static string CodeOnly(IReadOnlyList<(string HintName, string SourceText)> emitted) =>
         string.Join("\n", emitted.Select(e =>
             e.HintName + "\n" + string.Join("\n", e.SourceText
                 .Replace("\r\n", "\n", StringComparison.Ordinal)
                 .Split('\n')
-                .Where(l => !l.TrimStart().StartsWith("///", StringComparison.Ordinal)))));
+                .Where(l => !l.TrimStart().StartsWith("///", StringComparison.Ordinal)
+                            && !l.TrimStart().StartsWith("LogicHash:", StringComparison.Ordinal)))));
 }
