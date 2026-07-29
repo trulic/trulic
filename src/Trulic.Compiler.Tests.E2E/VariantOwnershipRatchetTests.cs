@@ -130,7 +130,7 @@ public class VariantOwnershipRatchetTests
 
             // Outside #613's compiler-only survey — classify when its index lands.
             ["src/Trulic.Compiler/Analysis/ContractValidator.cs"] =
-                (3, "pending classification under #613's raw-vs-latent split (rejection-obligation reads)"),
+                (1, "pending classification under #613's raw-vs-latent split (rejection-obligation reads)"),
             ["src/Trulic.Lsp/Handlers/DocumentSymbolHandler.cs"] =
                 (2, "pending classification under #613's raw-vs-latent split (LSP outline rendering, likely raw-is-right)"),
             ["src/Trulic.Lsp/Handlers/HoverHandler.cs"] =
@@ -138,7 +138,7 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Lsp/Refactoring/SymbolGraph.cs"] =
                 (8, "pending classification under #613's raw-vs-latent split (rename graph is name resolution, likely latent)"),
             ["src/Trulic.Verification/Smt/RejectionCompletenessGenerator.cs"] =
-                (7, "pending classification under #613's raw-vs-latent split (rejection-set VC enumeration, likely latent)"),
+                (2, "pending classification under #613's raw-vs-latent split (rejection-set VC enumeration, likely latent)"),
         };
 
     // Cached: both facts scan the same tree, and the read-everything pass is
@@ -181,13 +181,25 @@ public class VariantOwnershipRatchetTests
             "ExternContracts.GetEffectiveErrorVariants today; the #613 index once it lands)");
     }
 
+    /// <summary>
+    /// Generated dogfooded-union backing types whose <c>X.Variants.Y</c>
+    /// accesses are emitted-vocabulary usage, not AST variant reads (Codex
+    /// review, PR #623, rounds 10-11). The census is repo-wide
+    /// (<c>\b[A-Za-z]+\.Variants\.</c> over the scanned projects); a NEW
+    /// container that appears here first shows up as a count bump to classify
+    /// deliberately, which fails closed.
+    /// </summary>
+    private static readonly string[] GeneratedVocabularyContainers =
+    [
+        "LspSymbolKind", "LspCompletionKind", "TraceObligation", "RejectionDischarge",
+        "SmtSort", "ConfigSeverity", "ProofEngineOutcome", "PolicyState", "EqualityEncoding",
+    ];
+
     [Fact]
     public void RawErrorVariantReaders_AreExactlyTheAllowListedSites()
     {
-        // Negative lookbehind excludes `LspSymbolKind.Variants.*` — a named
-        // mapping container, not an AST access; a future similar container
-        // shows up as a count bump to classify, which fails closed.
-        var actual = CountMatches(@"(?<!LspSymbolKind)\.Variants\b", requireErrorDecl: true);
+        var lookbehind = $"(?<!\\b(?:{string.Join("|", GeneratedVocabularyContainers)}))";
+        var actual = CountMatches(lookbehind + @"\.Variants\b", requireErrorDecl: true);
 
         AssertRatchet(actual, AllowedRawErrorVariantReaders, "reads ErrorDecl variants",
             "use ExternContracts.GetEffectiveErrorVariants (injected InvalidState and extern faults count), " +
