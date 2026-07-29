@@ -47,6 +47,8 @@ beyond the one fragment named — treat it as unpinned.
 | Transitive Logic Hash (proof-cache keys) | `LogicHasher.ComputeTargetHashes` | Golden (exact per-shape hashes) + reference-implementation equivalence | `LogicHasherTransitiveFoldTests` |
 | Emitted C# for a `match` / `table` pattern (variant destructuring, guarded and unguarded) | `ExpressionEmitter.EmitPattern` | Golden snapshot + round-trip (compile AND execute, asserting the destructured payload) | `CodegenSnapshotTests` (`match-destructure.cs`), `CodegenSnapshotCompilationTests`, `UnionPayloadDestructuringE2ETests` |
 | Emitted C# for a documentation example marked `trulic emit` | `CSharpEmitter` + `ManifestEmitter` | Round-trip (compile) | `DocsSnippetsCompilationTests.EveryEmitGatedSnippet_EmitsCompilableCSharp` |
+| The check-passes ⇒ emit-compiles invariant over the construct space | `SemanticAnalyzer` + `CodeGenPipeline.EmitProject` (domain AND manifest emission, canonical ordering) | Intent-classified matrix + turnstile baseline (every cell must analyse clean AND compile, or be refused with a Trulic diagnostic; known disagreements are committed with issue links and Roslyn fingerprints, asserted in both directions) | `ConstructMatrixTests` (`ConstructMatrix/matrix-baseline.txt`) |
+| The same invariant on captured review repros | `SemanticAnalyzer` + `CodeGenPipeline.EmitProject` (domain AND manifest emission, canonical ordering) | Per-probe classification manifest with pinned refusing code / Roslyn fingerprint, turnstile in both directions | `ProbeCorpusTests` (`probes/*/expected.txt`) |
 
 ## Known gaps
 

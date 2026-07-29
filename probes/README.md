@@ -1,0 +1,60 @@
+# Probes — captured adversarial-review repros
+
+Every module here is a **verbatim repro from an adversarial review round**,
+committed so that a review finding permanently strengthens the suite instead of
+being a one-time discovery (#615). Historically each review built ~30 probe
+modules by hand and threw them away; this corpus is where they land.
+
+Each probe is a directory named `<issue>-<slug>/` containing one or more
+`.trulic` modules and an `expected.txt` recording the probe's **current
+classification** against the core invariant *"if `compile check` passes, the
+emitted C# compiles"*:
+
+```
+status: invariant-violation CS0103
+issue: #592
+```
+
+Valid statuses:
+
+- `clean` — semantic analysis reports no errors AND the emitted C# compiles.
+  Takes no codes.
+- `rejected` — semantic analysis refused the program in Trulic vocabulary.
+  Must pin exactly the one refusing diagnostic (`rejected TRULIC2098`),
+  contains-matched — a bare `rejected` would be satisfiable by any semantic
+  error, while the full diagnostic set on an invalid program legitimately
+  grows as other analyzers evolve. The pinned code must be one
+  `DiagnosticCodes` declares — an undeclared one fails the manifest load by
+  name, rather than never matching and reading as a classification
+  regression.
+- `invariant-violation` — analysis is clean but the emitted C# fails Roslyn.
+  This is the defect class; the `issue:` line names the bug it reproduces, and
+  the status **must** carry the Roslyn fingerprint (the sorted distinct CS
+  ids, e.g. `invariant-violation CS0103 CS0246`), matched as an exact set — so
+  a probe whose original defect is fixed but which a different codegen
+  regression re-breaks drifts visibly instead of staying green under the same
+  status word.
+
+`ProbeCorpusTests` (E2E) sweeps every directory and asserts the classification
+**exactly, in both directions** — turnstile semantics. If you fix a bug and a
+probe's status flips (typically `invariant-violation` → `rejected` or `clean`),
+the sweep fails until you update `expected.txt`, so a fix is always recorded
+and a regression always caught. Deleting a probe to silence the sweep is the
+failure mode this corpus exists to prevent; probes are only removed when the
+construct they exercise is removed from the language. Probe identities are
+pinned in `probes-index.txt` (regenerate with `UPDATE_GOLDENS=1` when adding
+one), so a removal is always a visible, reviewable diff — never absorbed by
+the corpus having grown elsewhere.
+
+## Capture rule
+
+When an adversarial review (human or agent) hand-writes a probe module that
+uncovers a defect — or probes an over-fire question and the answer is worth
+pinning — commit the probe here in the same PR that files or fixes the issue.
+
+## Deliberately outside the corpus gates
+
+`probes/` is not swept by the CI format gate, the docs-drift gate, or the
+`compile verify` corpus jobs (they enumerate their directories explicitly):
+these files intentionally violate the invariants those gates assume. The
+probe sweep in `ProbeCorpusTests` is this directory's only gate, by design.

@@ -1,0 +1,21 @@
+# Construct-matrix baseline (#615): every cell whose behaviour currently
+# disagrees with its intent, linked to the issue tracking it. Regenerate with
+# UPDATE_GOLDENS=1 (issue links are preserved by cell id; new entries get #TODO
+# and must be filled in by hand). Fixing a bug retires its entries here.
+environment/alias-qualified-reject/error-variant | expected=legal actual=invariant-violation [CS0103] | #593
+environment/shadowing-let/positional | expected=legal actual=invariant-violation [CS0136] | #596
+exhaustive/boolean-pair/guarded-extra | expected=legal actual=invariant-violation [CS8510] | #602
+exhaustive/boolean-pair/no-wildcard | expected=legal actual=invariant-violation [CS8510] | #602
+exhaustive/integer-literals/no-catch-all | expected=rejected actual=clean | #599
+invalid-pattern/unknown-variant/bare | expected=rejected actual=invariant-violation [CS0103] | #592
+invalid-pattern/unknown-variant/positional | expected=rejected actual=invariant-violation [CS0103, CS0246] | #592
+pattern/alias-of-union/bare-nullary | expected=legal actual=invariant-violation [CS0103] | #620
+pattern/error-union/bare-nullary | expected=legal actual=invariant-violation [CS0103] | #613
+pattern/error-union/qualified-nullary | expected=legal actual=invariant-violation [CS9135] | #613
+scope/projection-handler/bare-nullary | expected=legal actual=invariant-violation [CS0103] | #595
+scope/projection-handler/qualified-nullary | expected=legal actual=invariant-violation [CS9135] | #595
+scope/shape-check-clause/bare-nullary | expected=legal actual=invariant-violation [CS0841] | #621
+value/construct-field/foreign-union | expected=rejected actual=invariant-violation [CS1503] | #612
+value/return/error-as-union | expected=rejected actual=invariant-violation [CS0029] | #612
+value/return/foreign-union | expected=rejected actual=invariant-violation [CS0029] | #612
+value/with-update/foreign-union | expected=rejected actual=invariant-violation [CS0029] | #612
