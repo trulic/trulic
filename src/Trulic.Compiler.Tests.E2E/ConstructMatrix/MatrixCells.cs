@@ -1,0 +1,696 @@
+namespace Trulic.Compiler.Tests.E2E.ConstructMatrix;
+
+/// <summary>
+/// One cell of the construct matrix (#615): a small generated module (or
+/// module set) placing a variant reference in a specific combination of
+/// subject kind, spelling, hosting scope, position, and binding environment,
+/// with the cell's <b>intent</b> classification.
+/// </summary>
+/// <param name="Id">Stable cell id, <c>family/axis/axis</c>.</param>
+/// <param name="Sources">The module set; single-module cells have one entry.</param>
+/// <param name="ExpectLegal">
+/// The cell's intent: <c>true</c> — this is legal Trulic and must analyse
+/// clean AND compile under Roslyn; <c>false</c> — this is invalid and must be
+/// refused with a Trulic diagnostic (any semantic error; never a raw Roslyn
+/// error). Intent is judged from the language reference, not from current
+/// behaviour — the committed baseline records where behaviour disagrees.
+/// </param>
+internal sealed record MatrixCell(
+    string Id,
+    IReadOnlyList<(string Name, string Source)> Sources,
+    bool ExpectLegal)
+{
+    public MatrixCell(string id, string source, bool expectLegal)
+        : this(id, [(id.Replace('/', '-') + ".trulic", source)], expectLegal) { }
+}
+
+/// <summary>
+/// Deterministic enumeration of the matrix. Axes and their deliberate
+/// exclusions are documented on each family method; every exclusion is named
+/// with a reason (no-silent-caps). All functions carry a happy-path verify
+/// row so the contract-obligation diagnostics (TRULIC3001/3005) never pollute
+/// a cell's classification — the matrix isolates the variant-construct axes,
+/// not the verification-obligation rules, which have their own suite
+/// (ContractValidatorTests).
+/// </summary>
+internal static class MatrixCells
+{
+    public static IReadOnlyList<MatrixCell> All() =>
+    [
+        .. PatternSpellingBySubjectKind(),
+        .. HostingScopes(),
+        .. ValuePositions(),
+        .. InvalidByIntent(),
+        .. ExhaustivenessAndGuards(),
+        .. BindingEnvironments(),
+    ];
+
+    // ---------------------------------------------------------------------
+    // Family 1: pattern spelling × subject kind, in a function body.
+    //
+    // Arms carry a trailing `_` catch-all so this family stays orthogonal to
+    // the exhaustiveness family below — a cell here fails on lowering or
+    // qualification, never on totality.
+    //
+    // Excluded, with reasons: comparison-predicate arms (`> 100 =>`) are
+    // pinned by MatchWithComparisonPredicates_Compiles and siblings; String
+    // and Decimal open-domain subjects behave as Integer does for the
+    // literal/wildcard spellings and add no new lowering path.
+    // ---------------------------------------------------------------------
+    private static IEnumerable<MatrixCell> PatternSpellingBySubjectKind()
+    {
+        const string unionDecl = """
+            union Status {
+              Draft
+              Active(Level: Integer)
+            }
+            """;
+
+        var unionSpellings = new (string Spelling, string Arms, string Expected)[]
+        {
+            ("bare-nullary", "Draft => 0\n    _ => 1", "0"),
+            ("qualified-nullary", "Status.Draft => 0\n    _ => 1", "0"),
+            ("positional-payload", "Active(k) => k\n    _ => 0", "0"),
+            ("named-record-payload", "Active { Level: k } => k\n    _ => 0", "0"),
+            ("qualified-positional", "Status.Active(k) => k\n    _ => 0", "0"),
+            ("wildcard-only", "_ => 9", "9"),
+        };
+        foreach (var (spelling, arms, expected) in unionSpellings)
+        {
+            yield return new MatrixCell($"pattern/union/{spelling}", $$"""
+                module Matrix.Cell
+
+                {{unionDecl}}
+
+                pure F(s: Status): Integer
+                  verify "smoke" {
+                    (Status.Draft) == {{expected}}
+                  }
+                {
+                  return match s {
+                    {{arms}}
+                  };
+                }
+                """, expectLegal: true);
+        }
+
+        // Error-typed subject (#613): declared variant, both spellings, plus
+        // the payload form. All legal — an error union is a union.
+        var errorSpellings = new (string Spelling, string Arms, string Expected)[]
+        {
+            ("bare-nullary", "Nope => 0\n    _ => 1", "0"),
+            ("qualified-nullary", "Rej.Nope => 0\n    _ => 1", "0"),
+            ("positional-payload", "Deep(k) => k\n    _ => 0", "0"),
+        };
+        foreach (var (spelling, arms, expected) in errorSpellings)
+        {
+            yield return new MatrixCell($"pattern/error-union/{spelling}", $$"""
+                module Matrix.Cell
+
+                error Rej {
+                  Nope
+                  Deep(Code: Integer)
+                }
+
+                pure F(e: Rej): Integer
+                  verify "smoke" {
+                    (Rej.Nope) == {{expected}}
+                  }
+                {
+                  return match e {
+                    {{arms}}
+                  };
+                }
+                """, expectLegal: true);
+        }
+
+        yield return new MatrixCell("pattern/alias-of-union/bare-nullary", $$"""
+            module Matrix.Cell
+
+            {{unionDecl}}
+
+            type StatusAlias: Status
+
+            pure F(s: StatusAlias): Integer
+              verify "smoke" {
+                (Status.Draft) == 0
+              }
+            {
+              return match s {
+                Draft => 0
+                _ => 1
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("pattern/boolean/literal", """
+            module Matrix.Cell
+
+            pure F(n: Boolean): Integer
+              verify "smoke" {
+                (true) == 1
+              }
+            {
+              return match n {
+                true => 1
+                _ => 2
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("pattern/alias-of-boolean/literal", """
+            module Matrix.Cell
+
+            type Flag: Boolean
+
+            pure F(n: Flag): Integer
+              verify "smoke" {
+                (true) == 1
+              }
+            {
+              return match n {
+                true => 1
+                _ => 2
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("pattern/integer/literal", """
+            module Matrix.Cell
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 10
+              }
+            {
+              return match n {
+                1 => 10
+                _ => 0
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("pattern/shape-field-union/bare-nullary", $$"""
+            module Matrix.Cell
+
+            {{unionDecl}}
+
+            shape Doc {
+              S: Status
+            }
+
+            pure F(d: Doc): Integer
+              verify "smoke" {
+                (Doc { S: Status.Draft }) == 0
+              }
+            {
+              return match d.S {
+                Draft => 0
+                _ => 1
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("pattern/imported-union/bare-nullary",
+            [
+                ("Statuses.trulic", """
+                    module Matrix.Statuses
+
+                    union Status {
+                      Draft
+                      Active(Level: Integer)
+                    }
+                    """),
+                ("Consumer.trulic", """
+                    module Matrix.Cell
+
+                    import Matrix.Statuses { Status }
+
+                    pure F(s: Status): Integer
+                      verify "smoke" {
+                        (Status.Draft) == 0
+                      }
+                    {
+                      return match s {
+                        Draft => 0
+                        _ => 1
+                      };
+                    }
+                    """),
+            ], ExpectLegal: true);
+    }
+
+    // ---------------------------------------------------------------------
+    // Family 2: hosting scope × spelling, over a union subject.
+    //
+    // Excluded, with reasons: a match inside a `verify` block body is not a
+    // code root at all today (#600) — there is no defined classification to
+    // pin until that lands; a lambda inside a transition arrow does not lower
+    // (#614) and is that issue's whole subject, so its cells join the matrix
+    // with the fix.
+    // ---------------------------------------------------------------------
+    private static IEnumerable<MatrixCell> HostingScopes()
+    {
+        const string projectionPreamble = """
+            union DocState {
+              Draft
+              Live
+            }
+
+            union DocEvent {
+              Changed(S: DocState)
+            }
+
+            shape Tally {
+              Drafts: Integer
+            }
+            """;
+
+        var handlerSpellings = new (string Spelling, string Arms)[]
+        {
+            ("bare-nullary", "Draft => state with { Drafts: state.Drafts + 1 }\n      Live => state"),
+            ("qualified-nullary", "DocState.Draft => state with { Drafts: state.Drafts + 1 }\n      DocState.Live => state"),
+        };
+        foreach (var (spelling, arms) in handlerSpellings)
+        {
+            yield return new MatrixCell($"scope/projection-handler/{spelling}", $$"""
+                module Matrix.Cell
+
+                {{projectionPreamble}}
+
+                projection Tally handles DocEvent {
+                  init {
+                    Drafts: 0,
+                  }
+
+                  when Changed(evt) {
+                    return match evt.S {
+                      {{arms}}
+                    };
+                  }
+
+                  verify "counts drafts" {
+                    [ DocEvent.Changed { S: DocState.Draft } ] is { Drafts: 1 }
+                  }
+                }
+                """, expectLegal: true);
+        }
+
+        var lambdaSpellings = new (string Spelling, string Arms)[]
+        {
+            ("bare-nullary", "Draft => x\n    _ => 0"),
+            ("positional-payload", "Active(k) => k + x\n    _ => x"),
+        };
+        foreach (var (spelling, arms) in lambdaSpellings)
+        {
+            yield return new MatrixCell($"scope/lambda-body/{spelling}", $$"""
+                module Matrix.Cell
+
+                union Status {
+                  Draft
+                  Active(Level: Integer)
+                }
+
+                pure F(s: Status, items: List<Integer>): List<Integer>
+                  verify "maps" {
+                    (Status.Draft, [1]) == [1]
+                  }
+                {
+                  return items.map(x => match s {
+                    {{arms}}
+                  });
+                }
+                """, expectLegal: true);
+        }
+
+        yield return new MatrixCell("scope/shape-check-clause/bare-nullary", """
+            module Matrix.Cell
+
+            union Status {
+              Draft
+              Active(Level: Integer)
+            }
+
+            error DocError {
+              Bad(Reason: String)
+            }
+
+            shape Doc {
+              S: Status
+              N: Integer
+              check (match S {
+                Draft => true
+                _ => N > 0
+              }) rejects DocError.Bad("bad")
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("scope/refined-alias-check/literal", """
+            module Matrix.Cell
+
+            type Small: Integer
+              check (match value {
+                1 => true
+                _ => value >= 0
+              }) rejects InvalidSmall("must be non-negative")
+            """, expectLegal: true);
+    }
+
+    // ---------------------------------------------------------------------
+    // Family 3: a variant reference in VALUE position (#612's axis): return,
+    // with-update, and construction field — crossed with where the variant
+    // comes from (the declared union, a foreign union, an error union).
+    //
+    // Excluded, with reasons: call arguments and variant payload fields are
+    // the same assignability question at two more sites (#612 lists them);
+    // they join when #612's fix names the owning check, so the matrix pins
+    // the decided vocabulary rather than guessing it.
+    // ---------------------------------------------------------------------
+    private static IEnumerable<MatrixCell> ValuePositions()
+    {
+        const string preamble = """
+            union Other {
+              Draft
+              Active
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            error Rej {
+              Nope
+            }
+
+            shape Doc {
+              S: Status
+            }
+            """;
+
+        static string Module(string body) => $$"""
+            module Matrix.Cell
+
+            {{preamble}}
+
+            {{body}}
+            """;
+
+        yield return new MatrixCell("value/return/same-union", Module("""
+            pure F(flag: Boolean): Status
+              verify "smoke" {
+                (true) is Status.Active
+              }
+            {
+              return Status.Active;
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/return/foreign-union", Module("""
+            pure F(flag: Boolean): Status
+              verify "smoke" {
+                (true) is Status.Active
+              }
+            {
+              return Other.Active;
+            }
+            """), expectLegal: false);
+
+        yield return new MatrixCell("value/return/error-as-union", Module("""
+            pure F(flag: Boolean): Status
+              verify "smoke" {
+                (true) is Status.Active
+              }
+            {
+              return Rej.Nope;
+            }
+            """), expectLegal: false);
+
+        yield return new MatrixCell("value/with-update/same-union", Module("""
+            pure F(d: Doc): Doc
+              verify "smoke" {
+                (Doc { S: Status.Draft }) is { S: Status.Active }
+              }
+            {
+              return d with { S: Status.Active };
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/with-update/foreign-union", Module("""
+            pure F(d: Doc): Doc
+              verify "smoke" {
+                (Doc { S: Status.Draft }) is { S: Status.Active }
+              }
+            {
+              return d with { S: Other.Active };
+            }
+            """), expectLegal: false);
+
+        yield return new MatrixCell("value/construct-field/same-union", Module("""
+            pure F(flag: Boolean): Doc
+              verify "smoke" {
+                (true) is { S: Status.Active }
+              }
+            {
+              return Doc { S: Status.Active };
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/construct-field/foreign-union", Module("""
+            pure F(flag: Boolean): Doc
+              verify "smoke" {
+                (true) is { S: Status.Active }
+              }
+            {
+              return Doc { S: Other.Active };
+            }
+            """), expectLegal: false);
+    }
+
+    // ---------------------------------------------------------------------
+    // Family 4: invalid by intent in PATTERN position — the tool must refuse
+    // these in Trulic vocabulary, never leak a Roslyn error.
+    // ---------------------------------------------------------------------
+    private static IEnumerable<MatrixCell> InvalidByIntent()
+    {
+        static string Module(string arms) => $$"""
+            module Matrix.Cell
+
+            union Status {
+              Draft
+              Active(Level: Integer)
+            }
+
+            pure F(s: Status): Integer
+              verify "smoke" {
+                (Status.Draft) == 0
+              }
+            {
+              return match s {
+                {{arms}}
+              };
+            }
+            """;
+
+        yield return new MatrixCell("invalid-pattern/unknown-variant/bare",
+            Module("Bogus => 1\n    _ => 0"), expectLegal: false);
+
+        yield return new MatrixCell("invalid-pattern/unknown-variant/positional",
+            Module("Bogus(x) => x\n    _ => 0"), expectLegal: false);
+
+        yield return new MatrixCell("invalid-pattern/foreign-variant/bare", $$"""
+            module Matrix.Cell
+
+            union Other {
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active(Level: Integer)
+            }
+
+            pure F(s: Status): Integer
+              verify "smoke" {
+                (Status.Draft) == 0
+              }
+            {
+              return match s {
+                Nix => 1
+                _ => 0
+              };
+            }
+            """, expectLegal: false);
+
+        yield return new MatrixCell("invalid-pattern/wrong-arity/positional",
+            Module("Active(a, b) => a\n    _ => 0"), expectLegal: false);
+    }
+
+    // ---------------------------------------------------------------------
+    // Family 5: exhaustiveness and guards — the axis #602/#598/#599 live on.
+    // ---------------------------------------------------------------------
+    private static IEnumerable<MatrixCell> ExhaustivenessAndGuards()
+    {
+        yield return new MatrixCell("exhaustive/boolean-pair/no-wildcard", """
+            module Matrix.Cell
+
+            pure F(n: Boolean): Integer
+              verify "smoke" {
+                (true) == 1
+                (false) == 2
+              }
+            {
+              return match n {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/guarded-extra", """
+            module Matrix.Cell
+
+            pure F(n: Boolean, p: Boolean): Integer
+              verify "smoke" {
+                (true, false) == 1
+                (false, false) == 2
+              }
+            {
+              return match n {
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/union-total/bare", """
+            module Matrix.Cell
+
+            union Status {
+              Draft
+              Active(Level: Integer)
+            }
+
+            pure F(s: Status): Integer
+              verify "smoke" {
+                (Status.Draft) == 0
+              }
+            {
+              return match s {
+                Draft => 0
+                Active(k) => k
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/guarded-only-closure/union", """
+            module Matrix.Cell
+
+            union Status {
+              Draft
+              Active(Level: Integer)
+            }
+
+            pure F(s: Status, p: Boolean): Integer
+              verify "smoke" {
+                (Status.Draft, true) == 0
+              }
+            {
+              return match s {
+                Draft => 0
+                _ when p => 1
+              };
+            }
+            """, expectLegal: false);
+
+        yield return new MatrixCell("exhaustive/integer-literals/no-catch-all", """
+            module Matrix.Cell
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 10
+                (2) == 20
+              }
+            {
+              return match n {
+                1 => 10
+                2 => 20
+              };
+            }
+            """, expectLegal: false);
+
+        yield return new MatrixCell("exhaustive/integer-guarded/no-catch-all", """
+            module Matrix.Cell
+
+            pure F(n: Integer, p: Boolean): Integer
+              verify "smoke" {
+                (1, true) == 10
+              }
+            {
+              return match n {
+                1 => 10
+                _ when p => 20
+              };
+            }
+            """, expectLegal: false);
+    }
+
+    // ---------------------------------------------------------------------
+    // Family 6: binding environment — what surrounds the match, not what is
+    // in it (#596's axis, absent from #615's proposed four).
+    // ---------------------------------------------------------------------
+    private static IEnumerable<MatrixCell> BindingEnvironments()
+    {
+        yield return new MatrixCell("environment/shadowing-let/positional", """
+            module Matrix.Cell
+
+            union Shape {
+              Circle(Radius: Integer)
+              Point
+            }
+
+            pure F(s: Shape, factor: Integer): Integer
+              verify "reads the arm binding" {
+                (Shape.Circle { Radius: 7 }, 2) == 7
+              }
+            {
+              let r = factor * 2;
+              return match s {
+                Circle(r) => r
+                _ => r
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("environment/alias-qualified-reject/error-variant",
+            [
+                ("Lib.trulic", """
+                    module Matrix.Lib
+
+                    error SharedError {
+                      Boom
+                    }
+                    """),
+                ("Consumer.trulic", """
+                    module Matrix.Cell
+
+                    import Matrix.Lib as L { SharedError }
+
+                    pure F(n: Integer): Integer
+                      rejects SharedError
+                      verify "fires on zero, passes otherwise" {
+                        (0) rejects SharedError.Boom
+                        (1) == 1
+                      }
+                    {
+                      if (n == 0) {
+                        reject L.SharedError.Boom;
+                      }
+                      return n;
+                    }
+                    """),
+            ], ExpectLegal: true);
+    }
+}
