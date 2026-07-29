@@ -223,8 +223,9 @@ public class ProbeCorpusTests
 
 /// <summary>
 /// Parsed <c>expected.txt</c>: a status line and an issue line. The status
-/// line's codes depend on the status: <c>rejected</c> optionally pins the ONE
-/// Trulic diagnostic that must be among the errors; <c>invariant-violation</c>
+/// line's codes depend on the status: <c>rejected</c> MUST pin the ONE
+/// refusing Trulic diagnostic that must be among the errors (a bare
+/// <c>rejected</c> would be satisfiable by any error); <c>invariant-violation</c>
 /// MUST pin its Roslyn failure fingerprint — the exact sorted distinct CS ids
 /// (Codex review, PR #623) — so a probe whose bug is fixed but which a
 /// different codegen regression re-breaks drifts visibly instead of staying
