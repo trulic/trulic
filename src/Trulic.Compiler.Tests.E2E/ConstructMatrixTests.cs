@@ -55,14 +55,19 @@ public class ConstructMatrixTests
         foreach (var cell in MatrixCells.All().OrderBy(c => c.Id, StringComparer.Ordinal))
         {
             var actual = InvariantClassifier.ClassifySources(cell.Sources);
-            // A rejected-intent cell with a RequiredCode must be refused BY
-            // that diagnostic — "any semantic error" would let an unrelated
-            // analyzer's error mask a regression in the construct-specific
-            // check (Codex review, PR #623).
+            // A rejected-intent cell is satisfied ONLY by its pinned
+            // diagnostic. A null-code cell (refusal not implemented yet) can
+            // never match intent — otherwise any unrelated analyzer error
+            // would "fix" it, its baseline entry would retire, and the
+            // construct-specific refusal would still not exist (Codex review,
+            // PR #623, rounds 1 and 5). Retiring such an entry therefore
+            // mechanically requires pinning the code of the diagnostic that
+            // closed it.
             var matchesIntent = cell.ExpectLegal
                 ? actual.Status == "clean"
                 : actual.Status == "rejected"
-                  && (cell.RequiredCode is null || actual.DiagnosticCodes.Contains(cell.RequiredCode));
+                  && cell.RequiredCode is not null
+                  && actual.DiagnosticCodes.Contains(cell.RequiredCode);
             if (!matchesIntent)
             {
                 var expected = cell.ExpectLegal

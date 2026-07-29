@@ -19,9 +19,11 @@ namespace Trulic.Compiler.Tests.E2E.ConstructMatrix;
 /// For a rejected-intent cell whose refusing diagnostic exists, the code that
 /// must be among the errors — "any semantic error" alone would let an
 /// unrelated analyzer's diagnostic mask a regression in the construct-specific
-/// check. Null on rejected-intent cells whose refusal is not implemented yet
-/// (they sit in the baseline); whoever retires such an entry adds the code of
-/// the diagnostic that closed it.
+/// check. Null on rejected-intent cells whose refusal is not implemented yet;
+/// a null-code cell can NEVER match intent (an incidental analyzer error must
+/// not satisfy the error-path oracle), so it stays baselined until the fix
+/// lands AND its code is pinned here — retiring the baseline entry without
+/// pinning the code is mechanically impossible.
 /// </param>
 internal sealed record MatrixCell(
     string Id,

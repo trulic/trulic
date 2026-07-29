@@ -296,7 +296,14 @@ internal static class InvariantClassifier
 
         var detail = string.Join(Environment.NewLine,
             roslynErrors.Take(10).Select(d => $"  {d.Id} {d.Location}: {d.GetMessage()}"));
-        return new InvariantOutcome("invariant-violation", [], detail);
+        // The violation carries its failure identity — the sorted distinct
+        // Roslyn IDs (Codex review, PR #623) — so a baselined broken cell whose
+        // failure MODE changes (original defect fixed, a different regression
+        // introduced) drifts visibly instead of staying green under the same
+        // status word. IDs, not full messages: spans and wording churn.
+        var roslynIds = roslynErrors.Select(d => d.Id).Distinct()
+            .OrderBy(id => id, StringComparer.Ordinal).ToList();
+        return new InvariantOutcome("invariant-violation", roslynIds, detail);
     }
 }
 
