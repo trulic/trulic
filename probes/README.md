@@ -20,7 +20,9 @@ Valid statuses:
 - `clean` — semantic analysis reports no errors AND the emitted C# compiles.
 - `rejected` — semantic analysis reports at least one error (the tool refused
   the program in Trulic vocabulary; optionally `rejected TRULIC2098` to pin the
-  code).
+  code). A pinned code must be one `DiagnosticCodes` declares — an undeclared
+  one fails the manifest load by name, rather than never matching and reading
+  as a classification regression. A code is only accepted on `rejected`.
 - `invariant-violation` — analysis is clean but the emitted C# fails Roslyn.
   This is the defect class; the `issue:` line names the bug it reproduces.
 

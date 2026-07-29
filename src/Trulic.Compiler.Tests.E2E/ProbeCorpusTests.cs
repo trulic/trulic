@@ -63,6 +63,84 @@ public class ProbeCorpusTests
         var manifest = ProbeManifest.Load(Path.Combine(ProbesDir, probeName, "expected.txt"));
         Assert.Matches(@"^#\d+$", manifest.Issue);
     }
+
+    // The manifest's own error paths. No seeded probe pins a diagnostic code,
+    // so without these the code branch of Load is never executed and a typo
+    // there would surface as a classification mismatch — i.e. read as a
+    // product regression rather than as the manifest error it is.
+
+    [Fact]
+    public void Manifest_AcceptsARequiredCode_ThatIsDeclared()
+    {
+        var manifest = ProbeManifest.Load(
+            WriteManifest("status: rejected TRULIC2098\nissue: #612\n"));
+
+        Assert.Equal("rejected", manifest.Status);
+        Assert.Equal("TRULIC2098", manifest.RequiredCode);
+        Assert.Equal("#612", manifest.Issue);
+        Assert.Equal("rejected TRULIC2098", manifest.Render());
+    }
+
+    [Theory]
+    [InlineData("TRULIC2O98", "a letter O for a zero")]
+    [InlineData("[TRULIC2098]", "the format's optionality brackets typed literally")]
+    [InlineData("TRULIC9999", "a well-formed code nothing declares")]
+    public void Manifest_RejectsAnUndeclaredCode(string code, string why)
+    {
+        var path = WriteManifest($"status: rejected {code}\nissue: #612\n");
+
+        var ex = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProbeManifest.Load(path));
+
+        Assert.Contains(code, ex.Message, StringComparison.Ordinal);
+        Assert.Contains("DiagnosticCodes", ex.Message, StringComparison.Ordinal);
+        Assert.Contains(path, ex.Message, StringComparison.Ordinal);
+        Assert.False(string.IsNullOrEmpty(why));
+    }
+
+    [Fact]
+    public void Manifest_RejectsACodeOnANonRejectedStatus()
+    {
+        var path = WriteManifest("status: clean TRULIC2098\nissue: #612\n");
+
+        var ex = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProbeManifest.Load(path));
+
+        Assert.Contains("only meaningful on 'rejected'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains(path, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Manifest_RejectsAnUnknownStatus_AndDescribesTheAcceptedFormat()
+    {
+        var path = WriteManifest("status: broken\nissue: #612\n");
+
+        var ex = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProbeManifest.Load(path));
+
+        // The message must describe the format Load actually parses: a bare
+        // status word optionally followed by a code, not a bracketed literal.
+        Assert.Contains("rejected TRULIC2098", ex.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("[TRULIC", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("'broken'", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Manifest_RequiresAnIssueLine()
+    {
+        var path = WriteManifest("status: invariant-violation\n");
+
+        var ex = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProbeManifest.Load(path));
+
+        Assert.Contains("issue: #NNN", ex.Message, StringComparison.Ordinal);
+        Assert.Contains(path, ex.Message, StringComparison.Ordinal);
+    }
+
+    private static string WriteManifest(string content)
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "trulic-probe-manifest", Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(dir);
+        var path = Path.Combine(dir, "expected.txt");
+        File.WriteAllText(path, content);
+        return path;
+    }
 }
 
 /// <summary>Parsed <c>expected.txt</c>: a status line and an issue line.</summary>
@@ -89,10 +167,44 @@ internal sealed record ProbeManifest(string Status, string? RequiredCode, string
         }
 
         Assert.True(status is "clean" or "rejected" or "invariant-violation",
-            $"{path}: status must be 'clean', 'rejected [TRULICnnnn]', or 'invariant-violation'; was '{status}'.");
+            $"{path}: status must be 'clean', 'rejected', or 'invariant-violation', " +
+            $"where 'rejected' may be followed by a single required diagnostic " +
+            $"code (\"rejected TRULIC2098\"); was '{status}'.");
         Assert.False(string.IsNullOrWhiteSpace(issue), $"{path}: an 'issue: #NNN' line is required.");
+
+        // A required code is matched by string equality against the codes the
+        // run actually produced, so an unknown one can never match — without
+        // this check a typo ("TRULIC2O98", "[TRULIC2098]", a retired code)
+        // would surface as a probe-classification mismatch and read as a
+        // product regression rather than as the manifest error it is.
+        if (code is not null)
+        {
+            Assert.True(KnownDiagnosticCodes.Value.Contains(code),
+                $"{path}: '{code}' is not a diagnostic code declared in " +
+                $"{nameof(Trulic.Compiler.Diagnostics.DiagnosticCodes)}.");
+        }
+
+        if (code is not null && status != "rejected")
+        {
+            Assert.Fail(
+                $"{path}: a diagnostic code is only meaningful on 'rejected'; " +
+                $"status was '{status}'.");
+        }
+
         return new ProbeManifest(status!, code, issue!);
     }
+
+    private static readonly Lazy<HashSet<string>> KnownDiagnosticCodes = new(() =>
+    {
+        var codes = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var field in typeof(Trulic.Compiler.Diagnostics.DiagnosticCodes)
+            .GetFields(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+        {
+            if (field.IsLiteral && field.FieldType == typeof(string))
+                codes.Add((string)field.GetRawConstantValue()!);
+        }
+        return codes;
+    });
 
     public bool Matches(InvariantOutcome actual) =>
         Status == actual.Status
