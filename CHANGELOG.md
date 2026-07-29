@@ -127,6 +127,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `VariantOwnershipRatchetTests`' shrinking allow-lists record the migration;
   the probe corpus and construct matrix pin the fix.
 
+- **A bare variant pattern in a projection handler now lowers to a qualified
+  type pattern** (#595). `UfcsRewriter` qualifies a bare `match` pattern from
+  the subject's resolved type, but a `when` handler's scope typed neither
+  subject spelling: the implicit `state` accumulator was not in scope at all,
+  and the event-payload binding was typed by its bare variant name — a name
+  with no declared fields, so `evt.<field>` never resolved. Patterns over
+  either therefore emitted unqualified and the generated reducer failed
+  `CS0103` while `compile check` stayed silent. The handler now binds the same
+  scope `Binding.CodeRootEnumerator` and `TransitionAnalyzer.ProjectionScope`
+  already model — `state` typed by the projection's state shape, the binding
+  typed owner-qualified as `Union.Variants.Variant` with the variant's payload
+  fields overlaid — which covers every pattern position a handler holds: match
+  expressions and statements, guarded and unguarded arms, nested matches,
+  `let`-bound subjects and `table` rows. Two neighbouring scopes carried the
+  same gap and are fixed with it: a refined alias's `check` now binds `value`
+  to the alias's base (over a union base a bare arm pattern emitted
+  unqualified), and match **arm bodies** are now walked at all — the parser
+  wraps every arm body as a block or a statement node, so their contents had
+  never been rewritten, leaving a nested match's patterns bare, a UFCS call
+  un-lowered, and a bare shape-field reference inside a transition without its
+  `self.` prefix. `QualifyVariantPattern` also accepted only the two-part
+  `Union.Variant` spelling, so an alias- or module-qualified pattern
+  (`L.Ev.Stopped`, `Alpha.Lib.Ev.Stopped`) fell through and the prefix — a
+  Trulic-level name with no C# counterpart — was spliced verbatim into the
+  emitted type pattern (CS0103); only the segment immediately before the
+  variant is now read as its owner, the rule the named-record branch already
+  used. Every emitted file for `examples`, `stdlib`, `patterns` and the
+  dogfooded toolchain modules is byte-identical, and no verification outcome
+  moved.
+
 - **The SMT match-exhaustiveness obligation is no longer skipped for a
   bare-variant arm** (#601). `MatchExhaustivenessGenerator` carried its own
   answer to "what closes a `match`" and accepted **any** unguarded identifier

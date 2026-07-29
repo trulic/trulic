@@ -36,6 +36,18 @@ internal static class UfcsRewriter
     [ThreadStatic]
     private static Dictionary<string, HashSet<string>>? _unionVariants;
 
+    /// <summary>
+    /// The same index carrying each variant's declared payload fields, keyed
+    /// union name → variant name → fields. A union variant is not a declared
+    /// type, so its payload is absent from the module's shape/entity/trait
+    /// field map; a projection handler's event-payload binding is typed by its
+    /// variant, and this is what lets a member access on that binding
+    /// (<c>evt.G</c>) resolve. Built on both the analysis and the code-gen
+    /// path, so the two agree on what a handler body's names mean.
+    /// </summary>
+    [ThreadStatic]
+    private static Dictionary<string, Dictionary<string, IReadOnlyList<FieldDecl>>>? _unionVariantFields;
+
     /// <summary>True while rewriting for code generation (no symbol table).</summary>
     [ThreadStatic]
     private static bool _codeGenPath;
@@ -110,6 +122,7 @@ internal static class UfcsRewriter
             _importedFunctionClasses = null;
             _aliasQualifiedFunctionClasses = null;
             _unionVariants = null;
+            _unionVariantFields = null;
             _codeGenPath = false;
             _csharpEmissionPath = false;
             _transitionFieldRefs = null;
@@ -190,10 +203,36 @@ internal static class UfcsRewriter
         foreach (var t in module.Declarations.OfType<TraitDecl>())
             typeFieldsByName[t.Name] = t.Fields;
 
-        // Index union variant names so bare `match` patterns can be qualified.
-        // Only the code-gen path (no symbol table) performs this lowering;
-        // the semantic-analysis path leaves patterns bare so the match
-        // exhaustiveness analyzer keeps seeing variant names directly.
+        // Index union variant names and payload fields for the module itself
+        // plus its *direct* imports only. Imports are not transitive — a module
+        // does not re-export what it imports (SymbolTable.ImportFrom binds only
+        // the source module's own declarations) — so following imports-of-imports
+        // could pull an unrelated, same-named union into this first-wins map and
+        // mis-qualify a valid match arm. Each import's type filter is honored so
+        // only actually-visible unions contribute.
+        //
+        // Built on both paths: the payload half types a projection handler's
+        // event-payload binding, which is a scoping fact both paths need. Only
+        // the name half feeds bare-pattern qualification, and that stays
+        // code-gen-only (below) so the match exhaustiveness analyzer keeps
+        // seeing variant names directly.
+        var unionVariantFields = new Dictionary<string, Dictionary<string, IReadOnlyList<FieldDecl>>>(StringComparer.Ordinal);
+        AddUnionVariants(unionVariantFields, module.Declarations, nameFilter: null);
+        if (moduleLookup is not null || allModules is not null)
+        {
+            var unionLookup = moduleLookup ?? BuildModuleLookup(allModules!);
+            foreach (var import in module.Imports)
+            {
+                if (!unionLookup.TryGetValue(import.ModulePath, out var imported))
+                    continue;
+                var nameFilter = import.TypeList.Count > 0
+                    ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                    : null;
+                AddUnionVariants(unionVariantFields, imported.Declarations, nameFilter);
+            }
+        }
+        _unionVariantFields = unionVariantFields;
+
         _codeGenPath = symbols is null;
         if (symbols is null)
         {
@@ -229,6 +268,29 @@ internal static class UfcsRewriter
             .ToList();
 
         return module with { Declarations = declarations };
+    }
+
+    /// <summary>
+    /// Index a declaration list's union variants by owner and variant name,
+    /// carrying each variant's declared payload fields. This is the payload
+    /// half only; variant *names* come from the <see cref="VariantDomains"/>
+    /// owner (#613), which additionally covers errors and effective variants.
+    /// </summary>
+    private static void AddUnionVariants(
+        Dictionary<string, Dictionary<string, IReadOnlyList<FieldDecl>>> map,
+        IReadOnlyList<AstNode> declarations,
+        HashSet<string>? nameFilter)
+    {
+        foreach (var u in declarations.OfType<UnionDecl>())
+        {
+            if ((nameFilter is not null && !nameFilter.Contains(u.Name)) || map.ContainsKey(u.Name))
+                continue;
+            var variants = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
+            foreach (var v in u.Variants)
+                if (!variants.ContainsKey(v.Name)) // first-wins on a duplicate variant name
+                    variants[v.Name] = v.Fields;
+            map[u.Name] = variants;
+        }
     }
 
     private static AstNode RewriteDeclaration(
@@ -599,7 +661,7 @@ internal static class UfcsRewriter
     {
         var initBlock = RewriteBlock(projection.InitBlock, NewScope(), functionsByName, typeFieldsByName);
         var handlers = projection.Handlers
-            .Select(h => RewriteWhenHandler(h, functionsByName, typeFieldsByName))
+            .Select(h => RewriteWhenHandler(h, projection, functionsByName, typeFieldsByName))
             .ToList();
         // A projection's verify subject is its state, held in a shape that
         // shares the projection's name by convention, so its fields seed the
@@ -611,31 +673,104 @@ internal static class UfcsRewriter
         return projection with { InitBlock = initBlock, Handlers = handlers, VerifyBlocks = verifyBlocks };
     }
 
+    /// <summary>
+    /// The value scope a <c>when</c> handler body sees — the same scope
+    /// <c>Binding.CodeRootEnumerator</c> and <c>TransitionAnalyzer.ProjectionScope</c>
+    /// already bind: the implicit <c>state</c> accumulator, typed by the
+    /// projection's state shape (which shares the projection's name by
+    /// convention), plus the event-payload binding.
+    /// <para>
+    /// A variant is not a declared type, so its payload fields are absent from
+    /// the module's shape/entity/trait field index and a member access on the
+    /// binding could not be typed (#595). The binding is therefore typed
+    /// OWNER-QUALIFIED as <c>Union.Variants.Variant</c> — the binder's spelling —
+    /// and that key overlaid onto the field index for the duration of the
+    /// handler. Qualifying it keeps a same-named variant of another union out
+    /// and can never shadow a declared type, whose names are always undotted.
+    /// Without a resolvable subject type a bare variant pattern in a
+    /// <c>match</c> over either spelling stayed bare and the emitted C# named
+    /// nothing (CS0103).
+    /// </para>
+    /// </summary>
     private static WhenHandler RewriteWhenHandler(
         WhenHandler handler,
+        ProjectionDecl projection,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
-        // Best-effort: bind the handler's event payload to a TypeRef whose
-        // name matches the event variant. UFCS calls on the binding only
-        // lower if a pure function exists with that exact receiver type;
-        // otherwise the call passes through unchanged (correct fallback).
         var scope = NewScope();
-        scope[handler.BindingName] = TypeRef.Simple(handler.EventVariantName);
+        scope["state"] = TypeRef.Simple(projection.Name);
+
+        var payload = LookupVariantFields(projection.EventUnion.Name, handler.EventVariantName);
+        if (payload is null)
+        {
+            // The event union is not visible here (an unresolved or
+            // alias-qualified `handles` target). Fall back to the bare variant
+            // name: nothing can resolve through it, which is the same
+            // conservative pass-through as before.
+            scope[handler.BindingName] = TypeRef.Simple(handler.EventVariantName);
+            return handler with
+            {
+                Body = RewriteBlock(handler.Body, scope, functionsByName, typeFieldsByName),
+            };
+        }
+
+        var bindingTypeName = $"{projection.EventUnion.Name}.Variants.{handler.EventVariantName}";
+        scope[handler.BindingName] = TypeRef.Simple(bindingTypeName);
+
+        var handlerTypeFields = new Dictionary<string, IReadOnlyList<FieldDecl>>(
+            typeFieldsByName.Count + 1, StringComparer.Ordinal);
+        foreach (var kv in typeFieldsByName)
+            handlerTypeFields[kv.Key] = kv.Value;
+        handlerTypeFields[bindingTypeName] = payload;
+
         return handler with
         {
-            Body = RewriteBlock(handler.Body, scope, functionsByName, typeFieldsByName),
+            Body = RewriteBlock(handler.Body, scope, functionsByName, handlerTypeFields),
         };
     }
 
+    /// <summary>
+    /// The declared payload fields of <paramref name="variantName"/> in
+    /// <paramref name="unionName"/>, or null when the union or the variant is
+    /// not visible. The union may be written alias-qualified
+    /// (<c>handles L.Events</c>), so the last dotted segment is tried as well —
+    /// the index is keyed by declared union name.
+    /// </summary>
+    private static IReadOnlyList<FieldDecl>? LookupVariantFields(string unionName, string variantName)
+    {
+        if (_unionVariantFields is null)
+            return null;
+        if (!_unionVariantFields.TryGetValue(unionName, out var variants))
+        {
+            var lastDot = unionName.LastIndexOf('.');
+            if (lastDot < 0 ||
+                !_unionVariantFields.TryGetValue(unionName.Substring(lastDot + 1), out variants))
+            {
+                return null;
+            }
+        }
+        return variants.TryGetValue(variantName, out var fields) ? fields : null;
+    }
+
+    /// <summary>
+    /// A refined alias's <c>check</c> clauses range over the implicit subject
+    /// <c>value</c>, typed by the alias's base — the same scope
+    /// <c>TransitionAnalyzer.CheckGovernedFieldWrites</c> and
+    /// <c>CodeRootEnumerator</c> already bind. Leaving it empty was the same
+    /// defect as #595's projection handler: over a union-based alias a bare
+    /// variant pattern in <c>check match value { … }</c> had no subject type to
+    /// qualify against and emitted an unqualified name (CS0103).
+    /// </summary>
     private static TypeAliasDecl RewriteTypeAliasDecl(
         TypeAliasDecl alias,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
-        var emptyScope = NewScope();
+        var scope = NewScope();
+        scope["value"] = alias.BaseType;
         var checks = alias.Checks
-            .Select(c => RewriteCheckClause(c, emptyScope, functionsByName, typeFieldsByName))
+            .Select(c => RewriteCheckClause(c, scope, functionsByName, typeFieldsByName))
             .ToList();
         return alias with { Checks = checks };
     }
@@ -871,6 +1006,20 @@ internal static class UfcsRewriter
                     if (wasField) _transitionFieldRefs!.Add(lambda.Parameter);
                 }
             }
+            // A match arm body is never a bare expression: the parser wraps it
+            // as a BLOCK or as a STATEMENT node (`ParseMatchArmBody` ->
+            // `ParseStandaloneStatement`, so even `X => 1` arrives as an
+            // ExprStatement). Falling through to the default therefore left the
+            // contents of EVERY arm body un-rewritten — a nested match kept its
+            // bare patterns, a UFCS call stayed a member access, an alias
+            // comparison kept its #371 footgun, and a bare shape-field reference
+            // inside a transition never became `self.<field>`. The scope is
+            // copied so a `let` in one arm cannot leak into its siblings.
+            case Block armBlock:
+                return RewriteBlock(armBlock, CopyScope(scope), functionsByName, typeFieldsByName);
+            case LetStatement or ReturnStatement or RejectStatement
+                or EmitStatement or ExprStatement or IfStatement:
+                return RewriteStatement(expr, CopyScope(scope), functionsByName, typeFieldsByName);
             case RoundedDivisionExpr rounded:
                 return rounded with
                 {
@@ -971,7 +1120,10 @@ internal static class UfcsRewriter
     ///   <item>user-written qualified <c>OrderStatus.Draft</c> →
     ///   <c>OrderStatus.Variants.Draft</c> (#465) — without this the emitter
     ///   renders the static factory member, a value, which is not a valid type
-    ///   pattern (CS0150).</item>
+    ///   pattern (CS0150);</item>
+    ///   <item>alias- or module-qualified <c>L.OrderStatus.Draft</c> →
+    ///   <c>OrderStatus.Variants.Draft</c> — the prefix is a Trulic-level name
+    ///   with no C# counterpart and was spliced verbatim (CS0103).</item>
     /// </list>
     /// The wildcard <c>_</c> and patterns already routed through the
     /// <c>Variants</c> holder are left untouched (idempotent).
@@ -983,13 +1135,23 @@ internal static class UfcsRewriter
             return pattern;
         if (pattern is IdentifierExpr id && id.Name != "_" && variants.Contains(id.Name))
             return new QualifiedIdentifierExpr([unionName, "Variants", id.Name], id.Location);
-        // Only rewrite when the qualifier names the subject's own union — a
-        // pattern naming some other type is a semantic error that must surface
-        // as such, not be silently re-rooted under the wrong Variants holder.
-        if (pattern is QualifiedIdentifierExpr { Parts.Count: 2 } qid
-            && qid.Parts[0] == unionName
-            && variants.Contains(qid.Parts[1]))
-            return new QualifiedIdentifierExpr([qid.Parts[0], "Variants", qid.Parts[1]], qid.Location);
+        // Only the segment immediately BEFORE the variant names its owner, and
+        // it must be the subject's own union — a pattern naming some other type
+        // is a semantic error (TRULIC2098) that must surface as such, not be
+        // silently re-rooted under the wrong Variants holder. Anything further
+        // left is an import alias or a module path (`L.Ev.Stopped`,
+        // `Alpha.Lib.Ev.Stopped`): Trulic-level names with no C# counterpart,
+        // which the emitter spliced verbatim into a type pattern (CS0103). They
+        // are dropped, because the emitted file carries a `using` for the
+        // imported module's namespace — so `Union.Variants.Variant` is the form
+        // that resolves, exactly as it already does for the bare spelling. This
+        // is the owner rule the named-record branch below applies too.
+        // `Union.Variants.Variant` is left alone: its owner segment is
+        // `Variants`, never a union name, so the rewrite stays idempotent.
+        if (pattern is QualifiedIdentifierExpr { Parts.Count: >= 2 } qid
+            && qid.Parts[^2] == unionName
+            && variants.Contains(qid.Parts[^1]))
+            return new QualifiedIdentifierExpr([unionName, "Variants", qid.Parts[^1]], qid.Location);
         // Named-record destructuring pattern `Variant { … }` / `Union.Variant { … }`
         // (ADR-0013): qualify the construct type to the backing record
         // `Union.Variants.Variant` so it emits as a C# property pattern. A

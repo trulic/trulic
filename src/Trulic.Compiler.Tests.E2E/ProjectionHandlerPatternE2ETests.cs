@@ -184,8 +184,173 @@ public class ProjectionHandlerPatternE2ETests
     }
 
     // -----------------------------------------------------------------------
+    // The neighbouring scope with the same defect: a refined alias's `check`
+    // ranges over the implicit subject `value`, which UfcsRewriter also left
+    // untyped. Over a union base that made a bare arm pattern emit unqualified.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Pass", true)]
+    [InlineData("Merit", true)]
+    [InlineData("Fail", false)]
+    public void RefinedAliasOverAUnion_ValidatesThroughItsMatchArms(
+        string variant, bool expected)
+    {
+        var aliasAssembly = AliasCompiled.Value;
+        var accepted = aliasAssembly.GetType("Test.AliasUnionCheck.Accepted")!;
+        var grade = aliasAssembly.GetType("Test.AliasUnionCheck.Grade")!;
+        var value = grade.GetField(variant, BindingFlags.Public | BindingFlags.Static)!
+            .GetValue(null)!;
+
+        var validate = accepted.GetMethod("Validate", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.Equal(expected, (bool)validate.Invoke(null, [value])!);
+    }
+
+    [Fact]
+    public void RefinedAliasOverAUnion_CreateRejectsTheExcludedVariant()
+    {
+        var aliasAssembly = AliasCompiled.Value;
+        var accepted = aliasAssembly.GetType("Test.AliasUnionCheck.Accepted")!;
+        var grade = aliasAssembly.GetType("Test.AliasUnionCheck.Grade")!;
+        var create = accepted.GetMethod("Create", BindingFlags.Public | BindingFlags.Static)!;
+
+        var pass = grade.GetField("Pass", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+        Assert.NotNull(create.Invoke(null, [pass]));
+
+        var fail = grade.GetField("Fail", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+        var thrown = Assert.Throws<TargetInvocationException>(() => create.Invoke(null, [fail]));
+        Assert.IsType<ArgumentException>(thrown.InnerException);
+    }
+
+    // -----------------------------------------------------------------------
+    // An alias- or module-qualified pattern spelling. `QualifyVariantPattern`
+    // accepted only the two-part `Union.Variant`, so a three-part
+    // `L.Union.Variant` fell through and the alias — a Trulic-level name with
+    // no C# counterpart — was spliced verbatim into the type pattern (CS0103).
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Bare", "Started", "s")]
+    [InlineData("Bare", "Stopped", "x")]
+    [InlineData("TwoPart", "Started", "s")]
+    [InlineData("TwoPart", "Stopped", "x")]
+    [InlineData("AliasQualified", "Started", "s")]
+    [InlineData("AliasQualified", "Stopped", "x")]
+    [InlineData("ModuleQualified", "Started", "s")]
+    [InlineData("ModuleQualified", "Stopped", "x")]
+    public void QualifiedPatternSpellings_AllSelectTheSameArm(
+        string function, string variant, string expected)
+    {
+        // The two module namespaces share no root segment, so the imported
+        // union resolves through the emitted `using Alpha.Lib;` rather than by
+        // C# enclosing-namespace lookup rescuing a coincidental prefix.
+        var assembly = CrossModuleCompiled.Value;
+        var ev = assembly.GetType("Alpha.Lib.Ev")!;
+        var value = ev.GetField(variant, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+        var functions = assembly.GetType("Beta.App.AppFunctions")!;
+        var method = functions.GetMethod(function, BindingFlags.Public | BindingFlags.Static)!;
+        Assert.Equal(expected, method.Invoke(null, [value]));
+    }
+
+    // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------
+
+    private const string CrossModuleLibrarySource = """
+        module Alpha.Lib
+
+        union Ev {
+            Started
+            Stopped
+        }
+        """;
+
+    private const string CrossModuleConsumerSource = """
+        module Beta.App
+
+        import Alpha.Lib as L
+
+        pure Bare(e: Ev): String
+            verify "bare spelling" {
+                (Ev.Started) == "s"
+                (Ev.Stopped) == "x"
+            }
+        {
+            return match e {
+                Started => "s"
+                Stopped => "x"
+            };
+        }
+
+        pure TwoPart(e: Ev): String
+            verify "union-qualified spelling" {
+                (Ev.Started) == "s"
+                (Ev.Stopped) == "x"
+            }
+        {
+            return match e {
+                Ev.Started => "s"
+                Ev.Stopped => "x"
+            };
+        }
+
+        pure AliasQualified(e: Ev): String
+            verify "alias-qualified spelling" {
+                (Ev.Started) == "s"
+                (Ev.Stopped) == "x"
+            }
+        {
+            return match e {
+                L.Ev.Started => "s"
+                L.Ev.Stopped => "x"
+            };
+        }
+
+        pure ModuleQualified(e: Ev): String
+            verify "module-qualified spelling" {
+                (Ev.Started) == "s"
+                (Ev.Stopped) == "x"
+            }
+        {
+            return match e {
+                Alpha.Lib.Ev.Started => "s"
+                Alpha.Lib.Ev.Stopped => "x"
+            };
+        }
+        """;
+
+    private static readonly Lazy<Assembly> CrossModuleCompiled = new(() =>
+        CompileModulesToAssembly(CrossModuleLibrarySource, CrossModuleConsumerSource));
+
+    private static Assembly CompileModulesToAssembly(params string[] sources)
+    {
+        var modules = sources.Select(TrulicParser.Parse).ToList();
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Unexpected analysis errors:\n" + string.Join("\n", errors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = modules.SelectMany(m => CSharpEmitter.Emit(m, modules)).ToList();
+        Assert.NotEmpty(emitted);
+
+        var trees = emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)).ToList();
+        var compilation = CSharpCompilation.Create(
+            "QualifiedVariantPattern_" + Guid.NewGuid().ToString("N"),
+            trees,
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted,
+            "A qualified variant pattern emitted C# that does not compile");
+        pe.Seek(0, SeekOrigin.Begin);
+        return Assembly.Load(pe.ToArray());
+    }
+
+    private static readonly Lazy<Assembly> AliasCompiled = new(() =>
+        CompileToAssembly(File.ReadAllText(
+            Path.Combine(AppContext.BaseDirectory, "snapshots", "alias-union-check.trulic"))));
 
     private static Type UnionType(string name) =>
         Compiled.Value.GetType($"{ModuleName}.{name}")
