@@ -230,6 +230,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     never see it: a program whose only change is this qualification keeps its
     cached proofs.
 
+- **An import-qualified reference no longer leaks the qualifier into the
+  emitted C#** (#593). `reject L.OrderError.NotFound` — a variant of an
+  imported error union reached through the import's `as` alias — lowered the
+  alias verbatim. An import qualifier names a *Trulic* module and has no C#
+  counterpart, so the program passed `compile check` and then failed to build
+  with `CS0103: The name 'L' does not exist in the current context`. The same
+  gap applied to the two module-qualified spellings (the module path's last
+  segment and the full path), which only appeared to work when the emit
+  namespace happened to share a root segment with the importing module. The
+  qualifier is now stripped at emission, so every spelling lowers to exactly
+  what the unqualified one does. This was never `reject`-specific: it covered
+  every expression position — function bodies and preconditions, transition
+  arrows, projection handlers, plain union values — plus the `is <Variant>`
+  test a verify block's `rejects` expectation lowers to in the verification
+  manifest. A qualifier on a `match`/`table` *pattern* is a separate defect in
+  pattern qualification and is not addressed here (see #595, #613). No corpus
+  emission changed: the whole emitted corpus is byte-identical.
 - **The SMT match-exhaustiveness obligation is no longer skipped for a
   bare-variant arm** (#601). `MatchExhaustivenessGenerator` carried its own
   answer to "what closes a `match`" and accepted **any** unguarded identifier
