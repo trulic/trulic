@@ -1256,6 +1256,61 @@ sits.
   the recursion, so entity keys and elements behave consistently wherever
   the host relies on hash-based identity.
 
+**Trait-typed operands do not compile.** A trait is a structural view, not a
+type with a declared equality: it names a subset of fields and says nothing
+about which of them decide identity. `==` / `!=` on a trait-typed operand is
+therefore rejected at compile time as **TRULIC2079**, naming the trait.
+Allowing it would introduce a third equality — neither the implementing
+entity's identity nor the implementing shape's structural equality — so the
+language fails closed rather than inventing one. Compare the implementing
+declaration instead; its `Equals` remains available to host code.
+
+```trulic ignore
+trait Named {
+  Name: String
+}
+
+pure SameParty(a: Named, b: Named): Boolean {
+  return a == b;   // TRULIC2079 — `Named` is a trait
+}
+```
+
+The restriction is on a directly-written comparison of trait-typed *operands*,
+not on holding a trait-typed field. Composition and envelopes compare normally,
+each trait-typed position dispatching to the concrete value's declared equality:
+
+```trulic
+trait Named {
+  Name: String
+}
+
+shape Pair {
+  Left: Named
+  Right: Named
+}
+
+/// Legal — `Pair`'s structural equality compares each field by the
+/// concrete value's declared equality.
+pure SamePair(p: Pair, q: Pair): Boolean {
+  return p == q;
+}
+
+/// Legal — the envelope delegates to its payload's declared equality.
+pure SameView(a: Option<Named>, b: Option<Named>): Boolean {
+  return a == b;
+}
+```
+
+**Enforcement scope.** TRULIC2079 covers every position lowered to an
+executable comparison: function bodies and `check` conditions, `rejects`
+payloads, `match` guards and arm bodies, decision-table rows, transition-arrow
+checks, target payloads and `with` updates, projection `init` blocks and `when`
+handlers, constrained-alias checks, and whole-value `verify` / `proof` /
+`conjecture` row expectations on a trait-returning function. A `let` propagates
+its initializer's type, so aliasing a trait-typed value does not evade it; a
+lambda parameter or match-arm binding that shadows an outer name does not
+falsely trigger it.
+
 **Proof-tier encoding.** The SMT tier discharges `==` against the same
 algebra. It expands an equality to the operand type's declared equality: a
 shape to the conjunction of its fields' equalities, an entity to its
@@ -1274,7 +1329,10 @@ opaque sort. A shape carrying such a field refuses as a whole, naming the
 field. Refused positions are:
 
 - a `List` or `Map`, an `Option` / `Result` / user envelope, a union value, a
-  trait-typed view, or a bare type parameter — no fields to expand;
+  trait-typed view, or a bare type parameter — no fields to expand. A
+  trait-typed view reaches the encoder only nested inside a composite, since a
+  direct comparison of two trait-typed operands does not compile (TRULIC2079
+  above);
 - a type whose declaration this module cannot see, including one hidden behind
   a selective `import B { … }` — importing it makes the equality expandable.
   The *name* alone never settles this: a hidden `entity Sku` and the built-in
@@ -1390,6 +1448,7 @@ public sealed record Invoice : ITaxable {
 
 - **No `with` updates**: Traits are read-only views. Functions accepting traits are calculators or validators, not mutators.
 - **No `check` blocks**: Validity is guaranteed by the implementing shape, not the trait.
+- **No `==` / `!=`**: A trait declares no equality of its own, so comparing two trait-typed operands is rejected as **TRULIC2079** (§3.7.5). Compare the implementing shape or entity instead. Holding a trait-typed *field* is unaffected — the containing shape compares it by the concrete value's declared equality.
 - **Serialization**: The host cannot deserialize directly into a trait type — the concrete type must be resolved by the host before passing data to Trulic.
 
 ## 3.9 Generic Types
