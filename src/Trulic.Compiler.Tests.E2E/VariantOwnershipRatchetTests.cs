@@ -55,14 +55,21 @@ public class VariantOwnershipRatchetTests
         };
 
     /// <summary>
-    /// Files reading <c>ErrorDecl</c> variants without going through
-    /// <c>ExternContracts.GetEffectiveErrorVariants</c> — a silent wrong
-    /// answer wherever an injected <c>InvalidState</c> or extern-fault
-    /// variant matters (#613's "latent" column).
+    /// Files reading <c>ErrorDecl</c> variants — every file matching the
+    /// signature is listed and classified, <b>including</b> the ones that also
+    /// call <c>ExternContracts.GetEffectiveErrorVariants</c>: a correct helper
+    /// call at one site must not exempt an unrelated raw read elsewhere in the
+    /// same file (Codex review, PR #623 — `TransitionAnalyzer.SubjectUnionOf`
+    /// uses the helper while `VariantPayloadFields` returns raw
+    /// <c>error.Variants</c>, which is precisely #613's latent column).
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> AllowedRawErrorVariantReaders =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
+            // ExternContracts.cs (the GetEffectiveErrorVariants owner) is
+            // intentionally absent: it contains neither the ErrorDecl token
+            // nor a .Variants access, so it does not match the signature.
+
             // Raw is right — author-facing validation and rendering (#613 table 1).
             ["src/Trulic.Compiler/Analysis/ReservedVariantNameAnalyzer.cs"] =
                 "raw is right: validates the names the author declared",
@@ -76,8 +83,16 @@ public class VariantOwnershipRatchetTests
                 "raw is right: prints source",
             ["src/Trulic.Compiler/CodeGen/GovernanceViews.cs"] =
                 "raw is right: tag applications attach to declared variants",
+            ["src/Trulic.Compiler/CodeGen/CSharpEmitter.cs"] =
+                "raw is right: emits the declared shape; error emission routes through the effective set",
+            ["src/Trulic.Compiler/CodeGen/DocumentationJsonEmitter.cs"] =
+                "raw is right: renders what the author wrote (uses the effective helper where faults matter)",
+            ["src/Trulic.Compiler/CodeGen/DocumentationMarkdownEmitter.cs"] =
+                "raw is right: renders what the author wrote (uses the effective helper where faults matter)",
 
             // Latent — name-resolution consumers #613 lists for migration.
+            ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
+                "latent (#613): VariantPayloadFields returns raw error.Variants (injected/extern payloads missed) even though SubjectUnionOf uses the helper",
             ["src/Trulic.Compiler/Analysis/UndefinedReferenceAnalyzer.cs"] =
                 "latent (#613): known-variant-name set",
             ["src/Trulic.Compiler/Analysis/VariantConstructionAnalyzer.cs"] =
@@ -149,12 +164,11 @@ public class VariantOwnershipRatchetTests
     {
         var actual = ScannedFiles()
             .Where(f => f.Content.Contains("ErrorDecl", StringComparison.Ordinal)
-                        && Regex.IsMatch(f.Content, @"\.Variants\b")
-                        && !f.Content.Contains("GetEffectiveErrorVariants", StringComparison.Ordinal))
+                        && Regex.IsMatch(f.Content, @"\.Variants\b"))
             .Select(f => f.RelativePath)
             .ToHashSet(StringComparer.Ordinal);
 
-        AssertRatchet(actual, AllowedRawErrorVariantReaders, "reads ErrorDecl variants raw",
+        AssertRatchet(actual, AllowedRawErrorVariantReaders, "reads ErrorDecl variants",
             "use ExternContracts.GetEffectiveErrorVariants (injected InvalidState and extern faults count), " +
             "unless the site is author-facing validation/rendering where raw is right — then allow-list it " +
             "with that reason");
