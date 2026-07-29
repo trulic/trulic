@@ -168,6 +168,19 @@ public static class TransitionAnalyzer
         // "is a variant of X" claim untrue.
         void CheckTargetOwner(AstNode target, string variantName)
         {
+            // ONE defect, ONE diagnostic. When the name is not on the governed
+            // union at all, CheckVariantDeclared has already reported the real
+            // problem at this exact span under this exact code, and a second
+            // message adds nothing — worse, it implies the name would be fine if
+            // only it were qualified differently. The owner mismatch is new
+            // information solely for a name that IS valid on the governed union
+            // (`Draft => Other.Active` where `Governed` also declares `Active`),
+            // which is the hole this check was added to close. The repo's
+            // "report every error" rule is about INDEPENDENT errors; these two
+            // are one.
+            if (!allVariants.Contains(variantName))
+                return;
+
             var qualifier = Binding.ExpressionTypes.PatternUnionOwner(target);
             if (qualifier is null)
                 return;

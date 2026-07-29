@@ -1405,6 +1405,69 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void Arrow_TargetQualifiedWithAForeignUnion_UndeclaredName_ReportsOnceOnly()
+    {
+        // `Zzz` is not on the governed union at all, so CheckVariantDeclared
+        // already reports the real problem at this span under this code. The
+        // owner-mismatch message must NOT also fire: two diagnostics for one
+        // defect at one location make the author fix something already being
+        // fixed, and the second actively misleads by implying the name would be
+        // fine under a different qualifier. The count is what regressed, so the
+        // count is what is pinned.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Governed { Draft, Active }
+            union Other { Zzz }
+            shape Doc {
+              State: Governed
+              transitions on State {
+                Start() {
+                  Draft => Other.Zzz
+                  Active => Active
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var errors = diags.Where(d => d.Code == DiagnosticCodes.InvalidTransitionState).ToList();
+
+        Assert.Single(errors);
+        // …and the one reported is CheckVariantDeclared's, not the owner one.
+        Assert.Equal(
+            "Transition in shape 'Doc' references variant 'Zzz', which is not declared on "
+            + "union 'Governed'",
+            errors[0].Message);
+    }
+
+    [Fact]
+    public void Arrow_TargetQualifiedWithAForeignUnion_ValidName_ReportsOnceOnly()
+    {
+        // The mirror: `Active` IS on the governed union, so CheckVariantDeclared
+        // stays silent and the owner mismatch is the only — and the new —
+        // information. Still exactly one diagnostic.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Other { Draft, Active }
+            union Status { Draft, Active }
+            shape Doc {
+              State: Status
+              transitions on State {
+                Go() {
+                  Draft => Other.Active
+                  Active => Active
+                }
+              }
+            }
+            """);
+        var errors = TransitionAnalyzer.CheckExhaustiveness(shape, symbols)
+            .Where(d => d.Code == DiagnosticCodes.InvalidTransitionState)
+            .ToList();
+
+        Assert.Single(errors);
+        Assert.Contains("qualified with union 'Other'", errors[0].Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Arrow_TargetQualifiedWithTheGovernedUnion_NoTRULIC2006()
     {
         var (shape, symbols) = ParseShapeWithUnion("""
