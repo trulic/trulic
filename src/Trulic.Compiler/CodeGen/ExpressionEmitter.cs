@@ -433,6 +433,19 @@ public static class ExpressionEmitter
     /// the modules it imports. An import with an explicit <c>{ … }</c> list
     /// only brings in the listed names; an empty list imports everything —
     /// matching <c>CSharpEmitter.BuildCrossModuleFunctionContext</c>.
+    /// <para>
+    /// A spelling whose FIRST segment is a name the module binds — a field, a
+    /// parameter, a <c>let</c>, a lambda or pattern binder — is <b>not
+    /// registered at all</b>. A dotted name is a member path exactly when its
+    /// head is a value, and the emitter cannot tell the two apart from the
+    /// segments alone: `Contact.Email.length` over a field named `Contact`
+    /// reads identically to `Contact.Email.length` under
+    /// `import Probe.Contact`. Stripping the wrong one re-binds the reference —
+    /// to a static member that may well compile, silently changing what the
+    /// expression means. So the binder (<see cref="Binding.BoundNames"/>) owns
+    /// that question, and a collision declines the strip: the qualified form
+    /// then still fails to build, loudly, exactly as it did before #593.
+    /// </para>
     /// </summary>
     public static IReadOnlyDictionary<string, IReadOnlyCollection<string>> BuildImportedTypesByQualifier(
         Ast.ModuleDecl module,
@@ -440,6 +453,8 @@ public static class ExpressionEmitter
     {
         var map = new Dictionary<string, IReadOnlyCollection<string>>(StringComparer.Ordinal);
         if (moduleLookup is null) return map;
+
+        var shadowed = Analysis.Binding.BoundNames.OfModule(module);
 
         foreach (var import in module.Imports)
         {
@@ -461,6 +476,12 @@ public static class ExpressionEmitter
                 ? new[] { shortName, import.ModulePath }
                 : [import.Alias, shortName, import.ModulePath])
             {
+                // The head is what a member path would root at, so that is what
+                // shadowing is judged on — `Probe.Lib` is shadowed by a binding
+                // named `Probe`, not by one named `Lib`.
+                if (shadowed.Contains(qualifier.Split('.')[0]))
+                    continue;
+
                 if (map.TryGetValue(qualifier, out var existing))
                 {
                     // Two imports answering to one spelling (an alias that
@@ -529,6 +550,14 @@ public static class ExpressionEmitter
 
         return parts;
     }
+
+    /// <summary>Dotted-string form of <see cref="StripImportQualifier(IReadOnlyList{string})"/>,
+    /// for the sites that carry a qualified name as text (a
+    /// <c>ConstructExpr</c>'s type name, an <c>emits</c> expectation).</summary>
+    internal static string StripImportQualifier(string dottedName) =>
+        dottedName.IndexOf('.') < 0
+            ? dottedName
+            : string.Join(".", StripImportQualifier(dottedName.Split('.')));
 
     /// <summary>
     /// The declared success-result type of the function body being emitted,

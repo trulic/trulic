@@ -22,7 +22,8 @@ public class ImportQualifierStrippingTests : IDisposable
         }
 
         union Ev {
-          Tick
+          Tick(N: Integer)
+          Tock
         }
 
         shape Doc {
@@ -121,6 +122,96 @@ public class ImportQualifierStrippingTests : IDisposable
         Assert.Empty(ExpressionEmitter.BuildImportedTypesByQualifier(app, null));
     }
 
+    // -- shadowing: the negative the membership check cannot answer ----------
+
+    /// <summary>
+    /// The case that makes the strip dangerous rather than merely incomplete
+    /// (#616 review). `Lib.Doc.Level` reads identically whether `Lib` is the
+    /// imported module's short name or a value in scope, and `Doc` is a type
+    /// that import really does export — so the membership check alone would
+    /// strip it and silently re-bind the path. Every binder kind is covered
+    /// because each one can root a member path.
+    /// </summary>
+    public static TheoryData<string, string> ShadowingBinders() => new()
+    {
+        { "shape field", "shape Holder {\n  Lib: Doc\n}\n" },
+        { "entity field", "entity Holder {\n  Lib: Doc\n}\n" },
+        {
+            "function parameter",
+            "pure Reach(Lib: Doc): Integer {\n  return Lib.Level;\n}\n"
+        },
+        {
+            "lambda parameter",
+            "pure Reach(ds: List<Integer>): List<Integer> {\n  return ds.map(Lib => Lib);\n}\n"
+        },
+        {
+            "match arm binder",
+            "pure Reach(e: Ev): Integer {\n  return match e {\n    Ev.Tick(Lib) => Lib\n    Ev.Tock => 0\n  };\n}\n"
+        },
+        {
+            "transition entry parameter",
+            "shape Holder {\n  State: Ev\n\n  transitions on State {\n"
+            + "    Go(Lib: Integer) {\n      Tock => Tick(Lib)\n      Tick => Tock\n    }\n  }\n}\n"
+        },
+    };
+
+    [Theory]
+    [MemberData(nameof(ShadowingBinders))]
+    public void AQualifierShadowedByABinding_IsNotRegistered(string label, string declaration)
+    {
+        var lib = TrulicParser.Parse(LibSource);
+        var app = TrulicParser.Parse($"module Probe.App\n\nimport Probe.Lib\n\n{declaration}");
+
+        var map = ExpressionEmitter.BuildImportedTypesByQualifier(
+            app, CSharpEmitter.BuildModuleLookup([lib, app]));
+
+        Assert.False(map.ContainsKey("Lib"),
+            $"{label}: 'Lib' binds a value here, so it must not be usable as an import qualifier.");
+        // The full module path stays available: its head, `Probe`, is not bound.
+        Assert.True(map.ContainsKey("Probe.Lib"),
+            $"{label}: the full module path is not shadowed and must stay registered.");
+    }
+
+    /// <summary>
+    /// Shadowing is judged on the spelling's HEAD, because that is what a
+    /// member path would root at: a binding named `Probe` shadows
+    /// `Probe.Lib.…`, one named `Lib` does not.
+    /// </summary>
+    [Fact]
+    public void AMultiSegmentQualifier_IsShadowedByItsHead()
+    {
+        var lib = TrulicParser.Parse(LibSource);
+        var app = TrulicParser.Parse(
+            "module Probe.App\n\nimport Probe.Lib\n\nshape Holder {\n  Probe: Doc\n}\n");
+
+        var map = ExpressionEmitter.BuildImportedTypesByQualifier(
+            app, CSharpEmitter.BuildModuleLookup([lib, app]));
+
+        Assert.False(map.ContainsKey("Probe.Lib"));
+        Assert.True(map.ContainsKey("Lib"));
+    }
+
+    /// <summary>
+    /// A name bound anywhere in the module shadows the qualifier everywhere in
+    /// it: the strip has no per-position scope, so it takes the conservative
+    /// answer rather than guessing. Stated as a test because it is a real
+    /// limitation, not an accident — the qualified reference then stays
+    /// un-lowered and fails loudly, never silently re-bound.
+    /// </summary>
+    [Fact]
+    public void ShadowingIsModuleWide_NotPerCodeRoot()
+    {
+        var lib = TrulicParser.Parse(LibSource);
+        var app = TrulicParser.Parse(
+            "module Probe.App\n\nimport Probe.Lib\n\n"
+            + "pure Elsewhere(Lib: Doc): Integer {\n  return Lib.Level;\n}\n");
+
+        var map = ExpressionEmitter.BuildImportedTypesByQualifier(
+            app, CSharpEmitter.BuildModuleLookup([lib, app]));
+
+        Assert.False(map.ContainsKey("Lib"));
+    }
+
     // -- the strip ----------------------------------------------------------
 
     public static TheoryData<string, string[], string[]> StripCases() => new()
@@ -148,6 +239,27 @@ public class ImportQualifierStrippingTests : IDisposable
         var actual = ExpressionEmitter.StripImportQualifier(parts);
         Assert.True(expected.SequenceEqual(actual),
             $"{label}: expected [{string.Join(", ", expected)}], got [{string.Join(", ", actual)}]");
+    }
+
+    /// <summary>
+    /// The loop's upper bound (#616 review). The qualifier must be followed by
+    /// an exported type <b>and</b> at least one more segment: what remains has
+    /// to be a `Type.Member` reference, because a bare type is not an
+    /// expression. Letting the type be the last segment would strip
+    /// `L.SharedError` to `SharedError` — a spelling that cannot occur in
+    /// expression position — while widening the window in which a member path
+    /// can be mistaken for a qualified reference. Pinned so the bound is a
+    /// decision rather than an off-by-one.
+    /// </summary>
+    [Theory]
+    [InlineData("L", "SharedError")]
+    [InlineData("Probe", "Lib")]
+    public void StripImportQualifier_LeavesATrailingTypeAlone(string first, string second)
+    {
+        ExpressionEmitter.SetImportedTypesByQualifier(Build("import Probe.Lib as L"));
+
+        string[] parts = [first, second];
+        Assert.Equal(parts, ExpressionEmitter.StripImportQualifier(parts));
     }
 
     [Fact]

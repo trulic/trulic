@@ -20,8 +20,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// Every declaration kind that can carry a <c>reject</c> is exercised in one
 /// module — a function body, a function precondition <c>check … rejects</c>, a
 /// transition arrow's <c>check … rejects</c>, and a projection handler — plus
-/// the verify blocks whose <c>rejects</c> expectations the verification
-/// manifest lowers, and a plain union value in return position.
+/// the verify blocks whose <c>rejects</c> and <c>emits</c> expectations the
+/// verification manifest lowers, an <c>emit</c> statement, and a plain union
+/// value in return position.
 /// </para>
 /// <para>
 /// <b>Not covered here:</b> a qualifier on a <c>match</c>/<c>table</c>
@@ -77,6 +78,22 @@ public class QualifiedVariantReferenceE2ETests
           }
           if (n == 2) {
             reject {{q}}SharedError.Fizz { Reason: "named-record form" };
+          }
+          return n;
+        }
+
+        contextual Announce(n: Integer): Integer
+          verify "emits a started event" {
+            (3) == 3 emits [ {{q}}Ev.Started { N: 3 } ]
+          }
+          verify "emits a stopped event" {
+            (0) == 0 emits [ {{q}}Ev.Stopped ]
+          }
+        {
+          if (n > 0) {
+            emit {{q}}Ev.Started { N: n };
+          } else {
+            emit {{q}}Ev.Stopped;
           }
           return n;
         }

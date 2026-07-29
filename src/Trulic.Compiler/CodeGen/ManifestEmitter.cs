@@ -481,14 +481,19 @@ public static class ManifestEmitter
             var evt = emitsValues[i];
             string? variantType = null;
             ConstructExpr? constructExpr = null;
+            // Both spellings can carry an import qualifier, which names a Trulic
+            // module and has no C# counterpart (#593) — `emits [L.Ev.Stopped]`
+            // would otherwise emit `is not L.Ev.Variants.Stopped` (CS0246).
             if (evt is ConstructExpr construct)
             {
                 constructExpr = construct;
-                variantType = VariantRecordType(CommonEmitter.ResolveType(construct.Type));
+                variantType = VariantRecordType(ExpressionEmitter.StripImportQualifier(
+                    CommonEmitter.ResolveType(construct.Type)));
             }
             else if (evt is QualifiedIdentifierExpr qid)
             {
-                variantType = VariantRecordType(string.Join(".", qid.Parts));
+                variantType = VariantRecordType(string.Join(
+                    ".", ExpressionEmitter.StripImportQualifier(qid.Parts)));
             }
 
             if (variantType is null)
