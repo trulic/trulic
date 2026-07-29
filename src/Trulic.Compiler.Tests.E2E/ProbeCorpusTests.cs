@@ -237,6 +237,14 @@ internal static class InvariantClassifier
 
     public static InvariantOutcome ClassifySources(IReadOnlyList<(string Name, string Source)> sources)
     {
+        // Zero sources would analyse an empty set and compile an empty
+        // assembly — a vacuous "clean" (Codex review, PR #623): a probe whose
+        // .trulic files were deleted (but whose directory survives in the
+        // index) must fail loudly, not classify as clean.
+        Assert.True(sources.Count > 0,
+            "No .trulic sources to classify — an empty fixture is a harness/corpus error, " +
+            "not a classifiable outcome.");
+
         var modules = new List<Trulic.Compiler.Ast.ModuleDecl>();
         foreach (var (name, source) in sources)
         {

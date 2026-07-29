@@ -29,7 +29,7 @@ namespace Trulic.Compiler.Tests.E2E;
 public class VariantOwnershipRatchetTests
 {
     private static readonly string[] ScannedProjects =
-        ["src/Trulic.Compiler", "src/Trulic.Lsp", "src/Trulic.Verification"];
+        ["src/Trulic.Compiler", "src/Trulic.Lsp", "src/Trulic.Verification", "src/Trulic.Cli"];
 
     /// <summary>
     /// Files allowed to build a variant index by enumerating declarations
@@ -52,6 +52,8 @@ public class VariantOwnershipRatchetTests
                 "raw is right: renders what the author wrote (uses the effective helper where faults matter)",
             ["src/Trulic.Compiler/CodeGen/GovernanceViews.cs"] =
                 "raw is right: tag applications attach to declared variants",
+            ["src/Trulic.Cli/Commands/CompileDocsCommand.cs"] =
+                "latent (#613): resolves a transitions block's status union from raw declarations for Mermaid rendering — the question SubjectUnionOf owns",
         };
 
     /// <summary>
