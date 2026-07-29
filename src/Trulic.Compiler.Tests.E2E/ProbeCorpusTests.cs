@@ -273,7 +273,15 @@ internal static class InvariantClassifier
                 string.Join(Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
         }
 
-        var emitted = modules.SelectMany(m => CSharpEmitter.Emit(m, modules)).ToList();
+        // Emit through the canonical project pipeline (Codex review, PR #623):
+        // production compiles CodeGenPipeline.EmitProject output — domain code
+        // AND verification manifests, with project-wide ordering and hint
+        // names — so classifying against CSharpEmitter alone would let a
+        // manifest-only or orchestration-only emit regression classify clean.
+        var emitted = Trulic.Compiler.CodeGen.CodeGenPipeline.EmitProject(
+            modules,
+            sources.Select(s => s.Name).ToList(),
+            config: null).ToList();
         var trees = emitted
             .Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName))
             .ToList();

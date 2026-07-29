@@ -37,10 +37,10 @@ analyzed modules.
 | Class | Parses | Analyzes | Risk | Note |
 |---|---|---|---|---|
 | `ModuleVcGeneratorTests` | 8 | no | high | The proven case (#608); pipeline complement exists (`MatchExhaustivenessPipelineTests`) but the unit corpus still feeds raw ASTs |
-| `DecisionTableGeneratorTests` | 3 | no | high | `ResolveColumn` classifies from declared types; raw vs rewritten subjects can classify differently |
-| `RefinedAliasConstraintTests` | 11 | no | high | Alias chains are exactly what analysis resolves |
-| `RejectionProducibilityTests` / `RejectionWitnessIndexTests` | 4 / 5 | no | high | Rejection sets change under analysis (injected `InvalidState`, extern faults) |
-| `ModuleVcEnumerationConsistencyTests` | 6 | no | medium | Enumeration counts could differ post-rewrite |
+| `DecisionTableGeneratorTests` | 3 | no | high | `ResolveColumn` classification is asserted on fixtures never gated as analysis-clean — a refused program's columns are ones production never classifies |
+| `RefinedAliasConstraintTests` | 11 | no | high | Alias-chain fixtures are easy to write in shapes analysis would refuse (broken chains, conflicting checks), and none of the eleven is gated |
+| `RejectionProducibilityTests` / `RejectionWitnessIndexTests` | 4 / 5 | no | high | Rejection contracts are easy to declare in analysis-refused shapes; the effective sets (injected `InvalidState`, extern faults) come from the generator's own helper, so the exposure is the gate, not a different AST |
+| `ModuleVcEnumerationConsistencyTests` | 6 | no | medium | Enumeration-count invariants asserted on ungated fixtures; a count proven on a program analysis refuses pins nothing reachable |
 | `EntityIdentityProjectionTests` | 6 | no | medium | Identity projection over raw entity decls |
 | `FunctionCheckAssumptionTests` | 4 | no | medium | Check clauses are code roots the analyzer touches |
 | `CrossModuleAliasDischargeTests` / `ExternTaintDischargeTests` | 1 / 1 | no | medium | Cross-module resolution is analysis work |
