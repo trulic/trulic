@@ -54,8 +54,9 @@ namespace Trulic.Compiler.Analysis;
 /// already owns arrow-variant validity. A foreign variant in VALUE position
 /// (<c>d with { S: Other.Active }</c>, <c>return Other.Draft</c>) is #612: an
 /// assignability question over the declared target type, with no dead branch
-/// and no obligation discharged, so it belongs wherever union-typed
-/// assignability is decided rather than in a pattern-scoped walk.
+/// and no obligation discharged — owned by <see cref="TypeChecker"/>
+/// (TRULIC2099, <c>TypeChecker.ForeignVariantValues.cs</c>) rather than by
+/// this pattern-scoped walk.
 /// </para>
 /// </summary>
 public static class ForeignVariantPatternAnalyzer

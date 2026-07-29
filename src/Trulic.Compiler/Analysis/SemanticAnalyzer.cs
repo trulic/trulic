@@ -215,7 +215,7 @@ public sealed class SemanticAnalyzer
         // Phase 3: type checking
         foreach (var module in rewrittenModules)
         {
-            var checker = new TypeChecker(tables[module.Name]);
+            var checker = new TypeChecker(tables[module.Name], rewrittenModules);
             AddModuleDiagnostics(module.Name, checker.Check(module));
         }
 

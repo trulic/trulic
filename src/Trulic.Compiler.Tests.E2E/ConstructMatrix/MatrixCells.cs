@@ -372,10 +372,9 @@ internal static class MatrixCells
     // with-update, and construction field — crossed with where the variant
     // comes from (the declared union, a foreign union, an error union).
     //
-    // Excluded, with reasons: call arguments and variant payload fields are
-    // the same assignability question at two more sites (#612 lists them);
-    // they join when #612's fix names the owning check, so the matrix pins
-    // the decided vocabulary rather than guessing it.
+    // Call arguments and variant payload fields joined with #612's fix
+    // (TRULIC2099 owns value-position assignability), completing the
+    // position axis. No exclusions remain in this family.
     // ---------------------------------------------------------------------
     private static IEnumerable<MatrixCell> ValuePositions()
     {
@@ -426,7 +425,7 @@ internal static class MatrixCells
             {
               return Other.Active;
             }
-            """), expectLegal: false);
+            """), expectLegal: false, requiredCode: "TRULIC2099");
 
         yield return new MatrixCell("value/return/error-as-union", Module("""
             pure F(flag: Boolean): Status
@@ -436,7 +435,7 @@ internal static class MatrixCells
             {
               return Rej.Nope;
             }
-            """), expectLegal: false);
+            """), expectLegal: false, requiredCode: "TRULIC2099");
 
         yield return new MatrixCell("value/with-update/same-union", Module("""
             pure F(d: Doc): Doc
@@ -456,7 +455,7 @@ internal static class MatrixCells
             {
               return d with { S: Other.Active };
             }
-            """), expectLegal: false);
+            """), expectLegal: false, requiredCode: "TRULIC2099");
 
         yield return new MatrixCell("value/construct-field/same-union", Module("""
             pure F(flag: Boolean): Doc
@@ -476,7 +475,67 @@ internal static class MatrixCells
             {
               return Doc { S: Other.Active };
             }
-            """), expectLegal: false);
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        const string callTarget = """
+            pure Weight(s: Status): Integer
+              verify "weighs" {
+                (Status.Draft) is 1
+              }
+            {
+              return 1;
+            }
+            """;
+
+        yield return new MatrixCell("value/call-argument/same-union", Module(callTarget + """
+
+            pure F(flag: Boolean): Integer
+              verify "smoke" {
+                (true) is 1
+              }
+            {
+              return Weight(Status.Draft);
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/call-argument/foreign-union", Module(callTarget + """
+
+            pure F(flag: Boolean): Integer
+              verify "smoke" {
+                (true) is 1
+              }
+            {
+              return Weight(Other.Nix);
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        const string wrapUnion = """
+            union Wrap {
+              Boxed(Inner: Status)
+            }
+            """;
+
+        yield return new MatrixCell("value/payload-field/same-union", Module(wrapUnion + """
+
+            pure F(flag: Boolean): Wrap
+              verify "smoke" {
+                (true) is Wrap.Boxed { Inner: Status.Draft }
+              }
+            {
+              return Wrap.Boxed(Status.Draft);
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/payload-field/foreign-union", Module(wrapUnion + """
+
+            pure F(flag: Boolean): Wrap
+              verify "smoke" {
+                (true) is Wrap.Boxed { Inner: Status.Draft }
+              }
+            {
+              return Wrap.Boxed(Other.Nix);
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
     }
 
     // ---------------------------------------------------------------------

@@ -96,7 +96,9 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Compiler/Analysis/ReservedVariantNameAnalyzer.cs"] =
                 (2, "raw is right: validates the names the author declared"),
             ["src/Trulic.Compiler/Analysis/TypeChecker.cs"] =
-                (2, "raw is right: checks declared variant fields (value-position assignability lands here via #612)"),
+                (2, "raw is right: checks declared variant fields"),
+            ["src/Trulic.Compiler/Analysis/TypeChecker.ForeignVariantValues.cs"] =
+                (3, "routes through SubjectUnionOf (#612); residual SubjectUnion.Variants membership reads pending the #613 index"),
             ["src/Trulic.Compiler/Analysis/BytesConstructorAnalyzer.cs"] =
                 (2, "raw is right: walks declared payload fields"),
             ["src/Trulic.Compiler/CodeGen/UnionEmitter.cs"] =

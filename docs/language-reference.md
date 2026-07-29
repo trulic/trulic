@@ -2484,7 +2484,21 @@ The arm can never match, so the branch is dead in a way the tiers cannot see thr
 
 Like `TRULIC2097` it fires only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. That restriction has a stated cost here, because the rule is a *gate* rather than a repair: the verification tier still types the bindings from the pattern's own qualifier, so where the subject does not pin — a call result, an un-annotated `let`, an alias over the union — the arm stays undiagnosed and the program reaches the host compiler with the same error the code exists to replace.
 
-The same rule reaches a transition arrow whose target is qualified with a foreign union (`Draft => Other.Active`), reported under the arrow's own code `TRULIC2006`. A foreign variant in **value** position — `d with { S: Other.Active }`, `return Other.Draft` — is an assignability question rather than a pattern one and is not covered by either code.
+The same rule reaches a transition arrow whose target is qualified with a foreign union (`Draft => Other.Active`), reported under the arrow's own code `TRULIC2006`.
+
+**A value from the wrong union.** The third face of the family is a variant used as a **value** where another union's type is required — an assignability question rather than a pattern one, so it carries its own code:
+
+```trulic ignore
+union Other  { Draft, Active, Nix }
+union Status { Draft, Active }
+
+d with { S: Other.Active }   // TRULIC2099 — field S is Status-typed
+return Other.Draft;          // TRULIC2099 — the function returns Status
+```
+
+A variant value only fits its own union, so the program cannot build; the mismatch is refused with `TRULIC2099` (error, non-overridable) instead of leaking a raw host conversion error over generated C#. The check covers every position that places a value against a declared type: a `with`-update field, a `return`, a construction field, a call argument against a union-typed parameter, and a variant payload field (positional or named record). An error union's variant in a plain-union position is the same refusal. The message names the variant, the union it belongs to, and the required union — and, when the required union declares a same-named variant (as `Status.Active` above), points at re-qualifying as the fix.
+
+Like its pattern twin it fires only where **both sides pin positively**: the value must be a union-qualified variant reference whose qualifier resolves to a union declaring that variant, and the target's declared type must itself resolve to a union. A bare variant name, an alias-typed target, a variant the named union does not declare, and a foreign variant that flows indirectly — through a call result, or a `match`/`if` arm feeding the position — all stay undiagnosed and still reach the host compiler; the rule never guesses.
 
 **Duplicate literal patterns.** Two arms whose `Decimal` or `String` literal patterns denote the same value — `1.0` and `1.00` (Decimal equality is value-based and scale-insignificant, §3.1.3), or two ordinally-equal strings (§3.1.2) — are the *same* pattern, so the later arm can never match. The emitted constant patterns would also collide in the host compiler, so the match is **refused** at analysis with `TRULIC2087` (fail-closed, non-overridable) rather than shipped as uncompilable host code. Remove the duplicate arm, make the literals distinct, or guard the earlier arm if it was meant to be conditional. Guarded value-equal literals coexist (guards keep both reachable) and are exempt.
 

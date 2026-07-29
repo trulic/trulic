@@ -12,7 +12,3 @@ pattern/alias-of-union/bare-nullary | expected=legal actual=invariant-violation 
 scope/projection-handler/bare-nullary | expected=legal actual=invariant-violation [CS0103] | #595
 scope/projection-handler/qualified-nullary | expected=legal actual=invariant-violation [CS9135] | #595
 scope/shape-check-clause/bare-nullary | expected=legal actual=invariant-violation [CS0841] | #621
-value/construct-field/foreign-union | expected=rejected actual=invariant-violation [CS1503] | #612
-value/return/error-as-union | expected=rejected actual=invariant-violation [CS0029] | #612
-value/return/foreign-union | expected=rejected actual=invariant-violation [CS0029] | #612
-value/with-update/foreign-union | expected=rejected actual=invariant-violation [CS0029] | #612

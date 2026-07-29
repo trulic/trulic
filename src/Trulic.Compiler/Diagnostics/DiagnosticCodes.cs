@@ -965,6 +965,40 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ForeignUnionVariantPattern = "TRULIC2098";
 
+    /// <summary>
+    /// A variant of one union is used as a VALUE where another union's type is
+    /// required (#612): <c>d with { S: Other.Active }</c> against a
+    /// <c>Status</c>-typed field, <c>return Other.Draft</c> from a
+    /// <c>Status</c>-returning function, a construction field, a call argument
+    /// against a union-typed parameter, or a variant payload field. An error
+    /// union's variant in a plain-union position is the same refusal. A variant
+    /// value only fits its own union — the program cannot build — but the
+    /// mismatch previously passed <c>compile check</c> and surfaced as a raw
+    /// Roslyn CS0029/CS1503 over generated C# the author never wrote. Reported
+    /// here instead, naming the variant, the union it belongs to, and the
+    /// required union — the same shape <see cref="ClosedRejectionSetViolation"/>
+    /// (TRULIC3004), <see cref="ForeignUnionVariantPattern"/> (TRULIC2098), and
+    /// <see cref="InvalidTransitionState"/> (TRULIC2006) use.
+    /// <para>
+    /// SCOPE: both sides must be POSITIVELY determined (the #598 rule). The
+    /// value must be a union-qualified variant reference whose qualifier
+    /// resolves to a union that declares the variant; the target's declared
+    /// type must itself resolve to a union. A value that flows through a call
+    /// result or a match/if expression, a bare variant name, an alias-typed
+    /// target, and a variant the named union does not declare (#592) are all
+    /// skipped, never guessed at. The pattern-position twin is TRULIC2098; the
+    /// transition-arrow twin is TRULIC2006.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable: membership is by numeric range, and
+    /// only the three deliberately-overridable band-2 codes are named in
+    /// <c>ConfigSeverityPolicy.trulic</c> — everything else in the band falls
+    /// through its <c>(2, _) =&gt; false</c> row. A severity knob would ship
+    /// uncompilable host code.
+    /// </para>
+    /// </summary>
+    public const string ForeignUnionVariantValue = "TRULIC2099";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
