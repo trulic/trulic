@@ -86,6 +86,152 @@ public class ForeignVariantPatternTests
     }
 
     [Fact]
+    public void MatchArmMessage_IsPinnedWhole()
+    {
+        // The message is the analyzer's whole output surface: pin every
+        // character, not a substring, so no part of it can mutate undetected.
+        var diag = Assert.Single(Foreign(Repro));
+        Assert.Equal(
+            "Pattern 'Bumped' is a variant of 'Other', not of 'Ev' — the declared union of match "
+            + "subject 'evt'. The arm can never match; qualify it with 'Ev' or remove it.",
+            diag.Message);
+    }
+
+    [Fact]
+    public void TableRowMessage_IsPinnedWhole_AndOffersTheOtherFix()
+    {
+        // `Nix` is absent from `Ev` entirely, so re-qualifying would not help —
+        // the message says so, and the row vocabulary replaces the arm's.
+        var diag = Assert.Single(Foreign("""
+            module Test.Foreign
+            union Other {
+              Nix
+              Bump
+            }
+            union Ev {
+              Reset
+              Bump
+            }
+            pure Handle(evt: Ev): Integer {
+              return table (evt) {
+                (Other.Nix) => 5
+                (_) => 0
+              };
+            }
+            """));
+        Assert.Equal(
+            "Pattern 'Nix' is a variant of 'Other', not of 'Ev' — the declared union of table "
+            + "input 'evt'. The row can never match; name a variant of 'Ev' or remove it.",
+            diag.Message);
+    }
+
+    [Fact]
+    public void BareVariantOwnedByTwoUnions_NamesBothOwners()
+    {
+        var diag = Assert.Single(Foreign("""
+            module Test.Foreign
+            union Zed {
+              Nix
+            }
+            union Other {
+              Nix
+            }
+            union Ev {
+              Reset
+            }
+            pure Handle(evt: Ev): Integer {
+              return match evt {
+                Nix => 1
+                _ => 0
+              };
+            }
+            """));
+        // Both owners, ordinally sorted so the message is deterministic.
+        Assert.Equal(
+            "Pattern 'Nix' is a variant of 'Other' or 'Zed', not of 'Ev' — the declared union of "
+            + "match subject 'evt'. The arm can never match; name a variant of 'Ev' or remove it.",
+            diag.Message);
+    }
+
+    [Fact]
+    public void ExternFaultSubject_ResolvesAsAnErrorDomain()
+    {
+        // `ExternFault` is a BUILT-IN error type — resolvable only when the
+        // lookup opts into error types. Its effective variant set is empty here
+        // (no extern declares a fault), so a foreign variant is still reported.
+        var diag = Assert.Single(Foreign("""
+            module Test.Foreign
+            union Other {
+              Nix
+            }
+            pure Describe(e: ExternFault): Integer {
+              return match e {
+                Other.Nix => 1
+                _ => 0
+              };
+            }
+            """));
+        Assert.Equal(
+            "Pattern 'Nix' is a variant of 'Other', not of 'ExternFault' — the declared union of "
+            + "match subject 'e'. The arm can never match; name a variant of 'ExternFault' or remove it.",
+            diag.Message);
+    }
+
+    [Fact]
+    public void TableRow_NarrowerThanTheInputList_IsWalkedWithoutThrowing()
+    {
+        // A row with fewer patterns than the table has inputs (an arity defect
+        // other checks own). Column walking must stop at the narrower of the
+        // two — reading past either end would throw inside analysis.
+        Assert.Empty(Foreign("""
+            module Test.Foreign
+            union Other {
+              Nix
+              Bump
+            }
+            union Ev {
+              Reset
+              Bump
+            }
+            pure Handle(a: Other, b: Ev): Integer {
+              return table (a, b) {
+                (Other.Nix) => 5
+                (_, _) => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void NullArguments_ThrowArgumentNullException()
+    {
+        var module = TrulicParser.Parse("module Test.Foreign");
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+
+        Assert.Throws<ArgumentNullException>(
+            () => ForeignVariantPatternAnalyzer.Analyze(null!, symbols, [module]));
+        Assert.Throws<ArgumentNullException>(
+            () => ForeignVariantPatternAnalyzer.Analyze(module, null!, [module]));
+        Assert.Throws<ArgumentNullException>(
+            () => ForeignVariantPatternAnalyzer.Analyze(module, symbols, null!));
+    }
+
+    [Fact]
+    public void DataOnlyModule_LowersNoCodeRoot_AndYieldsNothing()
+    {
+        Assert.Empty(Foreign("""
+            module Test.Foreign
+            union Other {
+              Nix
+            }
+            union Ev {
+              Reset
+            }
+            """));
+    }
+
+    [Fact]
     public void QualifiedForeignVariantArm_SurfacedBySemanticAnalyzer_OverRewrittenAst()
     {
         var diag = Assert.Single(ForeignViaSemanticAnalyzer(Repro));
