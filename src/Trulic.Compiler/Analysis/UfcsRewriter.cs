@@ -1228,15 +1228,18 @@ internal static class UfcsRewriter
             return new QualifiedIdentifierExpr([unionName, "Variants", qid.Parts[^1]], qid.Location);
         // Named-record destructuring pattern `Variant { … }` / `Union.Variant { … }`
         // (ADR-0013): qualify the construct type to the backing record
-        // `Union.Variants.Variant` so it emits as a C# property pattern. A
-        // qualifier must name the subject's own union (same guard as above) — a
+        // `Union.Variants.Variant` so it emits as a C# property pattern. The
+        // owner rule is the same one applied above, visibility included — a
         // pattern like `Other.Rect { … }` over `Shape` must not be silently
-        // re-rooted under `Shape.Variants`.
+        // re-rooted under `Shape.Variants`, and neither must
+        // `Gamma.Other.Shape.Rect { … }` naming a module that was never
+        // imported.
         if (pattern is ConstructExpr ctor)
         {
             var parts = ctor.Type.Name.Split('.');
             var variant = parts[^1];
-            var ownerMatches = parts.Length < 2 || parts[^2] == unionName;
+            var ownerMatches = parts.Length < 2
+                || (parts[^2] == unionName && HasVisibleQualifier(parts));
             if (ownerMatches && variants.Contains(variant))
                 return ctor with { Type = ctor.Type with { Name = $"{unionName}.Variants.{variant}" } };
         }

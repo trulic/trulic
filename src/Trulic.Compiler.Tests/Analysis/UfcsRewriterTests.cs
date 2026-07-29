@@ -430,6 +430,8 @@ public class UfcsRewriterTests
     // Not visible: a module that was never imported is left verbatim.
     [InlineData("import Alpha.Lib", "Gamma.Other.Ev.Started", "Gamma.Other.Ev.Started")]
     [InlineData("import Alpha.Lib", "Nope.Ev.Started", "Nope.Ev.Started")]
+    // The module's own name is a legitimate qualifier.
+    [InlineData("import Alpha.Lib", "Beta.App.Ev.Started", "Ev.Variants.Started")]
     public void VariantPattern_IsQualified_OnlyThroughAVisibleModule(
         string importLine, string pattern, string expected)
     {
@@ -461,6 +463,50 @@ public class UfcsRewriterTests
             .Body!.Statements.Single()).Value;
 
         Assert.Equal(expected, RenderPattern(match.Arms[0].Pattern));
+    }
+
+    /// <summary>
+    /// The named-record spelling (ADR-0013) carries its qualifier inside
+    /// <c>ConstructExpr.Type.Name</c> and must obey the same visibility rule as
+    /// the identifier form — otherwise the two branches of
+    /// <c>QualifyVariantPattern</c> disagree about what counts as an owner.
+    /// </summary>
+    [Theory]
+    [InlineData("import Alpha.Lib as L", "L.Ev.Payload { N: n }", "Ev.Variants.Payload")]
+    [InlineData("import Alpha.Lib", "Ev.Payload { N: n }", "Ev.Variants.Payload")]
+    [InlineData("import Alpha.Lib", "Payload { N: n }", "Ev.Variants.Payload")]
+    [InlineData("import Alpha.Lib", "Gamma.Other.Ev.Payload { N: n }", "Gamma.Other.Ev.Payload")]
+    public void NamedRecordPattern_IsQualified_OnlyThroughAVisibleModule(
+        string importLine, string pattern, string expected)
+    {
+        var library = TrulicParser.Parse("""
+            module Alpha.Lib
+
+            union Ev {
+                Payload(N: Integer)
+                Stopped
+            }
+            """);
+        var consumer = TrulicParser.Parse($$"""
+            module Beta.App
+
+            {{importLine}}
+
+            pure Read(e: Ev): Integer {
+                return match e {
+                    {{pattern}} => n
+                    _ => 0
+                };
+            }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(consumer, allModules: [library, consumer]);
+
+        var match = (MatchExpr)((ReturnStatement)rewritten
+            .Declarations.OfType<FunctionDecl>().Single()
+            .Body!.Statements.Single()).Value;
+
+        Assert.Equal(expected, ((ConstructExpr)match.Arms[0].Pattern).Type.Name);
     }
 
     private static string RenderPattern(AstNode pattern) => pattern switch
