@@ -413,6 +413,63 @@ public class UfcsRewriterTests
         Assert.Equal(2, ValueAccessDepth(match.Subject));
     }
 
+    /// <summary>
+    /// A variant pattern qualified by a module the current one does NOT import
+    /// must be left untouched, so the foreign-variant analyzer (TRULIC2098)
+    /// reports it. Only the segment immediately before the variant names its
+    /// owner, so a check that read that segment alone would accept
+    /// `Gamma.Other.Ev.Started` over an `Alpha.Lib.Ev` subject, silently
+    /// re-root it onto the subject's own union, and produce code that compiles
+    /// and matches the wrong thing.
+    /// </summary>
+    [Theory]
+    // Visible qualifiers: the imported module path and its alias both qualify.
+    [InlineData("import Alpha.Lib as L", "L.Ev.Started", "Ev.Variants.Started")]
+    [InlineData("import Alpha.Lib", "Alpha.Lib.Ev.Started", "Ev.Variants.Started")]
+    [InlineData("import Alpha.Lib", "Ev.Started", "Ev.Variants.Started")]
+    // Not visible: a module that was never imported is left verbatim.
+    [InlineData("import Alpha.Lib", "Gamma.Other.Ev.Started", "Gamma.Other.Ev.Started")]
+    [InlineData("import Alpha.Lib", "Nope.Ev.Started", "Nope.Ev.Started")]
+    public void VariantPattern_IsQualified_OnlyThroughAVisibleModule(
+        string importLine, string pattern, string expected)
+    {
+        var library = TrulicParser.Parse("""
+            module Alpha.Lib
+
+            union Ev {
+                Started
+                Stopped
+            }
+            """);
+        var consumer = TrulicParser.Parse($$"""
+            module Beta.App
+
+            {{importLine}}
+
+            pure Read(e: Ev): String {
+                return match e {
+                    {{pattern}} => "s"
+                    _ => "x"
+                };
+            }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(consumer, allModules: [library, consumer]);
+
+        var match = (MatchExpr)((ReturnStatement)rewritten
+            .Declarations.OfType<FunctionDecl>().Single()
+            .Body!.Statements.Single()).Value;
+
+        Assert.Equal(expected, RenderPattern(match.Arms[0].Pattern));
+    }
+
+    private static string RenderPattern(AstNode pattern) => pattern switch
+    {
+        QualifiedIdentifierExpr q => string.Join(".", q.Parts),
+        IdentifierExpr i => i.Name,
+        _ => pattern.GetType().Name,
+    };
+
     // Counts the nested `.Value` member accesses an alias-unwrap chain produced.
     private static int ValueAccessDepth(AstNode node)
     {

@@ -48,6 +48,17 @@ internal static class UfcsRewriter
     [ThreadStatic]
     private static Dictionary<string, Dictionary<string, IReadOnlyList<FieldDecl>>>? _unionVariantFields;
 
+    /// <summary>
+    /// The qualifiers that may legally precede <c>Union.Variant</c> in a match
+    /// pattern: this module's own name, and for each import both the module
+    /// path and its alias. A pattern qualified by anything else names a module
+    /// this one cannot see, and must be left alone so the foreign-variant
+    /// analyzer (TRULIC2098) reports it rather than have it silently re-rooted
+    /// onto the subject's union.
+    /// </summary>
+    [ThreadStatic]
+    private static HashSet<string>? _visibleModuleQualifiers;
+
     /// <summary>True while rewriting for code generation (no symbol table).</summary>
     [ThreadStatic]
     private static bool _codeGenPath;
@@ -123,6 +134,7 @@ internal static class UfcsRewriter
             _aliasQualifiedFunctionClasses = null;
             _unionVariants = null;
             _unionVariantFields = null;
+            _visibleModuleQualifiers = null;
             _codeGenPath = false;
             _csharpEmissionPath = false;
             _transitionFieldRefs = null;
@@ -245,6 +257,16 @@ internal static class UfcsRewriter
             }
         }
         _unionVariantFields = unionVariantFields;
+
+        // Qualifiers a variant pattern may legally carry (see the field docs).
+        var visibleQualifiers = new HashSet<string>(StringComparer.Ordinal) { module.Name };
+        foreach (var import in module.Imports)
+        {
+            visibleQualifiers.Add(import.ModulePath);
+            if (!string.IsNullOrEmpty(import.Alias))
+                visibleQualifiers.Add(import.Alias!);
+        }
+        _visibleModuleQualifiers = visibleQualifiers;
 
         _codeGenPath = symbols is null;
         if (symbols is null)
@@ -944,11 +966,26 @@ internal static class UfcsRewriter
                 {
                     Subject = RewriteMatchSubject(match, subjectType, scope, functionsByName, typeFieldsByName),
                     Arms = match.Arms
-                        .Select(arm => arm with
+                        .Select(arm =>
                         {
-                            Pattern = QualifyVariantPattern(arm.Pattern, subjectType?.Name, variants),
-                            Guard = arm.Guard is null ? null : RewriteExpr(arm.Guard, scope, functionsByName, typeFieldsByName),
-                            Body = RewriteExpr(arm.Body, scope, functionsByName, typeFieldsByName),
+                            // The arm's own bindings shadow the host shape's
+                            // fields across BOTH the guard and the body — a
+                            // guard reads the payload the pattern bound just as
+                            // the body does.
+                            var shadowed = ShadowTransitionFields([arm.Pattern]);
+                            try
+                            {
+                                return arm with
+                                {
+                                    Pattern = QualifyVariantPattern(arm.Pattern, subjectType?.Name, variants),
+                                    Guard = arm.Guard is null ? null : RewriteExpr(arm.Guard, scope, functionsByName, typeFieldsByName),
+                                    Body = RewriteExpr(arm.Body, scope, functionsByName, typeFieldsByName),
+                                };
+                            }
+                            finally
+                            {
+                                RestoreShadowedTransitionFields(shadowed);
+                            }
                         })
                         .ToList(),
                 };
@@ -974,20 +1011,36 @@ internal static class UfcsRewriter
                         .Select(v => RewriteTableInputVar(v, scope))
                         .ToList(),
                     Rows = table.Rows
-                        .Select(row => row with
+                        .Select(row =>
                         {
-                            Patterns = row.Patterns
-                                .Select((p, i) =>
+                            // Every column's bindings are in scope for the row
+                            // RESULT, so they shadow the host shape's fields
+                            // across the whole row — including the patterns
+                            // themselves, since an unqualified pattern falls
+                            // through to the expression walk below.
+                            var shadowed = ShadowTransitionFields(row.Patterns);
+                            try
+                            {
+                                return row with
                                 {
-                                    var qualified = i < columns.Count
-                                        ? QualifyVariantPattern(p, columns[i].UnionName, columns[i].Variants)
-                                        : p;
-                                    return ReferenceEquals(qualified, p)
-                                        ? RewriteExpr(p, scope, functionsByName, typeFieldsByName)
-                                        : qualified;
-                                })
-                                .ToList(),
-                            Result = RewriteExpr(row.Result, scope, functionsByName, typeFieldsByName),
+                                    Patterns = row.Patterns
+                                        .Select((p, i) =>
+                                        {
+                                            var qualified = i < columns.Count
+                                                ? QualifyVariantPattern(p, columns[i].UnionName, columns[i].Variants)
+                                                : p;
+                                            return ReferenceEquals(qualified, p)
+                                                ? RewriteExpr(p, scope, functionsByName, typeFieldsByName)
+                                                : qualified;
+                                        })
+                                        .ToList(),
+                                    Result = RewriteExpr(row.Result, scope, functionsByName, typeFieldsByName),
+                                };
+                            }
+                            finally
+                            {
+                                RestoreShadowedTransitionFields(shadowed);
+                            }
                         })
                         .ToList(),
                 };
@@ -1159,11 +1212,19 @@ internal static class UfcsRewriter
         // imported module's namespace — so `Union.Variants.Variant` is the form
         // that resolves, exactly as it already does for the bare spelling. This
         // is the owner rule the named-record branch below applies too.
+        //
+        // The prefix must itself name a module this one can SEE — its own name,
+        // an imported module path, or an import alias. Accepting any prefix
+        // would re-root `Gamma.Other.Ev.Started`, naming a union of a module
+        // that was never imported, onto the subject's own `Ev` — it would
+        // compile clean and suppress TRULIC2098, which is precisely the
+        // silent-wrong-answer this branch exists to avoid.
         // `Union.Variants.Variant` is left alone: its owner segment is
         // `Variants`, never a union name, so the rewrite stays idempotent.
         if (pattern is QualifiedIdentifierExpr { Parts.Count: >= 2 } qid
             && qid.Parts[^2] == unionName
-            && variants.Contains(qid.Parts[^1]))
+            && variants.Contains(qid.Parts[^1])
+            && HasVisibleQualifier(qid.Parts))
             return new QualifiedIdentifierExpr([unionName, "Variants", qid.Parts[^1]], qid.Location);
         // Named-record destructuring pattern `Variant { … }` / `Union.Variant { … }`
         // (ADR-0013): qualify the construct type to the backing record
@@ -1332,6 +1393,86 @@ internal static class UfcsRewriter
             && _aliasBaseByName.ContainsKey(type.Name))
             return UnwrapAlias(id, AliasUnwrapDepth(type.Name), id.Location);
         return inputVar;
+    }
+
+    /// <summary>
+    /// True when the segments left of <c>Union.Variant</c> name a module this
+    /// one can see. Two segments (<c>Union.Variant</c>) carry no qualifier and
+    /// are always fine. Anything longer must join to this module's own name, an
+    /// imported module path, or an import alias — otherwise the pattern names a
+    /// module that was never imported and must be left for TRULIC2098.
+    /// </summary>
+    private static bool HasVisibleQualifier(IReadOnlyList<string> parts)
+    {
+        if (parts.Count == 2)
+            return true;
+        if (_visibleModuleQualifiers is null)
+            return false;
+        var prefix = string.Join(".", parts.Take(parts.Count - 2));
+        return _visibleModuleQualifiers.Contains(prefix);
+    }
+
+    /// <summary>
+    /// The value names a <c>match</c> arm or <c>table</c> row pattern binds:
+    /// the identifier sub-patterns of a positional pattern
+    /// (<c>Wrapped(V)</c>) and the assigned values of a named-record pattern
+    /// (<c>Rect { Width: w }</c>). The wildcard binds nothing, and literal or
+    /// comparison sub-patterns are not bindings.
+    /// </summary>
+    private static void CollectPatternBindings(AstNode pattern, List<string> into)
+    {
+        switch (pattern)
+        {
+            case CallExpr call:
+                foreach (var argument in call.Arguments)
+                    if (argument is IdentifierExpr { Name: not "_" } positional)
+                        into.Add(positional.Name);
+                break;
+            case ConstructExpr ctor:
+                foreach (var assignment in ctor.Assignments)
+                    if (assignment.Value is IdentifierExpr { Name: not "_" } named)
+                        into.Add(named.Name);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Removes the names <paramref name="patterns"/> bind from the transition
+    /// field set for the extent of the arm/row they govern, returning what was
+    /// removed so <see cref="RestoreShadowedTransitionFields"/> can put it back.
+    /// <para>
+    /// Inside a transition an unqualified shape-field reference is rewritten to
+    /// <c>self.&lt;field&gt;</c>, and that rewrite runs BEFORE scope is
+    /// consulted. A pattern binding sharing a field's name must therefore
+    /// shadow the field exactly as a lambda parameter does — otherwise
+    /// <c>Wrapped(V) =&gt; V &gt; 100</c> over a shape that also has a field
+    /// <c>V</c> emits <c>self.V &gt; 100</c> and silently reads the shape
+    /// instead of the payload the pattern bound. Both spellings compile, so
+    /// only executing the verify catches it.
+    /// </para>
+    /// </summary>
+    private static List<string>? ShadowTransitionFields(IEnumerable<AstNode> patterns)
+    {
+        if (_transitionFieldRefs is null)
+            return null;
+
+        var bindings = new List<string>();
+        foreach (var pattern in patterns)
+            CollectPatternBindings(pattern, bindings);
+
+        List<string>? removed = null;
+        foreach (var name in bindings)
+            if (_transitionFieldRefs.Remove(name))
+                (removed ??= []).Add(name);
+        return removed;
+    }
+
+    private static void RestoreShadowedTransitionFields(List<string>? removed)
+    {
+        if (removed is null)
+            return;
+        foreach (var name in removed)
+            _transitionFieldRefs!.Add(name);
     }
 
     private static bool TypeMatches(TypeRef left, TypeRef right) =>

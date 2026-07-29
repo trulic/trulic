@@ -153,9 +153,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   Trulic-level name with no C# counterpart — was spliced verbatim into the
   emitted type pattern (CS0103); only the segment immediately before the
   variant is now read as its owner, the rule the named-record branch already
-  used. Every emitted file for `examples`, `stdlib`, `patterns` and the
-  dogfooded toolchain modules is byte-identical, and no verification outcome
-  moved.
+  used, and the prefix left of it must name a module this one can see — its own
+  name, an imported module path, or an import alias — so a pattern qualified by
+  a module that was never imported stays untouched for TRULIC2098 instead of
+  being re-rooted onto the subject's union. A `match` arm's own bindings now
+  shadow the host shape's fields across the arm's guard and body, as a lambda
+  parameter already did: inside a transition an unqualified field reference is
+  rewritten to `self.<field>` before scope is consulted, so `Wrapped(V) => V >
+  100` over a shape that also has a field `V` read the shape instead of the
+  payload. Both spellings compile, so only executing the verify tells them
+  apart.
+
+  Every emitted file for `examples`, `stdlib`, `patterns` and the dogfooded
+  toolchain modules is byte-identical, and no verification outcome moved. Two
+  consequences fall outside the corpus and so are invisible to that sweep:
+
+  - The **TRULIC2095** obligation (a reject-capable operation in a total
+    projection handler) now fires on programs previously accepted, because the
+    handler's event payload finally types and a UFCS call through it lowers
+    into a call the analyzer can see. It is a band-2 non-overridable error, so
+    an affected projection must declare `rejects` or stop calling the rejecting
+    function. It fires **asymmetrically**: only when the event union is
+    declared in the same module, since the analysis path's union index is not
+    populated with imports (#622).
+  - **Logic hash values move** for any program whose lowering changed — a match
+    arm body that now rewrites, a newly-qualified pattern, a newly-typed
+    subject. Cached proofs for those targets are invalidated and re-discharge
+    on the next run. No corpus target moved.
 
 - **The SMT match-exhaustiveness obligation is no longer skipped for a
   bare-variant arm** (#601). `MatchExhaustivenessGenerator` carried its own

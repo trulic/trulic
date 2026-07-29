@@ -1,0 +1,74 @@
+module Test.TransitionPatternShadow
+
+// Inside a transition an unqualified shape-field reference is rewritten to
+// `self.<field>`, and that rewrite runs before scope is consulted. A `match`
+// arm binding that shares a field's name must therefore SHADOW the field for
+// the extent of the arm — its guard and its body — exactly as a lambda
+// parameter does. Both spellings compile, so only executing the transition
+// tells them apart: the shape field `V` and the payload binding `V` are given
+// values that answer the predicate OPPOSITELY, so a shadowing failure inverts
+// the outcome of every case below rather than merely changing the emitted text.
+
+union Phase {
+    Open
+    Closed
+}
+
+union Payload {
+    Wrapped(V: Integer)
+    Empty
+}
+
+error ShadowError {
+    TooSmall(Reason: String)
+}
+
+shape Box {
+    Stage: Phase
+    V: Integer
+    Body: Payload
+
+    transitions on Stage {
+        verify "the arm binding wins over the same-named field" {
+            Seal(Box.BigPayloadSmallField) is { Stage: Phase.Closed }
+            Seal(Box.SmallPayloadBigField) rejects ShadowError.TooSmall
+            Guarded(Box.BigPayloadSmallField) is { Stage: Phase.Closed }
+            Guarded(Box.SmallPayloadBigField) rejects ShadowError.TooSmall
+        }
+
+        // The binding is read from the arm BODY.
+        Seal() {
+            Closed => Closed
+            Open => Closed
+                check match Body {
+                    Wrapped(V) => V > 100
+                    Empty => false
+                } rejects ShadowError.TooSmall("payload too small")
+        }
+
+        // The binding is read from the arm GUARD.
+        Guarded() {
+            Closed => Closed
+            Open => Closed
+                check match Body {
+                    Wrapped(V) when V > 100 => true
+                    Wrapped(_) => false
+                    Empty => false
+                } rejects ShadowError.TooSmall("payload too small")
+        }
+    }
+
+    // Payload passes the predicate, the same-named field would fail it.
+    example BigPayloadSmallField {
+        Stage: Phase.Open
+        V: 1
+        Body: Payload.Wrapped(500)
+    }
+
+    // Payload fails the predicate, the same-named field would pass it.
+    example SmallPayloadBigField {
+        Stage: Phase.Open
+        V: 999
+        Body: Payload.Wrapped(5)
+    }
+}

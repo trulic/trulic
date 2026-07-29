@@ -289,8 +289,43 @@ public class ProjectionHandlerPatternE2ETests
     }
 
     // -----------------------------------------------------------------------
+    // A match-arm binding that shares a shape-field name must SHADOW the field
+    // inside a transition, where an unqualified field reference is rewritten to
+    // `self.<field>` before scope is consulted — the guard the `LambdaExpr`
+    // case already had, which the arm walk did not. Both spellings compile, so
+    // this is asserted by EXECUTION: the shape field and the payload binding
+    // answer the predicate oppositely, so a shadowing failure inverts every row.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Seal", "BigPayloadSmallField", true)]      // payload 500 > 100; field V is 1
+    [InlineData("Seal", "SmallPayloadBigField", false)]     // payload 5 <= 100; field V is 999
+    [InlineData("Guarded", "BigPayloadSmallField", true)]
+    [InlineData("Guarded", "SmallPayloadBigField", false)]
+    public void TransitionArmBinding_ShadowsTheSameNamedShapeField(
+        string transition, string example, bool expectOk)
+    {
+        var assembly = ShadowCompiled.Value;
+        var box = assembly.GetType("Test.TransitionPatternShadow.Box")!;
+        var self = box.GetField(example, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+        var transitions = assembly.GetType("Test.TransitionPatternShadow.BoxTransitions")!;
+        var result = transitions.GetMethod(transition, BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [self])!;
+
+        var isError = (bool)result.GetType()
+            .GetProperty("IsError", BindingFlags.Public | BindingFlags.Instance)!
+            .GetValue(result)!;
+        Assert.Equal(expectOk, !isError);
+    }
+
+    // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------
+
+    private static readonly Lazy<Assembly> ShadowCompiled = new(() =>
+        CompileToAssembly(File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "snapshots", "transition-pattern-shadow.trulic"))));
 
     private const string ImportedEventLibrarySource = """
         module Alpha.Lib
