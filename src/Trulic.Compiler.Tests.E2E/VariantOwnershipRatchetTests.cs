@@ -21,10 +21,14 @@ namespace Trulic.Compiler.Tests.E2E;
 /// when #613 routes a consumer through the owner, its entry must be removed —
 /// the shrinking list is the migration's progress bar.</para>
 ///
-/// <para>This is a textual, file-granularity gate — deliberately coarse. It
-/// cannot judge whether a listed file's reads are correct; it exists to make
-/// a new re-derivation impossible to add silently, which is the failure mode
-/// that produced #613's third recurrence.</para>
+/// <para>This is a textual, file-granularity gate over two SIGNATURES — the
+/// <c>OfType&lt;UnionDecl|ErrorDecl&gt;</c> enumeration idiom and raw
+/// <c>ErrorDecl</c>+<c>.Variants</c> reads — deliberately coarse. It cannot
+/// judge whether a listed file's reads are correct, and an enumeration
+/// written in a different idiom (<c>is UnionDecl</c> pattern-matching over a
+/// declarations loop) is outside its signatures; it exists to make the
+/// established re-derivation idioms impossible to add silently, which is the
+/// failure mode that produced #613's third recurrence.</para>
 /// </summary>
 public class VariantOwnershipRatchetTests
 {
@@ -125,34 +129,41 @@ public class VariantOwnershipRatchetTests
                 "pending classification under #613's raw-vs-latent split (rejection-set VC enumeration, likely latent)",
         };
 
-    private static IEnumerable<(string RelativePath, string Content)> ScannedFiles()
-    {
-        var root = GoldenFile.RepoRoot();
-        foreach (var project in ScannedProjects)
+    // Cached: both facts scan the same tree, and the read-everything pass is
+    // the expensive half of the ratchet (Copilot review, PR #623).
+    private static readonly Lazy<IReadOnlyList<(string RelativePath, string Content)>> ScannedFiles =
+        new(() =>
         {
-            var dir = Path.Combine(root, project.Replace('/', Path.DirectorySeparatorChar));
-            foreach (var file in Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories))
+            var files = new List<(string, string)>();
+            var root = GoldenFile.RepoRoot();
+            foreach (var project in ScannedProjects)
             {
-                var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
-                // The AST model declares Variants; generated and build output
-                // are not hand-written consumers.
-                if (rel.Contains("/obj/", StringComparison.Ordinal)
-                    || rel.Contains("/bin/", StringComparison.Ordinal)
-                    || rel.Contains("/Generated/", StringComparison.Ordinal)
-                    || rel.StartsWith("src/Trulic.Compiler/Ast/", StringComparison.Ordinal))
+                var dir = Path.Combine(root, project.Replace('/', Path.DirectorySeparatorChar));
+                foreach (var file in Directory.GetFiles(dir, "*.cs", SearchOption.AllDirectories))
                 {
-                    continue;
+                    var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                    // The AST model declares Variants; generated and build
+                    // output are not hand-written consumers.
+                    if (rel.Contains("/obj/", StringComparison.Ordinal)
+                        || rel.Contains("/bin/", StringComparison.Ordinal)
+                        || rel.Contains("/Generated/", StringComparison.Ordinal)
+                        || rel.StartsWith("src/Trulic.Compiler/Ast/", StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+                    files.Add((rel, File.ReadAllText(file)));
                 }
-                yield return (rel, File.ReadAllText(file));
             }
-        }
-    }
+            return files;
+        });
 
     [Fact]
     public void VariantIndexBuilders_AreExactlyTheAllowListedSet()
     {
-        var actual = ScannedFiles()
-            .Where(f => Regex.IsMatch(f.Content, @"OfType<(UnionDecl|ErrorDecl)>"))
+        // Whitespace-tolerant so a line break or space inside the call cannot
+        // slip a new index builder past the gate (Copilot review, PR #623).
+        var actual = ScannedFiles.Value
+            .Where(f => Regex.IsMatch(f.Content, @"OfType\s*<\s*(UnionDecl|ErrorDecl)\s*>"))
             .Select(f => f.RelativePath)
             .ToHashSet(StringComparer.Ordinal);
 
@@ -164,7 +175,7 @@ public class VariantOwnershipRatchetTests
     [Fact]
     public void RawErrorVariantReaders_AreExactlyTheAllowListedSet()
     {
-        var actual = ScannedFiles()
+        var actual = ScannedFiles.Value
             .Where(f => f.Content.Contains("ErrorDecl", StringComparison.Ordinal)
                         && Regex.IsMatch(f.Content, @"\.Variants\b"))
             .Select(f => f.RelativePath)

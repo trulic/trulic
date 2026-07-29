@@ -1,2 +1,2 @@
-status: invariant-violation
+status: invariant-violation CS0103
 issue: #613

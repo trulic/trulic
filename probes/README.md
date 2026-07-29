@@ -11,20 +11,26 @@ classification** against the core invariant *"if `compile check` passes, the
 emitted C# compiles"*:
 
 ```
-status: invariant-violation
+status: invariant-violation CS0103
 issue: #592
 ```
 
 Valid statuses:
 
 - `clean` — semantic analysis reports no errors AND the emitted C# compiles.
+  Takes no codes.
 - `rejected` — semantic analysis reports at least one error (the tool refused
   the program in Trulic vocabulary; optionally `rejected TRULIC2098` to pin the
   code). A pinned code must be one `DiagnosticCodes` declares — an undeclared
   one fails the manifest load by name, rather than never matching and reading
-  as a classification regression. A code is only accepted on `rejected`.
+  as a classification regression.
 - `invariant-violation` — analysis is clean but the emitted C# fails Roslyn.
-  This is the defect class; the `issue:` line names the bug it reproduces.
+  This is the defect class; the `issue:` line names the bug it reproduces, and
+  the status **must** carry the Roslyn fingerprint (the sorted distinct CS
+  ids, e.g. `invariant-violation CS0103 CS0246`), matched as an exact set — so
+  a probe whose original defect is fixed but which a different codegen
+  regression re-breaks drifts visibly instead of staying green under the same
+  status word.
 
 `ProbeCorpusTests` (E2E) sweeps every directory and asserts the classification
 **exactly, in both directions** — turnstile semantics. If you fix a bug and a

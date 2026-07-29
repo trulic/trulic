@@ -12,10 +12,11 @@ moment a pipeline-level fixture (`MatchExhaustivenessPipelineTests`) existed.
 **Why altitude matters here specifically** (corrected in review — the original
 draft claimed an analyzed-AST shape gap that does not exist): production runs
 `SemanticAnalyzer.Analyze` and **aborts on analysis errors before any
-verification phase runs** (`VerifyRunner.cs:156`). `AnalysisResult.Modules`
-returns the *original* module ASTs — the UFCS-rewritten set is internal to
-analysis (`SemanticAnalyzer.cs:496`) — and `ModuleVcGenerator` performs its own
-`UfcsRewriter.RewriteModule` (`ModuleVcGenerator.cs:121`), so parse-only
+verification phase runs** (the post-analysis error gate at the top of
+`VerifyRunner`'s pipeline). `AnalysisResult.Modules` returns the *original*
+module ASTs — the UFCS-rewritten set is internal to `SemanticAnalyzer.Analyze`
+and never escapes it — and `ModuleVcGenerator` performs its own
+`UfcsRewriter.RewriteModule` at the start of its run, so parse-only
 fixtures do *not* differ from production in AST shape. What they skip is the
 **gate**: a parse-only fixture can be a program analysis would refuse, which
 the shipped pipeline would never verify — so a component's behaviour on it is

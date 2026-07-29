@@ -109,14 +109,69 @@ public class ProbeCorpusTests
     }
 
     [Fact]
-    public void Manifest_RejectsACodeOnANonRejectedStatus()
+    public void Manifest_RejectsACodeOnACleanStatus()
     {
         var path = WriteManifest("status: clean TRULIC2098\nissue: #612\n");
 
         var ex = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProbeManifest.Load(path));
 
-        Assert.Contains("only meaningful on 'rejected'", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("'clean' takes no diagnostic codes", ex.Message, StringComparison.Ordinal);
         Assert.Contains(path, ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Manifest_AcceptsAViolationFingerprint_AndMatchesItAsAnExactSet()
+    {
+        var manifest = ProbeManifest.Load(
+            WriteManifest("status: invariant-violation CS0246 CS0103\nissue: #592\n"));
+
+        Assert.Equal("invariant-violation", manifest.Status);
+        Assert.Equal("invariant-violation CS0246 CS0103", manifest.Render());
+        // Order-insensitive equality, but exact as a set: a gained or lost
+        // failure mode must both drift.
+        Assert.True(manifest.Matches(new InvariantOutcome("invariant-violation", ["CS0103", "CS0246"], "")));
+        Assert.False(manifest.Matches(new InvariantOutcome("invariant-violation", ["CS0103"], "")));
+        Assert.False(manifest.Matches(new InvariantOutcome("invariant-violation", ["CS0103", "CS0246", "CS0029"], "")));
+        Assert.False(manifest.Matches(new InvariantOutcome("invariant-violation", ["CS0029"], "")));
+    }
+
+    [Fact]
+    public void Manifest_RequiresAFingerprintOnAViolation()
+    {
+        var path = WriteManifest("status: invariant-violation\nissue: #592\n");
+
+        var ex = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProbeManifest.Load(path));
+
+        Assert.Contains("must pin its Roslyn fingerprint", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Manifest_RejectsANonRoslynCodeOnAViolation()
+    {
+        var path = WriteManifest("status: invariant-violation TRULIC2098\nissue: #592\n");
+
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProbeManifest.Load(path));
+    }
+
+    [Fact]
+    public void Manifest_RejectsExtraTokensOnARejectedStatus()
+    {
+        var path = WriteManifest("status: rejected TRULIC2098 extra\nissue: #612\n");
+
+        var ex = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProbeManifest.Load(path));
+
+        Assert.Contains("at most one required diagnostic code", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Manifest_RejectsDuplicateAndUnrecognizedLines()
+    {
+        var duplicated = WriteManifest("status: clean\nstatus: clean\nissue: #612\n");
+        Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProbeManifest.Load(duplicated));
+
+        var unrecognized = WriteManifest("status: clean\nnote: hello\nissue: #612\n");
+        var ex = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProbeManifest.Load(unrecognized));
+        Assert.Contains("unrecognized manifest line", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -154,55 +209,96 @@ public class ProbeCorpusTests
     }
 }
 
-/// <summary>Parsed <c>expected.txt</c>: a status line and an issue line.</summary>
-internal sealed record ProbeManifest(string Status, string? RequiredCode, string Issue)
+/// <summary>
+/// Parsed <c>expected.txt</c>: a status line and an issue line. The status
+/// line's codes depend on the status: <c>rejected</c> optionally pins the ONE
+/// Trulic diagnostic that must be among the errors; <c>invariant-violation</c>
+/// MUST pin its Roslyn failure fingerprint — the exact sorted distinct CS ids
+/// (Codex review, PR #623) — so a probe whose bug is fixed but which a
+/// different codegen regression re-breaks drifts visibly instead of staying
+/// green under the same status word; <c>clean</c> takes no codes.
+/// </summary>
+internal sealed record ProbeManifest(string Status, IReadOnlyList<string> Codes, string Issue)
 {
+    public string? RequiredCode => Status == "rejected" && Codes.Count > 0 ? Codes[0] : null;
+
     public static ProbeManifest Load(string path)
     {
         Assert.True(File.Exists(path), $"Probe manifest missing: {path}");
-        string? status = null, code = null, issue = null;
+        string? status = null, issue = null;
+        var codes = new List<string>();
         foreach (var raw in File.ReadAllLines(path))
         {
             var line = raw.Trim();
+            if (line.Length == 0)
+                continue;
             if (line.StartsWith("status:", StringComparison.Ordinal))
             {
+                Assert.True(status is null, $"{path}: duplicate 'status:' line.");
                 var parts = line["status:".Length..].Trim()
                     .Split(' ', StringSplitOptions.RemoveEmptyEntries);
                 status = parts.Length > 0 ? parts[0] : null;
-                code = parts.Length > 1 ? parts[1] : null;
+                codes.AddRange(parts.Skip(1));
             }
             else if (line.StartsWith("issue:", StringComparison.Ordinal))
             {
+                Assert.True(issue is null, $"{path}: duplicate 'issue:' line.");
                 issue = line["issue:".Length..].Trim();
+            }
+            else
+            {
+                // Fail fast on anything unrecognized — a malformed manifest
+                // must never be able to masquerade as a probe regression.
+                Assert.Fail($"{path}: unrecognized manifest line '{line}' — only 'status:' and " +
+                            "'issue:' lines are allowed.");
             }
         }
 
         Assert.True(status is "clean" or "rejected" or "invariant-violation",
             $"{path}: status must be 'clean', 'rejected', or 'invariant-violation', " +
             $"where 'rejected' may be followed by a single required diagnostic " +
-            $"code (\"rejected TRULIC2098\"); was '{status}'.");
+            $"code (\"rejected TRULIC2098\") and 'invariant-violation' must be followed " +
+            $"by its Roslyn fingerprint (\"invariant-violation CS0103\"); was '{status}'.");
         Assert.False(string.IsNullOrWhiteSpace(issue), $"{path}: an 'issue: #NNN' line is required.");
 
-        // A required code is matched by string equality against the codes the
-        // run actually produced, so an unknown one can never match — without
-        // this check a typo ("TRULIC2O98", "[TRULIC2098]", a retired code)
-        // would surface as a probe-classification mismatch and read as a
-        // product regression rather than as the manifest error it is.
-        if (code is not null)
+        switch (status)
         {
-            Assert.True(KnownDiagnosticCodes.Value.Contains(code),
-                $"{path}: '{code}' is not a diagnostic code declared in " +
-                $"{nameof(Trulic.Compiler.Diagnostics.DiagnosticCodes)}.");
+            case "clean":
+                Assert.True(codes.Count == 0,
+                    $"{path}: 'clean' takes no diagnostic codes; found '{string.Join(" ", codes)}'.");
+                break;
+
+            case "rejected":
+                Assert.True(codes.Count <= 1,
+                    $"{path}: 'rejected' takes at most one required diagnostic code; " +
+                    $"found '{string.Join(" ", codes)}'.");
+                // A required code is matched by string equality against the
+                // codes the run actually produced, so an unknown one can never
+                // match — without this check a typo ("TRULIC2O98",
+                // "[TRULIC2098]", a retired code) would surface as a
+                // probe-classification mismatch and read as a product
+                // regression rather than as the manifest error it is.
+                if (codes.Count == 1)
+                {
+                    Assert.True(KnownDiagnosticCodes.Value.Contains(codes[0]),
+                        $"{path}: '{codes[0]}' is not a diagnostic code declared in " +
+                        $"{nameof(Trulic.Compiler.Diagnostics.DiagnosticCodes)}.");
+                }
+                break;
+
+            case "invariant-violation":
+                Assert.True(codes.Count > 0,
+                    $"{path}: 'invariant-violation' must pin its Roslyn fingerprint " +
+                    "(the sorted distinct CS ids, e.g. \"invariant-violation CS0103\") so a " +
+                    "changed failure mode cannot hide under the status word.");
+                foreach (var c in codes)
+                {
+                    Assert.Matches(@"^CS\d{4}$", c);
+                }
+                break;
         }
 
-        if (code is not null && status != "rejected")
-        {
-            Assert.Fail(
-                $"{path}: a diagnostic code is only meaningful on 'rejected'; " +
-                $"status was '{status}'.");
-        }
-
-        return new ProbeManifest(status!, code, issue!);
+        return new ProbeManifest(status!, codes, issue!);
     }
 
     internal static readonly Lazy<HashSet<string>> KnownDiagnosticCodes = new(() =>
@@ -217,11 +313,19 @@ internal sealed record ProbeManifest(string Status, string? RequiredCode, string
         return codes;
     });
 
-    public bool Matches(InvariantOutcome actual) =>
-        Status == actual.Status
-        && (RequiredCode is null || actual.DiagnosticCodes.Contains(RequiredCode));
+    public bool Matches(InvariantOutcome actual) => Status switch
+    {
+        // The fingerprint is matched as an exact set: a violation that gains
+        // OR loses a failure mode must both drift.
+        "invariant-violation" => actual.Status == Status
+            && Codes.OrderBy(c => c, StringComparer.Ordinal)
+                .SequenceEqual(actual.DiagnosticCodes.OrderBy(c => c, StringComparer.Ordinal)),
+        "rejected" => actual.Status == Status
+            && (RequiredCode is null || actual.DiagnosticCodes.Contains(RequiredCode)),
+        _ => actual.Status == Status,
+    };
 
-    public string Render() => RequiredCode is null ? Status : $"{Status} {RequiredCode}";
+    public string Render() => Codes.Count == 0 ? Status : $"{Status} {string.Join(" ", Codes)}";
 }
 
 /// <summary>
