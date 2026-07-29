@@ -1334,6 +1334,58 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void Arrow_TargetQualifiedWithAForeignUnion_ProducesTRULIC2006()
+    {
+        // #597 (neighbour): the arrow's variant NAME is declared on the governed
+        // union, so the name check passes — but the qualifier names a different
+        // union. Codegen splices the qualifier verbatim, so this shipped as a raw
+        // Roslyn CS0029 over generated C#.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Other { Draft, Active }
+            union Status { Draft, Active }
+            shape Doc {
+              State: Status
+              transitions on State {
+                Go() {
+                  Draft => Other.Active
+                  Active => Active
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionState);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        // Names the variant, the union it was qualified with, and the governed one.
+        Assert.Contains("'Active'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'Other'", error.Message, StringComparison.Ordinal);
+        Assert.Contains("'Status'", error.Message, StringComparison.Ordinal);
+        Assert.Equal(8, error.Location.Line);
+    }
+
+    [Fact]
+    public void Arrow_TargetQualifiedWithTheGovernedUnion_NoTRULIC2006()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Other { Draft, Active }
+            union Status { Draft, Active }
+            shape Doc {
+              State: Status
+              transitions on State {
+                Go() {
+                  Draft => Status.Active
+                  Active => Active
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.InvalidTransitionState);
+    }
+
+    [Fact]
     public void Forbidden_UndeclaredVariants_ProduceTRULIC2006()
     {
         // A typo'd variant in a forbidden entry silently never matches, so the
