@@ -11,11 +11,24 @@ namespace Trulic.Compiler.Analysis;
 /// #597: refuses a <c>match</c> arm — or a <c>table</c> row pattern — that names
 /// a variant of a union OTHER than the subject's (<c>Other.Bumped(a)</c> over an
 /// <c>Ev</c> subject). Such a pattern can never match, so the branch is dead:
-/// the verification tier typed the arm's payload bindings from the foreign union
-/// and returned a green <c>Verified</c> for an obligation no execution can
-/// exercise, while codegen refused the same program with a raw Roslyn CS8121.
+/// the verification tier types the arm's payload bindings from the foreign union
+/// and reports a green <c>Verified</c> for an obligation no execution can
+/// exercise, while codegen refuses the same program with a raw Roslyn CS8121.
 /// One located <see cref="DiagnosticCodes.ForeignUnionVariantPattern"/> replaces
 /// both, naming the variant, the union it belongs to, and the subject's union.
+/// <para>
+/// This is a GATE, not a repair. The tier still PRODUCES the vacuous
+/// <c>Verified</c> — <c>ExtendWithArmBindings</c> takes
+/// <c>PatternUnionOwner(pattern) ?? subjectOwner</c>, so a qualified pattern
+/// types its bindings from the foreign union whether or not the subject pins —
+/// and this error simply stops the pipeline before that outcome can be
+/// reported. Where the subject does NOT pin (below), the tier's behaviour is
+/// unchanged and the vacuous <c>Verified</c> remains, contained only by
+/// <c>IncrementalDriver</c>'s early returns on semantic and Roslyn errors,
+/// which is why no green row was ever surfaced through the CLI or LSP. Closing
+/// the class needs the OWNER to reconcile the pattern's qualifier with the
+/// subject's union; that is not this analyzer.
+/// </para>
 /// <para>
 /// SCOPE — the load-bearing restriction inherited from #587/#598: a pattern is
 /// judged only against a subject whose union is <b>positively</b> determined
@@ -24,19 +37,25 @@ namespace Trulic.Compiler.Analysis;
 /// <see cref="BoundSites"/> threads, so a <c>let</c> rebinding, a lambda
 /// parameter, or an arm payload binding is honoured rather than shadowed by the
 /// root's parameter of the same name. Where the subject does not type — a call
-/// result, a computed expression, an alias-typed union — the analyzer stays
-/// SILENT. It never infers the subject's union from the arm names: that
+/// result (<c>match Id(evt)</c>), an un-annotated <c>let</c>, an alias-typed
+/// union (<c>type EvA: Ev</c>) — the analyzer stays SILENT, and such a module
+/// still passes <c>compile check</c> and emits the CS8121 this code exists to
+/// replace. It never infers the subject's union from the arm names: that
 /// approach produced both a false positive and a false negative on #598 and was
 /// removed there; the same reasoning applies verbatim here, with the extra
 /// weight that this code is a hard, non-overridable error.
 /// </para>
 /// <para>
-/// Two neighbours are deliberately not this analyzer's business. A pattern
+/// Three neighbours are deliberately not this analyzer's business. A pattern
 /// naming a variant that exists NOWHERE is #592 — silent here, because "is a
 /// variant of X" would be a false claim. A transition arrow whose target is
 /// qualified with a foreign union is reported by
 /// <c>TransitionAnalyzer.CheckExhaustiveness</c> under TRULIC2006, which
-/// already owns arrow-variant validity.
+/// already owns arrow-variant validity. A foreign variant in VALUE position
+/// (<c>d with { S: Other.Active }</c>, <c>return Other.Draft</c>) is #612: an
+/// assignability question over the declared target type, with no dead branch
+/// and no obligation discharged, so it belongs wherever union-typed
+/// assignability is decided rather than in a pattern-scoped walk.
 /// </para>
 /// </summary>
 public static class ForeignVariantPatternAnalyzer
@@ -223,19 +242,23 @@ public static class ForeignVariantPatternAnalyzer
         // some visible union POSITIVELY declares it — otherwise the name is a
         // typo (#592), a shape, or a binding, and this analyzer has nothing
         // true to say. Reached only on the error path, so the scan never sits
-        // on the compile hot path. No need to exclude the subject's own union:
-        // it is here precisely because that union does NOT declare the variant,
-        // and its effective variant set is a superset of the declared one.
+        // on the compile hot path.
+        //
+        // Every candidate goes through the SAME `SubjectUnionOf` the qualified
+        // path above uses, so both spellings of one arm answer to one variant
+        // set. Reading `ErrorDecl.Variants` raw here instead would miss the
+        // injected `InvalidState` and extern faults, and a bare arm naming one
+        // would find no owner and pass silently — the raw-vs-effective split
+        // that #598's review found on the alias path, in a second place.
+        //
+        // No need to exclude the subject's own union: it is here precisely
+        // because that union does NOT declare the variant, and both sides now
+        // read the same effective set.
         var found = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var entry in symbols.AllTypes)
         {
-            var owner = entry.Declaration switch
-            {
-                UnionDecl u => (Name: u.Name, Variants: u.Variants),
-                ErrorDecl e => (Name: e.Name, Variants: e.Variants),
-                _ => default,
-            };
-            if (owner.Variants is not null && Declares(owner.Variants, variant))
+            var owner = TransitionAnalyzer.SubjectUnionOf(entry, symbols);
+            if (owner is not null && Declares(owner.Variants, variant))
                 found.Add(owner.Name);
         }
         return found.ToList();

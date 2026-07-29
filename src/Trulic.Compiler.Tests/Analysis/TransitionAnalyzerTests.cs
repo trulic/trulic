@@ -1357,11 +1357,51 @@ public class TransitionAnalyzerTests
         var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
         var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionState);
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
-        // Names the variant, the union it was qualified with, and the governed one.
-        Assert.Contains("'Active'", error.Message, StringComparison.Ordinal);
-        Assert.Contains("'Other'", error.Message, StringComparison.Ordinal);
-        Assert.Contains("'Status'", error.Message, StringComparison.Ordinal);
+        // Pinned WHOLE, not by fragments. This message is new, its code is
+        // non-overridable, and `CheckTargetOwner` is a local function inside
+        // `CheckExhaustivenessCore` — a method Stryker's safe mode disables
+        // entirely over a pre-existing CS0165, so nothing else constrains a
+        // character of it.
+        Assert.Equal(
+            "Transition in shape 'Doc' targets variant 'Active' qualified with union 'Other', "
+            + "but variant 'Active' must come from union 'Status' — the type of the governed "
+            + "field 'State'",
+            error.Message);
         Assert.Equal(8, error.Location.Line);
+        Assert.Equal(16, error.Location.Column);
+    }
+
+    [Fact]
+    public void Arrow_TargetQualifiedWithAForeignUnion_OnAnEntity_NamesTheEntityKind()
+    {
+        // The same message over an `entity`, so the decl-kind interpolation is
+        // pinned too rather than being read off one shape fixture.
+        var module = TrulicParser.Parse("""
+            module Test.Trans
+            union Other { Draft, Active }
+            union Status { Draft, Active }
+            entity Doc {
+              Id: Uuid
+              State: Status
+              transitions on State {
+                Go() {
+                  Draft => Other.Active
+                  Active => Active
+                }
+              }
+            }
+            """);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        var entity = module.Declarations.OfType<EntityDecl>().Single();
+
+        var diags = TransitionAnalyzer.CheckExhaustiveness(entity, symbols);
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionState);
+        Assert.Equal(
+            "Transition in entity 'Doc' targets variant 'Active' qualified with union 'Other', "
+            + "but variant 'Active' must come from union 'Status' — the type of the governed "
+            + "field 'State'",
+            error.Message);
     }
 
     [Fact]

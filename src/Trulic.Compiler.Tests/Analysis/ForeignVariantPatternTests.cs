@@ -154,6 +154,49 @@ public class ForeignVariantPatternTests
     }
 
     [Fact]
+    public void BareInjectedInvalidState_FindsItsOwner_ViaTheEffectiveVariantSet()
+    {
+        // `InvalidState` is injected by the compiler into every
+        // transition-rejection union (#415) — it is NOT in `ErrorDecl.Variants`.
+        // The owner scan therefore has to go through the same effective-variant
+        // resolution the qualified path uses; reading the raw declared variants
+        // would find no owner and let this arm pass silently.
+        var diag = Assert.Single(Foreign("""
+            module Test.Foreign
+            error Rej {
+              Nope
+            }
+            union Ev {
+              Reset
+              Bump
+            }
+            shape Doc {
+              Level: Integer
+              State: Ev
+
+              transitions on State {
+                Go() {
+                  Reset => Bump
+                    check Level > 0
+                      rejects Rej.Nope
+                  Bump => Bump
+                }
+              }
+            }
+            pure Handle(evt: Ev): Integer {
+              return match evt {
+                InvalidState => 1
+                _ => 0
+              };
+            }
+            """));
+        Assert.Equal(
+            "Pattern 'InvalidState' is a variant of 'Rej', not of 'Ev' — the declared union of "
+            + "match subject 'evt'. The arm can never match; name a variant of 'Ev' or remove it.",
+            diag.Message);
+    }
+
+    [Fact]
     public void ExternFaultSubject_ResolvesAsAnErrorDomain()
     {
         // `ExternFault` is a BUILT-IN error type — resolvable only when the
