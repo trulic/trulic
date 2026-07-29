@@ -313,6 +313,13 @@ public sealed class SemanticAnalyzer
             // positions the per-declaration walk missed, where a guarded closing
             // arm shipped undiagnosed and threw at runtime.
             AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(module, table));
+            // #597: a match arm / table row pattern naming a variant of some
+            // OTHER union than the subject's. Same roots, same positively-typed
+            // subject discipline — but a hard error, because the branch is dead
+            // and the verification tier would otherwise discharge it vacuously.
+            AddModuleDiagnostics(
+                module.Name,
+                ForeignVariantPatternAnalyzer.Analyze(module, table, rewrittenModules));
         }
 
         // Phase 10b: `with` writes to transitions-governed fields (#365,

@@ -931,6 +931,40 @@ public static class DiagnosticCodes
     /// </summary>
     public const string GuardedArmCannotCloseMatch = "TRULIC2097";
 
+    /// <summary>
+    /// A <c>match</c> arm — or a <c>table</c> row pattern — names a variant of a
+    /// union OTHER than the subject's (#597): <c>Other.Bumped(a)</c> matched
+    /// against an <c>Ev</c> subject. The pattern can never match, so the branch
+    /// is dead: the verification tier typed the arm's bindings from the foreign
+    /// union and returned a green <c>Verified</c> for an obligation no execution
+    /// can exercise, and codegen then failed with a raw Roslyn CS8121 over C#
+    /// the author never wrote. Reported here instead, naming the variant, the
+    /// union it belongs to, and the subject's union — the same shape
+    /// <see cref="ClosedRejectionSetViolation"/> (TRULIC3004) uses.
+    /// <para>
+    /// SCOPE: only where the subject's union is POSITIVELY determined from its
+    /// declared type (the #587/#598 rule). A computed subject, a call result, or
+    /// an alias-typed one is skipped, never guessed at from the arm names.
+    /// A pattern naming a variant that exists NOWHERE is a different defect
+    /// (#592) and stays silent here, as does a qualifier that resolves to a
+    /// shape / alias / unknown name rather than to a union.
+    /// </para>
+    /// <para>
+    /// The transition-arrow analogue — an arrow target qualified with a union
+    /// other than the governed field's — is reported by
+    /// <see cref="InvalidTransitionState"/> (TRULIC2006), which already owns
+    /// "this arrow names a variant the governed union does not have".
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable: membership is by numeric range, and
+    /// only the three deliberately-overridable band-2 codes are named in
+    /// <c>ConfigSeverityPolicy.trulic</c> — everything else in the band falls
+    /// through its <c>(2, _) =&gt; false</c> row. A severity knob would let a
+    /// vacuous <c>Verified</c> be reinstated.
+    /// </para>
+    /// </summary>
+    public const string ForeignUnionVariantPattern = "TRULIC2098";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

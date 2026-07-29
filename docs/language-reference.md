@@ -2468,6 +2468,24 @@ A guarded wildcard (`_ when c`) can fail to fire, so it neither satisfies exhaus
 
 Codegen drops these statically-dead arms so the emitted host `switch` compiles; the warning tells the author to remove the dead source.
 
+**A pattern from the wrong union.** An arm — or a `table` row pattern — may name a variant that is real and resolvable but belongs to a *different* union than the subject:
+
+```trulic ignore
+union Other { Bumped(Amount: Integer), Nix }
+union Ev    { Bumped(Amount: String),  Reset }
+
+match evt {                    // evt: Ev
+  Other.Bumped(amount) => 1    // TRULIC2098 — 'Bumped' is Other's, not Ev's
+  _ => 0
+}
+```
+
+The arm can never match, so the branch is dead in a way the tiers cannot see through: the verification tier types `amount` from `Other` (an `Integer`, though `Ev.Bumped` carries a `String`) and reports a green `Verified` for an obligation no execution reaches. It is refused with `TRULIC2098` (error, non-overridable), naming the variant, the union it belongs to, and the subject's union. A pattern naming a variant that exists nowhere, and a qualifier naming a shape or an alias rather than a union, are left alone.
+
+Like `TRULIC2097` it fires only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. That restriction has a stated cost here, because the rule is a *gate* rather than a repair: the verification tier still types the bindings from the pattern's own qualifier, so where the subject does not pin — a call result, an un-annotated `let`, an alias over the union — the arm stays undiagnosed and the program reaches the host compiler with the same error the code exists to replace.
+
+The same rule reaches a transition arrow whose target is qualified with a foreign union (`Draft => Other.Active`), reported under the arrow's own code `TRULIC2006`. A foreign variant in **value** position — `d with { S: Other.Active }`, `return Other.Draft` — is an assignability question rather than a pattern one and is not covered by either code.
+
 **Duplicate literal patterns.** Two arms whose `Decimal` or `String` literal patterns denote the same value — `1.0` and `1.00` (Decimal equality is value-based and scale-insignificant, §3.1.3), or two ordinally-equal strings (§3.1.2) — are the *same* pattern, so the later arm can never match. The emitted constant patterns would also collide in the host compiler, so the match is **refused** at analysis with `TRULIC2087` (fail-closed, non-overridable) rather than shipped as uncompilable host code. Remove the duplicate arm, make the literals distinct, or guard the earlier arm if it was meant to be conditional. Guarded value-equal literals coexist (guards keep both reachable) and are exempt.
 
 **Verification obligations.** Predicate arms contribute to **TCC** exactly like variant arms (`+(arms − 1)`), because the construct is still single-input case analysis. They do **not** use `table`'s TableComplexity metric — that is reserved for the combinatorial grid.

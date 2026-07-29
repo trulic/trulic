@@ -151,6 +151,55 @@ public static class TransitionAnalyzer
                 location));
         }
 
+        // #597: an arrow target may also be QUALIFIED (`Draft => Other.Active`).
+        // The name check above reads only the last segment, so a target whose
+        // variant name happens to exist on the governed union passed while
+        // naming a foreign union — and codegen splices the qualifier verbatim
+        // into `self with { <field> = Other.Active }`, a raw Roslyn CS0029 over
+        // C# the author never wrote. This is the transition-arrow face of the
+        // foreign-variant defect (TRULIC2098 covers match/table patterns);
+        // TRULIC2006 already owns "this arrow names a variant the governed union
+        // does not have", so the qualifier answers to the same code.
+        //
+        // Reported only when the qualifier POSITIVELY resolves to a different
+        // union that really declares the variant: a qualifier naming a shape, an
+        // alias, or nothing at all is left exactly as it behaved before, and a
+        // variant the named union does not declare either would make the
+        // "is a variant of X" claim untrue.
+        void CheckTargetOwner(AstNode target, string variantName)
+        {
+            // ONE defect, ONE diagnostic. When the name is not on the governed
+            // union at all, CheckVariantDeclared has already reported the real
+            // problem at this exact span under this exact code, and a second
+            // message adds nothing — worse, it implies the name would be fine if
+            // only it were qualified differently. The owner mismatch is new
+            // information solely for a name that IS valid on the governed union
+            // (`Draft => Other.Active` where `Governed` also declares `Active`),
+            // which is the hole this check was added to close. The repo's
+            // "report every error" rule is about INDEPENDENT errors; these two
+            // are one.
+            if (!allVariants.Contains(variantName))
+                return;
+
+            var qualifier = Binding.ExpressionTypes.PatternUnionOwner(target);
+            if (qualifier is null)
+                return;
+            var owner = SubjectUnionOf(symbols.ResolveType(qualifier, includeErrorTypes: true), symbols);
+            if (owner is null
+                || string.Equals(owner.Name, unionDecl.Name, StringComparison.Ordinal)
+                || !owner.Variants.Any(v => string.Equals(v.Name, variantName, StringComparison.Ordinal)))
+            {
+                return;
+            }
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.InvalidTransitionState,
+                $"Transition in {declKind} '{declName}' targets variant '{variantName}' qualified with " +
+                $"union '{owner.Name}', but variant '{variantName}' must come from union " +
+                $"'{unionDecl.Name}' — the type of the governed field '{transitions.TargetField}'",
+                DiagnosticSeverity.Error,
+                target.Location));
+        }
+
         // Collect all source variants used in transition arrows
         var coveredVariants = new HashSet<string>();
         foreach (var transitionEntry in transitions.Entries)
@@ -165,7 +214,10 @@ public static class TransitionAnalyzer
 
                 var targetName = ExtractPatternVariantName(arrow.TargetVariant);
                 if (targetName is not null)
+                {
                     CheckVariantDeclared(targetName, arrow.TargetVariant.Location);
+                    CheckTargetOwner(arrow.TargetVariant, targetName);
+                }
             }
         }
 
@@ -1351,7 +1403,7 @@ public static class TransitionAnalyzer
     /// </summary>
     private static void CheckGuardedArmTotality(
         MatchExpr match,
-        MatchSubject? subject,
+        SubjectUnion? subject,
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
@@ -1430,7 +1482,7 @@ public static class TransitionAnalyzer
     /// </summary>
     private static SubjectDomain? ResolveSubjectDomain(
         MatchExpr match,
-        MatchSubject? subject,
+        SubjectUnion? subject,
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols)
     {
@@ -1503,7 +1555,7 @@ public static class TransitionAnalyzer
     /// the offending thing so the author can find it; the previous
     /// <c>match subject</c> placeholder named nothing (#598 review).
     /// </summary>
-    private static string DescribeSubject(AstNode subject) => subject switch
+    internal static string DescribeSubject(AstNode subject) => subject switch
     {
         IdentifierExpr id => id.Name,
         QualifiedIdentifierExpr q => string.Join(".", q.Parts),
@@ -1529,47 +1581,69 @@ public static class TransitionAnalyzer
         _ => false,
     };
 
+    /// <summary>A union / error and the variant domain it enumerates.</summary>
+    internal sealed record SubjectUnion(string Name, IReadOnlyList<UnionVariant> Variants);
+
+    /// <summary>
+    /// The union / error a resolved type entry denotes, carrying its EFFECTIVE
+    /// variants (extern faults and the injected <c>InvalidState</c> included),
+    /// or null when the entry is not a union at all. The single owner of
+    /// "type entry → variant domain", shared with
+    /// <see cref="ForeignVariantPatternAnalyzer"/> (#597) so both reason over
+    /// one variant set — an under-stated one would let a real variant be
+    /// reported as foreign.
+    /// <para>
+    /// It is only PART of that owner. Around nine name-resolution indexes
+    /// elsewhere still answer "what variants does this union have" from raw
+    /// declarations (and <c>UfcsRewriter.AddUnionVariants</c> does not index
+    /// error unions at all), which has now produced the same class of silent
+    /// wrong answer in three consecutive rounds — #598's alias path, #597's
+    /// bare-name scan, and a <c>match</c> on an error-typed subject that emits
+    /// no compilable C# in any spelling. #613 carries the survey and the
+    /// consolidation; this helper is keyed by <see cref="SymbolEntry"/>, while
+    /// those indexes key by name, so it cannot simply be substituted in.
+    /// Rendering and author-facing validation legitimately keep reading raw.
+    /// </para>
+    /// </summary>
+    internal static SubjectUnion? SubjectUnionOf(SymbolEntry? entry, SymbolTable symbols)
+    {
+        return entry?.Declaration switch
+        {
+            UnionDecl unionDecl => new SubjectUnion(unionDecl.Name, unionDecl.Variants),
+            ErrorDecl errorDecl => new SubjectUnion(
+                errorDecl.Name,
+                ExternContracts.GetEffectiveErrorVariants(
+                    errorDecl.Name,
+                    errorDecl.Variants,
+                    symbols.AllFunctions
+                        .Where(f => f.Declaration is FunctionDecl)
+                        .Select(f => (FunctionDecl)f.Declaration),
+                    // #415: a transition-rejection union must cover its
+                    // injected InvalidState variant in an exhaustive match.
+                    symbols.TransitionRejectionUnions.Contains(errorDecl.Name))),
+            BuiltInMarker when string.Equals(entry.Name, "ExternFault", StringComparison.Ordinal) => new SubjectUnion(
+                entry.Name,
+                ExternContracts.GetEffectiveErrorVariants(
+                    entry.Name,
+                    [],
+                    symbols.AllFunctions
+                        .Where(f => f.Declaration is FunctionDecl)
+                        .Select(f => (FunctionDecl)f.Declaration))),
+            _ => null
+        };
+    }
+
     /// <summary>
     /// Resolves the union declaration being matched using three strategies:
     /// 1. Subject is a bare identifier whose type is a function parameter of union type.
     /// 2. Arm patterns are qualified identifiers (e.g. <c>Status.Draft</c>).
     /// 3. Arm patterns are bare identifiers that are all variants of the same known union.
     /// </summary>
-    private sealed record MatchSubject(string Name, IReadOnlyList<UnionVariant> Variants);
-
-    private static MatchSubject? ResolveMatchSubject(
+    private static SubjectUnion? ResolveMatchSubject(
         MatchExpr match,
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols)
     {
-        static MatchSubject? FromTypeEntry(SymbolEntry? entry, SymbolTable symbols)
-        {
-            return entry?.Declaration switch
-            {
-                UnionDecl unionDecl => new MatchSubject(unionDecl.Name, unionDecl.Variants),
-                ErrorDecl errorDecl => new MatchSubject(
-                    errorDecl.Name,
-                    ExternContracts.GetEffectiveErrorVariants(
-                        errorDecl.Name,
-                        errorDecl.Variants,
-                        symbols.AllFunctions
-                            .Where(f => f.Declaration is FunctionDecl)
-                            .Select(f => (FunctionDecl)f.Declaration),
-                        // #415: a transition-rejection union must cover its
-                        // injected InvalidState variant in an exhaustive match.
-                        symbols.TransitionRejectionUnions.Contains(errorDecl.Name))),
-                BuiltInMarker when string.Equals(entry.Name, "ExternFault", StringComparison.Ordinal) => new MatchSubject(
-                    entry.Name,
-                    ExternContracts.GetEffectiveErrorVariants(
-                        entry.Name,
-                        [],
-                        symbols.AllFunctions
-                            .Where(f => f.Declaration is FunctionDecl)
-                            .Select(f => (FunctionDecl)f.Declaration))),
-                _ => null
-            };
-        }
-
         // Strategy 1: resolve the subject's declared type. This covers a bare
         // parameter (`s`) and, per #470, a field/member access (`h.S`): the
         // declared type of the accessed field is consulted directly rather than
@@ -1581,7 +1655,7 @@ public static class TransitionAnalyzer
         if (declaredTypeName is not null)
         {
             var entry = symbols.ResolveType(declaredTypeName, includeErrorTypes: true);
-            var subject = FromTypeEntry(entry, symbols);
+            var subject = SubjectUnionOf(entry, symbols);
             if (subject is not null) return subject;
             if (entry is not null) return null;
         }
@@ -1594,7 +1668,7 @@ public static class TransitionAnalyzer
         if (qualifier is not null)
         {
             var entry = symbols.ResolveType(qualifier);
-            var subject = FromTypeEntry(entry, symbols);
+            var subject = SubjectUnionOf(entry, symbols);
             if (subject is not null) return subject;
         }
 
@@ -1615,10 +1689,10 @@ public static class TransitionAnalyzer
 
         if (bareNames.Count > 0)
         {
-            MatchSubject? onlyCandidate = null;
+            SubjectUnion? onlyCandidate = null;
             foreach (var entry in symbols.AllTypes)
             {
-                var candidate = FromTypeEntry(entry, symbols);
+                var candidate = SubjectUnionOf(entry, symbols);
                 if (candidate is null)
                     continue;
                 var variantNames = new HashSet<string>(
