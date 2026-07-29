@@ -1,0 +1,215 @@
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// Round-trip pins for match-arm bindings that shadow an enclosing binding
+/// (#596): emit → Roslyn compile → execute. Shadowing is legal Trulic (the
+/// binder's <c>ExpressionTypes.ExtendWithArmBindings</c> models arm bindings
+/// as shadowing on purpose), but a C# pattern variable cannot shadow an
+/// enclosing local (CS0136), so the emitter renames the shadowing pattern
+/// variable (<c>__armN_&lt;name&gt;</c>) and rewrites its references.
+/// <para>
+/// Every test here asserts VALUES, not just compilation: a naive rename could
+/// silently swap the bindings — the arm reading the outer value and the
+/// fall-through reading the payload — and still compile. Each fixture
+/// function is built so the payload and the outer binding differ, making a
+/// swap change the answer.
+/// </para>
+/// <para>
+/// The module under test is the codegen snapshot fixture
+/// <c>match-arm-shadow.trulic</c>, so the exact source whose emitted text is
+/// pinned byte-for-byte by <c>CodegenSnapshotTests</c> is also the source
+/// executed here: the golden cannot drift away from behaviour that is proven.
+/// </para>
+/// </summary>
+public class ArmBindingShadowE2ETests
+{
+    private static readonly string FixturePath =
+        Path.Combine(AppContext.BaseDirectory, "snapshots", "match-arm-shadow.trulic");
+
+    private static readonly Lazy<Assembly> Compiled = new(() =>
+        CompileToAssembly(File.ReadAllText(FixturePath)));
+
+    private const string ModuleName = "Test.MatchArmShadow";
+
+    // -----------------------------------------------------------------------
+    // Positional spelling — the issue's exact repro. `Circle(r)` shadows
+    // `let r = factor * 2`.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(7L, 2L, 7L)]     // arm: the payload, NOT factor * 2 = 4
+    [InlineData(0L, 50L, 0L)]    // payload 0 vs outer 100 — a swap flips this
+    public void PositionalArm_ReadsTheArmBinding_NotTheShadowedLet(
+        long radius, long factor, long expected)
+    {
+        Assert.Equal(expected, Invoke("Describe", Circle(radius), factor));
+    }
+
+    [Theory]
+    [InlineData(2L, 4L)]     // fall-through: the OUTER let (factor * 2)
+    [InlineData(50L, 100L)]
+    public void FallThroughArm_ReadsTheOuterLet(long factor, long expected)
+    {
+        Assert.Equal(expected, Invoke("Describe", Point(), factor));
+    }
+
+    // -----------------------------------------------------------------------
+    // Named-record spelling — `Rect { Width: w }` shadows parameter `w`.
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void NamedRecordArm_ReadsTheArmBinding_FallThroughReadsTheParameter()
+    {
+        Assert.Equal(3L, Invoke("Pick", Rect(3, 9), 100L));
+        Assert.Equal(100L, Invoke("Pick", Point(), 100L));
+    }
+
+    // -----------------------------------------------------------------------
+    // Guards — the shadowing arm's guard reads the ARM binding; a later
+    // guarded wildcard reads the outer (shadowed) name.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(20L, 1L, "big")]     // guard sees payload 20, not outer 1
+    [InlineData(2L, 30L, "small")]   // guard sees payload 2, not outer 30
+    public void GuardOnShadowingArm_ReadsTheArmBinding(long radius, long outer, string expected)
+    {
+        Assert.Equal(expected, Invoke("Classify", Circle(radius), outer));
+    }
+
+    [Theory]
+    [InlineData(1L, "pos")]    // wildcard guard reads the OUTER binding
+    [InlineData(0L, "other")]
+    public void GuardAfterShadowingArm_ReadsTheOuterBinding(long outer, string expected)
+    {
+        Assert.Equal(expected, Invoke("Classify", Point(), outer));
+    }
+
+    // -----------------------------------------------------------------------
+    // Nested matches — the inner arm shadows the OUTER ARM's binding.
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void InnerArm_ReadsItsOwnBinding_InnerFallThroughReadsTheOuterArms()
+    {
+        Assert.Equal(9L, Invoke("Nested", Circle(5), Circle(9)));   // inner payload
+        Assert.Equal(5L, Invoke("Nested", Circle(5), Point()));     // outer arm's payload
+        Assert.Equal(0L, Invoke("Nested", Point(), Point()));
+    }
+
+    // -----------------------------------------------------------------------
+    // Statement-shaped match — case-label pattern variables, two shadowing
+    // arms in one match.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData(9L, 1L, 90L)]    // guarded arm: payload * 10
+    [InlineData(2L, 7L, 2L)]     // unguarded arm: payload, NOT outer 7
+    public void StatementShapedArms_ReadTheirOwnBinding(long radius, long outer, long expected)
+    {
+        Assert.Equal(expected, Invoke("Bucket", Circle(radius), outer));
+    }
+
+    [Fact]
+    public void StatementShapedFallThrough_ReadsTheOuterBinding()
+    {
+        Assert.Equal(5L, Invoke("Bucket", Point(), 5L));
+    }
+
+    // -----------------------------------------------------------------------
+    // Declaration-space collisions that are NOT in-scope shadowing: a let
+    // AFTER the match, and a let INSIDE the arm body re-binding the name.
+    // Both are CS0136 in C# even though nothing is shadowed at the match.
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void ArmBinding_CollidingWithALaterLet_StillReadsThePayload()
+    {
+        Assert.Equal(13L, Invoke("Later", Circle(3)));   // 3 + 10
+        Assert.Equal(10L, Invoke("Later", Point()));     // 0 + 10
+    }
+
+    [Fact]
+    public void ArmBinding_ReboundByALetInTheArmBody_ReadsInDeclarationOrder()
+    {
+        // doubled = payload * 2; r (the let) = doubled + 1 — the reference
+        // BEFORE the let reads the payload, the one AFTER reads the let.
+        Assert.Equal(9L, Invoke("Rebound", Circle(4)));
+        Assert.Equal(0L, Invoke("Rebound", Point()));
+    }
+
+    // -----------------------------------------------------------------------
+    // Table rows — same pattern grammar, same rename.
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void TableRowBinding_ReadsTheRowBinding_FallThroughReadsTheOuter()
+    {
+        Assert.Equal(18L, Invoke("Score", Circle(9), 1L));   // row binding * 2
+        Assert.Equal(4L, Invoke("Score", Point(), 4L));      // outer parameter
+    }
+
+    // -----------------------------------------------------------------------
+    // Helpers
+    // -----------------------------------------------------------------------
+
+    private static object Circle(long radius) =>
+        ShapeType().GetMethod("Circle", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [radius])!;
+
+    private static object Rect(long width, long height) =>
+        ShapeType().GetMethod("Rect", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [width, height])!;
+
+    private static object Point() =>
+        ShapeType().GetField("Point", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+    private static Type ShapeType() =>
+        Compiled.Value.GetType($"{ModuleName}.Shape")
+        ?? throw new InvalidOperationException($"Type '{ModuleName}.Shape' not found");
+
+    private static object Invoke(string function, params object[] args)
+    {
+        var typeName = $"{ModuleName}.MatchArmShadowFunctions";
+        var type = Compiled.Value.GetType(typeName)
+            ?? throw new InvalidOperationException($"Type '{typeName}' not found");
+        var method = type.GetMethod(function, BindingFlags.Public | BindingFlags.Static)
+            ?? throw new InvalidOperationException($"Method '{function}' not found");
+        return method.Invoke(null, args)!;
+    }
+
+    private static Assembly CompileToAssembly(string trulicSource)
+    {
+        ModuleDecl module = TrulicParser.Parse(trulicSource);
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Unexpected analysis errors:\n" + string.Join("\n", errors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        Assert.NotEmpty(emitted);
+
+        var trees = emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)).ToList();
+        var compilation = CSharpCompilation.Create(
+            "ArmBindingShadow_" + Guid.NewGuid().ToString("N"),
+            trees,
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted,
+            "Arm-binding shadowing emitted C# that does not compile");
+        pe.Seek(0, SeekOrigin.Begin);
+        return Assembly.Load(pe.ToArray());
+    }
+}

@@ -56,6 +56,12 @@ public static class CSharpEmitter
             importedFunctionClasses: importedFunctionClasses,
             aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses,
             csharpEmission: true);
+        // #596: a match-arm / table-row payload binding may legally shadow an
+        // enclosing binding in Trulic, but a C# pattern variable cannot shadow
+        // an enclosing local (CS0136) — rename the colliding binders for this
+        // emission only. Applied here (never on the analysis / verification /
+        // docs ASTs) so only the emitted C# sees the decorated names.
+        module = Analysis.Binding.MatchBindingShadowRenamer.RewriteModule(module);
         // #502: register every visible shape/entity's fields so construct
         // expressions coerce field values to their declared types (first
         // declaration wins on a cross-module name collision, matching the tag

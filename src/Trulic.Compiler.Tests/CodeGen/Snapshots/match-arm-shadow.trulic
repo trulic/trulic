@@ -1,0 +1,155 @@
+module Test.MatchArmShadow
+
+/// Arm-binding shadowing (#596): a match-arm payload binding may legally
+/// re-use the name of an enclosing binding, but a C# pattern variable cannot
+/// shadow an enclosing local (CS0136) — the emitted pattern variable is
+/// renamed (`__armN_<name>`) and its references rewritten, while
+/// non-shadowing bindings keep their source spelling.
+union Shape {
+    /// A circle with a radius.
+    Circle(Radius: Integer)
+    /// A rectangle destructured by name (ADR-0013).
+    Rect(Width: Integer, Height: Integer)
+    /// No payload.
+    Point
+}
+
+/// The issue's repro: a positional arm binding shadowing an enclosing `let`.
+/// The arm must read the PAYLOAD; the fall-through arm the OUTER `let`.
+pure Describe(s: Shape, factor: Integer): Integer
+    verify "arm reads the payload, fall-through the let" {
+        (Shape.Circle(7), 2) == 7
+        (Shape.Point, 2) == 4
+    }
+{
+    let r = factor * 2;
+    return match s {
+        Circle(r) => r
+        _ => r
+    };
+}
+
+/// Named-record spelling shadowing a parameter; the second field stays a
+/// discard so only the shadowing binding is renamed.
+pure Pick(s: Shape, w: Integer): Integer
+    verify "named binding shadows the parameter" {
+        (Shape.Rect { Width: 3, Height: 9 }, 100) == 3
+        (Shape.Point, 100) == 100
+    }
+{
+    return match s {
+        Rect { Width: w, Height: _ } => w
+        _ => w
+    };
+}
+
+/// A guard reads the ARM's binding; a later guarded wildcard reads the outer
+/// (shadowed) name — the rename must rewrite the first and not the second.
+pure Classify(s: Shape, r: Integer): String
+    verify "guards read the right binding" {
+        (Shape.Circle(20), 1) == "big"
+        (Shape.Circle(2), 30) == "small"
+        (Shape.Point, 1) == "pos"
+        (Shape.Point, 0) == "other"
+    }
+{
+    return match s {
+        Circle(r) when r > 10 => "big"
+        Circle(_) => "small"
+        _ when r > 0 => "pos"
+        _ => "other"
+    };
+}
+
+/// Nested matches: the OUTER arm shadows nothing and keeps its plain name;
+/// the INNER arm re-binds it and is renamed.
+pure Nested(a: Shape, b: Shape): Integer
+    verify "inner arm shadows the outer arm's binding" {
+        (Shape.Circle(5), Shape.Circle(9)) == 9
+        (Shape.Circle(5), Shape.Point) == 5
+        (Shape.Point, Shape.Point) == 0
+    }
+{
+    return match a {
+        Circle(r) => match b {
+            Circle(r) => r
+            _ => r
+        }
+        _ => 0
+    };
+}
+
+/// Statement-shaped match: case-label pattern variables collide with
+/// enclosing locals exactly like switch-expression arms. Two shadowing arms
+/// in one match get distinct emitted names.
+pure Bucket(s: Shape, r: Integer): Integer
+    verify "statement-shaped arms shadow the parameter" {
+        (Shape.Circle(9), 1) == 90
+        (Shape.Circle(2), 7) == 2
+        (Shape.Point, 5) == 5
+    }
+{
+    match s {
+        Circle(r) when r > 3 => {
+            return r * 10;
+        }
+        Circle(r) => {
+            return r;
+        }
+        _ => {
+            return r;
+        }
+    };
+}
+
+/// A `let` AFTER the match claims the name in the emitted C# block's
+/// declaration space, so the arm binding is renamed even though nothing is
+/// in scope at the match itself.
+pure Later(s: Shape): Integer
+    verify "arm binding vs a later let in the same block" {
+        (Shape.Circle(3)) == 13
+        (Shape.Point) == 10
+    }
+{
+    let picked = match s {
+        Circle(r) => r
+        _ => 0
+    };
+    let r = 10;
+    return picked + r;
+}
+
+/// A `let` INSIDE the arm body re-binding the arm's name: the pattern
+/// variable is renamed; references before the let read the payload, after it
+/// the let's value.
+pure Rebound(s: Shape): Integer
+    verify "arm binding vs a let in the arm body" {
+        (Shape.Circle(4)) == 9
+        (Shape.Point) == 0
+    }
+{
+    match s {
+        Circle(r) => {
+            let doubled = r * 2;
+            let r = doubled + 1;
+            return r;
+        }
+        _ => {
+            return 0;
+        }
+    };
+}
+
+/// Table rows use the same pattern grammar: a row binding shadowing an
+/// enclosing binding is renamed; the fall-through row reads the outer name.
+pure Score(s: Shape, r: Integer): Integer
+    verify "row binding shadows the parameter" {
+        (Shape.Circle(9), 1) == 18
+        (Shape.Point, 4) == 4
+    }
+{
+    return table (s, r) {
+        (Circle(r), _) => r * 2
+        (_, _) => r
+    };
+}
