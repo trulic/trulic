@@ -1,0 +1,111 @@
+module Test.ProjectionMatch
+
+/// The grade carried by a review event's payload.
+union Grade {
+    Pass
+    Fail
+}
+
+/// The projection state's own union-typed field. `Closed` deliberately shares
+/// its name with a `ReviewEvent` variant so a pattern resolved through a
+/// bare-name registry rather than through the match subject would reach the
+/// wrong owner.
+union Phase {
+    Open
+    Closed
+}
+
+/// The event union the projection folds.
+union ReviewEvent {
+    Scored(G: Grade)
+    Weighted(G: Grade, Weight: Integer)
+    Tabled(G: Grade)
+    Bound(G: Grade)
+    Closed
+}
+
+shape Tally {
+    Passed: Integer
+    Failed: Integer
+    Stage: Phase
+}
+
+// Bare variant patterns inside `when` handlers, over both the handler's event
+// payload binding and the implicit `state` accumulator. Every pattern position
+// a handler can hold appears here: match expressions and match statements,
+// guarded and unguarded arms, a nested match, a `let`-bound subject and a
+// decision table.
+projection Tally handles ReviewEvent {
+    init {
+        Passed: 0,
+        Failed: 0,
+        Stage: Phase.Open,
+    }
+
+    // Unguarded bare patterns over the event payload, in a match EXPRESSION.
+    when Scored(evt) {
+        return match evt.G {
+            Pass => state with { Passed: state.Passed + 1 }
+            Fail => state with { Failed: state.Failed + 1 }
+        };
+    }
+
+    // A guarded bare pattern, and a NESTED match whose subject is the `state`
+    // accumulator — a second scope the handler must resolve.
+    when Weighted(evt) {
+        return match evt.G {
+            Pass when evt.Weight > 10 => state with { Passed: state.Passed + evt.Weight }
+            Pass => match state.Stage {
+                Open => state with { Passed: state.Passed + 1 }
+                Closed => state
+            }
+            Fail => state with { Failed: state.Failed + 1 }
+        };
+    }
+
+    // A decision table. Its input columns are bare identifiers by grammar, so
+    // the payload reaches it through a `let` whose type must be inferred from
+    // the event binding.
+    when Tabled(evt) {
+        let g = evt.G;
+        let phase = state.Stage;
+        return table (g, phase) {
+            (Pass, Open) => state with { Passed: state.Passed + 2 }
+            (Fail, Open) => state with { Failed: state.Failed + 2 }
+            (_, _) => state
+        };
+    }
+
+    // A `let`-bound match subject: the binding's type is inferred from the
+    // event payload member access.
+    when Bound(evt) {
+        let g = evt.G;
+        return match g {
+            Pass => state with { Passed: state.Passed + 5 }
+            Fail => state with { Failed: state.Failed + 5 }
+        };
+    }
+
+    // A statement-shaped match with block bodies, over `state`.
+    when Closed(evt) {
+        match state.Stage {
+            Open => {
+                return state with { Stage: Phase.Closed };
+            }
+            Closed => {
+                return state;
+            }
+        };
+    }
+
+    verify "folds each event" {
+        [
+            ReviewEvent.Scored { G: Grade.Pass },
+            ReviewEvent.Weighted { G: Grade.Pass, Weight: 20 },
+            ReviewEvent.Tabled { G: Grade.Pass },
+            ReviewEvent.Bound { G: Grade.Fail },
+            ReviewEvent.Scored { G: Grade.Fail },
+            ReviewEvent.Closed,
+        ] is { Passed: 23, Failed: 6 }
+    }
+}

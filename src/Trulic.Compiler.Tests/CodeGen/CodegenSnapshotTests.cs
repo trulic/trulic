@@ -90,6 +90,7 @@ public class CodegenSnapshotTests
     [InlineData("match-guard")]
     [InlineData("projection-total")]
     [InlineData("projection-rejects")]
+    [InlineData("projection-match")]
     [InlineData("match-destructure")]
     [InlineData("match-arm-shadow")]
     public void CodegenForm_MatchesGolden(string form)
