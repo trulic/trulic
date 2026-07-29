@@ -1,0 +1,46 @@
+# Probes — captured adversarial-review repros
+
+Every module here is a **verbatim repro from an adversarial review round**,
+committed so that a review finding permanently strengthens the suite instead of
+being a one-time discovery (#615). Historically each review built ~30 probe
+modules by hand and threw them away; this corpus is where they land.
+
+Each probe is a directory named `<issue>-<slug>/` containing one or more
+`.trulic` modules and an `expected.txt` recording the probe's **current
+classification** against the core invariant *"if `compile check` passes, the
+emitted C# compiles"*:
+
+```
+status: invariant-violation
+issue: #592
+```
+
+Valid statuses:
+
+- `clean` — semantic analysis reports no errors AND the emitted C# compiles.
+- `rejected` — semantic analysis reports at least one error (the tool refused
+  the program in Trulic vocabulary; optionally `rejected TRULIC2098` to pin the
+  code).
+- `invariant-violation` — analysis is clean but the emitted C# fails Roslyn.
+  This is the defect class; the `issue:` line names the bug it reproduces.
+
+`ProbeCorpusTests` (E2E) sweeps every directory and asserts the classification
+**exactly, in both directions** — turnstile semantics. If you fix a bug and a
+probe's status flips (typically `invariant-violation` → `rejected` or `clean`),
+the sweep fails until you update `expected.txt`, so a fix is always recorded
+and a regression always caught. Deleting a probe to silence the sweep is the
+failure mode this corpus exists to prevent; probes are only removed when the
+construct they exercise is removed from the language.
+
+## Capture rule
+
+When an adversarial review (human or agent) hand-writes a probe module that
+uncovers a defect — or probes an over-fire question and the answer is worth
+pinning — commit the probe here in the same PR that files or fixes the issue.
+
+## Deliberately outside the corpus gates
+
+`probes/` is not swept by the CI format gate, the docs-drift gate, or the
+`compile verify` corpus jobs (they enumerate their directories explicitly):
+these files intentionally violate the invariants those gates assume. The
+probe sweep in `ProbeCorpusTests` is this directory's only gate, by design.

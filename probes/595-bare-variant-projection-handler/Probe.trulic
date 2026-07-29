@@ -1,0 +1,31 @@
+module Probe.P
+
+union DocState {
+  Draft
+  Live
+}
+
+union DocEvent {
+  Changed(S: DocState)
+}
+
+shape Tally {
+  Drafts: Integer
+}
+
+projection Tally handles DocEvent {
+  init {
+    Drafts: 0,
+  }
+
+  when Changed(evt) {
+    return match evt.S {
+      Draft => state with { Drafts: state.Drafts + 1 }
+      Live => state
+    };
+  }
+
+  verify "counts drafts" {
+    [ DocEvent.Changed { S: DocState.Draft } ] is { Drafts: 1 }
+  }
+}
