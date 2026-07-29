@@ -933,6 +933,54 @@ pure Keep(xs: List<Integer>, n: Integer): List<Integer> {
     }
 
     [Fact]
+    public void MatchExhaustiveness_SubjectNarrowedByAnEarlyExitGuardClause_RoutesToRefused()
+    {
+        // #601 re-review. `site.Guards` is LEXICAL. An early-exit guard clause
+        // narrows everything below it — this match runs only under `n > 5`, and
+        // `n > 5` implies `n > 3` — but the binder attaches no guard to the
+        // statements that follow, while the identical program written with an
+        // explicit `else` gets one. Reading "no recorded guard" as "no
+        // narrowing" made the verdict depend on which form the author wrote.
+        var output = Run(@"
+module Test.Match
+
+pure Keep(xs: List<Integer>, n: Integer): List<Integer> {
+  if (n <= 5) { return xs; }
+  return xs.filter(q => match n {
+    _ when n > 3 => true,
+  });
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Refused, matchVc.State);
+        Assert.Contains("referenced elsewhere", matchVc.Message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_SubjectUntouchedByTheRestOfTheRoot_StillAnswers()
+    {
+        // The CONTROL for the refusal above, and the constraint that decides
+        // whether it is worth having: nothing else in the root mentions `n`, so
+        // nothing could have narrowed it, and the obligation is still answered.
+        // If this ever starts refusing, the broader rule has made the family
+        // inert and it has stopped doing the one thing it does.
+        var output = Run(@"
+module Test.Match
+
+pure Keep(ns: List<Integer>, n: Integer): List<Integer> {
+  let unrelated = ns.length;
+  return ns.filter(x => match n {
+    _ when n > 0 => true,
+    _ when n < 0 => false,
+  });
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
+    }
+
+    [Fact]
     public void MatchExhaustiveness_UnderAFunctionPrecondition_RoutesToRefused()
     {
         // The same rule reaches the entry preconditions CodeRootEnumerator

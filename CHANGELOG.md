@@ -112,9 +112,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   wildcard `_` only, binding the subject by its own name so a guard reads it.
   Subject typing moves onto the binder (`CodeRootEnumerator` + `BoundSites`),
   so a lambda parameter shadowing an outer name is no longer typed by the outer
-  one, and a site whose subject is narrowed by context this tier does not model
-  — an enclosing path guard, a function precondition, or a `let`-bound subject
-  — is `Refused` rather than answered. No corpus obligation changed state.
+  one. A site whose subject may be narrowed by context this tier does not model
+  is `Refused` rather than answered: an enclosing path guard, a function
+  precondition, a `let`-bound subject, or — since the binder records narrowing
+  lexically and an early-exit guard clause leaves none recorded — any other
+  reference to the subject in the same code root. No corpus obligation changed
+  state.
 
 - **BREAKING: the closed rejection set is closed over the union, not the
   variant name** (#370, TRULIC3004). Two error declarations may each declare a

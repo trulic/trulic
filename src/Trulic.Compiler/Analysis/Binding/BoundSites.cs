@@ -30,6 +30,21 @@ internal readonly record struct BoundSite(
 /// child-bearing AST node kind fails that test until it has an explicit case
 /// here (a missed node would be a SILENT PASS — a selected node inside it
 /// would never surface).
+/// <para>
+/// READ THIS BEFORE CONSUMING <see cref="BoundSite.Guards"/>:
+/// <b><see cref="BoundSite.Guards"/> answers "what narrowing did the binder
+/// RECORD?", not "what narrowing EXISTS?"</b> The walk attributes narrowing
+/// LEXICALLY — an if/else arm, a match arm's pattern and <c>when</c> clause, a
+/// table row. Narrowing that is FLOW-SENSITIVE rather than lexical is invisible
+/// to it: after an early-exit guard clause (<c>if (n &lt;= 5) { return … }</c>)
+/// every following statement runs only under <c>n &gt; 5</c>, yet carries no
+/// recorded guard — the same program written with an explicit <c>else</c>
+/// does. Any consumer that reads the ABSENCE of a recorded fact as the ABSENCE
+/// of the fact is making that error, and for a verification consumer it
+/// produces a false alarm on a correct program. Ask
+/// <see cref="FreeIdentifiers.ReferencesNameOutside"/> when the answer depends
+/// on a value not having been narrowed (#601 review).
+/// </para>
 /// </summary>
 internal static class BoundSites
 {

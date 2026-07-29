@@ -150,6 +150,43 @@ public class MatchExhaustivenessPipelineTests : IDisposable
         Assert.False(run.HasFailures);
     }
 
+    [Fact]
+    public void EarlyExitGuardClause_DoesNotTurnACorrectProgramRed()
+    {
+        // The flow-sensitive sibling of the test above, and the one the lexical
+        // rule missed: `site.Guards` is empty here because the narrowing is an
+        // early return rather than an `else`, yet the match runs only under
+        // `n > 5` and `n > 5` implies `n > 3`. Guard clauses are an ordinary
+        // idiom, so the tier's verdict must not depend on which form the author
+        // chose.
+        WriteSource("guardclause.trulic", """
+            module Test.GuardClause
+
+            pure Keep(xs: List<Integer>, n: Integer): List<Integer>
+              verify "small n returns the input" {
+                ([1, 2], 1) == [1, 2]
+              }
+              verify "large n keeps everything" {
+                ([1, 2], 9) == [1, 2]
+              }
+            {
+              if (n <= 5) { return xs; }
+              return xs.filter(q => match n {
+                _ when n > 3 => true,
+              });
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var matchVc = run.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Refused, matchVc.State);
+        Assert.Contains("referenced elsewhere", matchVc.Message ?? "", StringComparison.Ordinal);
+
+        Assert.DoesNotContain(run.Results, r => r.State == VerificationState.Failed);
+        Assert.False(run.HasFailures);
+    }
+
     private void WriteSource(string fileName, string content) =>
         File.WriteAllText(Path.Combine(_tempDir, fileName), content);
 }

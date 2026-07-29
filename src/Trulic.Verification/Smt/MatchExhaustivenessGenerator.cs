@@ -131,27 +131,55 @@ internal static class MatchExhaustivenessGenerator
         // guard"; every antecedent left unasserted widens that search, so an
         // unmodelled narrowing yields a SPURIOUS `Failed` on a correct program
         // — `if (n > 5) { match n { _ when n > 3 => … } }` cannot fall through,
-        // yet reports an uncovered input (#601 review). Two sources:
+        // yet reports an uncovered input (#601 review).
+        //
+        // Three sources, and the third is the reason the first two are not a
+        // complete list on their own:
         //
         //   * PATH GUARDS — enclosing if/match/table narrowing plus the entry
         //     preconditions CodeRootEnumerator attaches to the root (a function
         //     body runs only under its `check` clauses).
         //   * A LET-BOUND SUBJECT — its defining equality lives in site.Lets;
         //     without it the constant is free.
+        //   * ANY OTHER MENTION OF THE SUBJECT IN THIS ROOT. `site.Guards` is
+        //     LEXICAL: it records the narrowing the binder can attribute to an
+        //     enclosing if/match/table. Narrowing that is FLOW-SENSITIVE is not
+        //     recorded at all — after an early-exit guard clause
+        //     (`if (n <= 5) { return xs; }`) everything below runs under
+        //     `n > 5`, with no guard attached, while the identical program
+        //     written with an explicit `else` has one. Reading "no recorded
+        //     guard" as "no narrowing" made the tier's verdict depend on which
+        //     of those two the author wrote. So the question asked is not "did
+        //     the binder record a narrowing?" but "is there anything here that
+        //     COULD have narrowed the subject, recorded or not?" — over-
+        //     approximated as any reference to the subject's name elsewhere in
+        //     the root. A match whose subject nothing else in the root mentions
+        //     cannot have been narrowed by it, which is what keeps the family's
+        //     live inputs (a lambda-nested match over an untouched parameter)
+        //     answerable.
         //
-        // Both REFUSE rather than being encoded. The tier that does encode them
-        // is DecisionTableGenerator.CollectGuards, ~200 lines carrying
-        // `self`-normalization, a relevance closure, refined-alias const
-        // minting and first-match exclusion rules — all column-shaped and not
-        // reusable here. A second, partial copy is the duplicate-definition
+        // All three REFUSE rather than being encoded. The tier that does encode
+        // path guards is DecisionTableGenerator.CollectGuards, ~200 lines
+        // carrying `self`-normalization, a relevance closure, refined-alias
+        // const minting and first-match exclusion rules — all column-shaped and
+        // not reusable here. A second, partial copy is the duplicate-definition
         // defect this very issue reports, and mis-asserting an antecedent is
         // the UNSOUND direction: a wrongly asserted guard suppresses a real
         // gap. Declining costs a true positive and states so in the row.
+        //
+        // This list is NOT claimed to be exhaustive. It is what has been
+        // measured, and the third entry is deliberately a catch-all over the
+        // shape of the question rather than an enumeration of narrowing forms,
+        // because enumerating them is how the second revision missed the guard
+        // clause.
         var unmodelledContext = site.Guards.Count > 0
             ? "the site is under a path guard this tier does not encode"
             : site.Lets.ContainsKey(subjectId.Name)
                 ? $"the subject `{subjectId.Name}` is `let`-bound and its defining equality is not encoded"
-                : null;
+                : FreeIdentifiers.ReferencesNameOutside(root.Node, match, subjectId.Name)
+                    ? $"the subject `{subjectId.Name}` is referenced elsewhere in `{root.ContextName}`, "
+                      + "so it may be narrowed by control flow this tier cannot see"
+                    : null;
 
         subjects.Add(new ModuleVcSubject(
             EntryName: $"vc.match.{root.ContextName}.{match.Location.Line}_{match.Location.Column}",
