@@ -1579,6 +1579,18 @@ public static class TransitionAnalyzer
     /// <see cref="ForeignVariantPatternAnalyzer"/> (#597) so both reason over
     /// one variant set — an under-stated one would let a real variant be
     /// reported as foreign.
+    /// <para>
+    /// It is only PART of that owner. Around nine name-resolution indexes
+    /// elsewhere still answer "what variants does this union have" from raw
+    /// declarations (and <c>UfcsRewriter.AddUnionVariants</c> does not index
+    /// error unions at all), which has now produced the same class of silent
+    /// wrong answer in three consecutive rounds — #598's alias path, #597's
+    /// bare-name scan, and a <c>match</c> on an error-typed subject that emits
+    /// no compilable C# in any spelling. #613 carries the survey and the
+    /// consolidation; this helper is keyed by <see cref="SymbolEntry"/>, while
+    /// those indexes key by name, so it cannot simply be substituted in.
+    /// Rendering and author-facing validation legitimately keep reading raw.
+    /// </para>
     /// </summary>
     internal static SubjectUnion? SubjectUnionOf(SymbolEntry? entry, SymbolTable symbols)
     {
