@@ -1,0 +1,7 @@
+592-unknown-variant-arm
+593-alias-qualified-reject
+595-bare-variant-projection-handler
+596-arm-binding-shadows-let
+602-boolean-match-unreachable-fallback
+612-foreign-variant-value-position
+613-error-typed-match-subject

@@ -34,18 +34,40 @@ public class ConstructMatrixTests
     }
 
     [Fact]
+    public void Matrix_RequiredCodes_AreDeclaredAndOnlyOnRejectedIntent()
+    {
+        foreach (var cell in MatrixCells.All().Where(c => c.RequiredCode is not null))
+        {
+            Assert.False(cell.ExpectLegal,
+                $"Cell '{cell.Id}' pins a diagnostic code but is classified legal — " +
+                "a required code is only meaningful on a rejected-intent cell.");
+            Assert.True(ProbeManifest.KnownDiagnosticCodes.Value.Contains(cell.RequiredCode!),
+                $"Cell '{cell.Id}' pins '{cell.RequiredCode}', which is not a code " +
+                "DiagnosticCodes declares — a typo here could never match and would " +
+                "read as a product regression.");
+        }
+    }
+
+    [Fact]
     public void Matrix_MismatchesMatchCommittedBaseline()
     {
         var mismatches = new List<(string Key, string Detail)>();
         foreach (var cell in MatrixCells.All().OrderBy(c => c.Id, StringComparer.Ordinal))
         {
             var actual = InvariantClassifier.ClassifySources(cell.Sources);
+            // A rejected-intent cell with a RequiredCode must be refused BY
+            // that diagnostic — "any semantic error" would let an unrelated
+            // analyzer's error mask a regression in the construct-specific
+            // check (Codex review, PR #623).
             var matchesIntent = cell.ExpectLegal
                 ? actual.Status == "clean"
-                : actual.Status == "rejected";
+                : actual.Status == "rejected"
+                  && (cell.RequiredCode is null || actual.DiagnosticCodes.Contains(cell.RequiredCode));
             if (!matchesIntent)
             {
-                var expected = cell.ExpectLegal ? "legal" : "rejected";
+                var expected = cell.ExpectLegal
+                    ? "legal"
+                    : cell.RequiredCode is null ? "rejected" : $"rejected[{cell.RequiredCode}]";
                 mismatches.Add(($"{cell.Id} | expected={expected} actual={actual.Render()}", actual.Detail));
             }
         }

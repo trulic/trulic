@@ -11,17 +11,26 @@ namespace Trulic.Compiler.Tests.E2E.ConstructMatrix;
 /// <param name="ExpectLegal">
 /// The cell's intent: <c>true</c> — this is legal Trulic and must analyse
 /// clean AND compile under Roslyn; <c>false</c> — this is invalid and must be
-/// refused with a Trulic diagnostic (any semantic error; never a raw Roslyn
-/// error). Intent is judged from the language reference, not from current
-/// behaviour — the committed baseline records where behaviour disagrees.
+/// refused with a Trulic diagnostic (never a raw Roslyn error). Intent is
+/// judged from the language reference, not from current behaviour — the
+/// committed baseline records where behaviour disagrees.
+/// </param>
+/// <param name="RequiredCode">
+/// For a rejected-intent cell whose refusing diagnostic exists, the code that
+/// must be among the errors — "any semantic error" alone would let an
+/// unrelated analyzer's diagnostic mask a regression in the construct-specific
+/// check. Null on rejected-intent cells whose refusal is not implemented yet
+/// (they sit in the baseline); whoever retires such an entry adds the code of
+/// the diagnostic that closed it.
 /// </param>
 internal sealed record MatrixCell(
     string Id,
     IReadOnlyList<(string Name, string Source)> Sources,
-    bool ExpectLegal)
+    bool ExpectLegal,
+    string? RequiredCode = null)
 {
-    public MatrixCell(string id, string source, bool expectLegal)
-        : this(id, [(id.Replace('/', '-') + ".trulic", source)], expectLegal) { }
+    public MatrixCell(string id, string source, bool expectLegal, string? requiredCode = null)
+        : this(id, [(id.Replace('/', '-') + ".trulic", source)], expectLegal, requiredCode) { }
 }
 
 /// <summary>
@@ -521,10 +530,10 @@ internal static class MatrixCells
                 _ => 0
               };
             }
-            """, expectLegal: false);
+            """, expectLegal: false, requiredCode: "TRULIC2098");
 
         yield return new MatrixCell("invalid-pattern/wrong-arity/positional",
-            Module("Active(a, b) => a\n    _ => 0"), expectLegal: false);
+            Module("Active(a, b) => a\n    _ => 0"), expectLegal: false, requiredCode: "TRULIC2096");
     }
 
     // ---------------------------------------------------------------------
@@ -603,7 +612,7 @@ internal static class MatrixCells
                 _ when p => 1
               };
             }
-            """, expectLegal: false);
+            """, expectLegal: false, requiredCode: "TRULIC2097");
 
         yield return new MatrixCell("exhaustive/integer-literals/no-catch-all", """
             module Matrix.Cell
@@ -634,7 +643,7 @@ internal static class MatrixCells
                 _ when p => 20
               };
             }
-            """, expectLegal: false);
+            """, expectLegal: false, requiredCode: "TRULIC2097");
     }
 
     // ---------------------------------------------------------------------

@@ -9,12 +9,20 @@ conveniently at function-parameter level. Two soundness defects (a false
 `Verified` and a spurious `Failed`) were invisible to it and surfaced the
 moment a pipeline-level fixture (`MatchExhaustivenessPipelineTests`) existed.
 
-**Why altitude matters here specifically:** the production verify path does
-not run on parsed modules. `VerifyRunner` replaces them with the **analyzed**
-set — `parsedModules = analysis.Modules` (`VerifyRunner.cs:160`) — which has
-been through `SemanticAnalyzer`, including the `UfcsRewriter` qualification
-rewrites. A test that parses source and hands it straight to a verification
-component is exercising an input shape the shipped pipeline never produces.
+**Why altitude matters here specifically** (corrected in review — the original
+draft claimed an analyzed-AST shape gap that does not exist): production runs
+`SemanticAnalyzer.Analyze` and **aborts on analysis errors before any
+verification phase runs** (`VerifyRunner.cs:156`). `AnalysisResult.Modules`
+returns the *original* module ASTs — the UFCS-rewritten set is internal to
+analysis (`SemanticAnalyzer.cs:496`) — and `ModuleVcGenerator` performs its own
+`UfcsRewriter.RewriteModule` (`ModuleVcGenerator.cs:121`), so parse-only
+fixtures do *not* differ from production in AST shape. What they skip is the
+**gate**: a parse-only fixture can be a program analysis would refuse, which
+the shipped pipeline would never verify — so a component's behaviour on it is
+untestable-in-production territory, and an assertion about it pins nothing a
+user can reach. And they skip everything downstream of VC generation (emit,
+Roslyn, execution), which is where #608's two soundness defects became
+visible.
 
 ## Audit: Trulic.Verification.Tests classes that parse source
 
@@ -48,10 +56,12 @@ Extend this table if a defect ever lands in their gap.
 
 ## Remediation guidance
 
-1. **New verification tests default to analyzed modules**: parse, run
-   `SemanticAnalyzer.Analyze`, assert no errors, and feed `analysis.Modules` —
-   not the raw parse — to the component under test. A shared fixture helper
-   keeps this one line.
+1. **New verification tests assert their fixture is analysis-clean** before
+   feeding it to the component: parse, run `SemanticAnalyzer.Analyze`, assert
+   zero errors, then feed the modules. The AST is the same either way (see
+   above); the assertion is what buys altitude — it proves the fixture is a
+   program the production gate would actually let through to verification. A
+   shared fixture helper keeps this one line.
 2. **Migrate the `high` rows opportunistically** — whenever a PR touches a
    component, move its fixtures to analyzed modules in the same PR. A
    wholesale rewrite is not required; the table is the worklist.

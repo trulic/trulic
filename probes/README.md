@@ -32,7 +32,10 @@ probe's status flips (typically `invariant-violation` → `rejected` or `clean`)
 the sweep fails until you update `expected.txt`, so a fix is always recorded
 and a regression always caught. Deleting a probe to silence the sweep is the
 failure mode this corpus exists to prevent; probes are only removed when the
-construct they exercise is removed from the language.
+construct they exercise is removed from the language. Probe identities are
+pinned in `probes-index.txt` (regenerate with `UPDATE_GOLDENS=1` when adding
+one), so a removal is always a visible, reviewable diff — never absorbed by
+the corpus having grown elsewhere.
 
 ## Capture rule
 

@@ -29,12 +29,23 @@ public class ProbeCorpusTests
     }
 
     [Fact]
-    public void ProbeCorpus_IsNotEmpty()
+    public void ProbeIndex_MatchesCommittedList()
     {
-        // The corpus was seeded with the #592–#613 review batch; an empty
-        // directory means the sweep below is vacuously green.
-        Assert.True(Directory.GetDirectories(ProbesDir).Length >= 7,
-            "probes/ should contain at least the seven seeded review probes.");
+        // Pins probe IDENTITIES, not a count (Codex review, PR #623): a
+        // count-only floor lets a probe be deleted once the corpus grows past
+        // it, silently dropping the regression it pinned. Removing a probe now
+        // requires regenerating this golden — a reviewable act, allowed per
+        // probes/README.md only when the construct leaves the language.
+        var actual = string.Join("\n",
+            Directory.GetDirectories(ProbesDir)
+                .Select(Path.GetFileName)
+                .OrderBy(n => n, StringComparer.Ordinal));
+        GoldenFile.AssertMatches(
+            Path.Combine(ProbesDir, "probes-index.txt"),
+            actual,
+            "The probe directory set drifted from probes/probes-index.txt. Adding a probe: " +
+            "regenerate with UPDATE_GOLDENS=1. Removing one: that deletes a pinned regression — " +
+            "see probes/README.md before you do.");
     }
 
     [Theory]
@@ -194,7 +205,7 @@ internal sealed record ProbeManifest(string Status, string? RequiredCode, string
         return new ProbeManifest(status!, code, issue!);
     }
 
-    private static readonly Lazy<HashSet<string>> KnownDiagnosticCodes = new(() =>
+    internal static readonly Lazy<HashSet<string>> KnownDiagnosticCodes = new(() =>
     {
         var codes = new HashSet<string>(StringComparer.Ordinal);
         foreach (var field in typeof(Trulic.Compiler.Diagnostics.DiagnosticCodes)
