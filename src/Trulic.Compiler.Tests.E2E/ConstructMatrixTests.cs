@@ -159,7 +159,13 @@ public class ConstructMatrixTests
             var key = line[..lastSep];
             var issue = line[(lastSep + 3)..].Trim();
             var id = key.Split(" | ")[0];
-            result[id] = (key, issue);
+            // Duplicates must fail, not last-win (Codex review, PR #623): a
+            // bad merge resolution leaving two lines for one cell would
+            // otherwise let a stale or conflicting entry sit committed while
+            // every check inspects only the survivor.
+            Assert.False(result.ContainsKey(id),
+                $"Duplicate baseline entry for cell '{id}' — remove the stale line.");
+            result.Add(id, (key, issue));
         }
         return result;
     }
