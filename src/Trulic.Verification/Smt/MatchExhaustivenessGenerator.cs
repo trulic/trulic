@@ -42,10 +42,13 @@ internal static class MatchExhaustivenessGenerator
     /// <summary>
     /// Enumerate the match-exhaustiveness-under-guards obligations for
     /// <paramref name="module"/> without invoking Z3 — one per guarded
-    /// integer/decimal match with no wildcard arm. The wildcard / sort /
-    /// guard gating is Z3-free, so a subject is produced only for sites the
-    /// discharge would actually solve; a site the gate rejects yields no
-    /// subject at all (#311).
+    /// integer/decimal match no unguarded arm closes. Sites come from the
+    /// binder: <see cref="CodeRootEnumerator"/> supplies every code root a
+    /// declaration lowers together with the scope and entry preconditions the
+    /// EMITTED code enforces there, and <see cref="BoundSites"/> threads
+    /// let-bindings, lambda parameters and path narrowing through it. The
+    /// gating is Z3-free, so a site the gate rejects yields no subject at all
+    /// (#311).
     /// </summary>
     public static IReadOnlyList<ModuleVcSubject> CollectSubjects(
         ModuleDecl module,
@@ -53,43 +56,43 @@ internal static class MatchExhaustivenessGenerator
         ModuleAnalysis analysis)
     {
         var subjects = new List<ModuleVcSubject>();
-        foreach (var decl in module.Declarations)
+        foreach (var root in CodeRootEnumerator.Enumerate(module))
         {
-            if (decl is not FunctionDecl fn) continue;
-            if (fn.Body is null) continue;
-
-            // Match sites come from the shared binder walk (the same traversal
-            // that feeds decision-table VCs), so a match nested in ANY node kind
-            // the walker covers — including an indexed with-assignment value the
-            // old local collector missed — surfaces here. Scope/guards/lets are
-            // unused by this day-1 generator (subject resolution stays
-            // parameter-based below).
-            foreach (var site in BoundSites.Collect(
-                fn.Body, EmptyScope, analysis, System.Array.Empty<PathGuard>(),
-                static n => n is MatchExpr))
-            {
-                CollectMatch(module, sourceFile, analysis, fn, (MatchExpr)site.Node, subjects);
-            }
+            foreach (var site in BoundSites.Collect(root, analysis, static n => n is MatchExpr))
+                CollectMatch(sourceFile, analysis, root, site, (MatchExpr)site.Node, subjects);
         }
         return subjects;
     }
 
-    private static readonly IReadOnlyDictionary<string, string> EmptyScope =
-        new Dictionary<string, string>(0);
-
     private static void CollectMatch(
-        ModuleDecl module,
         string sourceFile,
         ModuleAnalysis analysis,
-        FunctionDecl fn,
+        CodeRoot root,
+        BoundSite site,
         MatchExpr match,
         List<ModuleVcSubject> subjects)
     {
-        // Day-1 subject resolution: the subject must be a bare identifier
-        // naming a function parameter, whose declared type resolves through
-        // the alias chain. This is a POSITIVE typing — the precondition the
-        // closer below requires.
-        var (subjectType, declaredTypeName) = ResolveSubjectType(match, fn, analysis);
+        // Day-1 subject shape: a bare identifier. Its declared type comes from
+        // the BINDER's scope at this site, never from a re-derived parameter
+        // lookup. That difference is load-bearing, not stylistic: a lambda
+        // parameter shadowing an outer name (`xs.filter(n => match n { … })`)
+        // is a DIFFERENT value of a DIFFERENT type, and BoundSites deliberately
+        // UN-TYPES a shadowing lambda parameter so a consumer declines instead
+        // of reasoning over the outer type. Reading `fn.Params` here typed such
+        // a subject `Integer` while the real subject was a `Decimal`, over
+        // which the same guards are not total — a FALSE `Verified` on a match
+        // that throws at run time (#601 review). No entry in scope means no
+        // positive typing, so the site is skipped.
+        if (match.Subject is not IdentifierExpr subjectId) return;
+        if (!site.Scope.TryGetValue(subjectId.Name, out var declaredTypeName)) return;
+        var subjectType = analysis.ResolveBaseTypeName(declaredTypeName);
+
+        // Day-1 sort gating: only integer / Decimal subjects (resolved
+        // through the alias chain so refined types like `PositiveInt`
+        // count). The explicit integer widths encode to the same SMT sort
+        // as `Integer`, so they get the same exhaustiveness VC. Unions go
+        // through the structural pass; widening to encoded unions is a follow-up.
+        if (subjectType is not ("Integer" or "Int32" or "Int64" or "Decimal")) return;
 
         // Skip matches the structural pass already closes — the module-VC
         // claim's contract is to fire only on the remaining gap. The totality
@@ -98,45 +101,22 @@ internal static class MatchExhaustivenessGenerator
         // keeps this tier, the emitter's dead-arm drop, TRULIC2086 and
         // TRULIC2097 reasoning over one definition.
         //
-        // Boolean-ness comes from the subject's declared type after the alias
-        // chain, so `type Flag: Boolean` is recognised. `subjectVariants` is
-        // DECLINED, not guessed: there is no sound positive source for a
-        // union's EFFECTIVE variants in this tier. Reading `UnionDecl`/
-        // `ErrorDecl` variants raw is precisely PR #598's round-3 defect — it
-        // misses an extern fault's variants and the injected `InvalidState`
-        // (which needs SymbolTable.TransitionRejectionUnions, not reachable
-        // from ModuleAnalysis), so it UNDER-reports the domain and would
-        // certify an open match as covered, suppressing the obligation. Nor is
-        // the union inferred from the arm names: two modules differing only in
-        // a type name present identical arm names over an identical set of
-        // visible unions while one match is total and the other is not, so no
-        // predicate over inferred candidates can separate them (#598 review).
-        //
-        // CONSERVATIVE DIRECTION — and it is the OPPOSITE of TRULIC2097's. For
-        // an analyzer emitting a non-overridable error, declining means NOT
-        // REPORTING, because an unsuppressable false positive is the worse
-        // failure. For a VC GENERATOR the unsafe answer is "closed": that
-        // suppresses the obligation and the check disappears silently, which
-        // is exactly the hole #601 reports. So an unknown domain must read as
-        // OPEN — the obligation is produced and the discharge answers it in
-        // the four-state vocabulary (Verified / Failed / Refused / Unverified),
-        // where "we cannot encode this" is Refused, an honest answer rather
-        // than a silent pass. When the sort gate below widens to unions, the
-        // effective variants must be supplied POSITIVELY (via
-        // ExternContracts.GetEffectiveErrorVariants) — never raw.
+        // Both non-wildcard closers are supplied as inapplicable, and that is a
+        // POSITIVE answer rather than a decline: the sort gate above has
+        // already established that the subject is an integer or decimal, so it
+        // is neither a union (no variant cover exists) nor Boolean (no
+        // `true`/`false` pair exists). Over such an open domain an unguarded
+        // `_` is the only closer — the third row of TRULIC2097's coverage
+        // table. Widening the sort gate to unions or Boolean means supplying
+        // the domain HERE, and the variants must come from the EFFECTIVE
+        // variant helper (ExternContracts.GetEffectiveErrorVariants) — reading
+        // `UnionDecl`/`ErrorDecl` variants raw misses extern faults and the
+        // injected `InvalidState`, under-reports the domain, and would certify
+        // an open match as covered, suppressing the obligation exactly as the
+        // bug this replaced did (#598 round 3).
         if (MatchArmSubsumption.ClosedByUnguardedArms(
-                match,
-                subjectVariants: null,
-                subjectIsBoolean: subjectType is "Boolean"))
+                match, subjectVariants: null, subjectIsBoolean: false))
             return;
-
-        // Day-1 sort gating: only integer / Decimal subjects (resolved
-        // through the alias chain so refined types like `PositiveInt`
-        // count). The explicit integer widths encode to the same SMT sort
-        // as `Integer`, so they get the same exhaustiveness VC. Unions go
-        // through the structural pass; widening to encoded unions is a follow-up.
-        if (subjectType is null) return;
-        if (subjectType is not ("Integer" or "Int32" or "Int64" or "Decimal")) return;
 
         // Skip matches with no guards — they cannot be the under-guards case.
         var anyGuard = false;
@@ -146,31 +126,55 @@ internal static class MatchExhaustivenessGenerator
         }
         if (!anyGuard) return;
 
-        // A non-null subjectType is only produced for the day-1 subject shape,
-        // so the subject is a bare identifier naming a parameter — the name the
-        // arms' guards read it by.
-        var subjectName = ((IdentifierExpr)match.Subject).Name;
+        // Context that NARROWS the subject's domain but that this tier does not
+        // model. The VC asks "is there a value of the subject satisfying no
+        // guard"; every antecedent left unasserted widens that search, so an
+        // unmodelled narrowing yields a SPURIOUS `Failed` on a correct program
+        // — `if (n > 5) { match n { _ when n > 3 => … } }` cannot fall through,
+        // yet reports an uncovered input (#601 review). Two sources:
+        //
+        //   * PATH GUARDS — enclosing if/match/table narrowing plus the entry
+        //     preconditions CodeRootEnumerator attaches to the root (a function
+        //     body runs only under its `check` clauses).
+        //   * A LET-BOUND SUBJECT — its defining equality lives in site.Lets;
+        //     without it the constant is free.
+        //
+        // Both REFUSE rather than being encoded. The tier that does encode them
+        // is DecisionTableGenerator.CollectGuards, ~200 lines carrying
+        // `self`-normalization, a relevance closure, refined-alias const
+        // minting and first-match exclusion rules — all column-shaped and not
+        // reusable here. A second, partial copy is the duplicate-definition
+        // defect this very issue reports, and mis-asserting an antecedent is
+        // the UNSOUND direction: a wrongly asserted guard suppresses a real
+        // gap. Declining costs a true positive and states so in the row.
+        var unmodelledContext = site.Guards.Count > 0
+            ? "the site is under a path guard this tier does not encode"
+            : site.Lets.ContainsKey(subjectId.Name)
+                ? $"the subject `{subjectId.Name}` is `let`-bound and its defining equality is not encoded"
+                : null;
 
         subjects.Add(new ModuleVcSubject(
-            EntryName: $"vc.match.{fn.Name}.{match.Location.Line}_{match.Location.Column}",
+            EntryName: $"vc.match.{root.ContextName}.{match.Location.Line}_{match.Location.Column}",
             SourceFile: sourceFile,
             Line: match.Location.Line,
             Column: match.Location.Column,
-            TargetFunction: $"{module.Name}.{fn.Name}",
+            TargetFunction: root.TargetFqn,
             Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
             Tier: VcTier.Fast,
             Discharge: (s, ctx) => DischargeMatch(
-                s, analysis, fn, match, subjectName, subjectType, declaredTypeName, ctx.Diagnostics)));
+                s, analysis, root.ContextName, match, subjectId.Name, subjectType,
+                declaredTypeName, unmodelledContext, ctx.Diagnostics)));
     }
 
     private static VerificationResult DischargeMatch(
         ModuleVcSubject subject,
         ModuleAnalysis analysis,
-        FunctionDecl fn,
+        string contextName,
         MatchExpr match,
         string subjectName,
         string subjectType,
-        string? declaredTypeName,
+        string declaredTypeName,
+        string? unmodelledContext,
         List<Diagnostic> diagnostics)
     {
         var entryName = subject.EntryName;
@@ -180,6 +184,15 @@ internal static class MatchExhaustivenessGenerator
 
         try
         {
+            // Refuse before touching the solver when context this tier does not
+            // model narrows the subject's domain — see CollectMatch. Answering
+            // anyway would be a spurious `Failed` on a correct program.
+            if (unmodelledContext is not null)
+            {
+                throw new EncoderUnknownException(
+                    $"match exhaustiveness is not encoded here: {unmodelledContext}");
+            }
+
             using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
             var sort = SmtTypeMapping.SortFor(ctx, subjectType);
             var subjectConst = ctx.MkConst("__match_subject", sort);
@@ -240,13 +253,10 @@ internal static class MatchExhaustivenessGenerator
             // its inherited `check` clauses admit. Assert them alongside the
             // negated coverage so an "uncovered input" the type excludes
             // (e.g. n = 0 for `PositiveInt`) is not reported as a gap.
-            if (declaredTypeName is not null)
+            var valueEnv = new Dictionary<string, Expr> { ["value"] = subjectConst };
+            foreach (var clause in analysis.CollectInheritedChecks(declaredTypeName))
             {
-                var valueEnv = new Dictionary<string, Expr> { ["value"] = subjectConst };
-                foreach (var clause in analysis.CollectInheritedChecks(declaredTypeName))
-                {
-                    solver.Assert(encoder.EncodeBool(clause.Condition, valueEnv));
-                }
+                solver.Assert(encoder.EncodeBool(clause.Condition, valueEnv));
             }
             // #500 — domain axioms recorded while encoding the guards (e.g.
             // `length >= 0` for a heuristic-fallback size projection) restrict
@@ -278,7 +288,7 @@ internal static class MatchExhaustivenessGenerator
                         Line: subject.Line,
                         Column: subject.Column,
                         State: VerificationState.Failed,
-                        Message: $"match in `{fn.Name}` has uncovered input under guards (subject: {subjectType})",
+                        Message: $"match in `{contextName}` has uncovered input under guards (subject: {subjectType})",
                         TargetFunction: target,
                         Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
                         Reason: VerificationFailureReason.MatchInputUncovered,
@@ -336,22 +346,4 @@ internal static class MatchExhaustivenessGenerator
         return result!;
     }
 
-    private static (string? BaseType, string? DeclaredTypeName) ResolveSubjectType(
-        MatchExpr match, FunctionDecl fn, ModuleAnalysis analysis)
-    {
-        // Day-1 resolution: the subject is a bare identifier referencing a
-        // function parameter. Anything more sophisticated (member access,
-        // local let, expression result) skips silently. Refined-type
-        // aliases collapse to their primitive base so the sort gate above
-        // doesn't reject e.g. `PositiveInt` (alias for Integer); the declared
-        // name is kept so the alias chain's checks can constrain the subject
-        // domain (#458b).
-        if (match.Subject is not IdentifierExpr id) return (null, null);
-        foreach (var param in fn.Params)
-        {
-            if (param.Name == id.Name)
-                return (analysis.ResolveBaseTypeName(param.Type.Name), param.Type.Name);
-        }
-        return (null, null);
-    }
 }

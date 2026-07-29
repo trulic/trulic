@@ -110,8 +110,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   same wrong premise one level down — it bound an arm-local identifier to the
   subject, a binding pattern the language does not have — and now encodes the
   wildcard `_` only, binding the subject by its own name so a guard reads it.
-  No corpus obligation changed state: every shape the fix un-suppresses is one
-  `compile check` already rejects with TRULIC2097.
+  Subject typing moves onto the binder (`CodeRootEnumerator` + `BoundSites`),
+  so a lambda parameter shadowing an outer name is no longer typed by the outer
+  one, and a site whose subject is narrowed by context this tier does not model
+  — an enclosing path guard, a function precondition, or a `let`-bound subject
+  — is `Refused` rather than answered. No corpus obligation changed state.
 
 - **BREAKING: the closed rejection set is closed over the union, not the
   variant name** (#370, TRULIC3004). Two error declarations may each declare a

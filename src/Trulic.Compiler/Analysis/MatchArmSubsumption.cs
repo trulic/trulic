@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
@@ -36,7 +37,7 @@ internal static class MatchArmSubsumption
             if (sawUnguardedWildcard)
                 continue;
 
-            var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
+            var isWildcard = ExpressionTypes.IsWildcard(arm.Pattern);
             var variant = VariantName(arm.Pattern);
             if (variant is not null && coveredVariants.Contains(variant))
                 continue;
@@ -72,7 +73,7 @@ internal static class MatchArmSubsumption
         {
             var arm = match.Arms[i];
             yield return (arm, i);
-            if (arm.Guard is null && arm.Pattern is IdentifierExpr { Name: "_" })
+            if (arm.Guard is null && ExpressionTypes.IsWildcard(arm.Pattern))
                 yield break;
         }
     }
@@ -159,7 +160,7 @@ internal static class MatchArmSubsumption
         var unguarded = match.Arms.Where(a => a.Guard is null).ToList();
 
         // An unguarded `_` matches every value, whatever the subject's domain.
-        if (unguarded.Any(a => a.Pattern is IdentifierExpr { Name: "_" }))
+        if (unguarded.Any(a => ExpressionTypes.IsWildcard(a.Pattern)))
             return true;
 
         if (subjectVariants is { Count: > 0 })

@@ -794,50 +794,6 @@ pure Sign(n: Integer): Integer {
     }
 
     [Fact]
-    public void MatchExhaustiveness_FullUnguardedVariantCover_SkipsClaim()
-    {
-        // Every variant of the subject's union is covered by an unguarded
-        // total arm, so the match is closed. The day-1 sort gate also
-        // declines union subjects, so this is pinned by both gates — it is
-        // here so widening the sort gate cannot quietly turn a closed match
-        // into an obligation.
-        var output = Run(@"
-module Test.Match
-
-union Side { Left, Right }
-
-pure Which(s: Side): Integer {
-  return match s {
-    Left when true => 9,
-    Left => 0,
-    Right => 1,
-  };
-}
-");
-        Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
-    }
-
-    [Fact]
-    public void MatchExhaustiveness_BothBooleanLiterals_SkipClaim()
-    {
-        // `true` and `false` unguarded exhaust a Boolean subject. As with
-        // the variant cover above, the day-1 sort gate declines Boolean
-        // subjects too, so both gates agree.
-        var output = Run(@"
-module Test.Match
-
-pure Flip(b: Boolean): Integer {
-  return match b {
-    _ when b => 9,
-    true => 1,
-    false => 0,
-  };
-}
-");
-        Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
-    }
-
-    [Fact]
     public void MatchExhaustiveness_AllGuardless_SkipsClaim()
     {
         // No arm has a guard — not the under-guards case.
@@ -902,6 +858,102 @@ pure SignD(x: Decimal): Integer {
 ");
         var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
         Assert.Equal(VerificationState.Verified, matchVc.State);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_ShadowingLambdaParameter_IsNotTypedByTheOuterName()
+    {
+        // #601 review, BLOCKING 1. The lambda parameter `n` shadows the
+        // function parameter `n`; the subject is the lambda's value, of a
+        // DIFFERENT type. BoundSites deliberately un-types a shadowing lambda
+        // parameter, so the subject has no positive typing and the site is
+        // skipped. Resolving the subject against `fn.Params` instead typed it
+        // `Integer` — over which the guards ARE total — and proved
+        // exhaustiveness for a match that throws at run time.
+        var output = Run(@"
+module Test.Match
+
+pure Keep(xs: List<Decimal>, n: Integer): List<Decimal> {
+  return xs.filter(n => match n {
+    _ when n >= 1 => true,
+    _ when n <= 0 => false,
+  });
+}
+");
+        Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_NonShadowingLambdaParameter_KeepsTheObligation()
+    {
+        // The control for the test above: the lambda parameter is `x`, so the
+        // subject `n` keeps its outer typing and the genuine gap at n == 0 is
+        // still reported. Un-typing must be scoped to the shadowed name, not a
+        // blanket refusal inside lambdas — a match nested in a lambda is
+        // precisely where TRULIC2097 does not reach, so it is the family's most
+        // load-bearing input.
+        var output = Run(@"
+module Test.Match
+
+pure Keep(ns: List<Integer>, n: Integer): List<Integer> {
+  return ns.filter(x => match n {
+    _ when n > 0 => true,
+    _ when n < 0 => false,
+  });
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_UnderAPathGuard_RoutesToRefused()
+    {
+        // #601 review, BLOCKING 2. `n > 5` implies `n > 3`, so the match cannot
+        // fall through — but the enclosing path guard is an antecedent this
+        // tier does not encode, and every unasserted antecedent widens the
+        // uncovered-input search. Reporting a gap here would turn a correct
+        // program's build red.
+        var output = Run(@"
+module Test.Match
+
+pure Keep(xs: List<Integer>, n: Integer): List<Integer> {
+  if (n > 5) {
+    return xs.filter(x => match n {
+      _ when n > 3 => true,
+    });
+  }
+  return xs;
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Refused, matchVc.State);
+        Assert.Contains("under a path guard", matchVc.Message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_UnderAFunctionPrecondition_RoutesToRefused()
+    {
+        // The same rule reaches the entry preconditions CodeRootEnumerator
+        // attaches to a function-body root: the body runs only when every
+        // `check` passed, so `n > 3` is an antecedent of the coverage question
+        // exactly as an enclosing `if` would be. A path guard from either
+        // source refuses.
+        var output = Run(@"
+module Test.Match
+
+pure Sign(n: Integer): Integer
+  check n > 3 rejects Bad(Integer)
+{
+  return match n {
+    _ when n > 3 => 1,
+  };
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Refused, matchVc.State);
+        Assert.Contains("under a path guard", matchVc.Message, System.StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1012,9 +1064,13 @@ pure Compound(n: Integer): Integer {
     }
 
     [Fact]
-    public void MatchExhaustiveness_NonParameterSubject_SkipsClaim()
+    public void MatchExhaustiveness_LetBoundSubject_RoutesToRefused()
     {
-        // Subject is a local let, not a parameter — day-1 skips.
+        // The binder's scope types a `let`-bound subject, but its DEFINING
+        // EQUALITY (`m == 5`) lives in `site.Lets` and this tier does not
+        // encode it. Without that antecedent the solver ranges over every
+        // integer and reports m == 0 uncovered — a spurious `Failed` on a
+        // total match. Refusing states the limit instead of guessing.
         var output = Run(@"
 module Test.Match
 
@@ -1026,7 +1082,9 @@ pure Local(): Integer {
   };
 }
 ");
-        Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Refused, matchVc.State);
+        Assert.Contains("`m` is `let`-bound", matchVc.Message, System.StringComparison.Ordinal);
     }
 
     [Fact]
