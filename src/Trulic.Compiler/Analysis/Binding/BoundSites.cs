@@ -9,12 +9,25 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// match-arm payload bindings in effect — the lexically-enclosing path
 /// predicates, and the in-scope <c>let name = initializer</c> bindings (so a
 /// consumer can assert solver-side defining equalities). The scope, guards,
-/// and lets are snapshotted per site because the walk mutates them.</summary>
+/// and lets are snapshotted per site because the walk mutates them.
+/// <para>
+/// <see cref="Root"/> is the tree <see cref="Node"/> was actually found in, and
+/// a consumer that needs the enclosing tree MUST use it rather than the
+/// <see cref="CodeRoot.Node"/> it passed in. Those are not always the same
+/// object: <c>SelfFieldNormalizer.Normalize</c> RECONSTRUCTS the tree for any
+/// root mentioning <c>self</c> (transition arrows, shape / entity
+/// <c>Validate</c>), so the caller's node is a stale parallel graph. Any
+/// reference-identity comparison against it silently never matches — which is
+/// exactly what happened to a consumer excluding a site's own subtree from a
+/// containment query (#601 review): the exclusion never fired and the consumer
+/// refused every site in that whole root class, silently and systematically.
+/// </para></summary>
 internal readonly record struct BoundSite(
     AstNode Node,
     IReadOnlyDictionary<string, string> Scope,
     IReadOnlyList<PathGuard> Guards,
-    IReadOnlyDictionary<string, AstNode> Lets);
+    IReadOnlyDictionary<string, AstNode> Lets,
+    AstNode Root);
 
 /// <summary>
 /// The expression-level binder walk: traverses a <see cref="CodeRoot"/>'s body
@@ -106,6 +119,11 @@ internal static class BoundSites
         // established by `let` statements below.
         var lets = new Dictionary<string, AstNode>(StringComparer.Ordinal);
         Visit(root, scope, lets, sites, analysis, initialGuards, select);
+        // Publish the tree the sites were found in — post-normalization, which
+        // is NOT the node the caller handed us when `self` was rewritten. See
+        // the remarks on BoundSite.Root.
+        for (var i = 0; i < sites.Count; i++)
+            sites[i] = sites[i] with { Root = root };
         return sites;
     }
 
@@ -129,7 +147,11 @@ internal static class BoundSites
                 node,
                 new Dictionary<string, string>(scope, StringComparer.Ordinal),
                 guards,
-                CopyMap(lets)));
+                CopyMap(lets),
+                // Placeholder: the walk does not carry the root down. Collect
+                // stamps the real (post-normalization) root on every site
+                // before returning, so no consumer ever observes this.
+                node));
         }
         switch (node)
         {

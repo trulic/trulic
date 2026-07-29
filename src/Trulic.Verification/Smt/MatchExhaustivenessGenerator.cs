@@ -176,7 +176,7 @@ internal static class MatchExhaustivenessGenerator
             ? "the site is under a path guard this tier does not encode"
             : site.Lets.ContainsKey(subjectId.Name)
                 ? $"the subject `{subjectId.Name}` is `let`-bound and its defining equality is not encoded"
-                : FreeIdentifiers.ReferencesNameOutside(root.Node, match, subjectId.Name)
+                : FreeIdentifiers.ReferencesNameOutside(site.Root, match, subjectId.Name)
                     ? $"the subject `{subjectId.Name}` is referenced elsewhere in `{root.ContextName}`, "
                       + "so it may be narrowed by control flow this tier cannot see"
                     : null;

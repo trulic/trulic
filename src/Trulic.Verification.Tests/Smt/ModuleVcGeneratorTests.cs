@@ -1005,6 +1005,53 @@ pure Sign(n: Integer): Integer
     }
 
     [Fact]
+    public void MatchExhaustiveness_InASelfNormalizedRoot_StillExcludesTheMatchsOwnSubtree()
+    {
+        // #608 final review. `BoundSites.Collect` RECONSTRUCTS the tree via
+        // SelfFieldNormalizer for any root mentioning `self` — which the UFCS
+        // rewriter introduces for every field reference inside a transition
+        // entry. `site.Node` then belongs to the normalized tree while the
+        // caller's `CodeRoot.Node` is a stale parallel graph, so a
+        // ReferenceEquals-based subtree exclusion against the latter never
+        // matched: the match's OWN subject reference (and its guard's) counted
+        // as "outside", and every site in this whole root class refused.
+        //
+        // `Threshold` is a BARE field identifier, which is what the rewriter
+        // turns into `self.Threshold` (a dotted `Lines.length` parses as a
+        // qualified name and is left alone — measured, after a first fixture
+        // used one and the mutant survived). `amount` is a parameter mentioned
+        // nowhere in this root except inside the match, so the obligation must
+        // be answered rather than refused.
+        var output = Run(@"
+module Test.Match
+
+union St { Draft, Paid }
+
+error E { Bad(Amount: Integer) }
+
+entity Order {
+  Id: String
+  Threshold: Integer
+  Status: St
+
+  transitions on St {
+    Pay(amount: Integer, tags: List<Integer>) {
+      Draft => Paid
+        check Threshold > 0 && tags.filter(q => match amount {
+          _ when amount > 0 => true
+        }).length > 0
+          rejects E.Bad { Amount: amount }
+          because ""payment must be positive""
+    }
+  }
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
+    }
+
+    [Fact]
     public void MatchExhaustiveness_GuardRefusedByEncoder_RoutesToRefused()
     {
         // A guard the encoder can't translate (here, `n / 2`) routes
