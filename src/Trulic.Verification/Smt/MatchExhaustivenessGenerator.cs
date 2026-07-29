@@ -11,8 +11,13 @@ namespace Trulic.Verification.Smt;
 /// Module-VC claim family: match exhaustiveness under guards (ADR-0003).
 /// Fires only when the structural <c>TRULIC2030</c> check on a match
 /// expression already passes — this generator covers the remaining gap
-/// where every variant is named but guards leave some input uncovered.
-/// One universal VC per guarded match with no wildcard arm.
+/// where the arms are structurally acceptable but their GUARDS leave some
+/// input uncovered. One universal VC per match not closed by an unguarded
+/// arm, as <see cref="MatchArmSubsumption.ClosedByUnguardedArms"/> decides
+/// (an unguarded <c>_</c>, a full unguarded variant cover, or both Boolean
+/// literals). A guarded <c>_</c> does NOT close a match, which is why the
+/// scope below is a wildcard arm carrying a guard rather than no wildcard
+/// at all.
 ///
 /// <para>Day-1 scope: integer / decimal subjects whose arms carry the
 /// wildcard pattern <c>_</c> plus a guard over the subject's own name. The
