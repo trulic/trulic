@@ -98,6 +98,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The SMT match-exhaustiveness obligation is no longer skipped for a
+  bare-variant arm** (#601). `MatchExhaustivenessGenerator` carried its own
+  answer to "what closes a `match`" and accepted **any** unguarded identifier
+  pattern as a catch-all. A bare identifier is how a union variant is written,
+  so `match s { Draft => 1 … }` read as closed and the under-guards
+  verification condition was suppressed silently — a soundness-direction hole,
+  not a spurious failure. The generator now asks
+  `MatchArmSubsumption.ClosedByUnguardedArms`, the single owner shared with the
+  emitter's dead-arm drop, TRULIC2086 and TRULIC2097. The discharge carried the
+  same wrong premise one level down — it bound an arm-local identifier to the
+  subject, a binding pattern the language does not have — and now encodes the
+  wildcard `_` only, binding the subject by its own name so a guard reads it.
+  No corpus obligation changed state: every shape the fix un-suppresses is one
+  `compile check` already rejects with TRULIC2097.
+
 - **BREAKING: the closed rejection set is closed over the union, not the
   variant name** (#370, TRULIC3004). Two error declarations may each declare a
   variant of the same name, and the closed-set check compared bare names — so

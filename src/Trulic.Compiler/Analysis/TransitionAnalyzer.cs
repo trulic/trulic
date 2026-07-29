@@ -1203,9 +1203,12 @@ public static class TransitionAnalyzer
 
         // A wildcard arm makes the match trivially exhaustive only when it
         // has no guard — a guarded `_` can fail to fire (the guard may be
-        // false for some inputs), so it does not cover the full domain.
-        var hasUnguardedWildcard =
-            match.Arms.Any(a => IsWildcard(a.Pattern) && a.Guard is null);
+        // false for some inputs), so it does not cover the full domain. The
+        // question belongs to MatchArmSubsumption.ClosedByUnguardedArms; asked
+        // with no domain it answers on the `_` closer alone, which is all this
+        // early return needs and keeps the totality atom in one place (#601).
+        var hasUnguardedWildcard = MatchArmSubsumption.ClosedByUnguardedArms(
+            match, subjectVariants: null, subjectIsBoolean: false);
 
         // #289: comparison-predicate dispatch (`>`, `>=`, `<`, `<=`) in
         // non-variant positions mirrors the decision-table catch-all rule
@@ -1822,8 +1825,11 @@ public static class TransitionAnalyzer
         };
     }
 
+    /// <summary>The wildcard pattern <c>_</c>. Delegates to
+    /// <see cref="Binding.ExpressionTypes.IsWildcard"/> so the analyzer does not
+    /// carry its own spelling of it (#601).</summary>
     private static bool IsWildcard(AstNode pattern) =>
-        pattern is IdentifierExpr { Name: "_" };
+        Binding.ExpressionTypes.IsWildcard(pattern);
 
     /// <summary>
     /// A comparison-predicate pattern (<c>&gt; 10.kg</c>, <c>&lt;= 100.00</c>):
