@@ -160,7 +160,19 @@ public class ProbeCorpusTests
 
         var ex = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProbeManifest.Load(path));
 
-        Assert.Contains("at most one required diagnostic code", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("exactly the one refusing diagnostic code", ex.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Manifest_RequiresACodeOnARejectedStatus()
+    {
+        // A bare 'rejected' would be satisfiable by ANY semantic error, so
+        // removing the intended diagnostic could never drift the turnstile.
+        var path = WriteManifest("status: rejected\nissue: #612\n");
+
+        var ex = Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => ProbeManifest.Load(path));
+
+        Assert.Contains("exactly the one refusing diagnostic code", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -256,7 +268,7 @@ internal sealed record ProbeManifest(string Status, IReadOnlyList<string> Codes,
 
         Assert.True(status is "clean" or "rejected" or "invariant-violation",
             $"{path}: status must be 'clean', 'rejected', or 'invariant-violation', " +
-            $"where 'rejected' may be followed by a single required diagnostic " +
+            $"where 'rejected' must be followed by the single refusing diagnostic " +
             $"code (\"rejected TRULIC2098\") and 'invariant-violation' must be followed " +
             $"by its Roslyn fingerprint (\"invariant-violation CS0103\"); was '{status}'.");
         Assert.False(string.IsNullOrWhiteSpace(issue), $"{path}: an 'issue: #NNN' line is required.");
@@ -269,21 +281,26 @@ internal sealed record ProbeManifest(string Status, IReadOnlyList<string> Codes,
                 break;
 
             case "rejected":
-                Assert.True(codes.Count <= 1,
-                    $"{path}: 'rejected' takes at most one required diagnostic code; " +
-                    $"found '{string.Join(" ", codes)}'.");
-                // A required code is matched by string equality against the
-                // codes the run actually produced, so an unknown one can never
-                // match — without this check a typo ("TRULIC2O98",
-                // "[TRULIC2098]", a retired code) would surface as a
-                // probe-classification mismatch and read as a product
-                // regression rather than as the manifest error it is.
-                if (codes.Count == 1)
-                {
-                    Assert.True(KnownDiagnosticCodes.Value.Contains(codes[0]),
-                        $"{path}: '{codes[0]}' is not a diagnostic code declared in " +
-                        $"{nameof(Trulic.Compiler.Diagnostics.DiagnosticCodes)}.");
-                }
+                // Exactly one pinned code: a bare 'rejected' would be
+                // satisfiable by ANY semantic error, so removing the intended
+                // diagnostic could not drift (Codex review, PR #623). The
+                // pinned code is contains-matched — NOT exact-set like the
+                // Roslyn fingerprint — because the diagnostic SET on an
+                // invalid program legitimately grows as other analyzers
+                // evolve; the probe's contract is "refused BY this
+                // diagnostic", not "refused by exactly these".
+                Assert.True(codes.Count == 1,
+                    $"{path}: 'rejected' must pin exactly the one refusing diagnostic code " +
+                    $"(\"rejected TRULIC2098\"); found '{string.Join(" ", codes)}'.");
+                // Matched by string equality against the codes the run
+                // actually produced, so an unknown one can never match —
+                // without this check a typo ("TRULIC2O98", "[TRULIC2098]", a
+                // retired code) would surface as a probe-classification
+                // mismatch and read as a product regression rather than as
+                // the manifest error it is.
+                Assert.True(KnownDiagnosticCodes.Value.Contains(codes[0]),
+                    $"{path}: '{codes[0]}' is not a diagnostic code declared in " +
+                    $"{nameof(Trulic.Compiler.Diagnostics.DiagnosticCodes)}.");
                 break;
 
             case "invariant-violation":
