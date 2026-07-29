@@ -233,7 +233,8 @@ public class QualifiedVariantReferenceE2ETests
 
     /// <summary>
     /// The verification manifest is its own emission entry point (source
-    /// generator, LSP), so it must establish the import-qualifier registry
+    /// generator, and the verification pipeline the LSP drives), so it must
+    /// establish the import-qualifier registry
     /// itself rather than inherit whatever a preceding <see cref="CSharpEmitter"/>
     /// run left behind. Clearing the registry first is what makes this test
     /// distinguish the two.
