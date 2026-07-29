@@ -1,0 +1,281 @@
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+using DiagnosticSeverity = Trulic.Compiler.Diagnostics.DiagnosticSeverity;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// #593 round-trip. A variant of an imported union reached through an import
+/// qualifier — the <c>as</c> alias, the module path's last segment, or the
+/// full module path — must lower to exactly the C# the unqualified spelling
+/// lowers to. The qualifier is a Trulic-level name with no C# counterpart, so
+/// leaking it into the emitted text produced a raw <c>CS0103</c> over generated
+/// code the author never wrote.
+/// <para>
+/// Every declaration kind that can carry a <c>reject</c> is exercised in one
+/// module — a function body, a function precondition <c>check … rejects</c>, a
+/// transition arrow's <c>check … rejects</c>, and a projection handler — plus
+/// the verify blocks whose <c>rejects</c> expectations the verification
+/// manifest lowers, and a plain union value in return position.
+/// </para>
+/// </summary>
+public class QualifiedVariantReferenceE2ETests
+{
+    private const string LibSource = """
+        module Probe.Lib
+
+        error SharedError {
+          Boom
+          Fizz(Reason: String)
+        }
+
+        union Ev {
+          Started(N: Integer)
+          Stopped
+        }
+
+        union St {
+          Off
+          On
+        }
+        """;
+
+    /// <summary>
+    /// The application module, parameterised by the import clause and the
+    /// qualifier every reference to an imported type is written with. All four
+    /// spellings name the same union, so all four must emit the same code.
+    /// </summary>
+    private static string AppSource(string importClause, string q) => $$"""
+        module Probe.App
+
+        {{importClause}}
+
+        pure Fn(n: Integer): Integer rejects SharedError
+          verify "passes through" { (10) is 10 }
+          verify "boom" { (0 - 1) rejects {{q}}SharedError.Boom }
+          verify "fizz" { (1) rejects {{q}}SharedError.Fizz("d") }
+          check n < 100 rejects {{q}}SharedError.Fizz("too big")
+        {
+          if (n < 0) {
+            reject {{q}}SharedError.Boom;
+          }
+          if (n == 1) {
+            reject {{q}}SharedError.Fizz("d");
+          }
+          return n;
+        }
+
+        pure Latch(b: Boolean): Ev
+          verify "on" { (true) is Ev.Stopped }
+          verify "off" { (false) is Ev.Started(1) }
+        {
+          if (b) {
+            return {{q}}Ev.Stopped;
+          }
+          return {{q}}Ev.Started(1);
+        }
+
+        shape Doc {
+          Level: Integer
+          State: St
+
+          transitions on State {
+            Go() {
+              Off => On
+                check Level > 0
+                  rejects {{q}}SharedError.Boom
+              On => On
+            }
+
+            verify "go" {
+              Go(Doc { Level: 1, State: St.Off }) is { State: St.On }
+              Go(Doc { Level: 0, State: St.Off }) rejects {{q}}SharedError.Boom
+            }
+          }
+        }
+
+        shape Counter {
+          Total: Integer
+        }
+
+        projection Counter handles Ev rejects SharedError {
+          init {
+            Total: 0,
+          }
+
+          when Started(evt) {
+            if (evt.N < 0) {
+              reject {{q}}SharedError.Boom;
+            }
+            return state with { Total: state.Total + evt.N };
+          }
+
+          when Stopped(evt) {
+            return state;
+          }
+
+          verify "accumulates" {
+            [Ev.Started { N: 2 }] is { Total: 2 }
+          }
+
+          verify "rejects a negative step" {
+            [Ev.Started { N: 0 - 1 }] rejects {{q}}SharedError.Boom
+          }
+        }
+        """;
+
+    private const string AliasImport = "import Probe.Lib as L";
+    private const string PlainImport = "import Probe.Lib";
+
+    /// <summary>Every qualifier spelling the analyzer accepts, with the import
+    /// clause that makes it legal. The empty qualifier is the reference form.</summary>
+    public static TheoryData<string, string, string> Qualifiers() => new()
+    {
+        { "alias", AliasImport, "L." },
+        { "module short name", PlainImport, "Lib." },
+        { "full module path", PlainImport, "Probe.Lib." },
+        { "unqualified", PlainImport, "" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Qualifiers))]
+    public void QualifiedVariantReference_EmittedCode_Compiles(
+        string label, string importClause, string qualifier)
+    {
+        var modules = ParseAndAnalyze(importClause, qualifier);
+        var emitted = EmitAll(modules);
+
+        var compilation = CSharpCompilation.Create(
+            "Qualified_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            RoslynReferences.NrtStrictOptions);
+
+        RoslynCompilationAssert.NoErrors(
+            compilation, emitted,
+            $"Emitted C# for the '{label}' qualifier has compilation errors");
+    }
+
+    /// <summary>
+    /// The whole-output pin. Every qualifier spelling must emit code
+    /// byte-identical to the unqualified spelling — not merely code that
+    /// happens to compile. Doc comments are excluded because they render the
+    /// author's own Trulic source, where the qualifier is intentionally kept.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Qualifiers))]
+    public void QualifiedVariantReference_EmitsSameCodeAsUnqualified(
+        string label, string importClause, string qualifier)
+    {
+        var reference = CodeOnly(EmitAll(ParseAndAnalyze(PlainImport, "")));
+        var actual = CodeOnly(EmitAll(ParseAndAnalyze(importClause, qualifier)));
+
+        Assert.True(reference == actual,
+            $"The '{label}' qualifier does not emit the same C# as the unqualified spelling."
+            + "\n--- unqualified ---\n" + reference
+            + $"\n--- {label} ---\n" + actual);
+    }
+
+    /// <summary>
+    /// The qualifier must not survive anywhere in the emitted C#. Byte identity
+    /// above already implies this, but stated separately so a regression names
+    /// the defect instead of dumping a whole-file diff.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Qualifiers))]
+    public void QualifierNeverSurvivesIntoEmittedCode(
+        string label, string importClause, string qualifier)
+    {
+        if (qualifier.Length == 0) return;
+
+        foreach (var file in EmitAll(ParseAndAnalyze(importClause, qualifier)))
+        {
+            var code = CodeOnly([file]);
+            Assert.False(code.Contains(qualifier + "SharedError", StringComparison.Ordinal),
+                $"The '{label}' qualifier survived into {file.HintName}:\n{code}");
+            Assert.False(code.Contains(qualifier + "Ev.", StringComparison.Ordinal),
+                $"The '{label}' qualifier survived into {file.HintName}:\n{code}");
+        }
+    }
+
+    /// <summary>Execution round-trip: the alias-qualified rejects are the ones
+    /// the emitted code actually returns.</summary>
+    [Fact]
+    public void AliasQualifiedRejects_Execute()
+    {
+        var emitted = EmitAll(ParseAndAnalyze(AliasImport, "L."));
+        var compilation = CSharpCompilation.Create(
+            "QualifiedExec_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var peStream = new MemoryStream();
+        var result = compilation.Emit(peStream);
+        Assert.True(result.Success,
+            "Emitted code failed to compile:\n" + string.Join(
+                Environment.NewLine,
+                result.Diagnostics
+                    .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+                    .Select(d => $"  {d.Location}: {d.GetMessage()}")));
+
+        var assembly = Assembly.Load(peStream.ToArray());
+        var functions = assembly.GetType("Probe.App.AppFunctions");
+        Assert.NotNull(functions);
+        var fn = functions!.GetMethod("Fn", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(fn);
+
+        var ok = fn!.Invoke(null, [10L])!;
+        Assert.False((bool)ok.GetType().GetProperty("IsError")!.GetValue(ok)!);
+
+        var boom = fn.Invoke(null, [-1L])!;
+        Assert.True((bool)boom.GetType().GetProperty("IsError")!.GetValue(boom)!);
+        var error = boom.GetType().GetProperty("Error")!.GetValue(boom)!;
+        Assert.Equal("Boom", error.GetType().Name);
+    }
+
+    // -----------------------------------------------------------------------
+
+    private static IReadOnlyList<ModuleDecl> ParseAndAnalyze(string importClause, string qualifier)
+    {
+        var lib = TrulicParser.Parse(LibSource);
+        var app = TrulicParser.Parse(AppSource(importClause, qualifier));
+        IReadOnlyList<ModuleDecl> modules = [lib, app];
+
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Analysis reported errors on code that must stay legal:\n" + string.Join(
+                Environment.NewLine, errors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        return modules;
+    }
+
+    private static List<(string HintName, string SourceText)> EmitAll(IReadOnlyList<ModuleDecl> modules)
+    {
+        var emitted = new List<(string HintName, string SourceText)>();
+        foreach (var module in modules)
+        {
+            emitted.AddRange(CSharpEmitter.Emit(module, modules));
+            emitted.AddRange(ManifestEmitter.Emit(module, modules));
+        }
+        Assert.NotEmpty(emitted);
+        return emitted;
+    }
+
+    /// <summary>The emitted text with XML doc-comment lines removed. Doc
+    /// comments render the author's Trulic source verbatim (qualifier
+    /// included); everything else is C# that must be qualifier-free.</summary>
+    private static string CodeOnly(IReadOnlyList<(string HintName, string SourceText)> emitted) =>
+        string.Join("\n", emitted.Select(e =>
+            e.HintName + "\n" + string.Join("\n", e.SourceText
+                .Replace("\r\n", "\n", StringComparison.Ordinal)
+                .Split('\n')
+                .Where(l => !l.TrimStart().StartsWith("///", StringComparison.Ordinal)))));
+}
