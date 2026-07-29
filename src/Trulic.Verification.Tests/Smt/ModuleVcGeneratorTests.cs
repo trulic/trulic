@@ -670,17 +670,167 @@ pure NonZeroSign(n: Integer): Integer {
     }
 
     [Fact]
-    public void MatchExhaustiveness_WildcardArm_SkipsClaim()
+    public void MatchExhaustiveness_UnguardedWildcard_SkipsClaim()
     {
-        // An unguarded identifier arm trivially covers everything;
-        // the structural pass owns this and no module VC fires.
+        // An unguarded `_` covers every value whatever the subject's sort,
+        // so the match is closed and no module VC fires. This is the one
+        // closer available to an integer subject.
         var output = Run(@"
 module Test.Match
 
 pure Always(n: Integer): Integer {
   return match n {
-    n when n > 0 => 1,
-    n => 0,
+    _ when n > 0 => 1,
+    _ => 0,
+  };
+}
+");
+        Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_BareVariantArm_IsNotACatchAll_ProducesClaim()
+    {
+        // #601 — the generator carried its own answer to "what closes a
+        // match" and accepted ANY unguarded identifier pattern. A bare
+        // identifier is how a union VARIANT is written (language reference
+        // §4.7.6: the non-variant pattern grammar is `_`, comparisons and
+        // literals — there is no identifier BINDING pattern), so this match
+        // was read as closed and the under-guards obligation was skipped
+        // silently: a soundness-direction hole, not a spurious failure.
+        //
+        // The obligation must now be produced. Its honest answer is Refused:
+        // this tier does not encode a variant pattern's match predicate into
+        // the coverage disjunction, so it cannot claim the arm covers
+        // anything.
+        var output = Run(@"
+module Test.Match
+
+union Status { Draft, Active }
+
+pure Pick(n: Integer): Integer {
+  return match n {
+    Draft => 1,
+    _ when n > 0 => 2,
+  };
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Refused, matchVc.State);
+        Assert.Equal(VerificationFailureReason.RefusedOperator, matchVc.Reason);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_VariantArmsOverIntegerSubject_AreNotInferredAsClosed()
+    {
+        // The subject is positively typed `Integer`, so it has no variant
+        // set — and the generator does NOT go looking for a visible union
+        // whose variants happen to match the arm names. Inferring a subject's
+        // union from its arm names is the defect PR #598 removed twice: two
+        // modules differing only in a type name present identical arm names
+        // over an identical set of visible unions while one match is total
+        // and the other is not.
+        //
+        // Declining leaves the domain unknown, and for a VC GENERATOR the
+        // conservative reading of "unknown" is ASSUME OPEN — suppression is a
+        // silent pass, so the obligation is produced and answered honestly.
+        var output = Run(@"
+module Test.Match
+
+union Status { Draft, Active }
+
+pure Pick(n: Integer): Integer {
+  return match n {
+    Draft => 1,
+    Active => 2,
+    _ when n > 0 => 3,
+  };
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Refused, matchVc.State);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_GuardedWildcard_DoesNotClose_ProducesClaim()
+    {
+        // A guard is an arbitrary runtime predicate, so a guarded `_` may
+        // fail to fire and cannot close the match (TRULIC2097's rule). The
+        // obligation fires and reports the uncovered input honestly.
+        var output = Run(@"
+module Test.Match
+
+pure Positive(n: Integer): Integer {
+  return match n {
+    _ when n > 0 => 1,
+  };
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_GuardsReadTheSubjectByItsOwnName()
+    {
+        // The guards of a wildcard-patterned match reference the SUBJECT
+        // (`n`), which is what the language's pattern grammar leaves in
+        // scope. The encoder binds the subject's own name to the solver
+        // constant, so `n > 0 || n < 0 || n == 0` closes the domain.
+        var output = Run(@"
+module Test.Match
+
+pure Sign(n: Integer): Integer {
+  return match n {
+    _ when n > 0 => 1,
+    _ when n < 0 => -1,
+    _ when n == 0 => 0,
+  };
+}
+");
+        var matchVc = output.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Verified, matchVc.State);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_FullUnguardedVariantCover_SkipsClaim()
+    {
+        // Every variant of the subject's union is covered by an unguarded
+        // total arm, so the match is closed. The day-1 sort gate also
+        // declines union subjects, so this is pinned by both gates — it is
+        // here so widening the sort gate cannot quietly turn a closed match
+        // into an obligation.
+        var output = Run(@"
+module Test.Match
+
+union Side { Left, Right }
+
+pure Which(s: Side): Integer {
+  return match s {
+    Left when true => 9,
+    Left => 0,
+    Right => 1,
+  };
+}
+");
+        Assert.DoesNotContain(output.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+    }
+
+    [Fact]
+    public void MatchExhaustiveness_BothBooleanLiterals_SkipClaim()
+    {
+        // `true` and `false` unguarded exhaust a Boolean subject. As with
+        // the variant cover above, the day-1 sort gate declines Boolean
+        // subjects too, so both gates agree.
+        var output = Run(@"
+module Test.Match
+
+pure Flip(b: Boolean): Integer {
+  return match b {
+    _ when b => 9,
+    true => 1,
+    false => 0,
   };
 }
 ");
