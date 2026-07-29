@@ -639,9 +639,9 @@ module Test.Match
 
 pure Sign(n: Integer): Integer {
   return match n {
-    n when n > 0 => 1,
-    n when n < 0 => -1,
-    n when n == 0 => 0,
+    _ when n > 0 => 1,
+    _ when n < 0 => -1,
+    _ when n == 0 => 0,
   };
 }
 ");
@@ -659,8 +659,8 @@ module Test.Match
 
 pure NonZeroSign(n: Integer): Integer {
   return match n {
-    n when n > 0 => 1,
-    n when n < 0 => -1,
+    _ when n > 0 => 1,
+    _ when n < 0 => -1,
   };
 }
 ");
@@ -875,8 +875,8 @@ shape Order { Items: List<LineItem> }
 
 pure UpdateQty(order: Order, n: Integer): Order {
   return order with { Items[0].Quantity: match n {
-    n when n > 0 => 1,
-    n when n < 0 => -1,
+    _ when n > 0 => 1,
+    _ when n < 0 => -1,
   } };
 }
 ");
@@ -894,9 +894,9 @@ module Test.Match
 
 pure SignD(x: Decimal): Integer {
   return match x {
-    x when x > 0.0 => 1,
-    x when x < 0.0 => -1,
-    x when x == 0.0 => 0,
+    _ when x > 0.0 => 1,
+    _ when x < 0.0 => -1,
+    _ when x == 0.0 => 0,
   };
 }
 ");
@@ -914,8 +914,8 @@ module Test.Match
 
 pure Q(n: Integer): Integer {
   return match n {
-    n when n / 2 > 0 => 1,
-    n when n < 0 => -1,
+    _ when n / 2 > 0 => 1,
+    _ when n < 0 => -1,
   };
 }
 ");
@@ -939,8 +939,8 @@ type PositiveInt: Integer check value > 0 rejects Inv(Integer)
 
 pure Sgn(n: PositiveInt): Integer {
   return match n {
-    n when n > 5 => 1,
-    n when n < 5 => -1,
+    _ when n > 5 => 1,
+    _ when n < 5 => -1,
   };
 }
 ");
@@ -965,7 +965,7 @@ module Test.Match
 pure Q(n: Integer): Integer {
   return match n {
     0 => 0,
-    x when x > 0 => 1,
+    _ when n > 0 => 1,
   };
 }
 ");
@@ -984,7 +984,7 @@ module Test.Match
 
 pure One(n: Integer): Integer {
   return match n {
-    n when n >= 0 => 1,
+    _ when n >= 0 => 1,
   };
 }
 ");
@@ -1003,8 +1003,8 @@ module Test.Match
 
 pure Compound(n: Integer): Integer {
   return match n + 1 {
-    x when x > 0 => 1,
-    x when x < 0 => -1,
+    _ when n > 0 => 1,
+    _ when n < 0 => -1,
   };
 }
 ");
@@ -1021,8 +1021,8 @@ module Test.Match
 pure Local(): Integer {
   let m = 5;
   return match m {
-    x when x > 0 => 1,
-    x when x < 0 => -1,
+    _ when m > 0 => 1,
+    _ when m < 0 => -1,
   };
 }
 ");

@@ -55,8 +55,8 @@ pure SafeGuard(n: Integer): Integer
 
 pure Sign(n: Integer): Integer {
   return match n {
-    n when n > 0 => 1,
-    n when n < 0 => -1,
+    _ when n > 0 => 1,
+    _ when n < 0 => -1,
   };
 }
 

@@ -14,12 +14,13 @@ namespace Trulic.Verification.Smt;
 /// where every variant is named but guards leave some input uncovered.
 /// One universal VC per guarded match with no wildcard arm.
 ///
-/// <para>Day-1 scope: integer / decimal subjects where each arm binds the
-/// subject to a local name and provides an optional guard. The
+/// <para>Day-1 scope: integer / decimal subjects whose arms carry the
+/// wildcard pattern <c>_</c> plus a guard over the subject's own name. The
 /// disjunction of the per-arm guards is SAT-checked under negation; SAT
 /// means an uncovered input exists. Subjects of other sorts (unions,
-/// shapes, strings) are skipped — adding them is a straightforward
-/// follow-up that does not change the outcome contract.</para>
+/// shapes, strings), and arms carrying any other pattern, are skipped or
+/// refused — adding them is a follow-up that does not change the outcome
+/// contract.</para>
 /// </summary>
 internal static class MatchExhaustivenessGenerator
 {
@@ -84,18 +85,56 @@ internal static class MatchExhaustivenessGenerator
         MatchExpr match,
         List<ModuleVcSubject> subjects)
     {
-        // Skip matches that already have a wildcard or an unconditional
-        // identifier-pattern arm — they are trivially exhaustive and the
-        // module-VC claim's contract is to fire only when the structural
-        // pass already cleared the match.
-        if (HasUnconditionalArm(match)) return;
+        // Day-1 subject resolution: the subject must be a bare identifier
+        // naming a function parameter, whose declared type resolves through
+        // the alias chain. This is a POSITIVE typing — the precondition the
+        // closer below requires.
+        var (subjectType, declaredTypeName) = ResolveSubjectType(match, fn, analysis);
+
+        // Skip matches the structural pass already closes — the module-VC
+        // claim's contract is to fire only on the remaining gap. The totality
+        // question belongs to MatchArmSubsumption.ClosedByUnguardedArms, the
+        // single owner of "what closes a match" (#601): asking it here is what
+        // keeps this tier, the emitter's dead-arm drop, TRULIC2086 and
+        // TRULIC2097 reasoning over one definition.
+        //
+        // Boolean-ness comes from the subject's declared type after the alias
+        // chain, so `type Flag: Boolean` is recognised. `subjectVariants` is
+        // DECLINED, not guessed: there is no sound positive source for a
+        // union's EFFECTIVE variants in this tier. Reading `UnionDecl`/
+        // `ErrorDecl` variants raw is precisely PR #598's round-3 defect — it
+        // misses an extern fault's variants and the injected `InvalidState`
+        // (which needs SymbolTable.TransitionRejectionUnions, not reachable
+        // from ModuleAnalysis), so it UNDER-reports the domain and would
+        // certify an open match as covered, suppressing the obligation. Nor is
+        // the union inferred from the arm names: two modules differing only in
+        // a type name present identical arm names over an identical set of
+        // visible unions while one match is total and the other is not, so no
+        // predicate over inferred candidates can separate them (#598 review).
+        //
+        // CONSERVATIVE DIRECTION — and it is the OPPOSITE of TRULIC2097's. For
+        // an analyzer emitting a non-overridable error, declining means NOT
+        // REPORTING, because an unsuppressable false positive is the worse
+        // failure. For a VC GENERATOR the unsafe answer is "closed": that
+        // suppresses the obligation and the check disappears silently, which
+        // is exactly the hole #601 reports. So an unknown domain must read as
+        // OPEN — the obligation is produced and the discharge answers it in
+        // the four-state vocabulary (Verified / Failed / Refused / Unverified),
+        // where "we cannot encode this" is Refused, an honest answer rather
+        // than a silent pass. When the sort gate below widens to unions, the
+        // effective variants must be supplied POSITIVELY (via
+        // ExternContracts.GetEffectiveErrorVariants) — never raw.
+        if (MatchArmSubsumption.ClosedByUnguardedArms(
+                match,
+                subjectVariants: null,
+                subjectIsBoolean: subjectType is "Boolean"))
+            return;
 
         // Day-1 sort gating: only integer / Decimal subjects (resolved
         // through the alias chain so refined types like `PositiveInt`
         // count). The explicit integer widths encode to the same SMT sort
         // as `Integer`, so they get the same exhaustiveness VC. Unions go
         // through the structural pass; widening to encoded unions is a follow-up.
-        var (subjectType, declaredTypeName) = ResolveSubjectType(match, fn, analysis);
         if (subjectType is null) return;
         if (subjectType is not ("Integer" or "Int32" or "Int64" or "Decimal")) return;
 
@@ -107,6 +146,11 @@ internal static class MatchExhaustivenessGenerator
         }
         if (!anyGuard) return;
 
+        // A non-null subjectType is only produced for the day-1 subject shape,
+        // so the subject is a bare identifier naming a parameter — the name the
+        // arms' guards read it by.
+        var subjectName = ((IdentifierExpr)match.Subject).Name;
+
         subjects.Add(new ModuleVcSubject(
             EntryName: $"vc.match.{fn.Name}.{match.Location.Line}_{match.Location.Column}",
             SourceFile: sourceFile,
@@ -115,7 +159,8 @@ internal static class MatchExhaustivenessGenerator
             TargetFunction: $"{module.Name}.{fn.Name}",
             Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
             Tier: VcTier.Fast,
-            Discharge: (s, ctx) => DischargeMatch(s, analysis, fn, match, subjectType, declaredTypeName, ctx.Diagnostics)));
+            Discharge: (s, ctx) => DischargeMatch(
+                s, analysis, fn, match, subjectName, subjectType, declaredTypeName, ctx.Diagnostics)));
     }
 
     private static VerificationResult DischargeMatch(
@@ -123,6 +168,7 @@ internal static class MatchExhaustivenessGenerator
         ModuleAnalysis analysis,
         FunctionDecl fn,
         MatchExpr match,
+        string subjectName,
         string subjectType,
         string? declaredTypeName,
         List<Diagnostic> diagnostics)
@@ -140,32 +186,42 @@ internal static class MatchExhaustivenessGenerator
             var encoder = new SmtExprEncoder(
                 ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis));
 
+            // The subject is in scope under its own name for every arm's
+            // guard. Trulic has no identifier BINDING pattern — the non-variant
+            // arm grammar is `_`, comparison predicates and literals (language
+            // reference §4.7.6) — so a guard reads the subject by the name the
+            // enclosing declaration gave it, not by an arm-local alias (#601).
+            var env = new Dictionary<string, Expr> { [subjectName] = subjectConst };
+
             var disjuncts = new List<BoolExpr>();
             foreach (var arm in match.Arms)
             {
-                // Day-1 restriction: every arm pattern must be a bare
-                // identifier (the subject-binding name). Concrete patterns
-                // — literals, qualified variants, constructor patterns —
-                // need their pattern-match predicate encoded into coverage
-                // before the disjunction is sound; refusing keeps the
-                // four-state contract honest until that lands.
-                if (arm.Pattern is not IdentifierExpr)
+                // Day-1 restriction: the only pattern this tier encodes is the
+                // wildcard `_`, which matches every value so the arm's guard
+                // alone decides. Every other form — a bare identifier (a union
+                // VARIANT pattern), a literal, a comparison predicate, a
+                // constructor pattern — needs its pattern-match predicate
+                // encoded into coverage before the disjunction is sound;
+                // refusing keeps the four-state contract honest until that
+                // lands. The wildcard test is ExpressionTypes.IsWildcard, the
+                // compiler's one definition of `_`.
+                if (!ExpressionTypes.IsWildcard(arm.Pattern))
                 {
                     throw new EncoderUnknownException(
                         $"match arm pattern `{arm.Pattern.GetType().Name}` is not encoded by the module-VC tier");
                 }
-                var armEnv = new Dictionary<string, Expr>();
-                BindPattern(arm.Pattern, subjectConst, armEnv);
-                // No guard on an identifier pattern means the arm fires
-                // unconditionally over the subject's full domain — the
-                // remaining arms are unreachable, so coverage is trivially
-                // satisfied.
+                // An unguarded `_` fires over the subject's full domain, so the
+                // remaining arms are unreachable and coverage is trivially
+                // satisfied. CollectMatch's closer already suppresses this
+                // shape, so the branch is belt-and-braces: the discharge stays
+                // a sound function of the match on its own, and the two answers
+                // can never disagree about coverage if the gate is ever moved.
                 if (arm.Guard is null)
                 {
                     disjuncts.Add(ctx.MkTrue());
                     break;
                 }
-                disjuncts.Add(encoder.EncodeBool(arm.Guard, armEnv));
+                disjuncts.Add(encoder.EncodeBool(arm.Guard, env));
             }
 
             BoolExpr coverage = disjuncts.Count switch
@@ -280,20 +336,6 @@ internal static class MatchExhaustivenessGenerator
         return result!;
     }
 
-    private static bool HasUnconditionalArm(MatchExpr match)
-    {
-        foreach (var arm in match.Arms)
-        {
-            if (arm.Guard is null && arm.Pattern is IdentifierExpr)
-            {
-                // A no-guard identifier pattern (including `_`) catches all
-                // inputs whatever the subject's sort.
-                return true;
-            }
-        }
-        return false;
-    }
-
     private static (string? BaseType, string? DeclaredTypeName) ResolveSubjectType(
         MatchExpr match, FunctionDecl fn, ModuleAnalysis analysis)
     {
@@ -311,18 +353,5 @@ internal static class MatchExhaustivenessGenerator
                 return (analysis.ResolveBaseTypeName(param.Type.Name), param.Type.Name);
         }
         return (null, null);
-    }
-
-    private static void BindPattern(
-        AstNode pattern, Expr subject, Dictionary<string, Expr> env)
-    {
-        // The only pattern form day-1 binds is a plain identifier, where the
-        // identifier name becomes a local alias for the subject value. Other
-        // pattern forms cause an EncoderUnknownException downstream when the
-        // guard references a name we never bound.
-        if (pattern is IdentifierExpr id)
-        {
-            env[id.Name] = subject;
-        }
     }
 }
