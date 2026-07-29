@@ -10,6 +10,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 - [2. File Structure & Modules](#2-file-structure--modules)
   - [2.1 Function Kinds and Capabilities](#21-function-kinds-and-capabilities)
   - [2.2 Documentation (Living Documentation)](#22-documentation-living-documentation)
+  - [2.3 Names and Identifiers](#23-names-and-identifiers)
 - [3. Type System & Host Mapping](#3-type-system--host-mapping-illustrative)
   - [3.1 Primitives](#31-primitives)
   - [3.2 Physical Quantities (Constrained Aliases)](#32-physical-quantities-constrained-aliases)
@@ -114,7 +115,10 @@ Constraints under `folders`:
 - Sibling folders that differ only by case or by `-`/`_` are refused on every OS
   (`TRULIC2073`) so identity stays portable across case-insensitive filesystems.
 - The `module` declaration supplies the leaf; a filename that does not match the
-  declared leaf is an advisory lint (`TRULIC6005`), not an error.
+  declared leaf is an advisory lint (`TRULIC6005`), not an error. The comparison
+  is made on canonical (NFC) names, so a filesystem that reports a decomposed
+  filename does not manufacture a mismatch between two identical-looking names
+  (§2.3).
 
 Moving a file across folders therefore renames the module. An import that no
 longer resolves but matches an existing module on leaf and declaration shape is
@@ -556,6 +560,39 @@ pure CalculateDiscount(amount: Money): Money
    - `///` for developers consuming the API
    - `rationale` for product owners and business analysts
 
+## 2.3 Names and Identifiers
+
+An identifier starts with a letter or `_` and continues with letters, digits,
+`_`, or Unicode combining marks (categories Mn/Mc, per UAX #31). A mark is legal
+only in *continue* position — a leading mark has no base to attach to and is
+rejected (`TRULIC1006`), as is an enclosing mark (Me) anywhere.
+
+**NFC normalization.** An identifier's *value* is NFC-normalized at lex time,
+exactly like a string literal's value (§3.1.2). `café` therefore names one
+symbol whether the editor saved the file with a precomposed `é` or with `e`
+plus a combining accent, so a definition and a reference written in different
+Unicode forms always resolve to each other. Normalization is silent — there is
+no "non-NFC identifier" diagnostic — and the canonical NFC spelling is what
+reaches generated C#, host bindings, and the generated documentation. Marks are
+admitted in continue position precisely so a decomposed name scans as one word;
+where a base and mark have no precomposed form (`q` + U+0301), the mark
+legitimately survives in the canonical value and is carried through verbatim.
+
+Only the value is normalized. Token spans still cover the raw source
+characters, so diagnostics, highlighting, and rename edits land on what is
+actually written — a name is not necessarily as long as its canonical value.
+
+A module's declared leaf is likewise compared against the filename in canonical
+form, so a file whose name the filesystem reports in a decomposed spelling
+(HFS+/APFS do) does not trip the filename lint (`TRULIC6005`).
+
+**Keyword casing.** Identifiers are case-sensitive and every keyword has exactly
+one canonical spelling. Type and value constructors are PascalCase (`Option`,
+`Result`, `List`, `Map`, `Some`, `None`); the boolean literals are lowercase
+(`true`, `false`). An off-casing such as `option` or `True` is an ordinary
+identifier, not a reserved word. Case-based classification means a script
+without case (Hangul, CJK) yields identifiers, not type names.
+
 ## 3. Type System & Host Mapping (Illustrative)
 
 Trulic employs a structural type system that can be mapped to idiomatic, safe host-language types.
@@ -569,11 +606,11 @@ Example C# mapping:
 | `Integer`   | `long`                 | 64-bit signed; the default integer type. Guarded arithmetic — `+`, `-`, `*` are `checked`, so overflow throws rather than wrapping. |
 | `Int64`     | `long`                 | 64-bit signed, explicit-width spelling. Same representation as `Integer`, but a distinct (nominal) type name — the two are not interchangeable in type positions. Guarded arithmetic. |
 | `Int32`     | `int`                  | 32-bit signed, for interop with external contracts that are 32-bit by definition (wire formats, legacy host APIs). Guarded arithmetic. |
-| `Decimal`   | `decimal`              | 128-bit financial precision. In `proof` discharge: encoded as Z3 `Real`; non-exact division and rounding-bearing ops are statically refused (see #268). |
+| `Decimal`   | `decimal`              | 128-bit financial precision. Equality is value-based and scale-insignificant — `1.0 == 1.00` (§3.1.3); scale is presentation-only. In `proof` discharge: encoded as Z3 `Real`; non-exact division and rounding-bearing ops are statically refused (see #268). |
 | `Byte`      | `byte`                 | 8-bit unsigned.                                    |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
-| `String`    | `string`               | UTF-8 text. **Cannot be null.**                    |
-| `Bytes`     | `ReadOnlyMemory<byte>` | Immutable binary data. Hex literals: `0xDEADBEEF`. |
+| `String`    | `string`               | Unicode text, canonically NFC at the boundary. `.length` counts code points; all comparison is ordinal (§3.1.2). **Cannot be null.** |
+| `Bytes`     | `byte[]`               | Immutable binary data (the array is never mutated after construction). Hex literals: `0xDEADBEEF`. |
 | `Date`      | `DateOnly`             | No time component.                                 |
 | `Time`      | `TimeOnly`             | Time of day only.                                  |
 | `DateTime`  | `DateTimeOffset` (UTC) | Strict UTC point in time.                          |
@@ -601,13 +638,80 @@ least one digit after `0x`.
 `\t`, `\r`, `\0`, `\\`, `\"`, plus the numeric escapes `\xNN` (two hex digits)
 and `\uXXXX` (four hex digits). Any other escape — or a numeric escape with too
 few hex digits — is a lexer error (`TRULIC1007`); escapes are never passed
-through silently.
+through silently. The literal's *value* is NFC-normalized at lex time (§3.1.2),
+so `"café"` denotes the same string whether the editor saved the file with a
+precomposed `é` or a combining accent.
 
-**Keyword casing.** Identifiers are case-sensitive and every keyword has exactly
-one canonical spelling. Type and value constructors are PascalCase (`Option`,
-`Result`, `List`, `Map`, `Some`, `None`); the boolean literals are lowercase
-(`true`, `false`). An off-casing such as `option` or `True` is an ordinary
-identifier, not a reserved word.
+Identifier spelling and normalization are covered in
+[§2.3 Names and Identifiers](#23-names-and-identifiers).
+
+### 3.1.2 String Semantics
+
+`String` has one deterministic, host- and locale-independent model. A domain
+`check` like `ZipCode.length == 5` must mean the same thing on every machine.
+
+**Length.** `.length` counts Unicode code points — not UTF-16 code units, not
+bytes, not grapheme clusters. `"👍".length == 1`; an unpaired surrogate also
+counts as one, so length is total. A combining mark is its own code point,
+which is why values are normalized to NFC at the boundary: the NFC spelling of
+`"café"` has length 4.
+
+**Comparison is ordinal.** `==`, `!=`, `<`, `<=`, `>`, `>=` compare raw code
+points — no locale tables, no linguistic folding, identical on every machine.
+Constrained string aliases order the same way (their comparison operators and
+`IComparable` are ordinal), and `.sort` with a `String` (or string-alias) key
+sorts in the same ordinal order. Collation — locale-aware ordering for
+display — is a presentation concern for the host boundary, not part of the
+domain contract.
+
+**NFC at the boundary.** String values are canonically NFC, established at the
+two sanctioned ingest seams:
+
+- The generated boundary parsers (`Parse` / `ParseDraft`, §4.6) normalize every
+  incoming string before checks run, so two visually identical inputs parse to
+  the same value. Ill-formed UTF-16 (a lone surrogate) cannot be normalized and
+  is rejected as `InvalidFormat`.
+- Source string literals are NFC-normalized at lex time, so
+  `check value == "café"` behaves identically whether the editor saved the
+  source as NFC or NFD.
+
+*Caveat:* values constructed host-side through the generated constructors or
+implicit conversions bypass normalization. Route untrusted or user-entered text
+through the boundary parsers; host code that constructs values directly is
+responsible for handing over NFC strings.
+
+**`contains` and `split`.** `s.contains(t)` is an ordinal substring test; every
+string contains the empty string. `s.split(sep)` splits on the ordinal
+separator and neither trims nor collapses: adjacent separators produce empty
+parts (`"a,,b".split(",")` is `["a", "", "b"]`), an empty separator returns the
+whole string as the single part, and splitting the empty string yields one
+empty part.
+
+### 3.1.3 Decimal Equality
+
+`Decimal` equality is **value-based and scale-insignificant**: `1.0 == 1.00`
+is `true`. A decimal denotes a quantity, not a spelling — `1.5` and `1.50` are
+the same amount of money or weight — and the proof tier's `Real` encoding is
+inherently scale-free, so value equality is the one rule the runtime and the
+prover share. Ordering (`<`, `<=`, `>`, `>=`) compares the same way.
+
+The rule is uniform across every equality-consuming construct:
+
+- **Literal patterns** in `match` compare by value, so `1.0 =>` and `1.00 =>`
+  are the *same* pattern — the duplicate arm is refused with `TRULIC2087`
+  (§4.7.6).
+- **`Map<Decimal, _>` keys** and **`List.contains`** operate by value:
+  inserting under `0.5` and then `0.50` updates one entry.
+- **Verify expectations** and `check` predicates assert value equality.
+
+The same per-field recursion generalizes to every composite — see §3.7.5 for
+the full equality algebra under composition.
+
+**Scale is presentation-only.** A decimal value carries its stored scale into
+rendering — host `ToString` may print `1.00` where an equal value prints `1.0`
+— but no domain operation observes it. Rendered output (a trace binding, a
+host log) can therefore show different spellings of equal values; equality,
+matching, and keying never do.
 
 ## 3.2 Physical Quantities (Constrained Aliases)
 
@@ -637,6 +741,44 @@ Aliases impart semantic meaning to primitives and enforce validation logic. All 
 type ZipCode: String
   check value.length == 5 rejects InvalidFormat("Zip must be 5 chars")
 ```
+
+### 3.3.1 Coercion Lattice (Nominal Isolation)
+
+A constrained alias is a **nominal** type: the name carries the meaning, so
+the type system keeps aliases apart even when they share a base.
+
+- **Alias → base widens implicitly.** An `Email` flows into any `String`
+  position — an argument, a return, a base-annotated `let` — without
+  ceremony. Widening loses the refinement, never validity.
+- **Base → alias only through a validating landing position.** Within
+  Trulic, a raw base value becomes an alias value only where the alias's
+  validation runs: a constructor field (`User { Email: … }`), an alias-typed
+  argument or field position, or a boundary parser. There is no unvalidated
+  path into an alias.
+- **Sibling aliases never mix.** Two distinct aliases — even over the same
+  base — are not comparable with `==`/`!=` (TRULIC2093), and a function-call
+  argument whose alias differs from the parameter's declared alias is
+  refused (TRULIC2093). `type A: B` is *not* a sibling of `B`: `A` widens
+  along its own chain.
+- **Alias `==` base requires an explicit unwrap.** `email == someString` and
+  `q != 0` are TRULIC2094 — the base operand has not passed the alias's
+  validation. Spell the intent: `email.Value == someString`, or widen first
+  (`let raw: String = email;`).
+
+The unwrap spelling is `.Value`: every constrained alias exposes its
+validated base value as `Value`.
+
+**Equality only.** Ordering comparisons against the base stay legal and
+evaluate in the base domain — `q > 0` on a positive-only `Quantity` is an
+ordinary guard, as `q >= 1`, `q < 10`, `q <= 10` are. Literal patterns over
+an alias subject in `match` arms and decision-table cells likewise keep
+implicit base-domain equality. Only `==`/`!=` demands the explicit unwrap.
+
+**Enforcement scope.** TRULIC2093/2094 cover typed `==`/`!=` operands and
+direct function-call arguments with a resolvable callee; an operand the
+compiler cannot type stays silent. Constructor fields and other landing
+positions validate at their own seam, and `verify` rows are not walked — a
+mixed argument in a row fails when the generated test compiles.
 
 ## 3.4 Standard Library and Boundary Types
 
@@ -698,6 +840,7 @@ docs, where field names are the point.
 
 Shapes define invariants via `check` statements that establish domain constraints. Validation is deep, recursive, and fail-fast in the domain core.
 
+- **Equality**: Structural — two shapes are equal when all fields are equal, each field compared by its own declared equality (an entity-typed field by identity; see §3.7.5 for the full composition algebra).
 - **Fail-Fast Validation**: Checks execute in order and stop at the first failure. Only one error is reported. This design choice reflects that domain types answer "is this valid?" rather than "what are all the things wrong with it?" Accumulating multiple failures is a UX concern for form validation, not a domain guarantee.
 - **Naming**: Shape property names are PascalCase (C#-style properties).
 - **Host Mapping (Proposed)**: Map to host-language record/struct types.
@@ -781,6 +924,7 @@ shape Order {
 6. **Immutable Updates**: The `with { ... }` clause specifies additional field updates that occur during the transition.
 7. **Validation**: Use `check ... rejects` clauses to add business rule validation to transitions.
 8. **Forbidden Paths**: Use `forbidden` declarations to explicitly ban state transitions at compile time.
+9. **Governed Field**: Declaring `transitions on Status` reserves `Status` mutation for the transition arrows. A `with { Status: ... }` update outside the transitions block is a compile-time error (`TRULIC2092`) whenever the compiler can attribute the updated value to the governed declaration — through parameters, fields, deep paths (`with { Items[0].Status: ... }`), `let` bindings, function-call results, match-arm payload bindings, `Option`/`Result` `.Value` unwraps, indexed bases, and `map`/`filter` lambda parameters — because such a write bypasses the graph and re-enters states the arrows (and `forbidden` paths) rule out. A value whose type the analyzer cannot attribute (for example an element of a `map` result, whose element type is not modeled) is not flagged. Construction (`Order { Status: Draft, ... }`) stays legal: it creates initial state rather than traversing an edge.
 
 **Tooling Behavior:**
 
@@ -789,6 +933,7 @@ shape Order {
   - **Dead Ends** (`TRULIC2022`): Non-terminal states with no outgoing transitions.
   - **Forbidden Violations** (`TRULIC2020`): A `forbidden` path that is directly allowed by an existing transition.
   - **Transitive Forbidden Paths** (`TRULIC2026`): A path reachable through intermediate allowed transitions that violates a `forbidden` constraint.
+  - **Direct State Writes** (`TRULIC2092`): A `with` update that assigns the governed state field outside the transitions block, bypassing the graph.
 - **Deterministic Binding**: Tooling binds every transition arrow to the explicitly declared field after verifying that the source/target variants belong to that field's Union type.
 - **Documentation**: Tooling emits **Mermaid.js** state diagrams alongside the generated documentation, ensuring the "visual truth" always matches the logic. Forbidden paths are rendered as dashed red edges.
 - **Host Mapping**:
@@ -798,7 +943,7 @@ shape Order {
 
 **Forbidden Transition Paths:**
 
-The `forbidden` declaration makes compliance constraints explicit and compiler-enforced. It documents paths that must never be allowed — even indirectly — and prevents AI or developer shortcuts from accidentally enabling them.
+The `forbidden` declaration makes compliance constraints explicit and compiler-enforced. It documents paths that must never be allowed — even indirectly — and prevents AI or developer shortcuts from accidentally enabling them. This holds for plain field writes too: a `with { Status: ... }` update outside the transitions block is rejected with `TRULIC2092`, so a forbidden edge cannot be re-entered by sidestepping the arrows.
 
 Two syntactic forms are supported:
 
@@ -851,7 +996,7 @@ public Result<Order, Error> ProcessPayment(Order currentOrder, Money amount)
 3. **Automatic Documentation**: State diagrams are generated automatically and stay synchronized with code.
 4. **Reduced Boilerplate**: No need to write repetitive state validation logic in every transition function.
 5. **Graph Analysis**: Tooling can detect unreachable states, dead ends, and other state machine issues.
-6. **Hard Guardrails**: `forbidden` paths act as hard constraints — subsequent changes that accidentally enable banned paths fail the compiler.
+6. **Hard Guardrails**: `forbidden` paths act as hard constraints — subsequent changes that accidentally enable banned paths fail the compiler, and direct `with` writes to the governed field are rejected (`TRULIC2092`) so the constraints cannot be bypassed.
 
 For a complete example, see `examples/Core.trulic`.
 
@@ -1061,9 +1206,146 @@ Convention matching is **case-sensitive and exact**: only `Id` and `{EntityName}
 
 ### 3.7.4 Semantics
 
-- **Equality and hashing** are based on the identity field(s), not the full set of fields.
+- **Equality and hashing** are based on the identity field(s), not the full set of fields. Identity equality is the entity's *declared* equality, and it is what every containing composite uses (§3.7.5).
 - All other syntax — trait implementation, generic type parameters, fields, checks, transitions, verify blocks, examples — is identical to `shape`.
 - Generated documentation groups entities and value objects in distinct sections and always displays the canonical `Name(IdField...)` identity header.
+
+### 3.7.5 Equality Under Composition
+
+Every type has a **declared equality**: structural for shapes, identity for
+entities, value-based for `Decimal` (§3.1.3), ordinal for `String` (§3.1.2),
+underlying-value for constrained aliases. Composition follows one recursion
+rule with no exceptions: **a composite compares each field or element by that
+field's declared equality**. Equality never changes depending on where a value
+sits.
+
+- **Entity inside a shape.** A shape's structural equality compares an
+  entity-typed field by the entity's identity. Given
+  `entity Customer { Id, Name }` and `shape Order { Buyer: Customer, Qty }`,
+  two orders whose buyers share an `Id` but differ in `Name` are equal when
+  the remaining fields match — the entity's own equality decides, and it says
+  `Name` is irrelevant. Non-entity fields still compare structurally.
+- **Collections.** `List` equality is element-wise by the element's declared
+  equality; `contains` follows the same rule, so a list containing
+  one representation of an entity contains every identity-equal
+  representation. `Map` equality requires the same key set and compares each
+  value by the value type's declared equality.
+- **Map keys.** Keys follow their declared equality — `String` ordinal,
+  `Decimal` value-based (inserting under `0.5` then `0.50` updates one
+  entry), aliases by underlying value. Map keys must be comparable (§3.9.3);
+  an entity is not comparable and cannot key a `Map` — key by the identity
+  field instead (`Map<Uuid, Order>`, not `Map<Order, _>`).
+- **Generic envelopes.** `Option`, `Result`, and user-defined envelopes
+  (§3.9.5) derive equality from their type arguments' declared equality:
+  `Some(a) == Some(b)` exactly when `a == b` under `a`'s declared equality;
+  `None == None`; `Ok`/`Error` compare payloads the same way and never equal
+  each other. This is the same opacity that makes `==` the one operation a
+  bare type parameter supports (§3.9.5): the envelope delegates, it does not
+  redefine.
+- **Union variants.** Two values of the same payload-free variant are equal
+  (`Draft == Draft`). Payload-bearing variants compare per payload field by
+  its declared equality — `Paid(x) == Paid(y)` exactly when `x` equals `y`
+  under the payload's declared equality, so an entity payload compares by
+  identity. Values of different variants are never equal.
+- **One `==` everywhere.** Verify-row expectations (§6.1), `check`
+  predicates, and `match` value comparisons all apply declared equality
+  through the same recursion — a verify row expecting an `Order` passes for
+  any identity-equal `Buyer`, and asserts nothing about the buyer's
+  non-identity fields.
+- **Hashing follows equality.** Equal values hash equal at every level of
+  the recursion, so entity keys and elements behave consistently wherever
+  the host relies on hash-based identity.
+
+**Trait-typed operands do not compile.** A trait is a structural view, not a
+type with a declared equality: it names a subset of fields and says nothing
+about which of them decide identity. `==` / `!=` on a trait-typed operand is
+therefore rejected at compile time as **TRULIC2079**, naming the trait.
+Allowing it would introduce a third equality — neither the implementing
+entity's identity nor the implementing shape's structural equality — so the
+language fails closed rather than inventing one. Compare the implementing
+declaration instead; its `Equals` remains available to host code.
+
+```trulic ignore
+trait Named {
+  Name: String
+}
+
+pure SameParty(a: Named, b: Named): Boolean {
+  return a == b;   // TRULIC2079 — `Named` is a trait
+}
+```
+
+The restriction is on a directly-written comparison of trait-typed *operands*,
+not on holding a trait-typed field. Composition and envelopes compare normally,
+each trait-typed position dispatching to the concrete value's declared equality:
+
+```trulic
+trait Named {
+  Name: String
+}
+
+shape Pair {
+  Left: Named
+  Right: Named
+}
+
+/// Legal — `Pair`'s structural equality compares each field by the
+/// concrete value's declared equality.
+pure SamePair(p: Pair, q: Pair): Boolean {
+  return p == q;
+}
+
+/// Legal — the envelope delegates to its payload's declared equality.
+pure SameView(a: Option<Named>, b: Option<Named>): Boolean {
+  return a == b;
+}
+```
+
+**Enforcement scope.** TRULIC2079 covers every position lowered to an
+executable comparison: function bodies and `check` conditions, `rejects`
+payloads, `match` guards and arm bodies, decision-table rows, transition-arrow
+checks, target payloads and `with` updates, projection `init` blocks and `when`
+handlers, constrained-alias checks, and whole-value `verify` / `proof` /
+`conjecture` row expectations on a trait-returning function. A `let` propagates
+its initializer's type, so aliasing a trait-typed value does not evade it; a
+lambda parameter or match-arm binding that shadows an outer name does not
+falsely trigger it.
+
+**Proof-tier encoding.** The SMT tier discharges `==` against the same
+algebra. It expands an equality to the operand type's declared equality: a
+shape to the conjunction of its fields' equalities, an entity to its
+**identity projection** — `eq(a, b) ⇔ id(a) = id(b)` over uninterpreted
+projections of the identity fields — recursing through nesting, so a `proof`
+over an entity inside a shape means what §3.7.5 says it means. Primitives,
+`String`, `Uuid`, and the other opaque scalars compare exactly; a constrained
+alias compares by its underlying value.
+
+Two consequences are worth stating. Entity equality does **not** imply field
+equality: from `a == b` a proof may conclude the identity fields agree and
+nothing more, so a claim that two equal customers share a `Name` is correctly
+refuted. And a position with no expandable declared equality is **refused**
+(TRULIC3006, reason `EqualityInexpressible`) rather than discharged against an
+opaque sort. A shape carrying such a field refuses as a whole, naming the
+field. Refused positions are:
+
+- a `List` or `Map`, an `Option` / `Result` / user envelope, a union value, a
+  trait-typed view, or a bare type parameter — no fields to expand. A
+  trait-typed view reaches the encoder only nested inside a composite, since a
+  direct comparison of two trait-typed operands does not compile (TRULIC2079
+  above);
+- a type whose declaration this module cannot see, including one hidden behind
+  a selective `import B { … }` — importing it makes the equality expandable.
+  The *name* alone never settles this: a hidden `entity Sku` and the built-in
+  `Sku` scalar are the same name and different equalities, so the encoder
+  decides on the declaration, never on the spelling;
+- a name two visible modules declare with differing structure — differing field
+  *types* count, not just differing field names;
+- a type graph whose expansion exceeds the encoder's comparison budget (a
+  diamond of nested shapes is exponential in its depth), which refuses rather
+  than degrading into a solver timeout.
+
+Executable `verify` rows are unaffected throughout: they run the real declared
+equality.
 
 ---
 
@@ -1166,6 +1448,7 @@ public sealed record Invoice : ITaxable {
 
 - **No `with` updates**: Traits are read-only views. Functions accepting traits are calculators or validators, not mutators.
 - **No `check` blocks**: Validity is guaranteed by the implementing shape, not the trait.
+- **No `==` / `!=`**: A trait declares no equality of its own, so comparing two trait-typed operands is rejected as **TRULIC2079** (§3.7.5). Compare the implementing shape or entity instead. Holding a trait-typed *field* is unaffected — the containing shape compares it by the concrete value's declared equality.
 - **Serialization**: The host cannot deserialize directly into a trait type — the concrete type must be resolved by the host before passing data to Trulic.
 
 ## 3.9 Generic Types
@@ -1229,7 +1512,7 @@ The following generic types are provided as **language intrinsics**:
 | :------------- | :------------------------------------- | :--------------------------------------- |
 | `Option<T>`    | Represents optional values (no `null`) | `Some(T)`, `None`                        |
 | `Result<T, E>` | Represents operations that may fail    | `Ok(T)`, `Error(E)`                      |
-| `List<T>`      | Immutable sequence of values           | `.map()`, `.filter()`, `.fold()`, etc.   |
+| `List<T>`      | Immutable sequence of values           | `.get()`, `.map()`, `.filter()`, `.fold()`, etc. |
 | `Map<K, V>`    | Immutable key-value dictionary         | `.get()`, `.contains()`, `.containsKey()` |
 
 **Type Parameter Constraints:**
@@ -1410,9 +1693,15 @@ let draftOrders = orders.filter(o => o.Status == OrderStatus.Draft)
 let totalItems = orders.map(o => o.Items.length).fold(0, (acc, n) => acc + n)
 
 // Accessing elements
-let first = orders.head()  // Returns Option<Order>
-let second = orders[1]     // Direct access (bounds-checked)
+let first = orders.head()   // Returns Option<Order>
+let second = orders.get(1)  // Returns Option<Order> — None when out of range
+let third = orders[2]       // Direct access — out-of-bounds throws (a defect, §3.11)
 ```
+
+`.get` and `[]` split by failure mode: `.get` models the miss as `None`
+(mirroring `Map.get`, so lookup fails the same way on both collection kinds),
+while `[]` is the checked-throw path for an index that is already provably in
+range.
 
 **Map<K, V> (Dictionaries):** maps are supplied by the host boundary and read
 inside the domain — `get`/`contains` are the intrinsic reads. In-source map
@@ -1483,7 +1772,8 @@ Defects are prevented by construction rather than caught:
 
 - The guarded arithmetic operators (`+`, `-`, `*`) are `checked`, so overflow
   **throws** rather than wrapping silently (§3.1).
-- An out-of-bounds index **throws** (§5.5).
+- An out-of-bounds index **throws** (§5.5); `.get(index)` returns `Option`
+  (§3.12) when the miss is a modeled domain case rather than a defect.
 - A divisor must be **provably non-zero at compile time** — an unguarded divisor
   is the compile error `TRULIC2053` (§4.8.3), so division by zero cannot reach
   runtime.
@@ -1514,7 +1804,7 @@ build.
 | `add` | List / Map | Append an element / insert an entry, returning a new collection |
 | `all` | List | Every element matches a predicate → `Boolean` |
 | `any` | List | Some element matches a predicate → `Boolean` |
-| `contains` | List | Membership test → `Boolean` |
+| `contains` | List / String | Membership test (List) / ordinal substring test (String, §3.1.2) → `Boolean` |
 | `containsKey` | Map | Key-presence test → `Boolean` |
 | `every` | List | Alias of `all` |
 | `exists` | List | Alias of `any` |
@@ -1522,14 +1812,14 @@ build.
 | `firstOrNone` | List | Alias of `head` |
 | `fold` | List | Left fold with a seed → scalar |
 | `forall` | List | Alias of `all` |
-| `get` | Map | Look up a key → `Option<V>` |
+| `get` | List / Map | Look up an index / key → `Option<T>` / `Option<V>` |
 | `head` | List | First element → `Option<T>` |
 | `map` | List | Transform each element → `List` |
 | `reduce` | List | Left fold without a seed → scalar |
-| `set` | List / Map | Replace at an index / key, returning a new collection |
+| `set` | List / Map | Replace at an index / key, returning a new collection — a List index must exist (out-of-range throws, §3.11); an absent Map key inserts |
 | `some` | List | Alias of `any` |
-| `sort` | List | Order by a key selector → `List` |
-| `split` | String | Split on a separator → `List<String>` |
+| `sort` | List | Stable ascending order by a key selector → `List`; string keys ordinal (§3.1.2) |
+| `split` | String | Split on an ordinal separator → `List<String>`; keeps empty parts (§3.1.2) |
 <!-- END GENERATED: intrinsic-members -->
 
 Aliases share one implementation: `exists`/`some`/`any` are the same existential
@@ -1604,13 +1894,68 @@ projection UserDashboard handles OrderEvent {
 
 **Completeness**: Every variant of the event union must have a `when` handler. The compiler reports `TRULIC2029` (error) for any unhandled variant, preventing events from being silently ignored.
 
-**Total Purity**: Projections are strictly `(State, Event) -> State`. They cannot access databases, external services, or side effects, guaranteeing determinism and replayability.
+**Total Purity**: Projections cannot access databases, external services, or side effects, guaranteeing determinism and replayability.
 
 **Implicit State Parameter**: Within each `when` handler, the current projection state is available via the implicit `state` parameter.
 
 **Tag Propagation**: Governance tags (`@PII`, `@Secret`) automatically propagate from events to projection state through taint accumulation, preventing accidental data exposure.
 
 **Host Mapping (Proposed)**: Tooling can emit reducer functions suitable for event sourcing frameworks, maintaining idiomatic host-language patterns.
+
+### The Error Channel
+
+A projection is a **total** `(State, Event) -> State` fold by default. A `when` handler that could fail — a `reject` statement, or a call to a function that declares `rejects` — is refused with **`TRULIC2095`**, naming the offending operation. Totality is what makes "what is the state now" answerable: by the time an event exists it is a fact, and validation belongs in the domain functions that ran before it was committed.
+
+A projection that genuinely derives a failure from the stream opts in with a `rejects` clause on its header — the same spelling a function uses after its return type:
+
+```trulic ignore
+error LedgerError {
+  PaymentBeforeSubmission(OrderId: Uuid)
+}
+
+projection PaymentLedger handles OrderEvent rejects LedgerError {
+  init {
+    Submitted: false,
+    Received: 0.00,
+  }
+
+  when OrderSubmitted(evt) {
+    return state with { Submitted: true };
+  }
+
+  when PaymentCaptured(evt) {
+    if (state.Submitted == false) {
+      reject LedgerError.PaymentBeforeSubmission { OrderId: evt.OrderId };
+    }
+    return state with { Received: state.Received + evt.Amount };
+  }
+
+  when InventoryReserved(evt) {
+    return state;
+  }
+}
+```
+
+**Fold type**: with a contract the fold's result becomes `Result<State, E>`.
+
+**Short-circuit replay**: replay stops at the first rejection. The events after it are **never applied** and the read model is not advanced — the replay yields the error, not a partially-folded state. A partial view is not a view.
+
+**Closed set**: a handler may only reject variants of the declared union (`TRULIC3004`), and a callee rejecting a different union is `TRULIC2028` — exactly the rules a function's contract obeys.
+
+**Total `init`**: the `init` block is the fold's identity element. It takes no event, so it stays total under either regime; a reject-capable operation there is `TRULIC2095` even when a contract is declared.
+
+**Verification obligations**: unchanged for the happy path — every non-trivial handler must be exercised by at least one verify event sequence, with no TCC scaling (a single-event reducer step is structurally bounded). A contract adds the function-shaped rejection obligations: each variant a handler can produce owes a verify row expecting it (`TRULIC3002`), and a declared variant no handler produces is a dead contract member (`TRULIC3003`). A rejection row is written with the `rejects` expectation, legal only when the contract is declared:
+
+```trulic ignore
+verify "a capture before submission aborts the replay" {
+  [
+    OrderEvent.PaymentCaptured { OrderId: "…", Amount: 12.50, At: "…" },
+    OrderEvent.PaymentCaptured { OrderId: "…", Amount: 99.00, At: "…" },
+  ] rejects LedgerError.PaymentBeforeSubmission
+}
+```
+
+**Host Mapping (Proposed)**: the reducer exposes `Initial`, `Apply(state, event)`, and `Replay(events)`. Under a contract `Apply` and `Replay` return `Result<State, E>`; `Replay`'s loop is where the short-circuit lives.
 
 ### Benefits
 
@@ -1751,6 +2096,9 @@ explicitness stance. A fallible sub-expression rejects at its own call boundary
 (`rejects` propagation), and the operator that follows sees the unwrapped value.
 A lifting form returns only inside an explicit pipe design, where the lift would
 carry a visible marker (see §4.5).
+
+Equality on `String` is ordinal (§3.1.2); on `Decimal` it is value-based and
+scale-insignificant (§3.1.3).
 
 ## 4.4 Capability Access in Contextual Functions
 
@@ -2001,32 +2349,105 @@ pure DiscountTier(amount: Money): String {
 - A **guard that evaluates false falls through** to the next arm — exactly as if the pattern had not matched. The subject is then re-tested against the following arms in order.
 - Because order is significant, place the most specific arms first. A guarded arm and an unguarded arm for the same shape are *not* interchangeable: the guarded one may fall through, the unguarded one always commits.
 
-```trulic ignore
-match booking {
-  Confirmed(at) when at > cutoff => "late"   // pattern Confirmed matches, guard decides
-  Confirmed(at)                  => "ontime"  // reached only when the guard above was false
-  Pending                        => "waiting"
+```trulic emit
+module Docs.Booking
+
+union Booking {
+    Confirmed(At: Integer)
+    Pending
+}
+
+pure Timeliness(booking: Booking, cutoff: Integer): String
+    verify "the guard decides between two arms on the same variant" {
+        (Booking.Confirmed(9), 5) == "late"
+        (Booking.Confirmed(3), 5) == "ontime"
+        (Booking.Pending, 5) == "waiting"
+    }
+{
+    return match booking {
+        Confirmed(at) when at > cutoff => "late"    // pattern matches, guard decides
+        Confirmed(at) => "ontime"                   // reached only when that guard was false
+        Pending => "waiting"
+    };
 }
 ```
 
 Guards are pure functions of already-bound values. **Capability access (`Moment`, `CauseId`) is forbidden inside a guard** — a capability read would make arm order observable and defeat the reorderability the ordered-first-match rule relies on. Bind the capability in a `let` before the match and reference the binding:
 
-```trulic ignore
-let now = Moment;                 // bind once, in the body
-return match booking {
-  Confirmed(at) when at > now => "late"
-  _                           => "ontime"
-};
+```trulic emit
+module Docs.BookingNow
+
+union Slot {
+    Confirmed(At: DateTime)
+    Pending
+}
+
+contextual Timeliness(slot: Slot): String
+    using [Moment]
+{
+    let now = Moment;                              // bind once, in the body
+    return match slot {
+        Confirmed(at) when at > now => "late"
+        _ => "ontime"
+    };
+}
 ```
 
 A capability inside a guard is refused with `TRULIC2085` (fail-closed, non-overridable), naming the capability and pointing at the body binding.
 
-**Exhaustiveness.** A `match` must account for every input, and there are two shapes of the rule:
+A guard is a decision point in its own right: it adds to the function's complexity (§6.6.2) and its outcome path is recorded on the execution trace, so two rows that land on the same arm for different reasons — vetoed at the first conjunct versus the second — count as distinct traces.
+
+**Exhaustiveness.** A `match` must account for every input, and there are three shapes of the rule:
 
 - **Variant matches** must cover every variant of the union. A missing case warns `TRULIC2077` (naming the union and the uncovered variant); codegen still lowers a runtime guard, so an uncovered input throws rather than returning an undefined result.
 - **Predicate matches** — dispatch on comparison predicates (`>`, `>=`, `<`, `<=`) over an open numeric or string domain — must end in an unguarded wildcard `_` catch-all. Without one the compiler cannot prove the predicates are total and warns `TRULIC2030`. This is the same catch-all rule `table` uses (`TRULIC2014`), so authors don't learn two.
+- **Guarded matches** — a match carrying any `when` guard — must be closed by its **unguarded** arms. A guard is an arbitrary runtime predicate, so a guarded arm may fail to fire; if nothing unguarded covers the domain, every guard being false leaves no arm to run. That is refused with `TRULIC2097` (error, non-overridable), naming the subject and the offending arm. Only three things close a match, all decidable: an unguarded `_`, an unguarded total arm for every variant of a closed union, or both Boolean literals on a Boolean subject.
 
-**Two codes, one escalatable.** Both are warnings by default, but they sit on opposite sides of a **decidability boundary**, which is why they are separate codes:
+```trulic ignore
+match n {
+  true => 1
+  _ when p => 0     // TRULIC2097 — p may be false and nothing else matches
+}
+
+match n {
+  true => 1
+  _ when p => 0
+  _ => 2            // ok — the unguarded catch-all closes it
+}
+```
+
+`TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
+
+`TRULIC2097` is checked only where the compiler can **positively type the subject** — a parameter or field whose declared type resolves. What closes the match then depends on that type:
+
+| subject type | closed by |
+| :--- | :--- |
+| a union or error union | an unguarded **total** arm for every variant |
+| `Boolean` (including an alias of it, `type Flag: Boolean`) | unguarded `true` **and** `false` |
+| any other resolved type — `Integer`, `String`, `Decimal`, a shape or entity, and fields thereof | an unguarded `_` only; literal arms cannot cover an open domain |
+
+There the rule is sound in both directions: a genuine gap fires, a genuine cover stays silent.
+
+Every other subject is **skipped**, not guessed at — a computed subject (`match (x > 0)`), a call result (`match StatusOf(n)`), a `let` binding, or a union reached only through an alias (`type Doc: DocStatus`), whose variants are deliberately not enumerated. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.**
+
+The restriction is not an oversight. The subject's union cannot be recovered from the arm names, because two modules identical but for one type name can present the same arm names over the same visible unions while one match is total and the other is not:
+
+```trulic ignore
+union Sm { Draft, Active }
+union Bg { Draft, Active, Cancelled }
+
+pure StatusOf(n: Integer): Sm      // ... or: Bg
+
+match StatusOf(n) {
+  Draft => "d"
+  Active => "a"
+  _ when urgent => "u"             // total for Sm; NOT total for Bg
+}
+```
+
+No rule over inferred candidates can accept the first and reject the second. Since the code is non-overridable, an inferential rule would either refuse a total match with no way to silence it, or certify a non-total one — and which it did could be flipped by an unrelated declaration elsewhere in the module. Skipping is the only sound option until subjects are typed through calls and bindings.
+
+**TRULIC2077 vs TRULIC2030: two codes, one escalatable.** Both of *these* are warnings by default (unlike `TRULIC2097` above), and they sit on opposite sides of a **decidability boundary**, which is why they are separate codes:
 
 - `TRULIC2077` (variant) is **decidable** — the union enumerates its cases — so the diagnostic is never a false positive. It stays a locked, non-overridable semantic code: a missing union case can't be silenced away.
 - `TRULIC2030` (predicate) is **not** decidable by the analyzer today; forcing an error there would demand a dead `_ =>` arm even on matches whose predicates provably cover (e.g. `>= 0` / `< 0`). So it defaults to a warning that strict teams escalate per-project:
@@ -2043,11 +2464,11 @@ A capability inside a guard is refused with `TRULIC2085` (fail-closed, non-overr
 - Any arm **after an unguarded wildcard** is unreachable and warns `TRULIC2049` — the arm-level analogue of decision-table row shadowing (`TRULIC2013`).
 - An arm naming a **variant already matched by an earlier unguarded arm** is a redundant duplicate and warns `TRULIC2086`. It is the one deliberately overridable band-2 pattern-matching code — strict teams escalate it to an error via `trulic.json` (`{ "diagnostics": { "TRULIC2086": "error" } }`). Guarded duplicates are **exempt**: two arms on the same variant with distinct guards are not redundant (a guarded arm never subsumes).
 
-A guarded wildcard (`_ when c`) can fail to fire, so it neither satisfies exhaustiveness nor shadows later arms — a missing variant after one still warns.
+A guarded wildcard (`_ when c`) can fail to fire, so it neither satisfies exhaustiveness nor shadows later arms — a missing variant after one still warns, and a match nothing else closes is refused with `TRULIC2097`.
 
 Codegen drops these statically-dead arms so the emitted host `switch` compiles; the warning tells the author to remove the dead source.
 
-**Literal-pattern collisions.** Two arms whose `Decimal` or `String` literal patterns the host compiler treats as equal (`1.0` and `1.00`; two identical strings) would lower to colliding constant patterns the host rejects as unreachable. Whether Trulic itself considers such literals equal is **unspecified** — it depends on the Decimal-equality (#373) and String-normalization (#375) decisions — so the match is **refused** at analysis with `TRULIC2087` (fail-closed, non-overridable) rather than shipped as uncompilable host code. The diagnostic does not claim either arm is dead; it refuses because the collision's meaning is undecided. Make the arms distinct, or defer the match until the equality rule is decided.
+**Duplicate literal patterns.** Two arms whose `Decimal` or `String` literal patterns denote the same value — `1.0` and `1.00` (Decimal equality is value-based and scale-insignificant, §3.1.3), or two ordinally-equal strings (§3.1.2) — are the *same* pattern, so the later arm can never match. The emitted constant patterns would also collide in the host compiler, so the match is **refused** at analysis with `TRULIC2087` (fail-closed, non-overridable) rather than shipped as uncompilable host code. Remove the duplicate arm, make the literals distinct, or guard the earlier arm if it was meant to be conditional. Guarded value-equal literals coexist (guards keep both reachable) and are exempt.
 
 **Verification obligations.** Predicate arms contribute to **TCC** exactly like variant arms (`+(arms − 1)`), because the construct is still single-input case analysis. They do **not** use `table`'s TableComplexity metric — that is reserved for the combinatorial grid.
 
@@ -2397,6 +2818,8 @@ public static Order UpdateItemQuantity(
 - Guard the index with a precondition (or bound it in a `proof`'s `where` clause)
   so the access is provably in range; a `Verified` proof asserts the access is
   defect-free over its domain (§6.9)
+- When the miss is a domain case rather than a programming error, read with
+  `.get(index)` instead — it returns `Option` (§3.12), so no bound needs proving
 
 ## 5.6 Multiple Deep Updates in One Block
 
@@ -2845,6 +3268,10 @@ So:
 
 **No Overrides**: No annotations, caps, or exemptions are supported in this model.
 
+**What the runtime records.** The obligation is discharged against *distinct execution-trace fingerprints*, so every construct TCC charges must be observable at runtime. Instrumented function bodies record: each `if` / if-expression outcome (then / else), each `match` arm index, each `table` row, and each **guard outcome path** — a guarded arm records, per operand of its `when` condition's `&&` / `||` chain, whether that operand decided the guard. A guarded match therefore contributes fingerprints per (arm index × guard outcome path): a two-arm match whose guard is `a && b && c` can produce four distinct traces (vetoed at `a`, at `b`, at `c`, or satisfied), which is what keeps its `+1` guard and `+1`-per-operator TCC charge satisfiable. Short-circuiting is unchanged — an operand that never evaluates records nothing, which is exactly what makes the paths distinguishable.
+
+`&&` / `||` inside an `if` condition are charged to TCC but *not* recorded: only the enclosing `if`'s outcome is. A single `if` with many short-circuit operators can therefore be charged more distinct traces than its two outcomes can produce.
+
 **TableComplexity (Decision Tables)**
 
 For functions using `table` expressions, verification obligations are based on the distinct outcomes each table can produce:
@@ -3079,6 +3506,8 @@ The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality
 
 `Decimal` and `Money` encode as Z3 `Real` (§4.8.8). Non-exact division and any `rounded` operator trigger refusal before any solver invocation.
 
+`==` encodes as the operand type's declared equality (§3.7.5): a shape field-wise, an entity by its identity projection `eq(a, b) ⇔ id(a) = id(b)`. A position with no expandable declared equality — a collection, envelope, union, trait, bare type parameter, a type this module cannot see, or a name two visible modules declare differently — is refused rather than compared as an opaque sort element.
+
 ### 6.9.3 Four-state outcome
 
 | State | Meaning | Default severity |
@@ -3086,7 +3515,7 @@ The day-one SMT tier covers linear arithmetic over `Integer`, booleans, equality
 | `verified` | Solver discharged the negated goal as unsatisfiable **and no defect is reachable** over the domain | — |
 | `failed` | Solver produced a counter-example | error |
 | `unverified` | Solver returned `unknown` or timed out | error |
-| `refused` | Refusal predicate declined (Decimal `/`, `rounded`, opaque callee) | warning |
+| `refused` | The engine declined: the refusal predicate (Decimal `/`, `rounded`, opaque callee), an unexpandable equality position (§3.7.5), or an undischarged defect-freedom side-condition | warning |
 
 Severities are overridable via `trulic.json` per the #194 policy.
 

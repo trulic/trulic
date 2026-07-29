@@ -6,6 +6,57 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
+/// The §3.7.5 declared equality of one visible shape / entity: the fields
+/// whose equality decides equality for a value of that type. A shape compares
+/// by <em>every</em> declared field; an entity by its identity field(s) only,
+/// which is what <see cref="EqualityFields"/> exposes uniformly so consumers
+/// never re-derive the rule. <see cref="IdentityFields"/> is empty for a shape
+/// and for an entity whose identity failed to resolve (the semantic analyzer
+/// reports that separately) — an empty <see cref="EqualityFields"/> is the
+/// caller's signal to refuse rather than compare on nothing.
+/// </summary>
+internal sealed class AggregateEquality
+{
+    public AggregateEquality(
+        string name, bool isEntity,
+        IReadOnlyList<(string Name, string Type)> declaredFields, IReadOnlyList<string> identityFields)
+    {
+        Name = name;
+        IsEntity = isEntity;
+        FieldSignature = declaredFields;
+        DeclaredFields = declaredFields.Select(f => f.Name).ToList();
+        IdentityFields = identityFields;
+    }
+
+    public string Name { get; }
+    public bool IsEntity { get; }
+
+    /// <summary>Declared fields as (name, rendered declared type) pairs — the
+    /// full signature, so two declarations that agree on names but differ on
+    /// types are not mistaken for the same model.</summary>
+    public IReadOnlyList<(string Name, string Type)> FieldSignature { get; }
+
+    public IReadOnlyList<string> DeclaredFields { get; }
+    public IReadOnlyList<string> IdentityFields { get; }
+
+    /// <summary>The fields an equality site must compare for this type.</summary>
+    public IReadOnlyList<string> EqualityFields => IsEntity ? IdentityFields : DeclaredFields;
+
+    /// <summary>
+    /// Whether two visible declarations of the same name agree on the equality
+    /// they declare; a disagreement poisons the name. Compares the whole field
+    /// SIGNATURE, not just the names: two shapes with the same field names and
+    /// different field types declare different equalities, and letting one's
+    /// plan run against the other's field types discharges false claims.
+    /// </summary>
+    public bool SameModelAs(AggregateEquality other) =>
+        other is not null
+        && IsEntity == other.IsEntity
+        && FieldSignature.SequenceEqual(other.FieldSignature)
+        && IdentityFields.SequenceEqual(other.IdentityFields, StringComparer.Ordinal);
+}
+
+/// <summary>
 /// Cached per-module name/type resolution over the raw AST: functions and
 /// aliases by name, shape/entity/variant field types, alias chains and their
 /// inherited <c>check</c> clauses, and union/error variant payload indices —
@@ -77,6 +128,18 @@ internal sealed class ModuleAnalysis
     private readonly IReadOnlyDictionary<(string Union, string Variant), IReadOnlyList<string>> _ownerPositionalFieldTypes;
     private readonly IReadOnlyDictionary<(string Union, string Variant), Dictionary<string, string>> _ownerNamedFieldTypes;
 
+    // Declared-equality model per visible shape / entity (#367): the fields
+    // whose equality decides a value's equality. Poisoned names are removed
+    // and listed in _ambiguousAggregates so the equality site refuses.
+    private readonly IReadOnlyDictionary<string, AggregateEquality> _equalityModels;
+    private readonly IReadOnlyCollection<string> _ambiguousAggregates;
+
+    // Every type name declared ANYWHERE in the parsed set, split by whether the
+    // declaration is an aggregate. Visibility-independent on purpose: this is
+    // the evidence that a name is NOT a built-in, wherever it was declared.
+    private readonly IReadOnlyCollection<string> _declaredAggregates;
+    private readonly IReadOnlyCollection<string> _declaredNonAggregates;
+
     private ModuleAnalysis(
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<string, TypeAliasDecl> aliases,
@@ -87,7 +150,11 @@ internal sealed class ModuleAnalysis
         IReadOnlyDictionary<string, IReadOnlyList<string>> variantPositionalFieldTypes,
         IReadOnlyDictionary<string, Dictionary<string, string>> variantNamedFieldTypes,
         IReadOnlyDictionary<(string, string), IReadOnlyList<string>> ownerPositionalFieldTypes,
-        IReadOnlyDictionary<(string, string), Dictionary<string, string>> ownerNamedFieldTypes)
+        IReadOnlyDictionary<(string, string), Dictionary<string, string>> ownerNamedFieldTypes,
+        IReadOnlyDictionary<string, AggregateEquality> equalityModels,
+        IReadOnlyCollection<string> ambiguousAggregates,
+        IReadOnlyCollection<string> declaredAggregates,
+        IReadOnlyCollection<string> declaredNonAggregates)
     {
         FunctionsByName = functions;
         AliasesByName = aliases;
@@ -99,8 +166,27 @@ internal sealed class ModuleAnalysis
         _variantNamedFieldTypes = variantNamedFieldTypes;
         _ownerPositionalFieldTypes = ownerPositionalFieldTypes;
         _ownerNamedFieldTypes = ownerNamedFieldTypes;
+        _equalityModels = equalityModels;
+        _ambiguousAggregates = ambiguousAggregates;
+        _declaredAggregates = declaredAggregates;
+        _declaredNonAggregates = declaredNonAggregates;
     }
 
+    /// <summary>
+    /// Analyse a module as if it were the entire parsed set.
+    /// <para>
+    /// Prefer the <see cref="Build(ModuleDecl, IReadOnlyList{ModuleDecl})"/>
+    /// overload wherever the full set is available. The equality evidence index
+    /// (#367) classifies a type name by what the parsed set declares, so a
+    /// single-module set reports a legally-imported sibling's `entity`/`shape`
+    /// as undeclared — and an undeclared name whose spelling matches a built-in
+    /// scalar is then compared by value rather than by its declared equality.
+    /// The shipped pipeline always passes the full set (see
+    /// <c>ProofConjectureDispatcher</c> and <c>ModuleVcGenerator</c>); this
+    /// overload exists for single-module callers and tests, where that
+    /// weakening is a hazard to be aware of.
+    /// </para>
+    /// </summary>
     public static ModuleAnalysis Build(ModuleDecl module) => Build(module, new[] { module });
 
     /// <summary>
@@ -215,13 +301,13 @@ internal sealed class ModuleAnalysis
     /// alias still resolves its base through the transitive
     /// <see cref="ImportClosure"/> (that loop stays transitive for #364 chains).
     /// </summary>
-    private static IEnumerable<(string Name, IReadOnlyList<FieldDecl> Fields)> VisibleAggregates(
+    private static IEnumerable<(string Name, IReadOnlyList<FieldDecl> Fields, EntityDecl? Entity)> VisibleAggregates(
         ModuleDecl module, Dictionary<string, ModuleDecl> byName)
     {
         foreach (var s in module.Declarations.OfType<ShapeDecl>())
-            yield return (s.Name, s.Fields);
+            yield return (s.Name, s.Fields, null);
         foreach (var e in module.Declarations.OfType<EntityDecl>())
-            yield return (e.Name, e.Fields);
+            yield return (e.Name, e.Fields, e);
         foreach (var import in module.Imports)
         {
             if (!byName.TryGetValue(import.ModulePath, out var source))
@@ -231,10 +317,10 @@ internal sealed class ModuleAnalysis
                 : null; // bare import → all of the source's own aggregates
             foreach (var s in source.Declarations.OfType<ShapeDecl>())
                 if (selected is null || selected.Contains(s.Name))
-                    yield return (s.Name, s.Fields);
+                    yield return (s.Name, s.Fields, null);
             foreach (var e in source.Declarations.OfType<EntityDecl>())
                 if (selected is null || selected.Contains(e.Name))
-                    yield return (e.Name, e.Fields);
+                    yield return (e.Name, e.Fields, e);
         }
     }
 
@@ -298,9 +384,81 @@ internal sealed class ModuleAnalysis
         // reference — that produced a false Failed/Refused (#394 review). Alias
         // chains still resolve transitively (the alias loop below), so a selected
         // type's field alias defined in a transitively-imported module resolves.
-        foreach (var (name, fields) in VisibleAggregates(module, byName))
+        //
+        // A `(type, field)` key two visible aggregates claim with DIFFERENT
+        // declared types is POISONED (entry removed), not last-write-wins: the
+        // bare name cannot say which declaration it meant, and silently taking
+        // the last one made member typing depend on import ORDER — and let an
+        // equality plan built from one declaration run against the other's
+        // field types (:583 review). Same rule as _ambiguousFieldAliases.
+        var ambiguousFields = new HashSet<(string, string)>();
+        foreach (var (name, fields, _) in VisibleAggregates(module, byName))
+        {
             foreach (var f in fields)
-                fieldTypes[(name, f.Name)] = f.Type;
+            {
+                var key = (name, f.Name);
+                if (fieldTypes.TryGetValue(key, out var prior))
+                {
+                    if (!SameDeclaredType(prior, f.Type)) ambiguousFields.Add(key);
+                    continue;
+                }
+                fieldTypes[key] = f.Type;
+            }
+        }
+        foreach (var poisoned in ambiguousFields)
+            fieldTypes.Remove(poisoned);
+
+        // #367 — the declared-equality model per visible aggregate: which
+        // fields decide a value's equality (all of them for a shape, the
+        // identity fields for an entity). Same visibility rule as the
+        // field-type index, with poison-on-conflict: two visible aggregates
+        // claiming the name with a DIFFERENT model leave the name unpinned, so
+        // the equality site refuses rather than expand the wrong structure.
+        var equalityModels = new Dictionary<string, AggregateEquality>(StringComparer.Ordinal);
+        var ambiguousAggregates = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (name, fields, entity) in VisibleAggregates(module, byName))
+        {
+            var model = new AggregateEquality(
+                name,
+                entity is not null,
+                fields.Select(f => (f.Name, RenderTypeRef(f.Type))).ToList(),
+                entity is null
+                    ? Array.Empty<string>()
+                    : EntityIdentityAnalyzer.ResolveForCodeGen(entity));
+            if (equalityModels.TryGetValue(name, out var existing))
+            {
+                if (!existing.SameModelAs(model)) ambiguousAggregates.Add(name);
+                continue;
+            }
+            equalityModels[name] = model;
+        }
+
+        // #367 (:583 review) — every type name DECLARED anywhere in the parsed
+        // set, whatever its kind and wherever it lives. The equality classifier
+        // may only fall back to the built-in scalar table for a name nothing
+        // declares: a name that IS declared but is not a visible shape/entity
+        // (a union, trait, error, unresolved alias, or an aggregate hidden
+        // behind a selective import) has a declared equality this module cannot
+        // read, and granting it the built-in `=` discharged false claims.
+        var declaredAggregates = new HashSet<string>(StringComparer.Ordinal);
+        var declaredNonAggregates = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var m in allModules)
+        {
+            foreach (var decl in m.Declarations)
+            {
+                switch (decl)
+                {
+                    case ShapeDecl s: declaredAggregates.Add(s.Name); break;
+                    case EntityDecl e: declaredAggregates.Add(e.Name); break;
+                    case UnionDecl u: declaredNonAggregates.Add(u.Name); break;
+                    case ErrorDecl er: declaredNonAggregates.Add(er.Name); break;
+                    case TraitDecl t: declaredNonAggregates.Add(t.Name); break;
+                    case TypeAliasDecl a: declaredNonAggregates.Add(a.Name); break;
+                }
+            }
+        }
+        foreach (var poisoned in ambiguousAggregates)
+            equalityModels.Remove(poisoned);
         // Pass 2 — union AND error variant payload fields (both destructure the
         // same way, so an error arm binder types like a union arm's — #394 :134),
         // so a projection column bound from an event field (`evt.Amount`) or a
@@ -463,8 +621,54 @@ internal sealed class ModuleAnalysis
 
         return new ModuleAnalysis(
             functions, aliases, fieldTypes, fieldAliasBase, allAliases, ambiguousFieldAliases,
-            variantPositional, variantNamed, ownerPositional, ownerNamed);
+            variantPositional, variantNamed, ownerPositional, ownerNamed,
+            equalityModels, ambiguousAggregates, declaredAggregates, declaredNonAggregates);
     }
+
+    /// <summary>Rendered declared type, type arguments included, so
+    /// <c>List&lt;String&gt;</c> and <c>List&lt;Integer&gt;</c> are different
+    /// declarations of a field.</summary>
+    private static string RenderTypeRef(TypeRef type) =>
+        type.TypeArgs.Count == 0
+            ? type.Name
+            : type.Name + "<" + string.Join(",", type.TypeArgs.Select(RenderTypeRef)) + ">";
+
+    private static bool SameDeclaredType(TypeRef a, TypeRef b) =>
+        string.Equals(RenderTypeRef(a), RenderTypeRef(b), StringComparison.Ordinal);
+
+    /// <summary>
+    /// The §3.7.5 declared-equality model of a visible shape or entity: which
+    /// declared fields decide equality for a value of that type. Returns
+    /// <see langword="null"/> when no visible aggregate owns the name, or the
+    /// name is ambiguity-poisoned (<see cref="IsAmbiguousAggregate"/>), so the
+    /// caller refuses instead of expanding the wrong structure.
+    /// </summary>
+    public AggregateEquality? AggregateEqualityFor(string typeName) =>
+        _equalityModels.TryGetValue(typeName, out var model) ? model : null;
+
+    /// <summary>Whether two visible declarations claim <paramref name="typeName"/>
+    /// with differing equality models, leaving the name unable to pin one
+    /// declared equality.</summary>
+    public bool IsAmbiguousAggregate(string typeName) => _ambiguousAggregates.Contains(typeName);
+
+    /// <summary>
+    /// Whether a declaration of <paramref name="typeName"/> exists ANYWHERE in
+    /// the parsed module set that is not a shape or entity — a union, error,
+    /// trait, or type alias. Such a name has a declared equality that is not a
+    /// field expansion, so an equality site must refuse it rather than fall
+    /// back to a built-in scalar reading of the name.
+    /// </summary>
+    public bool IsDeclaredNonAggregate(string typeName) => _declaredNonAggregates.Contains(typeName);
+
+    /// <summary>
+    /// Whether a shape or entity named <paramref name="typeName"/> is declared
+    /// anywhere in the parsed module set — including modules this one cannot
+    /// see. Paired with a null <see cref="AggregateEqualityFor"/> it means the
+    /// declaration exists but is HIDDEN here (a non-imported module, or a
+    /// selective <c>import B { … }</c> that did not select it), so its declared
+    /// equality cannot be read and the site must refuse.
+    /// </summary>
+    public bool IsDeclaredAggregateSomewhere(string typeName) => _declaredAggregates.Contains(typeName);
 
     /// <summary>
     /// The declared base-type name of a member projection — e.g. the field
@@ -582,6 +786,43 @@ internal sealed class ModuleAnalysis
             current = alias.BaseType.Name;
         }
         return current;
+    }
+
+    /// <summary>Whether <paramref name="typeName"/> names a declared
+    /// constrained alias — locally or through the import closure — resolved
+    /// exactly as <see cref="ResolveBaseTypeName"/> resolves a chain hop. A
+    /// name two visible modules declare with DIFFERING bases is
+    /// ambiguity-poisoned and refuses (<c>false</c>): the bare name cannot pin
+    /// a single declaration, matching the member-typing seams (:476).</summary>
+    public bool IsAliasName(string typeName) =>
+        !_ambiguousFieldAliases.Contains(typeName) && LookupAlias(typeName) is not null;
+
+    /// <summary>
+    /// Whether <paramref name="candidate"/> appears on the alias chain
+    /// STRICTLY BELOW <paramref name="typeName"/> — i.e. <paramref
+    /// name="typeName"/> widens to it. For <c>type A: B; type B: Integer</c>,
+    /// the chain below <c>A</c> contains <c>B</c> and <c>Integer</c>; it never
+    /// contains <c>A</c> itself. Consumers use this to distinguish
+    /// chain-related aliases (widening, legal) from siblings (nominally
+    /// distinct). An ambiguity-poisoned name anywhere on the walk — the start,
+    /// a hop, or the matched candidate — refuses the whole walk (<c>false</c>):
+    /// first-wins resolution could otherwise thread a chain through the WRONG
+    /// module's same-named alias. Bounded like
+    /// <see cref="ResolveBaseTypeName"/>.
+    /// </summary>
+    public bool AliasChainContains(string typeName, string candidate, int maxDepth = 32)
+    {
+        var current = typeName;
+        for (int i = 0; i < maxDepth; i++)
+        {
+            if (_ambiguousFieldAliases.Contains(current)) return false;
+            var alias = LookupAlias(current);
+            if (alias is null) return false;
+            current = alias.BaseType.Name;
+            if (string.Equals(current, candidate, StringComparison.Ordinal))
+                return !_ambiguousFieldAliases.Contains(current);
+        }
+        return false;
     }
 
     // Resolve an alias by name, preferring the current module's declaration so a

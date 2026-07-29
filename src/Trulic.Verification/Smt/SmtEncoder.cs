@@ -96,7 +96,8 @@ internal sealed class SmtEncoder : IDisposable
         // for body inlining. The member-type resolver feeds the projection
         // encoder the declared field type so a member's range sort is sound
         // (#364) rather than guessed from the field name.
-        _exprEncoder = new SmtExprEncoder(_ctx, EncodeProofOnlyNode, analysis.MemberBaseTypeName);
+        _exprEncoder = new SmtExprEncoder(
+            _ctx, EncodeProofOnlyNode, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis));
     }
 
     public Context Context => _ctx;
@@ -146,6 +147,15 @@ internal sealed class SmtEncoder : IDisposable
         try
         {
             return DischargeInternal(proof);
+        }
+        catch (EncoderRefusalException ex)
+        {
+            // A deliberate decline, not a gap in the translator: the proof
+            // reaches an equality position whose declared semantics (§3.7.5)
+            // the encoder cannot express, so it Refuses with the reason rather
+            // than discharging against an opaque sort (#367).
+            return new DischargeResult(DischargeStatus.Refused, ex.Message,
+                VerificationFailureReason.EqualityInexpressible);
         }
         catch (EncoderUnknownException ex)
         {
@@ -682,8 +692,11 @@ internal sealed class SmtEncoder : IDisposable
 
     private BoolExpr BuildComparison(Expr lhs, Expr rhs, string op)
     {
-        if (op == "==") return _ctx.MkEq(lhs, rhs);
-        if (op == "!=") return _ctx.MkNot(_ctx.MkEq(lhs, rhs));
+        // Row expectations compare through the same declared-equality expansion
+        // as an in-body `==` (#367), so a proof row asserting an entity result
+        // means identity equality, not sameness of an opaque sort element.
+        if (op == "==") return _exprEncoder.Equate(lhs, rhs);
+        if (op == "!=") return _ctx.MkNot(_exprEncoder.Equate(lhs, rhs));
 
         if (lhs is ArithExpr la && rhs is ArithExpr ra)
         {
@@ -1067,7 +1080,22 @@ internal sealed class SmtEncoder : IDisposable
     }
 }
 
-internal sealed class EncoderUnknownException : Exception
+internal class EncoderUnknownException : Exception
 {
     public EncoderUnknownException(string message) : base(message) { }
+}
+
+/// <summary>
+/// A construct the encoder <em>deliberately declines</em> rather than one it
+/// merely does not translate: the encoding that would close the obligation
+/// would not mean what the language says (#367 — an opaque sort's <c>=</c> is
+/// not any composite's declared equality). Derives from
+/// <see cref="EncoderUnknownException"/> so the module-VC generators, which
+/// already map an untranslatable construct to <c>Refused</c>, need no change;
+/// the proof path catches it explicitly to report <c>Refused</c> with
+/// <c>EqualityInexpressible</c> instead of an encoder error.
+/// </summary>
+internal sealed class EncoderRefusalException : EncoderUnknownException
+{
+    public EncoderRefusalException(string message) : base(message) { }
 }

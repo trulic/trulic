@@ -127,7 +127,8 @@ internal static class CheckSatisfiabilityGenerator
             // Pass the member-type resolver so a projection in a check
             // (`check Inner.Rate > 0`) picks its range sort from the declared
             // field type — resolved across modules — instead of a name guess.
-            var encoder = new SmtExprEncoder(ctx, fallback: null, analysis.MemberBaseTypeName);
+            var encoder = new SmtExprEncoder(
+                ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis));
             // Walk the alias chain — `type Foo: Bar; type Bar: Integer` must
             // resolve to Int, not to an uninterpreted sort named `Bar`.
             var baseTypeName = analysis.ResolveBaseTypeName(alias.BaseType.Name);
@@ -148,7 +149,7 @@ internal static class CheckSatisfiabilityGenerator
         }
         catch (EncoderUnknownException ex)
         {
-            return RefusedResult(subject, ex.Message);
+            return RefusedResult(subject, ex.Message, ModuleVcGenerator.RefusalReasonFor(ex));
         }
         catch (System.Exception ex)
         {
@@ -171,7 +172,8 @@ internal static class CheckSatisfiabilityGenerator
             // Pass the member-type resolver so a projection in a check
             // (`check Inner.Rate > 0`) picks its range sort from the declared
             // field type — resolved across modules — instead of a name guess.
-            var encoder = new SmtExprEncoder(ctx, fallback: null, analysis.MemberBaseTypeName);
+            var encoder = new SmtExprEncoder(
+                ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis));
             var env = new Dictionary<string, Expr>();
             var anyUninterpreted = false;
             // Pre-encode the alias-chain checks on each refined-type field
@@ -205,7 +207,7 @@ internal static class CheckSatisfiabilityGenerator
         }
         catch (EncoderUnknownException ex)
         {
-            return RefusedResult(subject, ex.Message);
+            return RefusedResult(subject, ex.Message, ModuleVcGenerator.RefusalReasonFor(ex));
         }
         catch (System.Exception ex)
         {
@@ -334,7 +336,8 @@ internal static class CheckSatisfiabilityGenerator
     // Fast: a Background-enumerated subject (uninterpreted base sort) that
     // refuses or throws must still report Background, or the descriptor and the
     // discharged row disagree on tier (#311 review).
-    private static VerificationResult RefusedResult(ModuleVcSubject subject, string detail)
+    private static VerificationResult RefusedResult(
+        ModuleVcSubject subject, string detail, VerificationFailureReason reason)
         => new(
             EntryName: subject.EntryName,
             SourceFile: subject.SourceFile,
@@ -344,7 +347,7 @@ internal static class CheckSatisfiabilityGenerator
             Message: $"refused by check-satisfiability encoder: {detail}",
             TargetFunction: subject.TargetFunction,
             Claim: ModuleVcClaim.CheckSatisfiability,
-            Reason: VerificationFailureReason.RefusedOperator,
+            Reason: reason,
             Tier: subject.Tier);
 
     private static VerificationResult EncoderErrorResult(ModuleVcSubject subject, string detail)

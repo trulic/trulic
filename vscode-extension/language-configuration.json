@@ -56,7 +56,7 @@
       "\""
     ]
   ],
-  "wordPattern": "[A-Za-z_][A-Za-z0-9_]*",
+  "wordPattern": "[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*",
   "indentationRules": {
     "increaseIndentPattern": "\\{[^}\"']*$",
     "decreaseIndentPattern": "^\\s*\\}"

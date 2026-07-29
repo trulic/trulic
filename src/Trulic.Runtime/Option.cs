@@ -83,6 +83,18 @@ public readonly struct Option<T> : IEquatable<Option<T>>, IFormattable
         return _isSome ? _value : fallback();
     }
 
+    /// <summary>
+    /// Collapses the option to a value: <paramref name="fold"/> applied to the
+    /// wrapped value on Some, <paramref name="ifNone"/> on None — a
+    /// value-seeded <see cref="Match"/>, seed-first like the list
+    /// <c>fold</c>. (#393)
+    /// </summary>
+    public TResult Fold<TResult>(TResult ifNone, Func<T, TResult> fold)
+    {
+        if (fold is null) throw new ArgumentNullException(nameof(fold));
+        return _isSome ? fold(_value) : ifNone;
+    }
+
     public bool Equals(Option<T> other)
     {
         if (_isSome != other._isSome) return false;

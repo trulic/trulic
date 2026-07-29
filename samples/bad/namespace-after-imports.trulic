@@ -1,0 +1,9 @@
+module Test.Orders
+
+import Test.Shared
+
+namespace Acme.Billing
+
+shape Order {
+  Id: String
+}

@@ -337,12 +337,12 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
-    public void QualifiedIdentifier_FieldLength_EmitsPascalCase()
+    public void QualifiedIdentifier_FieldLength_LowersToTrulicStringLength()
     {
         // A bare capitalized field followed by `.length` in a shape check parses
         // as a qualified identifier (`Items.length`), not a member-access node.
-        // The intrinsic member name must still map to `.Length` so the emitted
-        // check compiles (List<T>.Length), not the invalid verbatim `.length`.
+        // The intrinsic must still lower through TrulicString.Length (#375) so
+        // the emitted check compiles, not the invalid verbatim `.length`.
         var source = """
             module Test.Expr
 
@@ -355,15 +355,15 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        // The emitted Validate() condition lowers to `.Length`; the un-mapped
-        // verbatim `.length` would not compile against List<T>. (The rendered doc
-        // comment still shows the Trulic surface `Items.length`, so assert on the
-        // lowered condition, not the whole file.)
-        Assert.Contains("Items.Length <= Capacity", code);
+        // The emitted Validate() condition lowers through the runtime length
+        // intrinsic; the un-mapped verbatim `.length` would not compile against
+        // List<T>. (The rendered doc comment still shows the Trulic surface
+        // `Items.length`, so assert on the lowered condition, not the whole file.)
+        Assert.Contains("TrulicString.Length(Items) <= Capacity", code);
     }
 
     [Fact]
-    public void CallExpression_Length_EmitsPascalCaseProperty()
+    public void CallExpression_Length_LowersToSingleIntrinsicInvocation()
     {
         var source = """
             module Test.Expr
@@ -375,9 +375,12 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains(".Length", code);
+        // Call syntax `s.length()` lowers to exactly one intrinsic invocation —
+        // never `TrulicString.Length(s)()` (double invocation) and never the
+        // verbatim `.length`.
+        Assert.Contains("TrulicString.Length(s)", code);
+        Assert.DoesNotContain("TrulicString.Length(s)()", code);
         Assert.DoesNotContain(".length", code);
-        Assert.DoesNotContain(".Length()", code);
     }
 
     [Fact]
@@ -823,7 +826,9 @@ public class ExpressionEmitterTests
 
         Assert.Contains("switch (x)", code);
         Assert.Contains("case 0 when (y > 0):", code);
-        Assert.Contains("case _ when (y < 0):", code);
+        // A guarded wildcard is `case var _ when …`: a bare `_` in a switch
+        // *statement* label is read as a constant expression by C# (CS0103).
+        Assert.Contains("case var _ when (y < 0):", code);
         // Only the unguarded wildcard becomes the catch-all `default:`.
         Assert.Contains("default:", code);
     }

@@ -2021,8 +2021,10 @@ public class CodeGenCompilationTests
     [Fact]
     public void ProjectionInitCoercionAndReject_Compile()
     {
-        // #502 items 4 + 5: projection init date strings coerce, and `reject`
-        // in a handler lowers to a throw statement (CS8115 otherwise).
+        // #502 item 4: projection init date strings coerce.
+        // #370: a handler that rejects requires the projection to declare the
+        // channel; the fold then lowers to Result<State, E> and both the
+        // state-asserting and rejection-asserting verify rows compile.
         AssertEmittedCodeCompiles("""
             module Test.Projections
 
@@ -2040,7 +2042,7 @@ public class CodeGenCompilationTests
               Count: Integer
             }
 
-            projection Activity handles AccountEvent {
+            projection Activity handles AccountEvent rejects FeedError {
               init {
                 LastAt: "2024-01-01T00:00:00Z",
                 Count: 0,
@@ -2060,10 +2062,10 @@ public class CodeGenCompilationTests
                 ] is { Count: 1 }
               }
 
-              verify "glitches reject" {
+              verify "glitches abort the fold" {
                 [
                   AccountEvent.Glitched,
-                ] is { Count: 0 }
+                ] rejects FeedError.Corrupt
               }
             }
             """);

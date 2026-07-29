@@ -275,4 +275,28 @@ public class OptionTests
     public void GetOrElse_NullThunk_Throws() =>
         Assert.Equal("fallback", Assert.Throws<ArgumentNullException>(
             () => Option.None<int>().GetOrElse(null!)).ParamName);
+
+    // --- Fold (#393) ---
+
+    [Fact]
+    public void Fold_Some_AppliesFoldToValue() =>
+        Assert.Equal(43, Option.Some(42).Fold(0, v => v + 1));
+
+    [Fact]
+    public void Fold_None_ReturnsSeed_FoldNotInvoked()
+    {
+        var invoked = false;
+        var result = Option.None<int>().Fold(-1, v => { invoked = true; return v; });
+        Assert.Equal(-1, result);
+        Assert.False(invoked);
+    }
+
+    [Fact]
+    public void Fold_CanChangeResultType() =>
+        Assert.Equal("42", Option.Some(42).Fold("none", v => v.ToString()));
+
+    [Fact]
+    public void Fold_NullFold_Throws() =>
+        Assert.Equal("fold", Assert.Throws<ArgumentNullException>(
+            () => Option.Some(1).Fold(0, (Func<int, int>)null!)).ParamName);
 }

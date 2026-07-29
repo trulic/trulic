@@ -22,17 +22,19 @@ public sealed partial class Parser
         var (name, isExtern, implPaths) = ParseModuleHeader();
         SkipNewlines();
 
-        // The `namespace` clause was removed from the language (ADR-0014): the
-        // emit namespace is a host-binding concern set only in trulic.json
-        // (namespace_prefix). A file still carrying one is reported with a
-        // migration hint and the clause is skipped so the rest of the file
+        // Import section. The `namespace` clause was removed from the language
+        // (ADR-0014): the emit namespace is a host-binding concern set only in
+        // trulic.json (namespace_prefix). A file still carrying one — after the
+        // header, between imports, or duplicated — is reported with a migration
+        // hint and the clause is skipped in place, so the rest of the file
         // still parses (and `compile fix` can strip it).
-        RejectNamespaceClause();
-
-        // Import section.
         var imports = new List<ImportDecl>();
-        while (Kind == TokenKind.Import)
+        while (true)
         {
+            if (TryRejectNamespaceClause())
+                continue;
+            if (Kind != TokenKind.Import)
+                break;
             imports.Add(ParseImportDecl());
             SkipNewlines();
         }
@@ -66,28 +68,41 @@ public sealed partial class Parser
     /// <summary>
     /// Reports and skips a removed <c>namespace</c> clause (ADR-0014). The
     /// keyword is gone from the lexer, so it now lexes as a plain identifier;
-    /// detected only at the module-header position where the clause used to
-    /// sit. Emitted as TRULIC1010 with a migration hint; the dotted operand is
-    /// consumed so the following imports/declarations still parse and one
-    /// parse still reports every independent error.
+    /// this method detects the clause at the module-header position where it
+    /// used to sit, among the imports, and at declaration level (#400). A
+    /// clause before <c>module</c> is handled separately by the module-header
+    /// parse via its help text. Each occurrence is emitted as TRULIC1010 with a migration
+    /// hint; the dotted operand is consumed so the following
+    /// imports/declarations still parse and one parse still reports every
+    /// independent error. Returns whether a clause was consumed.
     /// </summary>
-    private void RejectNamespaceClause()
+    private bool TryRejectNamespaceClause()
     {
         if (Kind != TokenKind.Identifier || Current.Value != "namespace")
-            return;
+            return false;
 
+        // Track the clause's end column (everything consumed stays on the
+        // clause's line — the operand is never picked up across a newline) so
+        // the diagnostic's Length spans the whole clause: renderers underline
+        // it, and `compile fix` strips exactly that span rather than the line.
         var clauseLoc = Loc;
+        var endColumn = clauseLoc.Column + Current.Value.Length;
         Advance();
         // Consume the dotted operand if present (namespace Acme.Billing), but
         // do not require one — `namespace` alone is still the removed clause.
         if (IsAnyName(Kind))
         {
+            endColumn = Current.Column + Current.Value.Length;
             Advance();
             while (Kind == TokenKind.Dot)
             {
+                endColumn = Current.Column + 1;
                 Advance();
                 if (IsAnyName(Kind))
+                {
+                    endColumn = Current.Column + Current.Value.Length;
                     Advance();
+                }
             }
         }
         SkipNewlines();
@@ -102,7 +117,9 @@ public sealed partial class Parser
             Label = "removed `namespace` clause",
             Help = "delete the clause, or move its value to `namespace_prefix` in trulic.json; " +
                 "`compile fix` strips it automatically",
+            Length = endColumn - clauseLoc.Column,
         });
+        return true;
     }
 
     private (string Name, bool IsExtern, IReadOnlyList<string> ImplPaths) ParseModuleHeader()
@@ -237,6 +254,13 @@ public sealed partial class Parser
         SkipNewlines();
         while (Kind != TokenKind.Eof)
         {
+            // A removed `namespace` clause that drifted below the rationale or
+            // between declarations gets the same TRULIC1010 migration
+            // diagnostic as one at the header position (#400), then the loop
+            // continues so later errors still surface.
+            if (TryRejectNamespaceClause())
+                continue;
+
             // Stray closing punctuation at module level is *usually* recovery
             // debris left by a malformed inner construct — which already reported
             // its own error — not a real "expected a declaration" site. Skipping
@@ -262,7 +286,8 @@ public sealed partial class Parser
             var before = _pos;
             try
             {
-                declarations.Add(ParseDeclaration());
+                if (ParseDeclaration() is { } declaration)
+                    declarations.Add(declaration);
             }
             catch (ParseFailureException)
             {
@@ -275,7 +300,12 @@ public sealed partial class Parser
         return declarations;
     }
 
-    private AstNode ParseDeclaration()
+    /// <summary>
+    /// Parses one module-level declaration, or returns null after consuming a
+    /// removed <c>namespace</c> clause that hid behind leading doc comments or
+    /// tag applications — those prefixes are dropped with the clause.
+    /// </summary>
+    private AstNode? ParseDeclaration()
     {
         var doc = ParseDocComments();
 
@@ -321,6 +351,11 @@ public sealed partial class Parser
                 RequireNoTags(tags, "projection");
                 return ParseProjectionDecl();
             default:
+                // A removed `namespace` clause behind a doc comment or tag
+                // application still gets the migration diagnostic (#400)
+                // instead of a generic expected-a-declaration error.
+                if (TryRejectNamespaceClause())
+                    return null;
                 throw ExpectedDeclarationError();
         }
     }
@@ -1085,6 +1120,16 @@ public sealed partial class Parser
             help: "projections declare the event union they fold: `projection Dashboard handles OrderEvent { ... }`");
         var eventType = ParseTypeRefInternal();
 
+        // #370: the optional error channel. Spelled exactly like a function's —
+        // `rejects <TypeRef>` after the clause that shapes the result — so one
+        // rejection contract syntax covers every declaration that has one.
+        TypeRef? rejects = null;
+        if (Kind == TokenKind.Rejects)
+        {
+            Advance();
+            rejects = ParseTypeRefInternal();
+        }
+
         Expect(TokenKind.LBrace, $"to open projection `{name.Value}`");
         SkipNewlines();
 
@@ -1125,13 +1170,13 @@ public sealed partial class Parser
         var verifies = new List<VerifyBlock>();
         while (Kind == TokenKind.Verify)
         {
-            verifies.Add(ParseProjectionVerifyBlock());
+            verifies.Add(ParseProjectionVerifyBlock(name.Value, eventType, rejects));
             SkipNewlines();
         }
 
         SkipNewlines();
         ExpectTerminator(TokenKind.RBrace, $"to close projection `{name.Value}`");
-        return Spanned(new ProjectionDecl(name.Value, eventType, initBlock, handlers, verifies, loc));
+        return Spanned(new ProjectionDecl(name.Value, eventType, rejects, initBlock, handlers, verifies, loc));
     }
 
     private WhenHandler ParseWhenHandler()
@@ -1365,9 +1410,18 @@ public sealed partial class Parser
         /// <summary>Transition verifies: pattern, equality, rejects.</summary>
         Transition,
 
-        /// <summary>Projection verifies: pattern, equality.</summary>
+        /// <summary>Projection verifies: pattern, equality, and — only when the
+        /// projection declares a <c>rejects</c> contract (#370) — rejects.</summary>
         Projection,
     }
+
+    /// <summary>
+    /// The enclosing projection's header, carried into its verify rows so the
+    /// <c>rejects</c> expectation can be admitted (contract declared) or refused
+    /// with a message that names the projection, its event union, and the fix.
+    /// </summary>
+    private readonly record struct ProjectionVerifyContext(
+        string Name, TypeRef EventUnion, TypeRef? Rejects);
 
     private VerifyBlock ParseFunctionVerifyBlock()
     {
@@ -1440,7 +1494,8 @@ public sealed partial class Parser
         return ParseExpr();
     }
 
-    private VerifyExpectation ParseVerifyExpectation(VerifyExpectationSet set)
+    private VerifyExpectation ParseVerifyExpectation(
+        VerifyExpectationSet set, ProjectionVerifyContext? projection = null)
     {
         var loc = Loc;
         switch (Kind)
@@ -1451,7 +1506,11 @@ public sealed partial class Parser
             case TokenKind.EqualEqual:
                 return ParseEqualityExpectation(set, loc);
 
-            case TokenKind.Rejects when set != VerifyExpectationSet.Projection:
+            // #370: a projection verify may state a rejection only when the
+            // projection declared the error union its handlers produce; without
+            // the contract the fold is total, so the row could never be met.
+            case TokenKind.Rejects
+                when set != VerifyExpectationSet.Projection || projection?.Rejects is not null:
                 {
                     Advance();
                     var error = ParseExpr();
@@ -1459,10 +1518,17 @@ public sealed partial class Parser
                 }
 
             case TokenKind.Rejects:
-                throw Error(
-                    "projection verifies cannot use `rejects` — folding events over a projection is total and never rejects",
-                    Current,
-                    help: "assert the folded state instead: `[events...] is { Field: value }` or `== value`");
+                {
+                    var name = projection?.Name ?? "this projection";
+                    var union = projection is { } p ? p.EventUnion.Format() : "Event";
+                    throw Error(
+                        $"projection `{name}` declares no `rejects` contract, so folding its events "
+                        + "is total and never rejects",
+                        Current,
+                        help: "declare the error union on the projection header "
+                            + $"(`projection {name} handles {union} rejects SomeError`), or assert the "
+                            + "folded state instead: `[events...] is { Field: value }`");
+                }
 
             case TokenKind.LessEqual:
             case TokenKind.GreaterEqual:
@@ -2112,8 +2178,10 @@ public sealed partial class Parser
         return Spanned(new VerifyAssertion([call], expectation, loc));
     }
 
-    private VerifyBlock ParseProjectionVerifyBlock()
+    private VerifyBlock ParseProjectionVerifyBlock(
+        string projectionName, TypeRef eventUnion, TypeRef? rejects)
     {
+        var context = new ProjectionVerifyContext(projectionName, eventUnion, rejects);
         var loc = Loc;
         Advance(); // verify
 
@@ -2124,7 +2192,7 @@ public sealed partial class Parser
         var assertions = new List<VerifyAssertion>();
         while (Kind == TokenKind.LBracket)
         {
-            assertions.Add(ParseProjectionVerifyAssertion());
+            assertions.Add(ParseProjectionVerifyAssertion(context));
             if (Kind != TokenKind.Newline)
                 break;
             SkipNewlines();
@@ -2135,7 +2203,7 @@ public sealed partial class Parser
         return Spanned(new VerifyBlock(name, assertions, Array.Empty<string>(), loc));
     }
 
-    private VerifyAssertion ParseProjectionVerifyAssertion()
+    private VerifyAssertion ParseProjectionVerifyAssertion(ProjectionVerifyContext context)
     {
         var loc = Loc;
         Advance(); // [
@@ -2146,7 +2214,7 @@ public sealed partial class Parser
         var eventList = Spanned(new ListExpr(events, loc) { TrailingComma = eventsTrailingComma });
 
         SkipNewlines();
-        var expectation = ParseVerifyExpectation(VerifyExpectationSet.Projection);
+        var expectation = ParseVerifyExpectation(VerifyExpectationSet.Projection, context);
         return Spanned(new VerifyAssertion([eventList], expectation, loc));
     }
 }

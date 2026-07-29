@@ -192,6 +192,37 @@ public class ModuleIdentityTests
     }
 
     [Fact]
+    public void Folders_DecomposedFilenameStem_MatchesNfcDeclaredLeaf_NoLint()
+    {
+        // #579: the declared leaf is an NFC-normalized identifier value, but a
+        // filesystem returns whatever form it stores — HFS+/APFS hand back the
+        // decomposed spelling. Comparing raw would report "Module leaf 'Café'
+        // does not match filename 'Café'": two identical-looking names and a
+        // fix that renames the file to what it is already called.
+        var module = Parse("module Caf\u00e9");
+        var (derived, diagnostics) = ModuleIdentityResolver.Resolve(
+            [module], ["/proj/domain/Cafe\u0301.trulic"], FolderConfig("domain", null), "/proj");
+
+        Assert.Empty(Codes(diagnostics, DiagnosticCodes.FilenameDoesNotMatchModuleLeaf));
+        Assert.Equal("Caf\u00e9", derived[0].Name, StringComparer.Ordinal);
+    }
+
+    [Fact]
+    public void Folders_GenuinelyDifferentAccentedFilename_StillLints_TRULIC6005()
+    {
+        // The normalization must not swallow a real mismatch: an unaccented
+        // filename is still a different name from the accented leaf.
+        var module = Parse("module Caf\u00e9");
+        var (_, diagnostics) = ModuleIdentityResolver.Resolve(
+            [module], ["/proj/domain/Cafe.trulic"], FolderConfig("domain", null), "/proj");
+
+        var lint = Assert.Single(Codes(diagnostics, DiagnosticCodes.FilenameDoesNotMatchModuleLeaf));
+        Assert.Equal(DiagnosticSeverity.Warning, lint.Severity);
+        Assert.Contains("Caf\u00e9", lint.Message, StringComparison.Ordinal);
+        Assert.Contains("Cafe", lint.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Folders_ExternModule_FollowsIdenticalRule()
     {
         var module = Parse("""

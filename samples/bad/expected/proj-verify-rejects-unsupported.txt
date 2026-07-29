@@ -1,7 +1,7 @@
-error[TRULIC1001]: projection verifies cannot use `rejects` — folding events over a projection is total and never rejects
+error[TRULIC1001]: projection `Dashboard` declares no `rejects` contract, so folding its events is total and never rejects
   --> proj-verify-rejects-unsupported.trulic:10:30
    |
 10 |     [ OrderEvent.Submitted ] rejects E.Bad
    |                              ^^^^^^^
    |
-help: assert the folded state instead: `[events...] is { Field: value }` or `== value`
+help: declare the error union on the projection header (`projection Dashboard handles OrderEvent rejects SomeError`), or assert the folded state instead: `[events...] is { Field: value }`

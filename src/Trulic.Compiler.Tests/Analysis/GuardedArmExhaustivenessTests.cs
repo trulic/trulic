@@ -1,0 +1,1071 @@
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// #587: a guarded arm never discharges exhaustiveness. When the guard is false
+/// no arm matches, and the emitted C# falls into the fallback the emitter
+/// synthesises whenever the source has no unguarded <c>_</c>:
+/// <c>throw new InvalidOperationException("Non-exhaustive match")</c>. Both
+/// match shapes reach it — the expression form via a trailing <c>_ =&gt;</c> arm,
+/// the statement form via a <c>default:</c> label — so neither quietly falls out
+/// of the block; both throw the same defined host exception with no Trulic
+/// diagnostic behind it. TRULIC2097 makes that shape a compile error.
+/// </summary>
+public class GuardedArmExhaustivenessTests
+{
+    /// <summary>
+    /// Runs the MODULE-level entry point — the one <c>SemanticAnalyzer</c> uses,
+    /// which walks every code root. A per-declaration overload taking
+    /// <c>Declarations.OfType&lt;FunctionDecl&gt;().First()</c> would silently
+    /// analyze the wrong function in any fixture with a helper declared first,
+    /// making the test vacuous.
+    /// </summary>
+    private static IReadOnlyList<Diagnostic> Analyze(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        return TransitionAnalyzer.CheckMatchExhaustiveness(module, symbols);
+    }
+
+    private static List<Diagnostic> GuardedArmErrors(string source) =>
+        Analyze(source).Where(d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch).ToList();
+
+    // -----------------------------------------------------------------------
+    // The issue repro
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void GuardedWildcardFinalArm_BooleanSubject_ProducesTRULIC2097()
+    {
+        // The exact shape from #587. `compile check` accepted it; the emitted
+        // switch expression threw at runtime when `p` was false.
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            pure Pick(n: Boolean, p: Boolean): Integer {
+              return match n {
+                true => 1
+                _ when p => 0
+              };
+            }
+            """));
+
+        Assert.Equal("TRULIC2097", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        // The message names the match subject and the guarded arm's position.
+        Assert.Contains("match on 'n'", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("arm 2", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("guard", diag.Message, StringComparison.Ordinal);
+        // Located at the guarded arm itself, not the match head.
+        Assert.Equal(5, diag.Location.Line);
+        Assert.Equal(5, diag.Location.Column);
+    }
+
+    [Fact]
+    public void GuardedFinalArm_SurfacedBySemanticAnalyzer_AsError()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Guarded
+            pure Pick(n: Boolean, p: Boolean): Integer {
+              return match n {
+                true => 1
+                _ when p => 0
+              };
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var diag = Assert.Single(
+            result.Diagnostics, d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    // -----------------------------------------------------------------------
+    // Every pattern kind in the final position
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    // wildcard
+    [InlineData("_ when p => Shape.Circle")]
+    // bare variant
+    [InlineData("Square when p => Shape.Circle")]
+    // positional destructuring
+    [InlineData("Square(w) when p => Shape.Circle")]
+    // named-record destructuring
+    [InlineData("Square { Width: w } when p => Shape.Circle")]
+    public void GuardedFinalArm_EveryPatternKind_ProducesTRULIC2097(string finalArm)
+    {
+        var diags = Analyze($$"""
+            module Test.Guarded
+            union Shape {
+              Circle
+              Square(Width: Integer)
+            }
+            pure Flip(s: Shape, p: Boolean): Shape {
+              return match s {
+                Circle => Shape.Square(1)
+                {{finalArm}}
+              };
+            }
+            """);
+
+        var errors = diags.Where(d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch).ToList();
+        var error = Assert.Single(errors);
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("arm 2", error.Message, StringComparison.Ordinal);
+
+        // TRULIC2077 keeps its own job: naming the uncovered variant. `Circle` is
+        // covered by the unguarded first arm, so exactly one variant (`Square`)
+        // is reported — the advisory code must not be swallowed by the new error,
+        // nor duplicated by it.
+        var variantWarning = Assert.Single(
+            diags, d => d.Code == DiagnosticCodes.NonExhaustiveVariantMatch);
+        Assert.Contains("Square", variantWarning.Message, StringComparison.Ordinal);
+        Assert.Equal(DiagnosticSeverity.Warning, variantWarning.Severity);
+    }
+
+    [Fact]
+    public void GuardedFinalArm_LiteralPattern_ProducesTRULIC2097()
+    {
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            pure Name(n: Integer, p: Boolean): String {
+              return match n {
+                1 => "one"
+                2 when p => "two"
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("match on 'n'", diag.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GuardedArm_StatementPositionMatch_ProducesTRULIC2097()
+    {
+        // Statement-shaped `match` lowers to a C# switch *statement*. It does
+        // NOT quietly fall out of the block: EmitMatchStatement synthesises a
+        // `default:` label throwing the same
+        // InvalidOperationException("Non-exhaustive match") the expression form
+        // appends as a trailing arm. Same defect, same host exception, so it is
+        // diagnosed identically.
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            pure Route(a: Boolean, b: Boolean): String {
+              match a {
+                true => {
+                  return "first";
+                }
+                _ when b => {
+                  return "second";
+                }
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("arm 2", diag.Message, StringComparison.Ordinal);
+    }
+
+    // -----------------------------------------------------------------------
+    // All errors are reported, not just the first
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void MultipleGuardedMatches_EachReported_WithDistinctLocations()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Guarded
+            pure First(n: Boolean, p: Boolean): Integer {
+              return match n {
+                true => 1
+                _ when p => 0
+              };
+            }
+            pure Second(n: Boolean, p: Boolean): Integer {
+              return match n {
+                false => 1
+                _ when p => 0
+              };
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var errors = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch)
+            .OrderBy(d => d.Location.Line)
+            .ToList();
+
+        Assert.Equal(2, errors.Count);
+        Assert.Equal(5, errors[0].Location.Line);
+        Assert.Equal(11, errors[1].Location.Line);
+        Assert.All(errors, e => Assert.Equal(DiagnosticSeverity.Error, e.Severity));
+    }
+
+    [Fact]
+    public void SeveralGuardedArms_InOneMatch_ReportsEachGuardedArm()
+    {
+        var diags = GuardedArmErrors("""
+            module Test.Guarded
+            pure Route(a: Boolean, b: Boolean, c: Boolean): String {
+              return match a {
+                _ when b => "b"
+                _ when c => "c"
+              };
+            }
+            """);
+        Assert.Equal(2, diags.Count);
+        Assert.Contains(diags, d => d.Message.Contains("arm 1", StringComparison.Ordinal));
+        Assert.Contains(diags, d => d.Message.Contains("arm 2", StringComparison.Ordinal));
+        Assert.Equal([4, 5], diags.Select(d => d.Location.Line).OrderBy(l => l).ToArray());
+    }
+
+    [Fact]
+    public void GuardedArmCannotCloseMatch_IsNonOverridable()
+    {
+        // Band membership is by numeric RANGE, not an explicit code list: only
+        // the three deliberately-overridable band-2 codes are named in the
+        // dogfooded ConfigSeverityPolicy, and everything else in band 2 falls
+        // through its `(2, _) => false` row. Pinned through the policy function
+        // itself because a renumber is exactly the edit that can silently move
+        // a code out of its band — and totality is a soundness floor that must
+        // not be silenceable via trulic.json.
+        Assert.False(Trulic.Compiler.Config.ConfigSeverityPolicy
+            .ConfigSeverityPolicyFunctions.IsOverridable(
+                2, DiagnosticCodes.GuardedArmCannotCloseMatch));
+
+        // The band the code actually sits in, so the two cannot drift apart.
+        Assert.StartsWith("TRULIC2", DiagnosticCodes.GuardedArmCannotCloseMatch, StringComparison.Ordinal);
+    }
+
+    // -----------------------------------------------------------------------
+    // Code roots the per-declaration walk never reached (#587)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void GuardedArm_InRefinedAliasCheck_ProducesTRULIC2097()
+    {
+        // A refined alias's `check` lowers into its `Create`, but the syntactic
+        // tier never walked alias checks — a guarded closing arm there shipped
+        // silently. CodeRootEnumerator now drives the walk, so it is covered.
+        var module = TrulicParser.Parse("""
+            module Test.Guarded
+            error AliasError { Bad }
+            type Even: Integer
+              check match value {
+                0 => true
+                _ when value > 0 => true
+              } rejects AliasError.Bad
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var diag = Assert.Single(
+            result.Diagnostics, d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("match on 'value'", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(6, diag.Location.Line);
+    }
+
+    [Fact]
+    public void GuardedArm_InTransitionArrowCheck_ProducesTRULIC2097()
+    {
+        // Same gap on the other side: transition-arrow checks, target payloads
+        // and with-updates were also unwalked roots.
+        var module = TrulicParser.Parse("""
+            module Test.Guarded
+            error AliasError { Bad }
+            union St { Open, Shut }
+            entity Door {
+              Id: String
+              State: St
+
+              transitions on State {
+                Close(p: Boolean) {
+                  Open => Shut
+                    check match p {
+                      true => true
+                      _ when p => false
+                    } rejects AliasError.Bad
+                }
+              }
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var diag = Assert.Single(
+            result.Diagnostics, d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("match on 'p'", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(13, diag.Location.Line);
+    }
+
+    [Fact]
+    public void GuardedArm_InProjectionHandler_ProducesTRULIC2097()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Guarded
+            union Ev { Bump(By: Integer) }
+            shape Counter {
+              Total: Integer
+            }
+            projection Counter handles Ev {
+              init {
+                Total: 0,
+              }
+
+              when Bump(evt) {
+                return match state {
+                  _ when evt.By > 0 => state
+                };
+              }
+            }
+            """);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var diag = Assert.Single(
+            result.Diagnostics, d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    // -----------------------------------------------------------------------
+    // Positive cases — the rule must not over-fire
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void UnguardedCatchAll_AfterGuardedArm_Passes()
+    {
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            pure Pick(n: Boolean, p: Boolean): Integer {
+              return match n {
+                true => 1
+                _ when p => 0
+                _ => 2
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_NotFinal_ClosedByLaterUnguardedArms_Passes()
+    {
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            union Status { Draft, Active }
+            pure Describe(s: Status, p: Boolean): String {
+              return match s {
+                Draft when p => "urgent draft"
+                Draft => "draft"
+                Active => "active"
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void ExhaustiveClosedUnion_NoGuards_Passes()
+    {
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            union Status { Draft, Active }
+            pure Describe(s: Status): String {
+              return match s {
+                Draft => "draft"
+                Active => "active"
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void BooleanSubject_BothLiteralsUnguarded_PlusGuardedArm_Passes()
+    {
+        // `true` and `false` unguarded close a Boolean subject, so the extra
+        // guarded arm cannot make the match fall through.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            pure Pick(n: Boolean, p: Boolean): Integer {
+              return match n {
+                _ when p => 9
+                true => 1
+                false => 0
+              };
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
+    // The Boolean pair must close the match however the subject is spelled
+    // (PR #598 review). TRULIC2097 is a hard, NON-OVERRIDABLE error, so a
+    // false positive here is unsuppressable — the check must fail open on a
+    // subject it cannot type, never closed.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    // Control: a plain Boolean parameter. Always worked; pins that the
+    // computed cases below are fixed for the right reason.
+    [InlineData("b: Boolean, p: Boolean", "b")]
+    // Computed subjects — no declared type to look up anywhere.
+    [InlineData("x: Integer, p: Boolean", "(x > 0)")]
+    [InlineData("x: Integer, p: Boolean", "(x == 0)")]
+    [InlineData("a: Boolean, b: Boolean, p: Boolean", "(a && b)")]
+    [InlineData("a: Boolean, p: Boolean", "(!a)")]
+    [InlineData("x: Integer, p: Boolean", "((x > 0))")]
+    public void GuardedArm_BooleanSubjectHoweverSpelled_ClosedByBothLiterals_Passes(
+        string parameters, string subject)
+    {
+        Assert.Empty(GuardedArmErrors($$"""
+            module Test.Guarded
+            pure Pick({{parameters}}): Integer {
+              return match {{subject}} {
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_BooleanReturningCallSubject_ClosedByBothLiterals_Passes()
+    {
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            pure Positive(x: Integer): Boolean {
+              return x > 0;
+            }
+            pure Pick(x: Integer, p: Boolean): Integer {
+              return match Positive(x) {
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_LetBoundBooleanSubject_ClosedByBothLiterals_Passes()
+    {
+        // A `let` binding is not in the subject scope this check sees, so the
+        // subject types as unknown — which must not manufacture a hard error.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            pure Pick(x: Integer, p: Boolean): Integer {
+              let b = x > 0;
+              return match b {
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_AliasOfBooleanSubject_ClosedByBothLiterals_Passes()
+    {
+        // The subject types as `Flag`, not `Boolean`. Resolving the alias chain
+        // to its base is what makes the pair count.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            type Flag: Boolean
+            pure Pick(f: Flag, p: Boolean): Integer {
+              return match f {
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_BooleanShapeFieldSubject_ClosedByBothLiterals_Passes()
+    {
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            shape S {
+              Flag: Boolean
+            }
+            pure Pick(s: S, p: Boolean): Integer {
+              return match s.Flag {
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_ComputedSubject_IsSkipped_EvenWhenGenuinelyNonTotal()
+    {
+        // THE DOCUMENTED GAP. This match really is non-total — `x > 0` false with
+        // `p` false reaches no arm and throws at run time — but the subject
+        // cannot be positively typed, so the check is skipped rather than guessed
+        // at. Diagnosing it needs the subject to be typed (#603), not the rule to
+        // infer harder: see the twin-fixture proof on CheckGuardedArmTotality.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            pure Pick(x: Integer, p: Boolean): Integer {
+              return match (x > 0) {
+                true => 1
+                _ when p => 3
+              };
+            }
+            """));
+    }
+
+    [Theory]
+    [InlineData("n: Integer, p: Boolean", "n")]
+    [InlineData("s: String, p: Boolean", "s")]
+    public void GuardedArm_PositivelyNonBooleanSubject_BooleanLiteralArms_StillProducesTRULIC2097(
+        string parameters, string subject)
+    {
+        // A subject whose declared type is KNOWN and is not Boolean-based does
+        // not get the pair credited: `true`/`false` arms against an Integer are
+        // a typing defect, not a total match, and blessing them here would let
+        // TRULIC2097 certify a match that genuinely has no arm to run.
+        Assert.NotEmpty(GuardedArmErrors($$"""
+            module Test.Guarded
+            pure Pick({{parameters}}): Integer {
+              return match {{subject}} {
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
+    // The union closer must fail open too (PR #598 adversarial review, B1).
+    // `subjectVariants` is null both for "not a union" and for "could not pin
+    // WHICH union" — two unions sharing variant names is ordinary domain
+    // modelling and trips the #470 ambiguity guard. Treating the second as the
+    // first manufactures a hard error from ignorance, exactly as the Boolean
+    // path used to.
+    // -----------------------------------------------------------------------
+
+    /// <summary>Two unions that share variant names, so no strategy can pin one.</summary>
+    private const string AmbiguousUnions = """
+        union DocStatus {
+          Draft
+          Active
+        }
+        union OrderStatus {
+          Draft
+          Active
+          Cancelled
+        }
+        pure StatusOf(n: Integer): DocStatus {
+          if (n > 0) {
+            return DocStatus.Active;
+          }
+          return DocStatus.Draft;
+        }
+        """;
+
+    [Fact]
+    public void GuardedArm_CallSubject_AllVariantsUnguarded_Passes()
+    {
+        // `Draft` and `Active` are both covered by unguarded arms, so the match
+        // is total — the guarded arm is an extra, more specific case.
+        Assert.Empty(GuardedArmErrors($$"""
+            module Test.Guarded
+            {{AmbiguousUnions}}
+            pure Describe(n: Integer, urgent: Boolean): String {
+              return match StatusOf(n) {
+                Draft when urgent => "urgent draft"
+                Draft => "draft"
+                Active => "active"
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_LetBoundUnionSubject_AllVariantsUnguarded_Passes()
+    {
+        Assert.Empty(GuardedArmErrors($$"""
+            module Test.Guarded
+            {{AmbiguousUnions}}
+            pure Describe(n: Integer, urgent: Boolean): String {
+              let s = StatusOf(n);
+              return match s {
+                Draft when urgent => "urgent draft"
+                Draft => "draft"
+                Active => "active"
+              };
+            }
+            """));
+    }
+
+    [Theory]
+    // Total: every variant covered by an unguarded arm.
+    [InlineData("""
+                Draft when urgent => "urgent draft"
+                Draft => "draft"
+                Active => "active"
+        """)]
+    // NOT total: `Active` is reachable only through the guard.
+    [InlineData("""
+                Draft => "draft"
+                Active when urgent => "urgent"
+        """)]
+    public void GuardedArm_AliasOfUnionSubject_IsSkipped_WhetherTotalOrNot(string arms)
+    {
+        // The union behind an alias is deliberately not enumerated (#598 review).
+        // ResolveMatchSubject returns null for a TypeAliasDecl, so the
+        // effective-variant path never engages and raw variants would miss an
+        // error union's injected InvalidState — concluding "total" for a match
+        // that is not. Declining is sound; the cost is the second case here,
+        // a true positive given up on code that does not compile anyway.
+        Assert.Empty(GuardedArmErrors($$"""
+            module Test.Guarded
+            union DocStatus {
+              Draft
+              Active
+            }
+            type Doc: DocStatus
+            pure Describe(d: Doc, urgent: Boolean): String {
+              return match d {
+            {{arms}}
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_AliasOfErrorUnionSubject_IsSkipped_NotMisReportedAsClosed()
+    {
+        // The shape that made declining necessary. `RejE` is a
+        // transition-rejection union, so `InvalidState` is injected into its
+        // EFFECTIVE variants; the raw declaration lists only `Bad`. Reading raw
+        // variants here found `Bad` covered and returned "closed" — a false
+        // negative on a positively-typed subject. Skipped now.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            error RejE {
+              Bad
+            }
+            union St {
+              Open
+              Shut
+            }
+            type AliasE: RejE
+            entity Door {
+              Id: String
+              State: St
+
+              transitions on State {
+                Close() {
+                  Open => Shut
+                    check Id.length > 0 rejects RejE.Bad
+                }
+              }
+            }
+            pure Describe(e: AliasE, p: Boolean): String {
+              return match e {
+                Bad => "bad"
+                _ when p => "u"
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_DirectErrorUnionSubject_UsesEffectiveVariants_AndFires()
+    {
+        // The companion direction, and the reason the effective-variant path
+        // exists: spelled directly, the injected `InvalidState` is uncovered, so
+        // the match is not total and TRULIC2097 fires. Declining the alias case
+        // must not weaken this one.
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            error RejE {
+              Bad
+            }
+            union St {
+              Open
+              Shut
+            }
+            entity Door {
+              Id: String
+              State: St
+
+              transitions on State {
+                Close() {
+                  Open => Shut
+                    check Id.length > 0 rejects RejE.Bad
+                }
+              }
+            }
+            pure Describe(e: RejE, p: Boolean): String {
+              return match e {
+                Bad => "bad"
+                _ when p => "u"
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    [Fact]
+    public void GuardedArm_AliasOfBooleanSubject_IsStillChecked()
+    {
+        // Only the UNION source is dropped from the alias path. Resolving an
+        // alias to `Boolean` stays, because dropping it would reintroduce the
+        // round-1 false positive: `true` + `false` close this match, and firing
+        // here would be unsuppressable.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            type Flag: Boolean
+            pure Pick(f: Flag, p: Boolean): Integer {
+              return match f {
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+            """));
+
+        // ...and it is a real check, not a blanket skip: without the `false` arm
+        // the pair never forms and the guard is all that is left.
+        Assert.NotEmpty(GuardedArmErrors("""
+            module Test.Guarded
+            type Flag: Boolean
+            pure Pick(f: Flag, p: Boolean): Integer {
+              return match f {
+                true => 1
+                _ when p => 3
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_ResolvableUnionSubject_MissingVariant_StillProducesTRULIC2097()
+    {
+        // The rule must keep firing wherever the union IS pinned — failing open
+        // is for ignorance, not a general amnesty.
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            union Status {
+              Draft
+              Active
+            }
+            pure Describe(s: Status, urgent: Boolean): String {
+              return match s {
+                Draft => "draft"
+                Active when urgent => "urgent"
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    // -----------------------------------------------------------------------
+    // The predicates the totality owner is advertised to reuse
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void PartialDestructuring_DoesNotCoverItsVariant()
+    {
+        // ClosedByUnguardedArms reuses MatchArmSubsumption.IsTotalVariantPattern
+        // rather than a second notion of "covers". A partial destructuring
+        // constrains a field value, so it matches only a subset of the variant
+        // and cannot close the match — dropping that reuse would silently accept
+        // this.
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            union Shape {
+              Circle
+              Square(Width: Integer)
+            }
+            pure Flip(s: Shape, p: Boolean): Integer {
+              return match s {
+                Circle => 0
+                Square { Width: 1 } => 1
+                _ when p => 2
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    [Fact]
+    public void TotalDestructuring_DoesCoverItsVariant()
+    {
+        // The companion direction: a destructuring whose every field binds is
+        // total, so the same match IS closed and must stay silent.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            union Shape {
+              Circle
+              Square(Width: Integer)
+            }
+            pure Flip(s: Shape, p: Boolean): Integer {
+              return match s {
+                Circle => 0
+                Square { Width: w } => w
+                _ when p => 2
+              };
+            }
+            """));
+    }
+
+    /// <summary>
+    /// The broadest part of the rule, and the part both texts used to omit
+    /// (#598 review): any subject whose declared type resolves to something
+    /// other than a union or Boolean is an OPEN domain, closed only by an
+    /// unguarded `_`. Literal arms cannot cover it however many there are.
+    /// </summary>
+    [Theory]
+    [InlineData("n: Integer, p: Boolean", "n", "1 => 1\n    2 => 2")]
+    [InlineData("s: String, p: Boolean", "s", "\"a\" => 1\n    \"b\" => 2")]
+    [InlineData("d: Decimal, p: Boolean", "d", "1.00 => 1\n    2.00 => 2")]
+    public void OpenDomainSubject_IsChecked_AndOnlyAWildcardCloses(
+        string parameters, string subject, string arms)
+    {
+        Assert.NotEmpty(GuardedArmErrors($$"""
+            module Test.Guarded
+            pure Pick({{parameters}}): Integer {
+              return match {{subject}} {
+                {{arms}}
+                _ when p => 9
+              };
+            }
+            """));
+
+        // The same match with an unguarded catch-all is closed.
+        Assert.Empty(GuardedArmErrors($$"""
+            module Test.Guarded
+            pure Pick({{parameters}}): Integer {
+              return match {{subject}} {
+                {{arms}}
+                _ when p => 9
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void ShapeFieldSubject_OfOpenDomainType_IsChecked()
+    {
+        Assert.NotEmpty(GuardedArmErrors("""
+            module Test.Guarded
+            shape Order {
+              Total: Integer
+            }
+            pure Pick(o: Order, p: Boolean): Integer {
+              return match o.Total {
+                1 => 1
+                _ when p => 9
+              };
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
+    // Why the union cannot be inferred from the arm names (#598 review round 2)
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// The twin fixtures: two modules identical but for ONE type name. Whichever
+    /// union `StatusOf` returns, the match presents the same arm names over the
+    /// same pair of visible unions — yet the `Sm` version is total and the `Bg`
+    /// version is not (`Cancelled` is reachable only through the guard).
+    /// </summary>
+    private static string Twin(string returns) => $$"""
+        module Test.Guarded
+        union Sm {
+          Draft
+          Active
+        }
+        union Bg {
+          Draft
+          Active
+          Cancelled
+        }
+        pure StatusOf(n: Integer): {{returns}} {
+          return {{returns}}.Draft;
+        }
+        pure Describe(n: Integer, urgent: Boolean): String {
+          return match StatusOf(n) {
+            Draft => "d"
+            Active => "a"
+            _ when urgent => "u"
+          };
+        }
+        """;
+
+    [Theory]
+    [InlineData("Sm")]  // the match IS total
+    [InlineData("Bg")]  // the match is NOT total
+    public void TwinFixtures_AreIndistinguishable_SoBothAreSkipped(string returns)
+    {
+        // No predicate over inferred candidates can accept the first and reject
+        // the second — they differ only in a type name the check cannot see. An
+        // inferential rule must therefore either refuse a total match
+        // (unsuppressably, since TRULIC2097 is non-overridable) or certify a
+        // non-total one. Skipping both is the only sound answer available
+        // without typing the subject (#603).
+        Assert.Empty(GuardedArmErrors(Twin(returns)));
+    }
+
+    [Fact]
+    public void LetBoundSubject_IsSkipped_WithOrWithoutABystanderUnion()
+    {
+        // A `let` binding is not in the subject scope, so the subject is not
+        // positively typed whatever else the module contains.
+        const string withoutBystander = """
+            module Test.Guarded
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            pure Describe(s: Status, urgent: Boolean): String {
+              let t = s;
+              return match t {
+                Draft => "d"
+                Active when urgent => "a"
+              };
+            }
+            """;
+        const string withBystander = """
+            module Test.Guarded
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            union Small3 {
+              Draft
+              Active
+            }
+            pure Describe(s: Status, urgent: Boolean): String {
+              let t = s;
+              return match t {
+                Draft => "d"
+                Active when urgent => "a"
+              };
+            }
+            """;
+        Assert.Empty(GuardedArmErrors(withoutBystander));
+        Assert.Empty(GuardedArmErrors(withBystander));
+    }
+
+    [Fact]
+    public void BystanderUnionDeclaration_DoesNotChangeAnyDiagnosis()
+    {
+        // THE PROPERTY THAT FAILED. Adding an unrelated union to a module must
+        // never change the verdict on a match that does not mention it. The
+        // superseded candidate-inference rule violated this: a bystander whose
+        // variants happened to be a superset of the arm names silenced the error,
+        // and deleting it brought the error back.
+        const string body = """
+            pure Describe(s: Status, urgent: Boolean): String {
+              return match s {
+                Draft => "d"
+                Active when urgent => "a"
+              };
+            }
+            """;
+        const string statusUnion = """
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            """;
+        const string bystander = """
+            union Unrelated {
+              Draft
+              Active
+            }
+            """;
+
+        var without = GuardedArmErrors($"module Test.Guarded\n{statusUnion}\n{body}");
+        var with = GuardedArmErrors($"module Test.Guarded\n{statusUnion}\n{bystander}\n{body}");
+
+        // The match is genuinely non-total (`Cancelled` is guard-only) and the
+        // subject IS positively typed, so it fires — in both modules, identically.
+        var onlyWithout = Assert.Single(without);
+        var onlyWith = Assert.Single(with);
+        Assert.Equal(onlyWithout.Message, onlyWith.Message);
+    }
+
+    // -----------------------------------------------------------------------
+    // Message rendering
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void Message_NamesTheSubjectPath_NotAPlaceholder()
+    {
+        // Repo convention: the message names the offending thing so the author
+        // can locate it. A member path is rendered in full.
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            shape Order {
+              Total: Integer
+            }
+            pure Pick(o: Order, p: Boolean): Integer {
+              return match o.Total {
+                1 => 1
+                _ when p => 3
+              };
+            }
+            """));
+        Assert.Equal(
+            "Non-exhaustive match on 'o.Total': arm 2 carries a guard, so it cannot close "
+            + "the match — when the guard is false no arm matches. Add an unguarded "
+            + "wildcard (_) catch-all arm.",
+            diag.Message);
+        Assert.DoesNotContain("match subject", diag.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void NoGuardsAtAll_NonExhaustiveLiteralMatch_DoesNotProduceTRULIC2097()
+    {
+        // TRULIC2097 is scoped to the guarded-arm defect (#587). A literal match
+        // with no guard at all is a separate, pre-existing gap and is left
+        // exactly as it was so this change cannot alter unrelated programs.
+        //
+        // That gap is real and unsound — this shape still throws
+        // InvalidOperationException("Non-exhaustive match") on any input outside
+        // the listed literals — and is tracked as #599. It is deliberately NOT
+        // fixed here: firing TRULIC2097 for it would change the verdict on
+        // programs containing no guard at all, and the right rule for it likely
+        // mirrors TRULIC2030 (warning, escalatable) rather than TRULIC2097's
+        // hard error. This test pins the boundary so the decision stays visible.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            pure Name(n: Integer): String {
+              return match n {
+                1 => "one"
+                2 => "two"
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GuardedArm_UnderAnUnguardedWildcard_IsUnreachable_NotReportedTwice()
+    {
+        // An unguarded `_` closes the match; the later guarded arm is dead and
+        // already reported by TRULIC2049. TRULIC2097 must stay silent.
+        var diags = Analyze("""
+            module Test.Guarded
+            pure Pick(n: Boolean, p: Boolean): Integer {
+              return match n {
+                _ => 1
+                _ when p => 0
+              };
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.UnreachableMatchArm);
+    }
+}

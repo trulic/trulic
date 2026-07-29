@@ -396,6 +396,49 @@ public class TrulicProjectConfigLoaderTests
     }
 
     [Fact]
+    public void Load_NonOverridableCode_TRULIC2092_GovernedFieldWrite_EmitsWarning()
+    {
+        // #365: the governed-field write error is a hard soundness gate — a
+        // severity knob would let a config re-open the transition-graph bypass.
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC2092": "warning"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigNonOverridableDiagnosticCode, diags[0].Code);
+        Assert.Empty(config.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("TRULIC2093")]
+    [InlineData("TRULIC2094")]
+    public void Load_NonOverridableCode_AliasNominalIsolation_EmitsWarning(string code)
+    {
+        // #374: nominal isolation of constrained aliases is a band-2 type
+        // rule — a severity knob would re-open the sibling-`==` hole the
+        // aliases exist to close.
+        using var tmp = TempJson($$"""
+            {
+              "diagnostics": {
+                "{{code}}": "warning"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigNonOverridableDiagnosticCode, diags[0].Code);
+        Assert.Empty(config.Diagnostics);
+    }
+
+    [Fact]
     public void Load_OverridableCode_TRULIC3006_ProofRefusal_IsAccepted()
     {
         // Sibling check: a normal TRULIC3xxx verification code *is* overridable,

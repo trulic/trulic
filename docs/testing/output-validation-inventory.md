@@ -18,6 +18,7 @@ surviving mutants.
 | **Structural dump** | A deterministic field-by-field dump (token stream, AST) including spans | String, Statement, Equality, span/position arithmetic |
 | **Round-trip** | Behaviour of emitted code (emit → compile → execute → assert result) | Statement, Logical, Arithmetic, Equality in emitted logic |
 | **Schema + semantic** | JSON artifact shape against `doc-artifact.schema.json` plus targeted value assertions | Structural drift; complements a golden |
+| **Reference-implementation equivalence** | Every value of an optimized producer against a simpler reference kept in the test project, over generated inputs | Any mutation that changes a computed value; complements a golden, which alone only covers the shapes it enumerates |
 
 A substring/`Contains` assertion or a bare non-emptiness check pins **nothing**
 beyond the one fragment named — treat it as unpinned.
@@ -29,6 +30,7 @@ beyond the one fragment named — treat it as unpinned.
 | Emitted C# (per language form) | `CSharpEmitter` and member emitters | Golden snapshot | `CodegenSnapshotTests` (`Snapshots/<form>.cs`) |
 | Emitted C# (compiles) | `CSharpEmitter` | Round-trip (compile) | `CodeGenCompilationTests` |
 | Emitted C# (behaves) | `ExpressionEmitter`, `ParserEmitter`, function emitters | Round-trip (execute) | `EmittedCodeExecutionTests`, `CodeGenExecutionTests` |
+| Branch/guard trace instrumentation (emitted `RecordBranch` / `RecordGuard` ids and outcomes) | `ExpressionEmitter` | Golden snapshot + round-trip (recorded fingerprints of executed verifies) | `CodegenSnapshotTests` (`branch-instrumentation.cs`, `match-guard.cs`), `GuardTraceCoverageTests` |
 | Generated parser (`ParserEmitter`) | `ParserEmitter` | Golden snapshot + round-trip | `CodegenSnapshotTests` (`parser.cs`), `BoundaryParser*Tests` |
 | Manifest (`compile`-discoverable surface) | `ManifestEmitter` | Golden snapshot | `ManifestEmitterGoldenTests` (`Snapshots/manifest-language-tour.txt`) |
 | Markdown documentation | `DocumentationMarkdownEmitter` | Golden snapshot | `DocumentationMarkdownEmitterTests`, `CodegenSnapshotTests` (doc forms) |
@@ -42,6 +44,9 @@ beyond the one fragment named — treat it as unpinned.
 | TRX / JUnit export | `TrxExporter`, `JUnitExporter` | Semantic (full state → outcome mapping; counters ↔ per-test outcomes) | `ResultExportersTests` (`Trx_Summary_Counters_Match_Per_Test_Outcomes`) |
 | Cobertura coverage report | `CoberturaExporter` + `TrulicCoverage` | Golden (inline whole-document) + round-trip (exact per-line/per-outcome hits from executed verifies) | `TrulicCoverageTests` (`CoberturaReport_PinsTheWholeDocument`, alignment tests), `VerificationPolicyCorpusTests` (100% gate) |
 | Bootstrap stage-0 snapshot (`src/Trulic.Compiler/Generated/`) | `CodeGenPipeline.EmitProject` over compiler-internal `.trulic` modules | Golden snapshot + stale-file detection (ADR-0018) | `BootstrapSnapshotTests` |
+| Transitive Logic Hash (proof-cache keys) | `LogicHasher.ComputeTargetHashes` | Golden (exact per-shape hashes) + reference-implementation equivalence | `LogicHasherTransitiveFoldTests` |
+| Emitted C# for a `match` / `table` pattern (variant destructuring, guarded and unguarded) | `ExpressionEmitter.EmitPattern` | Golden snapshot + round-trip (compile AND execute, asserting the destructured payload) | `CodegenSnapshotTests` (`match-destructure.cs`), `CodegenSnapshotCompilationTests`, `UnionPayloadDestructuringE2ETests` |
+| Emitted C# for a documentation example marked `trulic emit` | `CSharpEmitter` + `ManifestEmitter` | Round-trip (compile) | `DocsSnippetsCompilationTests.EveryEmitGatedSnippet_EmitsCompilableCSharp` |
 
 ## Known gaps
 

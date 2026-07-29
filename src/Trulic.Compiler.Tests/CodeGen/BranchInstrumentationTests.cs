@@ -83,6 +83,98 @@ public class BranchInstrumentationTests
     }
 
     [Fact]
+    public void Guarded_Match_Records_A_Guard_Outcome_Per_Short_Circuit_Leaf()
+    {
+        // #403: guard outcomes are part of the trace fingerprint. The match
+        // takes branch id 0; the guard on its first arm takes id 1 and records
+        // one outcome per leaf of its short-circuit spine — leaf i reports
+        // outcome 2i when false and 2i+1 when true. Without this a 2-arm
+        // guarded match could only ever produce 2 fingerprints while its
+        // guard-inflated TCC demands more.
+        var code = EmitFunctionBodies("""
+            module Test.B
+
+            pure Pick(a: Boolean, b: Boolean): Integer
+              verify "guard paths" {
+                (true, true) == 1
+                (false, true) == 0
+                (true, false) == 0
+              }
+            {
+              return match a {
+                _ when a && b => 1
+                _ => 0
+              };
+            }
+            """);
+
+        Assert.Contains("VerificationContext.RecordGuard(1, 0, 1, a)", code);
+        Assert.Contains("VerificationContext.RecordGuard(1, 2, 3, b)", code);
+        // The arm-index recording is unchanged — guard recording is additive.
+        Assert.Contains("VerificationContext.WithBranch(0, 0, 1)", code);
+        Assert.Contains("VerificationContext.WithBranch(0, 1, 0)", code);
+    }
+
+    [Fact]
+    public void Unguarded_Match_Emits_No_Guard_Records()
+    {
+        // The additive contract: a guard-free body must fingerprint exactly as
+        // it did before #403 — same branch ids, no extra records. Otherwise
+        // every cached trace and proof for existing code would be invalidated.
+        var code = EmitFunctionBodies("""
+            module Test.B
+
+            pure Classify(n: Integer): String
+              verify "arms" {
+                (10) == "big"
+                (1) == "small"
+              }
+            {
+              return match n {
+                >= 10 => "big"
+                _ => "small"
+              };
+            }
+            """);
+
+        Assert.DoesNotContain("RecordGuard(", code);
+        Assert.Contains("VerificationContext.WithBranch(0, 0, \"big\")", code);
+        Assert.Contains("VerificationContext.WithBranch(0, 1, \"small\")", code);
+    }
+
+    [Fact]
+    public void Guard_On_Statement_Shaped_Match_Records_Guard_Outcomes()
+    {
+        // Statement-position matches lower to a C# `switch` statement, whose
+        // `case … when …` clause hosts the same guard instrumentation as the
+        // switch-expression form.
+        var code = EmitFunctionBodies("""
+            module Test.B
+
+            pure Pick(a: Boolean, b: Boolean): Integer
+              verify "guard paths" {
+                (true, true) == 1
+                (false, true) == 0
+              }
+            {
+              match a {
+                _ when a || b => {
+                  return 1;
+                }
+                _ => {
+                  return 0;
+                }
+              };
+            }
+            """);
+
+        Assert.Contains("VerificationContext.RecordGuard(1, 0, 1, a)", code);
+        Assert.Contains("VerificationContext.RecordGuard(1, 2, 3, b)", code);
+        Assert.Contains("VerificationContext.RecordBranch(0, 0)", code);
+        Assert.Contains("VerificationContext.RecordBranch(0, 1)", code);
+    }
+
+    [Fact]
     public void Branch_Counter_Resets_Per_Function()
     {
         // Two functions each with a single if: each should record

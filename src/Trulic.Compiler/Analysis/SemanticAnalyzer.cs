@@ -308,14 +308,35 @@ public sealed class SemanticAnalyzer
         foreach (var module in rewrittenModules)
         {
             var table = tables[module.Name];
+            // #587: driven by CodeRootEnumerator so refined-alias checks and
+            // transition-arrow checks / payloads / with-updates are walked too —
+            // positions the per-declaration walk missed, where a guarded closing
+            // arm shipped undiagnosed and threw at runtime.
+            AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(module, table));
+        }
+
+        // Phase 10b: `with` writes to transitions-governed fields (#365,
+        // TRULIC2092). A plain `with { Status: … }` — or a deep-path
+        // `with { Items[0].Status: … }` — bypasses the transition graph, so a
+        // forbidden edge would be trivially re-enterable. Runs over the same
+        // positions as phase 10. An arrow's own FieldAssignment updates are the
+        // sanctioned path and are not flagged, but the EXPRESSIONS inside an
+        // arrow (check conditions, payloads, with-update values) are walked so
+        // a nested `with` writing another declaration's governed field is still
+        // caught. Construction is exempt (initial state, not an edge).
+        foreach (var module in rewrittenModules)
+        {
+            var table = tables[module.Name];
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(func, table));
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(func, table));
             foreach (var projection in module.Declarations.OfType<ProjectionDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(projection, table));
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(projection, table));
             foreach (var shape in module.Declarations.OfType<ShapeDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(shape.Checks, shape.Fields, table));
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(shape, table));
             foreach (var entity in module.Declarations.OfType<EntityDecl>())
-                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(entity.Checks, entity.Fields, table));
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(entity, table));
+            foreach (var alias in module.Declarations.OfType<TypeAliasDecl>())
+                AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckGovernedFieldWrites(alias, table));
         }
 
         // Phase 11: entity identity resolution
@@ -442,6 +463,21 @@ public sealed class SemanticAnalyzer
         // guards are analyzed exactly as codegen lowers them.
         foreach (var module in rewrittenModules)
             AddModuleDiagnostics(module.Name, GuardCapabilityAnalyzer.Analyze(module));
+
+        // Phase 22: nominal isolation of constrained aliases (#374,
+        // TRULIC2093/2094). `==`/`!=` mixing two distinct aliases or an alias
+        // with its own base, and DIRECT-call arguments passing one alias where
+        // a distinct alias is declared, are refused per the §3.3.1 coercion
+        // lattice; alias→base widening stays implicit. Runs on the rewritten
+        // AST that codegen sees, consuming the binder (CodeRootEnumerator /
+        // BoundSites / ExpressionTypes / ModuleAnalysis) for scope and typing.
+        // A member-call whose alias-typed receiver mismatches the callee's
+        // first parameter is NOT argument-checked: UfcsRewriter refuses to
+        // lower it (the receiver type must match params[0]), so it fails
+        // closed at generated-code compile rather than silently coercing.
+        foreach (var module in rewrittenModules)
+            AddModuleDiagnostics(module.Name,
+                AliasMixingAnalyzer.Analyze(module, rewrittenModules, tables[module.Name]));
 
         // Return the symbol table for the first module in input order, or
         // an empty one when there are no modules to analyze (callers like

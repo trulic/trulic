@@ -15,7 +15,11 @@ policy for futures.
 
 - **Nothing is documented as shipped unless it is implemented**, enforced
   mechanically: a CI gate extracts every fenced `.trulic` block in `docs/`
-  and runs `compile check`.
+  and runs `compile check`. A block that is a complete, copy-pasteable module
+  opts in to the stronger contract with an `emit` flag on its fence info
+  string: its emitted C# must also compile. `compile check`
+  alone cannot see a codegen defect, so a documented example can pass analysis
+  and still not build (#586).
 - Futures live in exactly one place: a **"Planned constructs" appendix**
   (name, one-paragraph intent, reserved keywords noted). Everything else in
   the reference is present tense and true.

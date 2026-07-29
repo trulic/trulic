@@ -1,4 +1,5 @@
 using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Tests.E2E;
 
@@ -32,12 +33,71 @@ public class DocSnippetGateTests
         Assert.True(snippets[1].IsIgnored);
     }
 
+    [Theory]
+    // Every flag combination the info string can carry, and what each means.
+    [InlineData("", false, false)]
+    [InlineData("ignore", true, false)]
+    [InlineData("no-check", true, false)]
+    [InlineData("emit", false, true)]
+    // Order-independent, and one flag never implies the other.
+    [InlineData("emit ignore", true, true)]
+    [InlineData("ignore emit", true, true)]
+    // Flags are exact tokens: a longer word that merely contains one is not it.
+    [InlineData("emitted", false, false)]
+    [InlineData("ignored", false, false)]
+    [InlineData("Emit", false, false)]
+    public void Extract_ReadsInfoStringFlags(string info, bool ignored, bool emit)
+    {
+        // #586: `emit` opts a block IN to the emit + Roslyn-compile gate, the
+        // one that catches a documented example whose generated C# does not
+        // build. `ignore` opts out of checking entirely. A block carrying both
+        // is contradictory — the extractor reports both honestly and
+        // DocsSnippetsCompilationTests.NoBlock_IsBothIgnoredAndEmitGated
+        // refuses it rather than silently picking a winner.
+        var snippet = Assert.Single(
+            DocSnippetExtractor.Extract("docs/x.md", $"```trulic {info}\nmodule A\n```\n"));
+
+        Assert.Equal(info.Trim(), snippet.InfoString);
+        Assert.Equal(ignored, snippet.IsIgnored);
+        Assert.Equal(emit, snippet.RequiresEmit);
+    }
+
     [Fact]
     public void Extract_SkipsBackticksInsideOtherLanguageBlocks()
     {
         // A ```json block that happens to mention trulic must not be extracted.
         const string md = "```json\n{ \"lang\": \"trulic\" }\n```\n";
         Assert.Empty(DocSnippetExtractor.Extract("docs/x.md", md));
+    }
+
+    [Fact]
+    public void Prepare_WrapsHeaderlessSnippet_AndLeavesAHeadedOneAlone()
+    {
+        // The emit gate must compile the SAME source the checker validated.
+        // Exposing the wrap as one method is what makes that structural: the
+        // gate previously parsed the raw block, so a headerless flagged block
+        // would have thrown an unhandled ParseException instead of producing
+        // the gate's actionable failure report (#586).
+        const string headerless = "type WeightKg: Decimal\n";
+        Assert.Equal("module Docs.Snippet\n\n" + headerless, DocSnippetChecker.Prepare(headerless));
+
+        const string headed = "module M\n\ntype WeightKg: Decimal\n";
+        Assert.Equal(headed, DocSnippetChecker.Prepare(headed));
+    }
+
+    [Fact]
+    public void Prepare_Output_IsWhatCheck_Validated()
+    {
+        // Cross-check the seam: whatever Prepare returns must parse cleanly for
+        // a snippet Check reports as clean, so the gate can hand Prepare's
+        // output to the emitter without re-deciding anything.
+        const string headerless = "union PaymentMethod {\n  Cash\n  Card(Info: String)\n}\n";
+        Assert.Empty(DocSnippetChecker.Check(headerless));
+
+        var (module, diagnostics) = TrulicParser.TryParse(DocSnippetChecker.Prepare(headerless));
+        Assert.NotNull(module);
+        Assert.Equal("Docs.Snippet", module!.Name);
+        Assert.DoesNotContain(diagnostics, d => d.Severity == DiagnosticSeverity.Error);
     }
 
     [Fact]

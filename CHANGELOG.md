@@ -7,6 +7,86 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **BREAKING: projections get a declared error channel — `rejects` with
+  short-circuit fold semantics** (#370). A projection is a total
+  `(State, Event) -> State` fold by default, and a reject-capable operation
+  in a `when` handler — a `reject` statement, or a call to a function that
+  declares `rejects` — is now **TRULIC2095**, a band-2 non-overridable error
+  naming the offending operation. Previously such a handler had undefined
+  behavior: codegen had no error channel and lowered `reject` to a thrown
+  exception outside any Result contract. A projection that genuinely derives
+  a failure from the stream opts in with `rejects <ErrorUnion>` on its header,
+  spelled exactly like a function's clause:
+  `projection PaymentLedger handles OrderEvent rejects LedgerError`. With the
+  contract the fold's result becomes `Result<State, E>` and `Replay`
+  **short-circuits on the first rejection** — the events after it are never
+  applied and the read model is not advanced. The emitted reducer surface is
+  `Initial`, `Apply(state, event)`, and `Replay(events)` /
+  `Replay(state, events)`. The `init` block is the fold's identity element and
+  stays total under either regime. Handlers carry the function-shaped
+  obligations: rejected variants must belong to the declared union
+  (TRULIC3004), a callee rejecting another union is TRULIC2028, each produced
+  variant owes a `rejects` verify row (TRULIC3002), and an unused declared
+  variant is a dead contract member (TRULIC3003); the happy-path obligation
+  (one verify sequence per non-trivial handler, no TCC scaling) is unchanged.
+  Projection verify rows may now state `rejects Error.Variant`, but only when
+  the contract is declared. A `rejects` verify row credits only the prefix of
+  its event list that the short-circuiting fold actually runs — up to and
+  including the first event whose handler is reject-capable — so appending a
+  provably-dead event cannot discharge another handler's TRULIC3001.
+  Documented in `docs/language-reference.md` §3.14. No corpus module was
+  affected — no existing projection rejected.
+  **Source-level break for consumers of the public AST**: `ProjectionDecl`
+  gained a positional record parameter, `TypeRef? Rejects`, in the middle of
+  its signature (after `EventUnion`, before `InitBlock`). Positional
+  construction and deconstruction of `ProjectionDecl` must be updated.
+- **TRULIC2097 — a guarded arm cannot close a `match`** (#587). A guard is an
+  arbitrary runtime predicate, so a guarded arm may fail to fire; when nothing
+  unguarded covers the domain, every guard being false leaves no arm to run and
+  the emitted `switch` falls into its synthesised
+  `throw new InvalidOperationException("Non-exhaustive match")` arm — an
+  unhandled defect that previously shipped with no Trulic diagnostic at all.
+  Only unguarded arms close a match: an unguarded `_`, an unguarded total arm
+  per variant of a closed union, or both Boolean literals on a Boolean subject.
+  Hard error, band-2 non-overridable. Distinct from TRULIC2077, which names
+  *which* variant is uncovered and stays an advisory warning; a guarded variant
+  match trips both. Match exhaustiveness is now driven by `CodeRootEnumerator`,
+  so refined-alias `check`s and transition-arrow checks / target payloads /
+  `with`-updates are analyzed too — positions the previous per-declaration walk
+  never reached. A match with no guarded arm is unaffected. No corpus module was
+  affected — none relied on a guarded final arm.
+- **TRULIC2096 — wrong-arity positional variant application** (#586).
+  `Circle(a, b)` against a one-field variant, `Point(x)` against a unit
+  variant, and `Shape.Circle()` in value position are refused with a located
+  error naming the variant and its declared payload, instead of reaching
+  codegen and leaking a raw Roslyn error. Positional form stays legal at 0-1
+  payload fields; arity 2 or more remains TRULIC2067's named-record rule.
+  Hard error, band-2 non-overridable.
+- **Documentation examples can be gated through codegen** (#586). A fenced
+  block whose info string carries an `emit` flag must not only pass
+  `compile check` but also emit C# that compiles under Roslyn. `compile check`
+  stops at semantic analysis, so a documented example could pass it and still
+  not build. The §4.7.6 guard examples are the first two blocks to opt in —
+  they were previously marked `ignore` and were not checked at all.
+- **BREAKING: constrained aliases are nominally isolated at `==`/`!=` and in
+  direct-call argument positions** (#374). `==`/`!=` mixing two distinct
+  aliases (`userId == orderId`, both aliasing `Integer`) is TRULIC2093; an
+  alias compared with its own base type (`email == someString`, `q != 0`) is
+  TRULIC2094; a direct function-call argument passing one alias where a
+  distinct alias is declared is TRULIC2093. Both are hard errors, band-2
+  non-overridable. Only equality is isolated: ordering comparisons against
+  the base (`q > 0`) stay legal and evaluate in the base domain, as do
+  literal patterns over an alias subject in `match` arms and decision-table
+  cells. Alias→base widening stays implicit and legal; within Trulic,
+  base→alias enters only at validating landing positions (constructor
+  fields, alias-typed argument/field positions, boundary parsers);
+  chain-related aliases (`type A: B` vs `B`) widen and are never siblings;
+  an operand the binder cannot type stays silent. The explicit unwrap
+  spelling is `.Value` (`q.Value != 0`). The coercion lattice is documented
+  in `docs/language-reference.md` §3.3.1.
+
 ### Removed
 
 - **BREAKING: `Standard.Money` leaves the stdlib** (#388, ADR-0015). The
@@ -15,6 +95,53 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   moves to the pattern library as `patterns/money.trulic` — a copy-ready,
   self-verifying template owned by the adopter from the moment of copy. The
   `Money.public.txt` ABI pin is retired.
+
+### Fixed
+
+- **BREAKING: the closed rejection set is closed over the union, not the
+  variant name** (#370, TRULIC3004). Two error declarations may each declare a
+  variant of the same name, and the closed-set check compared bare names — so
+  a function or projection declaring `rejects E1` silently accepted
+  `reject E2.Boom`, passed `compile check` with zero diagnostics, and emitted
+  `Result.Error<…, E1>(E2.Boom)`, which the C# compiler rejects with CS1503.
+  The comparison is now on the resolved owning declaration; when the written
+  union differs the diagnostic names the variant and both unions and points at
+  the offending `reject` / `check … rejects` rather than the declaration
+  header. Plain variant membership is reported exactly as before when the
+  written union is absent or unresolvable. Programs that relied on the hole
+  were never compilable, but they now fail at `compile check` instead of at
+  build time.
+- **Union payload destructuring emits compilable C#** (#586). A `match` or
+  `table` pattern that destructures a variant's payload positionally
+  (`Circle(r)`) was emitted verbatim as a C# positional pattern over the
+  generated `Union.Variants.X` record, which has no `Deconstruct` — so the
+  generated code failed with CS0246 on the variant name and CS0103 on every
+  binding. Every position was affected: match-expression arms, match-statement
+  arms, guarded and unguarded, `table` rows, and the pattern predicates in a
+  verification manifest. The language reference's own guard example
+  (§4.7.6) was one of them. Positional patterns now lower to a property
+  pattern over the variant's declared payload fields, the same lowering the
+  named-record form (ADR-0013) already used; the emitted host ABI is
+  unchanged (no `Deconstruct` is added).
+- **Named-record arm bindings are visible to the guard and body** (#586).
+  `Rect { Width: w, Height: h } when h > w` raised a false TRULIC2002 on both
+  bindings — the reference analyzer re-derived arm bindings and handled only
+  the positional form. It now reads them from the binder
+  (`ExpressionTypes.ArmBoundNames`), which has always covered both spellings.
+- **Match guards no longer make TRULIC3005 unsatisfiable** (#403). A `when`
+  guard adds to a function's TCC (`+1` for the guard, `+1` per `&&`/`||`
+  inside it) but the runtime trace fingerprint recorded only the arm index, so
+  a two-arm guarded match could produce at most 2 distinct traces while its
+  TCC-derived obligation demanded 3 or more — an obligation no set of verify
+  rows could satisfy. Guard outcomes are now part of the fingerprint: each
+  operand of a guard's short-circuit chain records whether it decided the
+  guard, so a guarded match contributes traces per (arm index × guard outcome
+  path) and the obligation stays reachable. Complexity counting is unchanged,
+  guard-free bodies fingerprint exactly as before, and short-circuit
+  evaluation is untouched. Source coverage now reports guard outcomes, gated
+  on the chain enclosing the match rather than on the arm the guard may veto.
+  A statement-position guarded wildcard arm also emitted uncompilable C#
+  (`case _ when …`, CS0103); it now lowers to `case var _ when …`.
 
 ### Changed
 
@@ -71,6 +198,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   run.
 
 ### Added
+
+- **BREAKING: `TRULIC2092` — `with` writes to transitions-governed fields are
+  a hard error** (#365). A `with` update that assigns a field named in a
+  `transitions on` block outside that block bypassed the transition graph,
+  making `forbidden` edges trivially re-enterable. The analyzer now rejects
+  every such write it can attribute to a governed declaration: direct
+  (`o with { Status: … }`), deep-path (`o with { Items[0].Status: … }`),
+  and through resolvable bases — call results, `let` bindings, match-arm
+  payload bindings (declared unions and `Option`/`Result`), `.Value`
+  unwraps, indexed bases, and `map`/`filter` lambda parameters. Transition
+  arrows remain the only sanctioned mutation path; construction
+  (`Order { Status: … }`) stays legal because it creates initial state
+  rather than traversing an edge. Non-overridable via `trulic.json`.
+  Existing code that flipped a governed field with `with` must declare the
+  change as a transition.
 
 - **Pinned `VerificationResult` schema** (#293). The four-state
   (`Verified` / `Failed` / `Unverified` / `Refused`) verification-result shape

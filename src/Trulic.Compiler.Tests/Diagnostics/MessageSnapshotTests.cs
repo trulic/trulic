@@ -559,6 +559,41 @@ public class MessageSnapshotTests
     }
 
     /// <summary>
+    /// #587 / TRULIC2097. The snapshot holds the analyzer to naming the match
+    /// subject and the offending arm, and holds the caret to the guarded arm
+    /// rather than the match head.
+    /// </summary>
+    [Fact]
+    public void SemanticDiagnostic_GuardedArmCannotCloseMatch_RenderedMessage_MatchesSnapshot()
+    {
+        const string source = """
+            module Test.Sem
+
+            pure Pick(n: Boolean, p: Boolean): Integer {
+              return match n {
+                true => 1
+                _ when p => 0
+              };
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.Empty(parseDiags);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module! });
+        var diagnostics = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch)
+            .ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(
+            diagnostics, source, "semantic-guarded-arm-cannot-close-match.trulic");
+
+        AssertMatchesSnapshot("semantic-guarded-arm-cannot-close-match", rendered);
+    }
+
+    /// <summary>
     /// Type-parameter opacity in a generic shape check (#399 case 1, TRULIC2089).
     /// Filtered to the one code — like the examples-import case — so the golden
     /// captures the parametricity message alone, not the unrelated undefined-
@@ -629,6 +664,206 @@ public class MessageSnapshotTests
             diagnostics, source, "semantic-generic-identity.trulic");
 
         AssertMatchesSnapshot("semantic-generic-identity", rendered);
+    }
+
+    /// <summary>
+    /// Direct `with` write to a transitions-governed field (#365, TRULIC2092).
+    /// Filtered to the one code so the golden captures the governed-write
+    /// message alone. The rendered text names the field, the declaring shape,
+    /// and the sanctioned alternatives (transition / construction).
+    /// </summary>
+    [Fact]
+    public void SemanticDiagnostic_TransitionGovernedFieldWrite_RenderedMessage_MatchesSnapshot()
+    {
+        const string source = """
+            module Test.Sem
+
+            union OrderStatus { Draft, Shipped }
+
+            shape Order {
+              Status: OrderStatus
+              transitions on Status {
+                Ship() {
+                  Draft => Shipped
+                }
+              }
+            }
+
+            pure Reset(o: Order): Order {
+              return o with { Status: OrderStatus.Draft };
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.Empty(parseDiags);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module! });
+        var diagnostics = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.TransitionGovernedFieldWrite)
+            .ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(
+            diagnostics, source, "semantic-transition-governed-field-write.trulic");
+
+        AssertMatchesSnapshot("semantic-transition-governed-field-write", rendered);
+    }
+
+    /// <summary>
+    /// `==` mixing two distinct constrained aliases (#374, TRULIC2093).
+    /// Filtered to the one code so the golden captures the nominal-mixing
+    /// message alone. The rendered text names both alias types and the
+    /// explicit-unwrap fix.
+    /// </summary>
+    [Fact]
+    public void SemanticDiagnostic_DistinctAliasMixing_RenderedMessage_MatchesSnapshot()
+    {
+        const string source = """
+            module Test.Sem
+
+            type UserId: Integer
+            type OrderId: Integer
+
+            pure Same(a: UserId, b: OrderId): Boolean
+            { return a == b; }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.Empty(parseDiags);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module! });
+        var diagnostics = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.DistinctAliasMixing)
+            .ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(
+            diagnostics, source, "semantic-distinct-alias-mixing.trulic");
+
+        AssertMatchesSnapshot("semantic-distinct-alias-mixing", rendered);
+    }
+
+    /// <summary>
+    /// `==` comparing a constrained alias with its own base type (#374,
+    /// TRULIC2094). The rendered text names the alias, its base, and the
+    /// explicit-unwrap fix.
+    /// </summary>
+    [Fact]
+    public void SemanticDiagnostic_AliasBaseComparison_RenderedMessage_MatchesSnapshot()
+    {
+        const string source = """
+            module Test.Sem
+
+            type Email: String
+
+            pure Check(e: Email, s: String): Boolean
+            { return e == s; }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.Empty(parseDiags);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module! });
+        var diagnostics = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.AliasBaseComparison)
+            .ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(
+            diagnostics, source, "semantic-alias-base-comparison.trulic");
+
+        AssertMatchesSnapshot("semantic-alias-base-comparison", rendered);
+    }
+
+    /// <summary>
+    /// Duplicate Decimal literal match arm (#373, TRULIC2087). Filtered to the
+    /// one code so the golden captures the duplicate-arm message alone, not the
+    /// happy-path-verification note the same pure function also raises. The
+    /// rendered text must name both literals and state the ratified rule —
+    /// Decimal equality is value-based and scale-insignificant.
+    /// </summary>
+    [Fact]
+    public void SemanticDiagnostic_DuplicateDecimalLiteralArm_RenderedMessage_MatchesSnapshot()
+    {
+        const string source = """
+            module Test.Sem
+
+            pure Classify(d: Decimal): String {
+              return match d {
+                1.0  => "a"
+                1.00 => "b"
+                _    => "c"
+              };
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.Empty(parseDiags);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module! });
+        var diagnostics = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.LiteralPatternHostCollision)
+            .ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(
+            diagnostics, source, "semantic-duplicate-decimal-literal-arm.trulic");
+
+        AssertMatchesSnapshot("semantic-duplicate-decimal-literal-arm", rendered);
+    }
+
+    /// <summary>
+    /// A <c>reject</c> in a projection handler with no declared contract
+    /// (#370, TRULIC2095). The rendered text must name the projection, the
+    /// handler, the offending rejection, and offer the contract as the fix.
+    /// </summary>
+    [Fact]
+    public void SemanticDiagnostic_ProjectionRejectionWithoutContract_RenderedMessage_MatchesSnapshot()
+    {
+        const string source = """
+            module Test.Sem
+
+            error LedgerError {
+              Overdrawn(Attempted: Integer)
+            }
+
+            union LedgerEvent {
+              Withdrawn(Amount: Integer)
+            }
+
+            shape Ledger {
+              Balance: Integer
+            }
+
+            projection Ledger handles LedgerEvent {
+              init {
+                Balance: 0,
+              }
+
+              when Withdrawn(evt) {
+                reject LedgerError.Overdrawn(evt.Amount);
+              }
+            }
+            """;
+
+        var (module, parseDiags) = TrulicParser.TryParse(source);
+        Assert.NotNull(module);
+        Assert.Empty(parseDiags);
+
+        var result = SemanticAnalyzer.Analyze(new[] { module! });
+        var diagnostics = result.Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.ProjectionRejectionWithoutContract)
+            .ToList();
+        Assert.Single(diagnostics);
+
+        var rendered = DiagnosticRenderer.RenderAll(
+            diagnostics, source, "semantic-projection-reject-no-contract.trulic");
+
+        AssertMatchesSnapshot("semantic-projection-reject-no-contract", rendered);
     }
 
     // -----------------------------------------------------------------------

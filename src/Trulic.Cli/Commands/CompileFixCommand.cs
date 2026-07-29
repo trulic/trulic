@@ -157,9 +157,11 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
     /// <summary>
     /// Removes every removed-<c>namespace</c> clause (ADR-0014) from
     /// <paramref name="source"/>, returning the stripped text and the count
-    /// removed. Each pass re-parses and deletes the line the parser flags with
-    /// TRULIC1010, so it needs no clause-position assumptions and tolerates the
-    /// clause being an otherwise-fatal parse error.
+    /// removed. Each pass re-parses and deletes exactly the span the parser
+    /// flags with TRULIC1010 (location + length), so it needs no
+    /// clause-position assumptions, tolerates the clause being an
+    /// otherwise-fatal parse error, and never deletes a declaration sharing
+    /// the clause's line. A line left holding only whitespace is dropped.
     /// </summary>
     internal static (string Output, int Applied) StripNamespaceClauses(string source)
     {
@@ -171,13 +173,49 @@ public sealed class CompileFixCommand : Command<CompileFixCommand.Settings>
                 d => d.Code == DiagnosticCodes.NamespaceClauseRemoved);
             if (clause is null)
                 break;
-            var nextSource = RemoveLine(source, clause.Location.Line);
+            var nextSource = RemoveClauseSpan(
+                source, clause.Location.Line, clause.Location.Column, clause.Length);
             if (nextSource == source)
-                break; // couldn't remove the flagged line (out-of-bounds / line-ending mismatch) — stop instead of spinning to the cap
+                break; // couldn't remove the flagged span (out-of-bounds / line-ending mismatch) — stop instead of spinning to the cap
             source = nextSource;
             applied++;
         }
         return (source, applied);
+    }
+
+    /// <summary>
+    /// Removes the flagged clause span (plus any trailing spaces/tabs) from its
+    /// line; drops the whole line when nothing but whitespace would remain.
+    /// Returns <paramref name="source"/> unchanged when the span is out of
+    /// bounds or the text there is not the <c>namespace</c> clause — the strip
+    /// loop treats that as its stop signal.
+    /// </summary>
+    internal static string RemoveClauseSpan(
+        string source, int oneBasedLine, int oneBasedColumn, int length)
+    {
+        var lines = source.Split('\n');
+        var index = oneBasedLine - 1;
+        if (index < 0 || index >= lines.Length)
+            return source;
+
+        var line = lines[index];
+        var start = oneBasedColumn - 1;
+        if (start < 0 || length < 1 || start + length > line.Length
+            || !line.AsSpan(start).StartsWith("namespace".AsSpan(), StringComparison.Ordinal))
+        {
+            return source;
+        }
+
+        var end = start + length;
+        while (end < line.Length && (line[end] == ' ' || line[end] == '\t'))
+            end++;
+
+        var remainder = line.Remove(start, end - start);
+        if (string.IsNullOrWhiteSpace(remainder))
+            return RemoveLine(source, oneBasedLine);
+
+        lines[index] = remainder;
+        return string.Join("\n", lines);
     }
 
     internal static string RemoveLine(string source, int oneBasedLine)

@@ -137,7 +137,8 @@ internal static class MatchExhaustivenessGenerator
             using var ctx = Z3ContextGate.Create(new Dictionary<string, string> { ["model"] = "true" });
             var sort = SmtTypeMapping.SortFor(ctx, subjectType);
             var subjectConst = ctx.MkConst("__match_subject", sort);
-            var encoder = new SmtExprEncoder(ctx, fallback: null, analysis.MemberBaseTypeName);
+            var encoder = new SmtExprEncoder(
+                ctx, fallback: null, analysis.MemberBaseTypeName, new DeclaredEqualityModel(analysis));
 
             var disjuncts = new List<BoolExpr>();
             foreach (var arm in match.Arms)
@@ -256,7 +257,7 @@ internal static class MatchExhaustivenessGenerator
                 Message: $"refused by match-exhaustiveness encoder: {ex.Message}",
                 TargetFunction: target,
                 Claim: ModuleVcClaim.MatchExhaustivenessUnderGuards,
-                Reason: VerificationFailureReason.RefusedOperator,
+                Reason: ModuleVcGenerator.RefusalReasonFor(ex),
                 Tier: VcTier.Fast);
         }
         catch (System.Exception ex)

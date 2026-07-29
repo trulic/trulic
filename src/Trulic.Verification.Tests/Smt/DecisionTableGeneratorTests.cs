@@ -3599,7 +3599,7 @@ union Other {
     }
 
     [Fact]
-    public void PositionalArm_NonIdentifierSubject_RemainsHonestRefuse_Residual()
+    public void PositionalArm_OwnerFromCallSubject_CollidingVariant_TypesAndDischarges()
     {
         var results = RunResultsMulti(
             @"module Test.A
@@ -3630,12 +3630,63 @@ union Other {
   Bumped(Amount: String)
   Reset
 }");
-        // Residual (unchanged): the subject `Id(evt)` is a non-identifier expression
-        // whose type isn't in the collector scope, so the positional arm can't
-        // recover the owner without type inference — `amount` stays un-typed and the
-        // table honestly Refuses (never a wrong result).
+        // The subject `Id(evt)` is a call, not a bare identifier, but its type still
+        // resolves — so the positional arm recovers `Ev` from the qualified pattern
+        // and `amount` types Integer, exactly as the bare-identifier sibling above.
+        // The partition then covers the integers and the table discharges. This
+        // Refused before the owner was recoverable; that residual is gone for this
+        // shape (#586). The one that remains is the NESTED inner pattern
+        // (`Wrap(Bumped(amount))`), whose inner owner is still not recovered.
+        //
+        // Refused here was a capability gap, not a safety property, so lifting it is
+        // sound — and the tier is genuinely partitioning rather than rubber-stamping
+        // a typed value: narrow the rows to `(< 0)` / `(> 0)` and the same module
+        // reports Failed/TableCoverageGap on the hole at 0, which
+        // `PositionalArm_OwnerFromCallSubject_WithACoverageHole_Fails` pins.
         var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationState.Verified, cov.State);
+    }
+
+    /// <summary>
+    /// The discriminating half of the test above. Recovering the owner types
+    /// <c>amount</c>, and a typed value is only worth having if the tier still
+    /// finds a real hole in it — otherwise "Verified" would just mean "typed".
+    /// Same module, rows narrowed to leave 0 uncovered.
+    /// </summary>
+    [Fact]
+    public void PositionalArm_OwnerFromCallSubject_WithACoverageHole_Fails()
+    {
+        var results = RunResultsMulti(
+            @"module Test.A
+
+import Test.B
+
+union Ev {
+  Bumped(Amount: Integer)
+  Reset
+}
+
+pure Id(e: Ev): Ev {
+  return e;
+}
+
+pure Handle(evt: Ev): Integer {
+  return match Id(evt) {
+    Bumped(amount) => table (amount) {
+      (< 0) => 1
+      (> 0) => 2
+    }
+    Reset => 0
+  };
+}",
+            @"module Test.B
+
+union Other {
+  Bumped(Amount: String)
+  Reset
+}");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
     }
 
     // ------------------------------------------------------------------

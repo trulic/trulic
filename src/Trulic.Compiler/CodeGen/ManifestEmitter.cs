@@ -497,7 +497,8 @@ public static class ManifestEmitter
                 var parts = CommonEmitter.ResolveType(constructExpr.Type).Split('.');
                 foreach (var field in constructExpr.Assignments)
                 {
-                    var fieldPath = MapPath(field.Path);
+                    var fieldAccess = AccessPath($"__evt{i}", field.Path);
+                    var fieldLabel = string.Join(".", field.Path);
                     var fieldType = parts.Length >= 2 && field.Path.Count == 1
                         ? ResolveVariantFieldType(module, parts[0], parts[^1], field.Path[0])
                         : null;
@@ -506,12 +507,12 @@ public static class ManifestEmitter
                     string actualCast, expectedCast;
                     if (castType is not null)
                     {
-                        actualCast = $"({castType})(__evt{i}.{fieldPath})";
+                        actualCast = $"({castType})({fieldAccess})";
                         expectedCast = $"({castType})({expectedFieldCode})";
                     }
                     else
                     {
-                        actualCast = $"(object?)__evt{i}.{fieldPath}";
+                        actualCast = $"(object?){fieldAccess}";
                         expectedCast = $"(object?){expectedFieldCode}";
                     }
                     var cmpType = castType ?? "object?";
@@ -524,7 +525,7 @@ public static class ManifestEmitter
                     // renders through the same (object?)?.ToString() path as actual.
                     sb.AppendLine($"                    if (!System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast}))");
                     sb.AppendLine("                    {");
-                    sb.AppendLine($"                        ctx.Fail(((object?)__evt{i}.{fieldPath})?.ToString() ?? \"null\", ((object?)({expectedFieldCode}))?.ToString() ?? \"null\", \"{Escape($"events[{i}].{fieldPath}")}\");");
+                    sb.AppendLine($"                        ctx.Fail(((object?){fieldAccess})?.ToString() ?? \"null\", ((object?)({expectedFieldCode}))?.ToString() ?? \"null\", \"{Escape($"events[{i}].{fieldLabel}")}\");");
                     sb.AppendLine("                        return;");
                     sb.AppendLine("                    }");
                 }
@@ -989,7 +990,8 @@ public static class ManifestEmitter
             if (item.Field is not null)
             {
                 var field = item.Field;
-                var path = MapPath(field.Path);
+                var access = AccessPath(subjectVar, field.Path);
+                var label = string.Join(".", field.Path);
                 // Resolve the declared field type (walking through nested paths
                 // like Result.Items.length) so string literals coerce correctly
                 // into DateTime/Uuid/etc. — matches what the equality check
@@ -1000,17 +1002,17 @@ public static class ManifestEmitter
                 string actualCast, expectedCast;
                 if (castType is not null)
                 {
-                    actualCast = $"({castType})({subjectVar}.{path})";
+                    actualCast = $"({castType})({access})";
                     expectedCast = $"({castType})({expectedCode})";
                 }
                 else
                 {
-                    actualCast = $"(object?){subjectVar}.{path}";
+                    actualCast = $"(object?){access}";
                     expectedCast = $"(object?){expectedCode}";
                 }
                 var cmpType = castType ?? "object?";
                 sb.AppendLine($"                    if (__mismatch is null && !System.Collections.Generic.EqualityComparer<{cmpType}>.Default.Equals({actualCast}, {expectedCast}))");
-                sb.AppendLine($"                        __mismatch = \"{Escape(path)}\";");
+                sb.AppendLine($"                        __mismatch = \"{Escape(label)}\";");
             }
             else
             {
@@ -1325,8 +1327,23 @@ public static class ManifestEmitter
     private static string CoerceExpectation(AstNode value, TypeRef? targetType) =>
         ExpressionEmitter.EmitCoerced(value, targetType, typeUntypedNone: true);
 
-    /// <summary>Maps a Trulic intrinsic member name to its C# equivalent.</summary>
-    private static string MapMemberName(string name) => name == "length" ? "Length" : name;
+    /// <summary>
+    /// Emits the C# access expression for a verify expectation field path
+    /// rooted at <paramref name="receiver"/> (e.g. <c>is { Items.length: 3 }</c>).
+    /// A trailing <c>length</c> segment is the Trulic intrinsic and lowers
+    /// through <c>TrulicString.Length</c> (#375) — code points for a string
+    /// field, element count for a list — matching how
+    /// <see cref="ExpressionEmitter"/> lowers <c>.length</c> everywhere else.
+    /// </summary>
+    private static string AccessPath(string receiver, IReadOnlyList<string> path)
+    {
+        if (path.Count > 0 && path[^1] == "length")
+        {
+            var inner = string.Join(".", path.Take(path.Count - 1).Prepend(receiver));
+            return $"TrulicString.Length({inner})";
+        }
+        return string.Join(".", path.Prepend(receiver));
+    }
 
     /// <summary>Resolves a shape or entity field's declared type within the module.</summary>
     private static TypeRef? ResolveFieldType(ModuleDecl module, string typeName, string fieldName)
@@ -1364,10 +1381,6 @@ public static class ManifestEmitter
         }
         return lastResolved;
     }
-
-    /// <summary>Joins a field path, mapping each segment's intrinsic names.</summary>
-    private static string MapPath(IReadOnlyList<string> path) =>
-        string.Join(".", path.Select(MapMemberName));
 
     /// <summary>
     /// Escapes a string for safe embedding in a C# string literal.
@@ -1421,12 +1434,37 @@ public static class ManifestEmitter
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
         var events = ((ListExpr)assertion.Inputs[0]).Elements;
-        sb.AppendLine($"                    var __state = {EmittedTypeNames.ForProjection(projection.Name)}.Initial;");
-        foreach (var evt in events)
+        var reducer = EmittedTypeNames.ForProjection(projection.Name);
+        var eventType = CommonEmitter.ResolveType(projection.EventUnion);
+        var emittedEvents = events
+            .Select(evt => EmitProjectionEvent(evt, module, importedModules))
+            .ToList();
+
+        // #370: a projection with a declared contract folds through `Replay`,
+        // whose loop short-circuits on the first rejection — so a verify row
+        // exercises the real replay path, not a re-implementation of it.
+        if (projection.Rejects is not null)
         {
-            var emittedEvent = EmitProjectionEvent(evt, module, importedModules);
-            sb.AppendLine(
-                $"                    __state = {EmittedTypeNames.ForProjection(projection.Name)}.Apply(__state, {emittedEvent});");
+            var replay = $"{reducer}.Replay(new {eventType}[] {{ {string.Join(", ", emittedEvents)} }})";
+            if (assertion.Expected.RejectsValue is not null)
+            {
+                EmitRejectsCheck(sb, replay, assertion.Expected.RejectsValue);
+                return;
+            }
+
+            sb.AppendLine($"                    var __outcome = {replay};");
+            sb.AppendLine("                    if (__outcome.IsError)");
+            sb.AppendLine("                    {");
+            sb.AppendLine("                        ctx.Fail(__outcome.Error?.GetType().Name ?? \"<null>\", \"<folded state>\");");
+            sb.AppendLine("                        return;");
+            sb.AppendLine("                    }");
+            sb.AppendLine("                    var __state = __outcome.Value;");
+        }
+        else
+        {
+            sb.AppendLine($"                    var __state = {reducer}.Initial;");
+            foreach (var emittedEvent in emittedEvents)
+                sb.AppendLine($"                    __state = {reducer}.Apply(__state, {emittedEvent});");
         }
 
         var expected = assertion.Expected;

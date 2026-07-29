@@ -71,6 +71,15 @@ public static class DiagnosticCodes
     /// per the 2026-05-27 grilling on #42 — the semantic shifted from
     /// counting verify rows to counting distinct execution-trace
     /// fingerprints, but the diagnostic slot is reused.
+    /// <para>
+    /// Discharging the obligation needs the body to actually record that many
+    /// fingerprints, so every construct TCC charges should be recorded — which
+    /// is why match guards record their short-circuit outcome path (#403)
+    /// rather than relying on the arm index alone.
+    /// <c>BranchSites.AchievableDistinctTraces</c> models that count and the
+    /// runtime message quotes it as a hint when the requirement exceeds it;
+    /// the model is not a bound, so it never turns into a verdict.
+    /// </para>
     /// </summary>
     public const string InsufficientHappyPathDistinctTraces = "TRULIC3005";
 
@@ -736,30 +745,41 @@ public static class DiagnosticCodes
     /// severity mechanism). Guarded duplicates are exempt — a guarded arm never
     /// subsumes, so two arms on the same variant with distinct guards are not
     /// redundant. TRULIC2049 still covers arms shadowed by a wildcard; this is
-    /// the variant-duplicate case. Literal-value subsumption is out of scope
-    /// (gated on #373/#375); this code is variant-only.
+    /// the variant-duplicate case. Duplicate literal arms are handled by
+    /// TRULIC2087 (fail-closed); this code is variant-only.
     /// </summary>
     public const string RedundantVariantMatchArm = "TRULIC2086";
 
     /// <summary>
     /// Two <c>match</c> arms carry literal patterns (<c>Decimal</c> or
-    /// <c>String</c>) that the host C# compiler treats as value-equal, so the
-    /// emitted constant patterns collide and Roslyn rejects the second as
-    /// unreachable (CS8510) — a codegen crash shipped to the user (#377). Whether
-    /// Trulic itself considers such literals equal is <b>unspecified</b>, pending
-    /// the Decimal-equality (#373) and String-normalization (#375) decisions, so
-    /// the arms' reachability cannot be determined. Rather than emit uncompilable
-    /// C#, the match is refused at analysis with a located diagnostic (the #404
-    /// fail-closed pattern). This does <b>not</b> assert the second arm is dead —
-    /// that would pre-empt #373/#375; it refuses because the collision's meaning
-    /// is undecided. Band-2 non-overridable. Scoped to the specific
-    /// host-uncompilable case: value-equal <c>Decimal</c> (scale-insensitive) or
-    /// ordinal-equal <c>String</c> constant patterns.
+    /// <c>String</c>) that denote the same value, so the later arm is a
+    /// duplicate that can never match (#377). The equality rules are decided
+    /// and value-based: Decimal equality is scale-insignificant (#373 —
+    /// <c>1.0</c> and <c>1.00</c> are the <em>same</em> pattern) and String
+    /// comparison is ordinal (#375). The emitted constant patterns would also
+    /// collide in the host compiler (Roslyn rejects the second as unreachable,
+    /// CS8510), so the duplicate is refused at analysis with a located error
+    /// (the #404 fail-closed pattern) rather than shipped as uncompilable C#.
+    /// Band-2 non-overridable. Only an earlier <b>unguarded</b> literal
+    /// subsumes; guarded value-equal literals coexist and are exempt.
     /// </summary>
     public const string LiteralPatternHostCollision = "TRULIC2087";
 
     // Codes TRULIC2083/2084 and 2088 stay spare (2085–2087 taken by #377 above;
     // 2089–2091 by #399 below).
+
+    /// <summary>
+    /// A <c>with</c> update assigns a field named in a <c>transitions on</c>
+    /// block outside that block (#365) — directly (<c>o with { Status: … }</c>)
+    /// or through a deep path (<c>o with { Items[0].Status: … }</c>). Such a
+    /// write bypasses the transition graph entirely: <c>forbidden</c> edges,
+    /// documented as hard constraints, become trivially re-enterable. Transition
+    /// arrows are the only sanctioned mutation path for a governed field;
+    /// construction (<c>Order { Status: … }</c>) stays legal because it creates
+    /// initial state rather than traversing an edge. Hard error, band-2
+    /// non-overridable — a severity knob would void the graph's guarantee.
+    /// </summary>
+    public const string TransitionGovernedFieldWrite = "TRULIC2092";
 
     /// <summary>
     /// A <c>check</c> on a generic <c>shape</c>/<c>entity</c> applies a
@@ -785,9 +805,9 @@ public static class DiagnosticCodes
     /// <summary>
     /// An entity's identity field has a generic (type-argument-bearing) type —
     /// e.g. <c>Id: Wrapper&lt;Uuid&gt;</c> (#399 case 3). Identity must stay a
-    /// scalar or an alias key: a generic envelope as identity lands on the
-    /// unresolved entity-vs-structural equality algebra (#367) and has no host
-    /// persistence story for a composite wrapper key. Rejected alongside the
+    /// scalar or an alias key: an envelope's equality is one the SMT tier
+    /// refuses to expand (§3.7.5) and it has no host persistence story for a
+    /// composite wrapper key. Rejected alongside the
     /// existing optional (TRULIC2034) and collection (TRULIC2035) identity
     /// restrictions, naming the entity, the field, and its type. Loosening
     /// later (composite keys, #273) is non-breaking.
@@ -806,6 +826,110 @@ public static class DiagnosticCodes
     /// produced.
     /// </summary>
     public const string GenericFunctionForbidden = "TRULIC2091";
+
+    /// <summary>
+    /// <c>==</c>/<c>!=</c> — or a call argument against its declared parameter
+    /// — mixes two DISTINCT constrained aliases (#374): <c>userId ==
+    /// orderId</c> where both alias <c>Integer</c>, or passing an
+    /// <c>OrderId</c> where a <c>UserId</c> parameter is declared. Constrained
+    /// aliases are nominal (§3.3): both operands would silently widen to the
+    /// shared base and compare raw values, defeating the distinction the
+    /// aliases exist to create. Chain-related aliases (<c>type A: B</c> vs
+    /// <c>B</c>) are NOT siblings — <c>A</c> widens to <c>B</c> — and an
+    /// unresolvable operand type stays silent (honest refusal; the full
+    /// expression-level type checker remains future work). Hard error, band-2
+    /// non-overridable: a severity knob would re-open the sibling-<c>==</c>
+    /// hole. The fix is an explicit unwrap (<c>.Value</c>) when the raw values
+    /// are really meant to be compared.
+    /// </summary>
+    public const string DistinctAliasMixing = "TRULIC2093";
+
+    /// <summary>
+    /// <c>==</c>/<c>!=</c> compares a constrained alias with its own base type
+    /// (#374): <c>email == someString</c>, or against a base-typed literal
+    /// (<c>email == "junk"</c>). The base operand has not passed the alias's
+    /// validation, and post-#371 the emitted base→alias conversion THROWS on an
+    /// invalid base value — so what looks like a <c>false</c>-yielding
+    /// comparison is a host defect at the comparison site. Alias→base widening
+    /// stays implicit and legal everywhere else (arguments, <c>let</c>); only
+    /// the equality mix is refused. Hard error, band-2 non-overridable. The fix
+    /// is an explicit unwrap (<c>email.Value == s</c>) or widening the alias
+    /// through a base-annotated <c>let</c> first.
+    /// </summary>
+    public const string AliasBaseComparison = "TRULIC2094";
+
+    /// <summary>
+    /// A projection <c>init</c> block or <c>when</c> handler performs a
+    /// reject-capable operation — a <c>reject</c> statement, or a call to a
+    /// function that declares <c>rejects</c> — while the projection declares no
+    /// rejection contract (#370). A projection is a left fold with no error
+    /// channel unless it opts in, so such a handler has no defined result: the
+    /// emitted reducer would have to trap. The fix is to declare the union on
+    /// the header (<c>projection P handles E rejects U</c>), which makes the
+    /// fold's result <c>Result&lt;State, U&gt;</c> and short-circuits replay on
+    /// the first rejection; or to keep the projection total by moving the
+    /// fallible step into the domain function that runs before the event is
+    /// committed. The message names the offending operation. Hard error, band-2
+    /// non-overridable: totality is what makes a replay answerable.
+    /// </summary>
+    public const string ProjectionRejectionWithoutContract = "TRULIC2095";
+
+    /// <summary>
+    /// A union / error variant is applied positionally with the wrong number of
+    /// arguments — <c>Circle(a, b)</c> against <c>Circle(Radius: Integer)</c>,
+    /// <c>Point(x)</c> against a unit variant, or <c>Shape.Circle()</c> in value
+    /// position (#586). Positional application is legal only at 0–1 payload
+    /// fields (arity ≥ 2 is TRULIC2067's named-record rule), so this is the code
+    /// that owns argument count wherever the positional form is sanctioned. It
+    /// applies equally to construction and to a <c>match</c> / <c>table</c>
+    /// pattern that destructures the payload — one is the mirror of the other.
+    /// <para>
+    /// Without it the mismatch reached codegen, where no lowering can invent or
+    /// drop a payload field, and the author saw only a raw Roslyn error
+    /// (CS0246 / CS1501) over generated C# they never wrote. Hard error, band-2
+    /// non-overridable: a severity knob would ship uncompilable host code. The
+    /// message names the variant, its declared payload fields, and the argument
+    /// count written.
+    /// </para>
+    /// <para>
+    /// Band-2 membership is by numeric range, not by an explicit list — only
+    /// the three deliberately-overridable band-2 codes are named in
+    /// <c>ConfigSeverityPolicy.trulic</c>, and everything else in the band
+    /// falls through its <c>(2, _) =&gt; false</c> row. So this code is
+    /// non-overridable without any policy change.
+    /// </para>
+    /// </summary>
+    public const string PositionalVariantArity = "TRULIC2096";
+
+    /// <summary>
+    /// A <c>match</c> carries a guarded arm and nothing else closes it (#587).
+    /// A guard is an arbitrary runtime predicate, so a guarded arm — including a
+    /// guarded wildcard <c>_ when p</c> — can fail to fire: when every guard is
+    /// false no arm matches and the emitted C# <c>switch</c> falls through to
+    /// the synthesised
+    /// <c>throw new InvalidOperationException("Non-exhaustive match")</c> arm,
+    /// an unhandled defect with no Trulic diagnostic. Only <b>unguarded</b> arms
+    /// can close a match: an unguarded wildcard, an unguarded total arm per
+    /// union variant, or both Boolean literals on a Boolean subject. The fix is
+    /// an unguarded catch-all after the guarded arms. Hard error, band-2
+    /// non-overridable — totality is the "no unhandled defects" floor, not a
+    /// style preference. The message names the match subject and the offending
+    /// guarded arm; the location is the arm.
+    /// <para>
+    /// Distinct from TRULIC2077, which names <i>which</i> union variant is
+    /// uncovered and stays an advisory warning: TRULIC2097 is the totality
+    /// verdict and fires for primitive subjects too, where no variant list
+    /// exists to enumerate.
+    /// </para>
+    /// <para>
+    /// Band-2 membership is by numeric range, not by an explicit list — only
+    /// the three deliberately-overridable band-2 codes are named in
+    /// <c>ConfigSeverityPolicy.trulic</c>, and everything else in the band
+    /// falls through its <c>(2, _) =&gt; false</c> row. So this code is
+    /// non-overridable without any policy change.
+    /// </para>
+    /// </summary>
+    public const string GuardedArmCannotCloseMatch = "TRULIC2097";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

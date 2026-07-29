@@ -3,6 +3,7 @@ Trulic.Runtime.DomainOutcome<T>.Equals(Trulic.Runtime.DomainOutcome<T>? other) -
 override Trulic.Runtime.DomainOutcome<T>.GetHashCode() -> int
 Trulic.Runtime.Option<T>.Filter(System.Func<T, bool>! predicate) -> Trulic.Runtime.Option<T>
 Trulic.Runtime.Option<T>.GetOrElse(System.Func<T>! fallback) -> T
+Trulic.Runtime.Option<T>.Fold<TResult>(TResult ifNone, System.Func<T, TResult>! fold) -> TResult
 Trulic.Runtime.Result<T, E>.MapError<EResult>(System.Func<E, EResult>! mapError) -> Trulic.Runtime.Result<T, EResult>
 Trulic.Runtime.Option<T>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
 Trulic.Runtime.Result<T, E>.ToString(string? format, System.IFormatProvider? formatProvider) -> string!
@@ -88,6 +89,7 @@ static Trulic.Runtime.Verification.VerificationContext.RecordBinding<T>(int bind
 static Trulic.Runtime.Verification.VerificationContext.RecordBindingPii<T>(int bindingId, string! name, T value) -> void
 static Trulic.Runtime.Verification.VerificationContext.RecordBranch(int branchId, int outcomeId) -> void
 static Trulic.Runtime.Verification.VerificationContext.RecordBranchTaken(int branchId, int outcomeId) -> bool
+static Trulic.Runtime.Verification.VerificationContext.RecordGuard(int branchId, int falseOutcomeId, int trueOutcomeId, bool value) -> bool
 static Trulic.Runtime.Verification.VerificationContext.SetCurrent(Trulic.Runtime.Verification.IVerificationRunContext? context) -> void
 static Trulic.Runtime.Verification.VerificationContext.WithBinding<T>(int bindingId, string! name, T value) -> T
 static Trulic.Runtime.Verification.VerificationContext.WithBranch<T>(int branchId, int outcomeId, T value) -> T
@@ -95,7 +97,9 @@ Trulic.Runtime.Verification.VerificationContext
 *REMOVED*Trulic.Runtime.TrulicList<T>.Get(int index) -> T
 *REMOVED*Trulic.Runtime.TrulicList<T>.SetItem(int index, T value) -> Trulic.Runtime.TrulicList<T>
 *REMOVED*Trulic.Runtime.TrulicList<T>.UpdateItem(int index, System.Func<T, T>! update) -> Trulic.Runtime.TrulicList<T>
-Trulic.Runtime.TrulicList<T>.Get(long index) -> T
+Trulic.Runtime.TrulicList<T>.Get(long index) -> Trulic.Runtime.Option<T>
+Trulic.Runtime.TrulicList<T>.Set(long index, T value) -> Trulic.Runtime.TrulicList<T>
+Trulic.Runtime.TrulicList<T>.this[long index].get -> T
 Trulic.Runtime.TrulicList<T>.SetItem(long index, T value) -> Trulic.Runtime.TrulicList<T>
 Trulic.Runtime.TrulicList<T>.UpdateItem(long index, System.Func<T, T>! update) -> Trulic.Runtime.TrulicList<T>
 Trulic.Runtime.TrulicMath
@@ -115,3 +119,12 @@ static Trulic.Runtime.TrulicList.Repeat<T>(T item, long count) -> Trulic.Runtime
 Trulic.Runtime.ValidationError.ValidationError(string! Path, string! Code, string? Message = null) -> void
 Trulic.Runtime.ValidationError.Message.get -> string?
 override Trulic.Runtime.ValidationError.ToString() -> string!
+Trulic.Runtime.TrulicString
+static Trulic.Runtime.TrulicString.Length(string! value) -> int
+static Trulic.Runtime.TrulicString.Length<T>(T[]! array) -> int
+static Trulic.Runtime.TrulicString.Length<T>(Trulic.Runtime.TrulicList<T> list) -> int
+static Trulic.Runtime.TrulicString.Length<TKey, TValue>(Trulic.Runtime.TrulicMap<TKey, TValue> map) -> int
+static Trulic.Runtime.TrulicString.Nfc(string! value) -> string!
+static Trulic.Runtime.TrulicString.TryNfc(string! value, out string! normalized) -> bool
+Trulic.Runtime.TrulicSort
+static Trulic.Runtime.TrulicSort.TrulicSortBy<TSource, TKey>(this System.Collections.Generic.IEnumerable<TSource>! source, System.Func<TSource, TKey>! keySelector) -> System.Collections.Generic.IEnumerable<TSource>!

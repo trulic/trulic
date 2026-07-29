@@ -25,6 +25,13 @@ public static class TraceCoverageChecker
     /// executed rows) so callers can attribute it to a document. Functions
     /// with no executed rows are skipped, so the check is sound on the
     /// incremental path where only affected functions run.
+    /// <para>
+    /// When the requirement exceeds
+    /// <see cref="BranchSites.AchievableDistinctTraces"/>, the message adds
+    /// that modelled limit as a hint that the obligation may be unreachable.
+    /// It is a hint, not a verdict: that counter models the recorded decision
+    /// points and can undercount what the body really records.
+    /// </para>
     /// </summary>
     public static IReadOnlyList<(string File, CompilerDiagnostic Diagnostic)> Check(
         IReadOnlyList<ModuleDecl> modules,
@@ -63,9 +70,22 @@ public static class TraceCoverageChecker
 
                 if (distinctTraces < required)
                 {
+                    // Surface the modelled limit when the requirement exceeds
+                    // it, as a possibility rather than a verdict (#403):
+                    // AchievableDistinctTraces models the recorded decision
+                    // points and is neither an upper nor a lower bound on what
+                    // the body can really record, so an impossibility claim
+                    // could tell an author to rewrite working code. The
+                    // actionable advice stays first either way, and the count is
+                    // reported as the model's own figure — not "at most", which
+                    // would smuggle the upper-bound claim back into the wording.
+                    var achievable = BranchSites.AchievableDistinctTraces(func);
+                    var advice = achievable < required
+                        ? $"; add row(s) that exercise different paths — though the decision points this checker models for '{func.Name}' account for {achievable} distinct trace(s), so the requirement may not be reachable at all"
+                        : "; add row(s) that exercise different paths";
                     extra.Add((resultsForFunc[0].SourceFile, new CompilerDiagnostic(
                         Code: DiagnosticCodes.InsufficientHappyPathDistinctTraces,
-                        Message: $"Function '{func.Name}' requires {required} distinct happy-path execution trace(s) (TCC-scaled) but the executed verify rows produced only {distinctTraces}; add row(s) that exercise different paths",
+                        Message: $"Function '{func.Name}' requires {required} distinct happy-path execution trace(s) (TCC-scaled) but the executed verify rows produced only {distinctTraces}{advice}",
                         Severity: DiagnosticSeverity.Error,
                         Location: func.Location)));
                 }

@@ -22,37 +22,68 @@ public class TrulicListTests
         Assert.Equal(2, list.Length);
     }
 
+    // --- Get: Option-returning lookup mirroring TrulicMap.Get (#393) ---
+
     [Fact]
-    public void Get_ReturnsCorrectElement()
+    public void Get_InRange_ReturnsSome()
     {
         var list = TrulicList.Of(10, 20, 30);
-        Assert.Equal(10, list.Get(0));
-        Assert.Equal(20, list.Get(1));
-        Assert.Equal(30, list.Get(2));
+        Assert.Equal(Option.Some(10), list.Get(0));
+        Assert.Equal(Option.Some(20), list.Get(1));
+        Assert.Equal(Option.Some(30), list.Get(2));
     }
 
     [Fact]
-    public void Get_OutOfBounds_Throws()
+    public void Get_OutOfBounds_ReturnsNone()
     {
         var list = TrulicList.Of(1);
-        Assert.Throws<ArgumentOutOfRangeException>(() => list.Get(5));
+        Assert.True(list.Get(1).IsNone);
+        Assert.True(list.Get(5).IsNone);
+        Assert.True(list.Get(-1).IsNone);
     }
 
-    // --- Unified out-of-bounds exception (#475) ---
+    [Fact]
+    public void Get_IndexBeyondIntRange_ReturnsNone()
+    {
+        // Indices are Trulic `Integer` (64-bit); any index outside [0, Length)
+        // is the same miss — including indices beyond int range.
+        var list = TrulicList.Of(1);
+        Assert.True(list.Get(long.MaxValue).IsNone);
+        Assert.True(list.Get(long.MinValue).IsNone);
+    }
 
     [Fact]
-    public void Get_NegativeIndex_ThrowsArgumentOutOfRange() =>
-        Assert.Throws<ArgumentOutOfRangeException>(() => TrulicList.Of(1).Get(-1));
+    public void Get_OnEmptyList_ReturnsNone() =>
+        Assert.True(TrulicList.Empty<int>().Get(0).IsNone);
+
+    // --- Indexer: the checked-throw defect path (#393, §3.11) ---
 
     [Fact]
-    public void Get_IndexBeyondIntRange_ThrowsArgumentOutOfRange()
+    public void Indexer_InRange_ReturnsElement()
+    {
+        var list = TrulicList.Of(10, 20, 30);
+        Assert.Equal(10, list[0]);
+        Assert.Equal(20, list[1]);
+        Assert.Equal(30, list[2]);
+    }
+
+    [Fact]
+    public void Indexer_OutOfBounds_ThrowsArgumentOutOfRange()
+    {
+        var list = TrulicList.Of(1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => list[5]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => list[-1]);
+    }
+
+    [Fact]
+    public void Indexer_IndexBeyondIntRange_ThrowsArgumentOutOfRange()
     {
         // #475: `checked((int)index)` split out-of-bounds across two exception
         // types — OverflowException for indices > int.MaxValue. A handler
         // written against ArgumentOutOfRangeException missed it. Unified.
         var list = TrulicList.Of(1);
-        Assert.Throws<ArgumentOutOfRangeException>(() => list.Get(long.MaxValue));
-        Assert.Throws<ArgumentOutOfRangeException>(() => list.Get(long.MinValue));
+        Assert.Throws<ArgumentOutOfRangeException>(() => list[long.MaxValue]);
+        Assert.Throws<ArgumentOutOfRangeException>(() => list[long.MinValue]);
     }
 
     [Fact]
@@ -71,7 +102,7 @@ public class TrulicListTests
     [Fact]
     public void OutOfBounds_Message_NamesIndexAndLength()
     {
-        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => TrulicList.Of(1, 2).Get(7));
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() => TrulicList.Of(1, 2)[7]);
         Assert.Equal("index", ex.ParamName);
         Assert.Contains("7", ex.Message, StringComparison.Ordinal);
         Assert.Contains("2", ex.Message, StringComparison.Ordinal);
@@ -156,26 +187,60 @@ public class TrulicListTests
     {
         var list = TrulicList.Of("a", "b", "c");
         Assert.Equal(3, list.Length);
-        Assert.Equal("b", list.Get(1));
+        Assert.Equal("b", list[1]);
         Assert.True(list.Contains("c"));
         Assert.False(list.Contains("d"));
     }
 
-    // --- SetItem / UpdateItem ---
+    // --- Set / SetItem / UpdateItem ---
 
     [Fact]
     public void SetItem_ReplacesElement()
     {
         var list = TrulicList.Of(1, 2, 3).SetItem(1, 99);
-        Assert.Equal(99, list.Get(1));
+        Assert.Equal(99, list[1]);
         Assert.Equal(3, list.Length);
+    }
+
+    [Fact]
+    public void Set_ReplacesElement_OriginalUntouched()
+    {
+        // `Set` is the compile target of the `.set` intrinsic (#577): replace
+        // at an index that must exist, returning a new list.
+        var original = TrulicList.Of(1, 2, 3);
+        var modified = original.Set(1, 99);
+        Assert.Equal(TrulicList.Of(1, 99, 3), modified);
+        Assert.Equal(TrulicList.Of(1, 2, 3), original);
+    }
+
+    [Fact]
+    public void Set_OutOfBounds_ThrowsArgumentOutOfRange()
+    {
+        // Unlike Map.Set, which inserts an absent key, a list cannot extend:
+        // an out-of-range index is a defect (§3.11) — one exception type even
+        // beyond int range (#475).
+        var list = TrulicList.Of(1);
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.Set(5, 9));
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.Set(-1, 9));
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.Set(long.MaxValue, 9));
+        Assert.Throws<ArgumentOutOfRangeException>(() => list.Set(long.MinValue, 9));
+    }
+
+    [Fact]
+    public void Set_OutOfBounds_Message_NamesIndexAndLength()
+    {
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(
+            () => TrulicList.Of(1, 2).Set(7, 9));
+        Assert.Equal("index", ex.ParamName);
+        Assert.Contains("7", ex.Message, StringComparison.Ordinal);
+        Assert.Contains("2", ex.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public void UpdateItem_TransformsElement()
     {
         var list = TrulicList.Of(10, 20, 30).UpdateItem(2, x => x * 10);
-        Assert.Equal(300, list.Get(2));
+        Assert.Equal(300, list[2]);
     }
 
     [Fact]
@@ -207,7 +272,7 @@ public class TrulicListTests
         // entirely for non-nullable value types (codegen hot path).
         TrulicList<int> list = System.Collections.Immutable.ImmutableList.Create(1, 2, 3);
         Assert.Equal(3, list.Length);
-        Assert.Equal(2, list.Get(1));
+        Assert.Equal(2, list[1]);
     }
 
     [Fact]
@@ -256,6 +321,11 @@ public class TrulicListTests
     public void SetItem_NullValue_ThrowsArgumentNullException() =>
         Assert.Equal("value", Assert.Throws<ArgumentNullException>(
             () => TrulicList.Of("a").SetItem(0, null!)).ParamName);
+
+    [Fact]
+    public void Set_NullValue_ThrowsArgumentNullException() =>
+        Assert.Equal("value", Assert.Throws<ArgumentNullException>(
+            () => TrulicList.Of("a").Set(0, null!)).ParamName);
 
     [Fact]
     public void Repeat_NullItem_ThrowsArgumentNullException_ForAnyCount()

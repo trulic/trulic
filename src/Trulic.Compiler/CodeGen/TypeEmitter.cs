@@ -52,9 +52,14 @@ public static class TypeEmitter
         }
         sb.AppendLine();
 
-        // IComparable
+        // IComparable. String-backed aliases compare ordinally (#375):
+        // Comparer<string>.Default is string.CompareTo = CurrentCulture, which
+        // sorts differently per machine locale and disagrees with the ordinal
+        // `==` — collation is a presentation concern, not a domain one.
         sb.AppendLine($"    public int CompareTo({name} other) => ");
-        sb.AppendLine($"        Comparer<{baseType}>.Default.Compare(Value, other.Value);");
+        sb.AppendLine(baseType == "string"
+            ? "        string.CompareOrdinal(Value, other.Value);"
+            : $"        Comparer<{baseType}>.Default.Compare(Value, other.Value);");
         sb.AppendLine();
 
         // Comparison operators

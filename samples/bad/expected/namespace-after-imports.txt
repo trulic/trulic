@@ -1,0 +1,7 @@
+error[TRULIC1010]: the `namespace` clause has been removed from the language; the emit namespace is configured only in trulic.json (`namespace_prefix`)
+  --> namespace-after-imports.trulic:5:1
+  |
+5 | namespace Acme.Billing
+  | ^^^^^^^^^^^^^^^^^^^^^^ removed `namespace` clause
+  |
+help: delete the clause, or move its value to `namespace_prefix` in trulic.json; `compile fix` strips it automatically

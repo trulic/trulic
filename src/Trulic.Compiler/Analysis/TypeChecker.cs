@@ -53,7 +53,7 @@ public sealed class TypeChecker
                     CheckFunction(f);
                     break;
                 case ProjectionDecl p:
-                    CheckTypeRef(p.EventUnion);
+                    CheckProjection(p);
                     break;
                 case TagDecl t:
                     CheckTag(t);
@@ -63,6 +63,7 @@ public sealed class TypeChecker
 
         // Rejection call-graph analysis: check rejection type compatibility across calls
         CheckRejectionCallGraph(module);
+        CheckProjectionRejections(module);
 
         return _diagnostics;
     }
@@ -814,19 +815,10 @@ public sealed class TypeChecker
     // Rejection call-graph analysis
     // -----------------------------------------------------------------------
 
-    /// <summary>A resolvable call written in a function body: the call node
-    /// (its identity distinguishes sites that share a callee name), the
-    /// optional qualifier written before the name (an import alias or module
-    /// path), and the short callee name.</summary>
-    private readonly record struct RejectionCallSite(CallExpr Call, string? Qualifier, string Name);
-
     private void CheckRejectionCallGraph(ModuleDecl module)
     {
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
-        var functionsByName = new Dictionary<string, FunctionDecl>();
-        foreach (var f in functions)
-            if (!functionsByName.ContainsKey(f.Name))
-                functionsByName[f.Name] = f;
+        var functionsByName = RejectionSites.IndexModuleFunctions(module);
 
         foreach (var func in functions)
         {
@@ -837,11 +829,11 @@ public sealed class TypeChecker
             // not by callee name — one handled `match Parse(x)` must not
             // suppress a different, unhandled `Parse(x)` elsewhere in the same
             // function (#468(a)).
-            var handledSites = new HashSet<CallExpr>(ReferenceComparer<CallExpr>.Instance);
-            foreach (var site in FindMatchSubjectCallSites(func.Body))
+            var handledSites = RejectionSites.NewCallSiteSet();
+            foreach (var site in RejectionSites.FindMatchSubjectCallSites(func.Body))
                 handledSites.Add(site);
 
-            foreach (var site in FindCallSites(func.Body))
+            foreach (var site in RejectionSites.FindCallSites(func.Body))
             {
                 if (handledSites.Contains(site.Call))
                     continue;
@@ -888,96 +880,174 @@ public sealed class TypeChecker
     /// (<c>Lib.Validation.Risky</c>). Returns <c>null</c> when nothing resolves
     /// — a variant constructor or an out-of-scope name.
     /// </summary>
-    private FunctionDecl? ResolveCallee(string? qualifier, string name, Dictionary<string, FunctionDecl> functionsByName)
+    private FunctionDecl? ResolveCallee(string? qualifier, string name, Dictionary<string, FunctionDecl> functionsByName) =>
+        RejectionSites.ResolveCallee(qualifier, name, _symbols, functionsByName);
+
+    // -----------------------------------------------------------------------
+    // Projections (#370) — the declared error channel
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// A projection's <c>rejects</c> clause obeys the same rule a function's
+    /// does: it must name an error declaration (or a built-in error union).
+    /// </summary>
+    private void CheckProjection(ProjectionDecl projection)
     {
-        if (qualifier is null)
+        CheckTypeRef(projection.EventUnion);
+
+        if (projection.Rejects is null)
+            return;
+
+        CheckTypeRef(projection.Rejects, includeErrorTypes: true);
+        var resolved = _symbols.ResolveType(projection.Rejects.Name, includeErrorTypes: true);
+        if (resolved is not null
+            && resolved.Declaration is not ErrorDecl
+            && resolved.Declaration is not BuiltInMarker)
         {
-            if (functionsByName.TryGetValue(name, out var local))
-                return local;
-            return _symbols.ResolveFunction(name)?.Declaration as FunctionDecl;
+            _diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.TypeMismatch,
+                $"Projection '{projection.Name}' rejects type '{projection.Rejects.Name}' which is not an error declaration",
+                DiagnosticSeverity.Error,
+                projection.Rejects.Location));
+        }
+    }
+
+    /// <summary>
+    /// The projection half of the rejection call graph (#370). A projection is
+    /// a total <c>(State, Event) -&gt; State</c> fold unless it declares an
+    /// error channel, so a reject-capable operation in a <c>when</c> handler —
+    /// a <c>reject</c> statement, or a call to a function that rejects — is
+    /// <see cref="DiagnosticCodes.ProjectionRejectionWithoutContract"/> when no
+    /// contract is declared, and must agree with the declared union when one is
+    /// (<see cref="DiagnosticCodes.IncompatibleRejection"/>, exactly as for a
+    /// function). The <c>init</c> block is the fold's identity element: it takes
+    /// no event, so it stays total under either regime and its emitted
+    /// <c>Initial</c> is a plain state value.
+    /// </summary>
+    private void CheckProjectionRejections(ModuleDecl module)
+    {
+        var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
+        if (projections.Count == 0)
+            return;
+
+        var functionsByName = RejectionSites.IndexModuleFunctions(module);
+
+        foreach (var projection in projections)
+        {
+            CheckProjectionRoot(projection, projection.InitBlock, site: null, functionsByName);
+            foreach (var handler in projection.Handlers)
+                CheckProjectionRoot(projection, handler.Body, handler, functionsByName);
+        }
+    }
+
+    /// <summary>
+    /// Walks one projection code root — the <c>init</c> block
+    /// (<paramref name="site"/> null) or a <c>when</c> handler — reporting every
+    /// reject-capable operation it contains, not just the first.
+    /// </summary>
+    private void CheckProjectionRoot(
+        ProjectionDecl projection,
+        Block body,
+        WhenHandler? site,
+        Dictionary<string, FunctionDecl> functionsByName)
+    {
+        var where = site is null
+            ? "init block"
+            : $"handler for '{site.EventVariantName}'";
+        // `init` is never allowed a rejection channel — see CheckProjectionRejections.
+        var contract = site is null ? null : projection.Rejects;
+
+        foreach (var reject in RejectionSites.FindRejectStatements(body))
+        {
+            if (contract is not null)
+                continue; // variant membership is ContractValidator's obligation
+            var written = DescribeRejection(reject.Error);
+            _diagnostics.Add(NoContract(projection, where, $"rejects '{written}'",
+                UnionOf(written), reject.Location, site is null));
         }
 
-        if (_symbols.ResolveFunction(qualifier + "." + name)?.Declaration is FunctionDecl direct)
-            return direct;
+        // A call whose result is the subject of a `match` is explicitly handled
+        // — the same site-identity rule the function call graph uses.
+        var handled = RejectionSites.NewCallSiteSet();
+        foreach (var subject in RejectionSites.FindMatchSubjectCallSites(body))
+            handled.Add(subject);
 
-        var lastSegment = LastSegment(qualifier);
-        if (!string.Equals(lastSegment, qualifier, StringComparison.Ordinal)
-            && _symbols.ResolveFunction(lastSegment + "." + name)?.Declaration is FunctionDecl viaLastSegment)
-            return viaLastSegment;
-
-        return null;
-    }
-
-    private static string LastSegment(string qualified)
-    {
-        var idx = qualified.LastIndexOf('.');
-        return idx < 0 ? qualified : qualified.Substring(idx + 1);
-    }
-
-    /// <summary>Reference-identity comparer so a value-equality record (every
-    /// AST node) can key a set on node identity rather than structural
-    /// equality.</summary>
-    private sealed class ReferenceComparer<T> : IEqualityComparer<T> where T : class
-    {
-        public static readonly ReferenceComparer<T> Instance = new();
-        public bool Equals(T? a, T? b) => ReferenceEquals(a, b);
-        public int GetHashCode(T obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
-    }
-
-    /// <summary>
-    /// Yields every <see cref="CallExpr"/> that is the direct subject of a
-    /// <c>match</c> — these are explicitly handled. Yields the call node itself
-    /// (not its name), so the caller keys handled state on site identity, and
-    /// regardless of whether the subject was written bare (<c>Parse(x)</c>) or
-    /// qualified (<c>E1.Parse(x)</c>). The traversal recurses through the shared
-    /// <see cref="AstWalk.Children"/> surface, so a match nested in any
-    /// expression form is reached.
-    /// </summary>
-    private static IEnumerable<CallExpr> FindMatchSubjectCallSites(AstNode node)
-    {
-        if (node is MatchExpr { Subject: CallExpr subjectCall })
-            yield return subjectCall;
-        foreach (var child in AstWalk.Children(node))
-            foreach (var site in FindMatchSubjectCallSites(child))
-                yield return site;
-    }
-
-    /// <summary>
-    /// Yields every resolvable call site in an expression tree: calls whose
-    /// target is a bare identifier (<c>Fn(x)</c>) or a qualified identifier
-    /// (<c>E1.Fn(x)</c> — an import alias or module path). Qualified targets
-    /// were previously invisible, so an alias-qualified rejecter escaped the
-    /// call-graph obligations entirely (#468(b)). UFCS member calls are lowered
-    /// to bare static calls before this runs, so member-access targets carry no
-    /// resolvable rejection callee.
-    /// <para>
-    /// The walk recurses through the shared <see cref="AstWalk.Children"/>
-    /// surface — including the call's own children (target and arguments) — so
-    /// a rejecter reached through any expression form (if-expression branch,
-    /// list element, unary/index/table position, …) is seen, closing the
-    /// hand-enumerated-node-kinds hole in the #468 follow-up.
-    /// </para>
-    /// </summary>
-    private static IEnumerable<RejectionCallSite> FindCallSites(AstNode node)
-    {
-        if (node is CallExpr call)
+        foreach (var callSite in RejectionSites.FindCallSites(body))
         {
-            switch (call.Target)
+            if (handled.Contains(callSite.Call))
+                continue;
+
+            var callee = ResolveCallee(callSite.Qualifier, callSite.Name, functionsByName);
+            if (callee is null)
+                continue;
+
+            var calleeRejects = ExternContracts.GetEffectiveRejects(callee);
+            if (calleeRejects is null)
+                continue;
+
+            var written = callSite.Qualifier is null
+                ? callSite.Name
+                : callSite.Qualifier + "." + callSite.Name;
+
+            if (contract is null)
             {
-                case IdentifierExpr id:
-                    yield return new RejectionCallSite(call, null, id.Name);
-                    break;
-                case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
-                    yield return new RejectionCallSite(
-                        call,
-                        string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)),
-                        qid.Parts[^1]);
-                    break;
+                _diagnostics.Add(NoContract(projection, where,
+                    $"calls '{written}' which rejects '{calleeRejects.Name}'",
+                    calleeRejects.Name, callSite.Call.Location, site is null));
+            }
+            else if (!string.Equals(contract.Name, calleeRejects.Name, StringComparison.Ordinal))
+            {
+                _diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.IncompatibleRejection,
+                    $"Projection '{projection.Name}' rejects '{contract.Name}' but {where} calls "
+                    + $"'{written}' which rejects '{calleeRejects.Name}'; use match to handle the rejection",
+                    DiagnosticSeverity.Error,
+                    callSite.Call.Location));
             }
         }
-
-        foreach (var child in AstWalk.Children(node))
-            foreach (var site in FindCallSites(child))
-                yield return site;
     }
+
+    /// <summary>Builds the no-contract diagnostic. The <c>init</c> wording says
+    /// the initial state must be total (declaring a contract does not help);
+    /// a handler's names the contract as the fix.</summary>
+    private static Diagnostic NoContract(
+        ProjectionDecl projection, string where, string operation, string unionHint,
+        SourceLocation location, bool isInit)
+    {
+        var message = isInit
+            ? $"Projection '{projection.Name}' {where} {operation}; a projection's initial state must be total"
+            : $"Projection '{projection.Name}' {where} {operation}, but '{projection.Name}' declares no rejects clause";
+        var help = isInit
+            ? "the `rejects` contract covers `when` handlers only — the fold's identity "
+              + "element takes no event and cannot fail"
+            : "a projection fold is total unless it opts in: "
+              + $"`projection {projection.Name} handles {projection.EventUnion.Format()} rejects {unionHint}`";
+        return new Diagnostic(
+            DiagnosticCodes.ProjectionRejectionWithoutContract,
+            message,
+            DiagnosticSeverity.Error,
+            location)
+        {
+            Help = help,
+        };
+    }
+
+    /// <summary>The union half of a written <c>Union.Variant</c> rejection, so
+    /// the suggested header names the union the author already reached for.</summary>
+    private static string UnionOf(string written)
+    {
+        var dot = written.IndexOf('.');
+        return dot <= 0 ? "SomeError" : written.Substring(0, dot);
+    }
+
+    /// <summary>The full <c>Union.Variant</c> spelling of a rejection value, for
+    /// a diagnostic that must name the offending operation.</summary>
+    private static string DescribeRejection(AstNode error) => error switch
+    {
+        QualifiedIdentifierExpr q => string.Join(".", q.Parts),
+        IdentifierExpr id => id.Name,
+        CallExpr call => DescribeRejection(call.Target),
+        ConstructExpr construct => construct.Type.Name,
+        _ => "an error",
+    };
 }

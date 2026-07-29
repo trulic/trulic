@@ -72,6 +72,34 @@ public class UndefinedReferenceAnalyzerTests
     }
 
     [Fact]
+    public void NfdReference_ToNfcDeclaration_Resolves()
+    {
+        // #579: identifiers are NFC-normalized at lex time, so a function
+        // declared with a precomposed "Caf\u00e9" (NFC) and referenced with the
+        // decomposed spelling (NFD, e + combining U+0301 — editors differ)
+        // is ONE symbol, not a baffling undefined-symbol error between two
+        // visually identical names.
+        var diags = Analyze("module Test.Undef\n"
+            + "pure Caf\u00e9(raw: Integer): Integer { return raw; }\n"
+            + "pure Use(x: Integer): Integer {\n"
+            + "  return Cafe\u0301(x);\n"
+            + "}\n");
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void NfcReference_ToNfdDeclaration_Resolves()
+    {
+        // The mirror direction: declared NFD, referenced NFC.
+        var diags = Analyze("module Test.Undef\n"
+            + "pure Cafe\u0301(raw: Integer): Integer { return raw; }\n"
+            + "pure Use(x: Integer): Integer {\n"
+            + "  return Caf\u00e9(x);\n"
+            + "}\n");
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
     public void BareErrorVariantConstructorCall_NoDiagnostic()
     {
         // Alias checks construct rejection variants bare (`InvalidUserId(...)`),
@@ -151,6 +179,160 @@ public class UndefinedReferenceAnalyzerTests
             }
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact(Skip = "Requires #594: expression-shaped match arm bodies are never walked")]
+    public void UndefinedName_InExpressionShapedArmBody_ProducesTRULIC2002()
+    {
+        // Walk has no ExprStatement/Return/Let/Reject/Emit case — those live in
+        // WalkStatement — so an arm whose body is an EXPRESSION is never
+        // effectively checked and this yields zero diagnostics today. The
+        // block-bodied spelling of the same arm IS checked, so the two
+        // spellings disagree. Filed as #594 rather than fixed here: turning the
+        // check on lights up a body position never checked before, corpus-wide,
+        // as a hard error.
+        var diags = Analyze("""
+            module Test.Undef
+            union Shape { Circle(Radius: Integer), Point }
+            pure A(s: Shape): Integer {
+              return match s {
+                Point => zzzUndefinedInArmBody
+                _ => 0
+              };
+            }
+            """);
+        Assert.Contains(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void NamedRecordPatternBindings_InArmGuardAndBlockBody_NoDiagnostic()
+    {
+        // ADR-0013's named-record destructure binds payload values exactly as
+        // the positional form does — `Rect { Width: w }` binds `w`. The binder
+        // (ExpressionTypes.ArmBoundNames) has always known that; this analyzer
+        // re-derived the bindings and handled only the positional form, so the
+        // named form's bindings were invisible and every use raised a false
+        // TRULIC2002 (#586).
+        //
+        // Both halves are load-bearing, which took care to arrange. The GUARD
+        // half always was: a two-field variant CANNOT be destructured
+        // positionally (TRULIC2067), so the named form is the only way to guard
+        // over its payload. The BODY half was NOT — an expression-shaped arm
+        // body is never walked (#594), so a binding used there would have
+        // produced no diagnostic either way and the assertion passed
+        // vacuously. The bodies below are therefore BLOCKS, which do route
+        // through WalkStatement and would report an unbound `w` / `h` / `r`.
+        var diags = Analyze("""
+            module Test.Undef
+            union Shape { Circle(Radius: Integer), Rect(Width: Integer, Height: Integer) }
+            pure Describe(s: Shape): Integer {
+              match s {
+                Rect { Width: w, Height: h } when h > w => {
+                  return h - w;
+                }
+                Rect { Width: w, Height: h } => {
+                  return w * h;
+                }
+                Circle { Radius: r } => {
+                  return r;
+                }
+              };
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void TableRowPatternBindings_InRowResult_NoDiagnostic()
+    {
+        // A `table` row destructures with the same pattern grammar a match arm
+        // uses, and the emitted switch binds the payload identically — but the
+        // analyzer's TableExpr case skipped row-pattern bindings outright, on
+        // the stated assumption that "row patterns are literals / comparison
+        // predicates over the inputs, not value references". Variant
+        // destructuring falsifies that, so `r` raised a false TRULIC2002 and
+        // analysis alone blocked a feature codegen handles correctly (#586).
+        var diags = Analyze("""
+            module Test.Undef
+            union Shape { Circle(Radius: Integer), Rect(Width: Integer, Height: Integer), Point }
+            pure Score(s: Shape, urgent: Boolean): Integer {
+              return table (s, urgent) {
+                (Circle(r), true) => r * 2
+                (Circle(r), false) => r
+                (Rect { Width: w, Height: h }, _) => w * h
+                (_, _) => 0
+              };
+            }
+            """);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+    }
+
+    [Fact]
+    public void UndefinedName_InTableRowResult_StillProducesTRULIC2002()
+    {
+        // Widening the row scope to the pattern's bindings must not switch the
+        // row-result check off: a name no column pattern bound is still
+        // undefined, and each column contributes only its own bindings.
+        var diags = Analyze("""
+            module Test.Undef
+            union Shape { Circle(Radius: Integer), Point }
+            pure Score(s: Shape, urgent: Boolean): Integer {
+              return table (s, urgent) {
+                (Circle(r), true) => r + depth
+                (_, _) => 0
+              };
+            }
+            """);
+
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("'depth'", error.Message);
+        Assert.Equal(5, error.Location.Line);
+        Assert.Equal(30, error.Location.Column);
+    }
+
+    [Fact]
+    public void TableRowBinding_DoesNotLeakIntoAnotherRow()
+    {
+        // Row scopes are per-row: `r` bound by row 1's pattern must not make
+        // row 2's use of `r` resolve. Without this the fix would trade a false
+        // negative for a false positive-free-but-wrong scope.
+        var diags = Analyze("""
+            module Test.Undef
+            union Shape { Circle(Radius: Integer), Point }
+            pure Score(s: Shape, urgent: Boolean): Integer {
+              return table (s, urgent) {
+                (Circle(r), true) => r
+                (Point, false) => r
+                (_, _) => 0
+              };
+            }
+            """);
+
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("'r'", error.Message);
+        Assert.Equal(6, error.Location.Line);
+    }
+
+    [Fact]
+    public void UndefinedName_InNamedRecordArmGuard_StillProducesTRULIC2002()
+    {
+        // The fix must widen the arm scope to the pattern's bindings, not switch
+        // the guard off: a name the pattern did not bind is still undefined.
+        var diags = Analyze("""
+            module Test.Undef
+            union Shape { Rect(Width: Integer, Height: Integer) }
+            pure Describe(s: Shape): String {
+              return match s {
+                Rect { Width: w, Height: _ } when depth > w => "deep"
+                _ => "flat"
+              };
+            }
+            """);
+
+        var error = Assert.Single(diags, d => d.Code == DiagnosticCodes.UndefinedSymbol);
+        Assert.Contains("'depth'", error.Message);
+        Assert.Equal(5, error.Location.Line);
+        Assert.Equal(39, error.Location.Column);
     }
 
     [Fact]

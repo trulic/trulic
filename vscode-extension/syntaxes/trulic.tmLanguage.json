@@ -185,7 +185,7 @@
     },
     "module": {
       "name": "meta.module.trulic",
-      "begin": "^\\s*(?:(extern)\\s+)?(module)\\s+([A-Za-z_][A-Za-z0-9_.]*)",
+      "begin": "^\\s*(?:(extern)\\s+)?(module)\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_\\.]*)",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.module.trulic"
@@ -210,7 +210,7 @@
     },
     "import": {
       "name": "meta.import.trulic",
-      "match": "^\\s*(import)\\s+([A-Za-z_][A-Za-z0-9_.]*)(?:\\s+as\\s+[A-Za-z_][A-Za-z0-9_]*)?",
+      "match": "^\\s*(import)\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_\\.]*)(?:\\s+as\\s+[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)?",
       "captures": {
         "1": {
           "name": "keyword.control.import.trulic"
@@ -252,7 +252,7 @@
     },
     "transitions": {
       "name": "meta.transitions.trulic",
-      "begin": "\\b(transitions)\\b\\s+(on)\\b\\s+([A-Z][A-Za-z0-9_]*)\\s*\\{",
+      "begin": "\\b(transitions)\\b\\s+(on)\\b\\s+([\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*\\{",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.transitions.trulic"
@@ -308,7 +308,7 @@
     },
     "transitionFunctions": {
       "name": "meta.transition.function.trulic",
-      "begin": "\\b([A-Z][A-Za-z0-9_]*)\\s*(\\()",
+      "begin": "\\b([\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\()",
       "beginCaptures": {
         "1": {
           "name": "entity.name.function.transition.trulic"
@@ -338,7 +338,7 @@
         },
         {
           "name": "variable.parameter.trulic",
-          "match": "\\b[a-z_][A-Za-z0-9_]*\\b"
+          "match": "\\b[_\\p{Ll}\\p{Lo}\\p{Lt}\\p{Lm}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*\\b"
         },
         {
           "name": "punctuation.separator.parameter.trulic",
@@ -495,7 +495,7 @@
     },
     "examples": {
       "name": "meta.example.trulic",
-      "begin": "\\b(example)\\b(?:\\s+([A-Za-z_][A-Za-z0-9_]*))?(?:\\s+(\"[^\"]*\"))?\\s*\\{",
+      "begin": "\\b(example)\\b(?:\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*))?(?:\\s+(\"[^\"]*\"))?\\s*\\{",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.example.trulic"
@@ -546,7 +546,7 @@
     },
     "annotations": {
       "name": "meta.annotation.trulic",
-      "begin": "@([A-Za-z_][A-Za-z0-9_]*)\\s*(\\()?",
+      "begin": "@([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\()?",
       "beginCaptures": {
         "1": {
           "name": "entity.name.tag.trulic"
@@ -573,7 +573,7 @@
         },
         {
           "name": "variable.parameter.trulic",
-          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+          "match": "\\b[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*\\b"
         },
         {
           "name": "punctuation.separator.comma.trulic",
@@ -587,7 +587,7 @@
     },
     "tagDefs": {
       "name": "meta.tag.trulic",
-      "begin": "\\b(tag)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)(?:\\s+(propagates))?(?:\\s+(blocks)\\s*(\\[))?",
+      "begin": "\\b(tag)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?:\\s+(propagates))?(?:\\s+(blocks)\\s*(\\[))?",
       "beginCaptures": {
         "1": {
           "name": "storage.type.tag.trulic"
@@ -640,7 +640,7 @@
         },
         {
           "name": "variable.other.field.trulic",
-          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*"
+          "match": "\\b([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*:\\s*"
         },
         {
           "name": "punctuation.section.block.begin.trulic",
@@ -650,7 +650,7 @@
     },
     "traitDefs": {
       "name": "meta.trait.trulic",
-      "begin": "\\b(trait)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
+      "begin": "\\b(trait)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\{)",
       "beginCaptures": {
         "1": {
           "name": "storage.type.trait.trulic"
@@ -680,13 +680,13 @@
         },
         {
           "name": "variable.other.field.trulic",
-          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*"
+          "match": "\\b([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*:\\s*"
         }
       ]
     },
     "implementBlock": {
       "name": "meta.implement.trulic",
-      "begin": "\\b(implement)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
+      "begin": "\\b(implement)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\{)",
       "beginCaptures": {
         "1": {
           "name": "keyword.declaration.implement.trulic"
@@ -720,13 +720,13 @@
         },
         {
           "name": "variable.other.field.trulic",
-          "match": "\\b[A-Za-z_][A-Za-z0-9_.]*\\b"
+          "match": "\\b[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_\\.]*\\b"
         }
       ]
     },
     "typeDefs": {
       "name": "meta.type.trulic",
-      "begin": "\\b(type)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)",
+      "begin": "\\b(type)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)",
       "beginCaptures": {
         "1": {
           "name": "storage.type.definition.trulic"
@@ -740,7 +740,7 @@
     },
     "shapeDefs": {
       "name": "meta.shape.trulic",
-      "begin": "\\b(shape)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)(?:<([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*)>)?(?:\\s*(:)\\s*([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*))?\\s*(\\{)",
+      "begin": "\\b(shape)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?:<([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?:\\s*,\\s*[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)*)>)?(?:\\s*(:)\\s*([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?:\\s*,\\s*[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)*))?\\s*(\\{)",
       "beginCaptures": {
         "1": {
           "name": "storage.type.shape.trulic"
@@ -803,7 +803,7 @@
         },
         {
           "name": "variable.other.field.trulic",
-          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*"
+          "match": "\\b([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*:\\s*"
         },
         {
           "name": "punctuation.section.block.begin.trulic",
@@ -813,7 +813,7 @@
     },
     "entityDefs": {
       "name": "meta.entity.trulic",
-      "begin": "\\b(entity)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)(?:<([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*)>)?(?:\\s*(\\()([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*)(\\)))?(?:\\s*(:)\\s*([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*))?\\s*(\\{)",
+      "begin": "\\b(entity)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?:<([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?:\\s*,\\s*[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)*)>)?(?:\\s*(\\()([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?:\\s*,\\s*[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)*)(\\)))?(?:\\s*(:)\\s*([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?:\\s*,\\s*[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)*))?\\s*(\\{)",
       "beginCaptures": {
         "1": {
           "name": "storage.type.entity.trulic"
@@ -885,7 +885,7 @@
         },
         {
           "name": "variable.other.field.trulic",
-          "match": "\\b([A-Za-z_][A-Za-z0-9_]*)\\s*:\\s*"
+          "match": "\\b([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*:\\s*"
         },
         {
           "name": "punctuation.section.block.begin.trulic",
@@ -895,7 +895,7 @@
     },
     "unionDefs": {
       "name": "meta.union.trulic",
-      "begin": "\\b(union)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)(?:<([A-Za-z_][A-Za-z0-9_]*(?:\\s*,\\s*[A-Za-z_][A-Za-z0-9_]*)*)>)?\\s*(\\{)",
+      "begin": "\\b(union)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)(?:<([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*(?:\\s*,\\s*[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)*)>)?\\s*(\\{)",
       "beginCaptures": {
         "1": {
           "name": "storage.type.union.trulic"
@@ -940,7 +940,7 @@
         },
         {
           "name": "variable.other.variant.trulic",
-          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+          "match": "\\b[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*\\b"
         },
         {
           "name": "punctuation.section.block.begin.trulic",
@@ -950,7 +950,7 @@
     },
     "errors": {
       "name": "meta.error.trulic",
-      "begin": "\\b(error)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
+      "begin": "\\b(error)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\{)",
       "beginCaptures": {
         "1": {
           "name": "storage.type.error.trulic"
@@ -992,7 +992,7 @@
         },
         {
           "name": "variable.other.variant.trulic",
-          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+          "match": "\\b[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*\\b"
         },
         {
           "name": "punctuation.section.block.begin.trulic",
@@ -1002,7 +1002,7 @@
     },
     "projectionDefs": {
       "name": "meta.projection.trulic",
-      "begin": "\\b(projection)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s+\\b(handles)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\{)",
+      "begin": "\\b(projection)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s+\\b(handles)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(?:\\b(rejects)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*)?(\\{)",
       "beginCaptures": {
         "1": {
           "name": "storage.type.projection.trulic"
@@ -1017,6 +1017,12 @@
           "name": "entity.name.union.trulic"
         },
         "5": {
+          "name": "keyword.control.trulic"
+        },
+        "6": {
+          "name": "entity.name.union.trulic"
+        },
+        "7": {
           "name": "punctuation.section.block.begin.trulic"
         }
       },
@@ -1059,7 +1065,7 @@
     },
     "pureFns": {
       "name": "meta.function.trulic",
-      "begin": "\\b(pure)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\()",
+      "begin": "\\b(pure)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\()",
       "beginCaptures": {
         "1": {
           "name": "storage.type.function.trulic"
@@ -1095,7 +1101,7 @@
         },
         {
           "name": "variable.parameter.trulic",
-          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+          "match": "\\b[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*\\b"
         },
         {
           "name": "punctuation.separator.parameter.trulic",
@@ -1109,7 +1115,7 @@
     },
     "contextualFns": {
       "name": "meta.function.contextual.trulic",
-      "begin": "\\b(contextual)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\()",
+      "begin": "\\b(contextual)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\()",
       "beginCaptures": {
         "1": {
           "name": "storage.type.function.trulic"
@@ -1145,7 +1151,7 @@
         },
         {
           "name": "variable.parameter.trulic",
-          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+          "match": "\\b[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*\\b"
         },
         {
           "name": "punctuation.separator.parameter.trulic",
@@ -1159,7 +1165,7 @@
     },
     "externFns": {
       "name": "meta.function.extern.trulic",
-      "begin": "(?:\\b(public)\\s+)?\\b(extern)\\b\\s+([A-Za-z_][A-Za-z0-9_]*)\\s*(\\()",
+      "begin": "(?:\\b(public)\\s+)?\\b(extern)\\b\\s+([\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*(\\()",
       "beginCaptures": {
         "1": {
           "name": "storage.modifier.trulic"
@@ -1198,7 +1204,7 @@
         },
         {
           "name": "variable.parameter.trulic",
-          "match": "\\b[A-Za-z_][A-Za-z0-9_]*\\b"
+          "match": "\\b[\\p{L}_][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*\\b"
         },
         {
           "name": "punctuation.separator.parameter.trulic",
@@ -1233,9 +1239,15 @@
           "name": "keyword.operator.rounding.trulic",
           "match": "\\b(rounded)\\s+(HalfUp|HalfEven|HalfDown|Truncate|Floor|Ceiling|Away)\\b\\s+(to|by)\\b",
           "captures": {
-            "1": { "name": "keyword.operator.rounding.trulic" },
-            "2": { "name": "support.constant.rounding-mode.trulic" },
-            "3": { "name": "keyword.operator.rounding.trulic" }
+            "1": {
+              "name": "keyword.operator.rounding.trulic"
+            },
+            "2": {
+              "name": "support.constant.rounding-mode.trulic"
+            },
+            "3": {
+              "name": "keyword.operator.rounding.trulic"
+            }
           }
         },
         {
@@ -1347,7 +1359,7 @@
       "patterns": [
         {
           "name": "meta.type.generic.trulic",
-          "begin": "\\b(Option|Result|List|Map|[A-Z][A-Za-z0-9_]*)\\s*<",
+          "begin": "\\b(Option|Result|List|Map|[\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*)\\s*<",
           "beginCaptures": {
             "1": {
               "name": "support.type.generic.trulic"
@@ -1374,7 +1386,7 @@
         },
         {
           "name": "entity.name.type.custom.trulic",
-          "match": "\\b[A-Z][A-Za-z0-9_]*\\b"
+          "match": "\\b[\\p{Lu}][\\p{L}\\p{Nd}\\p{Mn}\\p{Mc}_]*\\b"
         }
       ]
     }

@@ -114,4 +114,84 @@ internal static class MatchArmSubsumption
     /// <summary>A field/argument sub-pattern that binds rather than constrains: a
     /// plain identifier or the <c>_</c> discard.</summary>
     private static bool IsBindingSubPattern(AstNode node) => node is IdentifierExpr;
+
+    // -----------------------------------------------------------------------
+    // Totality (#587)
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Whether the match's <b>unguarded</b> arms alone cover every value of the
+    /// subject — the only way a match can be total. A guard is an arbitrary
+    /// runtime predicate, so a guarded arm may fail to fire and can never be
+    /// counted towards the cover; when nothing else closes the match, every guard
+    /// being false leaves no arm to run and the emitted <c>switch</c> throws.
+    /// <para>
+    /// Three closers, all decidable: an unguarded wildcard <c>_</c>; an unguarded
+    /// <b>total</b> arm for every variant of the subject's union
+    /// (<paramref name="subjectVariants"/>, null when the subject is not a
+    /// union); and both Boolean literals when the subject is Boolean
+    /// (<paramref name="subjectIsBoolean"/>).
+    /// </para>
+    /// <para>
+    /// PRECONDITION: the caller must have <b>positively typed</b> the subject.
+    /// Both parameters describe a known domain, never a guess, and the answer is
+    /// sound in both directions only under that precondition. A caller that
+    /// cannot type the subject must SKIP the question rather than approximate it
+    /// — see <c>TransitionAnalyzer.CheckGuardedArmTotality</c> for the proof that
+    /// no approximation exists: two modules identical but for one type name can
+    /// present identical arm names over an identical set of visible unions while
+    /// one match is total and the other is not, so no predicate over inferred
+    /// candidates can separate them (#598 review).
+    /// </para>
+    /// <para>
+    /// This is the single owner of "what closes a match": TransitionAnalyzer's
+    /// TRULIC2097 asks it, and it deliberately reuses
+    /// <see cref="IsTotalVariantPattern"/> so a partial destructuring
+    /// (<c>Rect { Width: 1 }</c>) never counts as covering its variant — the same
+    /// predicate the emitter's dead-arm drop and TRULIC2086 already share.
+    /// </para>
+    /// </summary>
+    public static bool ClosedByUnguardedArms(
+        MatchExpr match,
+        IReadOnlyCollection<string>? subjectVariants,
+        bool subjectIsBoolean)
+    {
+        var unguarded = match.Arms.Where(a => a.Guard is null).ToList();
+
+        // An unguarded `_` matches every value, whatever the subject's domain.
+        if (unguarded.Any(a => a.Pattern is IdentifierExpr { Name: "_" }))
+            return true;
+
+        if (subjectVariants is { Count: > 0 })
+        {
+            var covered = new HashSet<string>(System.StringComparer.Ordinal);
+            foreach (var arm in unguarded)
+            {
+                var variant = VariantName(arm.Pattern);
+                if (variant is not null && IsTotalVariantPattern(arm.Pattern))
+                    covered.Add(variant);
+            }
+            if (subjectVariants.All(covered.Contains))
+                return true;
+        }
+
+        if (subjectIsBoolean)
+        {
+            var sawTrue = false;
+            var sawFalse = false;
+            foreach (var arm in unguarded)
+            {
+                if (arm.Pattern is not LiteralExpr { Kind: LiteralKind.Boolean } lit)
+                    continue;
+                if (string.Equals(lit.RawValue, "true", System.StringComparison.Ordinal))
+                    sawTrue = true;
+                else if (string.Equals(lit.RawValue, "false", System.StringComparison.Ordinal))
+                    sawFalse = true;
+            }
+            if (sawTrue && sawFalse)
+                return true;
+        }
+
+        return false;
+    }
 }

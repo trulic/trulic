@@ -86,6 +86,11 @@ public class CodegenSnapshotTests
     [InlineData("entity")]
     [InlineData("expressions")]
     [InlineData("table-union")]
+    [InlineData("branch-instrumentation")]
+    [InlineData("match-guard")]
+    [InlineData("projection-total")]
+    [InlineData("projection-rejects")]
+    [InlineData("match-destructure")]
     public void CodegenForm_MatchesGolden(string form)
     {
         var module = ParseAndAnalyze(ReadFixture(form));

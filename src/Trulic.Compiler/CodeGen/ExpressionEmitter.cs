@@ -151,26 +151,84 @@ public static class ExpressionEmitter
             : string.Empty;
 
     /// <summary>
-    /// Emits a match-arm <c>when</c> guard with branch instrumentation
-    /// suspended. Guards are deliberately not branch-instrumented
-    /// (<c>BranchSites.MatchGuard</c>): the arm-index recording already
-    /// captures which arm ran, and a guard is evaluated while probing arms
-    /// the row does not take — an instrumented decision inside it would
-    /// record outcomes the coverage walker gates behind the arm, making
-    /// 100% outcome coverage unsatisfiable.
+    /// Emits a match-arm <c>when</c> guard, instrumented so its outcome is
+    /// part of the trace fingerprint (#403). A guard is its own decision
+    /// point: it gets one branch id, and every leaf of its
+    /// <c>&amp;&amp;</c>/<c>||</c> spine — the operands TCC counts — reports
+    /// an outcome (<c>2i</c> false / <c>2i+1</c> true for leaf <c>i</c>)
+    /// through <c>VerificationContext.RecordGuard</c>, which returns the leaf
+    /// value unchanged so short-circuiting is untouched.
+    /// <para>
+    /// Recording the guard is what keeps the TCC-derived distinct-trace
+    /// obligation satisfiable: TCC charges the guard and each of its
+    /// short-circuit operators, so a guarded match must contribute
+    /// fingerprints per (arm index × guard outcome path), not one per arm.
+    /// Because a guard is evaluated while probing an arm the row may not
+    /// take, its site is gated by the enclosing decision chain rather than by
+    /// the arm — see <c>TrulicCoverage</c>.
+    /// </para>
     /// </summary>
     private static string EmitGuard(AstNode guard)
     {
-        var tracking = _emitBranchTracking;
-        _emitBranchTracking = false;
-        try
-        {
+        if (!_emitBranchTracking)
             return Emit(guard);
-        }
-        finally
+
+        // Allocated before the leaves so any decision nested inside a leaf
+        // gets a larger id, matching the if / match / table convention.
+        var guardBranchId = NextBranchId();
+        var leaves = new List<AstNode>();
+        CollectGuardLeaves(guard, leaves);
+        BranchTableCollector.Record(new EmittedBranchSite(guardBranchId, "guard", guard.Location,
+        [
+            .. leaves.SelectMany((leaf, i) => new[]
+            {
+                new BranchOutcome(2 * i, leaf.Location, leaf.End),
+                new BranchOutcome((2 * i) + 1, leaf.Location, leaf.End),
+            }),
+        ]));
+
+        var leafIndex = 0;
+        return EmitGuardSpine(guard, guardBranchId, ref leafIndex);
+    }
+
+    /// <summary>
+    /// The operands of a guard's top-level <c>&amp;&amp;</c>/<c>||</c> spine,
+    /// in evaluation order. Exactly the leaves
+    /// <c>ComplexityAnalyzer.CountBranchingInCondition</c> stops at, so the
+    /// recorded outcome paths and the TCC charge are derived from one
+    /// decomposition — a boolean operator under a <c>!</c> or inside a call
+    /// argument is a leaf to both.
+    /// </summary>
+    private static void CollectGuardLeaves(AstNode node, List<AstNode> leaves)
+    {
+        if (node is BinaryExpr { Operator: "&&" or "||" } bin)
         {
-            _emitBranchTracking = tracking;
+            CollectGuardLeaves(bin.Left, leaves);
+            CollectGuardLeaves(bin.Right, leaves);
+            return;
         }
+        leaves.Add(node);
+    }
+
+    /// <summary>
+    /// Rebuilds the guard expression with each spine leaf wrapped in its
+    /// outcome recording. Leaf emission keeps branch tracking on, so a
+    /// decision nested inside a leaf (a <c>match</c> in a guard operand) is
+    /// recorded like any other.
+    /// </summary>
+    private static string EmitGuardSpine(AstNode node, int branchId, ref int leafIndex)
+    {
+        if (node is BinaryExpr { Operator: "&&" or "||" } bin)
+        {
+            var left = EmitGuardSpine(bin.Left, branchId, ref leafIndex);
+            var right = EmitGuardSpine(bin.Right, branchId, ref leafIndex);
+            return $"({left} {CommonEmitter.MapOperator(bin.Operator)} {right})";
+        }
+
+        var falseOutcome = 2 * leafIndex;
+        leafIndex++;
+        return "Trulic.Runtime.Verification.VerificationContext.RecordGuard("
+            + $"{branchId}, {falseOutcome}, {falseOutcome + 1}, {Emit(node)})";
     }
 
     /// <summary>
@@ -271,6 +329,7 @@ public static class ExpressionEmitter
     {
         _constructFieldTypes = null;
         _variantFactories = null;
+        _ambiguousBareVariantNames = null;
     }
 
     /// <summary>Test hook: true when both AST-holding registries are cleared.</summary>
@@ -300,6 +359,20 @@ public static class ExpressionEmitter
     public static void SetVariantFactories(IReadOnlyDictionary<string, VariantFactory>? variants) =>
         _variantFactories = variants;
 
+    /// <summary>
+    /// Bare variant names declared by MORE than one visible union — the names
+    /// the bare-name registry answers on a first-declaration-wins basis and
+    /// therefore cannot answer honestly. A pattern lowering that must pick an
+    /// owner consults this before trusting a bare-name hit (#586): emitting the
+    /// first-declared union's backing record for a match on the other one is a
+    /// CS8121 the author never wrote. Rebuilt with the registry.
+    /// </summary>
+    [System.ThreadStatic]
+    private static HashSet<string>? _ambiguousBareVariantNames;
+
+    private static HashSet<string> AmbiguousBareVariantNames =>
+        _ambiguousBareVariantNames ??= new HashSet<string>(StringComparer.Ordinal);
+
     /// <summary>Builds the variant registry from every visible union/error
     /// declaration across <paramref name="modules"/>, keyed by both the
     /// qualified (<c>Owner.Variant</c>) and bare (<c>Variant</c>) name. The first
@@ -308,12 +381,15 @@ public static class ExpressionEmitter
         IEnumerable<Ast.ModuleDecl> modules)
     {
         var map = new Dictionary<string, VariantFactory>(StringComparer.Ordinal);
+        var ambiguous = new HashSet<string>(StringComparer.Ordinal);
         void Add(string owner, Ast.UnionVariant v)
         {
             var factory = new VariantFactory(owner, v.Name, v.Fields);
             map[$"{owner}.{v.Name}"] = factory;
-            if (!map.ContainsKey(v.Name))
+            if (!map.TryGetValue(v.Name, out var existing))
                 map[v.Name] = factory;
+            else if (!string.Equals(existing.OwnerName, owner, StringComparison.Ordinal))
+                ambiguous.Add(v.Name);
         }
         foreach (var m in modules)
             foreach (var d in m.Declarations)
@@ -326,6 +402,7 @@ public static class ExpressionEmitter
                         foreach (var v in e.Variants) Add(e.Name, v);
                         break;
                 }
+        _ambiguousBareVariantNames = ambiguous;
         return map;
     }
 
@@ -481,7 +558,14 @@ public static class ExpressionEmitter
         BinaryExpr bin => EmitBinary(bin),
         UnaryExpr un => EmitUnary(un),
         CallExpr call => EmitCall(call),
-        MemberAccessExpr ma => $"{Emit(ma.Object)}.{MapMemberName(ma.MemberName)}",
+        // `.length` is an intrinsic, not a host member: it lowers to the
+        // runtime's TrulicString.Length overloads so a string counts Unicode
+        // code points (#375) while lists, maps, and arrays keep their element
+        // count — the emitter has no receiver types, so C# overload resolution
+        // dispatches (and a constrained string alias resolves via its implicit
+        // conversion to string).
+        MemberAccessExpr { MemberName: "length" } ma => $"TrulicString.Length({Emit(ma.Object)})",
+        MemberAccessExpr ma => $"{Emit(ma.Object)}.{ma.MemberName}",
         IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
         WithExpr with => EmitWith(with),
         MatchExpr match => EmitMatch(match),
@@ -611,10 +695,13 @@ public static class ExpressionEmitter
                 break;
 
             case RejectStatement rej:
-                // #502: with no Result context (e.g. a projection handler,
-                // where rejection semantics are undecided — #370) the fallback
-                // is a thrown exception; `throw` is a statement here, never the
-                // operand of `return` (which emitted the invalid `return throw …`).
+                // With no Result context the fallback is a thrown exception;
+                // `throw` is a statement here, never the operand of `return`
+                // (which emitted the invalid `return throw …`). Post-#370 no
+                // analysed program reaches this: a `reject` in a projection
+                // handler requires the projection's `rejects` contract
+                // (TRULIC2095), which supplies the Result context. It stays as
+                // the fail-loud path for codegen invoked without analysis.
                 if (resultReturnType is not null && resultErrorType is not null)
                     sb.AppendLine($"{indent}return {EmitResultError(rej.Error, resultReturnType, resultErrorType)};");
                 else
@@ -783,14 +870,18 @@ public static class ExpressionEmitter
         if (qid.Parts.Count == 2 && qid.Parts[0] == "Bytes" && qid.Parts[1] == "Empty")
             return "System.Array.Empty<byte>()";
         // The head names a type/value; trailing segments are member accesses, so
-        // map intrinsic member names exactly as the MemberAccessExpr path does —
-        // a bare capitalized field followed by `.length` (e.g. `Items.length` in a
-        // shape check, where `Items` parses as the head of a qualified name) must
-        // lower to `.Length`, not the invalid verbatim `.length`. MapMemberName
-        // only rewrites `length`, so union variants and module qualifiers are
-        // untouched.
+        // a trailing `.length` (e.g. `Items.length` in a shape check, where
+        // `Items` parses as the head of a qualified name) lowers through the
+        // same TrulicString.Length intrinsic as the MemberAccessExpr path —
+        // never the invalid verbatim `.length`. Union variants and module
+        // qualifiers are untouched.
         var head = CommonEmitter.MapType(qid.Parts[0]);
-        return string.Join(".", qid.Parts.Skip(1).Select(MapMemberName).Prepend(head));
+        if (qid.Parts.Count >= 2 && qid.Parts[qid.Parts.Count - 1] == "length")
+        {
+            var receiver = string.Join(".", qid.Parts.Skip(1).Take(qid.Parts.Count - 2).Prepend(head));
+            return $"TrulicString.Length({receiver})";
+        }
+        return string.Join(".", qid.Parts.Skip(1).Prepend(head));
     }
 
     private static string EmitIdentifier(IdentifierExpr id) => id.Name switch
@@ -837,12 +928,6 @@ public static class ExpressionEmitter
         return $"{op}({operand})";
     }
 
-    private static string MapMemberName(string name) => name switch
-    {
-        "length" => "Length",
-        _ => name
-    };
-
     // The canonical list of reserved intrinsic member-call names lives in
     // Analysis (IntrinsicMemberCalls) so the UfcsRewriter can consult it
     // without taking a dependency on CodeGen. Codegen's intrinsic dispatch
@@ -858,12 +943,15 @@ public static class ExpressionEmitter
         { ".set", ".Set" },
     };
 
-    /// <summary>LINQ methods that return collections — must wrap with ToImmutableList.</summary>
+    /// <summary>LINQ(-shaped) methods that return collections — must wrap with
+    /// ToImmutableList. `.sort` lowers to the runtime's TrulicSortBy extension
+    /// rather than raw OrderBy: the default comparer for a string key is
+    /// CurrentCulture, and Trulic string ordering is ordinal (#375).</summary>
     private static readonly Dictionary<string, string> CollectionLinqMap = new()
     {
         { ".map", ".Select" },
         { ".filter", ".Where" },
-        { ".sort", ".OrderBy" },
+        { ".sort", ".TrulicSortBy" },
     };
 
     /// <summary>LINQ methods that return scalars — no wrapping needed.</summary>
@@ -907,6 +995,16 @@ public static class ExpressionEmitter
                 case "FromHex": return $"System.Convert.FromHexString({arg})";
                 case "FromString": return $"System.Text.Encoding.UTF8.GetBytes({arg})";
             }
+        }
+
+        // Property-style call syntax on the length intrinsic (`x.length()`):
+        // the target already lowered to `TrulicString.Length(x)`, so appending
+        // an argument list would double-invoke it.
+        if (call.Arguments.Count == 0
+            && (call.Target is MemberAccessExpr { MemberName: "length" }
+                || call.Target is QualifiedIdentifierExpr { Parts: { Count: >= 2 } qp } && qp[qp.Count - 1] == "length"))
+        {
+            return Emit(call.Target);
         }
 
         var target = Emit(call.Target);
@@ -975,10 +1073,6 @@ public static class ExpressionEmitter
             var obj = target.Substring(0, target.Length - ".split".Length);
             return $"((string)({obj})).Split({args})";
         }
-
-        // Property-style methods (.Length)
-        if (target.EndsWith(".Length"))
-            return target.Replace(".Length", ".Length");
 
         return $"{target}({args})";
     }
@@ -1127,7 +1221,7 @@ public static class ExpressionEmitter
             var hasGuard = arm.Guard is not null;
 
             // Only an UNGUARDED wildcard is the catch-all. A guarded
-            // wildcard (`_ when cond`) becomes `case _ when cond:`, and
+            // wildcard (`_ when cond`) becomes `case var _ when cond:`, and
             // a guarded concrete pattern carries its guard through as a
             // C# pattern-match `when` clause — without this, guarded arms
             // would collapse to unconditional matches and arms sharing a
@@ -1140,7 +1234,11 @@ public static class ExpressionEmitter
             }
             else
             {
-                var pattern = isWildcard ? "_" : EmitPattern(arm.Pattern);
+                // A guarded wildcard in statement position must be `case var _`:
+                // C# reads a bare `_` in a switch *statement* label as a constant
+                // expression (CS0103), unlike a switch expression where the
+                // discard pattern is spelled `_`.
+                var pattern = isWildcard ? "var _" : EmitPattern(arm.Pattern);
                 var guard = hasGuard ? $" when {EmitGuard(arm.Guard!)}" : "";
                 sb.AppendLine($"{indent}    case {pattern}{guard}:");
             }
@@ -1148,8 +1246,9 @@ public static class ExpressionEmitter
             var bodyIndent = indent + "        ";
             // Record this arm being taken BEFORE the arm body runs. If the
             // body returns / rejects, the recording still happens because
-            // it's emitted first. Guards don't get separate recording —
-            // arm-index suffices to differentiate execution paths.
+            // it's emitted first. A guard has already recorded its own
+            // outcome path (#403) by the time the arm is selected, so the
+            // fingerprint carries both.
             sb.Append(RecordBranchCall(matchBranchId, armIndex, bodyIndent));
             var exits = EmitArmBody(sb, arm.Body, bodyIndent,
                 resultReturnType, resultErrorType, rejectingFunctions, ref tempCounter);
@@ -1301,6 +1400,10 @@ public static class ExpressionEmitter
         BinaryExpr { Operator: "<=" } bin => $"<= {Emit(bin.Right)}",
         BinaryExpr { Operator: ">" } bin => $"> {Emit(bin.Right)}",
         BinaryExpr { Operator: "<" } bin => $"< {Emit(bin.Right)}",
+        // Positional destructuring pattern `Variant(binding)` — lowered to the
+        // SAME property pattern the named form emits (#586); see
+        // EmitPositionalVariantPattern.
+        CallExpr call when EmitPositionalVariantPattern(call) is { } positional => positional,
         CallExpr call => $"{Emit(call.Target)}({string.Join(", ", call.Arguments.Select(Emit))})",
         // Named-record destructuring pattern `Variant { Field: binding }`
         // (ADR-0013): a C# property pattern binding each field to a `var`. The
@@ -1310,25 +1413,104 @@ public static class ExpressionEmitter
         _ => Emit(pattern)
     };
 
-    private static string EmitVariantPropertyPattern(ConstructExpr ctor)
+    /// <summary>
+    /// Lowers a positional variant destructuring pattern — <c>Circle(r)</c> — to
+    /// a C# <b>property</b> pattern over the variant's declared payload fields,
+    /// <c>Shape.Variants.Circle { Radius: var r }</c> (#586). The generated
+    /// backing records (<see cref="UnionEmitter"/>) are plain sealed records
+    /// with no <c>Deconstruct</c>, so the positional C# pattern the emitter used
+    /// to produce did not compile (CS0246 on the bare variant name, CS0103 on
+    /// every binding). Reusing the named form's lowering also means the two
+    /// surface syntaxes converge on one emitted shape.
+    /// <para>
+    /// A zero-payload variant emits the bare type pattern
+    /// (<c>Shape.Variants.Point</c>) — identical to what the bare variant
+    /// pattern <c>Point</c> emits, and the form a <c>switch</c> case label
+    /// accepts.
+    /// </para>
+    /// <para>
+    /// Returns <c>null</c> — falling back to the previous emission — when the
+    /// target does not name a variant visible to this module, or when the
+    /// pattern's arity does not match the variant's declared payload. Inventing
+    /// or dropping field names there would silently mis-bind; the arity mismatch
+    /// is refused up front by <c>TRULIC2096</c>, so a compiled program never
+    /// reaches the fallback.
+    /// </para>
+    /// </summary>
+    private static string? EmitPositionalVariantPattern(CallExpr call)
     {
-        var typeName = CommonEmitter.ResolveType(ctor.Type);
-        var fields = ctor.Assignments.Select(a =>
+        if (PatternTargetVariantName(call.Target) is not { } simpleName) return null;
+        // Prefer the OWNER the pattern names. UfcsRewriter.QualifyVariantPattern
+        // has already rewritten the target to `Union.Variants.Variant` using the
+        // resolved match SUBJECT's type — the same qualification the bare
+        // variant pattern gets — so the owner is read off the pattern, never
+        // guessed. `Analysis.Binding.ExpressionTypes.PatternUnionOwner` is the
+        // binder's own reader for that shape; reusing it means one place decides
+        // what a qualified pattern owner is.
+        var owner = Analysis.Binding.ExpressionTypes.PatternUnionOwner(call.Target);
+        var variant = owner is not null
+            ? ResolveVariantFactory($"{owner}.{simpleName}")
+            // Unqualified: the subject's union was not resolvable (an extern or
+            // manifest context), so fall back to the bare-name registry — but
+            // only when the name is unambiguous across the visible unions.
+            // Guessing first-declaration-wins is what emitted the wrong union's
+            // backing record (CS8121).
+            : AmbiguousBareVariantNames.Contains(simpleName)
+                ? null
+                : ResolveVariantFactory(simpleName);
+        if (variant is not { } resolved) return null;
+        if (resolved.Fields.Count != call.Arguments.Count) return null;
+
+        var typeName = $"{resolved.OwnerName}.Variants.{resolved.VariantName}";
+        return resolved.Fields.Count == 0
+            ? typeName
+            : EmitPropertyPattern(
+                typeName,
+                resolved.Fields.Select((f, i) => (f.Name, call.Arguments[i])));
+    }
+
+    /// <summary>
+    /// The VARIANT name a pattern's target spells — the last segment, since the
+    /// owner is read separately by
+    /// <c>Analysis.Binding.ExpressionTypes.PatternUnionOwner</c>. Returns
+    /// <c>null</c> when the target is not a name, so it cannot denote a variant.
+    /// </summary>
+    private static string? PatternTargetVariantName(AstNode target) => target switch
+    {
+        IdentifierExpr id => id.Name,
+        QualifiedIdentifierExpr qid => qid.Parts[qid.Parts.Count - 1],
+        _ => null,
+    };
+
+    private static string EmitVariantPropertyPattern(ConstructExpr ctor) =>
+        EmitPropertyPattern(
+            CommonEmitter.ResolveType(ctor.Type),
+            // Pattern position matches record PROPERTIES, so the segment is a
+            // declared field name verbatim — the `.length` intrinsic cannot
+            // appear here and no name mapping applies.
+            ctor.Assignments.Select(a => (a.Path[a.Path.Count - 1], a.Value)));
+
+    /// <summary>
+    /// A C# property pattern <c>Type { Field: sub-pattern, … }</c> over
+    /// <paramref name="fields"/>. Each field value is itself a pattern (parsed
+    /// under <c>InPatternContext</c>): a bare identifier binds (<c>var name</c>),
+    /// a wildcard discards, and a literal / relational / nested value is a
+    /// sub-pattern. Emitting <c>var 3</c> for a literal would be uncompilable.
+    /// </summary>
+    private static string EmitPropertyPattern(
+        string typeName, IEnumerable<(string Field, AstNode Pattern)> fields)
+    {
+        var parts = fields.Select(f =>
         {
-            var field = MapMemberName(a.Path[^1]);
-            // In pattern position the field value is itself a pattern (parsed
-            // under InPatternContext): a bare identifier binds (`var name`), a
-            // wildcard discards, and a literal / relational / nested value is a
-            // sub-pattern. Emitting `var 3` for a literal would be uncompilable.
-            var pattern = a.Value switch
+            var pattern = f.Pattern switch
             {
                 IdentifierExpr { Name: "_" } => "_",
                 IdentifierExpr id => $"var {Emit(id)}",
-                _ => EmitPattern(a.Value),
+                _ => EmitPattern(f.Pattern),
             };
-            return $"{field}: {pattern}";
+            return $"{f.Field}: {pattern}";
         });
-        return $"{typeName} {{ {string.Join(", ", fields)} }}";
+        return $"{typeName} {{ {string.Join(", ", parts)} }}";
     }
 
     private static string EmitTable(TableExpr table)

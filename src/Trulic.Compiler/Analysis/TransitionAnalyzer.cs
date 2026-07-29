@@ -458,8 +458,648 @@ public static class TransitionAnalyzer
     }
 
     // -----------------------------------------------------------------------
+    // #365 — direct writes to transitions-governed fields (TRULIC2092)
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Flags every <c>with</c> assignment in a function's code roots (body and
+    /// <c>check</c> clauses) that writes a field named in a <c>transitions on</c>
+    /// block — directly or through a deep path (<c>Items[0].Status</c>). Such a
+    /// write bypasses the transition graph (a <c>forbidden</c> edge becomes
+    /// trivially re-enterable), so it is a hard error (#365): transition arrows
+    /// are the only sanctioned mutation path, and construction — which creates
+    /// initial state rather than traversing an edge — stays legal.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        FunctionDecl func, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var scope = TypeScope(func.Params.Select(p => (p.Name, p.Type)));
+        foreach (var root in FunctionCodeRoots(func))
+            CollectGovernedWrites(root, scope, symbols, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// #365 for a projection's <c>init</c> block and <c>when</c> handler bodies:
+    /// the implicit <c>state</c> accumulator is typed by the projection's state
+    /// shape, so <c>state with { Status: … }</c> on a governed shape is flagged
+    /// exactly as in a function body.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        ProjectionDecl projection, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        CollectGovernedWrites(projection.InitBlock, ProjectionTypeScope(projection, null), symbols, diagnostics);
+        foreach (var handler in projection.Handlers)
+            CollectGovernedWrites(handler.Body, ProjectionTypeScope(projection, handler), symbols, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>The typed value scope of a projection root: the implicit
+    /// <c>state</c> accumulator, typed by the projection's state shape. A
+    /// handler's event-payload binding is a variant value with no
+    /// <see cref="TypeRef"/> of its own, so it stays unbound (and un-binds a
+    /// colliding <c>state</c> name honestly).</summary>
+    private static Dictionary<string, TypeRef> ProjectionTypeScope(ProjectionDecl projection, WhenHandler? handler)
+    {
+        var scope = new Dictionary<string, TypeRef>(StringComparer.Ordinal)
+        {
+            ["state"] = TypeRef.Simple(projection.Name),
+        };
+        if (handler is not null)
+            scope.Remove(handler.BindingName);
+        return scope;
+    }
+
+    /// <summary>
+    /// #365 for declaration-level <c>check</c> clauses (shape / entity):
+    /// <paramref name="fields"/> seeds the scope so a bare field reference used
+    /// as a <c>with</c> base resolves to its declared type.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldDecl> fields, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var scope = TypeScope(fields.Select(f => (f.Name, f.Type)));
+        foreach (var root in CheckClauseRoots(checks))
+            CollectGovernedWrites(root, scope, symbols, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// #365 for a refined alias's <c>check</c> clauses — executable code roots
+    /// like any other (CodeRootEnumerator's contract). The scope binds
+    /// <c>value</c> to the alias's base type.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(
+        TypeAliasDecl alias, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var scope = new Dictionary<string, TypeRef>(StringComparer.Ordinal)
+        {
+            ["value"] = alias.BaseType,
+        };
+        foreach (var root in CheckClauseRoots(alias.Checks))
+            CollectGovernedWrites(root, scope, symbols, diagnostics);
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// #365 for a whole shape: its <c>check</c> clauses plus the expression
+    /// roots its transition arrows lower (check conditions, rejects payloads,
+    /// target payloads, with-update values). An arrow's own with-updates are
+    /// the sanctioned mutation path for THIS shape's governed field — they are
+    /// <see cref="FieldAssignment"/>s applied by the transition, not
+    /// <see cref="WithExpr"/>s — but a <c>with</c> nested inside one of those
+    /// expressions can still write ANOTHER declaration's governed field and is
+    /// flagged like any other write.
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(ShapeDecl shape, SymbolTable symbols) =>
+        GovernedWritesForDecl(shape.Fields, shape.Checks, shape.Transitions, symbols);
+
+    /// <summary>#365 for a whole entity — see the shape overload.</summary>
+    public static IReadOnlyList<Diagnostic> CheckGovernedFieldWrites(EntityDecl entity, SymbolTable symbols) =>
+        GovernedWritesForDecl(entity.Fields, entity.Checks, entity.Transitions, symbols);
+
+    private static List<Diagnostic> GovernedWritesForDecl(
+        IReadOnlyList<FieldDecl> fields,
+        IReadOnlyList<CheckClause> checks,
+        TransitionsBlock? transitions,
+        SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        var fieldScope = TypeScope(fields.Select(f => (f.Name, f.Type)));
+        foreach (var root in CheckClauseRoots(checks))
+            CollectGovernedWrites(root, fieldScope, symbols, diagnostics);
+
+        if (transitions is null)
+            return diagnostics;
+        foreach (var entry in transitions.Entries)
+        {
+            var scope = new Dictionary<string, TypeRef>(fieldScope, StringComparer.Ordinal);
+            foreach (var p in entry.Params)
+                scope[p.Name] = p.Type;
+            foreach (var arrow in entry.Arrows)
+            {
+                foreach (var check in arrow.Checks)
+                {
+                    CollectGovernedWrites(check.Condition, scope, symbols, diagnostics);
+                    CollectGovernedWrites(check.RejectsExpr, scope, symbols, diagnostics);
+                }
+                CollectGovernedWrites(arrow.TargetVariant, scope, symbols, diagnostics);
+                foreach (var update in arrow.WithUpdates)
+                    CollectGovernedWrites(update.Value, scope, symbols, diagnostics);
+            }
+        }
+        return diagnostics;
+    }
+
+    /// <summary>
+    /// The scope-threading walk behind the governed-write check: rides on
+    /// <see cref="AstWalk.Children"/> for traversal, adding only the binding
+    /// deltas it needs. The scope carries full <see cref="TypeRef"/>s (not bare
+    /// type names) so generic instantiations survive — an <c>Option&lt;Order&gt;</c>
+    /// subject types its <c>Some(o)</c> binding and a <c>List&lt;Order&gt;</c>
+    /// receiver types a <c>map</c>/<c>filter</c> lambda parameter. <c>let</c>
+    /// locals extend the block scope (typed by annotation or a resolvable
+    /// initializer); match-arm payload bindings are typed from the matched
+    /// variant's declared payload (or the built-in Option/Result type
+    /// arguments); any binding whose type cannot be resolved is REMOVED so a
+    /// stale outer type is never consulted. Default traversal is
+    /// <see cref="AstWalk.Children"/>, which the binder convergence gate
+    /// (<c>BindingWalkConvergenceTests</c>) pins — a new AST node kind fails
+    /// that gate until AstWalk covers it, so this walk inherits traversal of
+    /// new constructs automatically; only the scope-bearing kinds
+    /// (Block / MatchExpr / CallExpr-with-lambda / LambdaExpr / WithExpr) are
+    /// special-cased here.
+    /// </summary>
+    private static void CollectGovernedWrites(
+        AstNode node,
+        Dictionary<string, TypeRef> scope,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics)
+    {
+        switch (node)
+        {
+            case Block block:
+            {
+                // `let` bindings are visible to later statements of THIS block
+                // only, so thread a copy.
+                var blockScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
+                foreach (var stmt in block.Statements)
+                {
+                    CollectGovernedWrites(stmt, blockScope, symbols, diagnostics);
+                    if (stmt is LetStatement let)
+                    {
+                        var letType = let.TypeAnnotation
+                            ?? ResolveValueType(let.Value, blockScope, symbols);
+                        if (letType is not null)
+                            blockScope[let.Name] = letType;
+                        else
+                            blockScope.Remove(let.Name);
+                    }
+                }
+                if (block.TrailingExpr is not null)
+                    CollectGovernedWrites(block.TrailingExpr, blockScope, symbols, diagnostics);
+                return;
+            }
+            case MatchExpr match:
+            {
+                CollectGovernedWrites(match.Subject, scope, symbols, diagnostics);
+                var subjectType = ResolveValueType(match.Subject, scope, symbols);
+                foreach (var arm in match.Arms)
+                {
+                    var armScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
+                    foreach (var (name, type) in ArmPayloadBindings(arm.Pattern, subjectType, symbols))
+                    {
+                        if (type is not null)
+                            armScope[name] = type;
+                        else
+                            armScope.Remove(name);
+                    }
+                    if (arm.Guard is not null)
+                        CollectGovernedWrites(arm.Guard, armScope, symbols, diagnostics);
+                    CollectGovernedWrites(arm.Body, armScope, symbols, diagnostics);
+                }
+                return;
+            }
+            case CallExpr { Target: MemberAccessExpr member } call
+                when call.Arguments.Any(a => a is LambdaExpr):
+            {
+                // A collection method taking a lambda: a UNARY lambda passed to
+                // an element method binds its parameter to the receiver's
+                // element type (`c.Items.map(o => …)` with `Items: List<Order>`
+                // binds `o: Order`). A curried lambda (fold's `acc => x => …`)
+                // is not element-typed and shadows instead.
+                CollectGovernedWrites(member.Object, scope, symbols, diagnostics);
+                var element = LambdaElementType(member, scope, symbols);
+                foreach (var argument in call.Arguments)
+                {
+                    if (argument is LambdaExpr lambda)
+                    {
+                        var lambdaScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
+                        if (element is not null && lambda.Body is not LambdaExpr)
+                            lambdaScope[lambda.Parameter] = element;
+                        else
+                            lambdaScope.Remove(lambda.Parameter);
+                        CollectGovernedWrites(lambda.Body, lambdaScope, symbols, diagnostics);
+                    }
+                    else
+                    {
+                        CollectGovernedWrites(argument, scope, symbols, diagnostics);
+                    }
+                }
+                return;
+            }
+            case LambdaExpr lambda:
+            {
+                // A lambda outside the element-method context has no type
+                // source for its parameter — shadow it honestly.
+                var lambdaScope = new Dictionary<string, TypeRef>(scope, StringComparer.Ordinal);
+                lambdaScope.Remove(lambda.Parameter);
+                CollectGovernedWrites(lambda.Body, lambdaScope, symbols, diagnostics);
+                return;
+            }
+            case WithExpr with:
+            {
+                var baseType = ResolveValueType(with.Base, scope, symbols);
+                if (baseType is not null)
+                {
+                    foreach (var assignment in with.Assignments)
+                        CheckGovernedAssignment(baseType.Name, assignment, symbols, diagnostics);
+                }
+                break; // fall through: base and assignment VALUES may nest more
+            }
+        }
+
+        foreach (var child in AstWalk.Children(node))
+            CollectGovernedWrites(child, scope, symbols, diagnostics);
+    }
+
+    /// <summary>
+    /// The declared type a <c>with</c> base (or <c>let</c> initializer)
+    /// denotes, or null when unresolvable: a bare identifier via the scope, a
+    /// member / qualified chain via shape/entity fields (with Option/Result
+    /// <c>.Value</c> peeling), an indexed access via the collection's element
+    /// type, a nested <c>with</c> via its own base (a with-update preserves
+    /// the base's type), a construction via its constructed type, a call via
+    /// the callee's declared return type (or the receiver's type for a
+    /// same-shape intrinsic chain), and an if-expression when both branches
+    /// agree.
+    /// </summary>
+    private static TypeRef? ResolveValueType(
+        AstNode node, Dictionary<string, TypeRef> scope, SymbolTable symbols)
+    {
+        switch (node)
+        {
+            case IdentifierExpr id:
+                return scope.TryGetValue(id.Name, out var bound) ? bound : null;
+            case MemberAccessExpr member:
+            {
+                var objectType = ResolveValueType(member.Object, scope, symbols);
+                return objectType is null ? null : MemberStep(objectType, member.MemberName, symbols);
+            }
+            case QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified:
+            {
+                // An uppercase-rooted dotted chain (`W.Inner` in a check clause,
+                // where fields are PascalCase) parses as a qualified identifier,
+                // not a member access — walk it through the same field steps.
+                if (!scope.TryGetValue(qualified.Parts[0], out var current))
+                    return null;
+                for (var i = 1; i < qualified.Parts.Count; i++)
+                {
+                    var next = MemberStep(current, qualified.Parts[i], symbols);
+                    if (next is null)
+                        return null;
+                    current = next;
+                }
+                return current;
+            }
+            case IndexExpr index:
+            {
+                var collectionType = ResolveValueType(index.Collection, scope, symbols);
+                return collectionType is null ? null : ElementTypeRef(collectionType);
+            }
+            case IfExpr ifExpr:
+            {
+                // Attribute only when both branches agree — a diverging branch
+                // pair cannot be pinned to one declaration.
+                var thenType = ResolveValueType(ifExpr.ThenBranch, scope, symbols);
+                var elseType = ResolveValueType(ifExpr.ElseBranch, scope, symbols);
+                return thenType is not null && elseType is not null
+                    && string.Equals(thenType.Name, elseType.Name, StringComparison.Ordinal)
+                    ? thenType
+                    : null;
+            }
+            case Block { Statements.Count: 0, TrailingExpr: not null } block:
+                // An if-expression branch is a statement-less block whose value
+                // is its trailing expression. A block WITH statements may bind
+                // lets this scope doesn't carry — leave it unresolved.
+                return ResolveValueType(block.TrailingExpr, scope, symbols);
+            case WithExpr with:
+                return ResolveValueType(with.Base, scope, symbols);
+            case ConstructExpr construct:
+                return construct.Type;
+            case CallExpr call:
+                return CalleeReturnType(call, scope, symbols);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// One member step of a base-type chain: the declared shape/entity field
+    /// type, or — mirroring the binder's <c>.Value</c> peeling — the wrapped
+    /// type for <c>.Value</c> on an <c>Option&lt;T&gt;</c> /
+    /// <c>Result&lt;T, E&gt;</c> value.
+    /// </summary>
+    private static TypeRef? MemberStep(TypeRef objectType, string memberName, SymbolTable symbols)
+    {
+        var field = FieldTypeRef(objectType.Name, memberName, symbols);
+        if (field is not null)
+            return field;
+        if (memberName == "Value"
+            && objectType is { Name: "Option", TypeArgs.Count: 1 } or { Name: "Result", TypeArgs.Count: 2 })
+            return objectType.TypeArgs[0];
+        return null;
+    }
+
+    /// <summary>
+    /// Intrinsic member calls whose result type equals the receiver's type
+    /// (<c>filter</c>/<c>sort</c> return the same list, <c>add</c>/<c>set</c>
+    /// the same collection), so a chain like
+    /// <c>Items.filter(p).map(…)</c> keeps its element type. <c>map</c> is
+    /// deliberately absent — its result element is the lambda's result type,
+    /// which this walk does not model (the honest residual).
+    /// </summary>
+    private static readonly HashSet<string> SameShapeIntrinsics =
+        new(StringComparer.Ordinal) { "filter", "sort", "add", "set" };
+
+    /// <summary>
+    /// The declared return type of a user-function call — <c>MakeOrder()</c>,
+    /// or <c>Shared.MakeOrder()</c> via the joined alias-qualified name the
+    /// import registered — or the receiver's own type for a same-shape
+    /// intrinsic chain (<c>Items.filter(p)</c>). No bare-last-segment
+    /// fallback: <c>Extra.Cancelled("x")</c> is a variant construction, and
+    /// falling back to a user function that happens to share the variant's
+    /// name would misattribute the value's type (#365 review).
+    /// </summary>
+    private static TypeRef? CalleeReturnType(
+        CallExpr call, Dictionary<string, TypeRef> scope, SymbolTable symbols)
+    {
+        switch (call.Target)
+        {
+            case IdentifierExpr id:
+                return (symbols.ResolveFunction(id.Name)?.Declaration as FunctionDecl)?.ReturnType;
+            case QualifiedIdentifierExpr q:
+                return (symbols.ResolveFunction(string.Join(".", q.Parts))?.Declaration as FunctionDecl)
+                    ?.ReturnType;
+            case MemberAccessExpr member when SameShapeIntrinsics.Contains(member.MemberName):
+                return ResolveValueType(member.Object, scope, symbols);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// The value bindings a match-arm pattern introduces, typed where the type
+    /// is statically declared: a built-in <c>Some(o)</c> payload from the
+    /// subject's <c>Option&lt;T&gt;</c> argument (likewise <c>Ok</c>/<c>Error</c>
+    /// from <c>Result&lt;T, E&gt;</c>), and a declared union / error variant's
+    /// positional or named payload from its field declarations. A binding whose
+    /// type cannot be resolved is yielded with a null type so the caller
+    /// removes it from scope (honest shadow, never a stale outer type).
+    /// </summary>
+    private static IEnumerable<(string Name, TypeRef? Type)> ArmPayloadBindings(
+        AstNode pattern, TypeRef? subjectType, SymbolTable symbols)
+    {
+        // `Some(o)` parses as SomeExpr, not CallExpr — the payload is the
+        // subject's Option type argument.
+        if (pattern is SomeExpr { Value: IdentifierExpr someBinding })
+        {
+            if (someBinding.Name != "_")
+            {
+                yield return (someBinding.Name,
+                    subjectType is { Name: "Option", TypeArgs.Count: 1 } ? subjectType.TypeArgs[0] : null);
+            }
+            yield break;
+        }
+
+        var variantName = ExtractPatternVariantName(pattern);
+        if (variantName is null)
+            yield break;
+
+        var payloadFields = VariantPayloadFields(subjectType, variantName, symbols);
+        switch (pattern)
+        {
+            case CallExpr callPattern:
+            {
+                // Positional destructuring — `Loaded(o)`, `Ok(v)`, `Error(e)`.
+                for (var i = 0; i < callPattern.Arguments.Count; i++)
+                {
+                    if (callPattern.Arguments[i] is not IdentifierExpr { Name: not "_" } binding)
+                        continue;
+                    TypeRef? type = null;
+                    if (subjectType is { Name: "Result", TypeArgs.Count: 2 } && i == 0)
+                        type = variantName switch
+                        {
+                            "Ok" => subjectType.TypeArgs[0],
+                            "Error" => subjectType.TypeArgs[1],
+                            _ => null,
+                        };
+                    type ??= payloadFields is not null && i < payloadFields.Count
+                        ? payloadFields[i].Type
+                        : null;
+                    yield return (binding.Name, type);
+                }
+                break;
+            }
+            case ConstructExpr ctorPattern:
+            {
+                // Named-record destructuring (ADR-0013) — `Loaded { Value: o }`.
+                foreach (var assignment in ctorPattern.Assignments)
+                {
+                    if (assignment is not FieldAssignment { Path.Count: 1 } fa
+                        || fa.Value is not IdentifierExpr { Name: not "_" } binding)
+                        continue;
+                    yield return (binding.Name,
+                        payloadFields?.FirstOrDefault(f => f.Name == fa.Path[0])?.Type);
+                }
+                break;
+            }
+        }
+    }
+
+    /// <summary>The declared payload fields of <paramref name="variantName"/>
+    /// on the subject's union / error declaration, or null when the subject
+    /// type or variant cannot be resolved.</summary>
+    private static IReadOnlyList<FieldDecl>? VariantPayloadFields(
+        TypeRef? subjectType, string variantName, SymbolTable symbols)
+    {
+        if (subjectType is null)
+            return null;
+        var variants = symbols.ResolveType(subjectType.Name, includeErrorTypes: true)?.Declaration switch
+        {
+            UnionDecl union => union.Variants,
+            ErrorDecl error => error.Variants,
+            _ => null,
+        };
+        return variants?.FirstOrDefault(v => v.Name == variantName)?.Fields;
+    }
+
+    /// <summary>
+    /// Intrinsic member calls whose unary lambda argument ranges over the
+    /// receiver's ELEMENT — <c>map</c>/<c>filter</c>/<c>sort</c> and the
+    /// predicate quantifiers. <c>fold</c>/<c>reduce</c> take a curried
+    /// accumulator lambda, which the caller already excludes (a curried
+    /// lambda's body is itself a lambda).
+    /// </summary>
+    private static readonly HashSet<string> ElementLambdaIntrinsics =
+        new(StringComparer.Ordinal)
+        {
+            "map", "filter", "sort", "any", "exists", "some", "all", "forall", "every",
+        };
+
+    /// <summary>
+    /// The element type a unary lambda parameter binds to when passed to a
+    /// collection element method — the receiver's <c>List&lt;T&gt;</c> element
+    /// (or <c>Map&lt;K, V&gt;</c> value) for an
+    /// <see cref="ElementLambdaIntrinsics"/> call; null for any other method
+    /// or an unresolvable receiver.
+    /// </summary>
+    private static TypeRef? LambdaElementType(
+        MemberAccessExpr member, Dictionary<string, TypeRef> scope, SymbolTable symbols)
+    {
+        if (!ElementLambdaIntrinsics.Contains(member.MemberName))
+            return null;
+        var receiver = ResolveValueType(member.Object, scope, symbols);
+        return receiver is null ? null : ElementTypeRef(receiver);
+    }
+
+    /// <summary>The typed value scope seeded from parameter / field
+    /// declarations, keeping full <see cref="TypeRef"/>s so generic arguments
+    /// survive into arm-binding and lambda-parameter typing.</summary>
+    private static Dictionary<string, TypeRef> TypeScope(IEnumerable<(string Name, TypeRef Type)> bindings)
+    {
+        var scope = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        foreach (var (name, type) in bindings)
+            if (!scope.ContainsKey(name))
+                scope[name] = type;
+        return scope;
+    }
+
+    /// <summary>
+    /// Walks one <c>with</c> assignment's path from the base type, flagging the
+    /// first segment that names a transitions-governed field of its container.
+    /// Intermediate segments resolve through shape/entity field types; an
+    /// indexed segment (<c>Items[0]</c>) peels the collection's element type.
+    /// An unresolvable step stays silent — the analyzer only flags writes it
+    /// can attribute to a governed declaration.
+    /// </summary>
+    private static void CheckGovernedAssignment(
+        string baseTypeName, AstNode assignment, SymbolTable symbols, List<Diagnostic> diagnostics)
+    {
+        IReadOnlyList<(string Field, bool Indexed)> segments;
+        SourceLocation location;
+        switch (assignment)
+        {
+            case FieldAssignment fa:
+                segments = fa.Path.Select(p => (p, false)).ToList();
+                location = fa.Location;
+                break;
+            case IndexedFieldAssignment ifa:
+                segments = ifa.Segments.Select(s => (s.FieldName, s.Index is not null)).ToList();
+                location = ifa.Location;
+                break;
+            default:
+                return;
+        }
+
+        var containerType = baseTypeName;
+        for (var i = 0; i < segments.Count; i++)
+        {
+            var (field, indexed) = segments[i];
+            var governed = GovernedBy(containerType, field, symbols);
+            if (governed is not null)
+            {
+                var (declKind, declName) = governed.Value;
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.TransitionGovernedFieldWrite,
+                    $"Field '{field}' of {declKind} '{declName}' is governed by its " +
+                    $"'transitions on {field}' block and cannot be assigned in a 'with' update; " +
+                    "state changes must go through a declared transition — only construction " +
+                    $"('{declName} {{ … }}') may set the initial state",
+                    DiagnosticSeverity.Error,
+                    location));
+                return; // one diagnostic per assignment
+            }
+
+            if (i == segments.Count - 1)
+                return;
+            var next = FieldTypeRef(containerType, field, symbols);
+            if (next is null)
+                return;
+            if (indexed)
+            {
+                next = ElementTypeRef(next);
+                if (next is null)
+                    return;
+            }
+            containerType = next.Name;
+        }
+    }
+
+    /// <summary>The (kind, name) of the shape/entity whose <c>transitions on</c>
+    /// block governs <paramref name="fieldName"/> on <paramref name="typeName"/>,
+    /// or null when the field is not governed there.</summary>
+    private static (string DeclKind, string DeclName)? GovernedBy(
+        string typeName, string fieldName, SymbolTable symbols)
+    {
+        return symbols.ResolveType(typeName)?.Declaration switch
+        {
+            ShapeDecl s when s.Transitions is not null &&
+                s.Transitions.TargetField == fieldName => ("shape", s.Name),
+            EntityDecl e when e.Transitions is not null &&
+                e.Transitions.TargetField == fieldName => ("entity", e.Name),
+            _ => null,
+        };
+    }
+
+    /// <summary>The declared <see cref="TypeRef"/> of a shape/entity field, or
+    /// null when the type or field cannot be resolved.</summary>
+    private static TypeRef? FieldTypeRef(string typeName, string fieldName, SymbolTable symbols)
+    {
+        var fields = symbols.ResolveType(typeName)?.Declaration switch
+        {
+            ShapeDecl s => s.Fields,
+            EntityDecl e => e.Fields,
+            _ => null,
+        };
+        return fields?.FirstOrDefault(f => f.Name == fieldName)?.Type;
+    }
+
+    /// <summary>The element type an indexed path segment steps into:
+    /// <c>List&lt;T&gt;</c> → <c>T</c>, <c>Map&lt;K, V&gt;</c> → <c>V</c>.</summary>
+    private static TypeRef? ElementTypeRef(TypeRef collection) => collection switch
+    {
+        { Name: "List", TypeArgs.Count: 1 } => collection.TypeArgs[0],
+        { Name: "Map", TypeArgs.Count: 2 } => collection.TypeArgs[1],
+        _ => null,
+    };
+
+    // -----------------------------------------------------------------------
     // Match expression exhaustiveness analysis
     // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Match exhaustiveness / reachability over <b>every</b> code root a module's
+    /// declarations lower, enumerated by
+    /// <see cref="Binding.CodeRootEnumerator"/> — the single owner of "where does
+    /// executable code live, and what is in scope there". This is the entry point
+    /// <c>SemanticAnalyzer</c> uses.
+    /// <para>
+    /// #587: the per-declaration overloads below reach function bodies +
+    /// function/shape/entity <c>check</c> clauses and projection bodies, but not
+    /// refined-alias checks or transition-arrow checks / target payloads /
+    /// <c>with</c>-update values. A <c>match</c> with a guarded closing arm in one
+    /// of those positions shipped with no diagnostic and threw at runtime exactly
+    /// like the function-body case. Routing through the enumerator closes them all
+    /// at once and keeps future roots covered by construction rather than by a
+    /// second list of positions maintained here.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
+        ModuleDecl module, SymbolTable symbols)
+    {
+        var diagnostics = new List<Diagnostic>();
+        // Roots are disjoint by construction (a body, a check condition, a
+        // rejects payload, a transition target are distinct subtrees), so no
+        // match is visited twice.
+        foreach (var root in Binding.CodeRootEnumerator.Enumerate(module))
+            CheckMatchesIn(root.Node, root.Scope, symbols, diagnostics);
+        return diagnostics;
+    }
 
     /// <summary>
     /// Checks match expressions in a function body for missing union variants.
@@ -510,7 +1150,7 @@ public static class TransitionAnalyzer
 
     private static void CheckMatchesIn(
         AstNode root,
-        Dictionary<string, string> paramTypes,
+        IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
@@ -546,7 +1186,7 @@ public static class TransitionAnalyzer
 
     private static void CheckMatch(
         MatchExpr match,
-        Dictionary<string, string> paramTypes,
+        IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
@@ -582,10 +1222,38 @@ public static class TransitionAnalyzer
                 match.Location));
         }
 
+        // Resolve the subject only when something below actually needs it.
+        // ResolveMatchSubject's third strategy scans `symbols.AllTypes`, and
+        // moving the totality check above the wildcard return (below) would
+        // otherwise make every `_`-terminated match pay for that scan — a
+        // compile-time regression against main, where the return came first.
+        //
+        // An unguarded wildcard settles both consumers without the subject: it
+        // closes the match for the totality check (which returns on the arms
+        // alone) and it short-circuits the TRULIC2077 variant loop below. So a
+        // `_`-terminated match never pays for resolution, including the
+        // idiomatic `… _ when p => …; _ => …` shape (Copilot, PR #598).
+        var subject = hasUnguardedWildcard
+            ? null
+            : ResolveMatchSubject(match, paramTypes, symbols);
+
+        // #587: a guarded arm cannot close a match. Runs whether or not the
+        // subject resolves to a union, because the defect is the guard, not the
+        // subject: `match n { true => 1  _ when p => 0 }` over a Boolean has no
+        // variant list to enumerate, yet falls through exactly the same way.
+        //
+        // Deliberately BEFORE the wildcard early-return below. That return is
+        // this method's own shortcut for the TRULIC2077 variant loop; letting it
+        // also skip the totality check would leave
+        // MatchArmSubsumption.ClosedByUnguardedArms' `_` closer permanently
+        // shadowed — an owner in name only, with the real decision duplicated
+        // here (#598 review). Now the owner decides, and the duplicate guard
+        // governs only what it actually owns.
+        CheckGuardedArmTotality(match, subject, paramTypes, symbols, diagnostics);
+
         if (hasUnguardedWildcard)
             return;
 
-        var subject = ResolveMatchSubject(match, paramTypes, symbols);
         if (subject is null) return;
 
         // A variant is structurally covered only when at least one arm
@@ -620,6 +1288,248 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
+    /// #587: emits TRULIC2097 for every guarded arm of a <c>match</c> that
+    /// nothing unguarded closes. A guard is an arbitrary runtime predicate, so a
+    /// guarded arm — a guarded wildcard included — may fail to fire; when no
+    /// unguarded arm covers the domain, all guards being false leaves no arm to
+    /// run and the emitted <c>switch</c> falls into the fallback the emitter
+    /// synthesises whenever the source has no unguarded <c>_</c>:
+    /// <c>throw new InvalidOperationException("Non-exhaustive match")</c>. Both
+    /// match shapes do this — the expression form as a trailing <c>_ =&gt;</c> arm
+    /// and the statement form as a <c>default:</c> label (see
+    /// <c>ExpressionEmitter.EmitMatch</c> / <c>EmitMatchStatement</c>) — so
+    /// neither silently falls out of the block; both throw the same defined
+    /// host exception, with no Trulic diagnostic behind it.
+    /// <para>
+    /// The totality question is delegated to
+    /// <see cref="MatchArmSubsumption.ClosedByUnguardedArms"/>, the single owner
+    /// of what closes a match, so the emitter's dead-arm drop, TRULIC2086, and
+    /// this check all reason over one definition of "covers".
+    /// </para>
+    /// <para>
+    /// A match with <b>no</b> guarded arm is left untouched: an open-domain
+    /// literal match without a catch-all is a separate, pre-existing gap (#599),
+    /// and tightening it here would change programs unrelated to #587.
+    /// </para>
+    /// <para>
+    /// SCOPE: only matches whose subject the compiler can POSITIVELY type. A
+    /// computed subject (<c>match (x &gt; 0)</c>), a call result
+    /// (<c>match StatusOf(n)</c>), or a <c>let</c> binding is skipped, not
+    /// guessed at. That is a deliberate, load-bearing restriction, not an
+    /// oversight, and it cannot be relaxed by inferring the subject's union from
+    /// the arm names. Proof — two modules identical but for one type name:
+    /// <code>
+    /// union Sm { Draft, Active }
+    /// union Bg { Draft, Active, Cancelled }
+    ///
+    /// pure StatusOf(n: Integer): Sm      |  pure StatusOf(n: Integer): Bg
+    /// match StatusOf(n) { Draft  Active  _ when urgent }
+    /// </code>
+    /// The left match is total; the right is not (<c>Cancelled</c> is reachable
+    /// only through the guard). Both present identical arm names over an
+    /// identical set of visible unions, so NO predicate over inferred candidates
+    /// can accept one and reject the other. Any inferential rule therefore either
+    /// refuses a total match — unsuppressably, since this code is
+    /// non-overridable — or certifies a non-total one, and which of those it does
+    /// can be flipped by an unrelated bystander declaration elsewhere in the
+    /// module. Skipping is the only sound option (#598 review).
+    /// </para>
+    /// <para>
+    /// The cost is a real and stated gap: a genuinely non-total match over an
+    /// unpinnable subject goes undiagnosed and still throws at run time, exactly
+    /// as it did before #587. Closing it needs the subject to be typed, not the
+    /// rule to guess harder — tracked as #603.
+    /// </para>
+    /// <para>
+    /// Reaches every position <see cref="Binding.CodeRootEnumerator"/> enumerates.
+    /// <c>verify</c> block bodies are NOT among them, so a guarded closing arm
+    /// inside a verify row still passes <c>compile check</c> and surfaces only as
+    /// an <c>Unverified</c> row at run time — #587's reported symptom, tracked
+    /// separately as #600 because adding that root moves VC enumeration for every
+    /// consumer of the enumerator, not just this check.
+    /// </para>
+    /// </summary>
+    private static void CheckGuardedArmTotality(
+        MatchExpr match,
+        MatchSubject? subject,
+        IReadOnlyDictionary<string, string> paramTypes,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics)
+    {
+        // Every arm, not ReachablePrefix: the prefix boundary is an unguarded
+        // wildcard, and that same wildcard closes the match, so the owner below
+        // has already returned true before any arm past it could matter. Walking
+        // the prefix here would be dead logic dressed as caution (#598 review).
+        var guardedArms = match.Arms
+            .Select((arm, index) => (Arm: arm, Index: index))
+            .Where(a => a.Arm.Guard is not null)
+            .ToList();
+        if (guardedArms.Count == 0)
+            return;
+
+        // An unguarded `_` closes the match whatever the subject's domain is, so
+        // ask the owner before paying for domain resolution. This keeps the
+        // owner authoritative — its `_` closer is what decides, and is now the
+        // branch that short-circuits — while skipping a resolution whose answer
+        // cannot change the outcome (Copilot, PR #598).
+        if (MatchArmSubsumption.ClosedByUnguardedArms(match, null, subjectIsBoolean: false))
+            return;
+
+        // The subject must be POSITIVELY typed. When it is not, there is no
+        // sound answer available and the check is skipped entirely — see the
+        // remarks on this method.
+        var domain = ResolveSubjectDomain(match, subject, paramTypes, symbols);
+        if (domain is null)
+            return;
+
+        if (MatchArmSubsumption.ClosedByUnguardedArms(
+                match, domain.Variants, domain.IsBoolean))
+            return;
+
+        var subjectText = DescribeSubject(match.Subject);
+        foreach (var (arm, index) in guardedArms)
+        {
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.GuardedArmCannotCloseMatch,
+                $"Non-exhaustive match on '{subjectText}': arm {index + 1} carries a guard, " +
+                "so it cannot close the match — when the guard is false no arm matches. " +
+                "Add an unguarded wildcard (_) catch-all arm.",
+                DiagnosticSeverity.Error,
+                arm.Location));
+        }
+    }
+
+    /// <summary>The subject's domain, once positively typed.</summary>
+    private sealed record SubjectDomain(IReadOnlyCollection<string>? Variants, bool IsBoolean);
+
+    /// <summary>
+    /// The subject's domain when the compiler can <b>positively</b> determine it,
+    /// or null when it cannot — in which case TRULIC2097 is skipped rather than
+    /// approximated.
+    /// <para>
+    /// One source for variants: the union <see cref="ResolveMatchSubject"/>
+    /// pinned from the subject's own declared type, which carries the EFFECTIVE
+    /// error variants. A union or error reached ONLY by walking an alias chain
+    /// (<c>type Doc: DocStatus</c>) is declined — see the comment at that branch.
+    /// <para>
+    /// The alias chain is still walked, but for the domain rather than the
+    /// variants: it resolves the declared type to its base so a subject can be
+    /// recognised as Boolean (<c>type Flag: Boolean</c>, whose <c>true</c>/
+    /// <c>false</c> pair genuinely closes a match) or as some other closed/open
+    /// domain, where only an unguarded wildcard closes.
+    /// </para>
+    /// <para>
+    /// There is deliberately no third, inferential source. An earlier revision
+    /// treated every visible union whose variants are a superset of the arm names
+    /// as a candidate and closed the match if ANY was covered; that certified
+    /// non-total matches as total, and made an unrelated bystander declaration
+    /// change a match's diagnosis. It cannot be repaired by tightening the
+    /// predicate — see the method remarks on
+    /// <see cref="CheckGuardedArmTotality"/>.
+    /// </para>
+    /// </summary>
+    private static SubjectDomain? ResolveSubjectDomain(
+        MatchExpr match,
+        MatchSubject? subject,
+        IReadOnlyDictionary<string, string> paramTypes,
+        SymbolTable symbols)
+    {
+        var declared = ResolveSubjectTypeName(match.Subject, paramTypes, symbols);
+        if (declared is null)
+            return null;
+
+        var baseName = ResolveAliasChain(declared, symbols);
+
+        // Prefer the pinned subject when it names this same type: it carries the
+        // EFFECTIVE error variants (extern faults, the injected InvalidState),
+        // which the raw declaration does not.
+        if (subject is not null && string.Equals(subject.Name, baseName, StringComparison.Ordinal))
+            return new SubjectDomain(subject.Variants.Select(v => v.Name).ToList(), IsBoolean: false);
+
+        var entry = symbols.ResolveType(baseName, includeErrorTypes: true);
+        if (entry is null)
+            return null;
+
+        // A union/error reached only by walking an ALIAS chain is deliberately
+        // NOT enumerated here (#598 review). ResolveMatchSubject returns null for
+        // a TypeAliasDecl, so the effective-variant path above never engages, and
+        // reading `ErrorDecl.Variants` raw would miss the injected InvalidState
+        // and extern faults — concluding "total" for a match that is not, which
+        // is the exact failure class this round removed everywhere else.
+        //
+        // Rather than mirror ExternContracts.GetEffectiveErrorVariants here and
+        // keep it in lockstep forever, the question is declined: an alias-typed
+        // union subject does not compile at all today (`match d { Draft => … }`
+        // over `type Doc: DocStatus` emits "The name 'Draft' does not exist in
+        // the current context", at base and at head), so this source could only
+        // ever answer about code Trulic cannot emit. Skipping costs a true
+        // positive on unemittable code and removes a latent false negative.
+        // If that lowering is fixed (tracked with #602, the sibling
+        // alias/emitter gap), enumerate the union HERE via the effective-variant
+        // helper — do not reintroduce raw variants.
+        if (entry.Declaration is UnionDecl or ErrorDecl)
+            return null;
+
+        return new SubjectDomain(
+            Variants: null,
+            IsBoolean: string.Equals(baseName, "Boolean", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Walks a type name through its alias chain to the base. Mirrors
+    /// <c>ModuleAnalysis.ResolveBaseTypeName</c>, which is not reachable from
+    /// this phase (it carries a <see cref="SymbolTable"/>, not a
+    /// <c>ModuleAnalysis</c>), including its bounded-depth defence — cycles are
+    /// rejected by the semantic analyzer, so the bound is belt-and-braces.
+    /// </summary>
+    private static string ResolveAliasChain(string typeName, SymbolTable symbols)
+    {
+        var current = typeName;
+        for (var i = 0; i < 32; i++)
+        {
+            if (symbols.ResolveType(current)?.Declaration is not TypeAliasDecl alias)
+                break;
+            current = alias.BaseType.Name;
+        }
+        return current;
+    }
+
+    /// <summary>
+    /// The source text of a match subject for diagnostics: a bare name
+    /// (<c>n</c>), a dotted member path (<c>order.Status</c>), or — for a
+    /// computed subject — the expression rendered in canonical form via
+    /// <see cref="Formatting.Formatter.FormatExpression"/>, the same renderer
+    /// TRULIC6001 uses for its suggested <c>check</c>. A diagnostic has to name
+    /// the offending thing so the author can find it; the previous
+    /// <c>match subject</c> placeholder named nothing (#598 review).
+    /// </summary>
+    private static string DescribeSubject(AstNode subject) => subject switch
+    {
+        IdentifierExpr id => id.Name,
+        QualifiedIdentifierExpr q => string.Join(".", q.Parts),
+        // Only a path built entirely from names may be concatenated. Recursing
+        // into an arbitrary object drops the parentheses its precedence needs —
+        // `(x + y).Z` would render as `x + y.Z`, naming an expression the author
+        // never wrote (#598 review). Anything else goes to the formatter, which
+        // owns precedence.
+        MemberAccessExpr m when IsNamePath(m.Object) =>
+            $"{DescribeSubject(m.Object)}.{m.MemberName}",
+        _ => Formatting.Formatter.FormatExpression(subject),
+    };
+
+    /// <summary>
+    /// Whether an expression is a path of plain names (<c>a</c>, <c>a.b.c</c>) —
+    /// the only shape that can be rendered by concatenation without parentheses.
+    /// </summary>
+    private static bool IsNamePath(AstNode node) => node switch
+    {
+        IdentifierExpr => true,
+        QualifiedIdentifierExpr => true,
+        MemberAccessExpr m => IsNamePath(m.Object),
+        _ => false,
+    };
+
+    /// <summary>
     /// Resolves the union declaration being matched using three strategies:
     /// 1. Subject is a bare identifier whose type is a function parameter of union type.
     /// 2. Arm patterns are qualified identifiers (e.g. <c>Status.Draft</c>).
@@ -629,7 +1539,7 @@ public static class TransitionAnalyzer
 
     private static MatchSubject? ResolveMatchSubject(
         MatchExpr match,
-        Dictionary<string, string> paramTypes,
+        IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols)
     {
         static MatchSubject? FromTypeEntry(SymbolEntry? entry, SymbolTable symbols)
@@ -740,7 +1650,7 @@ public static class TransitionAnalyzer
     /// </summary>
     private static string? ResolveSubjectTypeName(
         AstNode subject,
-        Dictionary<string, string> paramTypes,
+        IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols)
     {
         switch (subject)
@@ -966,7 +1876,7 @@ public static class TransitionAnalyzer
     /// guarded duplicate is itself exempt (two arms on the same variant with
     /// distinct guards are not redundant). Warning severity, escalatable via
     /// <c>trulic.json</c>. Literal-value subsumption is out of scope
-    /// (TRULIC2087 / wave 2); this is variant-only.
+    /// (TRULIC2087, fail-closed); this is variant-only.
     /// </summary>
     private static void CheckDuplicateVariantArms(MatchExpr match, List<Diagnostic> diagnostics)
     {
@@ -1018,17 +1928,17 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// Refuses a <c>match</c> whose literal arms collide in the host C# compiler
-    /// (#377, TRULIC2087). A later <c>Decimal</c>/<c>String</c> literal arm whose
-    /// value equals an earlier <b>unguarded</b> literal arm's lowers to a C#
-    /// constant pattern Roslyn rejects as unreachable (CS8510) — a codegen crash.
-    /// Whether Trulic itself treats the literals as equal is <b>unspecified</b>
-    /// (gated on #373 Decimal equality / #375 String normalization), so the arms'
-    /// reachability cannot be determined: fail closed with a located diagnostic
-    /// rather than emit uncompilable C#. Only an earlier <b>unguarded</b> literal
-    /// subsumes; two guarded value-equal literals coexist in C# and are exempt.
-    /// The diagnostic does not claim the arm is dead — that would pre-empt the
-    /// equality decision.
+    /// Refuses a <c>match</c> with duplicate literal arms (#377, TRULIC2087). A
+    /// later <c>Decimal</c>/<c>String</c> literal arm whose value equals an
+    /// earlier <b>unguarded</b> literal arm's is the <em>same pattern</em> — the
+    /// equality semantics are decided: Decimal equality is value-based and
+    /// scale-insignificant (#373, <c>1.0 == 1.00</c>), String comparison is
+    /// ordinal (#375) — so the duplicate arm can never match. It also lowers to
+    /// a C# constant pattern Roslyn rejects as unreachable (CS8510), so the
+    /// match is refused with a located diagnostic rather than emitted as
+    /// uncompilable C#. Only an earlier <b>unguarded</b> literal subsumes; two
+    /// guarded value-equal literals coexist (guards keep both reachable) and
+    /// are exempt.
     /// </summary>
     private static void CheckLiteralPatternCollisions(MatchExpr match, List<Diagnostic> diagnostics)
     {
@@ -1048,15 +1958,22 @@ public static class TransitionAnalyzer
             if (partner.Lit is not null)
             {
                 var kind = lit.IsString ? "String" : "Decimal";
+                var rule = lit.IsString
+                    ? "String comparison is ordinal"
+                    : "Decimal equality is value-based and scale-insignificant";
+                // Guard-aware advice, mirroring TRULIC2086: a guarded duplicate
+                // is rescued by moving it above the unguarded arm (its guard
+                // then takes precedence); guarding the earlier arm instead
+                // would not consult the later guard first.
+                var advice = arm.Guard is not null
+                    ? $"Move it above arm {partner.Index + 1} if its guard should take precedence, or remove it."
+                    : $"Remove the duplicate arm, make the values distinct, or guard arm {partner.Index + 1} " +
+                      "if the earlier match was meant to be conditional.";
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.LiteralPatternHostCollision,
                     $"Match arms {partner.Index + 1} and {j + 1} use {kind} literal patterns " +
-                    $"({partner.Lit.Display} and {lit.Display}) that the host compiler treats " +
-                    "as equal, so the emitted patterns collide (CS8510). Whether Trulic considers these " +
-                    "literals equal is unspecified pending the Decimal-equality (#373) and " +
-                    "String-normalization (#375) decisions, so this match is refused rather than emitted " +
-                    "as C# the host rejects. Make the arms distinct, or defer the match until the " +
-                    "equality rule is decided.",
+                    $"({partner.Lit.Display} and {lit.Display}) that denote the same value: {rule}, " +
+                    $"so arm {j + 1} duplicates arm {partner.Index + 1} and can never match. {advice}",
                     DiagnosticSeverity.Error,
                     arm.Location));
             }
@@ -1067,12 +1984,13 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// A match-arm literal pattern whose equality is unspecified pending #373/#375
-    /// and which lowers to a host constant pattern: a <c>String</c> (ordinal) or a
-    /// possibly-signed <c>Decimal</c> (value, scale-insensitive). The sign is
-    /// folded into <see cref="DecimalValue"/> so <c>-1.0</c> collides with
-    /// <c>-1.00</c> but not with <c>1.0</c>. <see cref="Display"/> is the source
-    /// rendering used in the diagnostic message.
+    /// A match-arm literal pattern that lowers to a host constant pattern and
+    /// compares under the decided equality rules: a <c>String</c> (ordinal,
+    /// #375) or a possibly-signed <c>Decimal</c> (value-based and
+    /// scale-insignificant, #373). The sign is folded into
+    /// <see cref="DecimalValue"/> so <c>-1.0</c> collides with <c>-1.00</c> but
+    /// not with <c>1.0</c>. <see cref="Display"/> is the source rendering used
+    /// in the diagnostic message.
     /// </summary>
     private sealed record CollidableLiteral(bool IsString, string StringValue, decimal DecimalValue, string Display);
 
@@ -1114,9 +2032,10 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// Whether two literal patterns collide as the host C# compiler sees them:
-    /// value-equal (scale-insensitive, sign-folded) decimals or ordinal-equal
-    /// strings. Only same-kind literals can collide.
+    /// Whether two literal patterns denote the same value under Trulic's
+    /// equality rules (which the host compiler shares): value-equal
+    /// (scale-insignificant, sign-folded) decimals (#373) or ordinal-equal
+    /// strings (#375). Only same-kind literals can collide.
     /// </summary>
     private static bool LiteralsCollide(CollidableLiteral a, CollidableLiteral b) =>
         a.IsString == b.IsString

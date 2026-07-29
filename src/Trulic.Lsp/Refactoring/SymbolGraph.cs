@@ -393,6 +393,9 @@ internal sealed class DocumentSymbolWalker
     {
         AddDefinition(SymbolKind.Function, "", projection.Name, projection, projection.Location);
         WalkTypeRef(projection.EventUnion);
+        // #370: the declared error union is a renameable type reference too.
+        if (projection.Rejects is not null)
+            WalkTypeRef(projection.Rejects);
 
         // `state` inside handlers is the projection's shape (same name by convention)
         WithLocals(projection.Name, new Dictionary<string, string?> { ["state"] = projection.Name }, () =>
@@ -1478,9 +1481,50 @@ internal sealed class DocumentSymbolWalker
 
     private void AddRefAt(SymbolKey key, SourceLocation location, string name, UsageKind usage)
     {
-        // The AST location points at the identifier itself for expression nodes
-        var span = new SymbolSpan(_uri, location.Line, location.Column, name.Length);
+        // The AST location points at the identifier itself for expression nodes.
+        // The edit LENGTH must be the raw source span, not name.Length: an AST
+        // name carries the NFC-normalized token value (#579), which is shorter
+        // than the source whenever the file spells the name in a decomposed
+        // form. Recover the span from the token that produced it; fall back to
+        // name.Length only when no token sits at that position.
+        var span = new SymbolSpan(
+            _uri, location.Line, location.Column, RawSpanLengthAt(location, name));
         _references.Add(new SymbolReference(key, span, usage));
+    }
+
+    /// <summary>
+    /// The number of source characters a token covers. Identifier VALUES are
+    /// NFC-normalized at lex time (#579) and literal values are decoded (#507),
+    /// so <c>Value.Length</c> is not a source length; the span is. A multi-line
+    /// token has no single-line length — its value length is the best available
+    /// approximation and no rename target is multi-line.
+    /// </summary>
+    private static int RawSpanLength(Token token) =>
+        token.EndLine == token.Line
+            ? Math.Max(1, token.EndColumn - token.Column)
+            : Math.Max(1, token.Value.Length);
+
+    /// <summary>
+    /// The raw source length of the name token starting exactly at
+    /// <paramref name="location"/>, falling back to the NFC value's length when
+    /// the AST location does not line up with a token (synthesized nodes).
+    /// </summary>
+    private int RawSpanLengthAt(SourceLocation location, string name)
+    {
+        foreach (var token in _tokens)
+        {
+            if (token.Line > location.Line)
+                break;
+            if (token.Line == location.Line
+                && token.Column == location.Column
+                && IsNameToken(token)
+                && token.Value == name)
+            {
+                return RawSpanLength(token);
+            }
+        }
+
+        return name.Length;
     }
 
     private UsageKind Effective(UsageKind natural)
@@ -1535,7 +1579,7 @@ internal sealed class DocumentSymbolWalker
             if (token.Kind is TokenKind.Newline or TokenKind.Eof)
                 continue;
             if (IsNameToken(token) && token.Value == name)
-                return new SymbolSpan(_uri, token.Line, token.Column, name.Length);
+                return new SymbolSpan(_uri, token.Line, token.Column, RawSpanLength(token));
         }
 
         return null;
@@ -1570,7 +1614,7 @@ internal sealed class DocumentSymbolWalker
             {
                 var first = _tokens[i];
                 var last = _tokens[j];
-                var length = last.Column + last.Value.Length - first.Column;
+                var length = last.Column + RawSpanLength(last) - first.Column;
                 return new SymbolSpan(_uri, first.Line, first.Column, length);
             }
         }

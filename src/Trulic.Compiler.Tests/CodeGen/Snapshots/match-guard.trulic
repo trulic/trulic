@@ -1,0 +1,57 @@
+module Test.MatchGuard
+
+/// Guard instrumentation (#403): the guarded arm's `when` clause records one
+/// outcome per leaf of its `&&` / `||` spine, so rows vetoed at different
+/// conjuncts fingerprint differently. The golden pins the emitted expression
+/// form — recording must wrap the leaves, never the spine, so short-circuit
+/// evaluation is unchanged.
+pure Pick(a: Boolean, b: Boolean, c: Boolean): Integer
+  verify "guard outcome paths" {
+    (true, true, false) == 1
+    (false, true, false) == 0
+    (true, false, true) == 1
+  }
+{
+  return match a {
+    _ when a && (b || c) => 1
+    _ => 0
+  };
+}
+
+/// #587: a guarded arm cannot close a match — when its guard is false no arm
+/// matches. An unguarded catch-all is required, and the golden pins that it
+/// removes the synthesised `throw new InvalidOperationException` fallback the
+/// emitter otherwise appends. Without the `_ => 2` arm this module is refused
+/// with TRULIC2097.
+pure Veto(n: Boolean, p: Boolean): Integer
+  verify "guard veto lands on the catch-all" {
+    (true, true) == 1
+    (false, true) == 0
+    (false, false) == 2
+  }
+{
+  return match n {
+    true => 1
+    _ when p => 0
+    _ => 2
+  };
+}
+
+pure Route(a: Boolean, b: Boolean): String
+  verify "statement-shaped guard" {
+    (true, false) == "first"
+    (false, true) == "second"
+  }
+{
+  match a {
+    _ when a => {
+      return "first";
+    }
+    _ when b => {
+      return "second";
+    }
+    _ => {
+      return "none";
+    }
+  };
+}

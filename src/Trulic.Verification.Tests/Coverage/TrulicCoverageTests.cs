@@ -565,4 +565,95 @@ public class TrulicCoverageTests : IDisposable
 
         Assert.Equal(0, feeByLine[23].Hits);
     }
+
+    // Line numbers are load-bearing: assertions below reference them.
+    private const string GuardedSource = """
+        module Test.CoverageGuard
+
+        pure Pick(a: Boolean, b: Boolean): Integer
+          verify "guard vetoed at the first conjunct" {
+            (false, true) == 0
+          }
+        {
+          return match a {
+            _ when a && b => 1
+            _ => 0
+          };
+        }
+        """;
+
+    [Fact]
+    public void GuardedArm_ReportsGuardOutcomeCoverage_GatedOnTheEnclosingChain()
+    {
+        // #403: a guard is its own decision with a false/true outcome per
+        // short-circuit leaf. The single row vetoes the guard at `a`, so `b`
+        // is never evaluated: 1 of 4 guard outcomes covered — and the guard is
+        // NOT gated behind the arm it failed to select, otherwise its recorded
+        // outcome would be invisible and 100% coverage unreachable.
+        var run = RunSource("Guarded.trulic", GuardedSource);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+        var byLine = fn.Lines.ToDictionary(l => l.Line);
+
+        // Line 9 carries both the guarded arm and its guard: the match's arm-0
+        // outcome (untaken) plus the guard's 4 leaf outcomes, of which only
+        // "leaf `a` was false" was recorded.
+        Assert.True(byLine[9].IsBranchLine);
+        Assert.Equal(1, byLine[9].CoveredOutcomes);
+        Assert.Equal(4, byLine[9].TotalOutcomes);
+
+        // Line 8 is the match decision: 1 of 2 arms taken.
+        Assert.True(byLine[8].IsBranchLine);
+        Assert.Equal(1, byLine[8].CoveredOutcomes);
+        Assert.Equal(2, byLine[8].TotalOutcomes);
+        Assert.Equal(1, byLine[10].Hits);
+    }
+
+    // Line numbers are load-bearing: assertions below reference them.
+    private const string GuardWithNestedMatchSource = """
+        module Test.CoverageGuardNested
+
+        pure Pick(n: Integer, m: Integer): Integer
+          verify "both guard polarities" {
+            (1, 0) == 1
+            (1, 5) == 0
+          }
+        {
+          return match n {
+            _ when (match m { 0 => true, 1 => true, _ => false }) => 1
+            _ => 0
+          };
+        }
+        """;
+
+    [Fact]
+    public void GuardAndNestedMatchOnOneLine_BothReportTheirOwnOutcomes()
+    {
+        // A guard whose whole condition is a `match` puts two decision sites at
+        // the same (line, column). Keying coverage by location alone made one
+        // shadow the other, so a guard outcome could sit uncovered while the
+        // line reported 100%.
+        var run = RunSource("GuardNested.trulic", GuardWithNestedMatchSource);
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var coverage = TrulicCoverage.Compute(run.Modules, run.ModulePaths, run.Results, run.BranchTables);
+        var fn = Assert.Single(coverage);
+        var byLine = fn.Lines.ToDictionary(l => l.Line);
+
+        // Line 9 is the outer match: 2 arms, both taken.
+        Assert.True(byLine[9].IsBranchLine);
+        Assert.Equal(2, byLine[9].TotalOutcomes);
+        Assert.Equal(2, byLine[9].CoveredOutcomes);
+
+        // Line 10 hosts two sites at the same column: the guard (a true/false
+        // pair for its single leaf, both taken) and the nested 3-arm match it
+        // evaluates (arms 0 and 2 taken). 2 + 3 outcomes, 2 + 2 covered.
+        // Keyed by position alone the match shadowed the guard and was then
+        // counted twice — 6 outcomes, with the guard's pair invisible.
+        Assert.True(byLine[10].IsBranchLine);
+        Assert.Equal(5, byLine[10].TotalOutcomes);
+        Assert.Equal(4, byLine[10].CoveredOutcomes);
+    }
 }
