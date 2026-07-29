@@ -1,0 +1,192 @@
+using System;
+using System.IO;
+using System.Linq;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Verification.Smt;
+using Xunit;
+
+namespace Trulic.Verification.Tests;
+
+/// <summary>
+/// Whole-pipeline coverage for the match-exhaustiveness-under-guards claim:
+/// parse → analyze → emit → Roslyn compile → execute, from source on disk.
+///
+/// <para>The unit corpus in <c>ModuleVcGeneratorTests</c> calls
+/// <c>TrulicParser.Parse</c> only — no semantic analysis, no binder scope from
+/// a real declaration, no codegen — so every fixture there is a hand-typed AST
+/// with the subject conveniently at function-parameter level. Two soundness
+/// defects lived entirely in the gap that harness leaves (#601 review), and
+/// neither was observable from it. These tests close it: they are the only
+/// place the claim is exercised the way a user meets it.</para>
+///
+/// <para>The shapes here matter for a second reason. <c>TransitionAnalyzer</c>'s
+/// own match collector has no <c>LambdaExpr</c> case while
+/// <c>BoundSites.Visit</c> does, so a match inside a lambda is invisible to
+/// TRULIC2097 and visible to this tier. That makes lambda-nested matches the
+/// family's only live inputs — and the position where its answer is least
+/// corroborated by the syntactic tier.</para>
+/// </summary>
+public class MatchExhaustivenessPipelineTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public MatchExhaustivenessPipelineTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "trulic-match-vc-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_tempDir, recursive: true); }
+        catch (IOException) { /* best-effort */ }
+        catch (UnauthorizedAccessException) { /* best-effort */ }
+        GC.SuppressFinalize(this);
+    }
+
+    [Fact]
+    public void MatchInsideALambda_IsReachable_AndReportsTheGenuineGap()
+    {
+        // The claim family is NOT unreachable. `compile check` passes — the
+        // syntactic tier never walks into the lambda — and the SMT tier both
+        // sees the site and finds the real gap at n == 0.
+        WriteSource("live.trulic", """
+            module Test.Live
+
+            pure Keep(ns: List<Integer>, n: Integer): List<Integer>
+              verify "keeps everything when n is positive" {
+                ([1, 2], 3) == [1, 2]
+              }
+            {
+              return ns.filter(x => match n {
+                _ when n > 0 => true,
+                _ when n < 0 => false,
+              });
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        // No compile-time diagnostic reaches this position at all.
+        Assert.DoesNotContain(run.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.DoesNotContain(run.Diagnostics,
+            d => string.Equals(d.Code, DiagnosticCodes.GuardedArmCannotCloseMatch, StringComparison.Ordinal));
+
+        var matchVc = run.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Failed, matchVc.State);
+        Assert.Equal(VerificationFailureReason.MatchInputUncovered, matchVc.Reason);
+    }
+
+    [Fact]
+    public void ShadowingLambdaParameter_ProducesNoProof()
+    {
+        // The subject is the lambda's `n: Decimal`, not the function's
+        // `n: Integer`; 0.5 satisfies neither guard, and the row that executes
+        // it reports the throw honestly. Typing the subject from `fn.Params`
+        // instead of the binder's scope certified this match exhaustive — a
+        // false `Verified` sitting next to its own counterexample.
+        WriteSource("shadow.trulic", """
+            module Test.Shadow
+
+            pure Keep(xs: List<Decimal>, n: Integer): List<Decimal>
+              verify "keeps big values" {
+                ([1.50], 7) == [1.50]
+              }
+              verify "the fractional value has no arm" {
+                ([0.50], 7) == []
+              }
+            {
+              return xs.filter(n => match n {
+                _ when n >= 1 => true,
+                _ when n <= 0 => false,
+              });
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        // No obligation at all: the shadowed subject has no positive typing.
+        Assert.DoesNotContain(run.Results, r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+
+        // And the executed row still surfaces the real behaviour, so nothing
+        // about the decline hides the defect from the user.
+        var row = run.Results.Single(r => r.EntryName.Contains("fractional", StringComparison.Ordinal));
+        Assert.Equal(VerificationState.Unverified, row.State);
+        Assert.Contains("Non-exhaustive match", row.Message ?? "", StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void PathGuardedMatch_DoesNotTurnACorrectProgramRed()
+    {
+        // `n > 5` implies `n > 3`, so the match cannot fall through. The
+        // enclosing path guard is an antecedent this tier does not encode;
+        // answering without it reported an uncovered input and failed the
+        // build of a correct program.
+        WriteSource("guarded.trulic", """
+            module Test.Guarded
+
+            pure Keep(xs: List<Integer>, n: Integer): List<Integer>
+              verify "path guard makes the match total" {
+                ([1, 2], 6) == [1, 2]
+              }
+            {
+              if (n > 5) {
+                return xs.filter(x => match n {
+                  _ when n > 3 => true,
+                });
+              }
+              return xs;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var matchVc = run.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Refused, matchVc.State);
+        Assert.Contains("under a path guard", matchVc.Message ?? "", StringComparison.Ordinal);
+
+        // Refused is not a build failure; the program stays green.
+        Assert.DoesNotContain(run.Results, r => r.State == VerificationState.Failed);
+        Assert.False(run.HasFailures);
+    }
+
+    [Fact]
+    public void EarlyExitGuardClause_DoesNotTurnACorrectProgramRed()
+    {
+        // The flow-sensitive sibling of the test above, and the one the lexical
+        // rule missed: `site.Guards` is empty here because the narrowing is an
+        // early return rather than an `else`, yet the match runs only under
+        // `n > 5` and `n > 5` implies `n > 3`. Guard clauses are an ordinary
+        // idiom, so the tier's verdict must not depend on which form the author
+        // chose.
+        WriteSource("guardclause.trulic", """
+            module Test.GuardClause
+
+            pure Keep(xs: List<Integer>, n: Integer): List<Integer>
+              verify "small n returns the input" {
+                ([1, 2], 1) == [1, 2]
+              }
+              verify "large n keeps everything" {
+                ([1, 2], 9) == [1, 2]
+              }
+            {
+              if (n <= 5) { return xs; }
+              return xs.filter(q => match n {
+                _ when n > 3 => true,
+              });
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        var matchVc = run.Results.Single(r => r.Claim == ModuleVcClaim.MatchExhaustivenessUnderGuards);
+        Assert.Equal(VerificationState.Refused, matchVc.State);
+        Assert.Contains("referenced elsewhere", matchVc.Message ?? "", StringComparison.Ordinal);
+
+        Assert.DoesNotContain(run.Results, r => r.State == VerificationState.Failed);
+        Assert.False(run.HasFailures);
+    }
+
+    private void WriteSource(string fileName, string content) =>
+        File.WriteAllText(Path.Combine(_tempDir, fileName), content);
+}

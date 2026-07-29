@@ -191,8 +191,8 @@ type PositiveInt: Integer check value > 0 rejects Inv(Integer)
 
 pure Size(n: PositiveInt): Integer {
   return match n {
-    n when n == 1 => 0,
-    n when n > 1 => 1,
+    _ when n == 1 => 0,
+    _ when n > 1 => 1,
   };
 }
 ") }, new[] { "test.trulic" });
@@ -212,8 +212,8 @@ type PositiveInt: Integer check value > 0 rejects Inv(Integer)
 
 pure Size(n: PositiveInt): Integer {
   return match n {
-    n when n < 5 => 0,
-    n when n > 5 => 1,
+    _ when n < 5 => 0,
+    _ when n > 5 => 1,
   };
 }
 ") }, new[] { "test.trulic" });

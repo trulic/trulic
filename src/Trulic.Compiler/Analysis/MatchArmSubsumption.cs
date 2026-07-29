@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
@@ -36,7 +37,7 @@ internal static class MatchArmSubsumption
             if (sawUnguardedWildcard)
                 continue;
 
-            var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
+            var isWildcard = ExpressionTypes.IsWildcard(arm.Pattern);
             var variant = VariantName(arm.Pattern);
             if (variant is not null && coveredVariants.Contains(variant))
                 continue;
@@ -72,7 +73,7 @@ internal static class MatchArmSubsumption
         {
             var arm = match.Arms[i];
             yield return (arm, i);
-            if (arm.Guard is null && arm.Pattern is IdentifierExpr { Name: "_" })
+            if (arm.Guard is null && ExpressionTypes.IsWildcard(arm.Pattern))
                 yield break;
         }
     }
@@ -156,42 +157,58 @@ internal static class MatchArmSubsumption
         IReadOnlyCollection<string>? subjectVariants,
         bool subjectIsBoolean)
     {
-        var unguarded = match.Arms.Where(a => a.Guard is null).ToList();
+        // ONE pass, and deliberately allocation-free on the path that matters.
+        // TransitionAnalyzer asks this for EVERY match in the codebase — the
+        // reordering that made the `_` closer authoritative put it on a compile
+        // hot path — and almost always with no domain at all, where the answer
+        // is decided by the wildcard alone. Materializing the unguarded arms
+        // first allocated a list (and a closure) per match to serve three
+        // separate scans (Copilot, PR #608). Indexed access, not `foreach`:
+        // `Arms` is an IReadOnlyList, so an enumerator would box.
+        var wantVariants = subjectVariants is { Count: > 0 };
+        HashSet<string>? covered = null;
+        var sawTrue = false;
+        var sawFalse = false;
 
-        // An unguarded `_` matches every value, whatever the subject's domain.
-        if (unguarded.Any(a => a.Pattern is IdentifierExpr { Name: "_" }))
-            return true;
-
-        if (subjectVariants is { Count: > 0 })
+        for (var i = 0; i < match.Arms.Count; i++)
         {
-            var covered = new HashSet<string>(System.StringComparer.Ordinal);
-            foreach (var arm in unguarded)
+            var arm = match.Arms[i];
+
+            // A guard is an arbitrary runtime predicate, so a guarded arm may
+            // fail to fire and can never be counted towards the cover.
+            if (arm.Guard is not null)
+                continue;
+
+            // An unguarded `_` matches every value, whatever the subject's
+            // domain — nothing later can change that, so answer here.
+            if (ExpressionTypes.IsWildcard(arm.Pattern))
+                return true;
+
+            // The two domain-specific closers accumulate only when the caller
+            // actually supplied that domain; they are independent because a
+            // subject is never both a union and Boolean, and making them an
+            // if/else would couple two unrelated answers.
+            if (wantVariants)
             {
                 var variant = VariantName(arm.Pattern);
                 if (variant is not null && IsTotalVariantPattern(arm.Pattern))
-                    covered.Add(variant);
+                    (covered ??= new HashSet<string>(System.StringComparer.Ordinal)).Add(variant);
             }
-            if (subjectVariants.All(covered.Contains))
-                return true;
-        }
 
-        if (subjectIsBoolean)
-        {
-            var sawTrue = false;
-            var sawFalse = false;
-            foreach (var arm in unguarded)
+            if (subjectIsBoolean && arm.Pattern is LiteralExpr { Kind: LiteralKind.Boolean } lit)
             {
-                if (arm.Pattern is not LiteralExpr { Kind: LiteralKind.Boolean } lit)
-                    continue;
                 if (string.Equals(lit.RawValue, "true", System.StringComparison.Ordinal))
                     sawTrue = true;
                 else if (string.Equals(lit.RawValue, "false", System.StringComparison.Ordinal))
                     sawFalse = true;
             }
-            if (sawTrue && sawFalse)
-                return true;
         }
 
-        return false;
+        // `covered` stays null when nothing was credited, which cannot cover a
+        // non-empty variant set — the same answer the old empty-set scan gave.
+        if (wantVariants && covered is not null && subjectVariants!.All(covered.Contains))
+            return true;
+
+        return subjectIsBoolean && sawTrue && sawFalse;
     }
 }

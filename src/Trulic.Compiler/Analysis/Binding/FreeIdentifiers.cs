@@ -42,6 +42,36 @@ internal static class FreeIdentifiers
     public static bool ReferencesName(AstNode? node, string name) =>
         ReferencesAny(node, n => string.Equals(n, name, StringComparison.Ordinal));
 
+    /// <summary>
+    /// Whether <paramref name="node"/> references <paramref name="name"/> anywhere
+    /// OUTSIDE the subtree rooted at <paramref name="excluded"/> (compared by
+    /// reference, so the excluded node must be one the walk actually reaches).
+    /// <para>
+    /// This is the query a consumer needs to ask "could something I cannot see
+    /// have narrowed this value?" — <see cref="BoundSites"/> records the
+    /// narrowing it can attribute LEXICALLY, and a value constrained by an
+    /// early-exit guard clause (<c>if (n &lt;= 5) { return … }</c>) carries no
+    /// recorded guard at the statements that follow it, even though they run
+    /// only under its negation. A consumer that answers over such a value
+    /// without seeing the narrowing reasons over a domain wider than the real
+    /// one. Over-approximate on purpose: any mention counts, narrowing or not.
+    /// </para>
+    /// </summary>
+    public static bool ReferencesNameOutside(AstNode? node, AstNode excluded, string name)
+    {
+        if (node is null || ReferenceEquals(node, excluded)) return false;
+        switch (node)
+        {
+            case IdentifierExpr id:
+                return string.Equals(id.Name, name, StringComparison.Ordinal);
+            case QualifiedIdentifierExpr q:
+                return q.Parts.Count > 0 && string.Equals(q.Parts[0], name, StringComparison.Ordinal);
+        }
+        foreach (var child in AstWalk.Children(node))
+            if (ReferencesNameOutside(child, excluded, name)) return true;
+        return false;
+    }
+
     /// <summary>Whether any referenced head name satisfies
     /// <paramref name="predicate"/> (short-circuits).</summary>
     public static bool ReferencesAny(AstNode? node, Func<string, bool> predicate)
