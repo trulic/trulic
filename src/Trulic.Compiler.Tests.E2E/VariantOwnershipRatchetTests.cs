@@ -96,7 +96,7 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Compiler/Analysis/BytesConstructorAnalyzer.cs"] =
                 (2, "raw is right: walks declared payload fields"),
             ["src/Trulic.Compiler/CodeGen/UnionEmitter.cs"] =
-                (4, "raw is right: emits the declared shape"),
+                (2, "raw is right: emits the declared shape"),
             ["src/Trulic.Compiler/Formatting/DocBuilder.Declarations.cs"] =
                 (2, "raw is right: prints source"),
             ["src/Trulic.Compiler/CodeGen/GovernanceViews.cs"] =
@@ -110,29 +110,29 @@ public class VariantOwnershipRatchetTests
 
             // Latent — name-resolution consumers #613 lists for migration.
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
-                (13, "latent (#613): VariantPayloadFields returns raw error.Variants (injected/extern payloads missed) even though SubjectUnionOf uses the helper"),
+                (12, "latent (#613): VariantPayloadFields returns raw error.Variants (injected/extern payloads missed) even though SubjectUnionOf uses the helper"),
             ["src/Trulic.Compiler/Analysis/UndefinedReferenceAnalyzer.cs"] =
                 (2, "latent (#613): known-variant-name set"),
             ["src/Trulic.Compiler/Analysis/VariantConstructionAnalyzer.cs"] =
                 (2, "latent (#613): variant index"),
             ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
-                (5, "latent (#613): variant payload indices"),
+                (2, "latent (#613): variant payload indices"),
             ["src/Trulic.Compiler/Analysis/TaintAnalyzer.cs"] =
                 (4, "latent (#613): variant walk"),
             ["src/Trulic.Compiler/Analysis/ForeignVariantPatternAnalyzer.cs"] =
-                (5, "latent (#613): bare-name scan routed through SubjectUnionOf in #609; residual reads pending the index"),
+                (4, "latent (#613): bare-name scan routed through SubjectUnionOf in #609; residual reads pending the index"),
             ["src/Trulic.Compiler/CodeGen/ExpressionEmitter.cs"] =
-                (8, "latent (#613): bare-name-to-owner registry"),
+                (3, "latent (#613): bare-name-to-owner registry"),
             ["src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs"] =
                 (2, "latent (#613): graph nodes"),
             ["src/Trulic.Compiler/CodeGen/ManifestEmitter.cs"] =
-                (6, "latent (#613): variants of a named union"),
+                (4, "latent (#613): variants of a named union"),
 
             // Outside #613's compiler-only survey — classify when its index lands.
             ["src/Trulic.Compiler/Analysis/ContractValidator.cs"] =
                 (3, "pending classification under #613's raw-vs-latent split (rejection-obligation reads)"),
             ["src/Trulic.Lsp/Handlers/DocumentSymbolHandler.cs"] =
-                (12, "pending classification under #613's raw-vs-latent split (LSP outline rendering, likely raw-is-right)"),
+                (2, "pending classification under #613's raw-vs-latent split (LSP outline rendering, likely raw-is-right)"),
             ["src/Trulic.Lsp/Handlers/HoverHandler.cs"] =
                 (2, "pending classification under #613's raw-vs-latent split (LSP hover rendering, likely raw-is-right)"),
             ["src/Trulic.Lsp/Refactoring/SymbolGraph.cs"] =
@@ -184,7 +184,10 @@ public class VariantOwnershipRatchetTests
     [Fact]
     public void RawErrorVariantReaders_AreExactlyTheAllowListedSites()
     {
-        var actual = CountMatches(@"\.Variants\b", requireErrorDecl: true);
+        // Negative lookbehind excludes `LspSymbolKind.Variants.*` — a named
+        // mapping container, not an AST access; a future similar container
+        // shows up as a count bump to classify, which fails closed.
+        var actual = CountMatches(@"(?<!LspSymbolKind)\.Variants\b", requireErrorDecl: true);
 
         AssertRatchet(actual, AllowedRawErrorVariantReaders, "reads ErrorDecl variants",
             "use ExternContracts.GetEffectiveErrorVariants (injected InvalidState and extern faults count), " +
@@ -199,7 +202,14 @@ public class VariantOwnershipRatchetTests
         {
             if (requireErrorDecl && !content.Contains("ErrorDecl", StringComparison.Ordinal))
                 continue;
-            var n = Regex.Count(content, pattern);
+            // Comment lines don't access anything — counting them would let
+            // deleting a doc mention offset a newly added real read (Codex
+            // review, PR #623: DocumentSymbolHandler counted 10 noise matches
+            // against 2 real reads). Inline trailing comments still count —
+            // rare, and over-counting fails closed.
+            var code = string.Join("\n",
+                content.Split('\n').Where(l => !l.TrimStart().StartsWith("//", StringComparison.Ordinal)));
+            var n = Regex.Count(code, pattern);
             if (n > 0)
                 counts[path] = n;
         }
