@@ -917,16 +917,25 @@ public sealed partial class TypeChecker
             var domain = VariantDomains.DomainOf(entry, _symbols);
             if (domain is not null)
                 return domain;
-            if (entry?.Declaration is not TypeAliasDecl alias)
+            if (entry is null)
             {
-                // Not visible in THIS module's scope. A declared dependency
-                // type can still be real: with `import A { Take }` the callee
-                // resolves but its parameter's union was never selected, so
-                // the consumer's symbol table has `Take` and not `Status`
-                // while the emitted call is still typed by it (PR #624
-                // review, round 7). Fall back to the analysis set.
+                // The name is not visible in THIS module's scope AT ALL. A
+                // declared dependency type can still be real: with
+                // `import A { Take }` the callee resolves but its parameter's
+                // union was never selected, so the consumer's symbol table has
+                // `Take` and not `Status` while the emitted call is still
+                // typed by it (PR #624 review, round 7). Fall back to the
+                // analysis set — but ONLY here. A name that DOES resolve
+                // locally to something that is not a union (a shape, an
+                // entity, a built-in) has its answer already: it is not a
+                // variant domain. Falling back for it would let a same-named
+                // union in an unrelated, unimported module masquerade as the
+                // target and produce a false refusal naming a union the author
+                // never mentioned (PR #624 review, round 8).
                 return ResolveCrossModuleDomain(name);
             }
+            if (entry.Declaration is not TypeAliasDecl alias)
+                return null;
             name = alias.BaseType.Name;
         }
         return null;

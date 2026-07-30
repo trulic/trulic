@@ -20,13 +20,36 @@ public static class BlockReturnSemantics
         !(block.TrailingExpr is MatchExpr match && IsStatementShaped(match));
 
     /// <summary>
-    /// A match is statement-shaped when any arm body is a block or a
-    /// <c>return</c>/<c>reject</c> statement — such arms cannot appear in a
-    /// C# switch expression, so the match lowers to a switch statement and
-    /// its arm blocks become independent control flow.
+    /// A match is statement-shaped when any arm body is a STATEMENT — such
+    /// arms cannot appear in a C# switch expression, so the match lowers to a
+    /// switch statement and its arm bodies become independent control flow.
+    /// <para>
+    /// The set is the complete statement enumeration of the AST
+    /// (<c>Statements.cs</c>) minus <see cref="ExprStatement"/>, which is
+    /// transparent — it wraps an expression and stays expression-emittable.
+    /// It previously listed only <see cref="Block"/> /
+    /// <see cref="ReturnStatement"/> / <see cref="RejectStatement"/>, so a
+    /// TRAILING match whose arms were all <c>if</c> statements was classified
+    /// expression-shaped and <c>EmitBlock</c> emitted a switch EXPRESSION over
+    /// them — at which point <c>ExpressionEmitter.Emit</c> threw
+    /// "cannot lower IfStatement as a C# expression" and codegen died on a
+    /// program that had passed <c>compile check</c> (Copilot review, PR #624
+    /// round 8; the gap pre-dates that PR). A mid-block statement match was
+    /// unaffected, because <c>EmitStatement</c> routes an
+    /// <c>ExprStatement(MatchExpr)</c> to the statement lowering regardless of
+    /// this predicate — which is why the defect only ever surfaced in trailing
+    /// position.
+    /// </para>
+    /// <para>
+    /// <see cref="ReturnedExpressions"/> agrees with this classification by
+    /// construction: it descends the same arm-body kinds and yields nothing
+    /// for a <c>let</c> / <c>emit</c> / <c>return</c> / <c>reject</c> arm,
+    /// none of which produces a value for the enclosing position.
+    /// </para>
     /// </summary>
     public static bool IsStatementShaped(MatchExpr match) =>
-        match.Arms.Any(a => a.Body is Block or ReturnStatement or RejectStatement);
+        match.Arms.Any(a => a.Body is Block
+            or ReturnStatement or RejectStatement or IfStatement or LetStatement or EmitStatement);
 
     /// <summary>One expression a block RETURNS, with the path crossed to reach
     /// it: the match arms whose bodies were descended through (their payload
