@@ -977,7 +977,10 @@ public static class DiagnosticCodes
     /// verification input (function verify arguments, transition verify entry
     /// arguments, projection verify events), an <c>example</c> field, or a
     /// projection <c>init</c> field — including a value that flows there
-    /// through match / if / table results. An error
+    /// through match / if / table results, and an ELEMENT of a typed
+    /// container in any of those positions (a <c>List&lt;T&gt;</c> literal
+    /// element, an <c>Option&lt;T&gt;</c> <c>Some</c> value), which the
+    /// emitter coerces to the declared element type. An error
     /// union's variant in a plain-union position is the same refusal. A variant
     /// value only fits its own union — the program cannot build — but the
     /// mismatch previously passed <c>compile check</c> and surfaced as a raw

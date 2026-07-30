@@ -511,6 +511,97 @@ public class ForeignVariantValueE2ETests
     }
 
     [Fact]
+    public void OffendingListElement_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS1503()
+    {
+        // PR #624 review, round 5: EmitCoerced lowers `[…]` against a
+        // declared `List<T>` to `TrulicList.Of<T>(…)`, so a foreign element
+        // was a raw CS1503 over generated C#.
+        var module = TrulicParser.Parse("""
+            module Test.ForeignValueList
+
+            union Other {
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            pure Make(flag: Boolean): List<Status> {
+              return [Other.Nix];
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(13, diag.Location.Line);
+
+        AssertEmittedCSharpFails(module, "CS1503");
+    }
+
+    [Fact]
+    public void CorrectedContainerModule_PassesAnalysis_Compiles_AndExecutes()
+    {
+        // The container silence corpus at the strongest level: same-union
+        // elements in list and option positions analyse clean, compile, and
+        // return the right values.
+        var module = TrulicParser.Parse("""
+            module Test.ForeignValueContainerOk
+
+            union Status {
+              Draft
+              Active
+            }
+
+            pure Firsts(flag: Boolean): List<Status>
+              verify "lists" {
+                (true) is [Status.Draft, Status.Active]
+              }
+            {
+              return [Status.Draft, Status.Active];
+            }
+
+            pure Maybe(flag: Boolean): Option<Status>
+              verify "options" {
+                (true) is Some(Status.Active)
+              }
+            {
+              return Some(Status.Active);
+            }
+            """);
+
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Analysis reported errors on code that must stay legal:\n" + string.Join(
+                Environment.NewLine, errors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var assembly = Compile(module);
+        var functions = assembly.GetType("Test.ForeignValueContainerOk.ForeignValueContainerOkFunctions");
+        Assert.NotNull(functions);
+        var statusType = assembly.GetType("Test.ForeignValueContainerOk.Status");
+        Assert.NotNull(statusType);
+
+        var firsts = functions!.GetMethod("Firsts", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(firsts);
+        var list = (System.Collections.IEnumerable)firsts!.Invoke(null, [true])!;
+        Assert.Equal(
+            [Construct(statusType!, "Draft", []), Construct(statusType!, "Active", [])],
+            list.Cast<object>().ToList());
+
+        var maybe = functions.GetMethod("Maybe", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(maybe);
+        var option = maybe!.Invoke(null, [true])!;
+        Assert.Equal(
+            Construct(statusType!, "Active", []),
+            option.GetType().GetProperty("Value")!.GetValue(option));
+    }
+
+    [Fact]
     public void OffendingModule_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
     {
         var module = TrulicParser.Parse(Offending);

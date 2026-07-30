@@ -1229,6 +1229,227 @@ public class ForeignVariantValueTests
     }
 
     // -----------------------------------------------------------------------
+    // Container element positions (PR #624 review, round 5)
+    //
+    // The emitter COERCES a literal into its declared ELEMENT type
+    // (`EmitCoerced`: `[…]` against `List<T>` → `TrulicList.Of<T>(…)`,
+    // `Some(x)` against `Option<T>` → `Option.Some<T>(…)`), so an element
+    // answers to T — not to the container.
+    // -----------------------------------------------------------------------
+
+    private const string ContainerPreamble = """
+        module Test.ForeignValue
+        union Other {
+          Draft
+          Active
+          Nix
+        }
+        union Status {
+          Draft
+          Active
+        }
+        shape Box {
+          Items: List<Status>
+        }
+        """;
+
+    [Fact]
+    public void ListElement_InReturnPosition_ForeignVariant_IsDiagnosed()
+    {
+        var diag = Assert.Single(Foreign(ContainerPreamble + """
+
+            pure Make(flag: Boolean): List<Status> {
+              return [Other.Nix];
+            }
+            """));
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of the element "
+            + "type of the return type of function 'Make'. The value can never be a 'Status'; "
+            + "use a variant of 'Status'.",
+            diag.Message);
+        Assert.Equal(15, diag.Location.Line);
+        Assert.True(diag.Location.Column > 0, "column must be populated");
+    }
+
+    [Fact]
+    public void ListElement_InConstructField_ForeignVariant_IsDiagnosed()
+    {
+        var diag = Assert.Single(Foreign(ContainerPreamble + """
+
+            pure Make(flag: Boolean): Box {
+              return Box { Items: [Other.Nix] };
+            }
+            """));
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of the element "
+            + "type of field 'Items' of 'Box'. The value can never be a 'Status'; "
+            + "use a variant of 'Status'.",
+            diag.Message);
+        Assert.Equal(15, diag.Location.Line);
+    }
+
+    [Fact]
+    public void ListElement_InCallArgument_ForeignVariant_IsDiagnosed()
+    {
+        var diag = Assert.Single(Foreign(ContainerPreamble + """
+
+            pure Count(items: List<Status>): Integer {
+              return items.length;
+            }
+            pure Use(flag: Boolean): Integer {
+              return Count([Other.Nix]);
+            }
+            """));
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of the element "
+            + "type of parameter 'items' of function 'Count'. The value can never be a 'Status'; "
+            + "use a variant of 'Status'.",
+            diag.Message);
+        Assert.Equal(18, diag.Location.Line);
+    }
+
+    [Fact]
+    public void ListElement_InAnnotatedLet_ForeignVariant_IsDiagnosed()
+    {
+        var diag = Assert.Single(Foreign(ContainerPreamble + """
+
+            pure Make(flag: Boolean): List<Status> {
+              let xs: List<Status> = [Other.Nix];
+              return xs;
+            }
+            """));
+        Assert.Contains("the element type of the annotated binding 'xs'", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(15, diag.Location.Line);
+    }
+
+    [Fact]
+    public void ListElement_InVerifyInput_ForeignVariant_IsDiagnosed()
+    {
+        var diag = Assert.Single(Foreign(ContainerPreamble + """
+
+            pure Count(items: List<Status>): Integer
+              verify "smoke" {
+                ([Other.Nix]) is 1
+              }
+            {
+              return items.length;
+            }
+            """));
+        Assert.Contains("the element type of parameter 'items'", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(16, diag.Location.Line);
+    }
+
+    [Fact]
+    public void OptionElement_SomeOfAForeignVariant_IsDiagnosed()
+    {
+        // `Some(x)` against `Option<T>` is the Option half of the coercion
+        // table; the emitted `Option.Some(Other.Nix)` was a raw CS0029.
+        var diag = Assert.Single(Foreign(ContainerPreamble + """
+
+            pure Make(flag: Boolean): Option<Status> {
+              return Some(Other.Nix);
+            }
+            """));
+        Assert.Contains("the element type of the return type of function 'Make'", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(15, diag.Location.Line);
+    }
+
+    [Fact]
+    public void NestedListElement_ForeignVariant_IsDiagnosed()
+    {
+        // `List<List<Status>>` unwraps one level per recursion — deliberately
+        // covered rather than declined.
+        var diag = Assert.Single(Foreign(ContainerPreamble + """
+
+            pure Make(flag: Boolean): List<List<Status>> {
+              return [[Other.Nix]];
+            }
+            """));
+        Assert.Contains("the element type of the element type of the return type", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(15, diag.Location.Line);
+    }
+
+    [Fact]
+    public void ListElement_ReachedThroughAMatchArm_IsDiagnosed()
+    {
+        // Elements recurse through the FLOW walk, so a match arm inside a list
+        // literal is covered — deliberately, not by accident.
+        var diag = Assert.Single(Foreign(ContainerPreamble + """
+
+            pure Make(s: Status): List<Status> {
+              return [match s {
+                Status.Draft => Other.Nix
+                _ => Status.Draft
+              }];
+            }
+            """));
+        Assert.Contains("the element type of the return type of function 'Make'", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(16, diag.Location.Line);
+    }
+
+    [Fact]
+    public void EveryOffendingListElement_IsReported_NotJustTheFirst()
+    {
+        var diags = Foreign(ContainerPreamble + """
+
+            pure Make(flag: Boolean): List<Status> {
+              return [Other.Nix, Status.Draft, Other.Active];
+            }
+            """);
+        Assert.Equal(2, diags.Count);
+        Assert.All(diags, d => Assert.Equal(DiagnosticCodes.ForeignUnionVariantValue, d.Code));
+        // Distinct columns: one per offending element, not one per literal.
+        Assert.Equal(2, diags.Select(d => d.Location.Column).Distinct().Count());
+    }
+
+    [Fact]
+    public void SameUnionContainerElements_InEveryPosition_StaySilent()
+    {
+        Assert.Empty(Foreign(ContainerPreamble + """
+
+            pure Count(items: List<Status>): Integer {
+              return items.length;
+            }
+            pure Make(flag: Boolean): List<Status> {
+              return [Status.Draft, Status.Active];
+            }
+            pure Build(flag: Boolean): Box {
+              return Box { Items: [Status.Draft] };
+            }
+            pure Use(flag: Boolean): Integer {
+              return Count([Status.Active]);
+            }
+            pure Bind(flag: Boolean): List<Status> {
+              let xs: List<Status> = [Status.Draft];
+              return xs;
+            }
+            pure Opt(flag: Boolean): Option<Status> {
+              return Some(Status.Active);
+            }
+            pure Nested(flag: Boolean): List<List<Status>> {
+              return [[Status.Draft]];
+            }
+            pure Empty(flag: Boolean): List<Status> {
+              return [];
+            }
+            """));
+    }
+
+    [Fact]
+    public void BytesListLiteral_Declines_NoUnionElementType()
+    {
+        // The `Bytes` row of the coercion table lowers to `byte[]`, whose
+        // element type is never a union — nothing to judge, and a variant
+        // there is a different defect.
+        Assert.Empty(Foreign(ContainerPreamble + """
+
+            pure Make(flag: Boolean): Bytes {
+              return [1, 2, 3];
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
     // Code roots beyond a function body
     // -----------------------------------------------------------------------
 

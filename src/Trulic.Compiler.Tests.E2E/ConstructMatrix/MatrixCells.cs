@@ -678,6 +678,49 @@ internal static class MatrixCells
             }
             """, expectLegal: false, requiredCode: "TRULIC2099");
 
+        // Round-5 positions (PR #624 review): typed CONTAINER elements — the
+        // emitter coerces a literal into its declared element type, so an
+        // element answers to that type, not to the container.
+        yield return new MatrixCell("value/list-element/same-union", Module("""
+            pure F(flag: Boolean): List<Status>
+              verify "smoke" {
+                (true) is [Status.Draft]
+              }
+            {
+              return [Status.Draft];
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/list-element/foreign-union", Module("""
+            pure F(flag: Boolean): List<Status>
+              verify "smoke" {
+                (true) is [Status.Draft]
+              }
+            {
+              return [Other.Nix];
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        yield return new MatrixCell("value/option-element/same-union", Module("""
+            pure F(flag: Boolean): Option<Status>
+              verify "smoke" {
+                (true) is Some(Status.Draft)
+              }
+            {
+              return Some(Status.Draft);
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/option-element/foreign-union", Module("""
+            pure F(flag: Boolean): Option<Status>
+              verify "smoke" {
+                (true) is Some(Status.Draft)
+              }
+            {
+              return Some(Other.Nix);
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
         // Round-3 positions (PR #624 review): if-statement branch implicit
         // returns, transition verify-row inputs, projection verify events.
         yield return new MatrixCell("value/if-branch-return/same-union", Module("""
