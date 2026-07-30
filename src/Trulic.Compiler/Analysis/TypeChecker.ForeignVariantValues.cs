@@ -32,7 +32,10 @@ namespace Trulic.Compiler.Analysis;
 ///   (<c>Other.Active</c>, <c>Other.Bumped(1)</c>,
 ///   <c>Other.Bumped { Amount: 1 }</c>, or the rewriter's
 ///   <c>Other.Variants.Active</c> spelling) whose qualifier resolves to a
-///   union / error declaration that DECLARES the variant. A bare variant name,
+///   union / error declaration that DECLARES the variant — resolved DIRECTLY,
+///   never through an alias chain: an alias-qualified value (<c>SA.Draft</c>)
+///   denotes nothing at all (CS0117), so claiming it is a variant of the
+///   aliased union would be a falsehood. A bare variant name,
 ///   a qualifier that is a shape / alias / module / in-scope binding, a
 ///   variant the named union does not declare (#592's territory), and a value
 ///   whose own type would have to be INFERRED rather than read — a call
@@ -576,7 +579,7 @@ public sealed partial class TypeChecker
         var variantName = MatchArmSubsumption.VariantName(construct);
         if (ownerName is null || variantName is null)
             return;
-        var owner = ResolveUnionEntry(ownerName);
+        var owner = ResolveValueOwner(ownerName);
         var variant = owner?.Variant(variantName);
         if (owner is null || variant is null)
             return;
@@ -647,7 +650,7 @@ public sealed partial class TypeChecker
         var variantName = MatchArmSubsumption.VariantName(call);
         if (ownerName is null || variantName is null || RootIsInScope(call.Target, scope))
             return;
-        var owner = ResolveUnionEntry(ownerName);
+        var owner = ResolveValueOwner(ownerName);
         var variant = owner?.Variant(variantName);
         if (owner is null || variant is null)
             return;
@@ -848,7 +851,7 @@ public sealed partial class TypeChecker
         // a same-named union exists.
         if (RootDeclines(value, scope, boundNames))
             return;
-        var owner = ResolveUnionEntry(ownerName);
+        var owner = ResolveValueOwner(ownerName);
         if (owner is null || !owner.Declares(variantName))
             return;
         if (string.Equals(owner.Name, required.Name, StringComparison.Ordinal))
@@ -910,6 +913,28 @@ public sealed partial class TypeChecker
         }
         return null;
     }
+
+    /// <summary>
+    /// The union / error domain a VALUE'S QUALIFIER denotes — DIRECT resolution
+    /// only, never through an alias chain (PR #624 review, round 7).
+    /// <para>
+    /// The asymmetry with <see cref="ResolveUnionEntry"/> is the point. A
+    /// TARGET typed by <c>type SA: Status</c> genuinely accepts <c>Status</c>'s
+    /// variants — the alias renames the union — but a VALUE written
+    /// <c>SA.Draft</c> denotes NOTHING: an alias emits as a wrapper type with
+    /// no static variant members, so the spelling is CS0117 whatever the
+    /// target is (verified in both directions — it fails even when the target
+    /// IS <c>Status</c>). Attributing it to <c>Status</c> made this rule state
+    /// a falsehood ("'Draft' is a variant of 'Status'") on a program whose
+    /// real defect is the bad qualifier — #592's territory, and not something
+    /// a non-overridable error may claim. Round 6 introduced that over-fire by
+    /// sharing one resolver for both sides; the two questions are now
+    /// separate.
+    /// </para>
+    /// </summary>
+    private VariantDomain? ResolveValueOwner(string ownerName) =>
+        VariantDomains.DomainOf(
+            _symbols.ResolveType(ownerName, includeErrorTypes: true), _symbols);
 
     /// <summary>Mirrors <c>ModuleAnalysis.ResolveBaseTypeName</c>'s cap so a
     /// cyclic alias chain terminates.</summary>
