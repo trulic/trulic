@@ -971,6 +971,141 @@ public class ForeignVariantValueE2ETests
     }
 
     [Fact]
+    public void AmbiguousCallee_Declines_InBothImportOrders()
+    {
+        // PR #624 review, round 14. Two imported modules both export `Take`.
+        // Callee resolution is first-wins, so the refusal appeared or vanished
+        // purely with IMPORT ORDER — and in the order where it appeared the
+        // emitted C# compiled CLEAN, making it a false positive on a
+        // non-overridable error. Both orders must now decline, and the order
+        // asymmetry is what this test exists to forbid.
+        var a = TrulicParser.Parse("""
+            module Test.CalleeA
+
+            union Status {
+              Draft
+            }
+
+            pure Take(s: Status): Integer {
+              return 1;
+            }
+            """);
+        var b = TrulicParser.Parse("""
+            module Test.CalleeB
+
+            union Other {
+              Nix
+            }
+
+            pure Take(s: Other): Integer {
+              return 1;
+            }
+            """);
+
+        static Trulic.Compiler.Ast.ModuleDecl Consumer(string first, string second) =>
+            TrulicParser.Parse(
+                "module Test.CalleeConsumer\n\n"
+                + $"import {first}\n"
+                + $"import {second}\n\n"
+                + "pure Use(flag: Boolean): Integer {\n  return Take(Other.Nix);\n}\n");
+
+        foreach (var consumer in new[]
+        {
+            Consumer("Test.CalleeA", "Test.CalleeB"),
+            Consumer("Test.CalleeB", "Test.CalleeA"),
+        })
+        {
+            var diagnostics = SemanticAnalyzer.Analyze([a, b, consumer]).Diagnostics;
+            Assert.DoesNotContain(
+                diagnostics,
+                d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+            // The collision is still reported, so the author is not left silent.
+            Assert.Contains(
+                diagnostics,
+                d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.CrossImportCollision);
+        }
+
+        // The unambiguous control still fires and still replaces CS1503.
+        var control = TrulicParser.Parse("""
+            module Test.CalleeConsumer
+
+            import Test.CalleeA
+
+            union Other {
+              Nix
+            }
+
+            pure Use(flag: Boolean): Integer {
+              return Take(Other.Nix);
+            }
+            """);
+        Assert.Single(
+            SemanticAnalyzer.Analyze([a, control]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        AssertProjectCSharpFails([a, control], "CS1503");
+    }
+
+    [Fact]
+    public void DuplicateTransitionEntry_Declines_AndTheProgramAnalysesCleanAndCompiles()
+    {
+        // The worst of round 14's four: nothing reports a duplicate transition
+        // entry, and first-wins here disagreed with what the manifest emitter
+        // calls — so TRULIC2099 was the program's ONLY error, on code that
+        // compiles. Clean analysis AND a clean build are both asserted, because
+        // either alone would leave the false positive's replacement claim
+        // unexamined.
+        var module = TrulicParser.Parse("""
+            module Test.DupEntry
+
+            union Ev {
+              Reset
+              Bump
+            }
+
+            union Lvl {
+              Low
+              High
+            }
+
+            union Other {
+              Nix
+            }
+
+            shape Doc {
+              State: Ev
+              Level: Lvl
+
+              example Start {
+                State: Ev.Reset
+                Level: Lvl.Low
+              }
+
+              transitions on State {
+                Go(next: Lvl) {
+                  Reset => Bump
+                    with { Level: next }
+                }
+
+                Go(next: Other) {
+                  Bump => Reset
+                    with { Level: Lvl.Low }
+                }
+
+                verify "goes" {
+                  Go(Doc.Start, Other.Nix) is { State: Ev.Bump }
+                }
+              }
+            }
+            """);
+
+        Assert.Empty(
+            SemanticAnalyzer.Analyze([module]).Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => d.Code + ": " + d.Message));
+        AssertProjectCSharpCompiles([module]);
+    }
+
+    [Fact]
     public void OffendingGenericConstructField_IsRefused_AndItsEmittedCSharpIsCS1503()
     {
         // PR #624 review, round 7: `Box<Status> { Value: … }` assigns a

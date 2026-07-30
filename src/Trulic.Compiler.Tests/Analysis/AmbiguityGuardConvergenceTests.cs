@@ -6,33 +6,44 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// TRULIC2099 must DECLINE when the name it would resolve is claimed by two
+/// TRULIC2099 must DECLINE when the symbol it would resolve is claimed by two
 /// visible declarations. A cross-import collision (TRULIC2082) or a duplicate
 /// declaration (TRULIC2003) is REPORTED, not halting — <c>SemanticAnalyzer</c>
 /// has a single exit and runs type checking regardless — and every underlying
 /// lookup is first-wins, so resolving would state an ownership claim that was
 /// never determined, on a non-overridable error.
 ///
-/// <para>Two review rounds in a row found that guard missing from one
-/// resolution entry point: round 12 for the required-type paths, round 13 for
-/// the value-owner path. The structural fix is that
-/// <c>TypeChecker.OriginScope</c> keeps its maps private and answers only
-/// through lookups that apply the guard, and that one gateway
-/// (<c>ResolveTypeEntry</c>) is the file's sole door to the symbol table. This
-/// file is the behavioural half: every entry point enumerated, each asserted to
-/// decline under ambiguity — and each paired with an UNAMBIGUOUS control that
-/// must still fire, so a row cannot pass because nothing fires anywhere.</para>
+/// <para>Three review rounds found that guard missing one place at a time:
+/// round 12 the required-type paths, round 13 the value-owner path, round 14
+/// the callee. The third is why this file is organised by SYMBOL KIND rather
+/// than by call site — round 13's enumeration was over type-resolution entry
+/// points, so a resolution that is not of a type walked straight past it. The
+/// set of symbols this rule looks up is small and finite, so enumerating the
+/// kinds closes the class.</para>
+///
+/// <para>Each row pairs an AMBIGUOUS program, which must not fire, with an
+/// UNAMBIGUOUS control that must — so no row can pass because nothing fires
+/// anywhere. The structural half lives in <c>TypeChecker.OriginScope</c>, whose
+/// maps are private and answer only through guarded lookups, behind two
+/// gateways: <c>ResolveTypeEntry</c> for types and <c>ResolveCalleeEntry</c>
+/// for functions.</para>
 /// </summary>
 public class AmbiguityGuardConvergenceTests
 {
-    /// <param name="EntryPoint">The resolution function the row reaches.</param>
-    /// <param name="Ambiguous">Modules where the resolved name has two claimants.</param>
+    /// <param name="Kind">The symbol kind, and which path resolves it.</param>
+    /// <param name="Reaches">What the rule does with the resolved symbol.</param>
+    /// <param name="Ambiguous">Modules where the symbol has two claimants.</param>
     /// <param name="Control">The same program with the collision removed.</param>
+    /// <param name="CollisionReported">Whether the ambiguity is itself a
+    /// diagnostic. False for a duplicate transition entry, which nothing reports
+    /// today — which is exactly why firing there was the worst of the four: the
+    /// refusal was the program's ONLY error, and it was wrong.</param>
     private sealed record Row(
-        string EntryPoint,
+        string Kind,
         string Reaches,
         IReadOnlyList<string> Ambiguous,
-        IReadOnlyList<string> Control);
+        IReadOnlyList<string> Control,
+        bool CollisionReported = true);
 
     // ---- Shared declaration modules. ----
 
@@ -81,7 +92,7 @@ public class AmbiguityGuardConvergenceTests
     private static readonly Row[] AllRows =
     [
         new Row(
-            "ResolveUnionEntry (local)",
+            "type: union / error — local scope",
             "the TARGET's declared type, resolved in the module being checked",
             [UnionA, UnionB, """
                 module P.C
@@ -106,7 +117,7 @@ public class AmbiguityGuardConvergenceTests
                 """]),
 
         new Row(
-            "ResolveUnionInOrigin (foreign)",
+            "type: union / error — declaring module",
             "the target's declared type, resolved in the DEPENDENCY that wrote it",
             [UnionA, UnionB, Lib("import P.A\nimport P.B", "pure Take(s: Status): Integer {\n  return 1;\n}"), """
                 module P.C
@@ -130,7 +141,7 @@ public class AmbiguityGuardConvergenceTests
                 """]),
 
         new Row(
-            "ResolveContainerShape (local)",
+            "type: alias chain — local scope",
             "an alias chain over a CONTAINER, resolved in the module being checked",
             [AliasA, AliasB, """
                 module P.C
@@ -155,7 +166,7 @@ public class AmbiguityGuardConvergenceTests
                 """]),
 
         new Row(
-            "ResolveContainerShape (foreign)",
+            "type: alias chain — declaring module",
             "an alias chain over a container, resolved in the dependency that wrote it",
             [AliasA, AliasB,
              Lib("import P.AliasA\nimport P.AliasB", "pure Take(v: Amounts): Integer {\n  return 1;\n}"), """
@@ -180,7 +191,7 @@ public class AmbiguityGuardConvergenceTests
                 """]),
 
         new Row(
-            "ResolveAggregate (local)",
+            "type: aggregate — local scope",
             "the shape / entity whose FIELD a path segment reads",
             [ShapeA, ShapeB, """
                 module P.C
@@ -205,7 +216,7 @@ public class AmbiguityGuardConvergenceTests
                 """]),
 
         new Row(
-            "ResolveAggregate (foreign)",
+            "type: aggregate — declaring module",
             "an intermediate path type resolved in the dependency that wrote it",
             [ShapeA, ShapeB,
              Lib("import P.ShapeA\nimport P.ShapeB", "shape Outer {\n  In: Holder\n}"), """
@@ -230,7 +241,7 @@ public class AmbiguityGuardConvergenceTests
                 """]),
 
         new Row(
-            "ResolveValueOwner",
+            "type: value-owner qualifier",
             "the VALUE's qualifier — the union a written variant reference belongs to",
             [UnionA, UnionB, """
                 module P.C
@@ -253,14 +264,195 @@ public class AmbiguityGuardConvergenceTests
                   return Status.Draft;
                 }
                 """]),
+
+        // ---- Round 14: kinds that are not types. ----
+
+        new Row(
+            "function: callee — bare name",
+            "the CALLEE, whose declared parameter type becomes the required union",
+            [FnTakeA, FnTakeB, """
+                module P.C
+                import P.FnA
+                import P.FnB
+                pure Use(flag: Boolean): Integer {
+                  return Take(Other.Nix);
+                }
+                """],
+            [FnTakeA, """
+                module P.C
+                import P.FnA
+                union Other {
+                  Nix
+                }
+                pure Use(flag: Boolean): Integer {
+                  return Take(Other.Nix);
+                }
+                """]),
+
+        new Row(
+            "function: callee — duplicate in one module",
+            "the callee, where both claimants are declared side by side (TRULIC2003)",
+            ["""
+                module P.C
+                union Status {
+                  Draft
+                }
+                union Other {
+                  Nix
+                }
+                pure Take(s: Status): Integer {
+                  return 1;
+                }
+                pure Take(s: Other): Integer {
+                  return 2;
+                }
+                pure Use(flag: Boolean): Integer {
+                  return Take(Other.Nix);
+                }
+                """],
+            ["""
+                module P.C
+                union Status {
+                  Draft
+                }
+                union Other {
+                  Nix
+                }
+                pure Take(s: Status): Integer {
+                  return 1;
+                }
+                pure Use(flag: Boolean): Integer {
+                  return Take(Other.Nix);
+                }
+                """]),
+
+        new Row(
+            "module alias: qualified callee",
+            "the module qualifier a call is written with — `Shared.Take`",
+            [AliasedX, AliasedY, """
+                module P.C
+                import X.Shared
+                import Y.Shared
+                pure Use(flag: Boolean): Integer {
+                  return Shared.Take(Other.Nix);
+                }
+                """],
+            [AliasedX, """
+                module P.C
+                import X.Shared
+                union Other {
+                  Nix
+                }
+                pure Use(flag: Boolean): Integer {
+                  return Shared.Take(Other.Nix);
+                }
+                """]),
+
+        new Row(
+            "transition entry: name",
+            "the transition ENTRY a verify row calls, whose parameter types pair with its arguments",
+            [TransitionModule(duplicateEntry: true)],
+            [TransitionModule(duplicateEntry: false)],
+            CollisionReported: false),
     ];
+
+    private const string FnTakeA = """
+        module P.FnA
+        union Status {
+          Draft
+        }
+        pure Take(s: Status): Integer {
+          return 1;
+        }
+        """;
+
+    private const string FnTakeB = """
+        module P.FnB
+        union Other {
+          Nix
+        }
+        pure Take(s: Other): Integer {
+          return 1;
+        }
+        """;
+
+    private const string AliasedX = """
+        module X.Shared
+        union Status {
+          Draft
+        }
+        pure Take(s: Status): Integer {
+          return 1;
+        }
+        """;
+
+    private const string AliasedY = """
+        module Y.Shared
+        union Other {
+          Nix
+        }
+        pure Take(s: Other): Integer {
+          return 1;
+        }
+        """;
+
+    /// <summary>A shape whose transitions block declares `Go` once or twice.
+    /// The verify row's argument answers to the entry's declared parameter, so
+    /// two `Go`s make the required union undecidable — and nothing else in the
+    /// program complains.</summary>
+    private static string TransitionModule(bool duplicateEntry)
+    {
+        var second = duplicateEntry
+            ? """
+
+                Go(next: Other) {
+                  Bump => Reset
+                    with { Level: Lvl.Low }
+                }
+            """
+            : "";
+        return $$"""
+            module P.Tr
+            union Ev {
+              Reset
+              Bump
+            }
+            union Lvl {
+              Low
+              High
+            }
+            union Other {
+              Nix
+            }
+            shape Doc {
+              State: Ev
+              Level: Lvl
+
+              example Start {
+                State: Ev.Reset
+                Level: Lvl.Low
+              }
+
+              transitions on State {
+                Go(next: Lvl) {
+                  Reset => Bump
+                    with { Level: next }
+                }
+            {{second}}
+                verify "goes" {
+                  Go(Doc.Start, Other.Nix) is { State: Ev.Bump }
+                }
+              }
+            }
+            """;
+    }
 
     private static bool Fires(IReadOnlyList<string> sources) =>
         SemanticAnalyzer.Analyze(sources.Select(TrulicParser.Parse).ToList()).Diagnostics
             .Any(d => d.Code == DiagnosticCodes.ForeignUnionVariantValue);
 
     [Fact]
-    public void EveryResolutionEntryPoint_DeclinesUnderAmbiguity()
+    public void EverySymbolKind_DeclinesUnderAmbiguity()
     {
         var report = new StringBuilder();
         foreach (var row in AllRows)
@@ -268,7 +460,7 @@ public class AmbiguityGuardConvergenceTests
             if (Fires(row.Ambiguous))
             {
                 report.AppendLine(
-                    $"{row.EntryPoint}: TRULIC2099 FIRED on an ambiguous name — it resolves "
+                    $"{row.Kind}: TRULIC2099 FIRED on an ambiguous name — it resolves "
                     + $"{row.Reaches}, and taking the first claimant states ownership that was "
                     + "never determined.");
             }
@@ -278,8 +470,8 @@ public class AmbiguityGuardConvergenceTests
             if (!Fires(row.Control))
             {
                 report.AppendLine(
-                    $"{row.EntryPoint}: the UNAMBIGUOUS control did not fire, so the decline "
-                    + "above proves nothing — this row no longer reaches the entry point it "
+                    $"{row.Kind}: the UNAMBIGUOUS control did not fire, so the decline "
+                    + "above proves nothing — this row no longer reaches the kind it "
                     + "names. Repair the fixture; do not delete the row.");
             }
         }
@@ -288,44 +480,57 @@ public class AmbiguityGuardConvergenceTests
     }
 
     [Fact]
-    public void TheEntryPointList_IsADefendedEnumeration()
+    public void TheSymbolKindList_IsADefendedEnumeration()
     {
-        // Every resolution function in TypeChecker.ForeignVariantValues.cs that
-        // turns a type NAME into a declaration, on both the local and the
-        // foreign path where both exist.
+        // Every SYMBOL this rule resolves by name, on both the local and the
+        // declaring-module path where both exist. The axis is the kind, not the
+        // call site: round 13 enumerated type-resolution entry points and a
+        // callee — which is not a type — slipped past it.
         string[] declared =
         [
-            "ResolveUnionEntry (local)",
-            "ResolveUnionInOrigin (foreign)",
-            "ResolveContainerShape (local)",
-            "ResolveContainerShape (foreign)",
-            "ResolveAggregate (local)",
-            "ResolveAggregate (foreign)",
-            "ResolveValueOwner",
+            "type: union / error — local scope",
+            "type: union / error — declaring module",
+            "type: alias chain — local scope",
+            "type: alias chain — declaring module",
+            "type: aggregate — local scope",
+            "type: aggregate — declaring module",
+            "type: value-owner qualifier",
+            "function: callee — bare name",
+            "function: callee — duplicate in one module",
+            "module alias: qualified callee",
+            "transition entry: name",
         ];
         Assert.Equal(
             declared.OrderBy(x => x, StringComparer.Ordinal).ToList(),
-            AllRows.Select(r => r.EntryPoint).OrderBy(x => x, StringComparer.Ordinal).ToList());
+            AllRows.Select(r => r.Kind).OrderBy(x => x, StringComparer.Ordinal).ToList());
 
-        // Deliberate exclusions, each with its reason:
+        // Kinds this rule resolves that CANNOT collide, each with its reason —
+        // stated rather than omitted, so the list is checkable:
         //
-        // * ResolveTypeEntry — the gateway itself. It IS the guard on the
-        //   symbol-table path; every local row above exercises it.
-        // * ModuleNamed — maps a module NAME to its AST. Module names are unique
-        //   (TRULIC2060) and it resolves no type name.
-        // * ExpressionTypes.ResolveMember / ResolveDeclaredType — the binder's,
-        //   not this rule's. It carries ModuleAnalysis's own poison-on-conflict
-        //   and is consulted only for a local origin.
-        // * RejectionSites.ResolveCallee — resolves a FUNCTION name; an
-        //   ambiguous import of one is TRULIC2082 and the entry it returns is
-        //   used for its declaring module, not to attribute variant ownership.
-        //   Its parameter types then go through ResolveUnionInOrigin, which is
-        //   row 2.
+        // * VARIANT names — looked up inside an ALREADY-IDENTIFIED domain
+        //   (VariantDomain.Variant / Declares). Two variants of one name in one
+        //   union is TRULIC2005 and the domain carries whichever the emitted
+        //   type carries; there is no second domain to confuse it with.
+        // * FIELD names — looked up inside an already-identified shape / entity
+        //   or variant payload, for the same reason.
+        // * PROJECTION event union and state shape — both written as TypeRefs
+        //   and resolved through the type kinds above (rows 1-2 and 5-6).
+        // * MODULE names — ModuleNamed maps a module name to its AST; module
+        //   names are unique (TRULIC2060), so there is nothing to disambiguate.
+        //   The module ALIAS an import binds is a different namespace and CAN
+        //   collide, which is why it is a row of its own.
+        // * CAPABILITY names — a fixed built-in set, never user-declared, and
+        //   never a union.
+        // * ExpressionTypes.ResolveMember / ResolveDeclaredType — the binder's
+        //   lookups, not this rule's. They carry ModuleAnalysis's own
+        //   poison-on-conflict, and this rule consults them only for a local
+        //   origin.
         //
-        // A new resolution path is caught structurally before it reaches here:
+        // Structurally, a new lookup of a guarded kind cannot skip the guard:
         // OriginScope's maps are private and answer only through guarded
-        // lookups, and ResolveTypeEntry is the file's only symbol-table door.
-        Assert.Equal(7, AllRows.Length);
+        // lookups, and the file reaches the symbol table through exactly two
+        // gateways — ResolveTypeEntry and ResolveCalleeEntry.
+        Assert.Equal(11, AllRows.Length);
     }
 
     [Fact]
@@ -365,19 +570,37 @@ public class AmbiguityGuardConvergenceTests
     }
 
     [Fact]
-    public void TheGuardCostsLegalProgramsNothing_ItOnlyEngagesWhereACollisionIsReported()
+    public void TheGuardCostsLegalProgramsNothing()
     {
-        // The load-bearing claim behind every decline above: ambiguity in a
-        // module's visible scope is ALWAYS a hard error, so declining there can
-        // never silence the rule on a program that would otherwise build. Both
-        // directions asserted — the ambiguous fixtures all carry a collision,
-        // and the controls all carry none while still firing.
+        // The load-bearing claim behind every decline above: declining can never
+        // silence the rule on a program that would otherwise build.
+        //
+        // For the import / duplicate-declaration kinds that is because the
+        // ambiguity is ITSELF a hard error. For a duplicate transition entry it
+        // is not reported at all — so the claim there is stronger, not weaker:
+        // the program analyses clean and compiles, and firing would have been
+        // its only error. (The clean COMPILE is asserted in
+        // ForeignVariantValueE2ETests; this tier asserts clean analysis.)
         foreach (var row in AllRows)
         {
-            Assert.Contains(
-                SemanticAnalyzer.Analyze(row.Ambiguous.Select(TrulicParser.Parse).ToList()).Diagnostics,
-                d => IsCollision(d) && d.Severity == DiagnosticSeverity.Error);
+            var ambiguous = SemanticAnalyzer
+                .Analyze(row.Ambiguous.Select(TrulicParser.Parse).ToList()).Diagnostics;
 
+            if (row.CollisionReported)
+            {
+                Assert.Contains(ambiguous, d => IsCollision(d) && d.Severity == DiagnosticSeverity.Error);
+            }
+            else
+            {
+                Assert.Empty(
+                    ambiguous
+                        .Where(d => d.Severity == DiagnosticSeverity.Error
+                            && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))
+                        .Select(d => d.Code + ": " + d.Message));
+            }
+
+            // The control never carries a collision, so its fire is a clean
+            // positive rather than a side effect of the broken program.
             Assert.DoesNotContain(
                 SemanticAnalyzer.Analyze(row.Control.Select(TrulicParser.Parse).ToList()).Diagnostics,
                 IsCollision);

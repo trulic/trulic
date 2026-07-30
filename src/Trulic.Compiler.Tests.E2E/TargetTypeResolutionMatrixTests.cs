@@ -814,10 +814,14 @@ public class TargetTypeResolutionMatrixTests
         //   for the same reason: TRULIC2082 in every spelling, so no legal twin
         //   exists. It is also not a single cell — the same ambiguous owner can
         //   appear in EVERY position — so the whole family is pinned as a
-        //   defended enumeration of resolution entry points instead, in
-        //   AmbiguityGuardConvergenceTests, where each entry point is asserted
-        //   to decline AND paired with an unambiguous control that must still
-        //   fire.
+        //   defended enumeration of SYMBOL KINDS instead, in
+        //   AmbiguityGuardConvergenceTests, where each kind is asserted to
+        //   decline AND paired with an unambiguous control that must still
+        //   fire. Round 14 widened that enumeration past types (an ambiguous
+        //   CALLEE, a colliding module alias, a duplicate transition entry),
+        //   which is a further reason the family does not belong on this
+        //   matrix's three axes: its axis is the symbol kind, not the position,
+        //   the type shape, or the visibility.
         //
         // The fourth combination of the two facts above — NAMEABLE with a rival
         // present — is not a separate value: when the consumer can name the

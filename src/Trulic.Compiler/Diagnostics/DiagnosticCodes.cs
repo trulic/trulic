@@ -999,9 +999,11 @@ public static class DiagnosticCodes
     /// an imported shape's field), so a name a selective import hides is still
     /// read in the vocabulary it was written in. The two sides are compared by
     /// DECLARING MODULE AND NAME, so a consumer's own <c>Status</c> is not the
-    /// dependency's <c>Status</c>; a name two visible declarations claim is
-    /// declined outright, because taking the first would state ownership that
-    /// was never determined. What is skipped, never guessed
+    /// dependency's <c>Status</c>; and any SYMBOL two visible declarations claim
+    /// — a type, a callee, a module alias, a transition entry — is declined
+    /// outright, because taking the first would state ownership that was never
+    /// determined (and, for a callee, would make the verdict depend on import
+    /// order). What is skipped, never guessed
     /// at: a value whose own type would have to be INFERRED (a call result, an
     /// indexer read, a computed expression), a bare variant name, an
     /// alias-QUALIFIED value (<c>SA.Draft</c> denotes nothing — #629), a
