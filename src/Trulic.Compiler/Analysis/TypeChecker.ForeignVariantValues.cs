@@ -109,9 +109,27 @@ public sealed partial class TypeChecker
             // Collected by reference (AST records are value-equal; two
             // identical initializers must stay distinct sites) and selected
             // alongside the standard kinds so each site carries the binder's
-            // true scope at the initializer. A root that mentions `self` is
-            // RECONSTRUCTED by the walk's normalization, in which case these
-            // reference keys never match and the pairing declines silently.
+            // true scope at the initializer.
+            //
+            // Reference identity would go stale in a root the walk RECONSTRUCTS
+            // — `SelfFieldNormalizer.Normalize` rebuilds any root referencing
+            // `self` — but no legal program can put an annotated `let` in such a
+            // root, and that is measured rather than argued (Copilot flagged it
+            // twice; probed in round 18). `ParseBlockInternal` is the only
+            // producer of a `Block`, hence the only path to a `LetStatement`,
+            // and it is reachable from exactly three places: a function body, a
+            // projection `when` handler body, and a match-arm body (plus
+            // if-STATEMENT branches nested inside one of those). The roots that
+            // can reference `self` — a shape / entity check condition and its
+            // rejects expression, a transition arrow's target payload and its
+            // `with`-update values — are all EXPRESSION positions, where a block
+            // cannot legally appear: a block-bodied arm there is TRULIC2050,
+            // and an if-EXPRESSION branch containing a statement is a parse
+            // error. Function and handler bodies are their own roots and carry
+            // no `self` (`self` in an arrow is TRULIC2002, "not defined").
+            // `AnnotatedLetRootReachabilityTests` pins each of those facts, so
+            // a grammar change that admits a block into an expression root
+            // fails there instead of silently re-opening this gap.
             var annotatedLets = new Dictionary<AstNode, LetStatement>(NodeIdentityComparer.Instance);
             CollectAnnotatedLets(root.Node, annotatedLets);
             var select = annotatedLets.Count == 0
