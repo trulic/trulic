@@ -537,6 +537,147 @@ internal static class MatrixCells
             }
             """), expectLegal: false, requiredCode: "TRULIC2099");
 
+        // Implicit returns (the body's trailing expression statement),
+        // annotated lets, example-block fields, and projection init fields —
+        // the round-2 positions (PR #624 review).
+        yield return new MatrixCell("value/implicit-return/same-union", Module("""
+            pure F(flag: Boolean): Status
+              verify "smoke" {
+                (true) is Status.Draft
+              }
+            {
+              Status.Draft;
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/implicit-return/foreign-union", Module("""
+            pure F(flag: Boolean): Status
+              verify "smoke" {
+                (true) is Status.Draft
+              }
+            {
+              Other.Draft;
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        yield return new MatrixCell("value/annotated-let/same-union", Module("""
+            pure F(flag: Boolean): Status
+              verify "smoke" {
+                (true) is Status.Active
+              }
+            {
+              let s: Status = Status.Active;
+              return s;
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/annotated-let/foreign-union", Module("""
+            pure F(flag: Boolean): Status
+              verify "smoke" {
+                (true) is Status.Active
+              }
+            {
+              let s: Status = Other.Active;
+              return s;
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        const string examplePreamble = """
+            union Other {
+              Draft
+              Active
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+            """;
+
+        yield return new MatrixCell("value/example-field/same-union", $$"""
+            module Matrix.Cell
+
+            {{examplePreamble}}
+
+            shape Doc {
+              S: Status
+
+              example Start {
+                S: Status.Draft
+              }
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("value/example-field/foreign-union", $$"""
+            module Matrix.Cell
+
+            {{examplePreamble}}
+
+            shape Doc {
+              S: Status
+
+              example Start {
+                S: Other.Draft
+              }
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2099");
+
+        const string projectionPreamble = """
+            union Ev {
+              Reset
+              Bump
+            }
+
+            union Other {
+              Nix
+            }
+
+            shape Counter {
+              Latest: Ev
+            }
+            """;
+
+        yield return new MatrixCell("value/projection-init/same-union", $$"""
+            module Matrix.Cell
+
+            {{projectionPreamble}}
+
+            projection Counter handles Ev {
+              init {
+                Latest: Ev.Reset,
+              }
+
+              when Bump(e) {
+                return state;
+              }
+
+              when Reset(e) {
+                return state;
+              }
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("value/projection-init/foreign-union", $$"""
+            module Matrix.Cell
+
+            {{projectionPreamble}}
+
+            projection Counter handles Ev {
+              init {
+                Latest: Other.Nix,
+              }
+
+              when Bump(e) {
+                return state;
+              }
+
+              when Reset(e) {
+                return state;
+              }
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2099");
+
         // A transition arrow's own `with { Field: … }` update, and a verify
         // row's inputs (the subject application's arguments) — the two value
         // positions outside the code-root walk (PR #624 review findings).

@@ -96,6 +96,23 @@ public class ForeignVariantValueE2ETests
         {
           return Wrap.Boxed { Inner: Status.Active };
         }
+
+        pure ImplicitPick(flag: Boolean): Status
+          verify "picks" {
+            (true) is Status.Draft
+          }
+        {
+          Status.Draft;
+        }
+
+        pure Bound(flag: Boolean): Status
+          verify "binds" {
+            (true) is Status.Active
+          }
+        {
+          let s: Status = Status.Active;
+          return s;
+        }
         """;
 
     /// <summary>The issue's probe, verbatim in shape: `with` + `return`.</summary>
@@ -181,6 +198,180 @@ public class ForeignVariantValueE2ETests
         Assert.Equal(
             Construct(wrapType!, "Boxed", [Status("Active")]),
             boxNamed!.Invoke(null, [true]));
+
+        // Implicit return and annotated let (round 2): same-union values
+        // execute, so the flow/annotation pairings do not over-fire.
+        var implicitPick = functions.GetMethod("ImplicitPick", BindingFlags.Public | BindingFlags.Static);
+        var bound = functions.GetMethod("Bound", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(implicitPick);
+        Assert.NotNull(bound);
+        Assert.Equal(Status("Draft"), implicitPick!.Invoke(null, [true]));
+        Assert.Equal(Status("Active"), bound!.Invoke(null, [true]));
+    }
+
+    [Fact]
+    public void OffendingImplicitReturn_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
+    {
+        // PR #624 review, round 2: the body's trailing expression statement is
+        // the implicit return value — EmitBlock lowers it to `return …;`.
+        var module = TrulicParser.Parse(Offending.Replace(
+            "pure Make(flag: Boolean): Status {\n  return Other.Draft;\n}",
+            "pure Make(flag: Boolean): Status {\n  Other.Draft;\n}",
+            StringComparison.Ordinal));
+
+        var diags = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue)
+            .ToList();
+        Assert.Equal(2, diags.Count);
+
+        AssertEmittedCSharpFails(module, "CS0029");
+    }
+
+    [Fact]
+    public void OffendingAnnotatedLet_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
+    {
+        // PR #624 review, round 2: codegen emits a typed local for the
+        // annotated let, so the initializer pairs with the annotation.
+        var module = TrulicParser.Parse("""
+            module Test.ForeignValueLet
+
+            union Other {
+              Draft
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            pure Make(flag: Boolean): Status {
+              let s: Status = Other.Draft;
+              return s;
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(13, diag.Location.Line);
+
+        AssertEmittedCSharpFails(module, "CS0029");
+    }
+
+    [Fact]
+    public void OffendingExampleField_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS1503()
+    {
+        // Round-2 adversarial sweep: examples lower to the record's full
+        // positional constructor. The module is ROOTLESS (no executable code),
+        // which previously skipped the whole check.
+        var module = TrulicParser.Parse("""
+            module Test.ForeignValueExample
+
+            union Other {
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Doc {
+              S: Status
+
+              example Start {
+                S: Other.Nix
+              }
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(16, diag.Location.Line);
+
+        AssertEmittedCSharpFails(module, "CS1503");
+    }
+
+    [Fact]
+    public void OffendingProjectionInit_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS1503()
+    {
+        // Round-2 adversarial sweep: the init block's synthetic construction
+        // initializes the state shape via its constructor.
+        var module = TrulicParser.Parse("""
+            module Test.ForeignValueInit
+
+            union Other {
+              Nix
+            }
+
+            union Ev {
+              Reset
+              Bump
+            }
+
+            shape Counter {
+              Latest: Ev
+            }
+
+            projection Counter handles Ev {
+              init {
+                Latest: Other.Nix,
+              }
+
+              when Bump(e) {
+                return state;
+              }
+
+              when Reset(e) {
+                return state;
+              }
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(18, diag.Location.Line);
+
+        AssertEmittedCSharpFails(module, "CS1503");
+    }
+
+    [Fact]
+    public void OffendingTableRowResult_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
+    {
+        // Round-2 adversarial sweep: a table row's result flows to the return
+        // type through the flow expansion.
+        var module = TrulicParser.Parse("""
+            module Test.ForeignValueTable
+
+            union Other {
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            pure Make(flag: Boolean): Status {
+              return table (flag) {
+                (true) => Other.Nix
+                (_) => Status.Draft
+              };
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(14, diag.Location.Line);
+
+        AssertEmittedCSharpFails(module, "CS0029");
     }
 
     [Fact]
