@@ -556,13 +556,23 @@ public sealed partial class TypeChecker
         ModuleAnalysis analysis)
     {
         var typeName = construct.Type.Name;
-        if (_symbols.ResolveType(typeName)?.Declaration is ShapeDecl or EntityDecl)
+        var declaration = _symbols.ResolveType(typeName)?.Declaration;
+        if (declaration is ShapeDecl or EntityDecl)
         {
+            // A GENERIC construction instantiates its type parameters:
+            // `Box<Status> { Value: … }` assigns a `Status`, not a `T`, and
+            // the emitted C# builds `Box<Status>` (PR #624 review, round 7).
+            // Substitution uses the type arguments the author WROTE at this
+            // construction, so it is positively determined; a construction
+            // with no arguments (or an arity mismatch, TRULIC2019's business)
+            // substitutes nothing and behaves exactly as before.
+            var substitution = BuildTypeSubstitution(declaration, construct.Type);
             foreach (var assignment in construct.Assignments)
             {
                 var fieldType = ResolveAssignmentPathType(typeName, assignment.Path, analysis);
                 if (fieldType is null)
                     continue;
+                fieldType = Substitute(fieldType, substitution);
                 CheckValueAgainst(
                     assignment.Value,
                     fieldType,
@@ -908,10 +918,64 @@ public sealed partial class TypeChecker
             if (domain is not null)
                 return domain;
             if (entry?.Declaration is not TypeAliasDecl alias)
-                return null;
+            {
+                // Not visible in THIS module's scope. A declared dependency
+                // type can still be real: with `import A { Take }` the callee
+                // resolves but its parameter's union was never selected, so
+                // the consumer's symbol table has `Take` and not `Status`
+                // while the emitted call is still typed by it (PR #624
+                // review, round 7). Fall back to the analysis set.
+                return ResolveCrossModuleDomain(name);
+            }
             name = alias.BaseType.Name;
         }
         return null;
+    }
+
+    /// <summary>
+    /// The domain of a union / error declared ANYWHERE in the analysis set,
+    /// used only when the module's own scope cannot see the name — a declared
+    /// dependency type behind a selective import. Resolved ONLY when the name
+    /// is unambiguous across the set: two modules declaring different unions
+    /// with one name make it undecidable which the dependency meant, so the
+    /// lookup declines rather than guessing (the #598 rule). Built once per
+    /// <c>Check</c>, and only when a lookup actually misses.
+    /// </summary>
+    private VariantDomain? ResolveCrossModuleDomain(string typeName)
+    {
+        if (_allModules is null)
+            return null;
+        _crossModuleDomains ??= BuildCrossModuleDomains(_allModules);
+        return _crossModuleDomains.TryGetValue(typeName, out var domain) ? domain : null;
+    }
+
+    private Dictionary<string, VariantDomain?>? _crossModuleDomains;
+
+    private static Dictionary<string, VariantDomain?> BuildCrossModuleDomains(
+        IReadOnlyList<ModuleDecl> allModules)
+    {
+        // A name claimed by two DIFFERENT declarations is poisoned to null —
+        // present, but undecidable, so callers decline.
+        var byName = new Dictionary<string, VariantDomain?>(StringComparer.Ordinal);
+        var declarationOf = new Dictionary<string, AstNode>(StringComparer.Ordinal);
+        var scope = VariantDomains.InjectionScope.Build(allModules);
+        foreach (var module in allModules)
+        {
+            foreach (var declaration in module.Declarations)
+            {
+                if (VariantDomains.DomainOf(module.Name, declaration, scope) is not { } domain)
+                    continue;
+                if (declarationOf.TryGetValue(domain.Name, out var prior))
+                {
+                    if (!ReferenceEquals(prior, declaration))
+                        byName[domain.Name] = null;
+                    continue;
+                }
+                declarationOf[domain.Name] = declaration;
+                byName[domain.Name] = domain;
+            }
+        }
+        return byName;
     }
 
     /// <summary>
@@ -1034,6 +1098,53 @@ public sealed partial class TypeChecker
             currentName = current.Name;
         }
         return current;
+    }
+
+    /// <summary>
+    /// The <c>type parameter → type argument</c> map a generic construction
+    /// establishes, or null when there is nothing to substitute (a
+    /// non-generic declaration, a bare reference, or an arity mismatch — the
+    /// latter is <c>TRULIC2019</c>'s to report, and substituting a partial
+    /// map here would invent types the author did not write).
+    /// </summary>
+    private static Dictionary<string, TypeRef>? BuildTypeSubstitution(
+        AstNode declaration, TypeRef written)
+    {
+        var typeParams = declaration switch
+        {
+            ShapeDecl shape => shape.TypeParams,
+            EntityDecl entity => entity.TypeParams,
+            UnionDecl union => union.TypeParams,
+            _ => null,
+        };
+        if (typeParams is null || typeParams.Count == 0 || written.TypeArgs.Count != typeParams.Count)
+            return null;
+
+        var map = new Dictionary<string, TypeRef>(typeParams.Count, StringComparer.Ordinal);
+        for (var i = 0; i < typeParams.Count; i++)
+            map[typeParams[i]] = written.TypeArgs[i];
+        return map;
+    }
+
+    /// <summary>Applies a type substitution through a declared type, so a
+    /// field typed <c>T</c> becomes the concrete argument and one typed
+    /// <c>List&lt;T&gt;</c> keeps its shape with the argument substituted.</summary>
+    private static TypeRef Substitute(TypeRef type, Dictionary<string, TypeRef>? substitution)
+    {
+        if (substitution is null)
+            return type;
+        if (type.TypeArgs.Count == 0)
+            return substitution.TryGetValue(type.Name, out var concrete) ? concrete : type;
+
+        var args = new List<TypeRef>(type.TypeArgs.Count);
+        var changed = false;
+        foreach (var arg in type.TypeArgs)
+        {
+            var substituted = Substitute(arg, substitution);
+            changed |= !ReferenceEquals(substituted, arg);
+            args.Add(substituted);
+        }
+        return changed ? type with { TypeArgs = args } : type;
     }
 
     /// <summary>The type an INDEX into <paramref name="container"/> yields —
