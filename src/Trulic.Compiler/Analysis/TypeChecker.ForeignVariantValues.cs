@@ -113,7 +113,7 @@ public sealed partial class TypeChecker
                 {
                     CheckValueAgainst(
                         site.Node,
-                        let.TypeAnnotation!.Name,
+                        let.TypeAnnotation!,
                         $"the annotated binding '{let.Name}'",
                         site.Scope);
                 }
@@ -131,7 +131,7 @@ public sealed partial class TypeChecker
             {
                 CheckValueAgainst(
                     owningFunction.Body!,
-                    owningFunction.ReturnType.Name,
+                    owningFunction.ReturnType,
                     $"the return type of function '{owningFunction.Name}'",
                     root.Scope);
             }
@@ -330,7 +330,7 @@ public sealed partial class TypeChecker
                         break;
                     CheckValueAgainst(
                         input,
-                        fn.Params[paramIndex].Type.Name,
+                        fn.Params[paramIndex].Type,
                         $"parameter '{fn.Params[paramIndex].Name}' of function '{fn.Name}'",
                         emptyScope);
                     paramIndex++;
@@ -394,7 +394,7 @@ public sealed partial class TypeChecker
                             continue;
                         CheckValueAgainst(
                             arg,
-                            entry.Params[paramIndex].Type.Name,
+                            entry.Params[paramIndex].Type,
                             $"parameter '{entry.Params[paramIndex].Name}' of transition '{entry.Name}'",
                             emptyScope);
                     }
@@ -438,7 +438,7 @@ public sealed partial class TypeChecker
                 {
                     CheckValueAgainst(
                         evt,
-                        proj.EventUnion.Name,
+                        proj.EventUnion,
                         $"the event list of projection '{proj.Name}'",
                         emptyScope);
 
@@ -466,7 +466,7 @@ public sealed partial class TypeChecker
             case ReturnStatement ret when owningFunction is not null:
                 CheckValueAgainst(
                     ret.Value,
-                    owningFunction.ReturnType.Name,
+                    owningFunction.ReturnType,
                     $"the return type of function '{owningFunction.Name}'",
                     site.Scope);
                 break;
@@ -555,7 +555,7 @@ public sealed partial class TypeChecker
                 continue;
             CheckValueAgainst(
                 assignment.Value,
-                field.Type.Name,
+                field.Type,
                 $"payload field '{field.Name}' of variant '{owner.Name}.{variant.Name}'",
                 scope);
         }
@@ -598,7 +598,7 @@ public sealed partial class TypeChecker
             {
                 CheckValueAgainst(
                     call.Arguments[i],
-                    callee.Params[i].Type.Name,
+                    callee.Params[i].Type,
                     $"parameter '{callee.Params[i].Name}' of function '{callee.Name}'",
                     scope);
             }
@@ -622,7 +622,7 @@ public sealed partial class TypeChecker
         {
             CheckValueAgainst(
                 call.Arguments[i],
-                variant.Fields[i].Type.Name,
+                variant.Fields[i].Type,
                 $"payload field '{variant.Fields[i].Name}' of variant '{owner.Name}.{variant.Name}'",
                 scope);
         }
@@ -645,19 +645,14 @@ public sealed partial class TypeChecker
     /// </summary>
     private void CheckValueAgainst(
         AstNode value,
-        string requiredTypeName,
+        TypeRef requiredType,
         string position,
-        IReadOnlyDictionary<string, string> scope)
-    {
-        var required = ResolveUnionEntry(requiredTypeName);
-        if (required is null)
-            return;
-        CheckValueFlow(value, required, position, scope, boundNames: null);
-    }
+        IReadOnlyDictionary<string, string> scope) =>
+        CheckValueFlow(value, requiredType, position, scope, boundNames: null);
 
     private void CheckValueFlow(
         AstNode value,
-        VariantDomain required,
+        TypeRef requiredType,
         string position,
         IReadOnlyDictionary<string, string> scope,
         HashSet<string>? boundNames)
@@ -666,7 +661,7 @@ public sealed partial class TypeChecker
         {
             // A match arm's expression body parses wrapped in an ExprStatement.
             case ExprStatement exprStatement:
-                CheckValueFlow(exprStatement.Expression, required, position, scope, boundNames);
+                CheckValueFlow(exprStatement.Expression, requiredType, position, scope, boundNames);
                 return;
 
             case MatchExpr match:
@@ -678,13 +673,13 @@ public sealed partial class TypeChecker
                         armBound ??= CopyBound(boundNames);
                         armBound.Add(bound);
                     }
-                    CheckValueFlow(arm.Body, required, position, scope, armBound ?? boundNames);
+                    CheckValueFlow(arm.Body, requiredType, position, scope, armBound ?? boundNames);
                 }
                 return;
 
             case IfExpr ifExpr:
-                CheckValueFlow(ifExpr.ThenBranch, required, position, scope, boundNames);
-                CheckValueFlow(ifExpr.ElseBranch, required, position, scope, boundNames);
+                CheckValueFlow(ifExpr.ThenBranch, requiredType, position, scope, boundNames);
+                CheckValueFlow(ifExpr.ElseBranch, requiredType, position, scope, boundNames);
                 return;
 
             case TableExpr table:
@@ -699,7 +694,7 @@ public sealed partial class TypeChecker
                             rowBound.Add(bound);
                         }
                     }
-                    CheckValueFlow(row.Result, required, position, scope, rowBound ?? boundNames);
+                    CheckValueFlow(row.Result, requiredType, position, scope, rowBound ?? boundNames);
                 }
                 return;
 
@@ -728,7 +723,7 @@ public sealed partial class TypeChecker
                             merged!.Add(bound);
                         }
                     }
-                    CheckValueFlow(returned.Expr, required, position, scope, merged);
+                    CheckValueFlow(returned.Expr, requiredType, position, scope, merged);
                 }
                 return;
             }
@@ -740,7 +735,7 @@ public sealed partial class TypeChecker
                 return;
 
             default:
-                CheckLeafValue(value, required, position, scope, boundNames);
+                CheckLeafValue(value, requiredType, position, scope, boundNames);
                 return;
         }
     }
@@ -759,11 +754,54 @@ public sealed partial class TypeChecker
     /// </summary>
     private void CheckLeafValue(
         AstNode value,
-        VariantDomain required,
+        TypeRef requiredType,
         string position,
         IReadOnlyDictionary<string, string> scope,
         HashSet<string>? boundNames)
     {
+        // CONTAINER ELEMENT POSITIONS (PR #624 review, round 5). The emitter
+        // COERCES a literal into its declared ELEMENT type — `EmitCoerced`
+        // lowers `[…]` against `List<T>` to `TrulicList.Of<T>(…)` and
+        // `Some(x)` against `Option<T>` to `Option.Some<T>(…)` — so an
+        // element answers to T, not to the container, and a foreign variant
+        // there was a raw CS1503 / CS0029. Recursing through
+        // <see cref="CheckValueFlow"/> (not straight to the leaf) means an
+        // element reached through a match arm / if branch / table row is
+        // covered too, and a nested container (`List<List<T>>`) unwraps one
+        // level per recursion.
+        //
+        // The emitter's coercion table is enumerated exhaustively here — its
+        // other rows carry no union element type and are declined by
+        // construction: a string literal into Uuid/DateTime/Date/Time and an
+        // untyped `None` into `default(T)` place no variant; a list literal
+        // into `Bytes` lowers to `byte[]`, whose element type is never a
+        // union. `Map` has no literal form to coerce. `EmitterCoercionTable`
+        // (E2E) pins that enumeration so a new coercion row shows up as a
+        // missing cell rather than as another leaked CS id.
+        if (requiredType.TypeArgs.Count == 1)
+        {
+            switch (value)
+            {
+                case ListExpr listValue when string.Equals(requiredType.Name, "List", StringComparison.Ordinal):
+                    foreach (var element in listValue.Elements)
+                    {
+                        CheckValueFlow(
+                            element, requiredType.TypeArgs[0], $"the element type of {position}",
+                            scope, boundNames);
+                    }
+                    return;
+                case SomeExpr someValue when string.Equals(requiredType.Name, "Option", StringComparison.Ordinal):
+                    CheckValueFlow(
+                        someValue.Value, requiredType.TypeArgs[0], $"the element type of {position}",
+                        scope, boundNames);
+                    return;
+            }
+        }
+
+        var required = ResolveUnionEntry(requiredType.Name);
+        if (required is null)
+            return;
+
         var variantName = MatchArmSubsumption.VariantName(value);
         // A bare name has no owner extractable (PatternUnionOwner yields null),
         // so unqualified values decline here — positively determined only.
@@ -875,20 +913,45 @@ public sealed partial class TypeChecker
 
     /// <summary>
     /// The declared type at the end of an assignment path (<c>S</c>, or a deep
-    /// <c>A.B</c>) whose root object has type <paramref name="rootTypeName"/>,
-    /// resolved segment by segment through the binder's member index. Null when
-    /// any segment does not resolve — that path declines.
+    /// <c>A.B</c>) whose root object has type <paramref name="rootTypeName"/>.
+    /// Returns the FULL <see cref="TypeRef"/> — container type arguments
+    /// included — by preferring the declared <c>FieldDecl.Type</c> of each
+    /// segment, so a <c>List&lt;Status&gt;</c> field keeps its element type
+    /// (PR #624 review, round 5: resolving to the bare name "List" made every
+    /// element position undecidable). A segment whose declaration is not a
+    /// visible shape / entity field falls back to the binder's name-only
+    /// member index, wrapped as an argument-less <c>TypeRef</c> — the one rule
+    /// still applies, and only its container-element half declines there,
+    /// because no element type is knowable. Null when a segment does not
+    /// resolve at all — that path declines entirely, as before.
     /// </summary>
-    private static string? ResolveAssignmentPathType(
+    private TypeRef? ResolveAssignmentPathType(
         string rootTypeName, IReadOnlyList<string> path, ModuleAnalysis analysis)
     {
-        var current = rootTypeName;
+        var currentName = rootTypeName;
+        TypeRef? current = null;
         foreach (var segment in path)
         {
-            var next = ExpressionTypes.ResolveMember(current, segment, analysis);
+            var fields = _symbols.ResolveType(currentName)?.Declaration switch
+            {
+                ShapeDecl shape => shape.Fields,
+                EntityDecl entity => entity.Fields,
+                _ => null,
+            };
+            var declared = fields?.FirstOrDefault(f =>
+                string.Equals(f.Name, segment, StringComparison.Ordinal))?.Type;
+            if (declared is not null)
+            {
+                current = declared;
+                currentName = declared.Name;
+                continue;
+            }
+
+            var next = ExpressionTypes.ResolveMember(currentName, segment, analysis);
             if (next is null)
                 return null;
-            current = next;
+            current = TypeRef.Simple(next);
+            currentName = next;
         }
         return current;
     }
