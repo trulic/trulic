@@ -55,12 +55,18 @@ public sealed class SymbolTable
     public IReadOnlyList<Diagnostic> Diagnostics => _diagnostics;
 
     /// <summary>
-    /// Every TYPE name a second declaration tried to bind here and could not,
-    /// because the name was already taken — both bare names and the
-    /// <c>{alias}.{name}</c> spellings an import registers. The table keeps the
-    /// FIRST binding and reports TRULIC2003 / TRULIC2082; which one it kept is
-    /// an artefact of declaration and import order, so a consumer that must not
-    /// attribute an undetermined name reads this and declines.
+    /// Every TYPE name whose binding here is UNDETERMINED — a name a second
+    /// declaration tried to bind and could not, plus the <c>{alias}.{name}</c>
+    /// spelling that a bare collision leaves resolving by import order. The
+    /// table keeps the FIRST binding and reports TRULIC2003 / TRULIC2082; which
+    /// one it kept is an artefact of declaration and import order, so a consumer
+    /// that must not attribute an undetermined name reads this and declines.
+    /// <para>
+    /// The contract is "cannot be relied on to denote one declaration", not the
+    /// narrower "was refused a binding": when a bare name collides, the losing
+    /// import never even attempts its qualified spelling, yet that spelling is
+    /// exactly as undecidable. Both namespaces record it.
+    /// </para>
     /// <para>
     /// Recorded at exactly the points that raise the collision diagnostic, so
     /// the two cannot drift. This exists because re-deriving "is this name
@@ -195,6 +201,16 @@ public sealed class SymbolTable
             if (_types.TryGetValue(name, out var existingType))
             {
                 _contestedTypeNames.Add(name);
+                // The alias-qualified spelling is undecidable for the same
+                // reason as on the function side: this import's
+                // `{alias}.{name}` is never registered (the `continue` below),
+                // so `Shared.Status` silently denotes whichever module was
+                // imported first. Reachable — a CONSTRUCT type is the one type
+                // position whose name may carry a qualifier, and TRULIC2099
+                // fired there on an undetermined declaration (Copilot,
+                // round 17). The eight declared-type positions are parse errors,
+                // so this is the whole of it.
+                _contestedTypeNames.Add($"{alias}.{name}");
                 _diagnostics.Add(CollisionDiagnostic(
                     "type", name, existingType.ModuleName, sourceModule.ModuleName, location));
                 continue;

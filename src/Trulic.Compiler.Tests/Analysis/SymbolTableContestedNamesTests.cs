@@ -63,6 +63,49 @@ public class SymbolTableContestedNamesTests
     }
 
     [Fact]
+    public void CollidingImportedType_IsAlsoContestedAliasQualified()
+    {
+        // Copilot, round 17. The function path recorded `{alias}.{name}` on a
+        // bare collision and the type path did not — an asymmetry round 15
+        // justified as unreachable. Re-probed across all nine type positions:
+        // eight are parse errors, but a CONSTRUCT type carries a qualifier, and
+        // TRULIC2099 fired there on an undetermined declaration. Both
+        // namespaces now record it, and the contract is stated as "cannot be
+        // relied on to denote one declaration".
+        var (table, diagnostics) = Build(
+            "module Qa.Shared\nunion Status {\n  Draft\n}\n",
+            "module Qb.Shared\nunion Status {\n  Zip\n}\n",
+            """
+            module P.C
+            import Qa.Shared
+            import Qb.Shared
+            """);
+        Assert.True(HasCollision(diagnostics));
+        Assert.Contains("Status", table.ContestedTypeNames);
+        Assert.Contains("Shared.Status", table.ContestedTypeNames);
+        Assert.DoesNotContain("Status", table.ContestedFunctionNames);
+    }
+
+    [Fact]
+    public void SharedAliasWithDisjointTypes_ContestsNoQualifiedTypeName()
+    {
+        // The decidable half: the alias collides, the member does not, so
+        // `Shared.Holder` denotes exactly one declaration and must not be
+        // recorded — the round-15 lesson applied to the type namespace.
+        var (table, diagnostics) = Build(
+            "module Qc.Shared\nunion Status {\n  Draft\n}\nshape Holder {\n  V: Status\n}\n",
+            "module Qd.Shared\nunion Thing {\n  One\n}\n",
+            """
+            module P.C
+            import Qc.Shared
+            import Qd.Shared
+            """);
+        Assert.False(HasCollision(diagnostics));
+        Assert.Empty(table.ContestedTypeNames);
+        Assert.NotNull(table.ResolveType("Shared.Holder"));
+    }
+
+    [Fact]
     public void CollidingImportedFunction_IsContestedBareAndAliasQualified()
     {
         var (table, diagnostics) = Build(FnA, FnB, """

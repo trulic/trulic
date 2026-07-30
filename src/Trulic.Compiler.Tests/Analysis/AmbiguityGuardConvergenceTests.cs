@@ -397,6 +397,41 @@ public class AmbiguityGuardConvergenceTests
             MustFire: true),
 
         new Row(
+            "type: qualified construct spelling — (alias, member)",
+            "a construct type `Shared.Holder { … }` — the ONE type position whose name may carry a qualifier",
+            // Both `Shared` modules export `Holder`, so which one the qualified
+            // spelling denotes is import order. NOTE: the emitted C# is CS0246
+            // either way — a qualified construct type does not lower today — so
+            // this row pins the CLAIM, not a host-error replacement.
+            [QualX, QualY, """
+                module P.C
+                import Qx.Shared
+                import Qy.Shared
+                union Other {
+                  Nix
+                }
+                pure Make(flag: Boolean): Integer {
+                  let h = Shared.Holder { V: Other.Nix };
+                  return 1;
+                }
+                """],
+            // Control: only Qx exports `Holder`, so the spelling is decidable
+            // and the refusal must stand — the round-15 disjoint-members lesson
+            // applied to the type namespace.
+            [QualX, QualYNoHolder, """
+                module P.C
+                import Qx.Shared
+                import Qy.Shared
+                union Other {
+                  Nix
+                }
+                pure Make(flag: Boolean): Integer {
+                  let h = Shared.Holder { V: Other.Nix };
+                  return 1;
+                }
+                """]),
+
+        new Row(
             "transition entry: name",
             "the transition ENTRY a verify row calls, whose parameter types pair with its arguments",
             [TransitionModule(duplicateEntry: true)],
@@ -441,6 +476,35 @@ public class AmbiguityGuardConvergenceTests
         }
         pure Take(s: Other): Integer {
           return 1;
+        }
+        """;
+
+    private const string QualX = """
+        module Qx.Shared
+        union Status {
+          Draft
+          Active
+        }
+        shape Holder {
+          V: Status
+        }
+        """;
+
+    private const string QualY = """
+        module Qy.Shared
+        union Status {
+          Zip
+        }
+        shape Holder {
+          V: Status
+        }
+        """;
+
+    /// <summary>Shares the `Shared` alias but exports no `Holder`.</summary>
+    private const string QualYNoHolder = """
+        module Qy.Shared
+        union Thing {
+          One
         }
         """;
 
@@ -596,6 +660,7 @@ public class AmbiguityGuardConvergenceTests
             "function: callee — duplicate in one module",
             "function: qualified callee — (alias, member)",
             "function: selective import binding a TYPE, not the function",
+            "type: qualified construct spelling — (alias, member)",
             "transition entry: name",
         ];
         Assert.Equal(
@@ -619,12 +684,13 @@ public class AmbiguityGuardConvergenceTests
         //   collide, but only per (alias, member): two `Shared` modules make
         //   `Shared.Take` undecidable ONLY when both export `Take`, which is
         //   why that row is keyed on the pair rather than on the alias.
-        // * QUALIFIED TYPE names — measured, not assumed: `V: Shared.Status`
-        //   does not parse in a declared-type position, and the one spelling
-        //   that does parse (a construct type, `Shared.Holder { … }`) emits
-        //   CS0246 and is broken end to end regardless of this rule. So the
-        //   type claim set is keyed by bare name, matching how types are
-        //   actually written; a qualified type key would be dead code.
+        //   The same holds for TYPES, which is a correction: round 15 recorded
+        //   qualified type names as unreachable because `V: Shared.Status` does
+        //   not parse. Re-probed in round 17 across all nine type positions —
+        //   eight are parse errors, but a CONSTRUCT type carries a qualifier,
+        //   and TRULIC2099 fired there on an undetermined declaration. "Broken
+        //   for another reason (CS0246)" was the wrong test; the question is
+        //   whether the CLAIM is determined. It is now a row.
         // * CAPABILITY names — a fixed built-in set, never user-declared, and
         //   never a union.
         // * ExpressionTypes.ResolveMember / ResolveDeclaredType — the binder's
@@ -636,7 +702,7 @@ public class AmbiguityGuardConvergenceTests
         // OriginScope's maps are private and answer only through guarded
         // lookups, and the file reaches the symbol table through exactly two
         // gateways — ResolveTypeEntry and ResolveCalleeEntry.
-        Assert.Equal(12, AllRows.Length);
+        Assert.Equal(13, AllRows.Length);
     }
 
     [Fact]
