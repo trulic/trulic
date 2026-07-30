@@ -207,27 +207,19 @@ internal static class UfcsRewriter
                         aliasBase[a.Name] = a.BaseType;
             _aliasBaseByName = aliasBase;
 
-            // Index union variant names for the module itself plus its *direct*
-            // imports only. Imports are not transitive — a module does not
-            // re-export what it imports (SymbolTable.ImportFrom binds only the
-            // source module's own declarations) — so following imports-of-imports
-            // could pull an unrelated, same-named union into this first-wins map
-            // and mis-qualify a valid match arm. Each import's type filter is
-            // honored so only actually-visible unions contribute.
+            // Index every visible variant domain — the module itself plus its
+            // *direct* imports only (imports are not transitive, and each
+            // import's type filter is honored), via the single variant-domain
+            // owner (#613). The owner covers unions AND errors, with the
+            // EFFECTIVE error variants (extern faults, the injected
+            // InvalidState), so a match on an error-typed subject qualifies
+            // its arms exactly like a union subject's.
             var unionVariants = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-            AddUnionVariants(unionVariants, module.Declarations, nameFilter: null);
-            if (moduleLookup is not null || allModules is not null)
+            foreach (var domain in VariantDomains.BuildIndex(module, allModules, moduleLookup).Domains)
             {
-                var lookup = moduleLookup ?? BuildModuleLookup(allModules!);
-                foreach (var import in module.Imports)
-                {
-                    if (!lookup.TryGetValue(import.ModulePath, out var imported))
-                        continue;
-                    var nameFilter = import.TypeList.Count > 0
-                        ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                        : null;
-                    AddUnionVariants(unionVariants, imported.Declarations, nameFilter);
-                }
+                if (!unionVariants.ContainsKey(domain.Name))
+                    unionVariants[domain.Name] = new HashSet<string>(
+                        domain.EffectiveVariants.Select(v => v.Name), StringComparer.Ordinal);
             }
             _unionVariants = unionVariants;
         }
@@ -237,17 +229,6 @@ internal static class UfcsRewriter
             .ToList();
 
         return module with { Declarations = declarations };
-    }
-
-    private static void AddUnionVariants(
-        Dictionary<string, HashSet<string>> map,
-        IReadOnlyList<AstNode> declarations,
-        HashSet<string>? nameFilter)
-    {
-        foreach (var u in declarations.OfType<UnionDecl>())
-            if ((nameFilter is null || nameFilter.Contains(u.Name)) && !map.ContainsKey(u.Name))
-                map[u.Name] = new HashSet<string>(
-                    u.Variants.Select(v => v.Name), StringComparer.Ordinal);
     }
 
     private static AstNode RewriteDeclaration(

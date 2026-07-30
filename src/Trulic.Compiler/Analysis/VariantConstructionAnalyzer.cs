@@ -189,20 +189,15 @@ public static class VariantConstructionAnalyzer
         // Index the module first, then imports — ADR-0013 covers every visible
         // variant. A same-named union in an import does not shadow the local one
         // (first owner wins on a qualified-name collision; both contribute to the
-        // bare-name ambiguity guard).
-        foreach (var m in new[] { module }.Concat(importedModules ?? System.Array.Empty<ModuleDecl>()))
-            foreach (var decl in m.Declarations)
-            {
-                switch (decl)
-                {
-                    case UnionDecl u:
-                        foreach (var v in u.Variants) Add(u.Name, v);
-                        break;
-                    case ErrorDecl e:
-                        foreach (var v in e.Variants) Add(e.Name, v);
-                        break;
-                }
-            }
+        // bare-name ambiguity guard). Domains come from the variant-domain
+        // owner (#613), so an error's EFFECTIVE variants (extern faults, the
+        // injected InvalidState) are validated like declared ones.
+        var scope = new List<ModuleDecl>(1 + (importedModules?.Count ?? 0)) { module };
+        if (importedModules is not null)
+            scope.AddRange(importedModules);
+        foreach (var domain in VariantDomains.BuildIndex(scope).Domains)
+            foreach (var v in domain.EffectiveVariants)
+                Add(domain.Name, v);
         return index;
     }
 

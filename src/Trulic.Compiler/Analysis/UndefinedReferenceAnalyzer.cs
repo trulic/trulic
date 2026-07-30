@@ -106,18 +106,18 @@ public static class UndefinedReferenceAnalyzer
 
         private static HashSet<string> CollectVariantNames(SymbolTable symbols)
         {
+            // Via the variant-domain owner (#613): the known-name set must be
+            // the EFFECTIVE one — a name-resolution index missing an injected
+            // or extern-fault variant answers "undefined" for a name the
+            // emitted type really carries.
             var names = new HashSet<string>(StringComparer.Ordinal);
             foreach (var entry in symbols.AllTypes)
             {
-                switch (entry.Declaration)
-                {
-                    case UnionDecl union:
-                        foreach (var v in union.Variants) names.Add(v.Name);
-                        break;
-                    case ErrorDecl error:
-                        foreach (var v in error.Variants) names.Add(v.Name);
-                        break;
-                }
+                var domain = VariantDomains.DomainOf(entry, symbols);
+                if (domain is null)
+                    continue;
+                foreach (var v in domain.EffectiveVariants)
+                    names.Add(v.Name);
             }
             return names;
         }

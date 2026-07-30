@@ -373,12 +373,13 @@ public static class ExpressionEmitter
     private static HashSet<string> AmbiguousBareVariantNames =>
         _ambiguousBareVariantNames ??= new HashSet<string>(StringComparer.Ordinal);
 
-    /// <summary>Builds the variant registry from every visible union/error
-    /// declaration across <paramref name="modules"/>, keyed by both the
-    /// qualified (<c>Owner.Variant</c>) and bare (<c>Variant</c>) name. The first
+    /// <summary>Builds the variant registry from every domain in
+    /// <paramref name="index"/> (the #613 variant-domain owner — unions AND
+    /// errors, with the EFFECTIVE error variants), keyed by both the qualified
+    /// (<c>Owner.Variant</c>) and bare (<c>Variant</c>) name. The first
     /// declaration wins on a bare-name collision, matching the field registry.</summary>
-    public static IReadOnlyDictionary<string, VariantFactory> BuildVariantFactories(
-        IEnumerable<Ast.ModuleDecl> modules)
+    internal static IReadOnlyDictionary<string, VariantFactory> BuildVariantFactories(
+        Analysis.VariantDomainIndex index)
     {
         var map = new Dictionary<string, VariantFactory>(StringComparer.Ordinal);
         var ambiguous = new HashSet<string>(StringComparer.Ordinal);
@@ -391,17 +392,9 @@ public static class ExpressionEmitter
             else if (!string.Equals(existing.OwnerName, owner, StringComparison.Ordinal))
                 ambiguous.Add(v.Name);
         }
-        foreach (var m in modules)
-            foreach (var d in m.Declarations)
-                switch (d)
-                {
-                    case Ast.UnionDecl u:
-                        foreach (var v in u.Variants) Add(u.Name, v);
-                        break;
-                    case Ast.ErrorDecl e:
-                        foreach (var v in e.Variants) Add(e.Name, v);
-                        break;
-                }
+        foreach (var domain in index.Domains)
+            foreach (var v in domain.EffectiveVariants)
+                Add(domain.Name, v);
         _ambiguousBareVariantNames = ambiguous;
         return map;
     }

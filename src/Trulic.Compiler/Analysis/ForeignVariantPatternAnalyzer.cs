@@ -141,7 +141,7 @@ public static class ForeignVariantPatternAnalyzer
     /// The union a subject expression denotes, or null when it does not
     /// positively type to one. Typing is the binder's
     /// (<see cref="ExpressionTypes.ResolveDeclaredType"/>); turning the type
-    /// NAME into a variant domain is <c>TransitionAnalyzer.SubjectUnionOf</c>'s,
+    /// NAME into a variant domain is <c>VariantDomains.DomainOf</c>'s (#613),
     /// so the effective error variants (extern faults, the injected
     /// <c>InvalidState</c>) are the same set the exhaustiveness tier sees.
     /// A refined alias over a union resolves to the ALIAS name, which is not a
@@ -156,7 +156,7 @@ public static class ForeignVariantPatternAnalyzer
     /// skipped silently.
     /// </para>
     /// </summary>
-    private static TransitionAnalyzer.SubjectUnion? SubjectUnionOf(
+    private static VariantDomain? SubjectUnionOf(
         AstNode subject,
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
@@ -165,13 +165,13 @@ public static class ForeignVariantPatternAnalyzer
         var declared = ExpressionTypes.ResolveDeclaredType(subject, scope, analysis);
         return declared is null
             ? null
-            : TransitionAnalyzer.SubjectUnionOf(
+            : VariantDomains.DomainOf(
                 symbols.ResolveType(declared, includeErrorTypes: true), symbols);
     }
 
     private static void CheckPattern(
         AstNode pattern,
-        TransitionAnalyzer.SubjectUnion subjectUnion,
+        VariantDomain subjectUnion,
         AstNode subjectExpr,
         SymbolTable symbols,
         Site site,
@@ -196,7 +196,7 @@ public static class ForeignVariantPatternAnalyzer
         // The subject's union may carry a SAME-NAMED variant (the #597 repro:
         // both unions declare `Bumped`), in which case re-qualifying is the fix;
         // otherwise the name is simply not part of the domain being matched.
-        var fix = Declares(subjectUnion.Variants, variant)
+        var fix = subjectUnion.Declares(variant)
             ? $"qualify it with '{subjectUnion.Name}'"
             : $"name a variant of '{subjectUnion.Name}'";
         diagnostics.Add(new Diagnostic(
@@ -218,7 +218,7 @@ public static class ForeignVariantPatternAnalyzer
     private static List<string> ForeignOwners(
         AstNode pattern,
         string variant,
-        TransitionAnalyzer.SubjectUnion subjectUnion,
+        VariantDomain subjectUnion,
         SymbolTable symbols)
     {
         // The owner comes from the SAME extractor the verification tier's
@@ -228,14 +228,14 @@ public static class ForeignVariantPatternAnalyzer
         var qualifier = ExpressionTypes.PatternUnionOwner(pattern);
         if (qualifier is not null)
         {
-            var owner = TransitionAnalyzer.SubjectUnionOf(
+            var owner = VariantDomains.DomainOf(
                 symbols.ResolveType(qualifier, includeErrorTypes: true), symbols);
             if (owner is null || SameUnion(owner.Name, subjectUnion.Name))
                 return [];
-            return Declares(owner.Variants, variant) ? [owner.Name] : [];
+            return owner.Declares(variant) ? [owner.Name] : [];
         }
 
-        if (Declares(subjectUnion.Variants, variant))
+        if (subjectUnion.Declares(variant))
             return [];
 
         // A bare pattern the subject's union does not declare. Report only when
@@ -244,7 +244,7 @@ public static class ForeignVariantPatternAnalyzer
         // true to say. Reached only on the error path, so the scan never sits
         // on the compile hot path.
         //
-        // Every candidate goes through the SAME `SubjectUnionOf` the qualified
+        // Every candidate goes through the SAME `VariantDomains.DomainOf` the qualified
         // path above uses, so both spellings of one arm answer to one variant
         // set. Reading `ErrorDecl.Variants` raw here instead would miss the
         // injected `InvalidState` and extern faults, and a bare arm naming one
@@ -257,8 +257,8 @@ public static class ForeignVariantPatternAnalyzer
         var found = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var entry in symbols.AllTypes)
         {
-            var owner = TransitionAnalyzer.SubjectUnionOf(entry, symbols);
-            if (owner is not null && Declares(owner.Variants, variant))
+            var owner = VariantDomains.DomainOf(entry, symbols);
+            if (owner is not null && owner.Declares(variant))
                 found.Add(owner.Name);
         }
         return found.ToList();
@@ -267,11 +267,4 @@ public static class ForeignVariantPatternAnalyzer
     private static bool SameUnion(string a, string b) =>
         string.Equals(a, b, StringComparison.Ordinal);
 
-    private static bool Declares(IReadOnlyList<UnionVariant> variants, string name)
-    {
-        for (var i = 0; i < variants.Count; i++)
-            if (string.Equals(variants[i].Name, name, StringComparison.Ordinal))
-                return true;
-        return false;
-    }
 }

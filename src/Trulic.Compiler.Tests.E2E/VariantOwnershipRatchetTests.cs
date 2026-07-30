@@ -10,16 +10,16 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>#613 documents three PRs in a row where a consumer answered that
 /// question from raw declarations where it needed the effective set, or from
 /// an index that misses <c>ErrorDecl</c> entirely — each one a
-/// "clean check, uncompilable emit" bug. Call-site fixes have not stopped the
-/// recurrence, so until #613's variant-domain owner lands, this test freezes
-/// the files that enumerate union/error declarations or read raw error
-/// variants — <b>and the number of matching sites in each</b> (Codex review,
-/// PR #623: a file-level set alone would let a second re-derivation slip into
-/// an already-listed file). A NEW file, or a NEW site in a listed file, fails
+/// "clean check, uncompilable emit" bug. Call-site fixes did not stop the
+/// recurrence, so the #613 variant-domain owner (<c>VariantDomains</c>) now
+/// answers every name-resolution consumer, and this test freezes the files
+/// that enumerate union/error declarations or read raw error variants —
+/// <b>and the number of matching sites in each</b> (Codex review, PR #623: a
+/// file-level set alone would let a second re-derivation slip into an
+/// already-listed file). A NEW file, or a NEW site in a listed file, fails
 /// the build and must either route through the owner
-/// (<c>TransitionAnalyzer.SubjectUnionOf</c> /
-/// <c>ExternContracts.GetEffectiveErrorVariants</c> today, the #613 index once
-/// it exists) or be allow-listed here with a reason a reviewer can check.</para>
+/// (<c>VariantDomains.DomainOf</c> / <c>VariantDomains.BuildIndex</c>) or be
+/// allow-listed here with a reason a reviewer can check.</para>
 ///
 /// <para>The lists are asserted <b>exactly</b>, so they also ratchet down:
 /// when #613 routes a consumer through the owner, its entry (or count) must
@@ -50,11 +50,12 @@ public class VariantOwnershipRatchetTests
         new Dictionary<string, (int, string)>(StringComparer.Ordinal)
         {
             ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
-                (4, "latent (#613): variant payload indices keyed by name — routes through the owner when it lands"),
-            ["src/Trulic.Compiler/Analysis/UfcsRewriter.cs"] =
-                (1, "latent (#613): the pattern-qualification index that misses ErrorDecl — #613's defect site"),
+                (4, "raw is right for VISIBILITY only: VisibleUnions/VisibleErrors decide which declarations "
+                    + "are in scope (own + direct selective imports); their variant domains route through "
+                    + "VariantDomains (#613)"),
             ["src/Trulic.Compiler/Analysis/IntentInferrer.cs"] =
-                (3, "pending classification under #613's raw-vs-latent split (not in its survey)"),
+                (3, "raw is right: resolves which unions are event unions from emit statements — a union-NAME "
+                    + "question over declared unions; errors are not event-eligible and variants are not read"),
             ["src/Trulic.Compiler/CodeGen/CSharpEmitter.cs"] =
                 (2, "raw is right: emits the declared shape; error emission already routes through the effective set"),
             ["src/Trulic.Compiler/CodeGen/DocumentationJsonEmitter.cs"] =
@@ -64,19 +65,21 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Compiler/CodeGen/GovernanceViews.cs"] =
                 (2, "raw is right: tag applications attach to declared variants"),
             ["src/Trulic.Cli/Commands/CompileDocsCommand.cs"] =
-                (1, "latent (#613): resolves a transitions block's status union from raw declarations for Mermaid rendering — the question SubjectUnionOf owns"),
+                (1, "raw is right: a transitions target must be a plain union declared in the module "
+                    + "(TransitionAnalyzer refuses error/alias targets), and the Mermaid diagram renders its "
+                    + "declared states — injected variants are never states"),
         };
 
     /// <summary>
     /// Files reading <c>ErrorDecl</c> variants, with the number of
     /// <c>.Variants</c> sites each currently contains — every file matching
     /// the signature is listed and classified, <b>including</b> the ones that
-    /// also call <c>ExternContracts.GetEffectiveErrorVariants</c>: a correct
-    /// helper call at one site must not exempt an unrelated raw read elsewhere
-    /// in the same file (Codex review, PR #623 —
-    /// `TransitionAnalyzer.SubjectUnionOf` uses the helper while
-    /// `VariantPayloadFields` returns raw <c>error.Variants</c>, which is
-    /// precisely #613's latent column). The count is of ALL
+    /// also route through the owner: a correct owner call at one site must not
+    /// exempt an unrelated raw read elsewhere in the same file (Codex review,
+    /// PR #623 — pre-index `TransitionAnalyzer` used the effective helper in
+    /// one method while `VariantPayloadFields` returned raw
+    /// <c>error.Variants</c>, which was precisely #613's latent column). The
+    /// count is of ALL
     /// <c>.Variants</c> reads in the file (union and error alike): mixed files
     /// carry both, and a coarser count that still moves on every added or
     /// removed site is what the ratchet needs.
@@ -84,9 +87,10 @@ public class VariantOwnershipRatchetTests
     private static readonly IReadOnlyDictionary<string, (int Sites, string Reason)> AllowedRawErrorVariantReaders =
         new Dictionary<string, (int, string)>(StringComparer.Ordinal)
         {
-            // ExternContracts.cs (the GetEffectiveErrorVariants owner) is
-            // intentionally absent: it contains neither the ErrorDecl token
-            // nor a .Variants access, so it does not match the signature.
+            // ExternContracts.cs (the effective-variant computation
+            // VariantDomains delegates to) is intentionally absent: it contains
+            // neither the ErrorDecl token nor a .Variants access, so it does
+            // not match the signature.
 
             // Raw is right — author-facing validation and rendering (#613 table 1).
             ["src/Trulic.Compiler/Analysis/ReservedVariantNameAnalyzer.cs"] =
@@ -108,37 +112,36 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Compiler/CodeGen/DocumentationMarkdownEmitter.cs"] =
                 (3, "raw is right: renders what the author wrote (uses the effective helper where faults matter)"),
 
-            // Latent — name-resolution consumers #613 lists for migration.
-            ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
-                (12, "latent (#613): VariantPayloadFields returns raw error.Variants (injected/extern payloads missed) even though SubjectUnionOf uses the helper"),
-            ["src/Trulic.Compiler/Analysis/UndefinedReferenceAnalyzer.cs"] =
-                (2, "latent (#613): known-variant-name set"),
-            ["src/Trulic.Compiler/Analysis/VariantConstructionAnalyzer.cs"] =
-                (2, "latent (#613): variant index"),
-            ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
-                (2, "latent (#613): variant payload indices"),
-            ["src/Trulic.Compiler/Analysis/TaintAnalyzer.cs"] =
-                (4, "latent (#613): variant walk"),
-            ["src/Trulic.Compiler/Analysis/ForeignVariantPatternAnalyzer.cs"] =
-                (4, "latent (#613): bare-name scan routed through SubjectUnionOf in #609; residual reads pending the index"),
-            ["src/Trulic.Compiler/CodeGen/ExpressionEmitter.cs"] =
-                (3, "latent (#613): bare-name-to-owner registry"),
-            ["src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs"] =
-                (2, "latent (#613): graph nodes"),
-            ["src/Trulic.Compiler/CodeGen/ManifestEmitter.cs"] =
-                (4, "latent (#613): variants of a named union"),
+            // The owner itself (#613): the ONLY place effective variant domains
+            // are derived from raw declarations. Every name-resolution consumer
+            // routes through it; a fifth site here is a new derivation to review.
+            ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
+                (4, "THE variant-domain owner (#613): raw union/error variants enter here, effective domains leave"),
 
-            // Outside #613's compiler-only survey — classify when its index lands.
+            // Residual raw reads in routed files — each author-facing, none an index.
+            ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
+                (3, "raw is right: the declared-InvalidState clash check (TRULIC2072-family), the declared states "
+                    + "of a transitions target union, and a projection's declared event variants — all "
+                    + "author-declared surfaces; every name-resolution path routes through VariantDomains (#613)"),
+            ["src/Trulic.Compiler/Analysis/TaintAnalyzer.cs"] =
+                (2, "raw is right: validates the tag applications the author wrote on declared variant fields "
+                    + "(injected variants carry no tags); the variant payload lookup routes through the owner"),
             ["src/Trulic.Compiler/Analysis/ContractValidator.cs"] =
-                (1, "pending classification under #613's raw-vs-latent split (rejection-obligation reads)"),
+                (1, "raw is right: feeds the DECLARED variants into ExternContracts.GetEffectiveErrorVariantNames "
+                    + "— the owner helper's sanctioned input, not a re-derivation"),
+
+            // Outside the compiler pipeline — classified with #613's index landed.
             ["src/Trulic.Lsp/Handlers/DocumentSymbolHandler.cs"] =
-                (2, "pending classification under #613's raw-vs-latent split (LSP outline rendering, likely raw-is-right)"),
+                (2, "raw is right: the LSP outline renders the declarations the author wrote"),
             ["src/Trulic.Lsp/Handlers/HoverHandler.cs"] =
-                (2, "pending classification under #613's raw-vs-latent split (LSP hover rendering, likely raw-is-right)"),
+                (2, "raw is right: hover renders the declared source signature"),
             ["src/Trulic.Lsp/Refactoring/SymbolGraph.cs"] =
-                (8, "pending classification under #613's raw-vs-latent split (rename graph is name resolution, likely latent)"),
+                (8, "raw is right: rename rewrites author-written occurrences only — injected variants have no "
+                    + "source spans to rename, so the declared set is exactly the rename domain"),
             ["src/Trulic.Verification/Smt/RejectionCompletenessGenerator.cs"] =
-                (2, "pending classification under #613's raw-vs-latent split (rejection-set VC enumeration, likely latent)"),
+                (2, "raw is right: rejection-producibility obligations cover the variants the author DECLARED on "
+                    + "the contract; enumerating injected variants (InvalidState / Unexpected, never produced by "
+                    + "the function body) would report every one as a dead contract member"),
         };
 
     // Cached: both facts scan the same tree, and the read-everything pass is
@@ -177,8 +180,8 @@ public class VariantOwnershipRatchetTests
         var actual = CountMatches(@"OfType\s*<\s*(UnionDecl|ErrorDecl)\s*>", requireErrorDecl: false);
 
         AssertRatchet(actual, AllowedIndexBuilders, "builds a variant index by enumerating declarations",
-            "route the lookup through the variant-domain owner (TransitionAnalyzer.SubjectUnionOf / " +
-            "ExternContracts.GetEffectiveErrorVariants today; the #613 index once it lands)");
+            "route the lookup through the variant-domain owner (VariantDomains.DomainOf for symbol-keyed " +
+            "lookups, VariantDomains.BuildIndex for name-keyed module scopes)");
     }
 
     /// <summary>
@@ -202,7 +205,7 @@ public class VariantOwnershipRatchetTests
         var actual = CountMatches(lookbehind + @"\.Variants\b", requireErrorDecl: true);
 
         AssertRatchet(actual, AllowedRawErrorVariantReaders, "reads ErrorDecl variants",
-            "use ExternContracts.GetEffectiveErrorVariants (injected InvalidState and extern faults count), " +
+            "route through VariantDomains (injected InvalidState and extern faults count), " +
             "unless the site is author-facing validation/rendering where raw is right — then allow-list it " +
             "with that reason");
     }
