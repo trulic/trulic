@@ -327,8 +327,9 @@ public class AmbiguityGuardConvergenceTests
                 """]),
 
         new Row(
-            "module alias: qualified callee",
-            "the module qualifier a call is written with — `Shared.Take`",
+            "function: qualified callee — (alias, member)",
+            "a qualified call `Shared.Take`, keyed by ALIAS AND MEMBER as the symbol table registers it",
+            // Ambiguous: two `Shared` modules, and BOTH export `Take`.
             [AliasedX, AliasedY, """
                 module P.C
                 import X.Shared
@@ -337,9 +338,16 @@ public class AmbiguityGuardConvergenceTests
                   return Shared.Take(Other.Nix);
                 }
                 """],
-            [AliasedX, """
+            // Control: still two `Shared` imports — the ALIAS collides exactly
+            // as above — but only X exports `Take`, so `Shared.Take` has one
+            // claimant and must resolve. Round 14 keyed ambiguity on the alias
+            // alone and declined this, a model coarser than the lowering and so
+            // a missed detection (round 15). A control that simply dropped the
+            // second import would pass while the over-decline survived.
+            [AliasedX, DisjointY, """
                 module P.C
                 import X.Shared
+                import Y.Shared
                 union Other {
                   Nix
                 }
@@ -392,6 +400,18 @@ public class AmbiguityGuardConvergenceTests
           Nix
         }
         pure Take(s: Other): Integer {
+          return 1;
+        }
+        """;
+
+    /// <summary>A second `Shared` alias that exports NO `Take` — the alias
+    /// collides, the member does not.</summary>
+    private const string DisjointY = """
+        module Y.Shared
+        union Thing {
+          One
+        }
+        pure OtherFn(t: Thing): Integer {
           return 1;
         }
         """;
@@ -497,7 +517,7 @@ public class AmbiguityGuardConvergenceTests
             "type: value-owner qualifier",
             "function: callee — bare name",
             "function: callee — duplicate in one module",
-            "module alias: qualified callee",
+            "function: qualified callee — (alias, member)",
             "transition entry: name",
         ];
         Assert.Equal(
@@ -518,7 +538,15 @@ public class AmbiguityGuardConvergenceTests
         // * MODULE names — ModuleNamed maps a module name to its AST; module
         //   names are unique (TRULIC2060), so there is nothing to disambiguate.
         //   The module ALIAS an import binds is a different namespace and CAN
-        //   collide, which is why it is a row of its own.
+        //   collide, but only per (alias, member): two `Shared` modules make
+        //   `Shared.Take` undecidable ONLY when both export `Take`, which is
+        //   why that row is keyed on the pair rather than on the alias.
+        // * QUALIFIED TYPE names — measured, not assumed: `V: Shared.Status`
+        //   does not parse in a declared-type position, and the one spelling
+        //   that does parse (a construct type, `Shared.Holder { … }`) emits
+        //   CS0246 and is broken end to end regardless of this rule. So the
+        //   type claim set is keyed by bare name, matching how types are
+        //   actually written; a qualified type key would be dead code.
         // * CAPABILITY names — a fixed built-in set, never user-declared, and
         //   never a union.
         // * ExpressionTypes.ResolveMember / ResolveDeclaredType — the binder's

@@ -1046,6 +1046,86 @@ public class ForeignVariantValueE2ETests
     }
 
     [Fact]
+    public void SharedAliasWithDisjointExports_StillResolves_AndReplacesCS1503()
+    {
+        // PR #624 review, round 15. Two imports bind the same alias `Shared`,
+        // but only one exports `Take`, so `Shared.Take` has exactly one
+        // claimant — the symbol table and the emitter key qualified functions
+        // by (alias, member). Round 14 keyed ambiguity on the alias alone and
+        // declined the whole namespace, which turned a false positive into a
+        // missed detection. The program is otherwise legal, so this is a true
+        // replacement: no collision is reported, and the legal twin builds.
+        var x = TrulicParser.Parse("""
+            module Xa.Shared
+
+            union Status {
+              Draft
+              Active
+            }
+
+            pure Take(s: Status): Integer {
+              return 1;
+            }
+            """);
+        var y = TrulicParser.Parse("""
+            module Ya.Shared
+
+            union Thing {
+              One
+            }
+
+            pure OtherFn(t: Thing): Integer {
+              return 1;
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Test.SharedAliasConsumer
+
+            import Xa.Shared
+            import Ya.Shared
+
+            union Other {
+              Nix
+            }
+
+            pure Use(flag: Boolean): Integer {
+              return Shared.Take(Other.Nix);
+            }
+            """);
+
+        var diagnostics = SemanticAnalyzer.Analyze([x, y, consumer]).Diagnostics;
+        // The two imports do NOT collide — nothing else refuses this program …
+        Assert.DoesNotContain(
+            diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.CrossImportCollision);
+        // … so TRULIC2099 must carry it, and replace the exact host error.
+        var diag = Assert.Single(
+            diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(11, diag.Location.Line);
+        AssertProjectCSharpFails([x, y, consumer], "CS1503");
+
+        // Legal twin over the same three modules compiles clean.
+        var legal = TrulicParser.Parse("""
+            module Test.SharedAliasConsumer
+
+            import Xa.Shared
+            import Ya.Shared
+
+            pure Use(flag: Boolean): Integer {
+              return Shared.Take(Status.Draft);
+            }
+            """);
+        Assert.Empty(
+            SemanticAnalyzer.Analyze([x, y, legal]).Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error
+                    && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))
+                .Select(d => d.Code + ": " + d.Message));
+        AssertProjectCSharpCompiles([x, y, legal]);
+    }
+
+    [Fact]
     public void DuplicateTransitionEntry_Declines_AndTheProgramAnalysesCleanAndCompiles()
     {
         // The worst of round 14's four: nothing reports a duplicate transition

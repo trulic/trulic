@@ -1083,12 +1083,14 @@ public sealed partial class TypeChecker
     /// has not reviewed. What is guarded is the QUESTION this rule asks of it.
     /// </para>
     /// <para>
-    /// A BARE target declines when two visible function declarations claim the
-    /// name. A QUALIFIED target declines only when the module ALIAS itself is
-    /// claimed twice (<c>import X.Shared</c> + <c>import Y.Shared</c>) — the
-    /// qualifier is exactly how an author disambiguates a colliding bare name,
-    /// so refusing it otherwise would punish the fix. Unlike the value side,
-    /// the qualifier survives to this point, so the distinction is available.
+    /// The key is the SPELLING the author writes, because that is what the
+    /// symbol table registers and what the emitter lowers: a bare <c>Take</c>,
+    /// or the qualified <c>{alias}.{member}</c> pair. A qualifier is how an
+    /// author disambiguates a colliding bare name, so it must keep working —
+    /// and two modules sharing an alias only make a call undecidable for the
+    /// members they BOTH export. Unlike the value side, the qualifier survives
+    /// to this point, so the distinction is available (PR #624 review,
+    /// rounds 14 and 15).
     /// </para>
     /// </summary>
     private FunctionDecl? ResolveCalleeEntry(
@@ -1100,11 +1102,13 @@ public sealed partial class TypeChecker
         declaringModule = null;
         if (_currentModule is not null)
         {
-            var scope = OriginScopeOf(_currentModule);
-            var undecidable = qualifier is null
-                ? scope.IsAmbiguousFunction(name)
-                : scope.IsAmbiguousAlias(LastPathSegment(qualifier));
-            if (undecidable)
+            // The alias-qualified spelling the symbol table registers is
+            // `{alias}.{member}`, where the alias is the qualifier's LAST
+            // segment — the same fallback RejectionSites.ResolveCallee applies.
+            var spelling = qualifier is null
+                ? name
+                : LastPathSegment(qualifier) + "." + name;
+            if (OriginScopeOf(_currentModule).IsAmbiguousFunction(spelling))
                 return null;
         }
         return RejectionSites.ResolveCallee(
@@ -1153,8 +1157,18 @@ public sealed partial class TypeChecker
     /// The axis is the symbol KIND, not the call site. Round 13 enumerated
     /// type-resolution entry points, so round 14's finding — an ambiguous
     /// CALLEE, which is not a type — walked straight past it. This scope
-    /// therefore carries a claim set per kind: types, functions, and import
-    /// aliases (the qualifier a call may be written with).
+    /// therefore carries a claim set per kind: types and functions.
+    /// </para>
+    /// <para>
+    /// Each set is keyed the way that kind is actually WRITTEN and resolved.
+    /// Functions carry both the bare name and the <c>{alias}.{member}</c>
+    /// spelling, because the symbol table registers both and the two collide
+    /// independently. TYPES are keyed by bare name only, and that is measured,
+    /// not assumed: a qualified type name does not parse in a declared-type
+    /// position at all (<c>V: Shared.Status</c> is a parse error), and the one
+    /// place it does parse — a construct type, <c>Shared.Holder { … }</c> —
+    /// emits CS0246 and so is broken end to end regardless of this rule. A
+    /// qualified type claim set would be dead code.
     /// </para>
     /// </summary>
     private sealed class OriginScope
@@ -1164,22 +1178,19 @@ public sealed partial class TypeChecker
         private readonly Dictionary<string, Aggregate> _aggregates;
         private readonly HashSet<string> _ambiguous;
         private readonly HashSet<string> _ambiguousFunctions;
-        private readonly HashSet<string> _ambiguousAliases;
 
         internal OriginScope(
             VariantDomainIndex domains,
             Dictionary<string, TypeRef> aliasBases,
             Dictionary<string, Aggregate> aggregates,
             HashSet<string> ambiguous,
-            HashSet<string> ambiguousFunctions,
-            HashSet<string> ambiguousAliases)
+            HashSet<string> ambiguousFunctions)
         {
             _domains = domains;
             _aliasBases = aliasBases;
             _aggregates = aggregates;
             _ambiguous = ambiguous;
             _ambiguousFunctions = ambiguousFunctions;
-            _ambiguousAliases = ambiguousAliases;
         }
 
         /// <summary>Whether this scope holds two different TYPE declarations of
@@ -1189,15 +1200,15 @@ public sealed partial class TypeChecker
         /// (<c>TypeChecker.ResolveTypeEntry</c>) consults this.</summary>
         public bool IsAmbiguous(string name) => _ambiguous.Contains(name);
 
-        /// <summary>Whether two different FUNCTION declarations claim this bare
-        /// name here — two imports exporting it, or two declarations in one
-        /// module. Consulted by <c>TypeChecker.ResolveCalleeEntry</c>.</summary>
-        public bool IsAmbiguousFunction(string name) => _ambiguousFunctions.Contains(name);
-
-        /// <summary>Whether two different imports bind this module ALIAS, which
-        /// makes a qualified call (<c>Shared.Take</c>) undecidable even though
-        /// the author did qualify it.</summary>
-        public bool IsAmbiguousAlias(string alias) => _ambiguousAliases.Contains(alias);
+        /// <summary>Whether two different FUNCTION declarations claim this call
+        /// spelling here. The key is what the AUTHOR WRITES and what the symbol
+        /// table registers: a bare <c>Take</c>, or a qualified
+        /// <c>Shared.Take</c> — <c>(alias, member)</c>, never the alias alone.
+        /// Round 14 poisoned the whole alias, which declined
+        /// <c>Shared.Take</c> even when only one of the two <c>Shared</c>
+        /// modules exported <c>Take</c> — a model coarser than the lowering,
+        /// and so a missed detection (PR #624 review, round 15).</summary>
+        public bool IsAmbiguousFunction(string spelling) => _ambiguousFunctions.Contains(spelling);
 
         /// <summary>The variant domain the name denotes here, or null when it
         /// denotes none — or when two declarations claim it.</summary>
@@ -1239,7 +1250,6 @@ public sealed partial class TypeChecker
             new Dictionary<string, TypeRef>(StringComparer.Ordinal),
             new Dictionary<string, Aggregate>(StringComparer.Ordinal),
             new HashSet<string>(StringComparer.Ordinal),
-            new HashSet<string>(StringComparer.Ordinal),
             new HashSet<string>(StringComparer.Ordinal));
         _originScopes[origin] = placeholder;
 
@@ -1252,7 +1262,6 @@ public sealed partial class TypeChecker
         var aggregates = new Dictionary<string, Aggregate>(StringComparer.Ordinal);
         var ambiguous = new HashSet<string>(StringComparer.Ordinal);
         var ambiguousFunctions = new HashSet<string>(StringComparer.Ordinal);
-        var ambiguousAliases = new HashSet<string>(StringComparer.Ordinal);
         var claimedType = new Dictionary<string, AstNode>(StringComparer.Ordinal);
         var claimedFunction = new Dictionary<string, AstNode>(StringComparer.Ordinal);
 
@@ -1271,7 +1280,7 @@ public sealed partial class TypeChecker
             claimed[name] = declaration;
         }
 
-        void AddDeclarations(ModuleDecl module, HashSet<string>? nameFilter)
+        void AddDeclarations(ModuleDecl module, HashSet<string>? nameFilter, string? alias)
         {
             foreach (var declaration in module.Declarations)
             {
@@ -1282,8 +1291,15 @@ public sealed partial class TypeChecker
                 // ownership claim (PR #624 review, round 14).
                 if (declaration is FunctionDecl function)
                 {
-                    if (nameFilter is null || nameFilter.Contains(function.Name))
-                        Claim(claimedFunction, ambiguousFunctions, function.Name, function);
+                    if (nameFilter is not null && !nameFilter.Contains(function.Name))
+                        continue;
+                    Claim(claimedFunction, ambiguousFunctions, function.Name, function);
+                    // …and the alias-qualified spelling separately, exactly as
+                    // SymbolTable.AddImportedFunctions registers both. Keying
+                    // ambiguity per `(alias, member)` is what keeps two `Shared`
+                    // modules with DISJOINT exports decidable (round 15).
+                    if (alias is not null)
+                        Claim(claimedFunction, ambiguousFunctions, alias + "." + function.Name, function);
                     continue;
                 }
 
@@ -1302,8 +1318,8 @@ public sealed partial class TypeChecker
                 Claim(claimedType, ambiguous, name, declaration);
                 switch (declaration)
                 {
-                    case TypeAliasDecl alias when !aliasBases.ContainsKey(alias.Name):
-                        aliasBases[alias.Name] = alias.BaseType;
+                    case TypeAliasDecl typeAlias when !aliasBases.ContainsKey(typeAlias.Name):
+                        aliasBases[typeAlias.Name] = typeAlias.BaseType;
                         break;
                     case ShapeDecl shape when !aggregates.ContainsKey(shape.Name):
                         aggregates[shape.Name] = new Aggregate(shape.Fields, module);
@@ -1317,26 +1333,12 @@ public sealed partial class TypeChecker
 
         // Scope order mirrors VariantDomains.BuildIndex: the module's own
         // declarations shadow imports, imports are not transitive.
-        AddDeclarations(origin, nameFilter: null);
+        AddDeclarations(origin, nameFilter: null, alias: null);
         if (_allModules is not null)
         {
-            // Import ALIASES are a namespace of their own: `import X.Shared` and
-            // `import Y.Shared` both bind `Shared`, so a qualified call written
-            // `Shared.Take` is undecidable even though the author qualified it.
-            var claimedAlias = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var import in origin.Imports)
             {
                 var alias = import.Alias ?? LastPathSegment(import.ModulePath);
-                if (claimedAlias.TryGetValue(alias, out var priorPath))
-                {
-                    if (!string.Equals(priorPath, import.ModulePath, StringComparison.Ordinal))
-                        ambiguousAliases.Add(alias);
-                }
-                else
-                {
-                    claimedAlias[alias] = import.ModulePath;
-                }
-
                 foreach (var imported in _allModules)
                 {
                     if (!string.Equals(imported.Name, import.ModulePath, StringComparison.Ordinal)
@@ -1348,13 +1350,14 @@ public sealed partial class TypeChecker
                         imported,
                         import.TypeList.Count > 0
                             ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                            : null);
+                            : null,
+                        alias);
                 }
             }
         }
 
         var scope = new OriginScope(
-            domains, aliasBases, aggregates, ambiguous, ambiguousFunctions, ambiguousAliases);
+            domains, aliasBases, aggregates, ambiguous, ambiguousFunctions);
         _originScopes[origin] = scope;
         return scope;
     }
