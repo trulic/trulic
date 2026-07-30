@@ -45,6 +45,13 @@ public class TargetTypeResolutionMatrixTests
         /// <summary>The combination cannot be written in the language. The
         /// reason records the evidence (a parse error, a missing syntax).</summary>
         NotApplicable,
+
+        /// <summary>Resolution here is correct — a foreign variant IS refused —
+        /// but the cell's LEGAL twin does not compile because of a defect
+        /// outside this rule. Baselined against a filed issue so the cell is
+        /// recorded rather than dropped, and so the day that issue is fixed
+        /// the twin gate flags it as newly-passing.</summary>
+        ResolvesButLegalTwinIsBroken,
     }
 
     private sealed record Cell(
@@ -129,11 +136,21 @@ public class TargetTypeResolutionMatrixTests
         // declaration's field is assigned; the other positions name a concrete
         // type directly and have no `T` to substitute.
         if (shape.Name == GenericParam.Name
-            && position is not ("construct-field" or "with-update" or "annotated-let"))
+            && position is not ("construct-field" or "with-update"))
+        {
+            var why = position == "annotated-let"
+                ? "an annotated `let` of a generic type checks its INITIALIZER, which is a "
+                  + "construction — the same cell as construct-field x generic-type-parameter"
+                : "a type parameter is instantiated only where a generic declaration's field is "
+                  + "assigned; this position names a concrete type and has no `T` to substitute";
+            return new Cell(position, shape.Name, visibility, Verdict.NotApplicable, why);
+        }
+
+        if (shape.Name == GenericParam.Name && visibility != SameModule)
         {
             return new Cell(position, shape.Name, visibility, Verdict.NotApplicable,
-                "a type parameter is instantiated only where a generic declaration's field is "
-                + "assigned; this position names a concrete type and has no `T` to substitute");
+                "the generic declaration must be nameable to write `Box<Status>`, so this axis is "
+                + "exercised same-module; the import axis is covered by the non-generic shapes");
         }
 
         // The container axis crossed with the container position is the same
@@ -169,6 +186,16 @@ public class TargetTypeResolutionMatrixTests
                 + "a selective import that excludes the name cannot express this position");
         }
 
+        // A verify ROW is written alongside the function it verifies, so its
+        // declared parameter type is always visible to it — the visibility
+        // axis has nothing to vary.
+        if (position == "verify-input" && visibility != SameModule)
+        {
+            return new Cell(position, shape.Name, visibility, Verdict.NotApplicable,
+                "a verify row is written in the same module as the function it verifies, so its "
+                + "parameter type is always in scope there — no import to vary");
+        }
+
         // Example blocks and projection init live INSIDE the declaring module,
         // so there is no consumer module to vary visibility on.
         if (position is "example-field" or "projection-init" && visibility != SameModule)
@@ -189,6 +216,21 @@ public class TargetTypeResolutionMatrixTests
 
         // ---- Live cells. ----
         var (foreign, legal) = BuildSources(position, shape, visibility);
+
+        // #630: a TWO-hop alias chain over a union does not accept that
+        // union's variants in the emitted C# — uniformly, in every position,
+        // while the one-hop chain compiles everywhere. TRULIC2099's own
+        // resolution is correct here (it follows the chain to full depth and
+        // refuses only genuinely foreign variants); the legal twin is broken
+        // by alias-chain LOWERING, so the cell is baselined against that issue
+        // rather than dropped or re-recorded as a decline.
+        if (shape.Name == AliasChain.Name)
+        {
+            return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,
+                "#630 — a two-hop alias chain's legal twin emits CS0029 / CS1503; resolution "
+                + "itself is correct and the foreign variant is still refused",
+                foreign, legal);
+        }
 
         // Declines that are TRUE TODAY, each recorded with its reason.
         if (position == "with-update" && shape.Name == GenericParam.Name)
@@ -261,6 +303,23 @@ public class TargetTypeResolutionMatrixTests
     private static (IReadOnlyList<(string, string)> Foreign, IReadOnlyList<(string, string)> Legal)
         BuildDependencySources(string position, Shape shape, string visibility)
     {
+        // The GENERIC shape's positions are written against the generic
+        // declaration itself: the field being assigned IS the instantiated
+        // type parameter, which is the whole point of the axis.
+        if (shape.Name == GenericParam.Name)
+        {
+            string GenericModule(string value)
+            {
+                var use = position == "construct-field"
+                    ? $"pure F(flag: Boolean): Box<Status> {{\n  return Box<Status> {{ Value: {value} }};\n}}"
+                    : $"pure F(b: Box<Status>): Box<Status> {{\n  return b with {{ Value: {value} }};\n}}";
+                return $"module Matrix.Cell\n\n{Unions}\n\n{shape.Decls}\n\n{use}";
+            }
+
+            return ([("Cell.trulic", GenericModule(shape.Foreign))],
+                    [("Cell.trulic", GenericModule(shape.Legal))]);
+        }
+
         // The declarations the dependency owns.
         var declBody = position switch
         {
@@ -273,29 +332,42 @@ public class TargetTypeResolutionMatrixTests
             _ => throw new InvalidOperationException($"no dependency decl for {position}"),
         };
 
+        // `[Status.Draft]` is the container spelling; an element position wants
+        // its single element.
+        static string ElementValue(string value) =>
+            value.StartsWith('[') && value.EndsWith(']')
+                ? value[1..^1]
+                : value;
+
         string Use(string value) => position switch
         {
             "call-argument" => $"pure F(flag: Boolean): Integer {{\n  return Take({value});\n}}",
             "verify-input" => $"pure F(flag: Boolean): Integer\n  verify \"smoke\" {{\n    ({value}) is 1\n  }}\n{{\n  return 1;\n}}",
             "construct-field" => $"pure F(flag: Boolean): Holder {{\n  return Holder {{ V: {value} }};\n}}",
             "with-update" => $"pure F(h: Holder): Holder {{\n  return h with {{ V: {value} }};\n}}",
-            "indexed-with-update" => $"pure F(h: Holder): Holder {{\n  return h with {{ V[0]: {value} }};\n}}",
+            // An indexed path writes ONE ELEMENT, so the value is an element of
+            // the container, not the container itself.
+            "indexed-with-update" => $"pure F(h: Holder): Holder {{\n  return h with {{ V[0]: {ElementValue(value)} }};\n}}",
             "payload-field" => $"pure F(flag: Boolean): Wrap {{\n  return Wrap.Boxed({value});\n}}",
             _ => "",
         };
 
-        // verify-input's row calls the DEPENDENCY's function, so the row lives
-        // on a local wrapper with a matching parameter.
-        if (position == "verify-input")
-        {
-            declBody = $"pure Take(s: {shape.Type}): Integer\n  verify \"dep\" {{\n    ({shape.Legal}) is 1\n  }}\n{{\n  return 1;\n}}";
-        }
 
         if (position is "example-field" or "projection-init")
         {
             // Written inside the declaring module: one module, value inlined.
             string Module(string value) =>
                 $"module Matrix.Cell\n\n{Unions}\n\n{shape.Decls}\n\n{declBody.Replace("{VALUE}", value, StringComparison.Ordinal)}"
+                    .Replace("\n\n\n", "\n\n", StringComparison.Ordinal);
+            return ([("Cell.trulic", Module(shape.Foreign))], [("Cell.trulic", Module(shape.Legal))]);
+        }
+
+        if (position == "verify-input")
+        {
+            // The row IS the position: its input is the value under test.
+            string Module(string value) =>
+                ($"module Matrix.Cell\n\n{Unions}\n\n{shape.Decls}\n\n"
+                 + $"pure Take(s: {shape.Type}): Integer\n  verify \"row\" {{\n    ({value}) is 1\n  }}\n{{\n  return 1;\n}}")
                     .Replace("\n\n\n", "\n\n", StringComparison.Ordinal);
             return ([("Cell.trulic", Module(shape.Foreign))], [("Cell.trulic", Module(shape.Legal))]);
         }
@@ -349,7 +421,7 @@ public class TargetTypeResolutionMatrixTests
         foreach (var cell in Matrix().Where(c => c.Verdict != Verdict.NotApplicable))
         {
             var fired = Fires(cell.Foreign!);
-            var expected = cell.Verdict == Verdict.Resolves;
+            var expected = cell.Verdict is Verdict.Resolves or Verdict.ResolvesButLegalTwinIsBroken;
             if (fired != expected)
             {
                 report.AppendLine(
@@ -371,7 +443,21 @@ public class TargetTypeResolutionMatrixTests
         // spelling, and its emitted C# must build — otherwise the refusal is
         // not replacing a host error but adding noise to a broken construct.
         var report = new StringBuilder();
-        foreach (var cell in Matrix().Where(c => c.Verdict != Verdict.NotApplicable))
+        foreach (var cell in Matrix().Where(c => c.Verdict == Verdict.ResolvesButLegalTwinIsBroken))
+        {
+            // Turnstile: a baselined cell must STILL be broken. When its issue
+            // is fixed this fails, and the cell is promoted to Resolves.
+            var (nowOk, _) = Compiles(cell.Legal!);
+            if (nowOk)
+            {
+                report.AppendLine(
+                    $"{cell.Position} × {cell.TypeShape} × {cell.Visibility}: baselined as broken " +
+                    $"({cell.Reason}) but its legal twin now COMPILES — promote the cell to Resolves " +
+                    "and close the linked issue.");
+            }
+        }
+
+        foreach (var cell in Matrix().Where(c => c.Verdict is Verdict.Resolves or Verdict.Declines))
         {
             if (Fires(cell.Legal!))
             {
@@ -404,6 +490,11 @@ public class TargetTypeResolutionMatrixTests
         var ids = cells.Select(c => $"{c.Position}|{c.TypeShape}|{c.Visibility}").ToList();
         Assert.Equal(ids.Count, ids.Distinct(StringComparer.Ordinal).Count());
         Assert.All(cells, c => Assert.False(string.IsNullOrWhiteSpace(c.Reason)));
+
+        // A baselined cell without an issue link is a silently skipped defect.
+        Assert.All(
+            cells.Where(c => c.Verdict == Verdict.ResolvesButLegalTwinIsBroken),
+            c => Assert.Matches(@"#\d+", c.Reason));
     }
 
     // ---------------------------------------------------------------------
@@ -420,8 +511,15 @@ public class TargetTypeResolutionMatrixTests
     private static (bool Ok, string Detail) Compiles(IReadOnlyList<(string Name, string Source)> sources)
     {
         var modules = Parse(sources);
+        // Contract obligations (TRULIC3xxx — a generated fixture has no
+        // happy-path `verify` row) are out of this matrix's scope: it asks
+        // whether a declared TYPE resolves, not whether a fixture discharges
+        // its verification duties. Every 1xxx/2xxx error still counts, so a
+        // fixture that fails to parse or analyse is a harness bug that fails
+        // loudly rather than passing as "covered".
         var analysisErrors = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Where(d => !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))
             .ToList();
         if (analysisErrors.Count > 0)
         {

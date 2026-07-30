@@ -704,6 +704,31 @@ public class ForeignVariantValueTests
     }
 
     [Fact]
+    public void NestedArmBinder_RootedValue_Declines_TrackingTheBindersOwnedSet()
+    {
+        // #625 made `ExpressionTypes.ArmBoundNames` recurse into NESTED binder
+        // positions, so a name bound by an inner destructuring pattern now
+        // joins this rule's decline set too. That is the correct direction:
+        // the walk never TYPES arm bindings, it only refuses to judge a leaf
+        // rooted at one, and a nested binder is exactly as rebound as a
+        // top-level one. Pinned so the interaction is a recorded consequence
+        // rather than an incidental one — the decline set is the binder's to
+        // define, and this rule inherits it.
+        Assert.Empty(Foreign(Preamble + """
+
+            union Wrap {
+              Boxed(Inner: Doc)
+            }
+            pure Read(w: Wrap): Status {
+              return match w {
+                Wrap.Boxed(Doc { S: inner }) => inner
+                _ => Status.Draft
+              };
+            }
+            """));
+    }
+
+    [Fact]
     public void AliasOverANonUnion_StillDeclines()
     {
         // The residual decline, restated truthfully: an alias whose chain ends

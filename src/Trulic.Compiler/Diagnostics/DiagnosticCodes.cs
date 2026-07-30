@@ -992,11 +992,15 @@ public static class DiagnosticCodes
     /// <para>
     /// SCOPE: both sides must be POSITIVELY determined (the #598 rule). The
     /// value must be a union-qualified variant reference whose qualifier
-    /// resolves to a union that declares the variant; the target's declared
-    /// type must itself resolve to a union. A value that flows through a call
-    /// result or a match/if expression, a bare variant name, an alias-typed
-    /// target, and a variant the named union does not declare (#592) are all
-    /// skipped, never guessed at. The pattern-position twin is TRULIC2098; the
+    /// resolves DIRECTLY to a union declaring the variant; the target's
+    /// declared type must resolve to a union — through alias chains, container
+    /// element types, generic instantiation, and a dependency's own module
+    /// when a selective import hides the name. What is skipped, never guessed
+    /// at: a value whose own type would have to be INFERRED (a call result, an
+    /// indexer read, a computed expression), a bare variant name, an
+    /// alias-QUALIFIED value (<c>SA.Draft</c> denotes nothing — #629), a
+    /// variant the named union does not declare (#592), and a target that
+    /// resolves to no union. The pattern-position twin is TRULIC2098; the
     /// transition-arrow twin is TRULIC2006.
     /// </para>
     /// <para>
