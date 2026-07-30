@@ -353,7 +353,10 @@ internal static class MatchBindingShadowRenamer
                 {
                     var armBound = new HashSet<string>(bound, System.StringComparer.Ordinal);
                     var armRenames = new Dictionary<string, string>(renames, System.StringComparer.Ordinal);
-                    var pattern = BindPattern(arm.Pattern, arm.Body, bound, armBound, armRenames, counter);
+                    // One arm pattern = one declaration space (shared by the
+                    // guard and the body).
+                    var pattern = BindDeclarationSpace(
+                        [arm.Pattern], arm.Guard, arm.Body, bound, armBound, armRenames, counter)[0];
                     arms.Add(arm with
                     {
                         Pattern = pattern,
@@ -371,9 +374,12 @@ internal static class MatchBindingShadowRenamer
                 {
                     var rowBound = new HashSet<string>(bound, System.StringComparer.Ordinal);
                     var rowRenames = new Dictionary<string, string>(renames, System.StringComparer.Ordinal);
-                    var patterns = new List<AstNode>(row.Patterns.Count);
-                    foreach (var p in row.Patterns)
-                        patterns.Add(BindPattern(p, row.Result, bound, rowBound, rowRenames, counter));
+                    // A row's columns lower to ONE C# tuple pattern, so all of
+                    // its patterns share a single declaration space — two
+                    // columns binding the same name are a repeat exactly as
+                    // two slots of one pattern are (#596 review round 4).
+                    var patterns = BindDeclarationSpace(
+                        row.Patterns, guard: null, row.Result, bound, rowBound, rowRenames, counter);
                     rows.Add(row with
                     {
                         Patterns = patterns,
@@ -512,63 +518,92 @@ internal static class MatchBindingShadowRenamer
     }
 
     /// <summary>
-    /// Extend <paramref name="armBound"/> / <paramref name="armRenames"/>
-    /// with the names <paramref name="pattern"/> binds — via the binder's
-    /// <see cref="ExpressionTypes.ArmBoundNames"/> — renaming each binder
-    /// that collides: with a name already claimed in the enclosing scopes
-    /// (<paramref name="enclosing"/>), with a <c>let</c> inside
-    /// <paramref name="body"/> that re-claims the name inside the pattern
-    /// variable's own C# scope, or with ANOTHER BINDER OF THE SAME NAME IN
-    /// THIS PATTERN (<c>Both { Left: r, Right: r }</c>). Returns the pattern
-    /// with its colliding binders renamed; a collision-free binder keeps its
-    /// source spelling.
+    /// Bind one C# DECLARATION SPACE: the patterns whose binders all land in
+    /// a single emitted scope — one <c>match</c> arm pattern (shared with its
+    /// guard and body), or ALL the column patterns of a <c>table</c> row,
+    /// which lower to one tuple pattern. Extends
+    /// <paramref name="spaceBound"/> / <paramref name="spaceRenames"/> with
+    /// the names those patterns bind — via the binder's
+    /// <see cref="ExpressionTypes.ArmBoundNames"/>, nested positions included
+    /// — renaming every binder that collides:
+    /// <list type="bullet">
+    ///   <item>with a name already claimed in the enclosing scopes
+    ///   (<paramref name="enclosing"/>);</item>
+    ///   <item>with a <c>let</c> in the <paramref name="guard"/> or
+    ///   <paramref name="body"/> that re-claims the name inside the pattern
+    ///   variable's own C# scope;</item>
+    ///   <item>with ANOTHER BINDER OF THE SAME NAME ANYWHERE IN THIS SPACE —
+    ///   whether in the same pattern (<c>Both { Left: r, Right: r }</c>) or in
+    ///   a sibling column (<c>(Left(r), Right(r))</c>).</item>
+    /// </list>
+    /// A collision-free binder keeps its source spelling.
     /// <para>
     /// A repeated binder is legal Trulic —
     /// <see cref="ExpressionTypes.ExtendWithArmBindings"/> binds each in turn,
     /// so the LAST occurrence is authoritative — but two C# pattern variables
-    /// of one name in one pattern are a duplicate declaration (CS0128). Each
-    /// occurrence therefore gets its OWN fresh name (positional, so the two
-    /// slots stay distinguishable) and references resolve to the last one,
-    /// matching the binder's semantics. The renaming is per-OCCURRENCE, which
-    /// is why the mapping is keyed by binder identity rather than by name.
+    /// of one name in one declaration space are a duplicate declaration
+    /// (CS0128). Each occurrence therefore gets its OWN fresh name and
+    /// references resolve to the last, matching the binder's semantics. The
+    /// mapping is keyed by the binder's ORDINAL ACROSS THE SPACE (not by name,
+    /// and not per pattern), which is what makes the two spellings one rule.
     /// </para>
     /// </summary>
-    private static AstNode BindPattern(
-        AstNode pattern, AstNode body, HashSet<string> enclosing,
-        HashSet<string> armBound, Dictionary<string, string> armRenames, Counter counter)
+    private static List<AstNode> BindDeclarationSpace(
+        IReadOnlyList<AstNode> patterns, AstNode? guard, AstNode body, HashSet<string> enclosing,
+        HashSet<string> spaceBound, Dictionary<string, string> spaceRenames, Counter counter)
     {
-        // Names bound more than once by THIS pattern: every occurrence of such
-        // a name must be renamed, even the ones that collide with nothing else.
+        // Names bound more than once ACROSS THE WHOLE SPACE: every occurrence
+        // of such a name must be renamed, even ones colliding with nothing else.
         HashSet<string>? repeated = null;
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
-        foreach (var name in ExpressionTypes.ArmBoundNames(pattern))
-            if (!seen.Add(name))
-                (repeated ??= new HashSet<string>(System.StringComparer.Ordinal)).Add(name);
+        foreach (var pattern in patterns)
+            foreach (var name in ExpressionTypes.ArmBoundNames(pattern))
+                if (!seen.Add(name))
+                    (repeated ??= new HashSet<string>(System.StringComparer.Ordinal)).Add(name);
 
         Dictionary<int, string>? byOccurrence = null;
         var occurrence = 0;
         var handled = new HashSet<string>(System.StringComparer.Ordinal);
-        foreach (var name in ExpressionTypes.ArmBoundNames(pattern))
+        foreach (var pattern in patterns)
         {
-            var index = occurrence++;
-            var isRepeated = repeated is not null && repeated.Contains(name);
-            if (isRepeated || enclosing.Contains(name) || RebindsName(body, name))
+            foreach (var name in ExpressionTypes.ArmBoundNames(pattern))
             {
-                var fresh = counter.Fresh(name);
-                (byOccurrence ??= new Dictionary<int, string>())[index] = fresh;
-                // Last occurrence wins, mirroring ExtendWithArmBindings.
-                armRenames[name] = fresh;
-                armBound.Add(fresh);
-            }
-            else if (handled.Add(name))
-            {
-                // The binder re-binds the name: an outer rename must not
-                // leak into this arm's references.
-                armRenames.Remove(name);
-                armBound.Add(name);
+                var index = occurrence++;
+                var isRepeated = repeated is not null && repeated.Contains(name);
+                if (isRepeated
+                    || enclosing.Contains(name)
+                    || RebindsName(body, name)
+                    || (guard is not null && RebindsName(guard, name)))
+                {
+                    var fresh = counter.Fresh(name);
+                    (byOccurrence ??= new Dictionary<int, string>())[index] = fresh;
+                    // Last occurrence wins, mirroring ExtendWithArmBindings.
+                    spaceRenames[name] = fresh;
+                    spaceBound.Add(fresh);
+                }
+                else if (handled.Add(name))
+                {
+                    // The binder re-binds the name: an outer rename must not
+                    // leak into this space's references.
+                    spaceRenames.Remove(name);
+                    spaceBound.Add(name);
+                }
             }
         }
-        return byOccurrence is null ? pattern : RenamePatternBinders(pattern, byOccurrence);
+
+        var result = new List<AstNode>(patterns.Count);
+        if (byOccurrence is null)
+        {
+            result.AddRange(patterns);
+            return result;
+        }
+        // The rename walk consumes the SAME ordinal sequence the scan
+        // produced, continuing across patterns so a sibling column's binder
+        // reads its own entry.
+        var cursor = 0;
+        foreach (var pattern in patterns)
+            result.Add(RenamePatternBinders(pattern, byOccurrence, ref cursor));
+        return result;
     }
 
     // Whether the subtree declares a C# LOCAL named <paramref name="name"/>
@@ -593,31 +628,25 @@ internal static class MatchBindingShadowRenamer
 
     /// <summary>
     /// Rename the binder identifiers of a pattern per
-    /// <paramref name="byOccurrence"/>, keyed by the binder's ORDINAL among
-    /// the pattern's binders. Only the positions
+    /// <paramref name="byOccurrence"/>, keyed by the binder's ORDINAL in the
+    /// enclosing declaration space; <paramref name="cursor"/> carries that
+    /// ordinal across sibling patterns. Only the positions
     /// <see cref="ExpressionTypes.ArmBoundNames"/> reads as binders are
-    /// touched — a positional argument that is a plain non-<c>_</c>
-    /// identifier, and a named-field value that is one — counted in the same
-    /// order that reader yields them, so a repeated name's two slots get
-    /// their two distinct fresh names. Literals, discards, relational and
-    /// nested sub-patterns pass through.
+    /// touched — a positional argument or named-field value that is a plain
+    /// non-<c>_</c> identifier, and, RECURSIVELY, the binders of a nested
+    /// sub-pattern — walked in exactly the order that reader yields them, so
+    /// each occurrence of a repeated name reads its own entry. Literals,
+    /// discards and relational sub-patterns pass through.
     /// </summary>
-    private static AstNode RenamePatternBinders(AstNode pattern, Dictionary<int, string> byOccurrence)
+    private static AstNode RenamePatternBinders(
+        AstNode pattern, Dictionary<int, string> byOccurrence, ref int cursor)
     {
-        var index = 0;
-        AstNode RenameBinder(AstNode value) =>
-            value is IdentifierExpr { Name: var n } id && n != "_"
-                ? byOccurrence.TryGetValue(index++, out var to)
-                    ? new IdentifierExpr(to, id.Location)
-                    : value
-                : value;
-
         switch (pattern)
         {
             case CallExpr call:
             {
                 var args = new List<AstNode>(call.Arguments.Count);
-                foreach (var arg in call.Arguments) args.Add(RenameBinder(arg));
+                foreach (var arg in call.Arguments) args.Add(RenameBinderPosition(arg, byOccurrence, ref cursor));
                 return call with { Arguments = args };
             }
             case ConstructExpr ctor:
@@ -625,7 +654,7 @@ internal static class MatchBindingShadowRenamer
                 var assignments = new List<FieldAssignment>(ctor.Assignments.Count);
                 foreach (var asn in ctor.Assignments)
                 {
-                    var value = RenameBinder(asn.Value);
+                    var value = RenameBinderPosition(asn.Value, byOccurrence, ref cursor);
                     assignments.Add(ReferenceEquals(value, asn.Value) ? asn : asn with { Value = value });
                 }
                 return ctor with { Assignments = assignments };
@@ -633,6 +662,22 @@ internal static class MatchBindingShadowRenamer
             default:
                 return pattern;
         }
+    }
+
+    // One binder position — the mirror of ExpressionTypes' own reader: a plain
+    // identifier consumes an ordinal, anything else recurses as a sub-pattern.
+    private static AstNode RenameBinderPosition(
+        AstNode value, Dictionary<int, string> byOccurrence, ref int cursor)
+    {
+        if (value is IdentifierExpr { Name: var n } id)
+        {
+            if (n == "_") return value;
+            var index = cursor++;
+            return byOccurrence.TryGetValue(index, out var to)
+                ? new IdentifierExpr(to, id.Location)
+                : value;
+        }
+        return RenamePatternBinders(value, byOccurrence, ref cursor);
     }
 
     private static List<AstNode> RewriteList(

@@ -246,6 +246,33 @@ public class ArmBindingShadowE2ETests
     }
 
     // -----------------------------------------------------------------------
+    // One declaration space (#625 review round 4): a table row's columns lower
+    // to ONE tuple pattern, so a name repeated across columns is a repeat in a
+    // single space; a nested binder position joins that space too.
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void RepeatedBinder_AcrossTableRowColumns_ResolvesToTheLastColumn()
+    {
+        // `(Both { Left: r, … }, Both { Left: r, … }) => r` — the SECOND
+        // column's binder is authoritative, so the answer is b's Left (3),
+        // not a's (1). A per-column reset would emit two `var r` (CS0128);
+        // a first-wins lowering would answer 1.
+        Assert.Equal(3L, Invoke("Rightward", Both(1, 2), Both(3, 4)));
+        Assert.Equal(0L, Invoke("Rightward", Neither(), Neither()));
+    }
+
+    [Fact]
+    public void NestedBinder_ShadowingAParameter_ReadsTheNestedPayload()
+    {
+        // `Holds(One(r)) => r` with an enclosing parameter `r`: the nested
+        // binder must be renamed (CS0136 otherwise) and must read the CELL's
+        // payload (5), while the fall-through reads the parameter (9).
+        Assert.Equal(5L, Invoke("Unwrap", Holds(5), 9L));
+        Assert.Equal(9L, Invoke("Unwrap", Nothing(), 9L));
+    }
+
+    // -----------------------------------------------------------------------
     // Capability parameters emit camelCased (`Moment` → `moment`, ADR-0011):
     // an arm binding named `moment` collides with the EMITTED spelling.
     // -----------------------------------------------------------------------
@@ -283,6 +310,21 @@ public class ArmBindingShadowE2ETests
     private static Type PairingType() =>
         Compiled.Value.GetType($"{ModuleName}.Pairing")
         ?? throw new InvalidOperationException($"Type '{ModuleName}.Pairing' not found");
+
+    private static object Holds(long value)
+    {
+        var cell = UnionType("Cell").GetMethod("One", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [value])!;
+        return UnionType("Wrapper").GetMethod("Holds", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [cell])!;
+    }
+
+    private static object Nothing() =>
+        UnionType("Wrapper").GetField("Nothing", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+    private static Type UnionType(string name) =>
+        Compiled.Value.GetType($"{ModuleName}.{name}")
+        ?? throw new InvalidOperationException($"Type '{ModuleName}.{name}' not found");
 
     private static Type ShapeType() =>
         Compiled.Value.GetType($"{ModuleName}.Shape")
