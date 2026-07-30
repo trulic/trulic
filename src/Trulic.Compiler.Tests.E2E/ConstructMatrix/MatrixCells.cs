@@ -678,6 +678,90 @@ internal static class MatrixCells
             }
             """, expectLegal: false, requiredCode: "TRULIC2099");
 
+        // Round-6 positions (PR #624 review): indexed `with` paths, a
+        // CONSTRUCTED `with` base, and an ALIAS-typed target — three positions
+        // that used to decline and whose stated reasons had expired.
+        const string indexedPreamble = """
+            union Other {
+              Draft
+              Active
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Box {
+              Items: List<Status>
+            }
+            """;
+
+        static string IndexedCell(string value) => $$"""
+            module Matrix.Cell
+
+            {{indexedPreamble}}
+
+            pure F(b: Box): Box
+              verify "smoke" {
+                (Box { Items: [Status.Draft] }) is { Items: [{{value}}] }
+              }
+            {
+              return b with { Items[0]: {{value}} };
+            }
+            """;
+
+        yield return new MatrixCell("value/indexed-with-path/same-union",
+            IndexedCell("Status.Active"), expectLegal: true);
+
+        yield return new MatrixCell("value/indexed-with-path/foreign-union",
+            IndexedCell("Other.Nix"), expectLegal: false, requiredCode: "TRULIC2099");
+
+        yield return new MatrixCell("value/constructed-with-base/same-union", Module("""
+            pure F(flag: Boolean): Doc
+              verify "smoke" {
+                (true) is { S: Status.Active }
+              }
+            {
+              return Doc { S: Status.Draft } with { S: Status.Active };
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/constructed-with-base/foreign-union", Module("""
+            pure F(flag: Boolean): Doc
+              verify "smoke" {
+                (true) is { S: Status.Active }
+              }
+            {
+              return Doc { S: Status.Draft } with { S: Other.Active };
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        yield return new MatrixCell("value/alias-typed-target/same-union", Module("""
+            type StatusAlias: Status
+
+            pure F(flag: Boolean): StatusAlias
+              verify "smoke" {
+                (true) is Status.Active
+              }
+            {
+              return Status.Active;
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/alias-typed-target/foreign-union", Module("""
+            type StatusAlias: Status
+
+            pure F(flag: Boolean): StatusAlias
+              verify "smoke" {
+                (true) is Status.Active
+              }
+            {
+              return Other.Active;
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
         // Round-5 positions (PR #624 review): typed CONTAINER elements — the
         // emitter coerces a literal into its declared element type, so an
         // element answers to that type, not to the container.

@@ -146,7 +146,15 @@ public static class ForeignVariantPatternAnalyzer
     /// so the effective error variants (extern faults, the injected
     /// <c>InvalidState</c>) are the same set the exhaustiveness tier sees.
     /// A refined alias over a union resolves to the ALIAS name, which is not a
-    /// union entry — so it declines, matching the alias decline in
+    /// union entry — so it declines. NOTE the deliberate asymmetry with the
+    /// VALUE rule (TRULIC2099), which resolves alias chains as of #612's
+    /// round-6 review: there the legal same-union spelling compiles, so a
+    /// refusal replaces a real host error, whereas an alias-typed match
+    /// SUBJECT does not lower at all (#620, matrix
+    /// <c>pattern/alias-of-union/bare-nullary</c> → CS0103), so firing here
+    /// would stack a diagnostic on an already-broken construct instead of
+    /// replacing one. This decline should follow the value rule once #620
+    /// lands. It matches the alias decline in
     /// <c>TransitionAnalyzer.ResolveSubjectDomain</c>.
     /// <para>
     /// <c>includeErrorTypes</c> matches the exhaustiveness tier's own strategy-1

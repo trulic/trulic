@@ -882,10 +882,17 @@ public sealed partial class TypeChecker
     /// <c>type StatusAlias: Status</c> accepts exactly <c>Status</c>'s
     /// variants — verified: the same-union spelling compiles clean, the
     /// foreign one was a raw CS0029 — so declining here left a real leak.
-    /// This is the VALUE side only; the pattern twin's alias decline stands,
-    /// because an alias-typed <c>match</c> subject is a separate open codegen
-    /// defect (#620) rather than a resolvable domain question. The walk is
-    /// depth-capped, so a cyclic alias chain terminates instead of hanging.
+    /// This is the VALUE side only, and the asymmetry with the pattern twin
+    /// (which still declines an alias-typed subject) is deliberate: an
+    /// alias-typed <c>match</c> subject does not compile AT ALL today, even
+    /// with correct same-union patterns — the matrix records
+    /// <c>pattern/alias-of-union/bare-nullary</c> as CS0103 under #620 — so a
+    /// refusal there would not REPLACE a host error, it would add a second
+    /// error on a construct that is broken end to end. Here the legal
+    /// counterpart compiles clean, so the refusal is a true replacement. When
+    /// #620 makes alias-typed subjects lower, the twin should follow this
+    /// resolution. The walk is depth-capped, so a cyclic alias chain
+    /// terminates instead of hanging.
     /// </para>
     /// </summary>
     private VariantDomain? ResolveUnionEntry(string typeName)

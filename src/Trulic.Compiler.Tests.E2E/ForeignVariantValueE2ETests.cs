@@ -602,6 +602,110 @@ public class ForeignVariantValueE2ETests
     }
 
     [Fact]
+    public void OffendingIndexedWithPath_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS1503()
+    {
+        // PR #624 review, round 6: `Items[0]: …` lowers to `.SetItem(0, …)`,
+        // so the value answers to the list's element type.
+        var module = TrulicParser.Parse("""
+            module Test.ForeignValueIndexed
+
+            union Other {
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Box {
+              Items: List<Status>
+            }
+
+            pure Set(b: Box): Box {
+              return b with { Items[0]: Other.Nix };
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(17, diag.Location.Line);
+
+        AssertEmittedCSharpFails(module, "CS1503");
+    }
+
+    [Fact]
+    public void OffendingConstructedWithBase_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
+    {
+        // PR #624 review, round 6 (Copilot): the `with` base is a
+        // CONSTRUCTION, which the binder now types, so the update's fields are
+        // checked instead of the whole update declining.
+        var module = TrulicParser.Parse("""
+            module Test.ForeignValueCtorBase
+
+            union Other {
+              Active
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Doc {
+              S: Status
+            }
+
+            pure Make(flag: Boolean): Doc {
+              return Doc { S: Status.Draft } with { S: Other.Active };
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(17, diag.Location.Line);
+
+        AssertEmittedCSharpFails(module, "CS0029");
+    }
+
+    [Fact]
+    public void OffendingAliasTypedTarget_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
+    {
+        // PR #624 review, round 6: an alias RENAMES the union, so the position
+        // accepts exactly its variants — this used to decline and leak.
+        var module = TrulicParser.Parse("""
+            module Test.ForeignValueAlias
+
+            union Other {
+              Draft
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            type StatusAlias: Status
+
+            pure Make(flag: Boolean): StatusAlias {
+              return Other.Draft;
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(15, diag.Location.Line);
+
+        AssertEmittedCSharpFails(module, "CS0029");
+    }
+
+    [Fact]
     public void OffendingModule_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
     {
         var module = TrulicParser.Parse(Offending);

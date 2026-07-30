@@ -326,20 +326,190 @@ public class ForeignVariantValueTests
     }
 
     // -----------------------------------------------------------------------
+    // Indexed with-paths and constructed with-bases (PR #624 review, round 6)
+    // -----------------------------------------------------------------------
+
+    private const string IndexedPreamble = """
+        module Test.ForeignValue
+        union Other {
+          Draft
+          Active
+          Nix
+        }
+        union Status {
+          Draft
+          Active
+        }
+        shape Inner {
+          S: Status
+        }
+        shape Box {
+          Items: List<Status>
+          Inners: List<Inner>
+          ByName: Map<String, Status>
+        }
+        """;
+
+    [Fact]
+    public void IndexedWithPath_ListElement_ForeignVariant_IsDiagnosed()
+    {
+        // `Items[0]: …` lowers to `.SetItem(0, …)`, so the value answers to
+        // the LIST's element type. This declined until round 5 threaded the
+        // full TypeRef through; the justification expired with it.
+        var diag = Assert.Single(Foreign(IndexedPreamble + """
+
+            pure Set(b: Box): Box {
+              return b with { Items[0]: Other.Nix };
+            }
+            """));
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of the element "
+            + "type of field 'Items' of 'Box'. The value can never be a 'Status'; "
+            + "use a variant of 'Status'.",
+            diag.Message);
+        Assert.Equal(20, diag.Location.Line);
+        Assert.True(diag.Location.Column > 0, "column must be populated");
+    }
+
+    [Fact]
+    public void IndexedWithPath_NestedFieldThroughAnIndex_IsDiagnosed()
+    {
+        // `Inners[0].S: …` steps into the element type and then into ITS
+        // field — the emitter's UpdateItem-with-lambda lowering.
+        var diag = Assert.Single(Foreign(IndexedPreamble + """
+
+            pure Set(b: Box): Box {
+              return b with { Inners[0].S: Other.Nix };
+            }
+            """));
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of field 'S' "
+            + "of 'Box'. The value can never be a 'Status'; use a variant of 'Status'.",
+            diag.Message);
+        Assert.Equal(20, diag.Location.Line);
+    }
+
+    [Fact]
+    public void IndexedWithPath_MapValue_ForeignVariant_IsDiagnosed()
+    {
+        // A map index yields the VALUE type. NOTE: indexed `with` on a map does
+        // not compile today even for a legal same-union value (the emitted
+        // `.SetItem` has no TrulicMap counterpart — a pre-existing codegen
+        // defect, independent of this rule), so this is pinned at the analyzer
+        // and deliberately has no matrix cell: its legal twin would need a
+        // baselined issue of its own.
+        var diag = Assert.Single(Foreign(IndexedPreamble + """
+
+            pure Set(b: Box): Box {
+              return b with { ByName["k"]: Other.Nix };
+            }
+            """));
+        Assert.Contains("the element type of field 'ByName' of 'Box'", diag.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void IndexedWithPath_SameUnion_StaysSilent()
+    {
+        Assert.Empty(Foreign(IndexedPreamble + """
+
+            pure Set(b: Box): Box {
+              return b with { Items[0]: Status.Draft };
+            }
+            pure SetNested(b: Box): Box {
+              return b with { Inners[0].S: Status.Active };
+            }
+            """));
+    }
+
+    [Fact]
+    public void ConstructedWithBase_ForeignVariant_IsDiagnosed()
+    {
+        // `Doc { … } with { … }` — the base is a CONSTRUCTION. The binder now
+        // types it (a construction denotes the type the author wrote), so the
+        // update's fields are checked instead of the whole update declining.
+        var diag = Assert.Single(Foreign(Preamble + """
+
+            pure Make(flag: Boolean): Doc {
+              return Doc { S: Status.Draft } with { S: Other.Active };
+            }
+            """));
+        Assert.Equal(
+            "Value 'Active' is a variant of 'Other', not of 'Status' — the declared union of field 'S' "
+            + "of 'Doc'. The value can never be a 'Status'; qualify it with 'Status'.",
+            diag.Message);
+        Assert.Equal(15, diag.Location.Line);
+    }
+
+    [Fact]
+    public void ConstructedWithBase_SameUnion_StaysSilent()
+    {
+        Assert.Empty(Foreign(Preamble + """
+
+            pure Make(flag: Boolean): Doc {
+              return Doc { S: Status.Draft } with { S: Status.Active };
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
     // Honest declines — determine positively, or stay silent
     // -----------------------------------------------------------------------
 
     [Fact]
-    public void AliasTypedTarget_Declines()
+    public void AliasTypedTarget_ForeignVariant_IsDiagnosed()
     {
-        // The alias resolves to the ALIAS name, which is not a union entry —
-        // same decline as the pattern analyzer's (TRULIC2098). The gap is
-        // deliberate and documented; this pin keeps it a decision, not drift.
-        Assert.Empty(Foreign(Preamble + """
+        // ROUND 6: this position used to DECLINE, on the stated grounds that
+        // "the alias name is not a union entry". That reason expired — an
+        // alias RENAMES the union, so the position accepts exactly its
+        // variants. Verified both ways before the change: the same-union
+        // spelling (below) compiles clean, while this one emitted a raw
+        // CS0029, so the decline was hiding a real leak.
+        var diag = Assert.Single(Foreign(Preamble + """
 
             type StatusAlias: Status
 
             pure Make(flag: Boolean): StatusAlias {
+              return Other.Draft;
+            }
+            """));
+        Assert.Equal(
+            "Value 'Draft' is a variant of 'Other', not of 'Status' — the declared union of the return "
+            + "type of function 'Make'. The value can never be a 'Status'; qualify it with 'Status'.",
+            diag.Message);
+        Assert.Equal(17, diag.Location.Line);
+        Assert.Equal(10, diag.Location.Column);
+    }
+
+    [Fact]
+    public void AliasTypedTarget_SameUnion_StaysSilent()
+    {
+        // The silence twin for the flip above — including a two-hop chain, so
+        // the walk resolves transitively rather than one level deep.
+        Assert.Empty(Foreign(Preamble + """
+
+            type StatusAlias: Status
+            type StatusAgain: StatusAlias
+
+            pure Make(flag: Boolean): StatusAlias {
+              return Status.Draft;
+            }
+            pure Deep(flag: Boolean): StatusAgain {
+              return Status.Active;
+            }
+            """));
+    }
+
+    [Fact]
+    public void AliasOverANonUnion_StillDeclines()
+    {
+        // The residual decline, restated truthfully: an alias whose chain ends
+        // at something that is not a union resolves to no variant domain, so
+        // there is nothing to judge.
+        Assert.Empty(Foreign(Preamble + """
+
+            type Count: Integer
+
+            pure Make(flag: Boolean): Count {
               return Other.Draft;
             }
             """));
