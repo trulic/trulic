@@ -153,3 +153,19 @@ pure Score(s: Shape, r: Integer): Integer
         (_, _) => r
     };
 }
+
+/// A capability parameter emits camelCased (`Moment` → `moment`, ADR-0011),
+/// so an arm binding named `moment` collides with the EMITTED spelling — not
+/// the Trulic one — and must be renamed all the same.
+contextual Stamp(s: Shape, fallback: Integer): Integer
+    using [Moment]
+    verify "arm binding named like the emitted capability parameter" {
+        (Shape.Circle(7), 1, moment: "2026-01-01T00:00:00Z") == 7
+        (Shape.Point, 4, moment: "2026-01-01T00:00:00Z") == 4
+    }
+{
+    return match s {
+        Circle(moment) => moment
+        _ => fallback
+    };
+}

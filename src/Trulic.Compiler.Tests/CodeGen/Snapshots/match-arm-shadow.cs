@@ -346,6 +346,30 @@ public static class MatchArmShadowFunctions
         };
     }
 
+    /// <summary>
+    /// A capability parameter emits camelCased (`Moment` → `moment`, ADR-0011),
+    /// so an arm binding named `moment` collides with the EMITTED spelling — not
+    /// the Trulic one — and must be renamed all the same.
+    /// </summary>
+    /// <param name="moment"><c>Moment</c> capability: the frozen UTC instant for this operation. A required host-supplied value — the domain never reads the clock itself (ADR-0011).</param>
+    /// <remarks>
+    /// <para><strong>Verified behavior:</strong></para>
+    /// <list type="bullet">
+    ///   <item><description>arm binding named like the emitted capability parameter: (Shape.Circle(7), 1, moment: &quot;2026-01-01T00:00:00Z&quot;) == 7</description></item>
+    ///   <item><description>arm binding named like the emitted capability parameter: (Shape.Point, 4, moment: &quot;2026-01-01T00:00:00Z&quot;) == 4</description></item>
+    /// </list>
+    /// </remarks>
+    public static long Stamp(this Shape s, long fallback, DateTimeOffset moment)
+    {
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "s", s);
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "fallback", fallback);
+        return s switch
+        {
+            Shape.Variants.Circle { Radius: var __arm0_moment } => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, __arm0_moment),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 1, fallback),
+        };
+    }
+
 }
 
 // ==========================================================================

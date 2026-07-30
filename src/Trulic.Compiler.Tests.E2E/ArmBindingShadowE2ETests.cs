@@ -159,6 +159,19 @@ public class ArmBindingShadowE2ETests
     }
 
     // -----------------------------------------------------------------------
+    // Capability parameters emit camelCased (`Moment` → `moment`, ADR-0011):
+    // an arm binding named `moment` collides with the EMITTED spelling.
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void ArmBinding_NamedLikeTheEmittedCapabilityParameter_IsRenamed()
+    {
+        var now = DateTimeOffset.Parse("2026-01-01T00:00:00Z");
+        Assert.Equal(7L, Invoke("Stamp", Circle(7), 1L, now));    // arm: the payload
+        Assert.Equal(4L, Invoke("Stamp", Point(), 4L, now));      // fall-through: the parameter
+    }
+
+    // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------
 

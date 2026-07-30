@@ -69,7 +69,7 @@ internal static class MatchBindingShadowRenamer
                 // body and the check clauses share that method scope.
                 var bound = new HashSet<string>(System.StringComparer.Ordinal);
                 foreach (var p in fn.Params) bound.Add(p.Name);
-                foreach (var cap in fn.Capabilities) bound.Add(cap);
+                AddCapabilityNames(bound, fn.Capabilities);
                 var counter = new Counter();
                 var body = fn.Body is null ? null : (Block)RewriteRoot(fn.Body, bound, counter);
                 var checks = RewriteChecks(fn.Checks, bound, counter);
@@ -145,7 +145,7 @@ internal static class MatchBindingShadowRenamer
             // Each entry emits one method: (self, entry params, capabilities).
             var bound = new HashSet<string>(System.StringComparer.Ordinal) { "self" };
             foreach (var p in entry.Params) bound.Add(p.Name);
-            foreach (var cap in transitions.Capabilities) bound.Add(cap);
+            AddCapabilityNames(bound, transitions.Capabilities);
             var counter = new Counter();
             List<TransitionArrow>? arrows = null;
             for (var a = 0; a < entry.Arrows.Count; a++)
@@ -216,6 +216,20 @@ internal static class MatchBindingShadowRenamer
             rewritten?.Add(next);
         }
         return rewritten ?? checks;
+    }
+
+    // A capability parameter is emitted CAMEL-CASED (`Moment` → `DateTimeOffset
+    // moment`, ADR-0011) — claim the emitted spelling via the same helper the
+    // emitter uses, so an arm binding named `moment` collides. The Trulic
+    // spelling is claimed too: body references to the capability are spelled
+    // `Moment`, so a binder re-using it moves out of the way of that rewrite.
+    private static void AddCapabilityNames(HashSet<string> bound, IReadOnlyList<string> capabilities)
+    {
+        foreach (var cap in capabilities)
+        {
+            bound.Add(cap);
+            bound.Add(CodeGen.CommonEmitter.ToCamelCase(cap));
+        }
     }
 
     private static readonly HashSet<string> EmptyBound = new HashSet<string>(System.StringComparer.Ordinal);
