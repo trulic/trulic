@@ -806,6 +806,15 @@ public sealed partial class TypeChecker
         IReadOnlyDictionary<string, string> scope,
         HashSet<string>? boundNames)
     {
+        // A position may be typed by an ALIAS over a container
+        // (`type Amounts: List<Status>`), in which case the container shape —
+        // and the element type the value answers to — is one or more hops away
+        // (Copilot review, round 9). Round 6 taught the target side to follow
+        // alias chains to a UNION and round 8 taught the cross-module index to
+        // follow them too, but the element unwrap below keyed on the literal
+        // name, so an alias whose chain ends in a CONTAINER never reached it.
+        requiredType = ResolveContainerShape(requiredType);
+
         // CONTAINER ELEMENT POSITIONS (PR #624 review, round 5). The emitter
         // COERCES a literal into its declared ELEMENT type — `EmitCoerced`
         // lowers `[…]` against `List<T>` to `TrulicList.Of<T>(…)` and
@@ -966,9 +975,9 @@ public sealed partial class TypeChecker
         {
             if (_crossModuleIndex.Domains.TryGetValue(name, out var domain))
                 return domain; // null when the name is ambiguity-poisoned
-            if (!_crossModuleIndex.AliasBases.TryGetValue(name, out var baseName) || baseName is null)
+            if (!_crossModuleIndex.AliasBases.TryGetValue(name, out var baseRef) || baseRef is null)
                 return null;
-            name = baseName;
+            name = baseRef.Name;
         }
         return null;
     }
@@ -984,12 +993,15 @@ public sealed partial class TypeChecker
     /// </summary>
     private sealed record CrossModuleIndex(
         Dictionary<string, VariantDomain?> Domains,
-        Dictionary<string, string?> AliasBases);
+        Dictionary<string, TypeRef?> AliasBases);
 
     private static CrossModuleIndex BuildCrossModuleIndex(IReadOnlyList<ModuleDecl> allModules)
     {
         var domains = new Dictionary<string, VariantDomain?>(StringComparer.Ordinal);
-        var aliasBases = new Dictionary<string, string?>(StringComparer.Ordinal);
+        // The base TYPE REF, not its name: an alias may rename a CONTAINER
+        // (`type Amounts: List<Status>`), and dropping the type arguments here
+        // would lose the element type the value must answer to (round 9).
+        var aliasBases = new Dictionary<string, TypeRef?>(StringComparer.Ordinal);
         var declarationOf = new Dictionary<string, AstNode>(StringComparer.Ordinal);
         var scope = VariantDomains.InjectionScope.Build(allModules);
 
@@ -1023,7 +1035,7 @@ public sealed partial class TypeChecker
                 }
                 else if (declaration is TypeAliasDecl alias)
                 {
-                    Claim(aliasBases, alias.Name, declaration, alias.BaseType.Name);
+                    Claim(aliasBases, alias.Name, declaration, alias.BaseType);
                 }
             }
         }
@@ -1197,6 +1209,51 @@ public sealed partial class TypeChecker
             args.Add(substituted);
         }
         return changed ? type with { TypeArgs = args } : type;
+    }
+
+    /// <summary>
+    /// The container a declared type denotes, following alias chains until a
+    /// type carrying TYPE ARGUMENTS is reached — so a position typed
+    /// <c>Amounts</c> (<c>type Amounts: List&lt;Status&gt;</c>) answers to
+    /// <c>List&lt;Status&gt;</c> and its elements to <c>Status</c>. Returns
+    /// the input unchanged when the chain reaches no container (the ordinary
+    /// union case, where <see cref="ResolveUnionEntry"/> takes over), so this
+    /// is purely additive to the union path. TARGET side only, like every
+    /// other alias traversal here: a value's qualifier is never followed
+    /// through an alias (round 7).
+    /// </summary>
+    private TypeRef ResolveContainerShape(TypeRef declared)
+    {
+        var current = declared;
+        for (var depth = 0; depth < AliasChainDepthCap; depth++)
+        {
+            if (current.TypeArgs.Count > 0)
+                return current;
+
+            var entry = _symbols.ResolveType(current.Name);
+            if (entry?.Declaration is TypeAliasDecl alias)
+            {
+                current = alias.BaseType;
+                continue;
+            }
+
+            // Not visible locally — the alias may belong to a dependency whose
+            // types a selective import hid (round 8's index, which keeps the
+            // base TypeRef precisely so a container survives the hop).
+            if (entry is null && _allModules is not null)
+            {
+                _crossModuleIndex ??= BuildCrossModuleIndex(_allModules);
+                if (_crossModuleIndex.AliasBases.TryGetValue(current.Name, out var baseRef)
+                    && baseRef is not null)
+                {
+                    current = baseRef;
+                    continue;
+                }
+            }
+
+            return declared;
+        }
+        return declared;
     }
 
     /// <summary>The type an INDEX into <paramref name="container"/> yields —
