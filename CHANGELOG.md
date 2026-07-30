@@ -98,6 +98,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **A `match` on an error-typed subject now emits compilable C# in both
+  spellings, and variant resolution has a single owner** (#613).
+  `UfcsRewriter` built its pattern-qualification index from `UnionDecl` only,
+  so error declarations were invisible to it: bare arms (`Nope =>`) stayed raw
+  identifiers (CS0103) and qualified arms (`Rej.Nope =>`) rendered the static
+  factory value where a type pattern is required — no spelling of the match
+  emitted, for declared variants and the injected `InvalidState` alike. This
+  was the third consecutive review round to find a consumer answering "what
+  variants does this union have" from raw declarations or a union-only index,
+  so the fix is structural: a new module-level variant-domain owner
+  (`VariantDomains`) answers "does this variant name exist / who owns it /
+  what is its payload" with the EFFECTIVE variant set (extern-injected
+  `Unexpected`, transition-rejection-injected `InvalidState`), keyed both by
+  symbol and by name. Every name-resolution consumer now routes through it —
+  `UfcsRewriter`, `UndefinedReferenceAnalyzer`, `VariantConstructionAnalyzer`,
+  `ModuleAnalysis`'s payload indices, `TaintAnalyzer`'s payload lookup,
+  `TransitionAnalyzer` (which the owner's symbol-keyed lookup absorbs from
+  `SubjectUnionOf`), `ExpressionEmitter`'s factory registry,
+  `ManifestEmitter`'s variant resolution, and `CrossModuleGraph` — while
+  author-facing validation and rendering deliberately stay on the raw AST.
+  `VariantOwnershipRatchetTests`' shrinking allow-lists record the migration;
+  the probe corpus and construct matrix pin the fix.
+
 - **The SMT match-exhaustiveness obligation is no longer skipped for a
   bare-variant arm** (#601). `MatchExhaustivenessGenerator` carried its own
   answer to "what closes a `match`" and accepted **any** unguarded identifier

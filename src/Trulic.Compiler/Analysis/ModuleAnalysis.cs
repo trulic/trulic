@@ -253,11 +253,11 @@ internal sealed class ModuleAnalysis
     /// (<c>Bad(amount: Integer)</c>) analogous to a union, so its variants feed
     /// the same payload index.
     /// </summary>
-    private static IEnumerable<ErrorDecl> VisibleErrors(
+    private static IEnumerable<(string DeclaringModule, ErrorDecl Error)> VisibleErrors(
         ModuleDecl module, Dictionary<string, ModuleDecl> byName)
     {
         foreach (var e in module.Declarations.OfType<ErrorDecl>())
-            yield return e;
+            yield return (module.Name, e);
         foreach (var import in module.Imports)
         {
             if (!byName.TryGetValue(import.ModulePath, out var source))
@@ -267,27 +267,29 @@ internal sealed class ModuleAnalysis
                 : null; // bare import → all of the source's own errors
             foreach (var e in source.Declarations.OfType<ErrorDecl>())
                 if (selected is null || selected.Contains(e.Name))
-                    yield return e;
+                    yield return (import.ModulePath, e);
         }
     }
 
     /// <summary>
-    /// Every variant-owning declaration visible to <paramref name="module"/> —
-    /// unions AND errors — as <c>(owner name, variants)</c>. Both destructure the
-    /// same way in a match arm, so an error variant's payload binder types (and a
-    /// nested table over it discharges) exactly like a union variant's; feeding
-    /// both through one payload-indexing pass keeps the poison-on-conflict,
-    /// owner-qualification, and visibility rules identical across the two (#394
-    /// :134 — a table in `match e { Bad(amount) => table (amount) { … } }` no
-    /// longer Refuses for lack of a type on <c>amount</c>).
+    /// Every variant domain visible to <paramref name="module"/> — unions AND
+    /// errors. Both destructure the same way in a match arm, so an error
+    /// variant's payload binder types (and a nested table over it discharges)
+    /// exactly like a union variant's; feeding both through one payload-indexing
+    /// pass keeps the poison-on-conflict, owner-qualification, and visibility
+    /// rules identical across the two (#394 :134). Domains come from the
+    /// variant-domain owner (#613), so an error's EFFECTIVE variants (extern
+    /// faults' payloads, the injected <c>InvalidState</c>) index like declared
+    /// ones.
     /// </summary>
-    private static IEnumerable<(string Name, IReadOnlyList<UnionVariant> Variants)> VisibleVariantOwners(
+    private static IEnumerable<VariantDomain> VisibleVariantOwners(
         ModuleDecl module, Dictionary<string, ModuleDecl> byName)
     {
+        var scope = VariantDomains.InjectionScope.Build(byName.Values.ToList());
         foreach (var u in VisibleUnions(module, byName))
-            yield return (u.Name, u.Variants);
-        foreach (var e in VisibleErrors(module, byName))
-            yield return (e.Name, e.Variants);
+            yield return VariantDomains.DomainOf(module.Name, u, scope)!;
+        foreach (var (declaringModule, e) in VisibleErrors(module, byName))
+            yield return VariantDomains.DomainOf(declaringModule, e, scope)!;
     }
 
     /// <summary>
@@ -502,10 +504,10 @@ internal sealed class ModuleAnalysis
         var poisonedOwnerKeys = new HashSet<(string, string)>();
         var variantFieldType = new Dictionary<(string, string), string>();
         var poisonedVariantKeys = new HashSet<(string, string)>();
-        foreach (var (ownerName, variants) in VisibleVariantOwners(module, byName))
-            foreach (var variant in variants)
+        foreach (var domain in VisibleVariantOwners(module, byName))
+            foreach (var variant in domain.EffectiveVariants)
             {
-                var okey = (ownerName, variant.Name);
+                var okey = (domain.Name, variant.Name);
                 if (!poisonedOwnerKeys.Contains(okey))
                 {
                     var orderedByOwner = variant.Fields.Select(f => f.Type.Name).ToList();

@@ -88,7 +88,8 @@ public static class CSharpEmitter
                 if (lookupForNamespaces.TryGetValue(import.ModulePath, out var imported)
                     && !ReferenceEquals(imported, module))
                     variantScopeModules.Add(imported);
-        ExpressionEmitter.SetVariantFactories(ExpressionEmitter.BuildVariantFactories(variantScopeModules));
+        ExpressionEmitter.SetVariantFactories(ExpressionEmitter.BuildVariantFactories(
+            VariantDomains.BuildIndex(variantScopeModules)));
 
         // The emit namespace (#306, ADR-0006): file-level `namespace` clause,
         // else trulic.json namespace_prefix, else the module name unchanged.

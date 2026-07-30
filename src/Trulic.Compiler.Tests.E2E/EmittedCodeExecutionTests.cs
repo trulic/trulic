@@ -235,6 +235,91 @@ public class EmittedCodeExecutionTests
     }
 
     /// <summary>
+    /// #613: a <c>match</c> whose subject is ERROR-typed must have its arms
+    /// qualified exactly like a union subject's — for the declared variants and
+    /// for the compiler-injected <c>InvalidState</c> (the error is a transition
+    /// rejection type, so the emitted record carries it). Before the
+    /// variant-domain index, the qualification map was built from
+    /// <c>UnionDecl</c> only, so no spelling of this match emitted compilable
+    /// C#: bare arms left as raw identifiers (CS0103), qualified arms rendered
+    /// as the static factory value where a type pattern is required.
+    /// </summary>
+    [Theory]
+    [InlineData("bare", """
+        Nope => 1
+        InvalidState => 2
+        Deep(k) => k
+        """)]
+    [InlineData("qualified", """
+        Rej.Nope => 1
+        Rej.InvalidState => 2
+        Rej.Deep(k) => k
+        """)]
+    public void MatchOnErrorTypedSubject_BothSpellings_CompileAndExecute(string spelling, string arms)
+    {
+        Assert.NotNull(spelling); // theory axis label only
+        var assembly = LoadAssembly($$"""
+            module Test.ErrMatch
+
+            error Rej {
+              Nope
+              Deep(Code: Integer)
+            }
+
+            union Ev {
+              Reset
+              Bump
+            }
+
+            shape Doc {
+              Level: Integer
+              State: Ev
+
+              transitions on State {
+                Go() {
+                  Reset => Bump
+                    check Level > 0
+                      rejects Rej.Nope
+                  Bump => Bump
+                }
+
+                verify "go" {
+                  Go(Doc { Level: 1, State: Ev.Reset }) is { State: Ev.Bump }
+                  Go(Doc { Level: 0, State: Ev.Reset }) rejects Rej.Nope
+                }
+              }
+            }
+
+            pure Describe(e: Rej): Integer
+              verify "a" { (Rej.Nope) is 1 }
+              verify "b" { (Rej.InvalidState) is 2 }
+              verify "c" { (Rej.Deep(7)) is 7 }
+            {
+              return match e {
+                {{arms}}
+              };
+            }
+            """);
+
+        var rejType = assembly.GetType("Test.ErrMatch.Rej");
+        Assert.NotNull(rejType);
+        object Variant(string name) =>
+            rejType!.GetField(name, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+        var deep = rejType!.GetMethod("Deep", BindingFlags.Public | BindingFlags.Static)!;
+
+        var functions = assembly.GetType("Test.ErrMatch.ErrMatchFunctions");
+        Assert.NotNull(functions);
+        var describe = functions!.GetMethod("Describe", BindingFlags.Public | BindingFlags.Static)!;
+
+        // The full effective domain — declared nullary, declared payload, and
+        // the injected InvalidState — each dispatching to its own arm, so a
+        // mis-qualified pattern cannot pass by falling through.
+        Assert.Equal(1L, (long)describe.Invoke(null, new[] { Variant("Nope") })!);
+        Assert.Equal(2L, (long)describe.Invoke(null, new[] { Variant("InvalidState") })!);
+        Assert.Equal(7L, (long)describe.Invoke(null, new[] { deep.Invoke(null, new object[] { 7L })! })!);
+    }
+
+    /// <summary>
     /// #531: <c>Integer / Integer</c> narrowed to an <c>Integer</c> return via the
     /// explicit <c>rounded Floor to 0</c> conversion compiles through Roslyn and
     /// executes to the truncating-toward-negative-infinity result — the shape that

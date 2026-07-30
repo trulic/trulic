@@ -285,13 +285,11 @@ public static class TaintAnalyzer
         /// </summary>
         public IReadOnlyList<FieldDecl>? GetVariantFields(string typeName, string variantName)
         {
-            var variants = _symbols.ResolveType(typeName, includeErrorTypes: true)?.Declaration switch
-            {
-                UnionDecl union => union.Variants,
-                ErrorDecl error => error.Variants,
-                _ => null,
-            };
-            return variants?.FirstOrDefault(v => v.Name == variantName)?.Fields;
+            // Via the variant-domain owner (#613): effective error variants
+            // (extern faults) resolve their payload fields like declared ones.
+            return VariantDomains
+                .DomainOf(_symbols.ResolveType(typeName, includeErrorTypes: true), _symbols)
+                ?.PayloadOf(variantName);
         }
 
         /// <summary>

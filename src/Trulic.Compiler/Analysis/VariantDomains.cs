@@ -1,0 +1,257 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Compiler.Ast;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>
+/// One union-like declaration's variant domain: its name and its EFFECTIVE
+/// variants — for an error, the declared variants plus the extern-injected
+/// <c>Unexpected</c> and (when the error is a transition rejection type) the
+/// injected <c>InvalidState</c>, exactly the set the emitted C# type carries
+/// (<c>CSharpEmitter.BuildEffectiveErrorDecl</c>). Produced only by
+/// <see cref="VariantDomains"/>; consumers never re-derive it from raw
+/// declarations (#613).
+/// </summary>
+internal sealed record VariantDomain(
+    string Name,
+    bool IsError,
+    IReadOnlyList<UnionVariant> EffectiveVariants)
+{
+    /// <summary>The variant named <paramref name="variantName"/>, or null when
+    /// the domain does not carry it.</summary>
+    public UnionVariant? Variant(string variantName)
+    {
+        for (var i = 0; i < EffectiveVariants.Count; i++)
+            if (string.Equals(EffectiveVariants[i].Name, variantName, StringComparison.Ordinal))
+                return EffectiveVariants[i];
+        return null;
+    }
+
+    /// <summary>Whether the domain carries a variant named
+    /// <paramref name="variantName"/>.</summary>
+    public bool Declares(string variantName) => Variant(variantName) is not null;
+
+    /// <summary>The payload fields of <paramref name="variantName"/>, or null
+    /// when the domain does not carry it.</summary>
+    public IReadOnlyList<FieldDecl>? PayloadOf(string variantName) => Variant(variantName)?.Fields;
+}
+
+/// <summary>
+/// A module-level, name-keyed index of every variant domain visible to one
+/// module: the module's own union/error declarations first, then its direct
+/// imports in order (imports are not transitive), then the <c>ExternFault</c>
+/// built-in. <see cref="Domains"/> preserves that scope order — including
+/// same-named domains from different modules — so a consumer with its own
+/// collision policy (first-wins, ambiguity tracking) can apply it;
+/// <see cref="DomainOf(string)"/> is the shared first-wins lookup.
+/// </summary>
+internal sealed class VariantDomainIndex
+{
+    private readonly List<VariantDomain> _domains;
+    private readonly Dictionary<string, VariantDomain> _byName;
+
+    internal VariantDomainIndex(List<VariantDomain> domains)
+    {
+        _domains = domains;
+        _byName = new Dictionary<string, VariantDomain>(domains.Count, StringComparer.Ordinal);
+        foreach (var domain in domains)
+            if (!_byName.ContainsKey(domain.Name))
+                _byName[domain.Name] = domain;
+    }
+
+    /// <summary>Every visible domain, in scope order (module first, then
+    /// imports in declaration order, then built-ins). May contain more than
+    /// one domain per name.</summary>
+    public IReadOnlyList<VariantDomain> Domains => _domains;
+
+    /// <summary>The first visible domain named <paramref name="ownerName"/>
+    /// (the module's own declaration shadows a same-named import), or null.</summary>
+    public VariantDomain? DomainOf(string ownerName) =>
+        _byName.TryGetValue(ownerName, out var domain) ? domain : null;
+}
+
+/// <summary>
+/// The single owner of "does this variant name exist / who owns it / what is
+/// its payload" (#613). Three PRs in a row fixed a consumer that answered that
+/// question from raw declarations where it needed the effective set, or from
+/// an index that missed <c>ErrorDecl</c> entirely; this class replaces those
+/// per-consumer re-derivations with two lookups:
+/// <list type="bullet">
+///   <item><see cref="DomainOf(SymbolEntry?, SymbolTable)"/> — symbol-keyed,
+///   for analyzers that hold a <see cref="SymbolTable"/> (seeded from
+///   <c>TransitionAnalyzer.SubjectUnionOf</c>, which it absorbs);</item>
+///   <item><see cref="BuildIndex(ModuleDecl, IReadOnlyList{ModuleDecl}?, IReadOnlyDictionary{string, ModuleDecl}?, bool)"/>
+///   — name-keyed, for the symbol-less code-gen path and for emitters, built
+///   once per module from its visible declaration scope.</item>
+/// </list>
+/// Author-facing validation and rendering (reserved-name checks, formatting,
+/// declaration emission, doc emitters) legitimately stay on the raw AST: they
+/// must see exactly what the author wrote, and injecting compiler-synthesised
+/// variants there would be the opposite bug. <c>VariantOwnershipRatchetTests</c>
+/// freezes both populations.
+/// </summary>
+internal static class VariantDomains
+{
+    /// <summary>
+    /// The union / error a resolved type entry denotes, carrying its EFFECTIVE
+    /// variants, or null when the entry is not a union at all. Injection here
+    /// is judged from the symbol table's scope: extern functions visible to it
+    /// inject <c>Unexpected</c>, and membership in
+    /// <see cref="SymbolTable.TransitionRejectionUnions"/> injects
+    /// <c>InvalidState</c> (#415) — the same variants the emitted type carries.
+    /// </summary>
+    internal static VariantDomain? DomainOf(SymbolEntry? entry, SymbolTable symbols)
+    {
+        return entry?.Declaration switch
+        {
+            UnionDecl unionDecl => new VariantDomain(unionDecl.Name, IsError: false, unionDecl.Variants),
+            ErrorDecl errorDecl => new VariantDomain(
+                errorDecl.Name,
+                IsError: true,
+                ExternContracts.GetEffectiveErrorVariants(
+                    errorDecl.Name,
+                    errorDecl.Variants,
+                    symbols.AllFunctions
+                        .Where(f => f.Declaration is FunctionDecl)
+                        .Select(f => (FunctionDecl)f.Declaration),
+                    symbols.TransitionRejectionUnions.Contains(errorDecl.Name))),
+            BuiltInMarker when string.Equals(entry.Name, "ExternFault", StringComparison.Ordinal) =>
+                new VariantDomain(
+                    entry.Name,
+                    IsError: true,
+                    ExternContracts.GetEffectiveErrorVariants(
+                        entry.Name,
+                        [],
+                        symbols.AllFunctions
+                            .Where(f => f.Declaration is FunctionDecl)
+                            .Select(f => (FunctionDecl)f.Declaration))),
+            _ => null,
+        };
+    }
+
+    /// <summary>
+    /// The injection facts a name-keyed build needs, computed once per
+    /// compilation scope: every visible function (an extern returning
+    /// <c>Result&lt;_, E&gt;</c> injects <c>Unexpected</c> into <c>E</c>) and
+    /// every <c>(declaring module, union name)</c> a transition rejects (which
+    /// gains <c>InvalidState</c>, #415) — qualified by module so a same-named
+    /// union in an unrelated namespace is not falsely injected, matching
+    /// <c>CSharpEmitter.BuildEffectiveErrorDecl</c>.
+    /// </summary>
+    internal sealed class InjectionScope
+    {
+        private InjectionScope(
+            IReadOnlyList<FunctionDecl> functions,
+            HashSet<(string Module, string Union)> transitionRejections)
+        {
+            Functions = functions;
+            TransitionRejections = transitionRejections;
+        }
+
+        public IReadOnlyList<FunctionDecl> Functions { get; }
+        public HashSet<(string Module, string Union)> TransitionRejections { get; }
+
+        public static InjectionScope Build(IReadOnlyList<ModuleDecl> visibleModules) =>
+            new(
+                visibleModules.SelectMany(m => m.Declarations.OfType<FunctionDecl>()).ToList(),
+                Analysis.TransitionRejections.CollectQualifiedUnions(visibleModules));
+    }
+
+    /// <summary>The effective domain of one declaration inside
+    /// <paramref name="declaringModule"/>, or null for a non-union declaration.</summary>
+    internal static VariantDomain? DomainOf(string declaringModule, AstNode declaration, InjectionScope scope)
+    {
+        return declaration switch
+        {
+            UnionDecl u => new VariantDomain(u.Name, IsError: false, u.Variants),
+            ErrorDecl e => new VariantDomain(
+                e.Name,
+                IsError: true,
+                ExternContracts.GetEffectiveErrorVariants(
+                    e.Name,
+                    e.Variants,
+                    scope.Functions,
+                    scope.TransitionRejections.Contains((declaringModule, e.Name)))),
+            _ => null,
+        };
+    }
+
+    /// <summary>The <c>ExternFault</c> built-in's domain: <c>Unexpected</c>
+    /// with its extern/exception/detail payload.</summary>
+    private static VariantDomain ExternFaultDomain(InjectionScope scope) =>
+        new(
+            "ExternFault",
+            IsError: true,
+            ExternContracts.GetEffectiveErrorVariants("ExternFault", [], scope.Functions));
+
+    /// <summary>
+    /// Builds the index for <paramref name="module"/>'s visible scope: its own
+    /// declarations, then each DIRECT import's (imports are not transitive —
+    /// a module does not re-export what it imports). When
+    /// <paramref name="honorSelectiveImports"/> is set, an import's type list
+    /// filters which of the source's domains contribute. Injection facts are
+    /// judged across <paramref name="allModules"/> (falling back to the lookup's
+    /// modules, then to <paramref name="module"/> alone), matching the
+    /// cross-module scan the emitter uses for the effective error declaration.
+    /// </summary>
+    internal static VariantDomainIndex BuildIndex(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules = null,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
+        bool honorSelectiveImports = true)
+    {
+        var lookup = moduleLookup
+            ?? (allModules is not null ? UfcsRewriter.BuildModuleLookup(allModules) : null);
+        var visibleModules = allModules
+            ?? (lookup is not null ? lookup.Values.ToList() : (IReadOnlyList<ModuleDecl>)[module]);
+        var scope = InjectionScope.Build(visibleModules);
+
+        var domains = new List<VariantDomain>();
+        AddDomains(domains, module, nameFilter: null, scope);
+        if (lookup is not null)
+        {
+            foreach (var import in module.Imports)
+            {
+                if (!lookup.TryGetValue(import.ModulePath, out var imported)
+                    || ReferenceEquals(imported, module))
+                    continue;
+                var nameFilter = honorSelectiveImports && import.TypeList.Count > 0
+                    ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                    : null;
+                AddDomains(domains, imported, nameFilter, scope);
+            }
+        }
+        domains.Add(ExternFaultDomain(scope));
+        return new VariantDomainIndex(domains);
+    }
+
+    /// <summary>
+    /// Builds the index over an explicit, already-resolved module scope (the
+    /// module first, then its imports), for callers that receive the scope as
+    /// a flat list (the manifest emitter, the variant-construction analyzer)
+    /// rather than resolving imports themselves. Injection facts are judged
+    /// across the same scope.
+    /// </summary>
+    internal static VariantDomainIndex BuildIndex(IReadOnlyList<ModuleDecl> scopeModules)
+    {
+        var scope = InjectionScope.Build(scopeModules);
+        var domains = new List<VariantDomain>();
+        foreach (var m in scopeModules)
+            AddDomains(domains, m, nameFilter: null, scope);
+        domains.Add(ExternFaultDomain(scope));
+        return new VariantDomainIndex(domains);
+    }
+
+    private static void AddDomains(
+        List<VariantDomain> domains, ModuleDecl module, HashSet<string>? nameFilter, InjectionScope scope)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            var domain = DomainOf(module.Name, decl, scope);
+            if (domain is not null && (nameFilter is null || nameFilter.Contains(domain.Name)))
+                domains.Add(domain);
+        }
+    }
+}

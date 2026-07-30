@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
@@ -58,9 +59,13 @@ internal static class CrossModuleGraph
         // the final list deterministically.
         var edges = new Dictionary<(string Module, string Name), SortedSet<string>>();
 
+        // Injection facts for the variant-domain owner (#613): variant payload
+        // walks below go through the effective domain, not raw declarations.
+        var scope = VariantDomains.InjectionScope.Build(modules);
+
         foreach (var module in modules)
         {
-            foreach (var name in CollectReferencedTypeNames(module).Distinct(StringComparer.Ordinal))
+            foreach (var name in CollectReferencedTypeNames(module, scope).Distinct(StringComparer.Ordinal))
             {
                 if (!symbolToModule.TryGetValue(name, out var definingModule))
                     continue; // built-in type, unknown, or generic parameter
@@ -116,7 +121,8 @@ internal static class CrossModuleGraph
     /// (<c>List&lt;Order&gt;</c> yields both <c>List</c> and <c>Order</c>),
     /// so downstream resolution can drop built-ins and generic containers
     /// without extra logic here.</summary>
-    private static IEnumerable<string> CollectReferencedTypeNames(ModuleDecl module)
+    private static IEnumerable<string> CollectReferencedTypeNames(
+        ModuleDecl module, VariantDomains.InjectionScope scope)
     {
         foreach (var decl in module.Declarations)
         {
@@ -131,13 +137,12 @@ internal static class CrossModuleGraph
                     foreach (var f in tr.Fields)
                         foreach (var n in FlattenTypeRef(f.Type)) yield return n;
                     break;
-                case UnionDecl u:
-                    foreach (var v in u.Variants)
-                        foreach (var f in v.Fields)
-                            foreach (var n in FlattenTypeRef(f.Type)) yield return n;
-                    break;
-                case ErrorDecl e:
-                    foreach (var v in e.Variants)
+                // Union / error payload references walk the EFFECTIVE domain
+                // (#613 owner); injected variants only add built-in payload
+                // types, which resolution drops below.
+                case UnionDecl or ErrorDecl
+                    when VariantDomains.DomainOf(module.Name, decl, scope) is { } domain:
+                    foreach (var v in domain.EffectiveVariants)
                         foreach (var f in v.Fields)
                             foreach (var n in FlattenTypeRef(f.Type)) yield return n;
                     break;

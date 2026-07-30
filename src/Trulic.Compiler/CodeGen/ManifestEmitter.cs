@@ -94,9 +94,12 @@ public static class ManifestEmitter
         }
         ExpressionEmitter.SetConstructFieldTypes(fieldRegistry);
         // ADR-0013: named-record variant construction lowers to the emitted
-        // factory call; register every visible union/error variant.
+        // factory call; register every visible union/error variant — via the
+        // variant-domain owner (#613), so an error's effective variants (extern
+        // faults, the injected InvalidState) resolve like declared ones.
         ExpressionEmitter.SetVariantFactories(
-            ExpressionEmitter.BuildVariantFactories(importedModules.Prepend(module)));
+            ExpressionEmitter.BuildVariantFactories(
+                VariantDomains.BuildIndex([module, .. importedModules])));
 
         // Which functions return DomainOutcome<T> (they emit, directly or
         // transitively). The verify Run body must unwrap that wrapper before
@@ -540,23 +543,14 @@ public static class ManifestEmitter
     private static string VariantRecordType(string variantTypeName) =>
         CommonEmitter.VariantBackingType(variantTypeName);
 
-    /// <summary>Resolves a union/error variant field's declared type within the module.</summary>
+    /// <summary>Resolves a union/error variant field's declared type within the
+    /// module, via the variant-domain owner (#613) so effective error variants
+    /// (extern faults) resolve their payload fields too.</summary>
     private static TypeRef? ResolveVariantFieldType(
         ModuleDecl module, string unionName, string variantName, string fieldName)
     {
-        foreach (var decl in module.Declarations)
-        {
-            var variants = decl switch
-            {
-                UnionDecl u when u.Name == unionName => u.Variants,
-                ErrorDecl e when e.Name == unionName => e.Variants,
-                _ => null,
-            };
-            if (variants is null) continue;
-            var variant = variants.FirstOrDefault(v => v.Name == variantName);
-            return variant?.Fields.FirstOrDefault(f => f.Name == fieldName)?.Type;
-        }
-        return null;
+        var domain = VariantDomains.BuildIndex([module]).DomainOf(unionName);
+        return domain?.PayloadOf(variantName)?.FirstOrDefault(f => f.Name == fieldName)?.Type;
     }
 
     private static void EmitTransitionRunBody(
@@ -1519,31 +1513,12 @@ public static class ManifestEmitter
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules,
         string unionName, string variantName)
     {
-        var local = ResolveVariantIn(module, unionName, variantName);
-        if (local is not null)
-            return local;
-        foreach (var imported in importedModules)
-        {
-            var found = ResolveVariantIn(imported, unionName, variantName);
-            if (found is not null)
-                return found;
-        }
-        return null;
-    }
-
-    private static UnionVariant? ResolveVariantIn(ModuleDecl module, string unionName, string variantName)
-    {
-        foreach (var decl in module.Declarations)
-        {
-            var variants = decl switch
-            {
-                UnionDecl u when u.Name == unionName => u.Variants,
-                ErrorDecl e when e.Name == unionName => e.Variants,
-                _ => null,
-            };
-            if (variants is not null)
-                return variants.FirstOrDefault(v => v.Name == variantName);
-        }
+        // Via the variant-domain owner (#613): module first, then imports in
+        // order (first owner wins), with effective error variants included.
+        foreach (var domain in VariantDomains.BuildIndex([module, .. importedModules]).Domains)
+            if (string.Equals(domain.Name, unionName, System.StringComparison.Ordinal)
+                && domain.Variant(variantName) is { } variant)
+                return variant;
         return null;
     }
 }

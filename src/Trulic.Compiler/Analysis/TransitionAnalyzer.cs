@@ -184,10 +184,10 @@ public static class TransitionAnalyzer
             var qualifier = Binding.ExpressionTypes.PatternUnionOwner(target);
             if (qualifier is null)
                 return;
-            var owner = SubjectUnionOf(symbols.ResolveType(qualifier, includeErrorTypes: true), symbols);
+            var owner = VariantDomains.DomainOf(symbols.ResolveType(qualifier, includeErrorTypes: true), symbols);
             if (owner is null
                 || string.Equals(owner.Name, unionDecl.Name, StringComparison.Ordinal)
-                || !owner.Variants.Any(v => string.Equals(v.Name, variantName, StringComparison.Ordinal)))
+                || !owner.Declares(variantName))
             {
                 return;
             }
@@ -963,21 +963,18 @@ public static class TransitionAnalyzer
         }
     }
 
-    /// <summary>The declared payload fields of <paramref name="variantName"/>
-    /// on the subject's union / error declaration, or null when the subject
-    /// type or variant cannot be resolved.</summary>
+    /// <summary>The payload fields of <paramref name="variantName"/> on the
+    /// subject's EFFECTIVE variant domain (extern faults and the injected
+    /// <c>InvalidState</c> included, via the #613 owner), or null when the
+    /// subject type or variant cannot be resolved.</summary>
     private static IReadOnlyList<FieldDecl>? VariantPayloadFields(
         TypeRef? subjectType, string variantName, SymbolTable symbols)
     {
         if (subjectType is null)
             return null;
-        var variants = symbols.ResolveType(subjectType.Name, includeErrorTypes: true)?.Declaration switch
-        {
-            UnionDecl union => union.Variants,
-            ErrorDecl error => error.Variants,
-            _ => null,
-        };
-        return variants?.FirstOrDefault(v => v.Name == variantName)?.Fields;
+        return VariantDomains
+            .DomainOf(symbols.ResolveType(subjectType.Name, includeErrorTypes: true), symbols)
+            ?.PayloadOf(variantName);
     }
 
     /// <summary>
@@ -1329,7 +1326,7 @@ public static class TransitionAnalyzer
                 coveredVariants.Add(name);
         }
 
-        foreach (var variant in subject.Variants)
+        foreach (var variant in subject.EffectiveVariants)
         {
             if (!coveredVariants.Contains(variant.Name))
             {
@@ -1406,7 +1403,7 @@ public static class TransitionAnalyzer
     /// </summary>
     private static void CheckGuardedArmTotality(
         MatchExpr match,
-        SubjectUnion? subject,
+        VariantDomain? subject,
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
         List<Diagnostic> diagnostics)
@@ -1438,7 +1435,7 @@ public static class TransitionAnalyzer
             return;
 
         if (MatchArmSubsumption.ClosedByUnguardedArms(
-                match, domain.Variants, domain.IsBoolean))
+                match, domain.VariantNames, domain.IsBoolean))
             return;
 
         var subjectText = DescribeSubject(match.Subject);
@@ -1455,7 +1452,7 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>The subject's domain, once positively typed.</summary>
-    private sealed record SubjectDomain(IReadOnlyCollection<string>? Variants, bool IsBoolean);
+    private sealed record SubjectDomain(IReadOnlyCollection<string>? VariantNames, bool IsBoolean);
 
     /// <summary>
     /// The subject's domain when the compiler can <b>positively</b> determine it,
@@ -1485,7 +1482,7 @@ public static class TransitionAnalyzer
     /// </summary>
     private static SubjectDomain? ResolveSubjectDomain(
         MatchExpr match,
-        SubjectUnion? subject,
+        VariantDomain? subject,
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols)
     {
@@ -1499,7 +1496,7 @@ public static class TransitionAnalyzer
         // EFFECTIVE error variants (extern faults, the injected InvalidState),
         // which the raw declaration does not.
         if (subject is not null && string.Equals(subject.Name, baseName, StringComparison.Ordinal))
-            return new SubjectDomain(subject.Variants.Select(v => v.Name).ToList(), IsBoolean: false);
+            return new SubjectDomain(subject.EffectiveVariants.Select(v => v.Name).ToList(), IsBoolean: false);
 
         var entry = symbols.ResolveType(baseName, includeErrorTypes: true);
         if (entry is null)
@@ -1526,7 +1523,7 @@ public static class TransitionAnalyzer
             return null;
 
         return new SubjectDomain(
-            Variants: null,
+            VariantNames: null,
             IsBoolean: string.Equals(baseName, "Boolean", StringComparison.Ordinal));
     }
 
@@ -1584,65 +1581,13 @@ public static class TransitionAnalyzer
         _ => false,
     };
 
-    /// <summary>A union / error and the variant domain it enumerates.</summary>
-    internal sealed record SubjectUnion(string Name, IReadOnlyList<UnionVariant> Variants);
-
-    /// <summary>
-    /// The union / error a resolved type entry denotes, carrying its EFFECTIVE
-    /// variants (extern faults and the injected <c>InvalidState</c> included),
-    /// or null when the entry is not a union at all. The single owner of
-    /// "type entry → variant domain", shared with
-    /// <see cref="ForeignVariantPatternAnalyzer"/> (#597) so both reason over
-    /// one variant set — an under-stated one would let a real variant be
-    /// reported as foreign.
-    /// <para>
-    /// It is only PART of that owner. Around nine name-resolution indexes
-    /// elsewhere still answer "what variants does this union have" from raw
-    /// declarations (and <c>UfcsRewriter.AddUnionVariants</c> does not index
-    /// error unions at all), which has now produced the same class of silent
-    /// wrong answer in three consecutive rounds — #598's alias path, #597's
-    /// bare-name scan, and a <c>match</c> on an error-typed subject that emits
-    /// no compilable C# in any spelling. #613 carries the survey and the
-    /// consolidation; this helper is keyed by <see cref="SymbolEntry"/>, while
-    /// those indexes key by name, so it cannot simply be substituted in.
-    /// Rendering and author-facing validation legitimately keep reading raw.
-    /// </para>
-    /// </summary>
-    internal static SubjectUnion? SubjectUnionOf(SymbolEntry? entry, SymbolTable symbols)
-    {
-        return entry?.Declaration switch
-        {
-            UnionDecl unionDecl => new SubjectUnion(unionDecl.Name, unionDecl.Variants),
-            ErrorDecl errorDecl => new SubjectUnion(
-                errorDecl.Name,
-                ExternContracts.GetEffectiveErrorVariants(
-                    errorDecl.Name,
-                    errorDecl.Variants,
-                    symbols.AllFunctions
-                        .Where(f => f.Declaration is FunctionDecl)
-                        .Select(f => (FunctionDecl)f.Declaration),
-                    // #415: a transition-rejection union must cover its
-                    // injected InvalidState variant in an exhaustive match.
-                    symbols.TransitionRejectionUnions.Contains(errorDecl.Name))),
-            BuiltInMarker when string.Equals(entry.Name, "ExternFault", StringComparison.Ordinal) => new SubjectUnion(
-                entry.Name,
-                ExternContracts.GetEffectiveErrorVariants(
-                    entry.Name,
-                    [],
-                    symbols.AllFunctions
-                        .Where(f => f.Declaration is FunctionDecl)
-                        .Select(f => (FunctionDecl)f.Declaration))),
-            _ => null
-        };
-    }
-
     /// <summary>
     /// Resolves the union declaration being matched using three strategies:
     /// 1. Subject is a bare identifier whose type is a function parameter of union type.
     /// 2. Arm patterns are qualified identifiers (e.g. <c>Status.Draft</c>).
     /// 3. Arm patterns are bare identifiers that are all variants of the same known union.
     /// </summary>
-    private static SubjectUnion? ResolveMatchSubject(
+    private static VariantDomain? ResolveMatchSubject(
         MatchExpr match,
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols)
@@ -1658,7 +1603,7 @@ public static class TransitionAnalyzer
         if (declaredTypeName is not null)
         {
             var entry = symbols.ResolveType(declaredTypeName, includeErrorTypes: true);
-            var subject = SubjectUnionOf(entry, symbols);
+            var subject = VariantDomains.DomainOf(entry, symbols);
             if (subject is not null) return subject;
             if (entry is not null) return null;
         }
@@ -1671,7 +1616,7 @@ public static class TransitionAnalyzer
         if (qualifier is not null)
         {
             var entry = symbols.ResolveType(qualifier);
-            var subject = SubjectUnionOf(entry, symbols);
+            var subject = VariantDomains.DomainOf(entry, symbols);
             if (subject is not null) return subject;
         }
 
@@ -1692,14 +1637,14 @@ public static class TransitionAnalyzer
 
         if (bareNames.Count > 0)
         {
-            SubjectUnion? onlyCandidate = null;
+            VariantDomain? onlyCandidate = null;
             foreach (var entry in symbols.AllTypes)
             {
-                var candidate = SubjectUnionOf(entry, symbols);
+                var candidate = VariantDomains.DomainOf(entry, symbols);
                 if (candidate is null)
                     continue;
                 var variantNames = new HashSet<string>(
-                    candidate.Variants.Select(v => v.Name), StringComparer.Ordinal);
+                    candidate.EffectiveVariants.Select(v => v.Name), StringComparer.Ordinal);
                 if (!bareNames.IsSubsetOf(variantNames))
                     continue;
 
