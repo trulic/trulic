@@ -566,7 +566,7 @@ public sealed partial class TypeChecker
         ModuleAnalysis analysis)
     {
         var typeName = construct.Type.Name;
-        var typeEntry = _symbols.ResolveType(typeName);
+        var typeEntry = ResolveTypeEntry(typeName);
         var declaration = typeEntry?.Declaration;
         if (declaration is ShapeDecl or EntityDecl)
         {
@@ -993,13 +993,7 @@ public sealed partial class TypeChecker
         var name = typeName;
         for (var depth = 0; depth < AliasChainDepthCap; depth++)
         {
-            // A name two visible declarations claim is undecidable HERE too:
-            // the symbol table takes the first and reports TRULIC2003/2082, so
-            // resolving would attribute an ownership claim that was never
-            // determined (PR #624 review, round 12).
-            if (IsAmbiguousIn(_currentModule, name))
-                return null;
-            var entry = _symbols.ResolveType(name, includeErrorTypes: true);
+            var entry = ResolveTypeEntry(name, includeErrorTypes: true);
             var domain = VariantDomains.DomainOf(entry, _symbols);
             if (domain is not null)
                 return domain;
@@ -1029,22 +1023,42 @@ public sealed partial class TypeChecker
         var name = typeName;
         for (var depth = 0; depth < AliasChainDepthCap; depth++)
         {
-            if (scope.Ambiguous.Contains(name))
-                return null;
-            if (scope.Domains.DomainOf(name) is { } domain)
+            if (scope.LookupDomain(name) is { } domain)
                 return domain;
-            if (!scope.AliasBases.TryGetValue(name, out var baseRef))
+            var baseRef = scope.LookupAliasBase(name);
+            if (baseRef is null)
                 return null;
             name = baseRef.Name;
         }
         return null;
     }
 
-    /// <summary>Whether <paramref name="typeName"/> is claimed by two different
-    /// declarations inside <paramref name="module"/>'s visible scope. Null
-    /// module (no analysis set) cannot be ambiguous — there is one module.</summary>
-    private bool IsAmbiguousIn(ModuleDecl? module, string typeName) =>
-        module is not null && OriginScopeOf(module).Ambiguous.Contains(typeName);
+    /// <summary>
+    /// The ONE gateway to the symbol table in this rule. Everything that
+    /// resolves a type NAME through <see cref="SymbolTable"/> — the target's
+    /// declared type, an alias hop, a shape/entity for a path segment, and the
+    /// VALUE'S QUALIFIER — goes through here, so the ambiguity guard cannot be
+    /// forgotten by a new caller the way it was for the value-owner path
+    /// (PR #624 review, round 13).
+    /// <para>
+    /// The set holds BARE declaration names, and that is all a caller can offer
+    /// on the value side: <see cref="ExpressionTypes.PatternUnionOwner"/> reads
+    /// <c>A.Status.Draft</c> as owner <c>Status</c>, dropping the qualifier. So
+    /// a module-qualified spelling of an ambiguous name declines too. That is a
+    /// deliberate decline, not a gap worth closing here — the guard can only
+    /// engage in a program that already carries <c>TRULIC2003</c> /
+    /// <c>TRULIC2082</c>, so it never costs a legal program anything
+    /// (<c>AmbiguityGuardConvergenceTests</c> asserts both halves). Teaching the
+    /// binder to report a module-qualified owner would be an owner-level change
+    /// with the pattern twin and arm typing riding on it.
+    /// </para>
+    /// </summary>
+    private SymbolEntry? ResolveTypeEntry(string typeName, bool includeErrorTypes = false)
+    {
+        if (_currentModule is not null && OriginScopeOf(_currentModule).IsAmbiguous(typeName))
+            return null;
+        return _symbols.ResolveType(typeName, includeErrorTypes);
+    }
 
     /// <summary>
     /// One module's type-name scope: the variant domains it can see (the shared
@@ -1060,18 +1074,67 @@ public sealed partial class TypeChecker
     /// checking regardless, and both the symbol table and
     /// <see cref="VariantDomainIndex"/> are first-wins. Taking the first would
     /// state an ownership claim that was never determined, on a non-overridable
-    /// error (PR #624 review, round 12). <see cref="Ambiguous"/> carries those
-    /// names and every resolution path checks it first. This is NOT the global
-    /// name-only poison round 10 retired: it is scoped to ONE module's actual
-    /// visible scope, so an unrelated module declaring the same name is still
-    /// no obstacle.
+    /// error (PR #624 review, round 12). This is NOT the global name-only poison
+    /// round 10 retired: it is scoped to ONE module's actual visible scope, so
+    /// an unrelated module declaring the same name is still no obstacle.
+    /// </para>
+    /// <para>
+    /// The guard is part of the LOOKUP, not of its callers. Round 12 added it at
+    /// the required-type call sites and round 13 found the value-owner path
+    /// still unguarded — the same omission twice, because "remember to check the
+    /// set" is a rule a new resolution path cannot inherit. The backing maps are
+    /// private and the only way to read them is through
+    /// <see cref="LookupDomain"/> / <see cref="LookupAliasBase"/> /
+    /// <see cref="LookupAggregate"/>, each of which declines an ambiguous name
+    /// before answering. <c>AmbiguityGuardConvergenceTests</c> enumerates every
+    /// entry point and asserts each one declines.
     /// </para>
     /// </summary>
-    private sealed record OriginScope(
-        VariantDomainIndex Domains,
-        Dictionary<string, TypeRef> AliasBases,
-        Dictionary<string, Aggregate> Aggregates,
-        HashSet<string> Ambiguous);
+    private sealed class OriginScope
+    {
+        private readonly VariantDomainIndex _domains;
+        private readonly Dictionary<string, TypeRef> _aliasBases;
+        private readonly Dictionary<string, Aggregate> _aggregates;
+        private readonly HashSet<string> _ambiguous;
+
+        internal OriginScope(
+            VariantDomainIndex domains,
+            Dictionary<string, TypeRef> aliasBases,
+            Dictionary<string, Aggregate> aggregates,
+            HashSet<string> ambiguous)
+        {
+            _domains = domains;
+            _aliasBases = aliasBases;
+            _aggregates = aggregates;
+            _ambiguous = ambiguous;
+        }
+
+        /// <summary>Whether this scope holds two different declarations of the
+        /// name. Exposed for the SYMBOL-TABLE path, which resolves through
+        /// <see cref="SymbolTable"/> rather than these maps and so cannot get
+        /// the guard by construction — its one gateway
+        /// (<c>TypeChecker.ResolveTypeEntry</c>) consults this.</summary>
+        public bool IsAmbiguous(string name) => _ambiguous.Contains(name);
+
+        /// <summary>The variant domain the name denotes here, or null when it
+        /// denotes none — or when two declarations claim it.</summary>
+        public VariantDomain? LookupDomain(string name) =>
+            _ambiguous.Contains(name) ? null : _domains.DomainOf(name);
+
+        /// <summary>The base type of the alias the name denotes here, or null —
+        /// same decline on ambiguity.</summary>
+        public TypeRef? LookupAliasBase(string name) =>
+            !_ambiguous.Contains(name) && _aliasBases.TryGetValue(name, out var baseRef)
+                ? baseRef
+                : null;
+
+        /// <summary>The shape / entity the name denotes here, with its declaring
+        /// module, or null — same decline on ambiguity.</summary>
+        public Aggregate? LookupAggregate(string name) =>
+            !_ambiguous.Contains(name) && _aggregates.TryGetValue(name, out var aggregate)
+                ? aggregate
+                : null;
+    }
 
     /// <summary>A shape / entity visible to a module, with the module that
     /// DECLARED it — so a path stepping into this type keeps resolving in the
@@ -1227,7 +1290,13 @@ public sealed partial class TypeChecker
     /// though the union itself was reached from a value.</summary>
     private VariantDomain? ResolveValueOwner(string ownerName, out ModuleDecl? declaringModule)
     {
-        var entry = _symbols.ResolveType(ownerName, includeErrorTypes: true);
+        // Round 13: the value side runs the SAME guard as the target side. Two
+        // visible unions named `Status` make `Status.Draft` an undetermined
+        // owner, and claiming it belongs to whichever import landed first is the
+        // ownership claim the #598 rule forbids. Declining an ambiguous owner is
+        // NOT alias following — this lookup is still DIRECT, so the value/target
+        // asymmetry is untouched.
+        var entry = ResolveTypeEntry(ownerName, includeErrorTypes: true);
         declaringModule = entry is null ? null : ModuleNamed(entry.ModuleName);
         return VariantDomains.DomainOf(entry, _symbols);
     }
@@ -1421,17 +1490,14 @@ public sealed partial class TypeChecker
 
             if (foreign is not null)
             {
-                if (foreign.Ambiguous.Contains(current.Name)
-                    || !foreign.AliasBases.TryGetValue(current.Name, out var foreignBase))
-                {
+                var foreignBase = foreign.LookupAliasBase(current.Name);
+                if (foreignBase is null)
                     return declared;
-                }
                 current = foreignBase;
                 continue;
             }
 
-            if (!IsAmbiguousIn(_currentModule, current.Name)
-                && _symbols.ResolveType(current.Name)?.Declaration is TypeAliasDecl alias)
+            if (ResolveTypeEntry(current.Name)?.Declaration is TypeAliasDecl alias)
             {
                 current = alias.BaseType;
                 continue;
@@ -1531,9 +1597,7 @@ public sealed partial class TypeChecker
     {
         if (origin is null || ReferenceEquals(origin, _currentModule))
         {
-            if (IsAmbiguousIn(_currentModule, typeName))
-                return null;
-            var entry = _symbols.ResolveType(typeName);
+            var entry = ResolveTypeEntry(typeName);
             var fields = entry?.Declaration switch
             {
                 ShapeDecl shape => shape.Fields,
@@ -1546,9 +1610,6 @@ public sealed partial class TypeChecker
             return owner is null ? null : new Aggregate(fields, owner);
         }
 
-        var scope = OriginScopeOf(origin);
-        if (scope.Ambiguous.Contains(typeName))
-            return null;
-        return scope.Aggregates.TryGetValue(typeName, out var aggregate) ? aggregate : null;
+        return OriginScopeOf(origin).LookupAggregate(typeName);
     }
 }
