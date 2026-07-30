@@ -34,7 +34,7 @@ namespace Trulic.Compiler.Analysis;
 ///   variant the named union does not declare (#592's territory), and a value
 ///   that flows through a call result all decline.</item>
 ///   <item>The TARGET's declared type must itself resolve to a union / error
-///   entry via <c>TransitionAnalyzer.SubjectUnionOf</c> — the same owner the
+///   entry via <see cref="VariantDomains.DomainOf(SymbolEntry?, SymbolTable)"/> — the same owner the
 ///   exhaustiveness tier and the pattern twin (TRULIC2098) consult, so all
 ///   three reason over one variant domain. An alias over a union resolves to
 ///   the alias name, which is not a union entry, so it declines — matching the
