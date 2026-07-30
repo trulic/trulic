@@ -116,9 +116,17 @@ internal static class MatchBindingShadowRenamer
             {
                 // Apply(state, @event) declares `state` and `event`; each
                 // handler's case label binds the handler's binding name.
+                // `init` and the handlers lower into DIFFERENT emitted members
+                // — ProjectionEmitter writes `Initial => new State(…)` and a
+                // separate `Apply(state, @event)` — so each gets its own
+                // counter, per the allocator's "one emitted method" rule. All
+                // handlers share Apply's counter: they are case labels within
+                // that one method. Sharing one counter across both would make
+                // Apply's `__armN_` numbering depend on whether init happened
+                // to need a rename.
                 var initBound = new HashSet<string>(System.StringComparer.Ordinal);
+                var init = (Block)RewriteRoot(proj.InitBlock, initBound, new Counter());
                 var counter = new Counter();
-                var init = (Block)RewriteRoot(proj.InitBlock, initBound, counter);
                 List<WhenHandler>? handlers = null;
                 for (var i = 0; i < proj.Handlers.Count; i++)
                 {
