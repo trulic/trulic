@@ -97,8 +97,9 @@ public class VariantOwnershipRatchetTests
                 (2, "raw is right: validates the names the author declared"),
             ["src/Trulic.Compiler/Analysis/TypeChecker.cs"] =
                 (2, "raw is right: checks declared variant fields"),
-            ["src/Trulic.Compiler/Analysis/TypeChecker.ForeignVariantValues.cs"] =
-                (3, "routes through SubjectUnionOf (#612); residual SubjectUnion.Variants membership reads pending the #613 index"),
+            // TypeChecker.ForeignVariantValues.cs (#612) is intentionally
+            // absent: it routes every membership/payload lookup through the
+            // VariantDomains owner and carries no countable .Variants read.
             ["src/Trulic.Compiler/Analysis/BytesConstructorAnalyzer.cs"] =
                 (2, "raw is right: walks declared payload fields"),
             ["src/Trulic.Compiler/CodeGen/UnionEmitter.cs"] =

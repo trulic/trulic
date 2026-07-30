@@ -7,9 +7,13 @@ namespace Trulic.Compiler.Analysis;
 /// <summary>
 /// #612: refuses a variant of one union used as a VALUE where another union's
 /// type is required — a <c>with</c>-update field (<c>d with { S: Other.Active }</c>),
-/// a <c>return</c> value, a construction field, a call argument against a
-/// union-typed parameter, a variant payload field, a transition arrow's own
-/// <c>with { … }</c> update, or a verify row's input. A variant value only fits
+/// a <c>return</c> value (explicit, or the body's implicit trailing
+/// expression), an annotated <c>let</c>, a construction field, a call argument
+/// against a union-typed parameter, a variant payload field, a transition
+/// arrow's own <c>with { … }</c> update, a verify row's input, an
+/// <c>example</c> block field, or a projection <c>init</c> field — including a
+/// value that FLOWS there through match arm / if branch / table row results
+/// (<c>CheckValueFlow</c>). A variant value only fits
 /// its own union, so such a program cannot build; without this check the
 /// mismatch passed <c>compile check</c> and surfaced as a raw Roslyn
 /// CS0029/CS1503 over generated C# the author never wrote. An <c>ErrorDecl</c>
@@ -28,8 +32,7 @@ namespace Trulic.Compiler.Analysis;
 ///   union / error declaration that DECLARES the variant. A bare variant name,
 ///   a qualifier that is a shape / alias / module / in-scope binding, a
 ///   variant the named union does not declare (#592's territory), and a value
-///   that flows through a call result or a match / if expression all
-///   decline.</item>
+///   that flows through a call result all decline.</item>
 ///   <item>The TARGET's declared type must itself resolve to a union / error
 ///   entry via <c>TransitionAnalyzer.SubjectUnionOf</c> — the same owner the
 ///   exhaustiveness tier and the pattern twin (TRULIC2098) consult, so all
@@ -413,7 +416,7 @@ public sealed partial class TypeChecker
         if (ownerName is null || variantName is null)
             return;
         var owner = ResolveUnionEntry(ownerName);
-        var variant = FindVariant(owner, variantName);
+        var variant = owner?.Variant(variantName);
         if (owner is null || variant is null)
             return;
         foreach (var assignment in construct.Assignments)
@@ -484,7 +487,7 @@ public sealed partial class TypeChecker
         if (ownerName is null || variantName is null || RootIsInScope(call.Target, scope))
             return;
         var owner = ResolveUnionEntry(ownerName);
-        var variant = FindVariant(owner, variantName);
+        var variant = owner?.Variant(variantName);
         if (owner is null || variant is null)
             return;
         var payloadCount = Math.Min(call.Arguments.Count, variant.Fields.Count);
@@ -527,7 +530,7 @@ public sealed partial class TypeChecker
 
     private void CheckValueFlow(
         AstNode value,
-        TransitionAnalyzer.SubjectUnion required,
+        VariantDomain required,
         string position,
         IReadOnlyDictionary<string, string> scope,
         HashSet<string>? boundNames)
@@ -621,7 +624,7 @@ public sealed partial class TypeChecker
     /// </summary>
     private void CheckLeafValue(
         AstNode value,
-        TransitionAnalyzer.SubjectUnion required,
+        VariantDomain required,
         string position,
         IReadOnlyDictionary<string, string> scope,
         HashSet<string>? boundNames)
@@ -639,7 +642,7 @@ public sealed partial class TypeChecker
         if (RootDeclines(value, scope, boundNames))
             return;
         var owner = ResolveUnionEntry(ownerName);
-        if (owner is null || FindVariant(owner, variantName) is null)
+        if (owner is null || !owner.Declares(variantName))
             return;
         if (string.Equals(owner.Name, required.Name, StringComparison.Ordinal))
             return;
@@ -647,7 +650,7 @@ public sealed partial class TypeChecker
         // The required union may declare a SAME-NAMED variant (the #612 repro:
         // both unions declare `Active`), in which case re-qualifying is the
         // fix; otherwise the author needs a variant the required union has.
-        var fix = FindVariant(required, variantName) is not null
+        var fix = required.Declares(variantName)
             ? $"qualify it with '{required.Name}'"
             : $"use a variant of '{required.Name}'";
         _diagnostics.Add(new Diagnostic(
@@ -660,27 +663,16 @@ public sealed partial class TypeChecker
 
     /// <summary>
     /// The union / error domain a type NAME denotes, or null when it is not
-    /// one. Resolution routes through <c>TransitionAnalyzer.SubjectUnionOf</c>
-    /// — the single owner of "type entry → variant domain" — so the effective
-    /// variants (extern faults, the injected <c>InvalidState</c>) are the same
-    /// set the exhaustiveness tier and TRULIC2098 see. <c>includeErrorTypes</c>
-    /// admits an <c>ErrorDecl</c> or built-in error name on either side.
+    /// one. Resolution routes through <see cref="VariantDomains.DomainOf(SymbolEntry?, SymbolTable)"/>
+    /// — the single owner of "type entry → variant domain" (#613) — so the
+    /// effective variants (extern faults, the injected <c>InvalidState</c>)
+    /// are the same set the exhaustiveness tier and TRULIC2098 see.
+    /// <c>includeErrorTypes</c> admits an <c>ErrorDecl</c> or built-in error
+    /// name on either side.
     /// </summary>
-    private TransitionAnalyzer.SubjectUnion? ResolveUnionEntry(string typeName) =>
-        TransitionAnalyzer.SubjectUnionOf(
+    private VariantDomain? ResolveUnionEntry(string typeName) =>
+        VariantDomains.DomainOf(
             _symbols.ResolveType(typeName, includeErrorTypes: true), _symbols);
-
-    private static UnionVariant? FindVariant(TransitionAnalyzer.SubjectUnion? union, string name)
-    {
-        if (union is null)
-            return null;
-        for (var i = 0; i < union.Variants.Count; i++)
-        {
-            if (string.Equals(union.Variants[i].Name, name, StringComparison.Ordinal))
-                return union.Variants[i];
-        }
-        return null;
-    }
 
     private static FieldDecl? FindField(UnionVariant variant, string name)
     {
