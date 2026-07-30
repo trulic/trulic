@@ -1,0 +1,303 @@
+module Test.MatchArmShadow
+
+/// Arm-binding shadowing (#596): a match-arm payload binding may legally
+/// re-use the name of an enclosing binding, but a C# pattern variable cannot
+/// shadow an enclosing local (CS0136) — the emitted pattern variable is
+/// renamed (`__armN_<name>`) and its references rewritten, while
+/// non-shadowing bindings keep their source spelling.
+union Shape {
+    /// A circle with a radius.
+    Circle(Radius: Integer)
+    /// A rectangle destructured by name (ADR-0013).
+    Rect(Width: Integer, Height: Integer)
+    /// No payload.
+    Point
+}
+
+/// The issue's repro: a positional arm binding shadowing an enclosing `let`.
+/// The arm must read the PAYLOAD; the fall-through arm the OUTER `let`.
+pure Describe(s: Shape, factor: Integer): Integer
+    verify "arm reads the payload, fall-through the let" {
+        (Shape.Circle(7), 2) == 7
+        (Shape.Point, 2) == 4
+    }
+{
+    let r = factor * 2;
+    return match s {
+        Circle(r) => r
+        _ => r
+    };
+}
+
+/// Named-record spelling shadowing a parameter; the second field stays a
+/// discard so only the shadowing binding is renamed.
+pure Pick(s: Shape, w: Integer): Integer
+    verify "named binding shadows the parameter" {
+        (Shape.Rect { Width: 3, Height: 9 }, 100) == 3
+        (Shape.Point, 100) == 100
+    }
+{
+    return match s {
+        Rect { Width: w, Height: _ } => w
+        _ => w
+    };
+}
+
+/// A guard reads the ARM's binding; a later guarded wildcard reads the outer
+/// (shadowed) name — the rename must rewrite the first and not the second.
+pure Classify(s: Shape, r: Integer): String
+    verify "guards read the right binding" {
+        (Shape.Circle(20), 1) == "big"
+        (Shape.Circle(2), 30) == "small"
+        (Shape.Point, 1) == "pos"
+        (Shape.Point, 0) == "other"
+    }
+{
+    return match s {
+        Circle(r) when r > 10 => "big"
+        Circle(_) => "small"
+        _ when r > 0 => "pos"
+        _ => "other"
+    };
+}
+
+/// Nested matches: the OUTER arm shadows nothing and keeps its plain name;
+/// the INNER arm re-binds it and is renamed.
+pure Nested(a: Shape, b: Shape): Integer
+    verify "inner arm shadows the outer arm's binding" {
+        (Shape.Circle(5), Shape.Circle(9)) == 9
+        (Shape.Circle(5), Shape.Point) == 5
+        (Shape.Point, Shape.Point) == 0
+    }
+{
+    return match a {
+        Circle(r) => match b {
+            Circle(r) => r
+            _ => r
+        }
+        _ => 0
+    };
+}
+
+/// Statement-shaped match: case-label pattern variables collide with
+/// enclosing locals exactly like switch-expression arms. Two shadowing arms
+/// in one match get distinct emitted names.
+pure Bucket(s: Shape, r: Integer): Integer
+    verify "statement-shaped arms shadow the parameter" {
+        (Shape.Circle(9), 1) == 90
+        (Shape.Circle(2), 7) == 2
+        (Shape.Point, 5) == 5
+    }
+{
+    match s {
+        Circle(r) when r > 3 => {
+            return r * 10;
+        }
+        Circle(r) => {
+            return r;
+        }
+        _ => {
+            return r;
+        }
+    };
+}
+
+/// A `let` AFTER the match claims the name in the emitted C# block's
+/// declaration space, so the arm binding is renamed even though nothing is
+/// in scope at the match itself.
+pure Later(s: Shape): Integer
+    verify "arm binding vs a later let in the same block" {
+        (Shape.Circle(3)) == 13
+        (Shape.Point) == 10
+    }
+{
+    let picked = match s {
+        Circle(r) => r
+        _ => 0
+    };
+    let r = 10;
+    return picked + r;
+}
+
+/// A `let` INSIDE the arm body re-binding the arm's name: the pattern
+/// variable is renamed; references before the let read the payload, after it
+/// the let's value.
+pure Rebound(s: Shape): Integer
+    verify "arm binding vs a let in the arm body" {
+        (Shape.Circle(4)) == 9
+        (Shape.Point) == 0
+    }
+{
+    match s {
+        Circle(r) => {
+            let doubled = r * 2;
+            let r = doubled + 1;
+            return r;
+        }
+        _ => {
+            return 0;
+        }
+    };
+}
+
+/// Table rows use the same pattern grammar: a row binding shadowing an
+/// enclosing binding is renamed; the fall-through row reads the outer name.
+pure Score(s: Shape, r: Integer): Integer
+    verify "row binding shadows the parameter" {
+        (Shape.Circle(9), 1) == 18
+        (Shape.Point, 4) == 4
+    }
+{
+    return table (s, r) {
+        (Circle(r), _) => r * 2
+        (_, _) => r
+    };
+}
+
+/// A shape check's condition is inlined into TWO generated scopes: the
+/// instance Validate() (which declares `var errors`) and the boundary
+/// parser's ParseAt (which declares `errors` AND one local per field) — a
+/// binder named `errors` collides in both and is renamed once.
+shape Box {
+    Content: Shape
+    check match Content {
+        Circle(errors) => errors >= 0
+        _ => true
+    } rejects "circle radius must be non-negative"
+}
+
+/// A function's check guards share the emitted method block with the body's
+/// statements, and a C# local's declaration space is its whole block — so a
+/// check arm binder collides with a `let` anywhere in the body. The binder
+/// is renamed; the let keeps its name.
+pure Gate(s: Shape): Integer
+    verify "check binder collides with a body let" {
+        (Shape.Circle(3)) == 8
+        (Shape.Point) == 5
+    }
+    check match s {
+        Circle(r) => r > 0
+        _ => true
+    } rejects "non-positive circle"
+{
+    let r = 5;
+    return match s {
+        Circle(q) => q + r
+        _ => r
+    };
+}
+
+/// NO rename needed here, pinned: C# permits a lambda parameter to shadow
+/// the arm's pattern variable, so a guard lambda re-binding the arm binder
+/// keeps every plain spelling (#625 review round 2, refuted claim).
+pure AnyBig(s: Shape, xs: List<Integer>): Boolean
+    verify "guard lambda re-binds the arm binder legally" {
+        (Shape.Circle(5), [0, 7]) == true
+        (Shape.Circle(5), [0]) == false
+        (Shape.Point, [7]) == false
+    }
+{
+    return match s {
+        Circle(r) when xs.any(r => r > 5) => true
+        _ => false
+    };
+}
+
+/// A refined alias's check is emitted into `Create(value)`, `Validate(value)`
+/// AND the boundary parser's `ParseAt(input, path, draft)` — which declares
+/// `errors` — so a binder named after any of those locals is renamed once for
+/// all three scopes.
+type Rating: Shape
+    check match value {
+        Circle(errors) => errors >= 0
+        _ => true
+    } rejects "negative radius"
+
+/// A pattern may bind the same name twice (`Both { Left: r, Right: r }`).
+/// That is legal Trulic — the LAST binding is authoritative — but two C#
+/// pattern variables of one name are a duplicate declaration (CS0128), so
+/// each occurrence gets its own emitted name and references resolve to the
+/// last. Left and Right differ so a first-wins lowering changes the answer.
+pure Rightmost(p: Pairing): Integer
+    verify "the last binder of a repeated name wins" {
+        (Pairing.Both { Left: 1, Right: 2 }) == 2
+        (Pairing.Neither) == 0
+    }
+{
+    return match p {
+        Both { Left: r, Right: r } => r
+        _ => 0
+    };
+}
+
+/// The subject of the repeated-binder arm above.
+union Pairing {
+    /// Two same-typed sides, so a swap is observable.
+    Both(Left: Integer, Right: Integer)
+    /// No payload.
+    Neither
+}
+
+/// A table row's columns lower to ONE C# tuple pattern, so two columns
+/// binding the same name are a repeat in a single declaration space. Each
+/// occurrence gets its own emitted name and references resolve to the last —
+/// the RIGHT column here, so a first-wins lowering changes the answer.
+pure Rightward(a: Pairing, b: Pairing): Integer
+    verify "the last column binder of a repeated name wins" {
+        (Pairing.Both { Left: 1, Right: 2 }, Pairing.Both { Left: 3, Right: 4 }) == 3
+        (Pairing.Neither, Pairing.Neither) == 0
+    }
+{
+    return table (a, b) {
+        (Both { Left: r, Right: _ }, Both { Left: r, Right: _ }) => r
+        (_, _) => 0
+    };
+}
+
+/// A NESTED binder position binds a name just as a top-level one does, so it
+/// is renamed when it shadows. (The nested NAMED-RECORD spelling is not
+/// owner-qualified at emit — #627 — so the nested positional form is used
+/// here; `BindingSpaceMatrixTests` baselines the other one.)
+pure Unwrap(w: Wrapper, r: Integer): Integer
+    verify "nested binder shadowing a parameter" {
+        (Wrapper.Holds(Cell.One(5)), 9) == 5
+        (Wrapper.Nothing, 9) == 9
+    }
+{
+    return match w {
+        Holds(One(r)) => r
+        _ => r
+    };
+}
+
+/// The payload of the nested-binder arm above.
+union Cell {
+    /// One value, so the nested pattern can destructure positionally.
+    One(Value: Integer)
+    /// No payload.
+    Empty
+}
+
+/// The subject of the nested-binder arm above.
+union Wrapper {
+    /// Carries a cell, so a pattern can nest one level.
+    Holds(Slot: Cell)
+    /// No payload.
+    Nothing
+}
+
+/// A capability parameter emits camelCased (`Moment` → `moment`, ADR-0011),
+/// so an arm binding named `moment` collides with the EMITTED spelling — not
+/// the Trulic one — and must be renamed all the same.
+contextual Stamp(s: Shape, fallback: Integer): Integer
+    using [Moment]
+    verify "arm binding named like the emitted capability parameter" {
+        (Shape.Circle(7), 1, moment: "2026-01-01T00:00:00Z") == 7
+        (Shape.Point, 4, moment: "2026-01-01T00:00:00Z") == 4
+    }
+{
+    return match s {
+        Circle(moment) => moment
+        _ => fallback
+    };
+}

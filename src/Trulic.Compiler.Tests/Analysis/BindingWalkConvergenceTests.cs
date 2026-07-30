@@ -18,10 +18,13 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// seen by shadow-dropping, and a <c>self.&lt;field&gt;</c> inside it is never
 /// normalized. Every concrete <see cref="AstNode"/> subtype that can host an
 /// expression/statement child must therefore have an explicit case in EACH of
-/// the three traversal owners — <see cref="BoundSites"/>.Visit (the
+/// the traversal owners — <see cref="BoundSites"/>.Visit (the
 /// scope/guard-threading site walk), <see cref="AstWalk"/>.Children (the flat
-/// child enumeration <see cref="FreeIdentifiers"/> rides on), and
-/// <see cref="SelfFieldNormalizer"/>.Normalize (the rewriter) — or be listed
+/// child enumeration <see cref="FreeIdentifiers"/> rides on),
+/// <see cref="SelfFieldNormalizer"/>.Normalize (the rewriter), and
+/// <see cref="MatchBindingShadowRenamer"/>.Rewrite (the #596 shadow-rename
+/// rewriter, where a missed node is an unrewritten reference → CS0103 in the
+/// emitted C#) — or be listed
 /// in <see cref="AllowedWithoutCase"/> with a reason. Enumerated by reflection
 /// over the AST assembly; the handled set is read from each method's IL, so
 /// the assertion tracks the actual switch rather than a hand-maintained
@@ -88,6 +91,7 @@ public class BindingWalkConvergenceTests
         yield return new object[] { "BoundSites.Visit" };
         yield return new object[] { "AstWalk.Children" };
         yield return new object[] { "SelfFieldNormalizer.Normalize" };
+        yield return new object[] { "MatchBindingShadowRenamer.Rewrite" };
     }
 
     [Theory]
@@ -152,6 +156,9 @@ public class BindingWalkConvergenceTests
         "SelfFieldNormalizer.Normalize" => typeof(SelfFieldNormalizer)
             .GetMethod("Normalize", BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
             ?? throw new InvalidOperationException("SelfFieldNormalizer.Normalize not found."),
+        "MatchBindingShadowRenamer.Rewrite" => typeof(MatchBindingShadowRenamer)
+            .GetMethod("Rewrite", BindingFlags.NonPublic | BindingFlags.Static)
+            ?? throw new InvalidOperationException("MatchBindingShadowRenamer.Rewrite not found."),
         _ => throw new ArgumentOutOfRangeException(nameof(walker)),
     };
 

@@ -201,21 +201,41 @@ internal static class ExpressionTypes
             else armScope.Remove(name);
         }
 
+        // A NESTED binder (`Holds(Box(r))`) rebinds its name just as a
+        // top-level one does, but typing it needs the INNER variant's payload
+        // — which this reader does not resolve. Bind it to null so the name is
+        // DROPPED from the scope rather than left carrying the outer
+        // (shadowed) type: a consumer then refuses honestly instead of
+        // reasoning over the wrong domain. Handled in source order, so a name
+        // bound both nested and top-level takes its LAST occurrence.
+        void BindNested(AstNode subPattern)
+        {
+            foreach (var nested in ArmBoundNames(subPattern)) Bind(nested, null);
+        }
+
         switch (pattern)
         {
             case CallExpr call:
                 // Positional destructuring: `Bumped(amount, _)`.
                 for (var i = 0; i < call.Arguments.Count; i++)
+                {
                     if (call.Arguments[i] is IdentifierExpr id)
                         Bind(id.Name, Positional(i));
+                    else
+                        BindNested(call.Arguments[i]);
+                }
                 break;
             case ConstructExpr ctor:
                 // Named destructuring: `Bumped { Amount: a }` — bind by field
                 // name against the VARIANT's own payload, not the aggregate
                 // `(name, field)` index (which a same-named shape would own).
                 foreach (var asn in ctor.Assignments)
+                {
                     if (asn is FieldAssignment { Path.Count: 1 } fa && fa.Value is IdentifierExpr id)
                         Bind(id.Name, Named(fa.Path[0]));
+                    else if (asn is FieldAssignment nestedFa)
+                        BindNested(nestedFa.Value);
+                }
                 break;
         }
         return armScope;
@@ -243,22 +263,49 @@ internal static class ExpressionTypes
         return parts[parts.Count - 2];
     }
 
-    /// <summary>The plain-identifier names a match-arm pattern binds (positional
-    /// args / named field bindings), excluding the <c>_</c> discard.</summary>
+    /// <summary>
+    /// The plain-identifier names a match-arm / table-row pattern binds
+    /// (positional args and named field bindings), excluding the <c>_</c>
+    /// discard, in SOURCE ORDER — the order consumers rely on to decide which
+    /// occurrence of a repeated name is the last (authoritative) one.
+    /// <para>
+    /// Recurses into NESTED sub-patterns (<c>Holds(Box(r))</c>,
+    /// <c>Holds { Slot: Box { X: r } }</c>): those positions bind names too,
+    /// and a reader that stopped at the top level under-reported them — a
+    /// guard referencing the outer <c>r</c> then survived a rebind
+    /// (<see cref="BoundSites"/> shadow-dropping) and the emitter left the
+    /// nested binder un-renamed (CS0136, #596 review round 4). Over-reporting
+    /// is the sound direction for every consumer: more guards dropped, more
+    /// binders renamed.
+    /// </para>
+    /// </summary>
     public static IEnumerable<string> ArmBoundNames(AstNode pattern)
     {
         switch (pattern)
         {
             case CallExpr call:
                 foreach (var arg in call.Arguments)
-                    if (arg is IdentifierExpr { Name: var n } && n != "_")
+                    foreach (var n in BinderNames(arg))
                         yield return n;
                 break;
             case ConstructExpr ctor:
                 foreach (var asn in ctor.Assignments)
-                    if (asn is FieldAssignment { Value: IdentifierExpr { Name: var n } } && n != "_")
+                    foreach (var n in BinderNames(asn.Value))
                         yield return n;
                 break;
         }
+    }
+
+    // One binder POSITION: a plain identifier binds (unless it is the discard);
+    // anything else is a sub-pattern whose own binder positions are read
+    // recursively. A literal / relational sub-pattern yields nothing.
+    private static IEnumerable<string> BinderNames(AstNode subPattern)
+    {
+        if (subPattern is IdentifierExpr { Name: var name })
+        {
+            if (name != "_") yield return name;
+            yield break;
+        }
+        foreach (var nested in ArmBoundNames(subPattern)) yield return nested;
     }
 }
