@@ -121,6 +121,7 @@
 | TRULIC2096 | PositionalVariantArity |
 | TRULIC2097 | GuardedArmCannotCloseMatch |
 | TRULIC2098 | ForeignUnionVariantPattern |
+| TRULIC2099 | ForeignUnionVariantValue |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

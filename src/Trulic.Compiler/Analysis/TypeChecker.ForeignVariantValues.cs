@@ -1,0 +1,1725 @@
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+
+namespace Trulic.Compiler.Analysis;
+
+/// <summary>
+/// #612: refuses a variant of one union used as a VALUE where another union's
+/// type is required — a <c>with</c>-update field (<c>d with { S: Other.Active }</c>),
+/// a <c>return</c> value (explicit, or implicit through any returning
+/// trailing expression — <see cref="BlockReturnSemantics.ReturnedExpressions"/>
+/// owns that enumeration: body, if-statement branches, statement-match arm
+/// blocks), an annotated <c>let</c>, a construction field, a call argument
+/// against a union-typed parameter, a variant payload field, a transition
+/// arrow's own <c>with { … }</c> update, a verification input (function verify
+/// arguments, transition verify entry arguments, projection verify events),
+/// an <c>example</c> block field, or a projection <c>init</c> field —
+/// including a value that FLOWS there through match arm / if branch / table
+/// row results (<c>CheckValueFlow</c>). A variant value only fits
+/// its own union, so such a program cannot build; without this check the
+/// mismatch passed <c>compile check</c> and surfaced as a raw Roslyn
+/// CS0029/CS1503 over generated C# the author never wrote. An <c>ErrorDecl</c>
+/// (error union) variant in a plain-union position is the same refusal. One
+/// located <see cref="DiagnosticCodes.ForeignUnionVariantValue"/> replaces the
+/// host error, naming the variant, the union it belongs to, and the required
+/// union — the shape TRULIC3004 / TRULIC2098 / TRULIC2006 already use.
+/// <para>
+/// SCOPE — determine positively, or decline (the #598 rule, inherited via
+/// #609). Both sides must pin:
+/// <list type="bullet">
+///   <item>The VALUE must be a union-qualified variant reference
+///   (<c>Other.Active</c>, <c>Other.Bumped(1)</c>,
+///   <c>Other.Bumped { Amount: 1 }</c>, or the rewriter's
+///   <c>Other.Variants.Active</c> spelling) whose qualifier resolves to a
+///   union / error declaration that DECLARES the variant — resolved DIRECTLY,
+///   never through an alias chain: an alias-qualified value (<c>SA.Draft</c>)
+///   denotes nothing at all (CS0117), so claiming it is a variant of the
+///   aliased union would be a falsehood. A bare variant name,
+///   a qualifier that is a shape / alias / module / in-scope binding, a
+///   variant the named union does not declare (#592's territory), and a value
+///   whose own type would have to be INFERRED rather than read — a call
+///   result, an indexer read, an arbitrary computed expression — all decline.
+///   That last residual is not an expired justification but a missing
+///   capability: typing an arbitrary expression is
+///   <see cref="ExpressionTypes"/>'s job and it returns null for a call, so
+///   there is nothing true to say about the value's union.</item>
+///   <item>The TARGET's declared type must itself resolve to a union / error
+///   entry via <see cref="VariantDomains.DomainOf(SymbolEntry?, SymbolTable)"/> — the same owner the
+///   exhaustiveness tier and the pattern twin (TRULIC2098) consult, so all
+///   three reason over one variant domain. An ALIAS over a union resolves
+///   through its chain to that union (round 6): the alias renames the union,
+///   so the position accepts exactly its variants. What still declines is a
+///   target whose declared type resolves to no union at all — a shape, a
+///   primitive, an unresolved name.</item>
+/// </list>
+/// The scope/typing walk is the binder's (<see cref="BoundSites"/> /
+/// <see cref="ExpressionTypes"/>), never re-derived here, so let-shadowing,
+/// lambda parameters, and arm payload bindings are honoured.
+/// </para>
+/// </summary>
+public sealed partial class TypeChecker
+{
+    private void CheckForeignVariantValues(ModuleDecl module)
+    {
+        var roots = CodeRootEnumerator.Enumerate(module).ToList();
+        // A module of pure data declarations lowers no code root AND no
+        // paired declaration surface (examples, transitions, verify inputs,
+        // projection init), so it never pays for the member-typing index.
+        // Examples exist on rootless modules (a shape with examples and no
+        // executable code), so roots alone must not gate the declaration pass.
+        var hasDeclarationSurface = module.Declarations.Any(d =>
+            d is ProjectionDecl
+            || (d is ShapeDecl s && (s.Examples.Count > 0 || s.Transitions is not null))
+            || (d is EntityDecl e && (e.Examples.Count > 0 || e.Transitions is not null))
+            || (d is FunctionDecl f && f.VerifyBlocks.Count > 0));
+        if (roots.Count == 0 && !hasDeclarationSurface)
+            return;
+
+        _currentModule = module;
+        var analysis = ModuleAnalysis.Build(module, _allModules ?? [module]);
+        var moduleFunctions = RejectionSites.IndexModuleFunctions(module);
+        var bodiedFunctions = module.Declarations
+            .OfType<FunctionDecl>()
+            .Where(f => f.Body is not null)
+            .ToList();
+
+        foreach (var root in roots)
+        {
+            // A `return` answers to the enclosing FUNCTION's declared return
+            // type. CodeRoot does not carry the owner, so recover it by body
+            // identity — reference equality, because AST records are
+            // value-equal and two same-shaped bodies must not collide.
+            // Projection handler bodies also contain `return`s (of the
+            // projection's state shape, never a union) — they resolve no
+            // owning function here and their returns decline.
+            FunctionDecl? owningFunction = null;
+            foreach (var fn in bodiedFunctions)
+            {
+                if (ReferenceEquals(fn.Body, root.Node))
+                {
+                    owningFunction = fn;
+                    break;
+                }
+            }
+
+            // An ANNOTATED let (`let s: Status = …`) pairs its initializer with
+            // the explicit annotation — codegen emits a typed local, so a
+            // foreign variant was a raw CS0029 (PR #624 review, round 2).
+            // Collected by reference (AST records are value-equal; two
+            // identical initializers must stay distinct sites) and selected
+            // alongside the standard kinds so each site carries the binder's
+            // true scope at the initializer.
+            //
+            // Reference identity would go stale in a root the walk RECONSTRUCTS
+            // — `SelfFieldNormalizer.Normalize` rebuilds any root referencing
+            // `self` — but no legal program can put an annotated `let` in such a
+            // root, and that is measured rather than argued (Copilot flagged it
+            // twice; probed in round 18). `ParseBlockInternal` is the only
+            // producer of a `Block`, hence the only path to a `LetStatement`,
+            // and it is reachable from exactly three places: a function body, a
+            // projection `when` handler body, and a match-arm body (plus
+            // if-STATEMENT branches nested inside one of those). The roots that
+            // can reference `self` — a shape / entity check condition and its
+            // rejects expression, a transition arrow's target payload and its
+            // `with`-update values — are all EXPRESSION positions, where a block
+            // cannot legally appear: a block-bodied arm there is TRULIC2050,
+            // and an if-EXPRESSION branch containing a statement is a parse
+            // error. Function and handler bodies are their own roots and carry
+            // no `self` (`self` in an arrow is TRULIC2002, "not defined").
+            // `AnnotatedLetRootReachabilityTests` pins each of those facts, so
+            // a grammar change that admits a block into an expression root
+            // fails there instead of silently re-opening this gap.
+            var annotatedLets = new Dictionary<AstNode, LetStatement>(NodeIdentityComparer.Instance);
+            CollectAnnotatedLets(root.Node, annotatedLets);
+            var select = annotatedLets.Count == 0
+                ? IsValuePositionSite
+                : (Func<AstNode, bool>)(n => IsValuePositionSite(n) || annotatedLets.ContainsKey(n));
+
+            foreach (var site in BoundSites.Collect(root, analysis, select))
+            {
+                if (annotatedLets.TryGetValue(site.Node, out var let))
+                {
+                    CheckValueAgainst(
+                        site.Node,
+                        let.TypeAnnotation!,
+                        $"the annotated binding '{let.Name}'",
+                        site.Scope);
+                }
+                CheckValueSite(site, owningFunction, analysis, moduleFunctions);
+            }
+
+            // An IMPLICIT return — the body's trailing expression statement,
+            // which EmitBlock lowers to `return …;` — pairs with the declared
+            // return type exactly as an explicit `return` does (PR #624
+            // review, round 2). The flow expansion inside CheckValueAgainst
+            // follows BlockReturnSemantics: block let names join the decline
+            // set, and a statement-shaped trailing match flows through its arm
+            // blocks' own returned expressions.
+            if (owningFunction is not null)
+            {
+                CheckValueAgainst(
+                    owningFunction.Body!,
+                    owningFunction.ReturnType,
+                    $"the return type of function '{owningFunction.Name}'",
+                    root.Scope);
+            }
+        }
+
+        // Positions the code-root walk cannot see (PR #624 review):
+        // a transition arrow's own `with { Field: … }` updates (the enumerator
+        // roots each update VALUE, so the value-vs-field pairing lives only on
+        // the arrow), and function verify-row inputs (verify rows are not code
+        // roots, #600 — but their inputs are subject-application arguments the
+        // manifest emitter splices verbatim).
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case ShapeDecl shape:
+                    if (shape.Transitions is not null)
+                    {
+                        CheckTransitionUpdates(shape.Name, shape.Fields, shape.Transitions, analysis);
+                        CheckTransitionVerifyInputs(shape.Transitions, analysis, moduleFunctions);
+                    }
+                    CheckExampleBlocks(shape.Name, shape.Examples, analysis, moduleFunctions);
+                    break;
+                case EntityDecl entity:
+                    if (entity.Transitions is not null)
+                    {
+                        CheckTransitionUpdates(entity.Name, entity.Fields, entity.Transitions, analysis);
+                        CheckTransitionVerifyInputs(entity.Transitions, analysis, moduleFunctions);
+                    }
+                    CheckExampleBlocks(entity.Name, entity.Examples, analysis, moduleFunctions);
+                    break;
+                case FunctionDecl fn:
+                    CheckVerifyRowInputs(fn, analysis, moduleFunctions);
+                    break;
+                case ProjectionDecl proj:
+                    CheckProjectionInit(proj, analysis);
+                    CheckProjectionVerifyInputs(proj, analysis, moduleFunctions);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// An <c>example</c> block's assignments pair each field with its declared
+    /// type — examples lower to the record's full positional constructor, so a
+    /// foreign variant here was a raw CS1503 over the generated constructor
+    /// call (PR #624 review, round 2). Example values are closed expressions
+    /// (empty scope); each value is also walked so a construction / call /
+    /// payload nested inside answers to the same rules.
+    /// </summary>
+    private void CheckExampleBlocks(
+        string declName,
+        IReadOnlyList<ExampleBlock> examples,
+        ModuleAnalysis analysis,
+        Dictionary<string, FunctionDecl> moduleFunctions)
+    {
+        if (examples.Count == 0)
+            return;
+
+        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var example in examples)
+        {
+            foreach (var assignment in example.Assignments)
+            {
+                var fieldType = ResolveAssignmentPathType(
+                    declName, assignment.Path, analysis, out var fieldOrigin);
+                if (fieldType is not null)
+                {
+                    CheckValueAgainst(
+                        assignment.Value,
+                        fieldType,
+                        $"field '{assignment.Path[assignment.Path.Count - 1]}' of '{declName}'",
+                        emptyScope,
+                        fieldOrigin);
+                }
+
+                foreach (var site in BoundSites.Collect(
+                    assignment.Value, emptyScope, analysis, [], IsValuePositionSite))
+                {
+                    CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A projection's <c>init</c> block parses to a synthetic <c>_Init</c>
+    /// construction whose assignments initialize the STATE shape's fields — the
+    /// emitted <c>Initial</c> is that shape's constructor call, so a foreign
+    /// variant here was a raw CS1503 (PR #624 review, round 2). The state
+    /// shape is the projection's own name; the synthetic type name resolves to
+    /// nothing, which is why the ordinary construction check declined. Nested
+    /// sites inside init values are covered by the main walk — the init block
+    /// IS a code root.
+    /// </summary>
+    private void CheckProjectionInit(ProjectionDecl proj, ModuleAnalysis analysis)
+    {
+        if (proj.InitBlock.TrailingExpr is not ConstructExpr init)
+            return;
+
+        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var assignment in init.Assignments)
+        {
+            var fieldType = ResolveAssignmentPathType(
+                proj.Name, assignment.Path, analysis, out var fieldOrigin);
+            if (fieldType is null)
+                continue;
+            CheckValueAgainst(
+                assignment.Value,
+                fieldType,
+                $"field '{assignment.Path[assignment.Path.Count - 1]}' of '{proj.Name}'",
+                emptyScope,
+                fieldOrigin);
+        }
+    }
+
+    /// <summary>
+    /// A transition arrow's <c>with { Field: value }</c> updates write shape /
+    /// entity fields directly — <c>TransitionEmitter</c> splices each value
+    /// verbatim into <c>self with { Field = … }</c>, so a foreign variant here
+    /// was a raw CS0029 over the generated transition method.
+    /// <see cref="CodeRootEnumerator"/> roots each update VALUE (nested sites
+    /// inside it are covered by the main walk above); the value-vs-declared-
+    /// field pairing is only on the arrow, so it is checked here. The scope is
+    /// the same one the enumerator builds for arrow roots: the declaration's
+    /// fields plus the entry's parameters.
+    /// </summary>
+    private void CheckTransitionUpdates(
+        string declName,
+        IReadOnlyList<FieldDecl> fields,
+        TransitionsBlock transitions,
+        ModuleAnalysis analysis)
+    {
+        var fieldScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var field in fields)
+            fieldScope[field.Name] = field.Type.Name;
+
+        foreach (var entry in transitions.Entries)
+        {
+            var scope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
+            foreach (var p in entry.Params)
+                scope[p.Name] = p.Type.Name;
+
+            foreach (var arrow in entry.Arrows)
+            {
+                foreach (var update in arrow.WithUpdates)
+                {
+                    var fieldType = ResolveAssignmentPathType(
+                        declName, update.Path, analysis, out var fieldOrigin);
+                    if (fieldType is null)
+                        continue;
+                    CheckValueAgainst(
+                        update.Value,
+                        fieldType,
+                        $"field '{update.Path[update.Path.Count - 1]}' of '{declName}'",
+                        scope,
+                        fieldOrigin);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A function verify row's INPUTS are the subject application's arguments
+    /// — <c>ManifestEmitter</c> splices them verbatim into the generated
+    /// <c>Fn(input, …)</c> call, so a foreign variant here was a raw CS1503
+    /// over the verify manifest. Each input is checked directly against its
+    /// declared parameter type, and then walked (empty scope — inputs are
+    /// closed expressions) so a construction / call / payload nested inside an
+    /// input answers to the same rules as one in a body. Verify BODIES are not
+    /// code roots (#600); this covers only the structured input surface.
+    /// </summary>
+    private void CheckVerifyRowInputs(
+        FunctionDecl fn,
+        ModuleAnalysis analysis,
+        Dictionary<string, FunctionDecl> moduleFunctions)
+    {
+        if (fn.VerifyBlocks.Count == 0)
+            return;
+
+        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var block in fn.VerifyBlocks)
+        {
+            foreach (var assertion in block.Assertions)
+            {
+                // Alignment mirrors ManifestEmitter.BuildFunctionCall: a NAMED
+                // capability input (`moment: "…"`) does NOT advance the
+                // parameter index — the emitter moves capabilities after the
+                // positional arguments — so only POSITIONAL inputs pair with
+                // declared parameters, in order. A raw index over Inputs would
+                // pair a leading capability with the first parameter and skip
+                // the real argument entirely (PR #624 review, round 4).
+                // Positional inputs beyond the declared parameters supply
+                // capabilities in declaration order, never a union-typed
+                // parameter, so the pairing stops there.
+                var paramIndex = 0;
+                foreach (var input in assertion.Inputs)
+                {
+                    if (input is FieldAssignment)
+                        continue;
+                    if (paramIndex >= fn.Params.Count)
+                        break;
+                    CheckValueAgainst(
+                        input,
+                        fn.Params[paramIndex].Type,
+                        $"parameter '{fn.Params[paramIndex].Name}' of function '{fn.Name}'",
+                        emptyScope);
+                    paramIndex++;
+                }
+
+                foreach (var input in assertion.Inputs)
+                {
+                    var sites = BoundSites.Collect(
+                        input, emptyScope, analysis, [], IsValuePositionSite);
+                    foreach (var site in sites)
+                        CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A transition verify row is a call of the transition entry:
+    /// <c>Go(Doc.Start, arg, …)</c>, where positional argument 0 is the shape
+    /// instance and arguments 1..N pair with the ENTRY's declared parameters
+    /// (later positionals and named assignments are capabilities — never
+    /// union-typed). <c>ManifestEmitter.EmitTransitionRunBody</c> splices each
+    /// argument into the typed transition call, so a foreign variant here was
+    /// a raw CS1503 over the verify manifest (PR #624 review, round 3).
+    /// </summary>
+    private void CheckTransitionVerifyInputs(
+        TransitionsBlock transitions,
+        ModuleAnalysis analysis,
+        Dictionary<string, FunctionDecl> moduleFunctions)
+    {
+        if (transitions.VerifyBlocks.Count == 0)
+            return;
+
+        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var block in transitions.VerifyBlocks)
+        {
+            foreach (var assertion in block.Assertions)
+            {
+                if (assertion.Inputs.Count == 0
+                    || assertion.Inputs[0] is not CallExpr call
+                    || call.Target is not IdentifierExpr entryName)
+                {
+                    continue;
+                }
+
+                // TRANSITION ENTRY is its own symbol kind, resolved by name
+                // inside one block. Two entries sharing a name are not reported
+                // anywhere today, and first-wins here disagreed with what the
+                // manifest emitter calls — so the refusal fired on a program
+                // that analysed otherwise clean and compiled (PR #624 review,
+                // round 14). Exactly one claimant, or decline.
+                var matching = transitions.Entries
+                    .Where(e => string.Equals(e.Name, entryName.Name, StringComparison.Ordinal))
+                    .ToList();
+                var entry = matching.Count == 1 ? matching[0] : null;
+                if (entry is not null)
+                {
+                    var positionalIndex = 0;
+                    foreach (var arg in call.Arguments)
+                    {
+                        // Named assignments supply capabilities; positional 0
+                        // is the shape instance (an example reference — not a
+                        // union, declines naturally either way).
+                        if (arg is FieldAssignment)
+                            continue;
+                        var paramIndex = positionalIndex - 1;
+                        positionalIndex++;
+                        if (paramIndex < 0 || paramIndex >= entry.Params.Count)
+                            continue;
+                        CheckValueAgainst(
+                            arg,
+                            entry.Params[paramIndex].Type,
+                            $"parameter '{entry.Params[paramIndex].Name}' of transition '{entry.Name}'",
+                            emptyScope);
+                    }
+                }
+
+                // Nested constructions / calls / payloads inside any argument
+                // answer to the same rules (closed expressions, empty scope).
+                foreach (var site in BoundSites.Collect(call, emptyScope, analysis, [], IsValuePositionSite))
+                {
+                    if (ReferenceEquals(site.Node, call))
+                        continue; // the entry call itself is not a function/variant call
+                    CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A projection verify row's event list feeds the fold — each event is
+    /// passed to the generated <c>Apply</c> (or collected into a typed
+    /// <c>Replay</c> array) of the projection's declared EVENT UNION, so a
+    /// foreign variant here was a raw CS1503 over the verify manifest
+    /// (PR #624 review, round 3).
+    /// </summary>
+    private void CheckProjectionVerifyInputs(
+        ProjectionDecl proj,
+        ModuleAnalysis analysis,
+        Dictionary<string, FunctionDecl> moduleFunctions)
+    {
+        if (proj.VerifyBlocks.Count == 0)
+            return;
+
+        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var block in proj.VerifyBlocks)
+        {
+            foreach (var assertion in block.Assertions)
+            {
+                if (assertion.Inputs.Count == 0 || assertion.Inputs[0] is not ListExpr events)
+                    continue;
+                foreach (var evt in events.Elements)
+                {
+                    CheckValueAgainst(
+                        evt,
+                        proj.EventUnion,
+                        $"the event list of projection '{proj.Name}'",
+                        emptyScope);
+
+                    foreach (var site in BoundSites.Collect(evt, emptyScope, analysis, [], IsValuePositionSite))
+                        CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+                }
+            }
+        }
+    }
+
+    /// <summary>The node kinds that PLACE a value against a declared type:
+    /// <c>return</c>, <c>with</c>-update, construction, and calls (function
+    /// arguments and positional variant payloads).</summary>
+    private static bool IsValuePositionSite(AstNode node) =>
+        node is ReturnStatement or WithExpr or ConstructExpr or CallExpr;
+
+    private void CheckValueSite(
+        BoundSite site,
+        FunctionDecl? owningFunction,
+        ModuleAnalysis analysis,
+        Dictionary<string, FunctionDecl> moduleFunctions)
+    {
+        switch (site.Node)
+        {
+            case ReturnStatement ret when owningFunction is not null:
+                CheckValueAgainst(
+                    ret.Value,
+                    owningFunction.ReturnType,
+                    $"the return type of function '{owningFunction.Name}'",
+                    site.Scope);
+                break;
+
+            case WithExpr with:
+            {
+                // The base must positively type (binder resolution over the
+                // threaded scope); an unresolvable base declines every field.
+                var baseType = ExpressionTypes.ResolveDeclaredType(with.Base, site.Scope, analysis);
+                if (baseType is null)
+                    return;
+                foreach (var assignment in with.Assignments)
+                {
+                    switch (assignment)
+                    {
+                        case FieldAssignment plain:
+                        {
+                            var fieldType = ResolveAssignmentPathType(
+                                baseType, plain.Path, analysis, out var fieldOrigin);
+                            if (fieldType is null)
+                                continue;
+                            CheckValueAgainst(
+                                plain.Value,
+                                fieldType,
+                                $"field '{plain.Path[plain.Path.Count - 1]}' of '{baseType}'",
+                                site.Scope,
+                                fieldOrigin);
+                            break;
+                        }
+
+                        // An INDEXED path (`Items[0]: …`, `Inners[0].S: …`)
+                        // writes through the collection: the emitter lowers it
+                        // to `.SetItem(index, value)` / `.UpdateItem(index, …)`
+                        // (ExpressionEmitter.EmitIndexedSegments), so the value
+                        // answers to the ELEMENT type at the end of the path.
+                        // This used to decline because the rule only carried
+                        // type NAMES and could not see through `List<T>`;
+                        // round 5 threaded the full TypeRef, so the old
+                        // justification expired and the position is checked
+                        // (PR #624 review, round 6).
+                        case IndexedFieldAssignment indexed:
+                        {
+                            var targetType = ResolveIndexedPathType(
+                                baseType, indexed.Segments, analysis, out var elementOrigin);
+                            if (targetType is null)
+                                continue;
+                            var last = indexed.Segments[indexed.Segments.Count - 1];
+                            var where = last.Index is not null
+                                ? $"the element type of field '{last.FieldName}' of '{baseType}'"
+                                : $"field '{last.FieldName}' of '{baseType}'";
+                            CheckValueAgainst(indexed.Value, targetType, where, site.Scope, elementOrigin);
+                            break;
+                        }
+                    }
+                }
+                break;
+            }
+
+            case ConstructExpr construct:
+                CheckConstruction(construct, site.Scope, analysis);
+                break;
+
+            case CallExpr call:
+                CheckCall(call, site.Scope, analysis, moduleFunctions);
+                break;
+        }
+    }
+
+    /// <summary>
+    /// Construction fields: a shape / entity construction checks each assigned
+    /// field against its declared type; a named-record VARIANT construction
+    /// (<c>Union.Variant { Field: value }</c>) checks each assignment against
+    /// the variant's declared payload field — the named half of the payload
+    /// position. A bare-name variant record (unqualified) declines: nothing
+    /// positively attributes an owner.
+    /// </summary>
+    private void CheckConstruction(
+        ConstructExpr construct,
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis analysis)
+    {
+        var typeName = construct.Type.Name;
+        var typeEntry = ResolveTypeEntry(typeName);
+        var declaration = typeEntry?.Declaration;
+        if (declaration is ShapeDecl or EntityDecl)
+        {
+            // A GENERIC construction instantiates its type parameters:
+            // `Box<Status> { Value: … }` assigns a `Status`, not a `T`, and
+            // the emitted C# builds `Box<Status>` (PR #624 review, round 7).
+            // Substitution uses the type arguments the author WROTE at this
+            // construction, so it is positively determined; a construction
+            // with no arguments (or an arity mismatch, TRULIC2019's business)
+            // substitutes nothing and behaves exactly as before.
+            var substitution = BuildTypeSubstitution(declaration, construct.Type);
+            foreach (var assignment in construct.Assignments)
+            {
+                var fieldType = ResolveAssignmentPathType(
+                    typeName, assignment.Path, analysis, out var fieldOrigin);
+                if (fieldType is null)
+                    continue;
+                var substituted = Substitute(fieldType, substitution);
+                // A SUBSTITUTED field type is no longer the dependency's
+                // vocabulary: the type argument is the one the author wrote at
+                // THIS construction, so it resolves here.
+                if (!ReferenceEquals(substituted, fieldType))
+                    fieldOrigin = _currentModule;
+                CheckValueAgainst(
+                    assignment.Value,
+                    substituted,
+                    $"field '{assignment.Path[assignment.Path.Count - 1]}' of '{typeName}'",
+                    scope,
+                    fieldOrigin);
+            }
+            return;
+        }
+
+        // Union-qualified named-record variant construction. The owner comes
+        // from the same extractor the pattern twin uses, so both spellings
+        // (`Union.Variant`, `Union.Variants.Variant`) resolve identically.
+        var ownerName = ExpressionTypes.PatternUnionOwner(construct);
+        var variantName = MatchArmSubsumption.VariantName(construct);
+        if (ownerName is null || variantName is null)
+            return;
+        var owner = ResolveValueOwner(ownerName, out var ownerOrigin);
+        var variant = owner?.Variant(variantName);
+        if (owner is null || variant is null)
+            return;
+        foreach (var assignment in construct.Assignments)
+        {
+            if (assignment.Path.Count != 1)
+                continue;
+            var field = FindField(variant, assignment.Path[0]);
+            if (field is null)
+                continue;
+            CheckValueAgainst(
+                assignment.Value,
+                field.Type,
+                $"payload field '{field.Name}' of variant '{owner.Name}.{variant.Name}'",
+                scope,
+                ownerOrigin);
+        }
+    }
+
+    /// <summary>
+    /// Calls: arguments against a resolved callee's declared parameter types,
+    /// or — when the target is a union-qualified variant reference rather than
+    /// a function — positional payload arguments against the variant's
+    /// declared payload fields. A member-access target (an unresolved UFCS
+    /// spelling) declines: argument positions cannot be positively aligned.
+    /// </summary>
+    private void CheckCall(
+        CallExpr call,
+        IReadOnlyDictionary<string, string> scope,
+        ModuleAnalysis analysis,
+        Dictionary<string, FunctionDecl> moduleFunctions)
+    {
+        string? qualifier;
+        string name;
+        switch (call.Target)
+        {
+            case IdentifierExpr id:
+                qualifier = null;
+                name = id.Name;
+                break;
+            case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
+                name = q.Parts[q.Parts.Count - 1];
+                qualifier = string.Join(".", q.Parts.Take(q.Parts.Count - 1));
+                break;
+            default:
+                return;
+        }
+
+        var callee = ResolveCalleeEntry(qualifier, name, moduleFunctions, out var calleeModule);
+        if (callee is not null)
+        {
+            // The callee's parameter types are written in ITS module — resolve
+            // them through that module's import closure, not this one's
+            // (PR #624 review, round 10).
+            var calleeOrigin = ModuleNamed(calleeModule);
+            var count = Math.Min(call.Arguments.Count, callee.Params.Count);
+            for (var i = 0; i < count; i++)
+            {
+                CheckValueAgainst(
+                    call.Arguments[i],
+                    callee.Params[i].Type,
+                    $"parameter '{callee.Params[i].Name}' of function '{callee.Name}'",
+                    scope,
+                    calleeOrigin);
+            }
+            return;
+        }
+
+        // Positional variant payload: `Union.Variant(arg, …)`. A target whose
+        // root segment is an in-scope binding is a VALUE path (a member call on
+        // a local), not a variant reference — decline before attributing an
+        // owner.
+        var ownerName = ExpressionTypes.PatternUnionOwner(call);
+        var variantName = MatchArmSubsumption.VariantName(call);
+        if (ownerName is null || variantName is null || RootIsInScope(call.Target, scope))
+            return;
+        var owner = ResolveValueOwner(ownerName, out var ownerOrigin);
+        var variant = owner?.Variant(variantName);
+        if (owner is null || variant is null)
+            return;
+        var payloadCount = Math.Min(call.Arguments.Count, variant.Fields.Count);
+        for (var i = 0; i < payloadCount; i++)
+        {
+            CheckValueAgainst(
+                call.Arguments[i],
+                variant.Fields[i].Type,
+                $"payload field '{variant.Fields[i].Name}' of variant '{owner.Name}.{variant.Name}'",
+                scope,
+                ownerOrigin);
+        }
+    }
+
+    /// <summary>
+    /// Pair a value expression with the position's declared type. The value is
+    /// first EXPANDED through the result-flow constructs — <c>match</c> arm
+    /// bodies, <c>if</c>-expression branches, <c>table</c> row results, and
+    /// block trailing expressions per <see cref="BlockReturnSemantics"/> — so a
+    /// variant reference that flows to the position through one of them
+    /// answers to the same rule as one placed directly (PR #624 review,
+    /// round 2: <c>return table (…) { (…) =&gt; Other.Nix }</c> leaked a raw
+    /// CS0029). Names bound along the way (arm payload binders, table-row
+    /// destructuring binders, block <c>let</c>s) join the decline set: this
+    /// walk never TYPES those bindings — it only refuses to judge a leaf
+    /// rooted at one, so the binder's scoping rules are declined-around, never
+    /// re-derived. Explicit <c>return</c> / <c>reject</c> statements inside
+    /// arm blocks are separate walk sites and are not expanded here.
+    /// </summary>
+    /// <param name="origin">The module whose vocabulary
+    /// <paramref name="requiredType"/> is written in — the declaring module of
+    /// the callee / shape / union the type was read off. Null (and the module
+    /// being checked) both mean "resolve locally"; see
+    /// <see cref="ResolveUnionEntry"/>.</param>
+    private void CheckValueAgainst(
+        AstNode value,
+        TypeRef requiredType,
+        string position,
+        IReadOnlyDictionary<string, string> scope,
+        ModuleDecl? origin = null) =>
+        CheckValueFlow(value, requiredType, position, scope, boundNames: null, origin);
+
+    private void CheckValueFlow(
+        AstNode value,
+        TypeRef requiredType,
+        string position,
+        IReadOnlyDictionary<string, string> scope,
+        HashSet<string>? boundNames,
+        ModuleDecl? origin)
+    {
+        switch (value)
+        {
+            // A match arm's expression body parses wrapped in an ExprStatement.
+            case ExprStatement exprStatement:
+                CheckValueFlow(exprStatement.Expression, requiredType, position, scope, boundNames, origin);
+                return;
+
+            case MatchExpr match:
+                foreach (var arm in match.Arms)
+                {
+                    HashSet<string>? armBound = null;
+                    foreach (var bound in ExpressionTypes.ArmBoundNames(arm.Pattern))
+                    {
+                        armBound ??= CopyBound(boundNames);
+                        armBound.Add(bound);
+                    }
+                    CheckValueFlow(arm.Body, requiredType, position, scope, armBound ?? boundNames, origin);
+                }
+                return;
+
+            case IfExpr ifExpr:
+                CheckValueFlow(ifExpr.ThenBranch, requiredType, position, scope, boundNames, origin);
+                CheckValueFlow(ifExpr.ElseBranch, requiredType, position, scope, boundNames, origin);
+                return;
+
+            case TableExpr table:
+                foreach (var row in table.Rows)
+                {
+                    HashSet<string>? rowBound = null;
+                    foreach (var pattern in row.Patterns)
+                    {
+                        foreach (var bound in ExpressionTypes.ArmBoundNames(pattern))
+                        {
+                            rowBound ??= CopyBound(boundNames);
+                            rowBound.Add(bound);
+                        }
+                    }
+                    CheckValueFlow(row.Result, requiredType, position, scope, rowBound ?? boundNames, origin);
+                }
+                return;
+
+            case Block block:
+            {
+                // The OWNER enumerates every expression the block returns —
+                // trailing expressions, if-STATEMENT branch blocks, and
+                // statement-position match arm blocks included (PR #624
+                // review, round 3) — with the arms and lets crossed, whose
+                // names join the decline set.
+                foreach (var returned in BlockReturnSemantics.ReturnedExpressions(block))
+                {
+                    var merged = boundNames;
+                    foreach (var letName in returned.LetsCrossed)
+                    {
+                        if (ReferenceEquals(merged, boundNames))
+                            merged = CopyBound(boundNames);
+                        merged!.Add(letName);
+                    }
+                    foreach (var arm in returned.ArmsCrossed)
+                    {
+                        foreach (var bound in ExpressionTypes.ArmBoundNames(arm.Pattern))
+                        {
+                            if (ReferenceEquals(merged, boundNames))
+                                merged = CopyBound(boundNames);
+                            merged!.Add(bound);
+                        }
+                    }
+                    CheckValueFlow(returned.Expr, requiredType, position, scope, merged, origin);
+                }
+                return;
+            }
+
+            // Explicit control-flow statements in arm bodies are separate walk
+            // sites (a `return` pairs with the function's return type there);
+            // a lambda's body does not flow to the enclosing position.
+            case ReturnStatement or RejectStatement or LambdaExpr:
+                return;
+
+            default:
+                CheckLeafValue(value, requiredType, position, scope, boundNames, origin);
+                return;
+        }
+    }
+
+    private static HashSet<string> CopyBound(HashSet<string>? boundNames) =>
+        boundNames is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : new HashSet<string>(boundNames, StringComparer.Ordinal);
+
+    /// <summary>
+    /// The one refusal. Fires only when BOTH sides pin: the required type name
+    /// resolves to a union / error domain, the value is a union-qualified
+    /// variant reference whose owner declares the variant, and the owner is a
+    /// DIFFERENT union than the required one. Everything else declines
+    /// silently — an honest refusal, never a guess.
+    /// </summary>
+    private void CheckLeafValue(
+        AstNode value,
+        TypeRef requiredType,
+        string position,
+        IReadOnlyDictionary<string, string> scope,
+        HashSet<string>? boundNames,
+        ModuleDecl? origin)
+    {
+        // A position may be typed by an ALIAS over a container
+        // (`type Amounts: List<Status>`), in which case the container shape —
+        // and the element type the value answers to — is one or more hops away
+        // (Copilot review, round 9). Round 6 taught the target side to follow
+        // alias chains to a UNION and round 8 taught the cross-module index to
+        // follow them too, but the element unwrap below keyed on the literal
+        // name, so an alias whose chain ends in a CONTAINER never reached it.
+        requiredType = ResolveContainerShape(requiredType, origin);
+
+        // CONTAINER ELEMENT POSITIONS (PR #624 review, round 5). The emitter
+        // COERCES a literal into its declared ELEMENT type — `EmitCoerced`
+        // lowers `[…]` against `List<T>` to `TrulicList.Of<T>(…)` and
+        // `Some(x)` against `Option<T>` to `Option.Some<T>(…)` — so an
+        // element answers to T, not to the container, and a foreign variant
+        // there was a raw CS1503 / CS0029. Recursing through
+        // <see cref="CheckValueFlow"/> (not straight to the leaf) means an
+        // element reached through a match arm / if branch / table row is
+        // covered too, and a nested container (`List<List<T>>`) unwraps one
+        // level per recursion.
+        //
+        // The emitter's coercion table is enumerated exhaustively here — its
+        // other rows carry no union element type and are declined by
+        // construction: a string literal into Uuid/DateTime/Date/Time and an
+        // untyped `None` into `default(T)` place no variant; a list literal
+        // into `Bytes` lowers to `byte[]`, whose element type is never a
+        // union. `Map` has no literal form to coerce. `EmitterCoercionTable`
+        // (E2E) pins that enumeration so a new coercion row shows up as a
+        // missing cell rather than as another leaked CS id.
+        if (requiredType.TypeArgs.Count == 1)
+        {
+            switch (value)
+            {
+                case ListExpr listValue when string.Equals(requiredType.Name, "List", StringComparison.Ordinal):
+                    foreach (var element in listValue.Elements)
+                    {
+                        CheckValueFlow(
+                            element, requiredType.TypeArgs[0], $"the element type of {position}",
+                            scope, boundNames, origin);
+                    }
+                    return;
+                case SomeExpr someValue when string.Equals(requiredType.Name, "Option", StringComparison.Ordinal):
+                    CheckValueFlow(
+                        someValue.Value, requiredType.TypeArgs[0], $"the element type of {position}",
+                        scope, boundNames, origin);
+                    return;
+            }
+        }
+
+        var required = ResolveUnionEntry(requiredType.Name, origin);
+        if (required is null)
+            return;
+
+        var variantName = MatchArmSubsumption.VariantName(value);
+        // A bare name has no owner extractable (PatternUnionOwner yields null),
+        // so unqualified values decline here — positively determined only.
+        var ownerName = ExpressionTypes.PatternUnionOwner(value);
+        if (variantName is null || ownerName is null)
+            return;
+        // A dotted path rooted at an in-scope binding (`d.S`) — or at a name
+        // bound along the flow expansion (an arm payload binder, a block let)
+        // — is a member access on a value, not a variant reference, even when
+        // a same-named union exists.
+        if (RootDeclines(value, scope, boundNames))
+            return;
+        var owner = ResolveValueOwner(ownerName);
+        if (owner is null || !owner.Declares(variantName))
+            return;
+        // NOMINAL IDENTITY IS NOT ENOUGH (PR #624 review, round 12). Once the
+        // target resolves in its DECLARING module, the two sides can name
+        // different declarations that share a name — a consumer's own `Status`
+        // and a dependency's hidden `Status` — and comparing names alone
+        // equated them, so `Take(Status.Draft)` passed analysis and emitted
+        // CS1503. `SameAs` compares declaring module + name, the identity the
+        // shared owner now carries.
+        if (owner.SameAs(required))
+            return;
+
+        // Two DIFFERENT unions that share a name need module qualification, or
+        // the message reads "is a variant of 'Status', not of 'Status'" and
+        // names no fix the author can act on.
+        var nameCollision = string.Equals(owner.Name, required.Name, StringComparison.Ordinal);
+        var ownerLabel = nameCollision && owner.DeclaringModule is not null
+            ? $"{owner.DeclaringModule}.{owner.Name}"
+            : owner.Name;
+        var requiredLabel = nameCollision && required.DeclaringModule is not null
+            ? $"{required.DeclaringModule}.{required.Name}"
+            : required.Name;
+
+        // The required union may declare a SAME-NAMED variant (the #612 repro:
+        // both unions declare `Active`), in which case re-qualifying is the
+        // fix; otherwise the author needs a variant the required union has.
+        // Under a name collision re-qualifying cannot help — the spelling is
+        // already right and the declaration is wrong.
+        var fix = nameCollision
+            ? $"they are different declarations that share a name — the value must come from " +
+              $"'{requiredLabel}'"
+            : required.Declares(variantName)
+                ? $"qualify it with '{required.Name}'"
+                : $"use a variant of '{required.Name}'";
+        _diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.ForeignUnionVariantValue,
+            $"Value '{variantName}' is a variant of '{ownerLabel}', not of '{requiredLabel}' — the declared " +
+            $"union of {position}. The value can never be a '{requiredLabel}'; {fix}.",
+            DiagnosticSeverity.Error,
+            value.Location));
+    }
+
+    /// <summary>
+    /// The union / error domain a type NAME denotes, or null when it is not
+    /// one. Resolution routes through <see cref="VariantDomains.DomainOf(SymbolEntry?, SymbolTable)"/>
+    /// — the single owner of "type entry → variant domain" (#613) — so the
+    /// effective variants (extern faults, the injected <c>InvalidState</c>)
+    /// are the same set the exhaustiveness tier and TRULIC2098 see.
+    /// <c>includeErrorTypes</c> admits an <c>ErrorDecl</c> or built-in error
+    /// name on either side.
+    /// <para>
+    /// An ALIAS over a union resolves through its chain to the union it
+    /// renames (PR #624 review, round 6). A value position typed by
+    /// <c>type StatusAlias: Status</c> accepts exactly <c>Status</c>'s
+    /// variants — verified: the same-union spelling compiles clean, the
+    /// foreign one was a raw CS0029 — so declining here left a real leak.
+    /// This is the VALUE side only, and the asymmetry with the pattern twin
+    /// (which still declines an alias-typed subject) is deliberate: an
+    /// alias-typed <c>match</c> subject does not compile AT ALL today, even
+    /// with correct same-union patterns — the matrix records
+    /// <c>pattern/alias-of-union/bare-nullary</c> as CS0103 under #620 — so a
+    /// refusal there would not REPLACE a host error, it would add a second
+    /// error on a construct that is broken end to end. Here the legal
+    /// counterpart compiles clean, so the refusal is a true replacement. When
+    /// #620 makes alias-typed subjects lower, the twin should follow this
+    /// resolution. The walk is depth-capped, so a cyclic alias chain
+    /// terminates instead of hanging.
+    /// </para>
+    /// </summary>
+    private VariantDomain? ResolveUnionEntry(string typeName, ModuleDecl? origin)
+    {
+        // A type name written in a DEPENDENCY's declaration means whatever that
+        // module's import closure says it means. Resolving it in the consumer's
+        // scope was wrong in both directions (PR #624 review, rounds 8 and 10):
+        // it missed a name a selective import hid, and — once patched with a
+        // global name-only fallback — it missed it AGAIN as soon as any other
+        // module in the analysis set declared the same name, because a
+        // name-only index cannot say which declaration the dependency meant.
+        // The declaring module is not a guess: it comes from the resolved
+        // declaration itself (the callee's symbol entry, the field's owning
+        // shape), so resolution happens where the name was written and the
+        // question never becomes ambiguous.
+        if (origin is not null && !ReferenceEquals(origin, _currentModule))
+            return ResolveUnionInOrigin(typeName, origin);
+
+        var name = typeName;
+        for (var depth = 0; depth < AliasChainDepthCap; depth++)
+        {
+            var entry = ResolveTypeEntry(name, includeErrorTypes: true);
+            var domain = VariantDomains.DomainOf(entry, _symbols);
+            if (domain is not null)
+                return domain;
+            // A name that does not resolve locally — or resolves to something
+            // that is not a union (a shape, an entity, a built-in) — has its
+            // answer HERE, because `origin` already said this module is where
+            // the type was written. Reaching outside for a same-named union in
+            // an unrelated module would produce a false refusal naming a union
+            // the author never mentioned (PR #624 review, round 8).
+            if (entry?.Declaration is not TypeAliasDecl alias)
+                return null;
+            name = alias.BaseType.Name;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The domain <paramref name="typeName"/> denotes inside
+    /// <paramref name="origin"/>'s own scope — its declarations plus its direct
+    /// imports, selective import lists honoured. Alias chains are followed in
+    /// that same scope, so a parameter declared through an alias private to the
+    /// dependency (<c>type SA: Status</c>) still reaches its union.
+    /// </summary>
+    private VariantDomain? ResolveUnionInOrigin(string typeName, ModuleDecl origin)
+    {
+        var scope = OriginScopeOf(origin);
+        var name = typeName;
+        for (var depth = 0; depth < AliasChainDepthCap; depth++)
+        {
+            if (scope.LookupDomain(name) is { } domain)
+                return domain;
+            var baseRef = scope.LookupAliasBase(name);
+            if (baseRef is null)
+                return null;
+            name = baseRef.Name;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// The ONE gateway to the symbol table in this rule. Everything that
+    /// resolves a type NAME through <see cref="SymbolTable"/> — the target's
+    /// declared type, an alias hop, a shape/entity for a path segment, and the
+    /// VALUE'S QUALIFIER — goes through here, so the ambiguity guard cannot be
+    /// forgotten by a new caller the way it was for the value-owner path
+    /// (PR #624 review, round 13).
+    /// <para>
+    /// The set holds BARE declaration names, and that is all a caller can offer
+    /// on the value side: <see cref="ExpressionTypes.PatternUnionOwner"/> reads
+    /// <c>A.Status.Draft</c> as owner <c>Status</c>, dropping the qualifier. So
+    /// a module-qualified spelling of an ambiguous name declines too. That is a
+    /// deliberate decline, not a gap worth closing here — the guard can only
+    /// engage in a program that already carries <c>TRULIC2003</c> /
+    /// <c>TRULIC2082</c>, so it never costs a legal program anything
+    /// (<c>AmbiguityGuardConvergenceTests</c> asserts both halves). Teaching the
+    /// binder to report a module-qualified owner would be an owner-level change
+    /// with the pattern twin and arm typing riding on it.
+    /// </para>
+    /// </summary>
+    private SymbolEntry? ResolveTypeEntry(string typeName, bool includeErrorTypes = false)
+    {
+        if (_currentModule is not null && OriginScopeOf(_currentModule).IsAmbiguous(typeName))
+            return null;
+        return _symbols.ResolveType(typeName, includeErrorTypes);
+    }
+
+    /// <summary>
+    /// The FUNCTION-kind sibling of <see cref="ResolveTypeEntry"/>: the one
+    /// place this rule turns a written call target into a callee, guarded the
+    /// same way. A callee's declared PARAMETER type becomes the required union,
+    /// so an undetermined callee is an undetermined ownership claim — and the
+    /// evidence is stark: with two imported <c>Take</c>s the refusal appeared or
+    /// vanished purely with IMPORT ORDER, and in the order where it appeared the
+    /// emitted C# compiled clean (PR #624 review, round 14).
+    /// <para>
+    /// The guard lives HERE and not in <see cref="RejectionSites.ResolveCallee"/>
+    /// deliberately: that helper is shared with the rejection call-graph,
+    /// contract validation, taint, alias-mixing and narrowing analyzers, and
+    /// changing first-wins under them would silently move diagnostics this PR
+    /// has not reviewed. What is guarded is the QUESTION this rule asks of it.
+    /// </para>
+    /// <para>
+    /// The key is the SPELLING the author writes, because that is what the
+    /// symbol table registers and what the emitter lowers: a bare <c>Take</c>,
+    /// or the qualified <c>{alias}.{member}</c> pair. A qualifier is how an
+    /// author disambiguates a colliding bare name, so it must keep working —
+    /// and two modules sharing an alias only make a call undecidable for the
+    /// members they BOTH export. Unlike the value side, the qualifier survives
+    /// to this point, so the distinction is available (PR #624 review,
+    /// rounds 14 and 15).
+    /// </para>
+    /// </summary>
+    private FunctionDecl? ResolveCalleeEntry(
+        string? qualifier,
+        string name,
+        Dictionary<string, FunctionDecl> moduleFunctions,
+        out string? declaringModule)
+    {
+        declaringModule = null;
+        if (_currentModule is not null)
+        {
+            // The alias-qualified spelling the symbol table registers is
+            // `{alias}.{member}`, where the alias is the qualifier's LAST
+            // segment — the same fallback RejectionSites.ResolveCallee applies.
+            var spelling = qualifier is null
+                ? name
+                : LastPathSegment(qualifier) + "." + name;
+            if (OriginScopeOf(_currentModule).IsAmbiguousFunction(spelling))
+                return null;
+        }
+        return RejectionSites.ResolveCallee(
+            qualifier, name, _symbols, moduleFunctions, out declaringModule);
+    }
+
+    /// <summary>The last dotted segment of a module path — the alias an import
+    /// binds when it declares none, and the segment
+    /// <see cref="RejectionSites.ResolveCallee"/> falls back to.</summary>
+    private static string LastPathSegment(string path)
+    {
+        var index = path.LastIndexOf('.');
+        return index < 0 ? path : path.Substring(index + 1);
+    }
+
+    /// <summary>
+    /// One module's type-name scope: the variant domains it can see (the shared
+    /// owner's index, #613) and the alias chains visible alongside them. Built
+    /// per origin module and cached — a consumer typically has one or two
+    /// dependencies, and a module with no foreign-declared target never builds
+    /// one at all.
+    /// <para>
+    /// AMBIGUITY IS DECLINED, NOT RESOLVED. A name two visible declarations
+    /// claim — the module's own plus an import, or two imports — is
+    /// <c>TRULIC2003</c> / <c>TRULIC2082</c>, but those are REPORTED, not
+    /// halting: <c>SemanticAnalyzer.Analyze</c> has a single exit and runs type
+    /// checking regardless, and both the symbol table and
+    /// <see cref="VariantDomainIndex"/> are first-wins. Taking the first would
+    /// state an ownership claim that was never determined, on a non-overridable
+    /// error (PR #624 review, round 12). This is NOT the global name-only poison
+    /// round 10 retired: it is scoped to ONE module's actual visible scope, so
+    /// an unrelated module declaring the same name is still no obstacle.
+    /// </para>
+    /// <para>
+    /// The guard is part of the LOOKUP, not of its callers. Round 12 added it at
+    /// the required-type call sites and round 13 found the value-owner path
+    /// still unguarded — the same omission twice, because "remember to check the
+    /// set" is a rule a new resolution path cannot inherit. The backing maps are
+    /// private and the only way to read them is through
+    /// <see cref="LookupDomain"/> / <see cref="LookupAliasBase"/> /
+    /// <see cref="LookupAggregate"/>, each of which declines an ambiguous name
+    /// before answering. <c>AmbiguityGuardConvergenceTests</c> enumerates every
+    /// SYMBOL KIND this rule resolves and asserts each one declines.
+    /// </para>
+    /// <para>
+    /// The axis is the symbol KIND, not the call site. Round 13 enumerated
+    /// type-resolution entry points, so round 14's finding — an ambiguous
+    /// CALLEE, which is not a type — walked straight past it. This scope
+    /// therefore carries a claim set per kind: types and functions.
+    /// </para>
+    /// <para>
+    /// The ambiguity sets are NOT rebuilt here: they are the module's own
+    /// <see cref="SymbolTable.ContestedTypeNames"/> and
+    /// <see cref="SymbolTable.ContestedFunctionNames"/>, recorded by the table
+    /// at the same points that raise TRULIC2003 / TRULIC2082. Rounds 14, 15 and
+    /// 16 each found a different way a RECONSTRUCTION of "is this name
+    /// contested" diverged from <c>SymbolTable.ImportFrom</c> — the alias, the
+    /// (alias, member) key, and the type/function partition of a selective
+    /// import list. A copy that must agree with an owner but is maintained
+    /// beside it keeps diverging, so the copy is gone.
+    /// </para>
+    /// </summary>
+    private sealed class OriginScope
+    {
+        private readonly VariantDomainIndex _domains;
+        private readonly Dictionary<string, TypeRef> _aliasBases;
+        private readonly Dictionary<string, Aggregate> _aggregates;
+        private readonly HashSet<string> _ambiguous;
+        private readonly HashSet<string> _ambiguousFunctions;
+
+        internal OriginScope(
+            VariantDomainIndex domains,
+            Dictionary<string, TypeRef> aliasBases,
+            Dictionary<string, Aggregate> aggregates,
+            HashSet<string> ambiguous,
+            HashSet<string> ambiguousFunctions)
+        {
+            _domains = domains;
+            _aliasBases = aliasBases;
+            _aggregates = aggregates;
+            _ambiguous = ambiguous;
+            _ambiguousFunctions = ambiguousFunctions;
+        }
+
+        /// <summary>Whether the module's own symbol table refused a second
+        /// binding of this TYPE name — the table's answer, not a re-derivation
+        /// of it. Consulted by <c>TypeChecker.ResolveTypeEntry</c>.</summary>
+        public bool IsAmbiguous(string name) => _ambiguous.Contains(name);
+
+        /// <summary>Whether the module's own symbol table refused a second
+        /// binding of this call spelling — bare <c>Take</c> or qualified
+        /// <c>Shared.Take</c>, in the FUNCTION namespace. The table records
+        /// both forms and keeps the two namespaces apart, so the alias, the
+        /// member and the type/function partition are all its answer rather
+        /// than this rule's model of it (PR #624 review, rounds 14-16).</summary>
+        public bool IsAmbiguousFunction(string spelling) => _ambiguousFunctions.Contains(spelling);
+
+        /// <summary>The variant domain the name denotes here, or null when it
+        /// denotes none — or when two declarations claim it.</summary>
+        public VariantDomain? LookupDomain(string name) =>
+            _ambiguous.Contains(name) ? null : _domains.DomainOf(name);
+
+        /// <summary>The base type of the alias the name denotes here, or null —
+        /// same decline on ambiguity.</summary>
+        public TypeRef? LookupAliasBase(string name) =>
+            !_ambiguous.Contains(name) && _aliasBases.TryGetValue(name, out var baseRef)
+                ? baseRef
+                : null;
+
+        /// <summary>The shape / entity the name denotes here, with its declaring
+        /// module, or null — same decline on ambiguity.</summary>
+        public Aggregate? LookupAggregate(string name) =>
+            !_ambiguous.Contains(name) && _aggregates.TryGetValue(name, out var aggregate)
+                ? aggregate
+                : null;
+    }
+
+    /// <summary>A shape / entity visible to a module, with the module that
+    /// DECLARED it — so a path stepping into this type keeps resolving in the
+    /// vocabulary its fields were written in.</summary>
+    private sealed record Aggregate(IReadOnlyList<FieldDecl> Fields, ModuleDecl Owner);
+
+    private Dictionary<AstNode, OriginScope>? _originScopes;
+
+    private OriginScope OriginScopeOf(ModuleDecl origin)
+    {
+        _originScopes ??= new Dictionary<AstNode, OriginScope>(NodeIdentityComparer.Instance);
+        if (_originScopes.TryGetValue(origin, out var cached))
+            return cached;
+        // Reserve the slot before building: a cyclic import would otherwise
+        // recurse. Imports are acyclic (TRULIC2081) but that is another
+        // reported-not-halting check, so this must not depend on it.
+        var placeholder = new OriginScope(
+            new VariantDomainIndex([]),
+            new Dictionary<string, TypeRef>(StringComparer.Ordinal),
+            new Dictionary<string, Aggregate>(StringComparer.Ordinal),
+            new HashSet<string>(StringComparer.Ordinal),
+            new HashSet<string>(StringComparer.Ordinal));
+        _originScopes[origin] = placeholder;
+
+        var domains = VariantDomains.BuildIndex(origin, _allModules);
+
+        // The base TYPE REF, not its name: an alias may rename a CONTAINER
+        // (`type Amounts: List<Status>`), and dropping the type arguments here
+        // would lose the element type the value must answer to (round 9).
+        var aliasBases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        var aggregates = new Dictionary<string, Aggregate>(StringComparer.Ordinal);
+        // THE AMBIGUITY SETS ARE THE TABLE'S, NOT A COPY. When the analysis
+        // set's tables are available the origin's own table answers; without
+        // them only the checked module's table is in hand, and a foreign origin
+        // contributes nothing rather than a guess.
+        var originTable = _symbolTables is not null
+            && _symbolTables.TryGetValue(origin.Name, out var found)
+                ? found
+                : ReferenceEquals(origin, _currentModule) ? _symbols : null;
+        var ambiguous = originTable is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : new HashSet<string>(originTable.ContestedTypeNames, StringComparer.Ordinal);
+        var ambiguousFunctions = originTable is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : new HashSet<string>(originTable.ContestedFunctionNames, StringComparer.Ordinal);
+
+        void AddDeclarations(ModuleDecl module, HashSet<string>? nameFilter)
+        {
+            foreach (var declaration in module.Declarations)
+            {
+                var name = declaration switch
+                {
+                    TypeAliasDecl a => a.Name,
+                    ShapeDecl sh => sh.Name,
+                    EntityDecl e => e.Name,
+                    UnionDecl u => u.Name,
+                    ErrorDecl er => er.Name,
+                    _ => null,
+                };
+                if (name is null || (nameFilter is not null && !nameFilter.Contains(name)))
+                    continue;
+
+                switch (declaration)
+                {
+                    case TypeAliasDecl typeAlias when !aliasBases.ContainsKey(typeAlias.Name):
+                        aliasBases[typeAlias.Name] = typeAlias.BaseType;
+                        break;
+                    case ShapeDecl shape when !aggregates.ContainsKey(shape.Name):
+                        aggregates[shape.Name] = new Aggregate(shape.Fields, module);
+                        break;
+                    case EntityDecl entity when !aggregates.ContainsKey(entity.Name):
+                        aggregates[entity.Name] = new Aggregate(entity.Fields, module);
+                        break;
+                }
+            }
+        }
+
+        // Scope order mirrors VariantDomains.BuildIndex: the module's own
+        // declarations shadow imports, imports are not transitive.
+        AddDeclarations(origin, nameFilter: null);
+        if (_allModules is not null)
+        {
+            foreach (var import in origin.Imports)
+            {
+                foreach (var imported in _allModules)
+                {
+                    if (!string.Equals(imported.Name, import.ModulePath, StringComparison.Ordinal)
+                        || ReferenceEquals(imported, origin))
+                    {
+                        continue;
+                    }
+                    AddDeclarations(
+                        imported,
+                        import.TypeList.Count > 0
+                            ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                            : null);
+                }
+            }
+        }
+
+        var scope = new OriginScope(
+            domains, aliasBases, aggregates, ambiguous, ambiguousFunctions);
+        _originScopes[origin] = scope;
+        return scope;
+    }
+
+    /// <summary>The analysis-set module with this name, or null — the hop from
+    /// a resolved symbol entry's declaring module NAME to its AST.</summary>
+    private ModuleDecl? ModuleNamed(string? moduleName)
+    {
+        if (moduleName is null)
+            return null;
+        if (_currentModule is not null
+            && string.Equals(_currentModule.Name, moduleName, StringComparison.Ordinal))
+        {
+            return _currentModule;
+        }
+        if (_allModules is null)
+            return null;
+        foreach (var module in _allModules)
+            if (string.Equals(module.Name, moduleName, StringComparison.Ordinal))
+                return module;
+        return null;
+    }
+
+    /// <summary>The module being checked — the origin for every type name the
+    /// author wrote HERE, and the identity that tells a foreign origin from a
+    /// local one.</summary>
+    private ModuleDecl? _currentModule;
+
+    /// <summary>
+    /// The union / error domain a VALUE'S QUALIFIER denotes — DIRECT resolution
+    /// only, never through an alias chain (PR #624 review, round 7).
+    /// <para>
+    /// The asymmetry with <see cref="ResolveUnionEntry"/> is the point. A
+    /// TARGET typed by <c>type SA: Status</c> genuinely accepts <c>Status</c>'s
+    /// variants — the alias renames the union — but a VALUE written
+    /// <c>SA.Draft</c> denotes NOTHING: an alias emits as a wrapper type with
+    /// no static variant members, so the spelling is CS0117 whatever the
+    /// target is (verified in both directions — it fails even when the target
+    /// IS <c>Status</c>). Attributing it to <c>Status</c> made this rule state
+    /// a falsehood ("'Draft' is a variant of 'Status'") on a program whose
+    /// real defect is the bad qualifier — #592's territory, and not something
+    /// a non-overridable error may claim. Round 6 introduced that over-fire by
+    /// sharing one resolver for both sides; the two questions are now
+    /// separate.
+    /// </para>
+    /// </summary>
+    private VariantDomain? ResolveValueOwner(string ownerName) =>
+        ResolveValueOwner(ownerName, out _);
+
+    /// <summary>As <see cref="ResolveValueOwner(string)"/>, additionally
+    /// reporting the module that DECLARED the union — the origin its variants'
+    /// PAYLOAD field types are written in, which is a target-side question even
+    /// though the union itself was reached from a value.</summary>
+    private VariantDomain? ResolveValueOwner(string ownerName, out ModuleDecl? declaringModule)
+    {
+        // Round 13: the value side runs the SAME guard as the target side. Two
+        // visible unions named `Status` make `Status.Draft` an undetermined
+        // owner, and claiming it belongs to whichever import landed first is the
+        // ownership claim the #598 rule forbids. Declining an ambiguous owner is
+        // NOT alias following — this lookup is still DIRECT, so the value/target
+        // asymmetry is untouched.
+        var entry = ResolveTypeEntry(ownerName, includeErrorTypes: true);
+        declaringModule = entry is null ? null : ModuleNamed(entry.ModuleName);
+        return VariantDomains.DomainOf(entry, _symbols);
+    }
+
+    /// <summary>Mirrors <c>ModuleAnalysis.ResolveBaseTypeName</c>'s cap so a
+    /// cyclic alias chain terminates.</summary>
+    private const int AliasChainDepthCap = 32;
+
+    private static FieldDecl? FindField(UnionVariant variant, string name)
+    {
+        for (var i = 0; i < variant.Fields.Count; i++)
+        {
+            if (string.Equals(variant.Fields[i].Name, name, StringComparison.Ordinal))
+                return variant.Fields[i];
+        }
+        return null;
+    }
+
+    /// <summary>Whether a qualified value's ROOT segment names an in-scope
+    /// binding — making the whole expression a value path, not a type-qualified
+    /// variant reference.</summary>
+    private static bool RootIsInScope(AstNode value, IReadOnlyDictionary<string, string> scope) =>
+        value switch
+        {
+            QualifiedIdentifierExpr q when q.Parts.Count >= 1 => scope.ContainsKey(q.Parts[0]),
+            CallExpr c => RootIsInScope(c.Target, scope),
+            MemberAccessExpr m => RootIsInScope(m.Object, scope),
+            IdentifierExpr id => scope.ContainsKey(id.Name),
+            _ => false,
+        };
+
+    /// <summary>As <see cref="RootIsInScope"/>, additionally declining a root
+    /// bound along the flow expansion (arm binders, table-row binders, block
+    /// lets) — names this check refuses to judge rather than type.</summary>
+    private static bool RootDeclines(
+        AstNode value, IReadOnlyDictionary<string, string> scope, HashSet<string>? boundNames)
+    {
+        if (RootIsInScope(value, scope))
+            return true;
+        if (boundNames is null || boundNames.Count == 0)
+            return false;
+        return value switch
+        {
+            QualifiedIdentifierExpr q when q.Parts.Count >= 1 => boundNames.Contains(q.Parts[0]),
+            CallExpr c => RootDeclines(c.Target, scope, boundNames),
+            MemberAccessExpr m => RootDeclines(m.Object, scope, boundNames),
+            IdentifierExpr id => boundNames.Contains(id.Name),
+            _ => false,
+        };
+    }
+
+    /// <summary>Collects every annotated <c>let</c> under a root, keyed by its
+    /// initializer node's REFERENCE identity. Rides on the single owned
+    /// traversal (<see cref="AstWalk.Children"/>).</summary>
+    private static void CollectAnnotatedLets(AstNode node, Dictionary<AstNode, LetStatement> map)
+    {
+        if (node is LetStatement { TypeAnnotation: not null } let)
+            map[let.Value] = let;
+        foreach (var child in AstWalk.Children(node))
+            CollectAnnotatedLets(child, map);
+    }
+
+    /// <summary>Reference-identity comparer: AST nodes are value-equal
+    /// records, so identical initializers would otherwise collide.</summary>
+    private sealed class NodeIdentityComparer : IEqualityComparer<AstNode>
+    {
+        public static readonly NodeIdentityComparer Instance = new();
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(AstNode obj) =>
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+
+    /// <summary>
+    /// The declared type an INDEXED assignment path writes to. Each segment
+    /// resolves its declared field type; an INDEXED segment then steps into
+    /// the collection's element type — <c>List&lt;T&gt;</c> yields <c>T</c> and
+    /// <c>Map&lt;K, V&gt;</c> yields <c>V</c>, matching what
+    /// <c>SetItem</c> / <c>UpdateItem</c> assign. Null when a segment's field
+    /// is not visible, or when an indexed segment's field is not a container
+    /// carrying an element type (a <c>Bytes</c> index, an unresolved generic):
+    /// no element type is knowable there, so that path still declines — the
+    /// one residual, and it is about the CONTAINER, not about indexing.
+    /// </summary>
+    private TypeRef? ResolveIndexedPathType(
+        string rootTypeName,
+        IReadOnlyList<PathSegment> segments,
+        ModuleAnalysis analysis,
+        out ModuleDecl? origin)
+    {
+        var currentName = rootTypeName;
+        TypeRef? current = null;
+        origin = _currentModule;
+        foreach (var segment in segments)
+        {
+            // Thread the running origin INTO the next segment, so a path that
+            // steps through a dependency's private type keeps resolving there
+            // (round 12) — the same reason the plain path walk carries it.
+            current = ResolveAssignmentPathType(
+                currentName, [segment.FieldName], analysis, out origin, rootOrigin: origin);
+            if (current is null)
+                return null;
+            if (segment.Index is not null)
+            {
+                // The field may be typed by an ALIAS over a container
+                // (`type Amounts: List<Status>`), so resolve the container
+                // shape before stepping into its element — the same
+                // round-9 lesson as the value-side unwrap. The alias belongs to
+                // the module that declared the field, so it resolves there.
+                current = ElementTypeOf(ResolveContainerShape(current, origin));
+                if (current is null)
+                    return null;
+            }
+            currentName = current.Name;
+        }
+        return current;
+    }
+
+    /// <summary>
+    /// The <c>type parameter → type argument</c> map a generic construction
+    /// establishes, or null when there is nothing to substitute (a
+    /// non-generic declaration, a bare reference, or an arity mismatch — the
+    /// latter is <c>TRULIC2019</c>'s to report, and substituting a partial
+    /// map here would invent types the author did not write).
+    /// </summary>
+    private static Dictionary<string, TypeRef>? BuildTypeSubstitution(
+        AstNode declaration, TypeRef written)
+    {
+        var typeParams = declaration switch
+        {
+            ShapeDecl shape => shape.TypeParams,
+            EntityDecl entity => entity.TypeParams,
+            UnionDecl union => union.TypeParams,
+            _ => null,
+        };
+        if (typeParams is null || typeParams.Count == 0 || written.TypeArgs.Count != typeParams.Count)
+            return null;
+
+        var map = new Dictionary<string, TypeRef>(typeParams.Count, StringComparer.Ordinal);
+        for (var i = 0; i < typeParams.Count; i++)
+            map[typeParams[i]] = written.TypeArgs[i];
+        return map;
+    }
+
+    /// <summary>Applies a type substitution through a declared type, so a
+    /// field typed <c>T</c> becomes the concrete argument and one typed
+    /// <c>List&lt;T&gt;</c> keeps its shape with the argument substituted.</summary>
+    private static TypeRef Substitute(TypeRef type, Dictionary<string, TypeRef>? substitution)
+    {
+        if (substitution is null)
+            return type;
+        if (type.TypeArgs.Count == 0)
+            return substitution.TryGetValue(type.Name, out var concrete) ? concrete : type;
+
+        var args = new List<TypeRef>(type.TypeArgs.Count);
+        var changed = false;
+        foreach (var arg in type.TypeArgs)
+        {
+            var substituted = Substitute(arg, substitution);
+            changed |= !ReferenceEquals(substituted, arg);
+            args.Add(substituted);
+        }
+        return changed ? type with { TypeArgs = args } : type;
+    }
+
+    /// <summary>
+    /// The container a declared type denotes, following alias chains until a
+    /// type carrying TYPE ARGUMENTS is reached — so a position typed
+    /// <c>Amounts</c> (<c>type Amounts: List&lt;Status&gt;</c>) answers to
+    /// <c>List&lt;Status&gt;</c> and its elements to <c>Status</c>. Returns
+    /// the input unchanged when the chain reaches no container (the ordinary
+    /// union case, where <see cref="ResolveUnionEntry"/> takes over), so this
+    /// is purely additive to the union path. TARGET side only, like every
+    /// other alias traversal here: a value's qualifier is never followed
+    /// through an alias (round 7).
+    /// </summary>
+    private TypeRef ResolveContainerShape(TypeRef declared, ModuleDecl? origin)
+    {
+        // Foreign-declared types resolve their aliases in the module that WROTE
+        // them, exactly as the union path does (round 10) — the alias may be
+        // private to that dependency, and a same-named alias here or in an
+        // unrelated module must not answer for it.
+        var foreign = origin is not null && !ReferenceEquals(origin, _currentModule)
+            ? OriginScopeOf(origin)
+            : null;
+
+        var current = declared;
+        for (var depth = 0; depth < AliasChainDepthCap; depth++)
+        {
+            if (current.TypeArgs.Count > 0)
+                return current;
+
+            if (foreign is not null)
+            {
+                var foreignBase = foreign.LookupAliasBase(current.Name);
+                if (foreignBase is null)
+                    return declared;
+                current = foreignBase;
+                continue;
+            }
+
+            if (ResolveTypeEntry(current.Name)?.Declaration is TypeAliasDecl alias)
+            {
+                current = alias.BaseType;
+                continue;
+            }
+
+            return declared;
+        }
+        return declared;
+    }
+
+    /// <summary>The type an INDEX into <paramref name="container"/> yields —
+    /// a list's element or a map's value — or null when the type carries no
+    /// indexable element type.</summary>
+    private static TypeRef? ElementTypeOf(TypeRef container) => container switch
+    {
+        { Name: "List", TypeArgs.Count: 1 } => container.TypeArgs[0],
+        { Name: "Map", TypeArgs.Count: 2 } => container.TypeArgs[1],
+        _ => null,
+    };
+
+    /// <summary>
+    /// The declared type at the end of an assignment path (<c>S</c>, or a deep
+    /// <c>A.B</c>) whose root object has type <paramref name="rootTypeName"/>.
+    /// Returns the FULL <see cref="TypeRef"/> — container type arguments
+    /// included — by preferring the declared <c>FieldDecl.Type</c> of each
+    /// segment, so a <c>List&lt;Status&gt;</c> field keeps its element type
+    /// (PR #624 review, round 5: resolving to the bare name "List" made every
+    /// element position undecidable). A segment whose declaration is not a
+    /// visible shape / entity field falls back to the binder's name-only
+    /// member index, wrapped as an argument-less <c>TypeRef</c> — the one rule
+    /// still applies, and only its container-element half declines there,
+    /// because no element type is knowable. Null when a segment does not
+    /// resolve at all — that path declines entirely, as before.
+    /// </summary>
+    private TypeRef? ResolveAssignmentPathType(
+        string rootTypeName,
+        IReadOnlyList<string> path,
+        ModuleAnalysis analysis,
+        out ModuleDecl? origin,
+        ModuleDecl? rootOrigin = null)
+    {
+        var currentName = rootTypeName;
+        TypeRef? current = null;
+        origin = rootOrigin ?? _currentModule;
+        foreach (var segment in path)
+        {
+            // EVERY segment resolves in the module that declared the type it
+            // steps through, not just the first (PR #624 review, round 12).
+            // `outer with { In.V: … }` over a selectively imported `Outer` whose
+            // field type `Inner` was never selected used to lose the origin
+            // after hop 1, fail to resolve `Inner` in the consumer's table, and
+            // decline the whole path — leaking CS0029.
+            var aggregate = ResolveAggregate(currentName, origin);
+            var declared = aggregate?.Fields.FirstOrDefault(f =>
+                string.Equals(f.Name, segment, StringComparison.Ordinal))?.Type;
+            if (declared is not null)
+            {
+                // The field's type name is written in the vocabulary of the
+                // module that DECLARED the shape / entity, which need not be
+                // this one — an imported `Doc { S: Status }` types `S` by the
+                // dependency's `Status` even when a selective import kept that
+                // name out of here (round 10).
+                origin = aggregate!.Owner;
+                current = declared;
+                currentName = declared.Name;
+                continue;
+            }
+
+            // The binder's name-only member index resolves over THIS module's
+            // import closure, so it can only answer for a LOCAL origin; asking
+            // it about a dependency's private type would answer in the wrong
+            // vocabulary.
+            var next = origin is null || ReferenceEquals(origin, _currentModule)
+                ? ExpressionTypes.ResolveMember(currentName, segment, analysis)
+                : null;
+            if (next is null)
+            {
+                origin = null;
+                return null;
+            }
+            origin = _currentModule;
+            current = TypeRef.Simple(next);
+            currentName = next;
+        }
+        return current;
+    }
+
+    /// <summary>
+    /// The shape / entity <paramref name="typeName"/> denotes, with the module
+    /// that declared it. A LOCAL origin resolves through the symbol table (the
+    /// import closure it already models); a FOREIGN origin resolves through
+    /// that module's own scope, so a dependency-private type a selective import
+    /// never exported is still reachable. An ambiguous name declines on both
+    /// paths — first-wins would attribute fields that were never determined.
+    /// </summary>
+    private Aggregate? ResolveAggregate(string typeName, ModuleDecl? origin)
+    {
+        if (origin is null || ReferenceEquals(origin, _currentModule))
+        {
+            var entry = ResolveTypeEntry(typeName);
+            var fields = entry?.Declaration switch
+            {
+                ShapeDecl shape => shape.Fields,
+                EntityDecl entity => entity.Fields,
+                _ => null,
+            };
+            if (fields is null)
+                return null;
+            var owner = ModuleNamed(entry!.ModuleName) ?? _currentModule;
+            return owner is null ? null : new Aggregate(fields, owner);
+        }
+
+        return OriginScopeOf(origin).LookupAggregate(typeName);
+    }
+}

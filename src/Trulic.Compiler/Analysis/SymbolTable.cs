@@ -48,9 +48,40 @@ public sealed class SymbolTable
     private readonly Dictionary<string, SymbolEntry> _types = new();
     private readonly Dictionary<string, SymbolEntry> _functions = new();
     private readonly List<Diagnostic> _diagnostics = new();
+    private readonly HashSet<string> _contestedTypeNames = new(System.StringComparer.Ordinal);
+    private readonly HashSet<string> _contestedFunctionNames = new(System.StringComparer.Ordinal);
 
     public string ModuleName { get; }
     public IReadOnlyList<Diagnostic> Diagnostics => _diagnostics;
+
+    /// <summary>
+    /// Every TYPE name whose binding here is UNDETERMINED — a name a second
+    /// declaration tried to bind and could not, plus the <c>{alias}.{name}</c>
+    /// spelling that a bare collision leaves resolving by import order. The
+    /// table keeps the FIRST binding and reports TRULIC2003 / TRULIC2082; which
+    /// one it kept is an artefact of declaration and import order, so a consumer
+    /// that must not attribute an undetermined name reads this and declines.
+    /// <para>
+    /// The contract is "cannot be relied on to denote one declaration", not the
+    /// narrower "was refused a binding": when a bare name collides, the losing
+    /// import never even attempts its qualified spelling, yet that spelling is
+    /// exactly as undecidable. Both namespaces record it.
+    /// </para>
+    /// <para>
+    /// Recorded at exactly the points that raise the collision diagnostic, so
+    /// the two cannot drift. This exists because re-deriving "is this name
+    /// contested" from module declarations plus selection lists diverged from
+    /// <see cref="ImportFrom"/> three review rounds running (PR #624, rounds
+    /// 14-16): the reconstruction has to model the alias, the member, and the
+    /// type/function partition, and it got each of them wrong in turn.
+    /// </para>
+    /// </summary>
+    public IReadOnlyCollection<string> ContestedTypeNames => _contestedTypeNames;
+
+    /// <summary>Every FUNCTION name a second declaration tried to bind here and
+    /// could not. See <see cref="ContestedTypeNames"/>; the two namespaces are
+    /// separate, which is itself a thing reconstruction kept getting wrong.</summary>
+    public IReadOnlyCollection<string> ContestedFunctionNames => _contestedFunctionNames;
 
     public SymbolTable(string moduleName)
     {
@@ -169,6 +200,17 @@ public sealed class SymbolTable
 
             if (_types.TryGetValue(name, out var existingType))
             {
+                _contestedTypeNames.Add(name);
+                // The alias-qualified spelling is undecidable for the same
+                // reason as on the function side: this import's
+                // `{alias}.{name}` is never registered (the `continue` below),
+                // so `Shared.Status` silently denotes whichever module was
+                // imported first. Reachable — a CONSTRUCT type is the one type
+                // position whose name may carry a qualifier, and TRULIC2099
+                // fired there on an undetermined declaration (Copilot,
+                // round 17). The eight declared-type positions are parse errors,
+                // so this is the whole of it.
+                _contestedTypeNames.Add($"{alias}.{name}");
                 _diagnostics.Add(CollisionDiagnostic(
                     "type", name, existingType.ModuleName, sourceModule.ModuleName, location));
                 continue;
@@ -180,6 +222,7 @@ public sealed class SymbolTable
             var qualifiedName = $"{alias}.{name}";
             if (_types.ContainsKey(qualifiedName))
             {
+                _contestedTypeNames.Add(qualifiedName);
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DuplicateDeclaration,
                     $"Imported type with qualified name '{qualifiedName}' conflicts with an existing declaration",
@@ -222,6 +265,12 @@ public sealed class SymbolTable
 
             if (_functions.TryGetValue(name, out var existingFunc))
             {
+                _contestedFunctionNames.Add(name);
+                // A contested BARE name also makes the alias-qualified spelling
+                // undecidable: this import's `{alias}.{name}` is never
+                // registered (the `continue` below), so the qualified form
+                // silently resolves to whichever module was imported first.
+                _contestedFunctionNames.Add($"{alias}.{name}");
                 _diagnostics.Add(CollisionDiagnostic(
                     "function", name, existingFunc.ModuleName, sourceModule.ModuleName, location));
                 continue;
@@ -233,6 +282,7 @@ public sealed class SymbolTable
             var qualifiedName = $"{alias}.{name}";
             if (_functions.ContainsKey(qualifiedName))
             {
+                _contestedFunctionNames.Add(qualifiedName);
                 _diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.DuplicateDeclaration,
                     $"Imported function with qualified name '{qualifiedName}' conflicts with an existing declaration",
@@ -365,6 +415,7 @@ public sealed class SymbolTable
     {
         if (_types.ContainsKey(name))
         {
+            _contestedTypeNames.Add(name);
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.DuplicateDeclaration,
                 $"Duplicate type declaration '{name}'",
@@ -380,6 +431,7 @@ public sealed class SymbolTable
     {
         if (_functions.ContainsKey(name))
         {
+            _contestedFunctionNames.Add(name);
             _diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.DuplicateDeclaration,
                 $"Duplicate function declaration '{name}'",

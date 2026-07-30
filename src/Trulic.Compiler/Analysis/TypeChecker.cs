@@ -5,9 +5,11 @@ namespace Trulic.Compiler.Analysis;
 
 /// <summary>
 /// Validates type references, trait conformance, function signatures,
-/// capabilities, example fields, and with-expression field names.
+/// capabilities, example fields, with-expression field names, and
+/// union-typed value assignability (the foreign-variant-in-value-position
+/// refusal, #612 — see <c>TypeChecker.ForeignVariantValues.cs</c>).
 /// </summary>
-public sealed class TypeChecker
+public sealed partial class TypeChecker
 {
     // Seed was withdrawn (ADR-0017): its only documented consumption API
     // (Seed.nextInteger via tuple destructuring) never existed, so `using [Seed]`
@@ -18,12 +20,45 @@ public sealed class TypeChecker
     };
 
     private readonly SymbolTable _symbols;
+    private readonly IReadOnlyList<ModuleDecl>? _allModules;
+    private readonly IReadOnlyDictionary<string, SymbolTable>? _symbolTables;
     private readonly List<Diagnostic> _diagnostics = new();
     private readonly HashSet<string> _typeParamsInScope = new();
 
     public TypeChecker(SymbolTable symbols)
+        : this(symbols, allModules: null)
+    {
+    }
+
+    /// <summary>
+    /// <paramref name="allModules"/> is the analysis set (the module plus its
+    /// import closure), used by the foreign-variant value check (#612) to type
+    /// members declared in imported modules. Null falls back to the module
+    /// being checked alone.
+    /// </summary>
+    public TypeChecker(SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules)
+        : this(symbols, allModules, symbolTables: null)
+    {
+    }
+
+    /// <summary>
+    /// <paramref name="symbolTables"/> is every analysed module's table, keyed
+    /// by module name. The foreign-variant value check reads each one's
+    /// <see cref="SymbolTable.ContestedTypeNames"/> /
+    /// <see cref="SymbolTable.ContestedFunctionNames"/> so it can DECLINE a
+    /// name whose binding was undetermined, instead of re-deriving import
+    /// resolution alongside the table and diverging from it (PR #624, round 16).
+    /// Null leaves only the checked module's own table available, which is what
+    /// the single-module test constructors get.
+    /// </summary>
+    public TypeChecker(
+        SymbolTable symbols,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, SymbolTable>? symbolTables)
     {
         _symbols = symbols;
+        _allModules = allModules;
+        _symbolTables = symbolTables;
     }
 
     public IReadOnlyList<Diagnostic> Check(ModuleDecl module)
@@ -64,6 +99,10 @@ public sealed class TypeChecker
         // Rejection call-graph analysis: check rejection type compatibility across calls
         CheckRejectionCallGraph(module);
         CheckProjectionRejections(module);
+
+        // Foreign-variant value positions (#612): a variant of union A used as
+        // a value where union B is required. See TypeChecker.ForeignVariantValues.cs.
+        CheckForeignVariantValues(module);
 
         return _diagnostics;
     }

@@ -965,6 +965,62 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ForeignUnionVariantPattern = "TRULIC2098";
 
+    /// <summary>
+    /// A variant of one union is used as a VALUE where another union's type is
+    /// required (#612): <c>d with { S: Other.Active }</c> against a
+    /// <c>Status</c>-typed field, <c>return Other.Draft</c> from a
+    /// <c>Status</c>-returning function (explicit, or implicit via any
+    /// returning trailing expression — body, if-statement branch, or
+    /// statement-match arm block), an annotated <c>let</c>, a construction
+    /// field, a call argument against a union-typed parameter, a variant
+    /// payload field, a transition arrow's own <c>with { … }</c> update, a
+    /// verification input (function verify arguments, transition verify entry
+    /// arguments, projection verify events), an <c>example</c> field, or a
+    /// projection <c>init</c> field — including a value that flows there
+    /// through match / if / table results, and an ELEMENT of a typed
+    /// container in any of those positions (a <c>List&lt;T&gt;</c> literal
+    /// element, an <c>Option&lt;T&gt;</c> <c>Some</c> value), which the
+    /// emitter coerces to the declared element type. An error
+    /// union's variant in a plain-union position is the same refusal. A variant
+    /// value only fits its own union — the program cannot build — but the
+    /// mismatch previously passed <c>compile check</c> and surfaced as a raw
+    /// Roslyn CS0029/CS1503 over generated C# the author never wrote. Reported
+    /// here instead, naming the variant, the union it belongs to, and the
+    /// required union — the same shape <see cref="ClosedRejectionSetViolation"/>
+    /// (TRULIC3004), <see cref="ForeignUnionVariantPattern"/> (TRULIC2098), and
+    /// <see cref="InvalidTransitionState"/> (TRULIC2006) use.
+    /// <para>
+    /// SCOPE: both sides must be POSITIVELY determined (the #598 rule). The
+    /// value must be a union-qualified variant reference whose qualifier
+    /// resolves DIRECTLY to a union declaring the variant; the target's
+    /// declared type must resolve to a union — through alias chains, container
+    /// element types, generic instantiation, and every segment of a field path
+    /// — resolved in the module that DECLARED that type (a callee's parameter,
+    /// an imported shape's field), so a name a selective import hides is still
+    /// read in the vocabulary it was written in. The two sides are compared by
+    /// DECLARING MODULE AND NAME, so a consumer's own <c>Status</c> is not the
+    /// dependency's <c>Status</c>; and any SYMBOL two visible declarations claim
+    /// — a type, a callee, a module alias, a transition entry — is declined
+    /// outright, because taking the first would state ownership that was never
+    /// determined (and, for a callee, would make the verdict depend on import
+    /// order). What is skipped, never guessed
+    /// at: a value whose own type would have to be INFERRED (a call result, an
+    /// indexer read, a computed expression), a bare variant name, an
+    /// alias-QUALIFIED value (<c>SA.Draft</c> denotes nothing — #629), a
+    /// variant the named union does not declare (#592), and a target that
+    /// resolves to no union. The pattern-position twin is TRULIC2098; the
+    /// transition-arrow twin is TRULIC2006.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable: membership is by numeric range, and
+    /// only the three deliberately-overridable band-2 codes are named in
+    /// <c>ConfigSeverityPolicy.trulic</c> — everything else in the band falls
+    /// through its <c>(2, _) =&gt; false</c> row. A severity knob would ship
+    /// uncompilable host code.
+    /// </para>
+    /// </summary>
+    public const string ForeignUnionVariantValue = "TRULIC2099";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

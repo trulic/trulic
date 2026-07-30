@@ -372,10 +372,9 @@ internal static class MatrixCells
     // with-update, and construction field — crossed with where the variant
     // comes from (the declared union, a foreign union, an error union).
     //
-    // Excluded, with reasons: call arguments and variant payload fields are
-    // the same assignability question at two more sites (#612 lists them);
-    // they join when #612's fix names the owning check, so the matrix pins
-    // the decided vocabulary rather than guessing it.
+    // Call arguments and variant payload fields joined with #612's fix
+    // (TRULIC2099 owns value-position assignability), completing the
+    // position axis. No exclusions remain in this family.
     // ---------------------------------------------------------------------
     private static IEnumerable<MatrixCell> ValuePositions()
     {
@@ -426,7 +425,7 @@ internal static class MatrixCells
             {
               return Other.Active;
             }
-            """), expectLegal: false);
+            """), expectLegal: false, requiredCode: "TRULIC2099");
 
         yield return new MatrixCell("value/return/error-as-union", Module("""
             pure F(flag: Boolean): Status
@@ -436,7 +435,7 @@ internal static class MatrixCells
             {
               return Rej.Nope;
             }
-            """), expectLegal: false);
+            """), expectLegal: false, requiredCode: "TRULIC2099");
 
         yield return new MatrixCell("value/with-update/same-union", Module("""
             pure F(d: Doc): Doc
@@ -456,7 +455,7 @@ internal static class MatrixCells
             {
               return d with { S: Other.Active };
             }
-            """), expectLegal: false);
+            """), expectLegal: false, requiredCode: "TRULIC2099");
 
         yield return new MatrixCell("value/construct-field/same-union", Module("""
             pure F(flag: Boolean): Doc
@@ -476,7 +475,704 @@ internal static class MatrixCells
             {
               return Doc { S: Other.Active };
             }
-            """), expectLegal: false);
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        const string callTarget = """
+            pure Weight(s: Status): Integer
+              verify "weighs" {
+                (Status.Draft) is 1
+              }
+            {
+              return 1;
+            }
+            """;
+
+        yield return new MatrixCell("value/call-argument/same-union", Module(callTarget + """
+
+            pure F(flag: Boolean): Integer
+              verify "smoke" {
+                (true) is 1
+              }
+            {
+              return Weight(Status.Draft);
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/call-argument/foreign-union", Module(callTarget + """
+
+            pure F(flag: Boolean): Integer
+              verify "smoke" {
+                (true) is 1
+              }
+            {
+              return Weight(Other.Nix);
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        const string wrapUnion = """
+            union Wrap {
+              Boxed(Inner: Status)
+            }
+            """;
+
+        yield return new MatrixCell("value/payload-field/same-union", Module(wrapUnion + """
+
+            pure F(flag: Boolean): Wrap
+              verify "smoke" {
+                (true) is Wrap.Boxed { Inner: Status.Draft }
+              }
+            {
+              return Wrap.Boxed(Status.Draft);
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/payload-field/foreign-union", Module(wrapUnion + """
+
+            pure F(flag: Boolean): Wrap
+              verify "smoke" {
+                (true) is Wrap.Boxed { Inner: Status.Draft }
+              }
+            {
+              return Wrap.Boxed(Other.Nix);
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        // Implicit returns (the body's trailing expression statement),
+        // annotated lets, example-block fields, and projection init fields —
+        // the round-2 positions (PR #624 review).
+        yield return new MatrixCell("value/implicit-return/same-union", Module("""
+            pure F(flag: Boolean): Status
+              verify "smoke" {
+                (true) is Status.Draft
+              }
+            {
+              Status.Draft;
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/implicit-return/foreign-union", Module("""
+            pure F(flag: Boolean): Status
+              verify "smoke" {
+                (true) is Status.Draft
+              }
+            {
+              Other.Draft;
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        yield return new MatrixCell("value/annotated-let/same-union", Module("""
+            pure F(flag: Boolean): Status
+              verify "smoke" {
+                (true) is Status.Active
+              }
+            {
+              let s: Status = Status.Active;
+              return s;
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/annotated-let/foreign-union", Module("""
+            pure F(flag: Boolean): Status
+              verify "smoke" {
+                (true) is Status.Active
+              }
+            {
+              let s: Status = Other.Active;
+              return s;
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        const string examplePreamble = """
+            union Other {
+              Draft
+              Active
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+            """;
+
+        yield return new MatrixCell("value/example-field/same-union", $$"""
+            module Matrix.Cell
+
+            {{examplePreamble}}
+
+            shape Doc {
+              S: Status
+
+              example Start {
+                S: Status.Draft
+              }
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("value/example-field/foreign-union", $$"""
+            module Matrix.Cell
+
+            {{examplePreamble}}
+
+            shape Doc {
+              S: Status
+
+              example Start {
+                S: Other.Draft
+              }
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2099");
+
+        const string projectionPreamble = """
+            union Ev {
+              Reset
+              Bump
+            }
+
+            union Other {
+              Nix
+            }
+
+            shape Counter {
+              Latest: Ev
+            }
+            """;
+
+        yield return new MatrixCell("value/projection-init/same-union", $$"""
+            module Matrix.Cell
+
+            {{projectionPreamble}}
+
+            projection Counter handles Ev {
+              init {
+                Latest: Ev.Reset,
+              }
+
+              when Bump(e) {
+                return state;
+              }
+
+              when Reset(e) {
+                return state;
+              }
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("value/projection-init/foreign-union", $$"""
+            module Matrix.Cell
+
+            {{projectionPreamble}}
+
+            projection Counter handles Ev {
+              init {
+                Latest: Other.Nix,
+              }
+
+              when Bump(e) {
+                return state;
+              }
+
+              when Reset(e) {
+                return state;
+              }
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2099");
+
+        // #629: an alias-QUALIFIED variant value. Legal by intent — an alias
+        // renames the union, so `SA.Draft` should denote `Status.Draft` — but
+        // codegen emits it verbatim against a wrapper type with no static
+        // variant members (CS0117), in BOTH directions. Deliberately NOT
+        // TRULIC2099's business: the value denotes no variant at all, so
+        // claiming an owning union would be a falsehood.
+        yield return new MatrixCell("value/alias-qualified-value/same-union", Module("""
+            type StatusAlias: Status
+
+            pure F(flag: Boolean): Status
+              verify "smoke" {
+                (true) is Status.Draft
+              }
+            {
+              return StatusAlias.Draft;
+            }
+            """), expectLegal: true);
+
+        // Round-7 positions (PR #624 review): a declared dependency type behind
+        // a SELECTIVE import, and a GENERIC construction's instantiated field.
+        yield return new MatrixCell("value/selective-import-parameter/same-union",
+            [
+                ("Lib.trulic", """
+                    module Matrix.Lib
+
+                    union Status {
+                      Draft
+                      Active
+                    }
+
+                    pure Take(s: Status): Integer
+                      verify "takes" {
+                        (Status.Draft) is 1
+                      }
+                    {
+                      return 1;
+                    }
+                    """),
+                ("Consumer.trulic", """
+                    module Matrix.Cell
+
+                    import Matrix.Lib { Take, Status }
+
+                    pure F(flag: Boolean): Integer
+                      verify "smoke" {
+                        (true) is 1
+                      }
+                    {
+                      return Take(Status.Draft);
+                    }
+                    """),
+            ], ExpectLegal: true);
+
+        yield return new MatrixCell("value/selective-import-parameter/foreign-union",
+            [
+                ("Lib.trulic", """
+                    module Matrix.Lib
+
+                    union Status {
+                      Draft
+                      Active
+                    }
+
+                    pure Take(s: Status): Integer
+                      verify "takes" {
+                        (Status.Draft) is 1
+                      }
+                    {
+                      return 1;
+                    }
+                    """),
+                ("Consumer.trulic", """
+                    module Matrix.Cell
+
+                    import Matrix.Lib { Take }
+
+                    union Other {
+                      Nix
+                    }
+
+                    pure F(flag: Boolean): Integer
+                      verify "smoke" {
+                        (true) is 1
+                      }
+                    {
+                      return Take(Other.Nix);
+                    }
+                    """),
+            ], ExpectLegal: false, RequiredCode: "TRULIC2099");
+
+        const string genericPreamble = """
+            union Other {
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Box<T> {
+              Value: T
+            }
+            """;
+
+        static string GenericCell(string value) => $$"""
+            module Matrix.Cell
+
+            {{genericPreamble}}
+
+            pure F(flag: Boolean): Box<Status>
+              verify "smoke" {
+                (true) is { Value: Status.Draft }
+              }
+            {
+              return Box<Status> { Value: {{value}} };
+            }
+            """;
+
+        yield return new MatrixCell("value/generic-construct-field/same-union",
+            GenericCell("Status.Draft"), expectLegal: true);
+
+        yield return new MatrixCell("value/generic-construct-field/foreign-union",
+            GenericCell("Other.Nix"), expectLegal: false, requiredCode: "TRULIC2099");
+
+        // Round-6 positions (PR #624 review): indexed `with` paths, a
+        // CONSTRUCTED `with` base, and an ALIAS-typed target — three positions
+        // that used to decline and whose stated reasons had expired.
+        const string indexedPreamble = """
+            union Other {
+              Draft
+              Active
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Box {
+              Items: List<Status>
+            }
+            """;
+
+        static string IndexedCell(string value) => $$"""
+            module Matrix.Cell
+
+            {{indexedPreamble}}
+
+            pure F(b: Box): Box
+              verify "smoke" {
+                (Box { Items: [Status.Draft] }) is { Items: [{{value}}] }
+              }
+            {
+              return b with { Items[0]: {{value}} };
+            }
+            """;
+
+        yield return new MatrixCell("value/indexed-with-path/same-union",
+            IndexedCell("Status.Active"), expectLegal: true);
+
+        yield return new MatrixCell("value/indexed-with-path/foreign-union",
+            IndexedCell("Other.Nix"), expectLegal: false, requiredCode: "TRULIC2099");
+
+        yield return new MatrixCell("value/constructed-with-base/same-union", Module("""
+            pure F(flag: Boolean): Doc
+              verify "smoke" {
+                (true) is { S: Status.Active }
+              }
+            {
+              return Doc { S: Status.Draft } with { S: Status.Active };
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/constructed-with-base/foreign-union", Module("""
+            pure F(flag: Boolean): Doc
+              verify "smoke" {
+                (true) is { S: Status.Active }
+              }
+            {
+              return Doc { S: Status.Draft } with { S: Other.Active };
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        yield return new MatrixCell("value/alias-typed-target/same-union", Module("""
+            type StatusAlias: Status
+
+            pure F(flag: Boolean): StatusAlias
+              verify "smoke" {
+                (true) is Status.Active
+              }
+            {
+              return Status.Active;
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/alias-typed-target/foreign-union", Module("""
+            type StatusAlias: Status
+
+            pure F(flag: Boolean): StatusAlias
+              verify "smoke" {
+                (true) is Status.Active
+              }
+            {
+              return Other.Active;
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        // Round-5 positions (PR #624 review): typed CONTAINER elements — the
+        // emitter coerces a literal into its declared element type, so an
+        // element answers to that type, not to the container.
+        yield return new MatrixCell("value/list-element/same-union", Module("""
+            pure F(flag: Boolean): List<Status>
+              verify "smoke" {
+                (true) is [Status.Draft]
+              }
+            {
+              return [Status.Draft];
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/list-element/foreign-union", Module("""
+            pure F(flag: Boolean): List<Status>
+              verify "smoke" {
+                (true) is [Status.Draft]
+              }
+            {
+              return [Other.Nix];
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        yield return new MatrixCell("value/option-element/same-union", Module("""
+            pure F(flag: Boolean): Option<Status>
+              verify "smoke" {
+                (true) is Some(Status.Draft)
+              }
+            {
+              return Some(Status.Draft);
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/option-element/foreign-union", Module("""
+            pure F(flag: Boolean): Option<Status>
+              verify "smoke" {
+                (true) is Some(Status.Draft)
+              }
+            {
+              return Some(Other.Nix);
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        // Round-3 positions (PR #624 review): if-statement branch implicit
+        // returns, transition verify-row inputs, projection verify events.
+        yield return new MatrixCell("value/if-branch-return/same-union", Module("""
+            pure F(flag: Boolean): Status
+              verify "smoke" {
+                (true) is Status.Active
+                (false) is Status.Draft
+              }
+            {
+              if (flag) {
+                Status.Active;
+              }
+              return Status.Draft;
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/if-branch-return/foreign-union", Module("""
+            pure F(flag: Boolean): Status
+              verify "smoke" {
+                (false) is Status.Draft
+              }
+            {
+              if (flag) {
+                Other.Nix;
+              }
+              return Status.Draft;
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        const string verifyTransitionPreamble = """
+            union Ev {
+              Reset
+              Bump
+            }
+
+            union Other {
+              Nix
+            }
+
+            union Lvl {
+              Low
+              High
+            }
+            """;
+
+        static string TransitionVerifyCell(string arg) => $$"""
+            module Matrix.Cell
+
+            {{verifyTransitionPreamble}}
+
+            shape Doc {
+              State: Ev
+              Level: Lvl
+
+              example Start {
+                State: Ev.Reset
+                Level: Lvl.Low
+              }
+
+              transitions on State {
+                Go(next: Lvl) {
+                  Reset => Bump
+                    with { Level: next }
+                }
+
+                verify "goes" {
+                  Go(Doc.Start, {{arg}}) is { State: Ev.Bump }
+                }
+              }
+            }
+            """;
+
+        yield return new MatrixCell("value/transition-verify-input/same-union",
+            TransitionVerifyCell("Lvl.High"), expectLegal: true);
+
+        yield return new MatrixCell("value/transition-verify-input/foreign-union",
+            TransitionVerifyCell("Other.Nix"), expectLegal: false, requiredCode: "TRULIC2099");
+
+        const string verifyProjectionPreamble = """
+            union Ev {
+              Reset
+              Bump
+            }
+
+            union Other {
+              Nix
+            }
+
+            shape Counter {
+              Latest: Ev
+            }
+            """;
+
+        static string ProjectionVerifyCell(string evt) => $$"""
+            module Matrix.Cell
+
+            {{verifyProjectionPreamble}}
+
+            projection Counter handles Ev {
+              init {
+                Latest: Ev.Reset,
+              }
+
+              when Bump(e) {
+                return state;
+              }
+
+              when Reset(e) {
+                return state;
+              }
+
+              verify "folds" {
+                [ {{evt}} ] is { Latest: Ev.Reset }
+              }
+            }
+            """;
+
+        yield return new MatrixCell("value/projection-verify-event/same-union",
+            ProjectionVerifyCell("Ev.Bump"), expectLegal: true);
+
+        yield return new MatrixCell("value/projection-verify-event/foreign-union",
+            ProjectionVerifyCell("Other.Nix"), expectLegal: false, requiredCode: "TRULIC2099");
+
+        // A transition arrow's own `with { Field: … }` update, and a verify
+        // row's inputs (the subject application's arguments) — the two value
+        // positions outside the code-root walk (PR #624 review findings).
+        const string transitionPreamble = """
+            union Ev {
+              Reset
+              Bump
+            }
+
+            union Other {
+              Draft
+              Active
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+            """;
+
+        yield return new MatrixCell("value/transition-update/same-union", $$"""
+            module Matrix.Cell
+
+            {{transitionPreamble}}
+
+            shape Doc {
+              State: Ev
+              S: Status
+
+              example Start {
+                State: Ev.Reset
+                S: Status.Draft
+              }
+
+              transitions on State {
+                Go() {
+                  Reset => Bump
+                    with { S: Status.Active }
+                }
+
+                verify "goes" {
+                  Go(Doc.Start) is { State: Ev.Bump, S: Status.Active }
+                }
+              }
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("value/transition-update/foreign-union", $$"""
+            module Matrix.Cell
+
+            {{transitionPreamble}}
+
+            shape Doc {
+              State: Ev
+              S: Status
+
+              example Start {
+                State: Ev.Reset
+                S: Status.Draft
+              }
+
+              transitions on State {
+                Go() {
+                  Reset => Bump
+                    with { S: Other.Active }
+                }
+
+                verify "goes" {
+                  Go(Doc.Start) is { State: Ev.Bump }
+                }
+              }
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2099");
+
+        yield return new MatrixCell("value/verify-input/same-union", Module("""
+            pure F(s: Status): Integer
+              verify "smoke" {
+                (Status.Draft) is 1
+              }
+            {
+              return 1;
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/verify-input/foreign-union", Module("""
+            pure F(s: Status): Integer
+              verify "smoke" {
+                (Other.Nix) is 1
+              }
+            {
+              return 1;
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        // Ordering axis: a NAMED capability input does not consume a parameter
+        // position (the emitter moves capabilities after the positional
+        // arguments), so the value that follows it is still the FIRST
+        // argument.
+        yield return new MatrixCell("value/verify-input-named-capability/same-union", Module("""
+            contextual F(s: Status): Integer
+              using [Moment]
+              verify "smoke" {
+                (moment: "2026-01-20T12:00:00Z", Status.Draft) is 1
+              }
+            {
+              return 1;
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/verify-input-named-capability/foreign-union", Module("""
+            contextual F(s: Status): Integer
+              using [Moment]
+              verify "smoke" {
+                (moment: "2026-01-20T12:00:00Z", Other.Nix) is 1
+              }
+            {
+              return 1;
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
     }
 
     // ---------------------------------------------------------------------
