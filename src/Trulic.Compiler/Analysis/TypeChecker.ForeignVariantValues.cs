@@ -945,37 +945,80 @@ public sealed partial class TypeChecker
     {
         if (_allModules is null)
             return null;
-        _crossModuleDomains ??= BuildCrossModuleDomains(_allModules);
-        return _crossModuleDomains.TryGetValue(typeName, out var domain) ? domain : null;
+        _crossModuleIndex ??= BuildCrossModuleIndex(_allModules);
+
+        // Follow the dependency's OWN alias chain: a callee may declare its
+        // parameter as an alias private to its module (`type SA: Status`),
+        // which this module's symbol table cannot see and which is not itself
+        // a variant domain (PR #624 review, round 8). Depth-capped like the
+        // local chain, so a cyclic alias terminates.
+        var name = typeName;
+        for (var depth = 0; depth < AliasChainDepthCap; depth++)
+        {
+            if (_crossModuleIndex.Domains.TryGetValue(name, out var domain))
+                return domain; // null when the name is ambiguity-poisoned
+            if (!_crossModuleIndex.AliasBases.TryGetValue(name, out var baseName) || baseName is null)
+                return null;
+            name = baseName;
+        }
+        return null;
     }
 
-    private Dictionary<string, VariantDomain?>? _crossModuleDomains;
+    private CrossModuleIndex? _crossModuleIndex;
 
-    private static Dictionary<string, VariantDomain?> BuildCrossModuleDomains(
-        IReadOnlyList<ModuleDecl> allModules)
+    /// <summary>
+    /// Union / error domains and alias chains declared ANYWHERE in the
+    /// analysis set, each keyed by name and POISONED to null when two
+    /// different declarations claim the same name — resolving a poisoned name
+    /// would be a guess about which module the dependency meant, so callers
+    /// decline (the #598 rule applied to the fallback itself).
+    /// </summary>
+    private sealed record CrossModuleIndex(
+        Dictionary<string, VariantDomain?> Domains,
+        Dictionary<string, string?> AliasBases);
+
+    private static CrossModuleIndex BuildCrossModuleIndex(IReadOnlyList<ModuleDecl> allModules)
     {
-        // A name claimed by two DIFFERENT declarations is poisoned to null —
-        // present, but undecidable, so callers decline.
-        var byName = new Dictionary<string, VariantDomain?>(StringComparer.Ordinal);
+        var domains = new Dictionary<string, VariantDomain?>(StringComparer.Ordinal);
+        var aliasBases = new Dictionary<string, string?>(StringComparer.Ordinal);
         var declarationOf = new Dictionary<string, AstNode>(StringComparer.Ordinal);
         var scope = VariantDomains.InjectionScope.Build(allModules);
+
+        void Claim<TValue>(Dictionary<string, TValue?> map, string name, AstNode declaration, TValue value)
+            where TValue : class
+        {
+            if (declarationOf.TryGetValue(name, out var prior))
+            {
+                if (!ReferenceEquals(prior, declaration))
+                {
+                    // A second, different declaration of this name: poison it
+                    // in BOTH maps, so an alias and a union sharing a name are
+                    // undecidable together rather than one shadowing the other.
+                    map[name] = null;
+                    if (domains.ContainsKey(name)) domains[name] = null;
+                    if (aliasBases.ContainsKey(name)) aliasBases[name] = null;
+                }
+                return;
+            }
+            declarationOf[name] = declaration;
+            map[name] = value;
+        }
+
         foreach (var module in allModules)
         {
             foreach (var declaration in module.Declarations)
             {
-                if (VariantDomains.DomainOf(module.Name, declaration, scope) is not { } domain)
-                    continue;
-                if (declarationOf.TryGetValue(domain.Name, out var prior))
+                if (VariantDomains.DomainOf(module.Name, declaration, scope) is { } domain)
                 {
-                    if (!ReferenceEquals(prior, declaration))
-                        byName[domain.Name] = null;
-                    continue;
+                    Claim(domains, domain.Name, declaration, domain);
                 }
-                declarationOf[domain.Name] = declaration;
-                byName[domain.Name] = domain;
+                else if (declaration is TypeAliasDecl alias)
+                {
+                    Claim(aliasBases, alias.Name, declaration, alias.BaseType.Name);
+                }
             }
         }
-        return byName;
+        return new CrossModuleIndex(domains, aliasBases);
     }
 
     /// <summary>
