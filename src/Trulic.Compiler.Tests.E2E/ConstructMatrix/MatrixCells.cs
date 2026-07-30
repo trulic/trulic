@@ -678,6 +678,129 @@ internal static class MatrixCells
             }
             """, expectLegal: false, requiredCode: "TRULIC2099");
 
+        // Round-3 positions (PR #624 review): if-statement branch implicit
+        // returns, transition verify-row inputs, projection verify events.
+        yield return new MatrixCell("value/if-branch-return/same-union", Module("""
+            pure F(flag: Boolean): Status
+              verify "smoke" {
+                (true) is Status.Active
+                (false) is Status.Draft
+              }
+            {
+              if (flag) {
+                Status.Active;
+              }
+              return Status.Draft;
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/if-branch-return/foreign-union", Module("""
+            pure F(flag: Boolean): Status
+              verify "smoke" {
+                (false) is Status.Draft
+              }
+            {
+              if (flag) {
+                Other.Nix;
+              }
+              return Status.Draft;
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        const string verifyTransitionPreamble = """
+            union Ev {
+              Reset
+              Bump
+            }
+
+            union Other {
+              Nix
+            }
+
+            union Lvl {
+              Low
+              High
+            }
+            """;
+
+        static string TransitionVerifyCell(string arg) => $$"""
+            module Matrix.Cell
+
+            {{verifyTransitionPreamble}}
+
+            shape Doc {
+              State: Ev
+              Level: Lvl
+
+              example Start {
+                State: Ev.Reset
+                Level: Lvl.Low
+              }
+
+              transitions on State {
+                Go(next: Lvl) {
+                  Reset => Bump
+                    with { Level: next }
+                }
+
+                verify "goes" {
+                  Go(Doc.Start, {{arg}}) is { State: Ev.Bump }
+                }
+              }
+            }
+            """;
+
+        yield return new MatrixCell("value/transition-verify-input/same-union",
+            TransitionVerifyCell("Lvl.High"), expectLegal: true);
+
+        yield return new MatrixCell("value/transition-verify-input/foreign-union",
+            TransitionVerifyCell("Other.Nix"), expectLegal: false, requiredCode: "TRULIC2099");
+
+        const string verifyProjectionPreamble = """
+            union Ev {
+              Reset
+              Bump
+            }
+
+            union Other {
+              Nix
+            }
+
+            shape Counter {
+              Latest: Ev
+            }
+            """;
+
+        static string ProjectionVerifyCell(string evt) => $$"""
+            module Matrix.Cell
+
+            {{verifyProjectionPreamble}}
+
+            projection Counter handles Ev {
+              init {
+                Latest: Ev.Reset,
+              }
+
+              when Bump(e) {
+                return state;
+              }
+
+              when Reset(e) {
+                return state;
+              }
+
+              verify "folds" {
+                [ {{evt}} ] is { Latest: Ev.Reset }
+              }
+            }
+            """;
+
+        yield return new MatrixCell("value/projection-verify-event/same-union",
+            ProjectionVerifyCell("Ev.Bump"), expectLegal: true);
+
+        yield return new MatrixCell("value/projection-verify-event/foreign-union",
+            ProjectionVerifyCell("Other.Nix"), expectLegal: false, requiredCode: "TRULIC2099");
+
         // A transition arrow's own `with { Field: … }` update, and a verify
         // row's inputs (the subject application's arguments) — the two value
         // positions outside the code-root walk (PR #624 review findings).

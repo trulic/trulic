@@ -969,12 +969,15 @@ public static class DiagnosticCodes
     /// A variant of one union is used as a VALUE where another union's type is
     /// required (#612): <c>d with { S: Other.Active }</c> against a
     /// <c>Status</c>-typed field, <c>return Other.Draft</c> from a
-    /// <c>Status</c>-returning function (explicit or implicit), an annotated
-    /// <c>let</c>, a construction field, a call argument against a union-typed
-    /// parameter, a variant payload field, a transition arrow's own
-    /// <c>with { … }</c> update, a verify row's input, an <c>example</c>
-    /// field, or a projection <c>init</c> field — including a value that flows
-    /// there through match / if / table results. An error
+    /// <c>Status</c>-returning function (explicit, or implicit via any
+    /// returning trailing expression — body, if-statement branch, or
+    /// statement-match arm block), an annotated <c>let</c>, a construction
+    /// field, a call argument against a union-typed parameter, a variant
+    /// payload field, a transition arrow's own <c>with { … }</c> update, a
+    /// verification input (function verify arguments, transition verify entry
+    /// arguments, projection verify events), an <c>example</c> field, or a
+    /// projection <c>init</c> field — including a value that flows there
+    /// through match / if / table results. An error
     /// union's variant in a plain-union position is the same refusal. A variant
     /// value only fits its own union — the program cannot build — but the
     /// mismatch previously passed <c>compile check</c> and surfaced as a raw

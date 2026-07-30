@@ -7,13 +7,16 @@ namespace Trulic.Compiler.Analysis;
 /// <summary>
 /// #612: refuses a variant of one union used as a VALUE where another union's
 /// type is required — a <c>with</c>-update field (<c>d with { S: Other.Active }</c>),
-/// a <c>return</c> value (explicit, or the body's implicit trailing
-/// expression), an annotated <c>let</c>, a construction field, a call argument
+/// a <c>return</c> value (explicit, or implicit through any returning
+/// trailing expression — <see cref="BlockReturnSemantics.ReturnedExpressions"/>
+/// owns that enumeration: body, if-statement branches, statement-match arm
+/// blocks), an annotated <c>let</c>, a construction field, a call argument
 /// against a union-typed parameter, a variant payload field, a transition
-/// arrow's own <c>with { … }</c> update, a verify row's input, an
-/// <c>example</c> block field, or a projection <c>init</c> field — including a
-/// value that FLOWS there through match arm / if branch / table row results
-/// (<c>CheckValueFlow</c>). A variant value only fits
+/// arrow's own <c>with { … }</c> update, a verification input (function verify
+/// arguments, transition verify entry arguments, projection verify events),
+/// an <c>example</c> block field, or a projection <c>init</c> field —
+/// including a value that FLOWS there through match arm / if branch / table
+/// row results (<c>CheckValueFlow</c>). A variant value only fits
 /// its own union, so such a program cannot build; without this check the
 /// mismatch passed <c>compile check</c> and surfaced as a raw Roslyn
 /// CS0029/CS1503 over generated C# the author never wrote. An <c>ErrorDecl</c>
@@ -146,12 +149,18 @@ public sealed partial class TypeChecker
             {
                 case ShapeDecl shape:
                     if (shape.Transitions is not null)
+                    {
                         CheckTransitionUpdates(shape.Name, shape.Fields, shape.Transitions, analysis);
+                        CheckTransitionVerifyInputs(shape.Transitions, analysis, moduleFunctions);
+                    }
                     CheckExampleBlocks(shape.Name, shape.Examples, analysis, moduleFunctions);
                     break;
                 case EntityDecl entity:
                     if (entity.Transitions is not null)
+                    {
                         CheckTransitionUpdates(entity.Name, entity.Fields, entity.Transitions, analysis);
+                        CheckTransitionVerifyInputs(entity.Transitions, analysis, moduleFunctions);
+                    }
                     CheckExampleBlocks(entity.Name, entity.Examples, analysis, moduleFunctions);
                     break;
                 case FunctionDecl fn:
@@ -159,6 +168,7 @@ public sealed partial class TypeChecker
                     break;
                 case ProjectionDecl proj:
                     CheckProjectionInit(proj, analysis);
+                    CheckProjectionVerifyInputs(proj, analysis, moduleFunctions);
                     break;
             }
         }
@@ -316,6 +326,108 @@ public sealed partial class TypeChecker
                     var sites = BoundSites.Collect(
                         input, emptyScope, analysis, [], IsValuePositionSite);
                     foreach (var site in sites)
+                        CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A transition verify row is a call of the transition entry:
+    /// <c>Go(Doc.Start, arg, …)</c>, where positional argument 0 is the shape
+    /// instance and arguments 1..N pair with the ENTRY's declared parameters
+    /// (later positionals and named assignments are capabilities — never
+    /// union-typed). <c>ManifestEmitter.EmitTransitionRunBody</c> splices each
+    /// argument into the typed transition call, so a foreign variant here was
+    /// a raw CS1503 over the verify manifest (PR #624 review, round 3).
+    /// </summary>
+    private void CheckTransitionVerifyInputs(
+        TransitionsBlock transitions,
+        ModuleAnalysis analysis,
+        Dictionary<string, FunctionDecl> moduleFunctions)
+    {
+        if (transitions.VerifyBlocks.Count == 0)
+            return;
+
+        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var block in transitions.VerifyBlocks)
+        {
+            foreach (var assertion in block.Assertions)
+            {
+                if (assertion.Inputs.Count == 0
+                    || assertion.Inputs[0] is not CallExpr call
+                    || call.Target is not IdentifierExpr entryName)
+                {
+                    continue;
+                }
+
+                var entry = transitions.Entries
+                    .FirstOrDefault(e => string.Equals(e.Name, entryName.Name, StringComparison.Ordinal));
+                if (entry is not null)
+                {
+                    var positionalIndex = 0;
+                    foreach (var arg in call.Arguments)
+                    {
+                        // Named assignments supply capabilities; positional 0
+                        // is the shape instance (an example reference — not a
+                        // union, declines naturally either way).
+                        if (arg is FieldAssignment)
+                            continue;
+                        var paramIndex = positionalIndex - 1;
+                        positionalIndex++;
+                        if (paramIndex < 0 || paramIndex >= entry.Params.Count)
+                            continue;
+                        CheckValueAgainst(
+                            arg,
+                            entry.Params[paramIndex].Type.Name,
+                            $"parameter '{entry.Params[paramIndex].Name}' of transition '{entry.Name}'",
+                            emptyScope);
+                    }
+                }
+
+                // Nested constructions / calls / payloads inside any argument
+                // answer to the same rules (closed expressions, empty scope).
+                foreach (var site in BoundSites.Collect(call, emptyScope, analysis, [], IsValuePositionSite))
+                {
+                    if (ReferenceEquals(site.Node, call))
+                        continue; // the entry call itself is not a function/variant call
+                    CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A projection verify row's event list feeds the fold — each event is
+    /// passed to the generated <c>Apply</c> (or collected into a typed
+    /// <c>Replay</c> array) of the projection's declared EVENT UNION, so a
+    /// foreign variant here was a raw CS1503 over the verify manifest
+    /// (PR #624 review, round 3).
+    /// </summary>
+    private void CheckProjectionVerifyInputs(
+        ProjectionDecl proj,
+        ModuleAnalysis analysis,
+        Dictionary<string, FunctionDecl> moduleFunctions)
+    {
+        if (proj.VerifyBlocks.Count == 0)
+            return;
+
+        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var block in proj.VerifyBlocks)
+        {
+            foreach (var assertion in block.Assertions)
+            {
+                if (assertion.Inputs.Count == 0 || assertion.Inputs[0] is not ListExpr events)
+                    continue;
+                foreach (var evt in events.Elements)
+                {
+                    CheckValueAgainst(
+                        evt,
+                        proj.EventUnion.Name,
+                        $"the event list of projection '{proj.Name}'",
+                        emptyScope);
+
+                    foreach (var site in BoundSites.Collect(evt, emptyScope, analysis, [], IsValuePositionSite))
                         CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
                 }
             }
@@ -578,23 +690,31 @@ public sealed partial class TypeChecker
 
             case Block block:
             {
-                var blockBound = boundNames;
-                foreach (var statement in block.Statements)
+                // The OWNER enumerates every expression the block returns —
+                // trailing expressions, if-STATEMENT branch blocks, and
+                // statement-position match arm blocks included (PR #624
+                // review, round 3) — with the arms and lets crossed, whose
+                // names join the decline set.
+                foreach (var returned in BlockReturnSemantics.ReturnedExpressions(block))
                 {
-                    if (statement is LetStatement let)
+                    var merged = boundNames;
+                    foreach (var letName in returned.LetsCrossed)
                     {
-                        if (ReferenceEquals(blockBound, boundNames))
-                            blockBound = CopyBound(boundNames);
-                        blockBound!.Add(let.Name);
+                        if (ReferenceEquals(merged, boundNames))
+                            merged = CopyBound(boundNames);
+                        merged!.Add(letName);
                     }
+                    foreach (var arm in returned.ArmsCrossed)
+                    {
+                        foreach (var bound in ExpressionTypes.ArmBoundNames(arm.Pattern))
+                        {
+                            if (ReferenceEquals(merged, boundNames))
+                                merged = CopyBound(boundNames);
+                            merged!.Add(bound);
+                        }
+                    }
+                    CheckValueFlow(returned.Expr, required, position, scope, merged);
                 }
-                // Per BlockReturnSemantics: every trailing expression returns
-                // except a statement-shaped match, whose arm blocks' own
-                // returned expressions flow instead.
-                if (BlockReturnSemantics.TrailingExpressionReturns(block))
-                    CheckValueFlow(block.TrailingExpr!, required, position, scope, blockBound);
-                else if (block.TrailingExpr is MatchExpr statementMatch)
-                    CheckValueFlow(statementMatch, required, position, scope, blockBound);
                 return;
             }
 

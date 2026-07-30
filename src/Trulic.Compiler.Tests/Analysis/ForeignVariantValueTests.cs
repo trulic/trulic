@@ -903,6 +903,248 @@ public class ForeignVariantValueTests
     }
 
     [Fact]
+    public void IfStatementBranches_ImplicitReturns_AreDiagnosed()
+    {
+        // An if STATEMENT's branch blocks lower via EmitBlock, so each
+        // branch's trailing expression is an early `return` (PR #624 review,
+        // round 3). Both branches report — all errors, not just the first.
+        var diags = Foreign(Preamble + """
+
+            pure Make(flag: Boolean): Status {
+              if (flag) {
+                Other.Nix;
+              } else {
+                Other.Draft;
+              }
+              return Status.Draft;
+            }
+            """);
+        Assert.Equal(2, diags.Count);
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of the return "
+            + "type of function 'Make'. The value can never be a 'Status'; use a variant of 'Status'.",
+            diags[0].Message);
+        Assert.Equal([16, 18], diags.Select(d => d.Location.Line).OrderBy(l => l).ToList());
+    }
+
+    [Fact]
+    public void MidBlockStatementMatch_ArmBlockTrailing_IsDiagnosed()
+    {
+        // A statement-position match ANYWHERE in the block (not only trailing)
+        // lowers through the switch statement, whose arm blocks return their
+        // trailing expressions.
+        var diag = Assert.Single(Foreign(Preamble + """
+
+            pure Make(s: Status): Status {
+              match s {
+                Status.Draft => {
+                  Other.Nix;
+                }
+                _ => {
+                  return Status.Draft;
+                }
+              };
+              return Status.Active;
+            }
+            """));
+        Assert.Contains("the return type of function 'Make'", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(17, diag.Location.Line);
+    }
+
+    [Fact]
+    public void StatementMatchBareExpressionArm_DoesNotReturn_AndDeclines()
+    {
+        // In STATEMENT position a bare-expression arm body is emitted as an
+        // expression statement — no `return` — so its value flows nowhere and
+        // firing on it would be a false claim. (Such a statement is its own,
+        // different defect: a bare variant reference is not a legal C#
+        // expression statement.)
+        Assert.Empty(Foreign(Preamble + """
+
+            pure Make(s: Status): Status {
+              match s {
+                Status.Draft => Other.Nix
+                _ => {
+                  return Status.Draft;
+                }
+              };
+              return Status.Active;
+            }
+            """));
+    }
+
+    [Fact]
+    public void IfStatementBranch_SameUnion_StaysSilent()
+    {
+        Assert.Empty(Foreign(Preamble + """
+
+            pure Make(flag: Boolean): Status {
+              if (flag) {
+                Status.Active;
+              }
+              return Status.Draft;
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
+    // Transition and projection verification inputs (PR #624 review, round 3)
+    // -----------------------------------------------------------------------
+
+    private const string TransitionVerifyPreamble = """
+        module Test.ForeignValue
+        union Other {
+          Nix
+        }
+        union Ev {
+          Reset
+          Bump
+        }
+        union Lvl {
+          Low
+          High
+        }
+        shape Doc {
+          State: Ev
+          Level: Lvl
+
+          example Start {
+            State: Ev.Reset
+            Level: Lvl.Low
+          }
+        """;
+
+    [Fact]
+    public void TransitionVerifyInput_ForeignVariant_IsDiagnosed()
+    {
+        // The verify row calls the transition entry; positional arguments
+        // after the shape instance pair with the ENTRY's declared parameters,
+        // and the manifest emitter splices them into the typed call.
+        var diag = Assert.Single(Foreign(TransitionVerifyPreamble + """
+
+
+          transitions on State {
+            Go(next: Lvl) {
+              Reset => Bump
+                with { Level: next }
+            }
+
+            verify "goes" {
+              Go(Doc.Start, Other.Nix) is { State: Ev.Bump }
+            }
+          }
+        }
+        """));
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Lvl' — the declared union of parameter 'next' "
+            + "of transition 'Go'. The value can never be a 'Lvl'; use a variant of 'Lvl'.",
+            diag.Message);
+        Assert.Equal(29, diag.Location.Line);
+    }
+
+    [Fact]
+    public void TransitionVerifyInput_SameUnion_StaysSilent()
+    {
+        Assert.Empty(Foreign(TransitionVerifyPreamble + """
+
+
+          transitions on State {
+            Go(next: Lvl) {
+              Reset => Bump
+                with { Level: next }
+            }
+
+            verify "goes" {
+              Go(Doc.Start, Lvl.High) is { State: Ev.Bump }
+            }
+          }
+        }
+        """));
+    }
+
+    private const string ProjectionVerifyPreamble = """
+        module Test.ForeignValue
+        union Other {
+          Nix
+        }
+        union Ev {
+          Reset
+          Bump
+        }
+        shape Counter {
+          Latest: Ev
+        }
+        projection Counter handles Ev {
+          init {
+            Latest: Ev.Reset,
+          }
+
+          when Bump(e) {
+            return state;
+          }
+
+          when Reset(e) {
+            return state;
+          }
+        """;
+
+    [Fact]
+    public void ProjectionVerifyEvent_ForeignVariant_IsDiagnosed()
+    {
+        // Each event in the row's list feeds Apply / the Replay array of the
+        // projection's declared event union.
+        var diag = Assert.Single(Foreign(ProjectionVerifyPreamble + """
+
+
+          verify "folds" {
+            [ Other.Nix ] is { Latest: Ev.Reset }
+          }
+        }
+        """));
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Ev' — the declared union of the event list "
+            + "of projection 'Counter'. The value can never be a 'Ev'; use a variant of 'Ev'.",
+            diag.Message);
+        Assert.Equal(26, diag.Location.Line);
+    }
+
+    [Fact]
+    public void ProjectionVerifyEvents_SameUnion_StaySilent()
+    {
+        Assert.Empty(Foreign(ProjectionVerifyPreamble + """
+
+
+          verify "folds" {
+            [ Ev.Bump, Ev.Reset ] is { Latest: Ev.Reset }
+          }
+        }
+        """));
+    }
+
+    [Fact]
+    public void VerifyExpectationSide_ForeignVariant_Declines_WithEvidence()
+    {
+        // The EXPECTATION side is a deliberate decline, verified by probe: a
+        // foreign `== Other.Nix` lowers to object equality and a foreign
+        // `is Other.Nix` to the pattern helpers — both COMPILE (no Roslyn
+        // leak); the row simply fails at runtime, which is the verification
+        // tier's own vocabulary, not a build break for this rule to replace.
+        Assert.Empty(Foreign(Preamble + """
+
+            pure Make(flag: Boolean): Status
+              verify "eq" {
+                (true) == Other.Nix
+              }
+              verify "pat" {
+                (true) is Other.Nix
+              }
+            {
+              return Status.Draft;
+            }
+            """));
+    }
+
+    [Fact]
     public void ArmBinderShadowingTheUnionName_Declines()
     {
         // The arm binds a payload variable named like the union `Other`, so

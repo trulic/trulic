@@ -375,6 +375,142 @@ public class ForeignVariantValueE2ETests
     }
 
     [Fact]
+    public void OffendingIfBranchImplicitReturn_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
+    {
+        // PR #624 review, round 3: an if STATEMENT's branch blocks lower via
+        // EmitBlock, so a branch's trailing expression is an early `return`.
+        var module = TrulicParser.Parse("""
+            module Test.ForeignValueIfBranch
+
+            union Other {
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            pure Make(flag: Boolean): Status {
+              if (flag) {
+                Other.Nix;
+              }
+              return Status.Draft;
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(14, diag.Location.Line);
+
+        AssertEmittedCSharpFails(module, "CS0029");
+    }
+
+    [Fact]
+    public void OffendingTransitionVerifyInput_IsRefusedAtAnalysis_AndItsManifestCSharpIsCS1503()
+    {
+        // PR #624 review, round 3: the verify row's positional arguments feed
+        // the typed transition call (EmitTransitionRunBody).
+        var module = TrulicParser.Parse("""
+            module Test.ForeignValueTransitionVerify
+
+            union Other {
+              Nix
+            }
+
+            union Ev {
+              Reset
+              Bump
+            }
+
+            union Lvl {
+              Low
+              High
+            }
+
+            shape Doc {
+              State: Ev
+              Level: Lvl
+
+              example Start {
+                State: Ev.Reset
+                Level: Lvl.Low
+              }
+
+              transitions on State {
+                Go(next: Lvl) {
+                  Reset => Bump
+                    with { Level: next }
+                }
+
+                verify "goes" {
+                  Go(Doc.Start, Other.Nix) is { State: Ev.Bump }
+                }
+              }
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(33, diag.Location.Line);
+
+        AssertEmittedCSharpFails(module, "CS1503");
+    }
+
+    [Fact]
+    public void OffendingProjectionVerifyEvent_IsRefusedAtAnalysis_AndItsManifestCSharpIsCS1503()
+    {
+        // PR #624 review, round 3: each event in the row's list feeds the
+        // generated Apply of the declared event union.
+        var module = TrulicParser.Parse("""
+            module Test.ForeignValueProjectionVerify
+
+            union Other {
+              Nix
+            }
+
+            union Ev {
+              Reset
+              Bump
+            }
+
+            shape Counter {
+              Latest: Ev
+            }
+
+            projection Counter handles Ev {
+              init {
+                Latest: Ev.Reset,
+              }
+
+              when Bump(e) {
+                return state;
+              }
+
+              when Reset(e) {
+                return state;
+              }
+
+              verify "folds" {
+                [ Other.Nix ] is { Latest: Ev.Reset }
+              }
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(30, diag.Location.Line);
+
+        AssertEmittedCSharpFails(module, "CS1503");
+    }
+
+    [Fact]
     public void OffendingModule_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
     {
         var module = TrulicParser.Parse(Offending);
