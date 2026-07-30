@@ -11,15 +11,25 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// The TARGET-TYPE RESOLUTION matrix for TRULIC2099 (#612).
 ///
-/// <para>Rounds 5–8 of PR #624's review each found one more way for a single
+/// <para>Rounds 5–10 of PR #624's review each found one more way for a single
 /// capability to fail — "turn the declared type of a value POSITION into a
 /// variant domain": container elements, indexed paths, constructed bases,
-/// alias targets, selective imports, generic parameters, cross-module aliases.
-/// That is one capability sampled seven times, not seven bugs. This file
-/// closes the family the same way <c>BlockReturnSemantics.ReturnedExpressions</c>
-/// closed block lowering and <c>EmitterCoercionTableTests</c> closed the
-/// coercion table: by enumerating the axes as a CROSS PRODUCT and asserting
-/// every cell.</para>
+/// alias targets, selective imports, generic parameters, cross-module aliases,
+/// a same-named declaration elsewhere in the analysis set. That is one
+/// capability sampled eight times, not eight bugs. This file closes the family
+/// the same way <c>BlockReturnSemantics.ReturnedExpressions</c> closed block
+/// lowering and <c>EmitterCoercionTableTests</c> closed the coercion table: by
+/// enumerating the axes as a CROSS PRODUCT and asserting every cell.</para>
+///
+/// <para>Three of those rounds were a missing axis VALUE rather than a missing
+/// axis, which a coverage gate over the declared axes cannot detect. Each axis
+/// is therefore also asserted as a DEFENDED ENUMERATION — its values listed
+/// with the dimensions they span and every exclusion named — in
+/// <see cref="TypeShapeAxis_IsADefendedEnumeration"/>,
+/// <see cref="PositionAxis_IsADefendedEnumeration"/> and
+/// <see cref="VisibilityAxis_IsADefendedEnumeration"/>, and no value may be
+/// inert (see the anti-vacuity gate in
+/// <see cref="Matrix_CoversTheFullCrossProduct_WithNoSilentOmissions"/>).</para>
 ///
 /// <para>Axes: <b>position</b> (where a value meets a declared type) ×
 /// <b>type shape</b> (how that declared type is written) × <b>visibility</b>
@@ -137,14 +147,47 @@ public class TargetTypeResolutionMatrixTests
     private const string FullImport = "full-import";
     private const string SelectiveImport = "selective-import-excluding-type";
 
-    private static readonly string[] AllVisibilities = [SameModule, FullImport, SelectiveImport];
+    // ---- Round-10 addition. ----
+    // The axis distinguished only WHERE the declared type lives relative to the
+    // code. It could not express the case round 10's leak lived in: the type is
+    // hidden by a selective import AND an unrelated module in the analysis set
+    // declares the same NAME. Round 8's global name-only fallback went
+    // undecidable there and the rule fell silent on a program that still could
+    // not build. Defended in <see cref="VisibilityAxis_IsADefendedEnumeration"/>.
+    private const string CompetingImport = "selective-import-with-a-competing-declaration";
 
+    private static readonly string[] AllVisibilities =
+        [SameModule, FullImport, SelectiveImport, CompetingImport];
+
+    /// <summary>Visibilities where the consumer's own scope cannot name the
+    /// declared type — the cases whose resolution must happen in the DECLARING
+    /// module. They share every structural rule; they differ only in whether a
+    /// rival declaration of the same name exists elsewhere.</summary>
+    private static bool HidesTheType(string visibility) =>
+        visibility is SelectiveImport or CompetingImport;
+
+    // ---- Round-10 additions to the POSITION axis. ----
+    // The axis carried the positions reached through the code-root walk plus
+    // the three declaration surfaces the walk cannot see, but omitted the three
+    // TRANSITION / PROJECTION surfaces the rule also checks. They are positions
+    // by the same definition as the rest — a value meeting a declared type —
+    // so they are cells, not footnotes.
     private static readonly string[] AllPositions =
     [
         "return", "call-argument", "construct-field", "payload-field", "annotated-let",
         "with-update", "indexed-with-update", "verify-input", "example-field",
         "projection-init", "container-element-of-return",
+        "transition-arrow-with-update", "transition-verify-input", "projection-verify-event",
     ];
+
+    /// <summary>Positions written INSIDE the module that declares the type they
+    /// answer to — an example block, a projection's init / verify, a transition
+    /// arrow. There is no consumer module to vary, so the visibility axis is
+    /// structurally same-module for them.</summary>
+    private static bool IsDeclarationInternal(string position) =>
+        position is "example-field" or "projection-init" or "verify-input"
+            or "transition-arrow-with-update" or "transition-verify-input"
+            or "projection-verify-event";
 
     // ---------------------------------------------------------------------
     // The matrix.
@@ -207,32 +250,34 @@ public class TargetTypeResolutionMatrixTests
         // OTHER module (an imported function's parameter, an imported shape's
         // field, an imported projection's event union) carry that visibility.
         var typeWrittenByDependency = position is "call-argument" or "construct-field"
-            or "payload-field" or "with-update" or "indexed-with-update" or "example-field"
-            or "projection-init";
-        if (visibility == SelectiveImport && !typeWrittenByDependency)
+            or "payload-field" or "with-update" or "indexed-with-update";
+        if (HidesTheType(visibility) && !typeWrittenByDependency)
         {
             return new Cell(position, shape.Name, visibility, Verdict.NotApplicable,
                 "the code under test names this declared type itself, so it must import it — "
                 + "a selective import that excludes the name cannot express this position");
         }
 
-        // A verify ROW is written alongside the function it verifies, so its
-        // declared parameter type is always visible to it — the visibility
-        // axis has nothing to vary.
-        if (position == "verify-input" && visibility != SameModule)
-        {
-            return new Cell(position, shape.Name, visibility, Verdict.NotApplicable,
-                "a verify row is written in the same module as the function it verifies, so its "
-                + "parameter type is always in scope there — no import to vary");
-        }
-
-        // Example blocks and projection init live INSIDE the declaring module,
-        // so there is no consumer module to vary visibility on.
-        if (position is "example-field" or "projection-init" && visibility != SameModule)
+        // Positions written inside the declaring module have no consumer module
+        // to vary — a verify row sits beside the function it verifies, an
+        // example block / projection init / transition arrow inside the
+        // declaration itself.
+        if (IsDeclarationInternal(position) && visibility != SameModule)
         {
             return new Cell(position, shape.Name, visibility, Verdict.NotApplicable,
                 "this position is written inside the declaring module itself, so its declared "
                 + "type is always same-module — there is no consumer to import it");
+        }
+
+        // A projection's event union is written as a UNION NAME in the `handles`
+        // clause. A container, a nested container, or a generic instantiation is
+        // not an event-union spelling at all.
+        if (position == "projection-verify-event"
+            && (IsContainerShape(shape) || shape.Name == GenericParam.Name))
+        {
+            return new Cell(position, shape.Name, visibility, Verdict.NotApplicable,
+                "a projection `handles` a union by name; a container / generic instantiation is "
+                + "not an event-union spelling, so this combination cannot be written");
         }
 
         // An `Option` is not indexable — there is no `V[0]` to write — so the
@@ -276,11 +321,26 @@ public class TargetTypeResolutionMatrixTests
         // correct in all of them — the foreign element is refused — so the
         // cells are recorded against the emit defect.
         if (shape.Name == ContainerOfAlias.Name
-            && position is "call-argument" or "payload-field" or "with-update")
+            && position is "call-argument" or "payload-field" or "with-update"
+                or "transition-arrow-with-update")
         {
             return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,
                 "#631 — a container of aliased elements loses the element conversion in this "
                 + "position (CS1503 / CS0029); resolution is correct and the foreign element "
+                + "is still refused",
+                foreign, legal);
+        }
+
+        // #632: a projection's `handles` clause naming an ALIAS emits handler
+        // dispatch through `SA.Variants.<Case>`, and the alias wrapper carries
+        // no nested `Variants` (CS0426). Found by adding the projection-verify
+        // position in round 10. Resolution is correct — a foreign event is
+        // still refused — so the cell is baselined against the emit defect.
+        if (position == "projection-verify-event" && shape.Name == AliasToUnion.Name)
+        {
+            return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,
+                "#632 — a projection over an aliased event union emits CS0426 (`Variants` does "
+                + "not exist on the alias wrapper); resolution is correct and the foreign event "
                 + "is still refused",
                 foreign, legal);
         }
@@ -395,6 +455,13 @@ public class TargetTypeResolutionMatrixTests
                     [("Cell.trulic", GenericModule(shape.Legal))]);
         }
 
+        // ---- Positions written inside the declaring module (round 10). ----
+        if (position is "transition-arrow-with-update" or "transition-verify-input"
+            or "projection-verify-event")
+        {
+            return BuildDeclarationInternalSources(position, shape);
+        }
+
         // The declarations the dependency owns.
         var declBody = position switch
         {
@@ -475,9 +542,79 @@ public class TargetTypeResolutionMatrixTests
         string Consumer(string value) =>
             $"module Matrix.Cell\n\nimport Matrix.Lib {{ {selected} }}\n\n{Use(value)}";
 
+        // The COMPETING visibility adds a module nobody imports that re-declares
+        // every name the dependency's type is written with. It changes nothing
+        // about what the program means — and must therefore change nothing about
+        // the verdict.
+        if (visibility == CompetingImport)
+        {
+            var rival = RivalModule(shape);
+            return (
+                [("Lib.trulic", lib), ("Rival.trulic", rival), ("Cell.trulic", Consumer(shape.Foreign))],
+                [("Lib.trulic", lib), ("Rival.trulic", rival), ("Cell.trulic", Consumer(shape.Legal))]);
+        }
+
         return (
             [("Lib.trulic", lib), ("Cell.trulic", Consumer(shape.Foreign))],
             [("Lib.trulic", lib), ("Cell.trulic", Consumer(shape.Legal))]);
+    }
+
+    /// <summary>A module imported by NOBODY that re-declares the union and every
+    /// alias name the shape under test introduces, over an unrelated union. It
+    /// is the competitor a global, name-only cross-module index cannot tell
+    /// apart from the real declaration (PR #624 review, round 10).</summary>
+    private static string RivalModule(Shape shape)
+    {
+        var rival = new StringBuilder(
+            "module Matrix.Rival\n\nunion Status {\n  Zip\n}\n\nunion Other {\n  Zap\n}");
+        foreach (var name in DeclaredNames(shape))
+            rival.Append("\n\ntype ").Append(name).Append(": Status");
+        return rival.ToString();
+    }
+
+    /// <summary>The three positions written INSIDE the declaration that owns the
+    /// type — a transition arrow's own <c>with</c>, a transition verify row's
+    /// entry argument, a projection verify row's event.</summary>
+    private static (IReadOnlyList<(string, string)> Foreign, IReadOnlyList<(string, string)> Legal)
+        BuildDeclarationInternalSources(string position, Shape shape)
+    {
+        const string StateUnion = "union Ev {\n  Reset\n  Bump\n}";
+
+        static string ElementOf(string value) =>
+            value.StartsWith('[') && value.EndsWith(']') ? value[1..^1] : value;
+
+        string Module(string value) => position switch
+        {
+            "transition-arrow-with-update" =>
+                $"module Matrix.Cell\n\n{Unions}\n\n{shape.Decls}\n\n{StateUnion}\n\n"
+                + $"shape Holder {{\n  State: Ev\n  V: {shape.Type}\n\n"
+                + "  transitions on State {\n    Go() {\n      Reset => Bump\n"
+                + $"        with {{ V: {value} }}\n    }}\n  }}\n}}",
+
+            "transition-verify-input" =>
+                $"module Matrix.Cell\n\n{Unions}\n\n{shape.Decls}\n\n{StateUnion}\n\n"
+                + $"shape Holder {{\n  State: Ev\n  V: {shape.Type}\n\n"
+                + $"  example Start {{\n    State: Ev.Reset\n    V: {shape.Legal}\n  }}\n\n"
+                + $"  transitions on State {{\n    Go(next: {shape.Type}) {{\n      Reset => Bump\n"
+                + "        with { V: next }\n    }\n\n"
+                + $"    verify \"goes\" {{\n      Go(Holder.Start, {value}) is {{ State: Ev.Bump }}\n"
+                + "    }\n  }\n}",
+
+            "projection-verify-event" =>
+                $"module Matrix.Cell\n\n{Unions}\n\n{shape.Decls}\n\n"
+                + "shape Counter {\n  Latest: Status\n}\n\n"
+                + $"projection Counter handles {shape.Type} {{\n"
+                + "  init {\n    Latest: Status.Draft,\n  }\n\n"
+                + "  when Draft(e) {\n    return state;\n  }\n\n"
+                + "  when Active(e) {\n    return state;\n  }\n\n"
+                + $"  verify \"folds\" {{\n    [ {ElementOf(value)} ] is {{ Latest: Status.Draft }}\n  }}\n}}",
+
+            _ => throw new InvalidOperationException($"no declaration-internal body for {position}"),
+        };
+
+        return (
+            [("Cell.trulic", Module(shape.Foreign).Replace("\n\n\n", "\n\n", StringComparison.Ordinal))],
+            [("Cell.trulic", Module(shape.Legal).Replace("\n\n\n", "\n\n", StringComparison.Ordinal))]);
     }
 
     /// <summary>Every type NAME a shape's declarations introduce, so an
@@ -555,6 +692,97 @@ public class TargetTypeResolutionMatrixTests
         //   is substituted before any alias or container resolution runs, so
         //   crossing them re-tests substitution rather than resolution.
         Assert.Equal(10, AllShapes.Length);
+    }
+
+    /// <summary>
+    /// The position axis, defended. Rounds 2–6 each found one more place a
+    /// value meets a declared type; the axis is the closed list of those
+    /// places, derived from what <c>TypeChecker.CheckForeignVariantValues</c>
+    /// actually pairs — so a new checked position must appear here or the
+    /// omission is deliberate and named.
+    /// </summary>
+    [Fact]
+    public void PositionAxis_IsADefendedEnumeration()
+    {
+        string[] declared =
+        [
+            // Reached through the code-root walk.
+            "return", "annotated-let", "call-argument", "construct-field", "payload-field",
+            "with-update", "indexed-with-update", "container-element-of-return",
+            // Declaration surfaces the walk cannot see.
+            "verify-input", "example-field", "projection-init",
+            // Transition / projection surfaces (round 10).
+            "transition-arrow-with-update", "transition-verify-input", "projection-verify-event",
+        ];
+        Assert.Equal(
+            declared.OrderBy(x => x, StringComparer.Ordinal).ToList(),
+            AllPositions.OrderBy(x => x, StringComparer.Ordinal).ToList());
+
+        // Deliberate exclusions, each with its reason:
+        //
+        // * IMPLICIT return (a block's trailing expression, an if-statement
+        //   branch, a statement-match arm block) — these are the same POSITION
+        //   as `return` reached through a different LOWERING.
+        //   `BlockReturnSemantics.ReturnedExpressions` owns that enumeration and
+        //   is pinned against it; making lowering a matrix axis would multiply
+        //   every cell by a dimension the position axis does not vary.
+        // * FLOW expansions (match arm, if branch, table row results) — likewise
+        //   not positions but paths INTO one, owned by `CheckValueFlow` and
+        //   pinned per-shape in ForeignVariantValueTests.
+        // * The two payload SPELLINGS (positional `Wrap.Boxed(v)` and named
+        //   record `Wrap.Boxed { Inner: v }`) resolve the same declared field
+        //   through the same domain, so they are one position.
+        // * `reject` values — a rejection answers to an ERROR union, which is
+        //   the same VariantDomains resolution with a different declaration
+        //   keyword; pinned directly rather than crossed with every shape.
+        // * Verify EXPECTATION sides — not a value position: the expectation is
+        //   compared, not assigned, and its declared type is the function's
+        //   result, already covered by `return`.
+        Assert.Equal(14, AllPositions.Length);
+    }
+
+    /// <summary>
+    /// The visibility axis, defended. Rounds 7, 8 and 10 each found the same
+    /// capability failing one step further from the consumer's own scope, and
+    /// round 10's case was a missing axis VALUE rather than a missing axis —
+    /// the third time in this matrix's life. The values are enumerated here as
+    /// two independent facts: can the consumer NAME the type, and does another
+    /// declaration of that NAME exist in the analysis set.
+    /// </summary>
+    [Fact]
+    public void VisibilityAxis_IsADefendedEnumeration()
+    {
+        string[] declared =
+        [
+            "same-module",                                   // nameable, no rival
+            "full-import",                                   // nameable, no rival
+            "selective-import-excluding-type",               // NOT nameable, no rival
+            "selective-import-with-a-competing-declaration", // NOT nameable, rival present
+        ];
+        Assert.Equal(
+            declared.OrderBy(x => x, StringComparer.Ordinal).ToList(),
+            AllVisibilities.OrderBy(x => x, StringComparer.Ordinal).ToList());
+
+        // The fourth combination of those two facts — NAMEABLE with a rival
+        // present — is not a separate value: when the consumer can name the
+        // type, its own symbol table already resolves it, and a rival that
+        // reached the same scope would be a cross-import collision (TRULIC2082),
+        // refused before this rule runs. It is asserted directly in
+        // ForeignVariantValueTests rather than crossed with every cell.
+        //
+        // Further deliberate exclusions:
+        //
+        // * ALIASED imports (`import Lib as L { … }`) — the alias changes the
+        //   SPELLING a consumer writes, not which module declared the type, and
+        //   the declaring module is what resolution now keys on.
+        // * TRANSITIVE visibility (a type reachable only through a dependency's
+        //   own import) — imports are not transitive in Trulic, so the origin
+        //   module's closure is one hop by construction; the alias-chain shapes
+        //   already exercise a name private to the dependency.
+        // * EXTERN modules — an extern declaration carries the same declared
+        //   TypeRefs and resolves through the same scope; its difference is
+        //   lowering, not visibility.
+        Assert.Equal(4, AllVisibilities.Length);
     }
 
     [Fact]
@@ -638,6 +866,27 @@ public class TargetTypeResolutionMatrixTests
         Assert.All(
             cells.Where(c => c.Verdict == Verdict.ResolvesButLegalTwinIsBroken),
             c => Assert.Matches(@"#\d+", c.Reason));
+
+        // ANTI-VACUITY. An axis value whose every cell is NotApplicable adds a
+        // row to the count and tests nothing — the enumeration would look
+        // defended while the value was inert. Every value of every axis must
+        // carry at least one cell that actually runs a program.
+        static bool IsLive(Cell c) => c.Verdict != Verdict.NotApplicable;
+        Assert.All(
+            AllPositions,
+            p => Assert.True(
+                cells.Any(c => c.Position == p && IsLive(c)),
+                $"position '{p}' has no live cell — it is enumerated but exercises nothing"));
+        Assert.All(
+            AllVisibilities,
+            v => Assert.True(
+                cells.Any(c => c.Visibility == v && IsLive(c)),
+                $"visibility '{v}' has no live cell — it is enumerated but exercises nothing"));
+        Assert.All(
+            AllShapes.Select(s => s.Name),
+            s => Assert.True(
+                cells.Any(c => c.TypeShape == s && IsLive(c)),
+                $"type shape '{s}' has no live cell — it is enumerated but exercises nothing"));
     }
 
     // ---------------------------------------------------------------------

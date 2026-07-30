@@ -140,22 +140,58 @@ internal static class RejectionSites
         string? qualifier,
         string name,
         SymbolTable symbols,
-        IReadOnlyDictionary<string, FunctionDecl> moduleFunctions)
+        IReadOnlyDictionary<string, FunctionDecl> moduleFunctions) =>
+        ResolveCallee(qualifier, name, symbols, moduleFunctions, out _);
+
+    /// <summary>
+    /// As <see cref="ResolveCallee(string?, string, SymbolTable, IReadOnlyDictionary{string, FunctionDecl})"/>,
+    /// additionally reporting the module that DECLARED the resolved function
+    /// (<c>null</c> when nothing resolves). The declaring module is what a
+    /// caller needs to read the callee's signature in the vocabulary it was
+    /// written in — a parameter's type name means whatever THAT module's
+    /// import closure says it means, not whatever the calling module can see
+    /// (PR #624 review, round 10). Kept here so the declaring module and the
+    /// declaration itself always come from one resolution order.
+    /// </summary>
+    public static FunctionDecl? ResolveCallee(
+        string? qualifier,
+        string name,
+        SymbolTable symbols,
+        IReadOnlyDictionary<string, FunctionDecl> moduleFunctions,
+        out string? declaringModule)
     {
+        declaringModule = null;
         if (qualifier is null)
         {
             if (moduleFunctions.TryGetValue(name, out var local))
+            {
+                declaringModule = symbols.ModuleName;
                 return local;
-            return symbols.ResolveFunction(name)?.Declaration as FunctionDecl;
+            }
+            var entry = symbols.ResolveFunction(name);
+            if (entry?.Declaration is not FunctionDecl imported)
+                return null;
+            declaringModule = entry.ModuleName;
+            return imported;
         }
 
-        if (symbols.ResolveFunction(qualifier + "." + name)?.Declaration is FunctionDecl direct)
+        var qualified = symbols.ResolveFunction(qualifier + "." + name);
+        if (qualified?.Declaration is FunctionDecl direct)
+        {
+            declaringModule = qualified.ModuleName;
             return direct;
+        }
 
         var lastSegment = LastSegment(qualifier);
-        if (!string.Equals(lastSegment, qualifier, StringComparison.Ordinal)
-            && symbols.ResolveFunction(lastSegment + "." + name)?.Declaration is FunctionDecl viaLastSegment)
-            return viaLastSegment;
+        if (!string.Equals(lastSegment, qualifier, StringComparison.Ordinal))
+        {
+            var viaLast = symbols.ResolveFunction(lastSegment + "." + name);
+            if (viaLast?.Declaration is FunctionDecl viaLastSegment)
+            {
+                declaringModule = viaLast.ModuleName;
+                return viaLastSegment;
+            }
+        }
 
         return null;
     }

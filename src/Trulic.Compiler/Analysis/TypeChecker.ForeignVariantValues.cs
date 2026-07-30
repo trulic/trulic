@@ -76,6 +76,7 @@ public sealed partial class TypeChecker
         if (roots.Count == 0 && !hasDeclarationSurface)
             return;
 
+        _currentModule = module;
         var analysis = ModuleAnalysis.Build(module, _allModules ?? [module]);
         var moduleFunctions = RejectionSites.IndexModuleFunctions(module);
         var bodiedFunctions = module.Declarations
@@ -206,14 +207,16 @@ public sealed partial class TypeChecker
         {
             foreach (var assignment in example.Assignments)
             {
-                var fieldType = ResolveAssignmentPathType(declName, assignment.Path, analysis);
+                var fieldType = ResolveAssignmentPathType(
+                    declName, assignment.Path, analysis, out var fieldOrigin);
                 if (fieldType is not null)
                 {
                     CheckValueAgainst(
                         assignment.Value,
                         fieldType,
                         $"field '{assignment.Path[assignment.Path.Count - 1]}' of '{declName}'",
-                        emptyScope);
+                        emptyScope,
+                        fieldOrigin);
                 }
 
                 foreach (var site in BoundSites.Collect(
@@ -243,14 +246,16 @@ public sealed partial class TypeChecker
         var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var assignment in init.Assignments)
         {
-            var fieldType = ResolveAssignmentPathType(proj.Name, assignment.Path, analysis);
+            var fieldType = ResolveAssignmentPathType(
+                proj.Name, assignment.Path, analysis, out var fieldOrigin);
             if (fieldType is null)
                 continue;
             CheckValueAgainst(
                 assignment.Value,
                 fieldType,
                 $"field '{assignment.Path[assignment.Path.Count - 1]}' of '{proj.Name}'",
-                emptyScope);
+                emptyScope,
+                fieldOrigin);
         }
     }
 
@@ -285,14 +290,16 @@ public sealed partial class TypeChecker
             {
                 foreach (var update in arrow.WithUpdates)
                 {
-                    var fieldType = ResolveAssignmentPathType(declName, update.Path, analysis);
+                    var fieldType = ResolveAssignmentPathType(
+                        declName, update.Path, analysis, out var fieldOrigin);
                     if (fieldType is null)
                         continue;
                     CheckValueAgainst(
                         update.Value,
                         fieldType,
                         $"field '{update.Path[update.Path.Count - 1]}' of '{declName}'",
-                        scope);
+                        scope,
+                        fieldOrigin);
                 }
             }
         }
@@ -494,14 +501,16 @@ public sealed partial class TypeChecker
                     {
                         case FieldAssignment plain:
                         {
-                            var fieldType = ResolveAssignmentPathType(baseType, plain.Path, analysis);
+                            var fieldType = ResolveAssignmentPathType(
+                                baseType, plain.Path, analysis, out var fieldOrigin);
                             if (fieldType is null)
                                 continue;
                             CheckValueAgainst(
                                 plain.Value,
                                 fieldType,
                                 $"field '{plain.Path[plain.Path.Count - 1]}' of '{baseType}'",
-                                site.Scope);
+                                site.Scope,
+                                fieldOrigin);
                             break;
                         }
 
@@ -517,14 +526,15 @@ public sealed partial class TypeChecker
                         // (PR #624 review, round 6).
                         case IndexedFieldAssignment indexed:
                         {
-                            var targetType = ResolveIndexedPathType(baseType, indexed.Segments, analysis);
+                            var targetType = ResolveIndexedPathType(
+                                baseType, indexed.Segments, analysis, out var elementOrigin);
                             if (targetType is null)
                                 continue;
                             var last = indexed.Segments[indexed.Segments.Count - 1];
                             var where = last.Index is not null
                                 ? $"the element type of field '{last.FieldName}' of '{baseType}'"
                                 : $"field '{last.FieldName}' of '{baseType}'";
-                            CheckValueAgainst(indexed.Value, targetType, where, site.Scope);
+                            CheckValueAgainst(indexed.Value, targetType, where, site.Scope, elementOrigin);
                             break;
                         }
                     }
@@ -556,7 +566,8 @@ public sealed partial class TypeChecker
         ModuleAnalysis analysis)
     {
         var typeName = construct.Type.Name;
-        var declaration = _symbols.ResolveType(typeName)?.Declaration;
+        var typeEntry = _symbols.ResolveType(typeName);
+        var declaration = typeEntry?.Declaration;
         if (declaration is ShapeDecl or EntityDecl)
         {
             // A GENERIC construction instantiates its type parameters:
@@ -569,15 +580,22 @@ public sealed partial class TypeChecker
             var substitution = BuildTypeSubstitution(declaration, construct.Type);
             foreach (var assignment in construct.Assignments)
             {
-                var fieldType = ResolveAssignmentPathType(typeName, assignment.Path, analysis);
+                var fieldType = ResolveAssignmentPathType(
+                    typeName, assignment.Path, analysis, out var fieldOrigin);
                 if (fieldType is null)
                     continue;
-                fieldType = Substitute(fieldType, substitution);
+                var substituted = Substitute(fieldType, substitution);
+                // A SUBSTITUTED field type is no longer the dependency's
+                // vocabulary: the type argument is the one the author wrote at
+                // THIS construction, so it resolves here.
+                if (!ReferenceEquals(substituted, fieldType))
+                    fieldOrigin = _currentModule;
                 CheckValueAgainst(
                     assignment.Value,
-                    fieldType,
+                    substituted,
                     $"field '{assignment.Path[assignment.Path.Count - 1]}' of '{typeName}'",
-                    scope);
+                    scope,
+                    fieldOrigin);
             }
             return;
         }
@@ -589,7 +607,7 @@ public sealed partial class TypeChecker
         var variantName = MatchArmSubsumption.VariantName(construct);
         if (ownerName is null || variantName is null)
             return;
-        var owner = ResolveValueOwner(ownerName);
+        var owner = ResolveValueOwner(ownerName, out var ownerOrigin);
         var variant = owner?.Variant(variantName);
         if (owner is null || variant is null)
             return;
@@ -604,7 +622,8 @@ public sealed partial class TypeChecker
                 assignment.Value,
                 field.Type,
                 $"payload field '{field.Name}' of variant '{owner.Name}.{variant.Name}'",
-                scope);
+                scope,
+                ownerOrigin);
         }
     }
 
@@ -637,9 +656,14 @@ public sealed partial class TypeChecker
                 return;
         }
 
-        var callee = RejectionSites.ResolveCallee(qualifier, name, _symbols, moduleFunctions);
+        var callee = RejectionSites.ResolveCallee(
+            qualifier, name, _symbols, moduleFunctions, out var calleeModule);
         if (callee is not null)
         {
+            // The callee's parameter types are written in ITS module — resolve
+            // them through that module's import closure, not this one's
+            // (PR #624 review, round 10).
+            var calleeOrigin = ModuleNamed(calleeModule);
             var count = Math.Min(call.Arguments.Count, callee.Params.Count);
             for (var i = 0; i < count; i++)
             {
@@ -647,7 +671,8 @@ public sealed partial class TypeChecker
                     call.Arguments[i],
                     callee.Params[i].Type,
                     $"parameter '{callee.Params[i].Name}' of function '{callee.Name}'",
-                    scope);
+                    scope,
+                    calleeOrigin);
             }
             return;
         }
@@ -660,7 +685,7 @@ public sealed partial class TypeChecker
         var variantName = MatchArmSubsumption.VariantName(call);
         if (ownerName is null || variantName is null || RootIsInScope(call.Target, scope))
             return;
-        var owner = ResolveValueOwner(ownerName);
+        var owner = ResolveValueOwner(ownerName, out var ownerOrigin);
         var variant = owner?.Variant(variantName);
         if (owner is null || variant is null)
             return;
@@ -671,7 +696,8 @@ public sealed partial class TypeChecker
                 call.Arguments[i],
                 variant.Fields[i].Type,
                 $"payload field '{variant.Fields[i].Name}' of variant '{owner.Name}.{variant.Name}'",
-                scope);
+                scope,
+                ownerOrigin);
         }
     }
 
@@ -690,25 +716,32 @@ public sealed partial class TypeChecker
     /// re-derived. Explicit <c>return</c> / <c>reject</c> statements inside
     /// arm blocks are separate walk sites and are not expanded here.
     /// </summary>
+    /// <param name="origin">The module whose vocabulary
+    /// <paramref name="requiredType"/> is written in — the declaring module of
+    /// the callee / shape / union the type was read off. Null (and the module
+    /// being checked) both mean "resolve locally"; see
+    /// <see cref="ResolveUnionEntry"/>.</param>
     private void CheckValueAgainst(
         AstNode value,
         TypeRef requiredType,
         string position,
-        IReadOnlyDictionary<string, string> scope) =>
-        CheckValueFlow(value, requiredType, position, scope, boundNames: null);
+        IReadOnlyDictionary<string, string> scope,
+        ModuleDecl? origin = null) =>
+        CheckValueFlow(value, requiredType, position, scope, boundNames: null, origin);
 
     private void CheckValueFlow(
         AstNode value,
         TypeRef requiredType,
         string position,
         IReadOnlyDictionary<string, string> scope,
-        HashSet<string>? boundNames)
+        HashSet<string>? boundNames,
+        ModuleDecl? origin)
     {
         switch (value)
         {
             // A match arm's expression body parses wrapped in an ExprStatement.
             case ExprStatement exprStatement:
-                CheckValueFlow(exprStatement.Expression, requiredType, position, scope, boundNames);
+                CheckValueFlow(exprStatement.Expression, requiredType, position, scope, boundNames, origin);
                 return;
 
             case MatchExpr match:
@@ -720,13 +753,13 @@ public sealed partial class TypeChecker
                         armBound ??= CopyBound(boundNames);
                         armBound.Add(bound);
                     }
-                    CheckValueFlow(arm.Body, requiredType, position, scope, armBound ?? boundNames);
+                    CheckValueFlow(arm.Body, requiredType, position, scope, armBound ?? boundNames, origin);
                 }
                 return;
 
             case IfExpr ifExpr:
-                CheckValueFlow(ifExpr.ThenBranch, requiredType, position, scope, boundNames);
-                CheckValueFlow(ifExpr.ElseBranch, requiredType, position, scope, boundNames);
+                CheckValueFlow(ifExpr.ThenBranch, requiredType, position, scope, boundNames, origin);
+                CheckValueFlow(ifExpr.ElseBranch, requiredType, position, scope, boundNames, origin);
                 return;
 
             case TableExpr table:
@@ -741,7 +774,7 @@ public sealed partial class TypeChecker
                             rowBound.Add(bound);
                         }
                     }
-                    CheckValueFlow(row.Result, requiredType, position, scope, rowBound ?? boundNames);
+                    CheckValueFlow(row.Result, requiredType, position, scope, rowBound ?? boundNames, origin);
                 }
                 return;
 
@@ -770,7 +803,7 @@ public sealed partial class TypeChecker
                             merged!.Add(bound);
                         }
                     }
-                    CheckValueFlow(returned.Expr, requiredType, position, scope, merged);
+                    CheckValueFlow(returned.Expr, requiredType, position, scope, merged, origin);
                 }
                 return;
             }
@@ -782,7 +815,7 @@ public sealed partial class TypeChecker
                 return;
 
             default:
-                CheckLeafValue(value, requiredType, position, scope, boundNames);
+                CheckLeafValue(value, requiredType, position, scope, boundNames, origin);
                 return;
         }
     }
@@ -804,7 +837,8 @@ public sealed partial class TypeChecker
         TypeRef requiredType,
         string position,
         IReadOnlyDictionary<string, string> scope,
-        HashSet<string>? boundNames)
+        HashSet<string>? boundNames,
+        ModuleDecl? origin)
     {
         // A position may be typed by an ALIAS over a container
         // (`type Amounts: List<Status>`), in which case the container shape —
@@ -813,7 +847,7 @@ public sealed partial class TypeChecker
         // alias chains to a UNION and round 8 taught the cross-module index to
         // follow them too, but the element unwrap below keyed on the literal
         // name, so an alias whose chain ends in a CONTAINER never reached it.
-        requiredType = ResolveContainerShape(requiredType);
+        requiredType = ResolveContainerShape(requiredType, origin);
 
         // CONTAINER ELEMENT POSITIONS (PR #624 review, round 5). The emitter
         // COERCES a literal into its declared ELEMENT type — `EmitCoerced`
@@ -843,18 +877,18 @@ public sealed partial class TypeChecker
                     {
                         CheckValueFlow(
                             element, requiredType.TypeArgs[0], $"the element type of {position}",
-                            scope, boundNames);
+                            scope, boundNames, origin);
                     }
                     return;
                 case SomeExpr someValue when string.Equals(requiredType.Name, "Option", StringComparison.Ordinal):
                     CheckValueFlow(
                         someValue.Value, requiredType.TypeArgs[0], $"the element type of {position}",
-                        scope, boundNames);
+                        scope, boundNames, origin);
                     return;
             }
         }
 
-        var required = ResolveUnionEntry(requiredType.Name);
+        var required = ResolveUnionEntry(requiredType.Name, origin);
         if (required is null)
             return;
 
@@ -917,8 +951,22 @@ public sealed partial class TypeChecker
     /// terminates instead of hanging.
     /// </para>
     /// </summary>
-    private VariantDomain? ResolveUnionEntry(string typeName)
+    private VariantDomain? ResolveUnionEntry(string typeName, ModuleDecl? origin)
     {
+        // A type name written in a DEPENDENCY's declaration means whatever that
+        // module's import closure says it means. Resolving it in the consumer's
+        // scope was wrong in both directions (PR #624 review, rounds 8 and 10):
+        // it missed a name a selective import hid, and — once patched with a
+        // global name-only fallback — it missed it AGAIN as soon as any other
+        // module in the analysis set declared the same name, because a
+        // name-only index cannot say which declaration the dependency meant.
+        // The declaring module is not a guess: it comes from the resolved
+        // declaration itself (the callee's symbol entry, the field's owning
+        // shape), so resolution happens where the name was written and the
+        // question never becomes ambiguous.
+        if (origin is not null && !ReferenceEquals(origin, _currentModule))
+            return ResolveUnionInOrigin(typeName, origin);
+
         var name = typeName;
         for (var depth = 0; depth < AliasChainDepthCap; depth++)
         {
@@ -926,24 +974,13 @@ public sealed partial class TypeChecker
             var domain = VariantDomains.DomainOf(entry, _symbols);
             if (domain is not null)
                 return domain;
-            if (entry is null)
-            {
-                // The name is not visible in THIS module's scope AT ALL. A
-                // declared dependency type can still be real: with
-                // `import A { Take }` the callee resolves but its parameter's
-                // union was never selected, so the consumer's symbol table has
-                // `Take` and not `Status` while the emitted call is still
-                // typed by it (PR #624 review, round 7). Fall back to the
-                // analysis set — but ONLY here. A name that DOES resolve
-                // locally to something that is not a union (a shape, an
-                // entity, a built-in) has its answer already: it is not a
-                // variant domain. Falling back for it would let a same-named
-                // union in an unrelated, unimported module masquerade as the
-                // target and produce a false refusal naming a union the author
-                // never mentioned (PR #624 review, round 8).
-                return ResolveCrossModuleDomain(name);
-            }
-            if (entry.Declaration is not TypeAliasDecl alias)
+            // A name that does not resolve locally — or resolves to something
+            // that is not a union (a shape, an entity, a built-in) — has its
+            // answer HERE, because `origin` already said this module is where
+            // the type was written. Reaching outside for a same-named union in
+            // an unrelated module would produce a false refusal naming a union
+            // the author never mentioned (PR #624 review, round 8).
+            if (entry?.Declaration is not TypeAliasDecl alias)
                 return null;
             name = alias.BaseType.Name;
         }
@@ -951,96 +988,127 @@ public sealed partial class TypeChecker
     }
 
     /// <summary>
-    /// The domain of a union / error declared ANYWHERE in the analysis set,
-    /// used only when the module's own scope cannot see the name — a declared
-    /// dependency type behind a selective import. Resolved ONLY when the name
-    /// is unambiguous across the set: two modules declaring different unions
-    /// with one name make it undecidable which the dependency meant, so the
-    /// lookup declines rather than guessing (the #598 rule). Built once per
-    /// <c>Check</c>, and only when a lookup actually misses.
+    /// The domain <paramref name="typeName"/> denotes inside
+    /// <paramref name="origin"/>'s own scope — its declarations plus its direct
+    /// imports, selective import lists honoured. Alias chains are followed in
+    /// that same scope, so a parameter declared through an alias private to the
+    /// dependency (<c>type SA: Status</c>) still reaches its union.
     /// </summary>
-    private VariantDomain? ResolveCrossModuleDomain(string typeName)
+    private VariantDomain? ResolveUnionInOrigin(string typeName, ModuleDecl origin)
     {
-        if (_allModules is null)
-            return null;
-        _crossModuleIndex ??= BuildCrossModuleIndex(_allModules);
-
-        // Follow the dependency's OWN alias chain: a callee may declare its
-        // parameter as an alias private to its module (`type SA: Status`),
-        // which this module's symbol table cannot see and which is not itself
-        // a variant domain (PR #624 review, round 8). Depth-capped like the
-        // local chain, so a cyclic alias terminates.
+        var scope = OriginScopeOf(origin);
         var name = typeName;
         for (var depth = 0; depth < AliasChainDepthCap; depth++)
         {
-            if (_crossModuleIndex.Domains.TryGetValue(name, out var domain))
-                return domain; // null when the name is ambiguity-poisoned
-            if (!_crossModuleIndex.AliasBases.TryGetValue(name, out var baseRef) || baseRef is null)
+            if (scope.Domains.DomainOf(name) is { } domain)
+                return domain;
+            if (!scope.AliasBases.TryGetValue(name, out var baseRef))
                 return null;
             name = baseRef.Name;
         }
         return null;
     }
 
-    private CrossModuleIndex? _crossModuleIndex;
-
     /// <summary>
-    /// Union / error domains and alias chains declared ANYWHERE in the
-    /// analysis set, each keyed by name and POISONED to null when two
-    /// different declarations claim the same name — resolving a poisoned name
-    /// would be a guess about which module the dependency meant, so callers
-    /// decline (the #598 rule applied to the fallback itself).
+    /// One module's type-name scope: the variant domains it can see (the shared
+    /// owner's index, #613) and the alias chains visible alongside them. Built
+    /// per origin module and cached — a consumer typically has one or two
+    /// dependencies, and a module with no foreign-declared target never builds
+    /// one at all.
+    /// <para>
+    /// There is no ambiguity residual to decline here. Within a module, two
+    /// declarations of one type name are <c>TRULIC2003</c>, and a name arriving
+    /// from two imports is the symbol table's import collision — both are
+    /// refused before this rule runs, so the origin scope answers with one
+    /// declaration or with none. That is why the name-only poison this replaces
+    /// is gone rather than kept as a fallback:
+    /// <c>ForeignVariantValueTests.CompetingDeclarationInAnotherModule_*</c>
+    /// pins the case that motivated it, and
+    /// <c>AmbiguousImportIsRefusedBeforeThisRule</c> pins the residual.
+    /// </para>
     /// </summary>
-    private sealed record CrossModuleIndex(
-        Dictionary<string, VariantDomain?> Domains,
-        Dictionary<string, TypeRef?> AliasBases);
+    private sealed record OriginScope(
+        VariantDomainIndex Domains,
+        Dictionary<string, TypeRef> AliasBases);
 
-    private static CrossModuleIndex BuildCrossModuleIndex(IReadOnlyList<ModuleDecl> allModules)
+    private Dictionary<AstNode, OriginScope>? _originScopes;
+
+    private OriginScope OriginScopeOf(ModuleDecl origin)
     {
-        var domains = new Dictionary<string, VariantDomain?>(StringComparer.Ordinal);
+        _originScopes ??= new Dictionary<AstNode, OriginScope>(NodeIdentityComparer.Instance);
+        if (_originScopes.TryGetValue(origin, out var cached))
+            return cached;
+
+        var domains = VariantDomains.BuildIndex(origin, _allModules);
+
         // The base TYPE REF, not its name: an alias may rename a CONTAINER
         // (`type Amounts: List<Status>`), and dropping the type arguments here
         // would lose the element type the value must answer to (round 9).
-        var aliasBases = new Dictionary<string, TypeRef?>(StringComparer.Ordinal);
-        var declarationOf = new Dictionary<string, AstNode>(StringComparer.Ordinal);
-        var scope = VariantDomains.InjectionScope.Build(allModules);
-
-        void Claim<TValue>(Dictionary<string, TValue?> map, string name, AstNode declaration, TValue value)
-            where TValue : class
-        {
-            if (declarationOf.TryGetValue(name, out var prior))
-            {
-                if (!ReferenceEquals(prior, declaration))
-                {
-                    // A second, different declaration of this name: poison it
-                    // in BOTH maps, so an alias and a union sharing a name are
-                    // undecidable together rather than one shadowing the other.
-                    map[name] = null;
-                    if (domains.ContainsKey(name)) domains[name] = null;
-                    if (aliasBases.ContainsKey(name)) aliasBases[name] = null;
-                }
-                return;
-            }
-            declarationOf[name] = declaration;
-            map[name] = value;
-        }
-
-        foreach (var module in allModules)
+        var aliasBases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        void AddAliases(ModuleDecl module, HashSet<string>? nameFilter)
         {
             foreach (var declaration in module.Declarations)
             {
-                if (VariantDomains.DomainOf(module.Name, declaration, scope) is { } domain)
+                if (declaration is TypeAliasDecl alias
+                    && (nameFilter is null || nameFilter.Contains(alias.Name))
+                    && !aliasBases.ContainsKey(alias.Name))
                 {
-                    Claim(domains, domain.Name, declaration, domain);
-                }
-                else if (declaration is TypeAliasDecl alias)
-                {
-                    Claim(aliasBases, alias.Name, declaration, alias.BaseType);
+                    aliasBases[alias.Name] = alias.BaseType;
                 }
             }
         }
-        return new CrossModuleIndex(domains, aliasBases);
+
+        // Scope order mirrors VariantDomains.BuildIndex: the module's own
+        // declarations shadow imports, imports are not transitive.
+        AddAliases(origin, nameFilter: null);
+        if (_allModules is not null)
+        {
+            foreach (var import in origin.Imports)
+            {
+                foreach (var imported in _allModules)
+                {
+                    if (!string.Equals(imported.Name, import.ModulePath, StringComparison.Ordinal)
+                        || ReferenceEquals(imported, origin))
+                    {
+                        continue;
+                    }
+                    AddAliases(
+                        imported,
+                        import.TypeList.Count > 0
+                            ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                            : null);
+                }
+            }
+        }
+
+        var scope = new OriginScope(domains, aliasBases);
+        _originScopes[origin] = scope;
+        return scope;
     }
+
+    /// <summary>The analysis-set module with this name, or null — the hop from
+    /// a resolved symbol entry's declaring module NAME to its AST.</summary>
+    private ModuleDecl? ModuleNamed(string? moduleName)
+    {
+        if (moduleName is null)
+            return null;
+        if (_currentModule is not null
+            && string.Equals(_currentModule.Name, moduleName, StringComparison.Ordinal))
+        {
+            return _currentModule;
+        }
+        if (_allModules is null)
+            return null;
+        foreach (var module in _allModules)
+            if (string.Equals(module.Name, moduleName, StringComparison.Ordinal))
+                return module;
+        return null;
+    }
+
+    /// <summary>The module being checked — the origin for every type name the
+    /// author wrote HERE, and the identity that tells a foreign origin from a
+    /// local one.</summary>
+    private ModuleDecl? _currentModule;
 
     /// <summary>
     /// The union / error domain a VALUE'S QUALIFIER denotes — DIRECT resolution
@@ -1061,8 +1129,18 @@ public sealed partial class TypeChecker
     /// </para>
     /// </summary>
     private VariantDomain? ResolveValueOwner(string ownerName) =>
-        VariantDomains.DomainOf(
-            _symbols.ResolveType(ownerName, includeErrorTypes: true), _symbols);
+        ResolveValueOwner(ownerName, out _);
+
+    /// <summary>As <see cref="ResolveValueOwner(string)"/>, additionally
+    /// reporting the module that DECLARED the union — the origin its variants'
+    /// PAYLOAD field types are written in, which is a target-side question even
+    /// though the union itself was reached from a value.</summary>
+    private VariantDomain? ResolveValueOwner(string ownerName, out ModuleDecl? declaringModule)
+    {
+        var entry = _symbols.ResolveType(ownerName, includeErrorTypes: true);
+        declaringModule = entry is null ? null : ModuleNamed(entry.ModuleName);
+        return VariantDomains.DomainOf(entry, _symbols);
+    }
 
     /// <summary>Mirrors <c>ModuleAnalysis.ResolveBaseTypeName</c>'s cap so a
     /// cyclic alias chain terminates.</summary>
@@ -1144,13 +1222,17 @@ public sealed partial class TypeChecker
     /// one residual, and it is about the CONTAINER, not about indexing.
     /// </summary>
     private TypeRef? ResolveIndexedPathType(
-        string rootTypeName, IReadOnlyList<PathSegment> segments, ModuleAnalysis analysis)
+        string rootTypeName,
+        IReadOnlyList<PathSegment> segments,
+        ModuleAnalysis analysis,
+        out ModuleDecl? origin)
     {
         var currentName = rootTypeName;
         TypeRef? current = null;
+        origin = _currentModule;
         foreach (var segment in segments)
         {
-            current = ResolveAssignmentPathType(currentName, [segment.FieldName], analysis);
+            current = ResolveAssignmentPathType(currentName, [segment.FieldName], analysis, out origin);
             if (current is null)
                 return null;
             if (segment.Index is not null)
@@ -1158,8 +1240,9 @@ public sealed partial class TypeChecker
                 // The field may be typed by an ALIAS over a container
                 // (`type Amounts: List<Status>`), so resolve the container
                 // shape before stepping into its element — the same
-                // round-9 lesson as the value-side unwrap.
-                current = ElementTypeOf(ResolveContainerShape(current));
+                // round-9 lesson as the value-side unwrap. The alias belongs to
+                // the module that declared the field, so it resolves there.
+                current = ElementTypeOf(ResolveContainerShape(current, origin));
                 if (current is null)
                     return null;
             }
@@ -1226,33 +1309,34 @@ public sealed partial class TypeChecker
     /// other alias traversal here: a value's qualifier is never followed
     /// through an alias (round 7).
     /// </summary>
-    private TypeRef ResolveContainerShape(TypeRef declared)
+    private TypeRef ResolveContainerShape(TypeRef declared, ModuleDecl? origin)
     {
+        // Foreign-declared types resolve their aliases in the module that WROTE
+        // them, exactly as the union path does (round 10) — the alias may be
+        // private to that dependency, and a same-named alias here or in an
+        // unrelated module must not answer for it.
+        var foreign = origin is not null && !ReferenceEquals(origin, _currentModule)
+            ? OriginScopeOf(origin)
+            : null;
+
         var current = declared;
         for (var depth = 0; depth < AliasChainDepthCap; depth++)
         {
             if (current.TypeArgs.Count > 0)
                 return current;
 
-            var entry = _symbols.ResolveType(current.Name);
-            if (entry?.Declaration is TypeAliasDecl alias)
+            if (foreign is not null)
             {
-                current = alias.BaseType;
+                if (!foreign.AliasBases.TryGetValue(current.Name, out var foreignBase))
+                    return declared;
+                current = foreignBase;
                 continue;
             }
 
-            // Not visible locally — the alias may belong to a dependency whose
-            // types a selective import hid (round 8's index, which keeps the
-            // base TypeRef precisely so a container survives the hop).
-            if (entry is null && _allModules is not null)
+            if (_symbols.ResolveType(current.Name)?.Declaration is TypeAliasDecl alias)
             {
-                _crossModuleIndex ??= BuildCrossModuleIndex(_allModules);
-                if (_crossModuleIndex.AliasBases.TryGetValue(current.Name, out var baseRef)
-                    && baseRef is not null)
-                {
-                    current = baseRef;
-                    continue;
-                }
+                current = alias.BaseType;
+                continue;
             }
 
             return declared;
@@ -1285,13 +1369,15 @@ public sealed partial class TypeChecker
     /// resolve at all — that path declines entirely, as before.
     /// </summary>
     private TypeRef? ResolveAssignmentPathType(
-        string rootTypeName, IReadOnlyList<string> path, ModuleAnalysis analysis)
+        string rootTypeName, IReadOnlyList<string> path, ModuleAnalysis analysis, out ModuleDecl? origin)
     {
         var currentName = rootTypeName;
         TypeRef? current = null;
+        origin = _currentModule;
         foreach (var segment in path)
         {
-            var fields = _symbols.ResolveType(currentName)?.Declaration switch
+            var entry = _symbols.ResolveType(currentName);
+            var fields = entry?.Declaration switch
             {
                 ShapeDecl shape => shape.Fields,
                 EntityDecl entity => entity.Fields,
@@ -1301,14 +1387,26 @@ public sealed partial class TypeChecker
                 string.Equals(f.Name, segment, StringComparison.Ordinal))?.Type;
             if (declared is not null)
             {
+                // The field's type name is written in the vocabulary of the
+                // module that DECLARED the shape / entity, which need not be
+                // this one — an imported `Doc { S: Status }` types `S` by the
+                // dependency's `Status` even when a selective import kept that
+                // name out of here (round 10).
+                origin = ModuleNamed(entry!.ModuleName) ?? _currentModule;
                 current = declared;
                 currentName = declared.Name;
                 continue;
             }
 
+            // The binder's name-only member index resolves over THIS module's
+            // import closure, so its answer is a local name.
             var next = ExpressionTypes.ResolveMember(currentName, segment, analysis);
             if (next is null)
+            {
+                origin = null;
                 return null;
+            }
+            origin = _currentModule;
             current = TypeRef.Simple(next);
             currentName = next;
         }

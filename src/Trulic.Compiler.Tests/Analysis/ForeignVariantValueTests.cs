@@ -510,21 +510,140 @@ public class ForeignVariantValueTests
             """));
     }
 
+    // -----------------------------------------------------------------------
+    // Resolution happens in the DECLARING module (PR #624 review, round 10).
+    // A dependency's declared type name means whatever ITS import closure says
+    // it means. Round 8 resolved such a name through a global, name-only index
+    // over the analysis set, which a same-named declaration in any unrelated
+    // module made undecidable — so the rule went quiet on a program that still
+    // could not build. Keeping the callee's declaring module removes the
+    // question instead of answering it.
+    // -----------------------------------------------------------------------
+
+    private const string CompetingModule = """
+        module Test.Other
+        union Status {
+          Zip
+        }
+        """;
+
     [Fact]
-    public void AmbiguousCrossModuleName_Declines_RatherThanGuessing()
+    public void CompetingDeclarationElsewhere_ResolvesInTheCalleesModule_AndDiagnoses()
     {
-        // Two modules declare DIFFERENT unions named `Status`, and the
-        // consumer selects neither. Which one the dependency meant is
-        // undecidable, so the lookup declines — the #598 rule, applied to the
-        // cross-module fallback rather than bypassed by it.
+        // `Test.Other` declares an unrelated union also named `Status` and is
+        // imported by nobody. The callee's parameter is `Test.Lib.Status` and
+        // nothing else — the competitor is not a candidate at all.
         var modules = new[]
         {
             TrulicParser.Parse(LibModule),
+            TrulicParser.Parse(CompetingModule),
             TrulicParser.Parse("""
-                module Test.Other
+                module Test.Consumer
+                import Test.Lib { Take }
+                union Other {
+                  Nix
+                }
+                pure Use(flag: Boolean): Integer {
+                  return Take(Other.Nix);
+                }
+                """),
+        };
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Code == DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of parameter 's' "
+            + "of function 'Take'. The value can never be a 'Status'; use a variant of 'Status'.",
+            diag.Message);
+        Assert.Equal(7, diag.Location.Line);
+    }
+
+    [Fact]
+    public void CompetingDeclarationElsewhere_SameUnion_StaysSilent()
+    {
+        var modules = new[]
+        {
+            TrulicParser.Parse(LibModule),
+            TrulicParser.Parse(CompetingModule),
+            TrulicParser.Parse("""
+                module Test.Consumer
+                import Test.Lib { Take, Status }
+                pure Use(flag: Boolean): Integer {
+                  return Take(Status.Draft);
+                }
+                """),
+        };
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Code == DiagnosticCodes.ForeignUnionVariantValue);
+    }
+
+    [Fact]
+    public void ForeignFieldTypeBehindASelectiveImport_WithACompetingName_IsDiagnosed()
+    {
+        // The same architecture on a FIELD: `Doc.S` is typed by the union its
+        // own module declares, whatever the consumer can see and whatever else
+        // in the analysis set shares the name.
+        var modules = new[]
+        {
+            TrulicParser.Parse("""
+                module Test.Lib
                 union Status {
                   Draft
+                  Active
                 }
+                shape Doc {
+                  S: Status
+                }
+                """),
+            TrulicParser.Parse(CompetingModule),
+            TrulicParser.Parse("""
+                module Test.Consumer
+                import Test.Lib { Doc }
+                union Other {
+                  Active
+                }
+                pure Bump(d: Doc): Doc {
+                  return d with { S: Other.Active };
+                }
+                """),
+        };
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Code == DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(
+            "Value 'Active' is a variant of 'Other', not of 'Status' — the declared union of field 'S' "
+            + "of 'Doc'. The value can never be a 'Status'; qualify it with 'Status'.",
+            diag.Message);
+        Assert.Equal(7, diag.Location.Line);
+    }
+
+    [Fact]
+    public void DependencyPrivateAlias_WithACompetingAliasElsewhere_ResolvesInItsOwnModule()
+    {
+        // The callee's parameter is an alias PRIVATE to its module, and an
+        // unrelated module declares an alias of the same name over a different
+        // union. Following the chain in the declaring module's scope reaches
+        // `Test.Lib.Status`; the competitor is never consulted.
+        var modules = new[]
+        {
+            TrulicParser.Parse("""
+                module Test.Lib
+                union Status {
+                  Draft
+                  Active
+                }
+                type Handle: Status
+                pure Take(s: Handle): Integer {
+                  return 1;
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.Other
+                union Zipper {
+                  Zip
+                }
+                type Handle: Zipper
                 """),
             TrulicParser.Parse("""
                 module Test.Consumer
@@ -537,9 +656,81 @@ public class ForeignVariantValueTests
                 }
                 """),
         };
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Code == DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of parameter 's' "
+            + "of function 'Take'. The value can never be a 'Status'; use a variant of 'Status'.",
+            diag.Message);
+        Assert.Equal(7, diag.Location.Line);
+    }
+
+    [Fact]
+    public void LocalShapeSharingAForeignUnionName_StaysSilent()
+    {
+        // The round-8 over-fire, pinned: the required type resolves HERE, to a
+        // shape. A same-named union in an unrelated module must not be reached
+        // for — that would refuse valid-looking code while naming a union the
+        // author never mentioned. Origin resolution keeps this answer: the
+        // return type was written in this module, so this module answers.
+        var modules = new[]
+        {
+            TrulicParser.Parse(CompetingModule),
+            TrulicParser.Parse("""
+                module Test.Consumer
+                union Other {
+                  Nix
+                }
+                shape Status {
+                  N: Integer
+                }
+                pure Make(flag: Boolean): Status {
+                  return Other.Nix;
+                }
+                """),
+        };
         Assert.DoesNotContain(
             SemanticAnalyzer.Analyze(modules).Diagnostics,
             d => d.Code == DiagnosticCodes.ForeignUnionVariantValue);
+    }
+
+    [Fact]
+    public void AmbiguousImportInTheOriginModule_IsRefusedBeforeThisRule()
+    {
+        // The residual the retired name-only poison existed to decline: could
+        // the ORIGIN module's own scope still be ambiguous? No — a name reaching
+        // a module from two imports is a cross-import collision (TRULIC2082),
+        // a hard error the analysis reports before any verify or emit phase
+        // runs, so the origin scope answers with one declaration or with none.
+        // The poison is therefore gone rather than kept as dead defensive code.
+        var modules = new[]
+        {
+            TrulicParser.Parse("""
+                module Test.A
+                union Status {
+                  Draft
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.B
+                union Status {
+                  Zip
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.Lib
+                import Test.A
+                import Test.B
+                pure Take(s: Status): Integer {
+                  return 1;
+                }
+                """),
+        };
+        Assert.Contains(
+            SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Code == DiagnosticCodes.CrossImportCollision
+                && d.Severity == DiagnosticSeverity.Error);
     }
 
     private const string GenericPreamble = """

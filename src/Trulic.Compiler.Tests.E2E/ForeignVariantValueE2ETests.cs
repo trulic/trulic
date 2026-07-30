@@ -749,6 +749,79 @@ public class ForeignVariantValueE2ETests
     }
 
     [Fact]
+    public void OffendingArgument_WithACompetingDeclarationElsewhere_IsRefused_AndItsEmittedCSharpIsCS1503()
+    {
+        // PR #624 review, round 10: an UNRELATED, unimported module declares
+        // the same type name as the callee's parameter. Round 8's global,
+        // name-only fallback went undecidable here and the rule fell silent
+        // while the emitted call still failed CS1503. The parameter now
+        // resolves through the CALLEE's module, where the name has exactly one
+        // meaning, so the refusal replaces the host error as it must.
+        var lib = TrulicParser.Parse("""
+            module Test.CompetingLib
+
+            union Status {
+              Draft
+              Active
+            }
+
+            pure Take(s: Status): Integer {
+              return 1;
+            }
+            """);
+        var competitor = TrulicParser.Parse("""
+            module Test.CompetingUnrelated
+
+            union Status {
+              Zip
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Test.CompetingConsumer
+
+            import Test.CompetingLib { Take }
+
+            union Other {
+              Nix
+            }
+
+            pure Use(flag: Boolean): Integer {
+              return Take(Other.Nix);
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([lib, competitor, consumer]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of parameter 's' "
+            + "of function 'Take'. The value can never be a 'Status'; use a variant of 'Status'.",
+            diag.Message);
+        Assert.Equal(10, diag.Location.Line);
+
+        // The exact host error the refusal replaces …
+        AssertProjectCSharpFails([lib, competitor, consumer], "CS1503");
+
+        // … and the legal twin, same three modules, compiles clean.
+        var legalConsumer = TrulicParser.Parse("""
+            module Test.CompetingConsumer
+
+            import Test.CompetingLib { Take, Status }
+
+            pure Use(flag: Boolean): Integer {
+              return Take(Status.Draft);
+            }
+            """);
+        Assert.Empty(
+            SemanticAnalyzer.Analyze([lib, competitor, legalConsumer]).Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error
+                    && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))
+                .Select(d => d.Code + ": " + d.Message));
+        AssertProjectCSharpCompiles([lib, competitor, legalConsumer]);
+    }
+
+    [Fact]
     public void OffendingGenericConstructField_IsRefused_AndItsEmittedCSharpIsCS1503()
     {
         // PR #624 review, round 7: `Box<Status> { Value: … }` assigns a
@@ -788,6 +861,30 @@ public class ForeignVariantValueE2ETests
     private static void AssertProjectCSharpFails(
         IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules, string roslynId)
     {
+        var result = CompileProject(modules);
+        Assert.False(result.Success);
+        Assert.Contains(
+            result.Diagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error),
+            d => d.Id == roslynId);
+    }
+
+    /// <summary>The legal twin of <see cref="AssertProjectCSharpFails"/>: the
+    /// same project emit must build with no Roslyn error at all, so a refusal
+    /// is shown to REPLACE a host error rather than to reject a shape the
+    /// emitter cannot lower either way.</summary>
+    private static void AssertProjectCSharpCompiles(
+        IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules)
+    {
+        var result = CompileProject(modules);
+        Assert.Empty(
+            result.Diagnostics
+                .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+                .Select(d => d.Id + ": " + d.GetMessage()));
+    }
+
+    private static Microsoft.CodeAnalysis.Emit.EmitResult CompileProject(
+        IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules)
+    {
         var emitted = CodeGenPipeline.EmitProject(
             modules, modules.Select(m => m.Name + ".trulic").ToList(), config: null).ToList();
         var compilation = CSharpCompilation.Create(
@@ -797,11 +894,7 @@ public class ForeignVariantValueE2ETests
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
 
         using var peStream = new MemoryStream();
-        var result = compilation.Emit(peStream);
-        Assert.False(result.Success);
-        Assert.Contains(
-            result.Diagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error),
-            d => d.Id == roslynId);
+        return compilation.Emit(peStream);
     }
 
     [Fact]
