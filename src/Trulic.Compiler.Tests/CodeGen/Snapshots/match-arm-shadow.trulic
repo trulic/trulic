@@ -154,6 +154,55 @@ pure Score(s: Shape, r: Integer): Integer
     };
 }
 
+/// A shape check's condition is inlined into TWO generated scopes: the
+/// instance Validate() (which declares `var errors`) and the boundary
+/// parser's ParseAt (which declares `errors` AND one local per field) — a
+/// binder named `errors` collides in both and is renamed once.
+shape Box {
+    Content: Shape
+    check match Content {
+        Circle(errors) => errors >= 0
+        _ => true
+    } rejects "circle radius must be non-negative"
+}
+
+/// A function's check guards share the emitted method block with the body's
+/// statements, and a C# local's declaration space is its whole block — so a
+/// check arm binder collides with a `let` anywhere in the body. The binder
+/// is renamed; the let keeps its name.
+pure Gate(s: Shape): Integer
+    verify "check binder collides with a body let" {
+        (Shape.Circle(3)) == 8
+        (Shape.Point) == 5
+    }
+    check match s {
+        Circle(r) => r > 0
+        _ => true
+    } rejects "non-positive circle"
+{
+    let r = 5;
+    return match s {
+        Circle(q) => q + r
+        _ => r
+    };
+}
+
+/// NO rename needed here, pinned: C# permits a lambda parameter to shadow
+/// the arm's pattern variable, so a guard lambda re-binding the arm binder
+/// keeps every plain spelling (#625 review round 2, refuted claim).
+pure AnyBig(s: Shape, xs: List<Integer>): Boolean
+    verify "guard lambda re-binds the arm binder legally" {
+        (Shape.Circle(5), [0, 7]) == true
+        (Shape.Circle(5), [0]) == false
+        (Shape.Point, [7]) == false
+    }
+{
+    return match s {
+        Circle(r) when xs.any(r => r > 5) => true
+        _ => false
+    };
+}
+
 /// A capability parameter emits camelCased (`Moment` → `moment`, ADR-0011),
 /// so an arm binding named `moment` collides with the EMITTED spelling — not
 /// the Trulic one — and must be renamed all the same.

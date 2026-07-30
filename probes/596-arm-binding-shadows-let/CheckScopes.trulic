@@ -1,0 +1,51 @@
+module Probe.CheckScopes
+
+union Gauge {
+  Dial(Level: Integer)
+  Off
+}
+
+/// Review round 2 on PR #625: a shape check destructuring into a binder
+/// named `errors` collided with the generated `errors` local in BOTH
+/// Validate() and the boundary parser's ParseAt (which also declares one
+/// local per field).
+shape Meter {
+  Reading: Gauge
+  check match Reading {
+    Dial(errors) => errors >= 0
+    _ => true
+  } rejects "negative dial"
+}
+
+/// Review round 2 on PR #625: a check's arm binder shares the emitted
+/// method block with the body's `let r` — CS0136 until the binder is
+/// renamed (the let keeps its name).
+pure Clamp(g: Gauge): Integer
+  verify "check binder vs body let" {
+    (Gauge.Dial(3)) == 8
+  }
+  check match g {
+    Dial(r) => r > 0
+    _ => true
+  } rejects "non-positive dial"
+{
+  let r = 5;
+  return match g {
+    Dial(q) => q + r
+    _ => r
+  };
+}
+
+/// Review round 2 on PR #625, REFUTED claim: a C# lambda parameter may
+/// legally shadow the arm's pattern variable, so a guard lambda re-binding
+/// the arm binder needs no rename and this stays clean verbatim.
+pure AnyBig(g: Gauge, xs: List<Integer>): Boolean
+  verify "guard lambda re-binds the arm binder" {
+    (Gauge.Dial(5), [7]) == true
+  }
+{
+  return match g {
+    Dial(r) when xs.any(r => r > 5) => true
+    _ => false
+  };
+}

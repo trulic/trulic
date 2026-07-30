@@ -7,9 +7,13 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// Rewrites, for C# emission, every match-arm / table-row payload binding
 /// whose name collides with another local in the emitted method — an
 /// enclosing binding it shadows (a <c>let</c>, parameter, lambda parameter,
-/// or an outer arm's binding), or a binding declared elsewhere in the same C#
-/// declaration space (a <c>let</c> later in the same block, or a <c>let</c> /
-/// lambda parameter inside the arm's own body re-binding the name). Shadowing
+/// or an outer arm's binding), a binding declared elsewhere in the same C#
+/// declaration space (a <c>let</c> later in the same block, or a <c>let</c>
+/// inside the arm's own body re-binding the name), or a GENERATED local of
+/// the emitted method hosting the code (the <c>errors</c> accumulator and
+/// per-field locals of <c>Validate</c>/<c>ParseAt</c> for shape / entity
+/// checks; the body's <c>let</c> names for function checks, which share the
+/// method block with the check guards). Shadowing
 /// is legal Trulic — <see cref="ExpressionTypes.ExtendWithArmBindings"/>
 /// models arm bindings as shadowing on purpose — but a C# pattern variable
 /// cannot shadow an enclosing local (CS0136), so the colliding binder is
@@ -72,6 +76,13 @@ internal static class MatchBindingShadowRenamer
                 AddCapabilityNames(bound, fn.Capabilities);
                 var counter = new Counter();
                 var body = fn.Body is null ? null : (Block)RewriteRoot(fn.Body, bound, counter);
+                // The check guards are emitted into the SAME method block the
+                // body statements lower into, and a C# local's declaration
+                // space is the whole block — so a check's arm binder collides
+                // with every `let` anywhere in the body (the body's own arm
+                // binders are arm-scoped siblings and never collide).
+                if (fn.Checks.Count > 0 && fn.Body is not null)
+                    CollectLetNames(fn.Body, bound);
                 var checks = RewriteChecks(fn.Checks, bound, counter);
                 return body == fn.Body && checks == fn.Checks
                     ? fn
@@ -86,9 +97,7 @@ internal static class MatchBindingShadowRenamer
             }
             case ShapeDecl shape:
             {
-                // Shape/entity checks emit inside the instance Validate() —
-                // fields are properties, not locals, so no root names there.
-                var checks = RewriteChecks(shape.Checks, EmptyBound, new Counter());
+                var checks = RewriteChecks(shape.Checks, ShapeCheckBound(shape.Fields), new Counter());
                 var transitions = RewriteTransitions(shape.Transitions);
                 return checks == shape.Checks && transitions == shape.Transitions
                     ? shape
@@ -96,7 +105,7 @@ internal static class MatchBindingShadowRenamer
             }
             case EntityDecl entity:
             {
-                var checks = RewriteChecks(entity.Checks, EmptyBound, new Counter());
+                var checks = RewriteChecks(entity.Checks, ShapeCheckBound(entity.Fields), new Counter());
                 var transitions = RewriteTransitions(entity.Transitions);
                 return checks == entity.Checks && transitions == entity.Transitions
                     ? entity
@@ -232,7 +241,33 @@ internal static class MatchBindingShadowRenamer
         }
     }
 
-    private static readonly HashSet<string> EmptyBound = new HashSet<string>(System.StringComparer.Ordinal);
+    // A shape/entity check condition is inlined into TWO generated scopes:
+    // the instance Validate() (which declares `var errors`; fields are
+    // properties there) and the boundary parser's ParseAt (ParserEmitter),
+    // whose locals are `errors`, the `input`/`path`/`draft` parameters, the
+    // `map` binding, and one local PER FIELD NAME — so an arm binder re-using
+    // any of those names collides. `__`-prefixed generated names are outside
+    // the `__armN_` scheme and need no claim.
+    private static HashSet<string> ShapeCheckBound(IReadOnlyList<FieldDecl> fields)
+    {
+        var bound = new HashSet<string>(System.StringComparer.Ordinal)
+        {
+            "errors", "input", "path", "draft", "map",
+        };
+        foreach (var f in fields) bound.Add(f.Name);
+        return bound;
+    }
+
+    // Every `let` name in the subtree: a block local's declaration space in
+    // the emitted C# is its whole block, so these are the names a check-level
+    // arm binder can collide with. Lambda parameters are NOT collected — a
+    // lambda parameter never claims the enclosing block's declaration space.
+    private static void CollectLetNames(AstNode node, HashSet<string> into)
+    {
+        if (node is LetStatement l) into.Add(l.Name);
+        foreach (var child in AstWalk.Children(node))
+            CollectLetNames(child, into);
+    }
 
     // Fresh-name allocation, shared across all roots of one emitted method so
     // names are deterministic and never collide within it.
@@ -455,8 +490,8 @@ internal static class MatchBindingShadowRenamer
     /// with the names <paramref name="pattern"/> binds — via the binder's
     /// <see cref="ExpressionTypes.ArmBoundNames"/> — renaming each binder
     /// that collides: with a name already claimed in the enclosing scopes
-    /// (<paramref name="enclosing"/>), or with a <c>let</c> / lambda
-    /// parameter inside <paramref name="body"/> that re-claims the name
+    /// (<paramref name="enclosing"/>), or with a <c>let</c> inside
+    /// <paramref name="body"/> that re-claims the name
     /// inside the pattern variable's own C# scope. Returns the pattern with
     /// its colliding binders renamed; a collision-free binder keeps its
     /// source spelling.
@@ -488,18 +523,21 @@ internal static class MatchBindingShadowRenamer
         return mapping is null ? pattern : RenamePatternBinders(pattern, mapping);
     }
 
-    // Whether the subtree declares a C# local named <paramref name="name"/>
-    // (a `let` or a lambda parameter) — such a declaration shares the pattern
-    // variable's scope chain, so the pattern variable must move out of the
-    // way even though nothing is shadowed at the match itself.
+    // Whether the subtree declares a C# LOCAL named <paramref name="name"/>
+    // (a `let`) — such a declaration shares the pattern variable's scope
+    // chain, so the pattern variable must move out of the way even though
+    // nothing is shadowed at the match itself. Lambda parameters are
+    // deliberately NOT collision causes in this direction: C# permits a
+    // lambda parameter to shadow an enclosing pattern variable or local
+    // (verified empirically under this repo's LangVersion in the #625
+    // review round 2), so `Circle(r) when xs.any(r => r > 0)` is emittable
+    // verbatim. The reverse direction — an arm binder INSIDE a lambda body
+    // re-using the lambda's parameter — is still CS0136 and is handled by
+    // the walk claiming the parameter in `bound`.
     private static bool RebindsName(AstNode node, string name)
     {
-        switch (node)
-        {
-            case LetStatement l when string.Equals(l.Name, name, System.StringComparison.Ordinal):
-            case LambdaExpr la when string.Equals(la.Parameter, name, System.StringComparison.Ordinal):
-                return true;
-        }
+        if (node is LetStatement l && string.Equals(l.Name, name, System.StringComparison.Ordinal))
+            return true;
         foreach (var child in AstWalk.Children(node))
             if (RebindsName(child, name)) return true;
         return false;

@@ -159,6 +159,60 @@ public class ArmBindingShadowE2ETests
     }
 
     // -----------------------------------------------------------------------
+    // Generated locals (#625 review round 2): a shape check binder named
+    // `errors` collides with the `var errors` of Validate() AND ParseAt; a
+    // function check binder collides with a `let` in the body's block.
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void ShapeCheckBinding_NamedErrors_ReadsThePayloadInValidate()
+    {
+        // `Circle(errors) => errors >= 0` — a negative radius must FAIL the
+        // check (the binder reads the payload, not the generated list).
+        var boxType = Compiled.Value.GetType($"{ModuleName}.Box")!;
+        object Validate(long radius)
+        {
+            var box = Activator.CreateInstance(boxType, Circle(radius))!;
+            return boxType.GetMethod("Validate")!.Invoke(box, null)!;
+        }
+        Assert.Empty((System.Collections.IEnumerable)Validate(2L));
+        var failed = ((System.Collections.IEnumerable)Validate(-1L)).Cast<string>().ToList();
+        Assert.Single(failed);
+    }
+
+    [Fact]
+    public void FunctionCheckBinding_CollidingWithABodyLet_ReadsThePayload()
+    {
+        // check `Circle(r) => r > 0` with body `let r = 5`: the check binder
+        // reads the PAYLOAD (Circle(-1) trips it), the body let keeps `r`.
+        Assert.Equal(8L, Invoke("Gate", Circle(3)));    // q(3) + let r(5)
+        Assert.Equal(5L, Invoke("Gate", Point()));      // let r
+        var ex = Assert.Throws<System.Reflection.TargetInvocationException>(
+            () => Invoke("Gate", Circle(-1)));
+        Assert.NotNull(ex.InnerException);
+    }
+
+    // -----------------------------------------------------------------------
+    // Refuted claim, pinned (#625 review round 2): a C# lambda parameter MAY
+    // shadow the arm's pattern variable — a guard lambda re-binding the arm
+    // binder needs no rename, and the lambda's parameter binds the ELEMENTS.
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void GuardLambda_RebindingTheArmBinder_IsLegalAndBindsTheElements()
+    {
+        // Radius 5 with elements [0, 7]: if the lambda's `r` were misbound to
+        // the radius, `5 > 5` would be false — the true result proves the
+        // lambda parameter binds the list elements.
+        Assert.Equal(true, Invoke("AnyBig", Circle(5), Longs(0, 7)));
+        Assert.Equal(false, Invoke("AnyBig", Circle(5), Longs(0)));
+        Assert.Equal(false, Invoke("AnyBig", Point(), Longs(7)));
+    }
+
+    private static Trulic.Runtime.TrulicList<long> Longs(params long[] values) =>
+        Trulic.Runtime.TrulicList.Of(values);
+
+    // -----------------------------------------------------------------------
     // Capability parameters emit camelCased (`Moment` → `moment`, ADR-0011):
     // an arm binding named `moment` collides with the EMITTED spelling.
     // -----------------------------------------------------------------------
