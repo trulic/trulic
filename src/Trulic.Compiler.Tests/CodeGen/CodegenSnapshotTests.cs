@@ -92,6 +92,7 @@ public class CodegenSnapshotTests
     [InlineData("projection-rejects")]
     [InlineData("match-destructure")]
     [InlineData("match-arm-shadow")]
+    [InlineData("projection-arm-shadow")]
     public void CodegenForm_MatchesGolden(string form)
     {
         var module = ParseAndAnalyze(ReadFixture(form));
