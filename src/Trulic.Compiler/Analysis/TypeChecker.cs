@@ -21,6 +21,7 @@ public sealed partial class TypeChecker
 
     private readonly SymbolTable _symbols;
     private readonly IReadOnlyList<ModuleDecl>? _allModules;
+    private readonly IReadOnlyDictionary<string, SymbolTable>? _symbolTables;
     private readonly List<Diagnostic> _diagnostics = new();
     private readonly HashSet<string> _typeParamsInScope = new();
 
@@ -36,9 +37,28 @@ public sealed partial class TypeChecker
     /// being checked alone.
     /// </summary>
     public TypeChecker(SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules)
+        : this(symbols, allModules, symbolTables: null)
+    {
+    }
+
+    /// <summary>
+    /// <paramref name="symbolTables"/> is every analysed module's table, keyed
+    /// by module name. The foreign-variant value check reads each one's
+    /// <see cref="SymbolTable.ContestedTypeNames"/> /
+    /// <see cref="SymbolTable.ContestedFunctionNames"/> so it can DECLINE a
+    /// name whose binding was undetermined, instead of re-deriving import
+    /// resolution alongside the table and diverging from it (PR #624, round 16).
+    /// Null leaves only the checked module's own table available, which is what
+    /// the single-module test constructors get.
+    /// </summary>
+    public TypeChecker(
+        SymbolTable symbols,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, SymbolTable>? symbolTables)
     {
         _symbols = symbols;
         _allModules = allModules;
+        _symbolTables = symbolTables;
     }
 
     public IReadOnlyList<Diagnostic> Check(ModuleDecl module)

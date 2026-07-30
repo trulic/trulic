@@ -1126,6 +1126,90 @@ public class ForeignVariantValueE2ETests
     }
 
     [Fact]
+    public void SelectiveImportBindingATypeName_StillResolvesTheFunction_AndReplacesCS1503()
+    {
+        // PR #624 review, round 16. `Xf.Shared` declares BOTH a shape `Take` and
+        // a function `Take`; `import Xf.Shared { Take }` binds the TYPE, so the
+        // function is never imported and `Shared.Take` has exactly one claimant
+        // — Y's. Round 14's reconstruction tested the selection list per
+        // declaration kind, claimed X's function too, and suppressed the
+        // refusal on a program that carries NO collision diagnostic at all.
+        var x = TrulicParser.Parse("""
+            module Xf.Shared
+
+            union Marker {
+              M
+            }
+
+            shape Take {
+              N: Integer
+            }
+
+            pure Take(m: Marker): Integer {
+              return 1;
+            }
+            """);
+        var y = TrulicParser.Parse("""
+            module Yf.Shared
+
+            union Status {
+              Draft
+              Active
+            }
+
+            pure Take(s: Status): Integer {
+              return 1;
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Test.PartitionConsumer
+
+            import Xf.Shared { Take }
+            import Yf.Shared
+
+            union Other {
+              Nix
+            }
+
+            pure Use(flag: Boolean): Integer {
+              return Shared.Take(Other.Nix);
+            }
+            """);
+
+        var diagnostics = SemanticAnalyzer.Analyze([x, y, consumer]).Diagnostics;
+        // Nothing is contested — no collision refuses this program …
+        Assert.DoesNotContain(
+            diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.CrossImportCollision
+                || d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.DuplicateDeclaration);
+        // … so TRULIC2099 must carry it, and replace the exact host error.
+        var diag = Assert.Single(
+            diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(11, diag.Location.Line);
+        AssertProjectCSharpFails([x, y, consumer], "CS1503");
+
+        // Legal twin over the same three modules compiles clean.
+        var legal = TrulicParser.Parse("""
+            module Test.PartitionConsumer
+
+            import Xf.Shared { Take }
+            import Yf.Shared
+
+            pure Use(flag: Boolean): Integer {
+              return Shared.Take(Status.Draft);
+            }
+            """);
+        Assert.Empty(
+            SemanticAnalyzer.Analyze([x, y, legal]).Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error
+                    && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))
+                .Select(d => d.Code + ": " + d.Message));
+        AssertProjectCSharpCompiles([x, y, legal]);
+    }
+
+    [Fact]
     public void DuplicateTransitionEntry_Declines_AndTheProgramAnalysesCleanAndCompiles()
     {
         // The worst of round 14's four: nothing reports a duplicate transition

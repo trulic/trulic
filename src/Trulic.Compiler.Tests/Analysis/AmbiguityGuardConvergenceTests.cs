@@ -38,12 +38,18 @@ public class AmbiguityGuardConvergenceTests
     /// diagnostic. False for a duplicate transition entry, which nothing reports
     /// today — which is exactly why firing there was the worst of the four: the
     /// refusal was the program's ONLY error, and it was wrong.</param>
+    /// <param name="MustFire">Set when the row's "ambiguous" program is in fact
+    /// DECIDABLE and the rule must refuse it. Rounds 15 and 16 were both
+    /// over-declines — a guard too coarse to tell a contested name from a
+    /// decidable one — so the enumeration has to be able to state "this one
+    /// resolves", or it can only ever catch under-declining.</param>
     private sealed record Row(
         string Kind,
         string Reaches,
         IReadOnlyList<string> Ambiguous,
         IReadOnlyList<string> Control,
-        bool CollisionReported = true);
+        bool CollisionReported = true,
+        bool MustFire = false);
 
     // ---- Shared declaration modules. ----
 
@@ -357,6 +363,40 @@ public class AmbiguityGuardConvergenceTests
                 """]),
 
         new Row(
+            "function: selective import binding a TYPE, not the function",
+            "a callee whose name a selective import bound in the TYPE namespace, so the function was never imported",
+            // "Ambiguous" here is a misnomer on purpose: NOTHING is contested.
+            // `import Xc.Shared { Take }` binds the shape, not the function, so
+            // `Shared.Take` has one claimant — Y's — and must fire. Round 14's
+            // reconstruction tested the raw selection list per declaration kind
+            // and claimed X's function too, suppressing the refusal on a program
+            // with no collision diagnostic at all (round 16).
+            [PartitionX, PartitionY, """
+                module P.C
+                import Xc.Shared { Take }
+                import Yc.Shared
+                union Other {
+                  Nix
+                }
+                pure Use(flag: Boolean): Integer {
+                  return Shared.Take(Other.Nix);
+                }
+                """],
+            [PartitionX, PartitionY, """
+                module P.C
+                import Xc.Shared { Take }
+                import Yc.Shared
+                union Other {
+                  Nix
+                }
+                pure Use(flag: Boolean): Integer {
+                  return Shared.Take(Other.Nix);
+                }
+                """],
+            CollisionReported: false,
+            MustFire: true),
+
+        new Row(
             "transition entry: name",
             "the transition ENTRY a verify row calls, whose parameter types pair with its arguments",
             [TransitionModule(duplicateEntry: true)],
@@ -400,6 +440,33 @@ public class AmbiguityGuardConvergenceTests
           Nix
         }
         pure Take(s: Other): Integer {
+          return 1;
+        }
+        """;
+
+    /// <summary>Declares BOTH a shape `Take` and a function `Take`. A
+    /// selective `{ Take }` binds the TYPE — SymbolTable.ImportFrom checks
+    /// ResolveOwnType first — and does not import the function.</summary>
+    private const string PartitionX = """
+        module Xc.Shared
+        union Marker {
+          M
+        }
+        shape Take {
+          N: Integer
+        }
+        pure Take(m: Marker): Integer {
+          return 1;
+        }
+        """;
+
+    private const string PartitionY = """
+        module Yc.Shared
+        union Status {
+          Draft
+          Active
+        }
+        pure Take(s: Status): Integer {
           return 1;
         }
         """;
@@ -477,7 +544,17 @@ public class AmbiguityGuardConvergenceTests
         var report = new StringBuilder();
         foreach (var row in AllRows)
         {
-            if (Fires(row.Ambiguous))
+            if (row.MustFire)
+            {
+                if (!Fires(row.Ambiguous))
+                {
+                    report.AppendLine(
+                        $"{row.Kind}: TRULIC2099 did NOT fire on a DECIDABLE program — it resolves "
+                        + $"{row.Reaches}, exactly one declaration claims it, and the emitted call "
+                        + "still fails. This is an over-decline, the shape of rounds 15 and 16.");
+                }
+            }
+            else if (Fires(row.Ambiguous))
             {
                 report.AppendLine(
                     $"{row.Kind}: TRULIC2099 FIRED on an ambiguous name — it resolves "
@@ -518,6 +595,7 @@ public class AmbiguityGuardConvergenceTests
             "function: callee — bare name",
             "function: callee — duplicate in one module",
             "function: qualified callee — (alias, member)",
+            "function: selective import binding a TYPE, not the function",
             "transition entry: name",
         ];
         Assert.Equal(
@@ -558,7 +636,7 @@ public class AmbiguityGuardConvergenceTests
         // OriginScope's maps are private and answer only through guarded
         // lookups, and the file reaches the symbol table through exactly two
         // gateways — ResolveTypeEntry and ResolveCalleeEntry.
-        Assert.Equal(11, AllRows.Length);
+        Assert.Equal(12, AllRows.Length);
     }
 
     [Fact]
@@ -614,7 +692,13 @@ public class AmbiguityGuardConvergenceTests
             var ambiguous = SemanticAnalyzer
                 .Analyze(row.Ambiguous.Select(TrulicParser.Parse).ToList()).Diagnostics;
 
-            if (row.CollisionReported)
+            if (row.MustFire)
+            {
+                // Decidable by construction: nothing is contested, so there is
+                // no collision to assert and the rule's job is to FIRE.
+                Assert.DoesNotContain(ambiguous, IsCollision);
+            }
+            else if (row.CollisionReported)
             {
                 Assert.Contains(ambiguous, d => IsCollision(d) && d.Severity == DiagnosticSeverity.Error);
             }
