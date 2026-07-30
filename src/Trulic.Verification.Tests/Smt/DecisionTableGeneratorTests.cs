@@ -634,6 +634,100 @@ pure Handle(e: Ev): String {
         Assert.Equal(VerificationState.Verified, cov.State);
     }
 
+    // ------------------------------------------------------------------
+    // PR #626 review — the ExternFault BUILT-IN has no AST declaration, so
+    // the payload index never saw it: an `Unexpected { Detail: d }` binding
+    // stayed untypeable, and a nested table over it was waved through by its
+    // catch-all (zero VCs) or Refused as unresolvable instead of checked.
+    // The built-in domain now contributes via VariantDomains (#613 owner).
+    // ------------------------------------------------------------------
+
+    [Fact]
+    public void MatchArmOverExternFaultPayload_TableTypesPayload_Checked_NotSkipped()
+    {
+        var results = RunResults(@"
+module Test.Tables
+
+pure Handle(f: ExternFault): String {
+  return match f {
+    Unexpected { Extern: ex, ExceptionType: t, Detail: d } => table (d) {
+      (""timeout"") => ""t""
+      (_) => ""other""
+    },
+  };
+}
+");
+        // `d` types String from the built-in's payload, so the table encodes:
+        // one coverage VC (total via the catch-all) and one reachability VC
+        // per row, all Verified. Before the fix this site produced ZERO VCs —
+        // the unresolved column plus the catch-all row hit the trivially-total
+        // wave-through, so the rows were never checked at all.
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+        var reach = Reachability(results);
+        Assert.Equal(2, reach.Count);
+        Assert.All(reach, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    [Fact]
+    public void MatchArmOverExternFaultPayload_ShadowedRow_IsFailed()
+    {
+        // The differential for the newly-typed domain (CLAUDE.md: a
+        // verification-outcome flip needs the same fixture narrowed to leave a
+        // real hole and report Failed): a duplicate literal row is dead under
+        // first-match. Before the fix the untyped column produced zero VCs and
+        // the dead row sailed through unchecked.
+        var results = RunResults(@"
+module Test.Tables
+
+pure Handle(f: ExternFault): String {
+  return match f {
+    Unexpected { Extern: ex, ExceptionType: t, Detail: d } => table (d) {
+      (""timeout"") => ""t""
+      (""timeout"") => ""dead""
+      (_) => ""other""
+    },
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+
+        var reach = Reachability(results);
+        Assert.Equal(3, reach.Count);
+        var byState = reach.GroupBy(r => r.State).ToDictionary(g => g.Key, g => g.Count());
+        Assert.Equal(1, byState[VerificationState.Failed]);
+        Assert.Equal(2, byState[VerificationState.Verified]);
+        var dead = Assert.Single(reach, r => r.State == VerificationState.Failed);
+        Assert.Equal(VerificationFailureReason.TableRowUnreachable, dead.Reason);
+        Assert.Contains("row 2", dead.Message);
+    }
+
+    [Fact]
+    public void MatchArmOverExternFaultPayload_OpenDomain_RefusedAsOpen_NotUnresolved()
+    {
+        // Without a catch-all the typed String column is honestly Refused as an
+        // OPEN domain — the same verdict the declared-error control gets —
+        // rather than the pre-fix "columns could not be resolved" refusal that
+        // conceded typing, and with the row's reachability now checked.
+        var results = RunResults(@"
+module Test.Tables
+
+pure Handle(f: ExternFault): String {
+  return match f {
+    Unexpected { Extern: ex, ExceptionType: t, Detail: d } => table (d) {
+      (""timeout"") => ""t""
+    },
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
+        Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
+        var reach = Assert.Single(Reachability(results));
+        Assert.Equal(VerificationState.Verified, reach.State);
+    }
+
     [Fact]
     public void ErrorVsUnionSameVariantName_OwnerQualificationTypesTheErrorPayload()
     {

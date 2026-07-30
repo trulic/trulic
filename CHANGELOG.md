@@ -118,6 +118,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `SubjectUnionOf`), `ExpressionEmitter`'s factory registry,
   `ManifestEmitter`'s variant resolution, and `CrossModuleGraph` — while
   author-facing validation and rendering deliberately stay on the raw AST.
+  The owner also closes a pre-existing gap the routing surfaced: the
+  `ExternFault` built-in has no AST declaration, so the payload index never
+  carried `Unexpected`'s fields and a table over an
+  `Unexpected { Detail: d }` arm binding was waved through by its catch-all
+  or refused as unresolvable; the built-in domain now contributes, so such
+  tables are checked (including row reachability).
   `VariantOwnershipRatchetTests`' shrinking allow-lists record the migration;
   the probe corpus and construct matrix pin the fix.
 

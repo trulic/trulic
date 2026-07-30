@@ -179,8 +179,13 @@ internal static class VariantDomains
     }
 
     /// <summary>The <c>ExternFault</c> built-in's domain: <c>Unexpected</c>
-    /// with its extern/exception/detail payload.</summary>
-    private static VariantDomain ExternFaultDomain(InjectionScope scope) =>
+    /// with its extern/exception/detail payload. Exposed so module-scoped
+    /// consumers that enumerate visible domains themselves (the payload
+    /// indexing in <see cref="ModuleAnalysis"/>) include the built-in — it has
+    /// no AST declaration to enumerate, and skipping it left
+    /// <c>ExternFault.Unexpected</c> match-arm bindings untypeable (PR #626
+    /// review).</summary>
+    internal static VariantDomain ExternFaultDomain(InjectionScope scope) =>
         new(
             "ExternFault",
             IsError: true,

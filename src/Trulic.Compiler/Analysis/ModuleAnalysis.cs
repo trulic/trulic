@@ -290,6 +290,12 @@ internal sealed class ModuleAnalysis
             yield return VariantDomains.DomainOf(module.Name, u, scope)!;
         foreach (var (declaringModule, e) in VisibleErrors(module, byName))
             yield return VariantDomains.DomainOf(declaringModule, e, scope)!;
+        // The ExternFault built-in has no AST declaration, so the walks above
+        // never see it — without this, an `Unexpected { Detail: d }` arm
+        // binding stays untypeable and a nested table over it is waved through
+        // (catch-all) or Refused instead of checked. Last, so a same-named
+        // declared variant keeps its first-wins/poison behaviour.
+        yield return VariantDomains.ExternFaultDomain(scope);
     }
 
     /// <summary>
