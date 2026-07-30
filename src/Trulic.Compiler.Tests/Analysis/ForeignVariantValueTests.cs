@@ -638,6 +638,52 @@ public class ForeignVariantValueTests
     }
 
     [Fact]
+    public void VerifyRowInput_ForeignVariant_AfterANamedCapability_IsDiagnosed()
+    {
+        // `ManifestEmitter.BuildFunctionCall` does NOT advance the parameter
+        // index on a NAMED capability input — capabilities are moved AFTER the
+        // positional arguments — so `Other.Nix` is the emitted call's first
+        // argument and pairs with parameter 's'. A raw index over Inputs pairs
+        // the capability with 's' instead and never checks the variant at all
+        // (PR #624 review, round 4).
+        var diag = Assert.Single(Foreign(Preamble + """
+
+            contextual Weight(s: Status): Integer
+              using [Moment]
+              verify "smoke" {
+                (moment: "2026-01-20T12:00:00Z", Other.Nix) is 1
+              }
+            {
+              return 1;
+            }
+            """));
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of parameter 's' "
+            + "of function 'Weight'. The value can never be a 'Status'; use a variant of 'Status'.",
+            diag.Message);
+        Assert.Equal(17, diag.Location.Line);
+    }
+
+    [Fact]
+    public void VerifyRowInput_SameUnion_AfterANamedCapability_IsSilent()
+    {
+        // The silence twin: the same ordering with a value of the REQUIRED
+        // union must stay quiet — the alignment fix must not turn a correct
+        // row into a false positive.
+        Assert.Empty(Foreign(Preamble + """
+
+            contextual Weight(s: Status): Integer
+              using [Moment]
+              verify "smoke" {
+                (moment: "2026-01-20T12:00:00Z", Status.Active) is 1
+              }
+            {
+              return 1;
+            }
+            """));
+    }
+
+    [Fact]
     public void VerifyRowInputs_SameUnion_StaySilent()
     {
         Assert.Empty(Foreign(Preamble + """

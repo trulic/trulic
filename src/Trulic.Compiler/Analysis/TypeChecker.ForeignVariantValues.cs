@@ -311,14 +311,29 @@ public sealed partial class TypeChecker
         {
             foreach (var assertion in block.Assertions)
             {
-                var count = Math.Min(assertion.Inputs.Count, fn.Params.Count);
-                for (var i = 0; i < count; i++)
+                // Alignment mirrors ManifestEmitter.BuildFunctionCall: a NAMED
+                // capability input (`moment: "…"`) does NOT advance the
+                // parameter index — the emitter moves capabilities after the
+                // positional arguments — so only POSITIONAL inputs pair with
+                // declared parameters, in order. A raw index over Inputs would
+                // pair a leading capability with the first parameter and skip
+                // the real argument entirely (PR #624 review, round 4).
+                // Positional inputs beyond the declared parameters supply
+                // capabilities in declaration order, never a union-typed
+                // parameter, so the pairing stops there.
+                var paramIndex = 0;
+                foreach (var input in assertion.Inputs)
                 {
+                    if (input is FieldAssignment)
+                        continue;
+                    if (paramIndex >= fn.Params.Count)
+                        break;
                     CheckValueAgainst(
-                        assertion.Inputs[i],
-                        fn.Params[i].Type.Name,
-                        $"parameter '{fn.Params[i].Name}' of function '{fn.Name}'",
+                        input,
+                        fn.Params[paramIndex].Type.Name,
+                        $"parameter '{fn.Params[paramIndex].Name}' of function '{fn.Name}'",
                         emptyScope);
+                    paramIndex++;
                 }
 
                 foreach (var input in assertion.Inputs)
