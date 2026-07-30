@@ -100,8 +100,38 @@ public class TargetTypeResolutionMatrixTests
     private static readonly Shape GenericParam =
         new("generic-type-parameter", "shape Box<T> {\n  Value: T\n}", "Box<Status>", "Status.Draft", "Other.Nix");
 
+    // ---- Round-9 additions. ----
+    // The axis previously carried only shapes whose chain ends in a UNION plus
+    // a bare container, so "typed by an alias whose chain ends in a CONTAINER"
+    // was not a cell anywhere — and that is exactly the shape round 9's leak
+    // lived in. The coverage gate proves the cross product of the DECLARED
+    // axes is complete; it cannot tell you an axis is missing a VALUE, so the
+    // values are enumerated deliberately below and defended in
+    // <see cref="TypeShapeAxis_IsADefendedEnumeration"/>.
+
+    private static readonly Shape AliasToContainer =
+        new("alias-to-container", "type Amounts: List<Status>", "Amounts", "[Status.Draft]", "[Other.Nix]");
+
+    private static readonly Shape AliasChainToContainer =
+        new("alias-to-alias-to-container", "type Amounts: List<Status>\ntype MoreAmounts: Amounts",
+            "MoreAmounts", "[Status.Draft]", "[Other.Nix]");
+
+    private static readonly Shape ContainerOfAlias =
+        new("container-of-alias", "type SA: Status", "List<SA>", "[Status.Draft]", "[Other.Nix]");
+
+    private static readonly Shape AliasToContainerOfAlias =
+        new("alias-to-container-of-alias", "type SA: Status\ntype Elems: List<SA>",
+            "Elems", "[Status.Draft]", "[Other.Nix]");
+
+    private static readonly Shape NestedContainer =
+        new("nested-container", "", "Option<List<Status>>", "Some([Status.Draft])", "Some([Other.Nix])");
+
     private static readonly Shape[] AllShapes =
-        [DirectUnion, AliasToUnion, AliasChain, ContainerElement, GenericParam];
+    [
+        DirectUnion, AliasToUnion, AliasChain, ContainerElement, GenericParam,
+        AliasToContainer, AliasChainToContainer, ContainerOfAlias, AliasToContainerOfAlias,
+        NestedContainer,
+    ];
 
     private const string SameModule = "same-module";
     private const string FullImport = "full-import";
@@ -153,9 +183,9 @@ public class TargetTypeResolutionMatrixTests
                 + "exercised same-module; the import axis is covered by the non-generic shapes");
         }
 
-        // The container axis crossed with the container position is the same
-        // cell twice.
-        if (shape.Name == ContainerElement.Name && position == "container-element-of-return")
+        // Every container-family shape is already a container, so wrapping it
+        // in the container POSITION is the same cell twice.
+        if (IsContainerShape(shape) && position == "container-element-of-return")
         {
             return new Cell(position, shape.Name, visibility, Verdict.NotApplicable,
                 "the container position IS this shape — the same cell as "
@@ -205,9 +235,17 @@ public class TargetTypeResolutionMatrixTests
                 + "type is always same-module — there is no consumer to import it");
         }
 
-        // Indexed with-updates need a container field; only the container shape
-        // (and a generic one) provide it.
-        if (position == "indexed-with-update" && shape.Name != ContainerElement.Name)
+        // An `Option` is not indexable — there is no `V[0]` to write — so the
+        // nested-container shape (Option<List<T>>) has no indexed cell.
+        if (position == "indexed-with-update" && shape.Name == NestedContainer.Name)
+        {
+            return new Cell(position, shape.Name, visibility, Verdict.NotApplicable,
+                "the outer container is an `Option`, which has no index — an indexed write "
+                + "requires a List (or Map) at the indexed segment");
+        }
+
+        // Indexed with-updates need a container-typed field.
+        if (position == "indexed-with-update" && !IsContainerShape(shape))
         {
             return new Cell(position, shape.Name, visibility, Verdict.NotApplicable,
                 "an indexed path requires a container-typed field; this shape declares a scalar "
@@ -224,11 +262,50 @@ public class TargetTypeResolutionMatrixTests
         // refuses only genuinely foreign variants); the legal twin is broken
         // by alias-chain LOWERING, so the cell is baselined against that issue
         // rather than dropped or re-recorded as a decline.
-        if (shape.Name == AliasChain.Name)
+        if (shape.Name == AliasChain.Name || shape.Name == AliasChainToContainer.Name)
         {
             return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,
                 "#630 — a two-hop alias chain's legal twin emits CS0029 / CS1503; resolution "
                 + "itself is correct and the foreign variant is still refused",
+                foreign, legal);
+        }
+
+        // #631: an aliased ELEMENT type loses its conversion in the positions
+        // that do not route through EmitCoerced (call argument, payload field,
+        // with-update), while return / annotated-let compile. Resolution is
+        // correct in all of them — the foreign element is refused — so the
+        // cells are recorded against the emit defect.
+        if (shape.Name == ContainerOfAlias.Name
+            && position is "call-argument" or "payload-field" or "with-update")
+        {
+            return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,
+                "#631 — a container of aliased elements loses the element conversion in this "
+                + "position (CS1503 / CS0029); resolution is correct and the foreign element "
+                + "is still refused",
+                foreign, legal);
+        }
+
+        // #631: an ALIASED container emits a wrapper that does not forward the
+        // underlying container's members, so an indexed write has no SetItem
+        // to call — again while resolution itself is correct.
+        if (shape.Name == AliasToContainer.Name && position == "indexed-with-update")
+        {
+            return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,
+                "#631 — an aliased container's wrapper does not forward SetItem, so an indexed "
+                + "write emits CS1061; resolution is correct and the foreign element is still "
+                + "refused",
+                foreign, legal);
+        }
+
+        // An alias over a container OF AN ALIAS is the same alias-lowering
+        // defect one shape further on: the one-hop alias resolves, but the
+        // emitted element conversion is missing, so the LEGAL twin fails while
+        // the foreign one is correctly refused (round 9 evidence on #630).
+        if (shape.Name == AliasToContainerOfAlias.Name)
+        {
+            return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,
+                "#630 — an alias over a container of aliases emits CS0029 for the base union's "
+                + "elements; resolution is correct and the foreign element is still refused",
                 foreign, legal);
         }
 
@@ -284,9 +361,7 @@ public class TargetTypeResolutionMatrixTests
 
             // full-import: the union (and any alias) live in the lib.
             var lib = $"module Matrix.Lib\n\n{Unions}\n\n{shape.Decls}".TrimEnd();
-            var imported = shape.Name == DirectUnion.Name || shape.Name == ContainerElement.Name
-                ? "Status, Other"
-                : shape.Name == AliasChain.Name ? "Status, Other, SA, SB" : "Status, Other, SA";
+            var imported = string.Join(", ", new[] { "Status", "Other" }.Concat(DeclaredNames(shape)));
             return (
                 [("Lib.trulic", lib),
                  ("Cell.trulic", $"module Matrix.Cell\n\nimport Matrix.Lib {{ {imported} }}\n\n{Body(position, shape, shape.Foreign)}")],
@@ -325,7 +400,7 @@ public class TargetTypeResolutionMatrixTests
         {
             "call-argument" or "verify-input" => $"pure Take(s: {shape.Type}): Integer {{\n  return 1;\n}}",
             "construct-field" or "with-update" => $"shape Holder {{\n  V: {shape.Type}\n}}",
-            "indexed-with-update" => "shape Holder {\n  V: List<Status>\n}",
+            "indexed-with-update" => $"shape Holder {{\n  V: {shape.Type}\n}}",
             "payload-field" => $"union Wrap {{\n  Boxed(Inner: {shape.Type})\n}}",
             "example-field" => $"shape Holder {{\n  V: {shape.Type}\n\n  example Start {{\n    V: {{VALUE}}\n  }}\n}}",
             "projection-init" => $"shape Counter {{\n  Latest: {shape.Type}\n}}\n\nprojection Counter handles Status {{\n  init {{\n    Latest: {{VALUE}},\n  }}\n\n  when Draft(e) {{\n    return state;\n  }}\n\n  when Active(e) {{\n    return state;\n  }}\n}}",
@@ -392,14 +467,9 @@ public class TargetTypeResolutionMatrixTests
         // FULL import also selects the type names; SELECTIVE deliberately omits
         // them — the case where the consumer's symbol table cannot see the
         // declared type at all.
-        var typeNames = shape.Name switch
-        {
-            "alias-to-union" => ", SA",
-            "alias-to-alias-to-union" => ", SA, SB",
-            _ => "",
-        };
+        var declaredByShape = DeclaredNames(shape).ToList();
         var selected = visibility == FullImport
-            ? $"{exported}, Status, Other{typeNames}"
+            ? string.Join(", ", new[] { exported, "Status", "Other" }.Concat(declaredByShape))
             : $"{exported}, Status, Other";
 
         string Consumer(string value) =>
@@ -410,9 +480,82 @@ public class TargetTypeResolutionMatrixTests
             [("Lib.trulic", lib), ("Cell.trulic", Consumer(shape.Legal))]);
     }
 
+    /// <summary>Every type NAME a shape's declarations introduce, so an
+    /// importing consumer can name them. Derived from the declarations rather
+    /// than hardcoded — a hardcoded list is what silently under-imported the
+    /// round-9 shapes and reported TRULIC2009 as if it were a product defect.</summary>
+    private static IEnumerable<string> DeclaredNames(Shape shape)
+    {
+        foreach (var line in shape.Decls.Split('\n'))
+        {
+            var trimmed = line.Trim();
+            if (trimmed.StartsWith("type ", StringComparison.Ordinal))
+                yield return trimmed[5..].Split(':')[0].Trim();
+            else if (trimmed.StartsWith("shape ", StringComparison.Ordinal))
+                yield return trimmed[6..].Split('<', ' ', '{')[0].Trim();
+        }
+    }
+
+    /// <summary>Shapes whose declared type IS a container (directly, or through
+    /// an alias chain) — they carry an element position and can be indexed.</summary>
+    private static bool IsContainerShape(Shape shape) =>
+        shape.Name is "container-element" or "alias-to-container" or "alias-to-alias-to-container"
+            or "container-of-alias" or "alias-to-container-of-alias" or "nested-container";
+
     // ---------------------------------------------------------------------
     // Gates.
     // ---------------------------------------------------------------------
+
+    /// <summary>
+    /// The type-shape axis, defended. A coverage gate can prove the cross
+    /// product of the DECLARED axes is complete; only this can say the axis
+    /// carries the right VALUES. Round 9's leak lived in a shape the axis did
+    /// not enumerate, so the enumeration is asserted here and every deliberate
+    /// exclusion is named.
+    /// </summary>
+    [Fact]
+    public void TypeShapeAxis_IsADefendedEnumeration()
+    {
+        // The axis spans two independent dimensions of how a declared type
+        // reaches a union: ALIAS DEPTH (0, 1, 2 hops) x WRAPPING (none,
+        // container, container whose element is itself aliased, nested
+        // container), plus the generic-instantiation shape.
+        string[] declared =
+        [
+            "direct-union",                 // depth 0, unwrapped
+            "alias-to-union",               // depth 1, unwrapped
+            "alias-to-alias-to-union",      // depth 2, unwrapped
+            "container-element",            // depth 0, container
+            "alias-to-container",           // depth 1, container   (round-9 leak)
+            "alias-to-alias-to-container",  // depth 2, container
+            "container-of-alias",           // depth 0, aliased element
+            "alias-to-container-of-alias",  // depth 1, aliased element
+            "nested-container",             // two container levels
+            "generic-type-parameter",       // instantiated type parameter
+        ];
+        Assert.Equal(
+            declared.OrderBy(x => x, StringComparer.Ordinal).ToList(),
+            AllShapes.Select(sh => sh.Name).OrderBy(x => x, StringComparer.Ordinal).ToList());
+
+        // Deliberate exclusions, each with its reason:
+        //
+        // * depth >= 3 alias chains — the resolver is depth-capped and uniform
+        //   past hop 1; hop 2 already exercises "more than one hop" and is
+        //   where #630's divergence shows, so a third adds no new behaviour.
+        // * container nesting past two levels — the unwrap recurses one level
+        //   per step, so level 3 exercises the same code as level 2
+        //   (List<List<T>> is pinned directly in ForeignVariantValueTests).
+        // * Map<K,V> as a value container — there is no map LITERAL to place a
+        //   variant in, so no value position exists; its indexed-write form is
+        //   covered by the indexed-with-update position.
+        // * error unions — an ErrorDecl resolves through the same
+        //   VariantDomains owner as a union, so it is the same cell with a
+        //   different declaration keyword (pinned in ForeignVariantValueTests).
+        // * generic alias / generic container combinations — a type parameter
+        //   is substituted before any alias or container resolution runs, so
+        //   crossing them re-tests substitution rather than resolution.
+        Assert.Equal(10, AllShapes.Length);
+    }
 
     [Fact]
     public void EveryCell_MatchesItsRecordedVerdict()

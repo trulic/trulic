@@ -1155,7 +1155,11 @@ public sealed partial class TypeChecker
                 return null;
             if (segment.Index is not null)
             {
-                current = ElementTypeOf(current);
+                // The field may be typed by an ALIAS over a container
+                // (`type Amounts: List<Status>`), so resolve the container
+                // shape before stepping into its element — the same
+                // round-9 lesson as the value-side unwrap.
+                current = ElementTypeOf(ResolveContainerShape(current));
                 if (current is null)
                     return null;
             }

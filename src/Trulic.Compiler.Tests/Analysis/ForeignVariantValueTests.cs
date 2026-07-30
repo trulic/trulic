@@ -729,6 +729,83 @@ public class ForeignVariantValueTests
     }
 
     [Fact]
+    public void AliasOverAContainer_ForeignElement_IsDiagnosed()
+    {
+        // ROUND 9: the element unwrap keyed on the literal name `List`, so a
+        // position typed by an alias over a container (`type Amounts:
+        // List<Status>`) never reached it. Round 6 taught the TARGET side to
+        // follow alias chains to a union and round 8 taught the cross-module
+        // index to follow them too — this is the same capability, one shape on.
+        var diag = Assert.Single(Foreign(Preamble + """
+
+            type Amounts: List<Status>
+
+            pure Make(flag: Boolean): Amounts {
+              return [Other.Draft];
+            }
+            """));
+        Assert.Equal(
+            "Value 'Draft' is a variant of 'Other', not of 'Status' — the declared union of the "
+            + "element type of the return type of function 'Make'. The value can never be a "
+            + "'Status'; qualify it with 'Status'.",
+            diag.Message);
+        Assert.Equal(17, diag.Location.Line);
+    }
+
+    [Fact]
+    public void AliasOverAnOptionContainer_ForeignElement_IsDiagnosed()
+    {
+        var diag = Assert.Single(Foreign(Preamble + """
+
+            type MaybeStatus: Option<Status>
+
+            pure Make(flag: Boolean): MaybeStatus {
+              return Some(Other.Draft);
+            }
+            """));
+        Assert.Contains("the element type of the return type", diag.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void IndexedWriteThroughAnAliasedContainer_ForeignElement_IsDiagnosed()
+    {
+        // The indexed path resolves its container shape through the alias too.
+        var diag = Assert.Single(Foreign(Preamble + """
+
+            type Amounts: List<Status>
+
+            shape Bag {
+              Items: Amounts
+            }
+
+            pure Set(b: Bag): Bag {
+              return b with { Items[0]: Other.Draft };
+            }
+            """));
+        Assert.Contains("the element type of field 'Items' of 'Bag'", diag.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void AliasedContainers_SameUnionElements_StaySilent()
+    {
+        Assert.Empty(Foreign(Preamble + """
+
+            type Amounts: List<Status>
+            type MaybeStatus: Option<Status>
+
+            pure Make(flag: Boolean): Amounts {
+              return [Status.Draft, Status.Active];
+            }
+            pure Maybe(flag: Boolean): MaybeStatus {
+              return Some(Status.Active);
+            }
+            pure Empty(flag: Boolean): Amounts {
+              return [];
+            }
+            """));
+    }
+
+    [Fact]
     public void AliasOverANonUnion_StillDeclines()
     {
         // The residual decline, restated truthfully: an alias whose chain ends
