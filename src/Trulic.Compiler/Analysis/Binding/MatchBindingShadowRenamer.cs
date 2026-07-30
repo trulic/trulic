@@ -90,9 +90,10 @@ internal static class MatchBindingShadowRenamer
             }
             case TypeAliasDecl alias:
             {
-                // A refined alias's checks emit inside Create(value).
-                var bound = new HashSet<string>(System.StringComparer.Ordinal) { "value" };
-                var checks = RewriteChecks(alias.Checks, bound, new Counter());
+                // A refined alias's check is emitted into THREE scopes (see
+                // GeneratedCheckLocals): Create(value), Validate(value), and
+                // the boundary parser's ParseAt.
+                var checks = RewriteChecks(alias.Checks, AliasCheckBound(), new Counter());
                 return checks == alias.Checks ? alias : alias with { Checks = checks };
             }
             case ShapeDecl shape:
@@ -241,19 +242,44 @@ internal static class MatchBindingShadowRenamer
         }
     }
 
-    // A shape/entity check condition is inlined into TWO generated scopes:
-    // the instance Validate() (which declares `var errors`; fields are
-    // properties there) and the boundary parser's ParseAt (ParserEmitter),
-    // whose locals are `errors`, the `input`/`path`/`draft` parameters, the
-    // `map` binding, and one local PER FIELD NAME — so an arm binder re-using
-    // any of those names collides. `__`-prefixed generated names are outside
-    // the `__armN_` scheme and need no claim.
+    /// <summary>
+    /// The PLAIN-NAMED locals every generated method that hosts a
+    /// <c>check</c> condition declares. A check is inlined into MORE THAN ONE
+    /// emitted method, so a binder must dodge the union of their locals — the
+    /// full enumeration of check-hosting emit paths is:
+    /// <list type="bullet">
+    ///   <item><b>Refined alias</b> (<c>TypeEmitter</c>): <c>Create(value)</c>
+    ///   and <c>Validate(value)</c> — parameter <c>value</c>; plus
+    ///   (<c>ParserEmitter.EmitAlias</c>) <c>ParseAt(input, path, draft)</c> —
+    ///   parameters <c>input</c>/<c>path</c>/<c>draft</c>, locals
+    ///   <c>errors</c> and the coerced <c>value</c>.</item>
+    ///   <item><b>Shape / entity</b> (<c>ShapeEmitter</c>/<c>EntityEmitter</c>):
+    ///   instance <c>Validate()</c> — local <c>errors</c> (fields are
+    ///   properties, not locals); plus (<c>ParserEmitter.EmitShapeLike</c>)
+    ///   <c>ParseAt(input, path, draft)</c> — same parameters, locals
+    ///   <c>errors</c>, <c>map</c>, and ONE LOCAL PER FIELD NAME.</item>
+    ///   <item><b>Function</b> (<c>FunctionEmitter</c>): the guards share the
+    ///   method block with the body, so the claim is the parameters (incl.
+    ///   camel-cased capabilities) plus the body's <c>let</c> names — handled
+    ///   at the call site, not here.</item>
+    ///   <item><b>Transition arrow</b> (<c>TransitionEmitter</c>): the entry
+    ///   method's <c>self</c>, entry parameters, and capabilities — handled at
+    ///   the call site.</item>
+    /// </list>
+    /// Every other generated local is <c>__</c>-prefixed, outside the
+    /// <c>__armN_</c> scheme and unreachable by a Trulic identifier, so it
+    /// needs no claim. <c>CheckHostScopeTests</c> pins this set by emitting a
+    /// binder named after each entry in each hosting position.
+    /// </summary>
+    private static readonly string[] GeneratedCheckLocals =
+        ["errors", "input", "path", "draft", "map", "value"];
+
+    private static HashSet<string> AliasCheckBound() =>
+        new HashSet<string>(GeneratedCheckLocals, System.StringComparer.Ordinal);
+
     private static HashSet<string> ShapeCheckBound(IReadOnlyList<FieldDecl> fields)
     {
-        var bound = new HashSet<string>(System.StringComparer.Ordinal)
-        {
-            "errors", "input", "path", "draft", "map",
-        };
+        var bound = new HashSet<string>(GeneratedCheckLocals, System.StringComparer.Ordinal);
         foreach (var f in fields) bound.Add(f.Name);
         return bound;
     }
@@ -490,29 +516,51 @@ internal static class MatchBindingShadowRenamer
     /// with the names <paramref name="pattern"/> binds — via the binder's
     /// <see cref="ExpressionTypes.ArmBoundNames"/> — renaming each binder
     /// that collides: with a name already claimed in the enclosing scopes
-    /// (<paramref name="enclosing"/>), or with a <c>let</c> inside
-    /// <paramref name="body"/> that re-claims the name
-    /// inside the pattern variable's own C# scope. Returns the pattern with
-    /// its colliding binders renamed; a collision-free binder keeps its
+    /// (<paramref name="enclosing"/>), with a <c>let</c> inside
+    /// <paramref name="body"/> that re-claims the name inside the pattern
+    /// variable's own C# scope, or with ANOTHER BINDER OF THE SAME NAME IN
+    /// THIS PATTERN (<c>Both { Left: r, Right: r }</c>). Returns the pattern
+    /// with its colliding binders renamed; a collision-free binder keeps its
     /// source spelling.
+    /// <para>
+    /// A repeated binder is legal Trulic —
+    /// <see cref="ExpressionTypes.ExtendWithArmBindings"/> binds each in turn,
+    /// so the LAST occurrence is authoritative — but two C# pattern variables
+    /// of one name in one pattern are a duplicate declaration (CS0128). Each
+    /// occurrence therefore gets its OWN fresh name (positional, so the two
+    /// slots stay distinguishable) and references resolve to the last one,
+    /// matching the binder's semantics. The renaming is per-OCCURRENCE, which
+    /// is why the mapping is keyed by binder identity rather than by name.
+    /// </para>
     /// </summary>
     private static AstNode BindPattern(
         AstNode pattern, AstNode body, HashSet<string> enclosing,
         HashSet<string> armBound, Dictionary<string, string> armRenames, Counter counter)
     {
-        Dictionary<string, string>? mapping = null;
+        // Names bound more than once by THIS pattern: every occurrence of such
+        // a name must be renamed, even the ones that collide with nothing else.
+        HashSet<string>? repeated = null;
         var seen = new HashSet<string>(System.StringComparer.Ordinal);
         foreach (var name in ExpressionTypes.ArmBoundNames(pattern))
+            if (!seen.Add(name))
+                (repeated ??= new HashSet<string>(System.StringComparer.Ordinal)).Add(name);
+
+        Dictionary<int, string>? byOccurrence = null;
+        var occurrence = 0;
+        var handled = new HashSet<string>(System.StringComparer.Ordinal);
+        foreach (var name in ExpressionTypes.ArmBoundNames(pattern))
         {
-            if (!seen.Add(name)) continue; // the same name bound twice in one pattern
-            if (enclosing.Contains(name) || RebindsName(body, name))
+            var index = occurrence++;
+            var isRepeated = repeated is not null && repeated.Contains(name);
+            if (isRepeated || enclosing.Contains(name) || RebindsName(body, name))
             {
                 var fresh = counter.Fresh(name);
-                (mapping ??= new Dictionary<string, string>(System.StringComparer.Ordinal))[name] = fresh;
+                (byOccurrence ??= new Dictionary<int, string>())[index] = fresh;
+                // Last occurrence wins, mirroring ExtendWithArmBindings.
                 armRenames[name] = fresh;
                 armBound.Add(fresh);
             }
-            else
+            else if (handled.Add(name))
             {
                 // The binder re-binds the name: an outer rename must not
                 // leak into this arm's references.
@@ -520,7 +568,7 @@ internal static class MatchBindingShadowRenamer
                 armBound.Add(name);
             }
         }
-        return mapping is null ? pattern : RenamePatternBinders(pattern, mapping);
+        return byOccurrence is null ? pattern : RenamePatternBinders(pattern, byOccurrence);
     }
 
     // Whether the subtree declares a C# LOCAL named <paramref name="name"/>
@@ -544,34 +592,42 @@ internal static class MatchBindingShadowRenamer
     }
 
     /// <summary>
-    /// Rename the binder identifiers of a pattern per <paramref name="mapping"/>.
-    /// Only the positions <see cref="ExpressionTypes.ArmBoundNames"/> reads as
-    /// binders are touched: a positional argument that is a plain identifier,
-    /// and a single-segment named-field value that is a plain identifier.
-    /// Literals, discards, relational and nested sub-patterns pass through.
+    /// Rename the binder identifiers of a pattern per
+    /// <paramref name="byOccurrence"/>, keyed by the binder's ORDINAL among
+    /// the pattern's binders. Only the positions
+    /// <see cref="ExpressionTypes.ArmBoundNames"/> reads as binders are
+    /// touched — a positional argument that is a plain non-<c>_</c>
+    /// identifier, and a named-field value that is one — counted in the same
+    /// order that reader yields them, so a repeated name's two slots get
+    /// their two distinct fresh names. Literals, discards, relational and
+    /// nested sub-patterns pass through.
     /// </summary>
-    private static AstNode RenamePatternBinders(AstNode pattern, Dictionary<string, string> mapping)
+    private static AstNode RenamePatternBinders(AstNode pattern, Dictionary<int, string> byOccurrence)
     {
+        var index = 0;
+        AstNode RenameBinder(AstNode value) =>
+            value is IdentifierExpr { Name: var n } id && n != "_"
+                ? byOccurrence.TryGetValue(index++, out var to)
+                    ? new IdentifierExpr(to, id.Location)
+                    : value
+                : value;
+
         switch (pattern)
         {
             case CallExpr call:
             {
                 var args = new List<AstNode>(call.Arguments.Count);
-                foreach (var arg in call.Arguments)
-                    args.Add(arg is IdentifierExpr { Name: var n } id && mapping.TryGetValue(n, out var to)
-                        ? new IdentifierExpr(to, id.Location)
-                        : arg);
+                foreach (var arg in call.Arguments) args.Add(RenameBinder(arg));
                 return call with { Arguments = args };
             }
             case ConstructExpr ctor:
             {
                 var assignments = new List<FieldAssignment>(ctor.Assignments.Count);
                 foreach (var asn in ctor.Assignments)
-                    assignments.Add(
-                        asn is { Value: IdentifierExpr { Name: var n } id }
-                        && mapping.TryGetValue(n, out var to)
-                            ? asn with { Value = new IdentifierExpr(to, id.Location) }
-                            : asn);
+                {
+                    var value = RenameBinder(asn.Value);
+                    assignments.Add(ReferenceEquals(value, asn.Value) ? asn : asn with { Value = value });
+                }
                 return ctor with { Assignments = assignments };
             }
             default:

@@ -213,6 +213,39 @@ public class ArmBindingShadowE2ETests
         Trulic.Runtime.TrulicList.Of(values);
 
     // -----------------------------------------------------------------------
+    // Refined alias (#625 review round 3): the check is emitted into
+    // Create/Validate AND the boundary parser's ParseAt, which declares
+    // `errors` — a binder of that name must dodge all three.
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void AliasCheckBinding_NamedErrors_GatesConstructionOnThePayload()
+    {
+        // `check match value { Circle(errors) => errors >= 0 }` — the binder
+        // reads the radius, so a negative circle must be refused by Create.
+        var ratingType = Compiled.Value.GetType($"{ModuleName}.Rating")!;
+        var validate = ratingType.GetMethod("Validate", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.True((bool)validate.Invoke(null, [Circle(2)])!);
+        Assert.False((bool)validate.Invoke(null, [Circle(-1)])!);
+        Assert.True((bool)validate.Invoke(null, [Point()])!);
+    }
+
+    // -----------------------------------------------------------------------
+    // Repeated binders in one pattern (#625 review round 3): legal Trulic,
+    // duplicate declaration in C# — each occurrence gets its own name and the
+    // LAST is authoritative, matching ExtendWithArmBindings.
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void RepeatedBinder_InOnePattern_ResolvesToTheLastOccurrence()
+    {
+        // Left=1, Right=2 — a first-wins lowering would answer 1.
+        Assert.Equal(2L, Invoke("Rightmost", Both(1, 2)));
+        Assert.Equal(9L, Invoke("Rightmost", Both(4, 9)));
+        Assert.Equal(0L, Invoke("Rightmost", Neither()));
+    }
+
+    // -----------------------------------------------------------------------
     // Capability parameters emit camelCased (`Moment` → `moment`, ADR-0011):
     // an arm binding named `moment` collides with the EMITTED spelling.
     // -----------------------------------------------------------------------
@@ -239,6 +272,17 @@ public class ArmBindingShadowE2ETests
 
     private static object Point() =>
         ShapeType().GetField("Point", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+    private static object Both(long left, long right) =>
+        PairingType().GetMethod("Both", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [left, right])!;
+
+    private static object Neither() =>
+        PairingType().GetField("Neither", BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+    private static Type PairingType() =>
+        Compiled.Value.GetType($"{ModuleName}.Pairing")
+        ?? throw new InvalidOperationException($"Type '{ModuleName}.Pairing' not found");
 
     private static Type ShapeType() =>
         Compiled.Value.GetType($"{ModuleName}.Shape")

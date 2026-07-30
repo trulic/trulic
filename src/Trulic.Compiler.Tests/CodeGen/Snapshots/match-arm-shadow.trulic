@@ -203,6 +203,41 @@ pure AnyBig(s: Shape, xs: List<Integer>): Boolean
     };
 }
 
+/// A refined alias's check is emitted into `Create(value)`, `Validate(value)`
+/// AND the boundary parser's `ParseAt(input, path, draft)` — which declares
+/// `errors` — so a binder named after any of those locals is renamed once for
+/// all three scopes.
+type Rating: Shape
+    check match value {
+        Circle(errors) => errors >= 0
+        _ => true
+    } rejects "negative radius"
+
+/// A pattern may bind the same name twice (`Both { Left: r, Right: r }`).
+/// That is legal Trulic — the LAST binding is authoritative — but two C#
+/// pattern variables of one name are a duplicate declaration (CS0128), so
+/// each occurrence gets its own emitted name and references resolve to the
+/// last. Left and Right differ so a first-wins lowering changes the answer.
+pure Rightmost(p: Pairing): Integer
+    verify "the last binder of a repeated name wins" {
+        (Pairing.Both { Left: 1, Right: 2 }) == 2
+        (Pairing.Neither) == 0
+    }
+{
+    return match p {
+        Both { Left: r, Right: r } => r
+        _ => 0
+    };
+}
+
+/// The subject of the repeated-binder arm above.
+union Pairing {
+    /// Two same-typed sides, so a swap is observable.
+    Both(Left: Integer, Right: Integer)
+    /// No payload.
+    Neither
+}
+
 /// A capability parameter emits camelCased (`Moment` → `moment`, ADR-0011),
 /// so an arm binding named `moment` collides with the EMITTED spelling — not
 /// the Trulic one — and must be renamed all the same.
