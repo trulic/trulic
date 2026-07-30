@@ -994,10 +994,14 @@ public static class DiagnosticCodes
     /// value must be a union-qualified variant reference whose qualifier
     /// resolves DIRECTLY to a union declaring the variant; the target's
     /// declared type must resolve to a union — through alias chains, container
-    /// element types, and generic instantiation, resolved in the module that
-    /// DECLARED that type (a callee's parameter, an imported shape's field),
-    /// so a name a selective import hides is still read in the vocabulary it
-    /// was written in. What is skipped, never guessed
+    /// element types, generic instantiation, and every segment of a field path
+    /// — resolved in the module that DECLARED that type (a callee's parameter,
+    /// an imported shape's field), so a name a selective import hides is still
+    /// read in the vocabulary it was written in. The two sides are compared by
+    /// DECLARING MODULE AND NAME, so a consumer's own <c>Status</c> is not the
+    /// dependency's <c>Status</c>; a name two visible declarations claim is
+    /// declined outright, because taking the first would state ownership that
+    /// was never determined. What is skipped, never guessed
     /// at: a value whose own type would have to be INFERRED (a call result, an
     /// indexer read, a computed expression), a bare variant name, an
     /// alias-QUALIFIED value (<c>SA.Draft</c> denotes nothing — #629), a

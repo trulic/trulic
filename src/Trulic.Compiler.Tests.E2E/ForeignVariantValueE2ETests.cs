@@ -822,6 +822,155 @@ public class ForeignVariantValueE2ETests
     }
 
     [Fact]
+    public void ConsumerOwnedRivalUnionName_IsRefused_AndItsEmittedCSharpIsCS1503()
+    {
+        // PR #624 review, round 12. Both sides resolve positively but denote
+        // DIFFERENT declarations that share a name, so nominal comparison
+        // equated them and the call reached Roslyn as CS1503. There is no legal
+        // twin for this shape: while the consumer owns the name `Status` it
+        // cannot import the library's, so this cannot be a matrix cell — see
+        // VisibilityAxis_IsADefendedEnumeration, which names the exclusion.
+        var lib = TrulicParser.Parse("""
+            module Test.RivalLib
+
+            union Status {
+              Draft
+              Active
+            }
+
+            pure Take(s: Status): Integer {
+              return 1;
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Test.RivalConsumer
+
+            import Test.RivalLib { Take }
+
+            union Status {
+              Draft
+            }
+
+            pure Use(flag: Boolean): Integer {
+              return Take(Status.Draft);
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([lib, consumer]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(10, diag.Location.Line);
+
+        AssertProjectCSharpFails([lib, consumer], "CS1503");
+    }
+
+    [Fact]
+    public void OffendingDeepPathThroughAPrivateType_IsRefused_AndItsEmittedCSharpIsCS0029()
+    {
+        // PR #624 review, round 12: the path steps through `Inner`, which the
+        // consumer never selected. Resolving hop 2 in the consumer's table
+        // failed and declined the whole path, leaking CS0029.
+        var lib = TrulicParser.Parse("""
+            module Test.DeepLib
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Inner {
+              V: Status
+            }
+
+            shape Outer {
+              In: Inner
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Test.DeepConsumer
+
+            import Test.DeepLib { Outer, Status }
+
+            union Other {
+              Nix
+            }
+
+            pure Bump(o: Outer): Outer {
+              return o with { In.V: Other.Nix };
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([lib, consumer]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(10, diag.Location.Line);
+
+        AssertProjectCSharpFails([lib, consumer], "CS0029");
+
+        // The legal twin over the same modules compiles clean, so the refusal
+        // replaces a host error rather than rejecting a construct that is
+        // broken either way.
+        var legal = TrulicParser.Parse("""
+            module Test.DeepConsumer
+
+            import Test.DeepLib { Outer, Status }
+
+            pure Bump(o: Outer): Outer {
+              return o with { In.V: Status.Active };
+            }
+            """);
+        Assert.Empty(
+            SemanticAnalyzer.Analyze([lib, legal]).Diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error
+                    && !d.Code.StartsWith("TRULIC3", StringComparison.Ordinal))
+                .Select(d => d.Code + ": " + d.Message));
+        AssertProjectCSharpCompiles([lib, legal]);
+    }
+
+    [Fact]
+    public void AmbiguousOriginScope_Declines_AndTheProgramIsStillRefused()
+    {
+        // The over-fire round 11 introduced: the DECLARING module's own scope is
+        // ambiguous. TRULIC2082 refuses the program, type checking still runs,
+        // and this rule must NOT add an ownership claim it never determined.
+        var a = TrulicParser.Parse("module Test.AmbA\n\nunion Status {\n  Draft\n}\n");
+        var b = TrulicParser.Parse("module Test.AmbB\n\nunion Status {\n  Zip\n}\n");
+        var lib = TrulicParser.Parse("""
+            module Test.AmbLib
+
+            import Test.AmbA
+            import Test.AmbB
+
+            pure Take(s: Status): Integer {
+              return 1;
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Test.AmbConsumer
+
+            import Test.AmbLib { Take }
+
+            union Other {
+              Nix
+            }
+
+            pure Use(flag: Boolean): Integer {
+              return Take(Other.Nix);
+            }
+            """);
+
+        var diagnostics = SemanticAnalyzer.Analyze([a, b, lib, consumer]).Diagnostics;
+        Assert.Contains(
+            diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.CrossImportCollision);
+        Assert.DoesNotContain(
+            diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+    }
+
+    [Fact]
     public void OffendingGenericConstructField_IsRefused_AndItsEmittedCSharpIsCS1503()
     {
         // PR #624 review, round 7: `Box<Status> { Value: … }` assigns a

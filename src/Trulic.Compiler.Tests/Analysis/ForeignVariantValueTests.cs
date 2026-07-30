@@ -695,15 +695,16 @@ public class ForeignVariantValueTests
             d => d.Code == DiagnosticCodes.ForeignUnionVariantValue);
     }
 
-    [Fact]
-    public void AmbiguousImportInTheOriginModule_IsRefusedBeforeThisRule()
+    /// <summary>The origin module's own scope is ambiguous, WITH a downstream
+    /// value site. Round 11 argued no such residual could reach this rule
+    /// because TRULIC2082 is reported first — but reported is not halted:
+    /// <c>SemanticAnalyzer.Analyze</c> has a single exit and runs type checking
+    /// regardless, and both the symbol table and <c>VariantDomainIndex</c> are
+    /// first-wins. Taking the first would state an ownership claim that was
+    /// never determined, on a non-overridable error (PR #624 review, round 12).
+    /// </summary>
+    private static (List<Diagnostic> All, List<Diagnostic> Foreign) AmbiguousOriginAnalysis(string value)
     {
-        // The residual the retired name-only poison existed to decline: could
-        // the ORIGIN module's own scope still be ambiguous? No — a name reaching
-        // a module from two imports is a cross-import collision (TRULIC2082),
-        // a hard error the analysis reports before any verify or emit phase
-        // runs, so the origin scope answers with one declaration or with none.
-        // The poison is therefore gone rather than kept as dead defensive code.
         var modules = new[]
         {
             TrulicParser.Parse("""
@@ -726,11 +727,221 @@ public class ForeignVariantValueTests
                   return 1;
                 }
                 """),
+            TrulicParser.Parse($$"""
+                module Test.Consumer
+                import Test.Lib { Take }
+                union Other {
+                  Nix
+                }
+                pure Use(flag: Boolean): Integer {
+                  return Take({{value}});
+                }
+                """),
+        };
+        var all = SemanticAnalyzer.Analyze(modules).Diagnostics.ToList();
+        return (all, all.Where(d => d.Code == DiagnosticCodes.ForeignUnionVariantValue).ToList());
+    }
+
+    [Fact]
+    public void AmbiguousOriginScope_Declines_RatherThanTakingTheFirstDeclaration()
+    {
+        var (all, foreign) = AmbiguousOriginAnalysis("Other.Nix");
+
+        // The cross-import collision IS reported — that is what refuses the
+        // program …
+        Assert.Contains(
+            all,
+            d => d.Code == DiagnosticCodes.CrossImportCollision
+                && d.Severity == DiagnosticSeverity.Error);
+
+        // … and analysis does NOT stop there: the value site is reached. The
+        // rule must decline it, because which `Status` the parameter denotes was
+        // never determined. This is the whole finding — the previous version of
+        // this test had no value site and so asserted nothing about the cascade
+        // it was named for.
+        Assert.Empty(foreign);
+    }
+
+    [Fact]
+    public void AmbiguousOriginScope_TypeCheckingStillRuns_SoTheDeclineIsLoadBearing()
+    {
+        // Guards the premise: if analysis ever DID halt on TRULIC2082, the
+        // decline above would be untested and could rot. A same-module foreign
+        // value in the very same program still fires, proving the type checker
+        // ran over this module set.
+        var modules = new[]
+        {
+            TrulicParser.Parse("""
+                module Test.A
+                union Status {
+                  Draft
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.B
+                union Status {
+                  Zip
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.Lib
+                import Test.A
+                import Test.B
+                pure Take(s: Status): Integer {
+                  return 1;
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.Consumer
+                import Test.Lib { Take }
+                union Other {
+                  Nix
+                }
+                union Local {
+                  Only
+                }
+                pure Use(flag: Boolean): Local {
+                  return Other.Nix;
+                }
+                """),
         };
         Assert.Contains(
             SemanticAnalyzer.Analyze(modules).Diagnostics,
-            d => d.Code == DiagnosticCodes.CrossImportCollision
-                && d.Severity == DiagnosticSeverity.Error);
+            d => d.Code == DiagnosticCodes.ForeignUnionVariantValue);
+    }
+
+    // -----------------------------------------------------------------------
+    // Domain identity is (declaring module, name), not name (round 12).
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void ConsumerOwnedRivalUnionName_IsNotTheDependencysUnion_AndIsDiagnosed()
+    {
+        // Both sides resolve POSITIVELY: the value is the consumer's own
+        // `Status`, the parameter is the library's hidden `Status`. Comparing
+        // names alone equated two distinct nominal types and the call emitted
+        // CS1503. The message qualifies both by module, since bare names would
+        // read "is a variant of 'Status', not of 'Status'".
+        var modules = new[]
+        {
+            TrulicParser.Parse(LibModule),
+            TrulicParser.Parse("""
+                module Test.Consumer
+                import Test.Lib { Take }
+                union Status {
+                  Draft
+                }
+                pure Use(flag: Boolean): Integer {
+                  return Take(Status.Draft);
+                }
+                """),
+        };
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Code == DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(
+            "Value 'Draft' is a variant of 'Test.Consumer.Status', not of 'Test.Lib.Status' — the "
+            + "declared union of parameter 's' of function 'Take'. The value can never be a "
+            + "'Test.Lib.Status'; they are different declarations that share a name — the value must "
+            + "come from 'Test.Lib.Status'.",
+            diag.Message);
+        Assert.Equal(7, diag.Location.Line);
+    }
+
+    [Fact]
+    public void SameDeclarationReachedThroughAnImport_IsStillTheSameUnion()
+    {
+        // The silence twin of the identity tightening, and the invariant that
+        // makes it safe: an IMPORTED union carries its DECLARING module, so the
+        // consumer's `Status.Draft` and the library's parameter are one type.
+        var modules = new[]
+        {
+            TrulicParser.Parse(LibModule),
+            TrulicParser.Parse("""
+                module Test.Consumer
+                import Test.Lib { Take, Status }
+                pure Use(flag: Boolean): Integer {
+                  return Take(Status.Draft);
+                }
+                """),
+        };
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Code == DiagnosticCodes.ForeignUnionVariantValue);
+    }
+
+    [Fact]
+    public void DeepPathThroughADependencyPrivateType_IsDiagnosed()
+    {
+        // Every path SEGMENT resolves in the module that declared the type it
+        // steps through. `Outer.In` is typed by a library-private `Inner` the
+        // consumer never selected; resolving hop 2 in the consumer's table
+        // failed, declined the path, and leaked CS0029.
+        var modules = new[]
+        {
+            TrulicParser.Parse("""
+                module Test.Lib
+                union Status {
+                  Draft
+                  Active
+                }
+                shape Inner {
+                  V: Status
+                }
+                shape Outer {
+                  In: Inner
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.Consumer
+                import Test.Lib { Outer, Status }
+                union Other {
+                  Nix
+                }
+                pure Bump(o: Outer): Outer {
+                  return o with { In.V: Other.Nix };
+                }
+                """),
+        };
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Code == DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of field 'V' "
+            + "of 'Outer'. The value can never be a 'Status'; use a variant of 'Status'.",
+            diag.Message);
+        Assert.Equal(7, diag.Location.Line);
+    }
+
+    [Fact]
+    public void DeepPathThroughADependencyPrivateType_SameUnion_StaysSilent()
+    {
+        var modules = new[]
+        {
+            TrulicParser.Parse("""
+                module Test.Lib
+                union Status {
+                  Draft
+                  Active
+                }
+                shape Inner {
+                  V: Status
+                }
+                shape Outer {
+                  In: Inner
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.Consumer
+                import Test.Lib { Outer, Status }
+                pure Bump(o: Outer): Outer {
+                  return o with { In.V: Status.Active };
+                }
+                """),
+        };
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Code == DiagnosticCodes.ForeignUnionVariantValue);
     }
 
     private const string GenericPreamble = """

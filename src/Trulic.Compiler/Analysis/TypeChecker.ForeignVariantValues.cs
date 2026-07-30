@@ -907,19 +907,42 @@ public sealed partial class TypeChecker
         var owner = ResolveValueOwner(ownerName);
         if (owner is null || !owner.Declares(variantName))
             return;
-        if (string.Equals(owner.Name, required.Name, StringComparison.Ordinal))
+        // NOMINAL IDENTITY IS NOT ENOUGH (PR #624 review, round 12). Once the
+        // target resolves in its DECLARING module, the two sides can name
+        // different declarations that share a name — a consumer's own `Status`
+        // and a dependency's hidden `Status` — and comparing names alone
+        // equated them, so `Take(Status.Draft)` passed analysis and emitted
+        // CS1503. `SameAs` compares declaring module + name, the identity the
+        // shared owner now carries.
+        if (owner.SameAs(required))
             return;
+
+        // Two DIFFERENT unions that share a name need module qualification, or
+        // the message reads "is a variant of 'Status', not of 'Status'" and
+        // names no fix the author can act on.
+        var nameCollision = string.Equals(owner.Name, required.Name, StringComparison.Ordinal);
+        var ownerLabel = nameCollision && owner.DeclaringModule is not null
+            ? $"{owner.DeclaringModule}.{owner.Name}"
+            : owner.Name;
+        var requiredLabel = nameCollision && required.DeclaringModule is not null
+            ? $"{required.DeclaringModule}.{required.Name}"
+            : required.Name;
 
         // The required union may declare a SAME-NAMED variant (the #612 repro:
         // both unions declare `Active`), in which case re-qualifying is the
         // fix; otherwise the author needs a variant the required union has.
-        var fix = required.Declares(variantName)
-            ? $"qualify it with '{required.Name}'"
-            : $"use a variant of '{required.Name}'";
+        // Under a name collision re-qualifying cannot help — the spelling is
+        // already right and the declaration is wrong.
+        var fix = nameCollision
+            ? $"they are different declarations that share a name — the value must come from " +
+              $"'{requiredLabel}'"
+            : required.Declares(variantName)
+                ? $"qualify it with '{required.Name}'"
+                : $"use a variant of '{required.Name}'";
         _diagnostics.Add(new Diagnostic(
             DiagnosticCodes.ForeignUnionVariantValue,
-            $"Value '{variantName}' is a variant of '{owner.Name}', not of '{required.Name}' — the declared " +
-            $"union of {position}. The value can never be a '{required.Name}'; {fix}.",
+            $"Value '{variantName}' is a variant of '{ownerLabel}', not of '{requiredLabel}' — the declared " +
+            $"union of {position}. The value can never be a '{requiredLabel}'; {fix}.",
             DiagnosticSeverity.Error,
             value.Location));
     }
@@ -970,6 +993,12 @@ public sealed partial class TypeChecker
         var name = typeName;
         for (var depth = 0; depth < AliasChainDepthCap; depth++)
         {
+            // A name two visible declarations claim is undecidable HERE too:
+            // the symbol table takes the first and reports TRULIC2003/2082, so
+            // resolving would attribute an ownership claim that was never
+            // determined (PR #624 review, round 12).
+            if (IsAmbiguousIn(_currentModule, name))
+                return null;
             var entry = _symbols.ResolveType(name, includeErrorTypes: true);
             var domain = VariantDomains.DomainOf(entry, _symbols);
             if (domain is not null)
@@ -1000,6 +1029,8 @@ public sealed partial class TypeChecker
         var name = typeName;
         for (var depth = 0; depth < AliasChainDepthCap; depth++)
         {
+            if (scope.Ambiguous.Contains(name))
+                return null;
             if (scope.Domains.DomainOf(name) is { } domain)
                 return domain;
             if (!scope.AliasBases.TryGetValue(name, out var baseRef))
@@ -1009,6 +1040,12 @@ public sealed partial class TypeChecker
         return null;
     }
 
+    /// <summary>Whether <paramref name="typeName"/> is claimed by two different
+    /// declarations inside <paramref name="module"/>'s visible scope. Null
+    /// module (no analysis set) cannot be ambiguous — there is one module.</summary>
+    private bool IsAmbiguousIn(ModuleDecl? module, string typeName) =>
+        module is not null && OriginScopeOf(module).Ambiguous.Contains(typeName);
+
     /// <summary>
     /// One module's type-name scope: the variant domains it can see (the shared
     /// owner's index, #613) and the alias chains visible alongside them. Built
@@ -1016,20 +1053,30 @@ public sealed partial class TypeChecker
     /// dependencies, and a module with no foreign-declared target never builds
     /// one at all.
     /// <para>
-    /// There is no ambiguity residual to decline here. Within a module, two
-    /// declarations of one type name are <c>TRULIC2003</c>, and a name arriving
-    /// from two imports is the symbol table's import collision — both are
-    /// refused before this rule runs, so the origin scope answers with one
-    /// declaration or with none. That is why the name-only poison this replaces
-    /// is gone rather than kept as a fallback:
-    /// <c>ForeignVariantValueTests.CompetingDeclarationInAnotherModule_*</c>
-    /// pins the case that motivated it, and
-    /// <c>AmbiguousImportIsRefusedBeforeThisRule</c> pins the residual.
+    /// AMBIGUITY IS DECLINED, NOT RESOLVED. A name two visible declarations
+    /// claim — the module's own plus an import, or two imports — is
+    /// <c>TRULIC2003</c> / <c>TRULIC2082</c>, but those are REPORTED, not
+    /// halting: <c>SemanticAnalyzer.Analyze</c> has a single exit and runs type
+    /// checking regardless, and both the symbol table and
+    /// <see cref="VariantDomainIndex"/> are first-wins. Taking the first would
+    /// state an ownership claim that was never determined, on a non-overridable
+    /// error (PR #624 review, round 12). <see cref="Ambiguous"/> carries those
+    /// names and every resolution path checks it first. This is NOT the global
+    /// name-only poison round 10 retired: it is scoped to ONE module's actual
+    /// visible scope, so an unrelated module declaring the same name is still
+    /// no obstacle.
     /// </para>
     /// </summary>
     private sealed record OriginScope(
         VariantDomainIndex Domains,
-        Dictionary<string, TypeRef> AliasBases);
+        Dictionary<string, TypeRef> AliasBases,
+        Dictionary<string, Aggregate> Aggregates,
+        HashSet<string> Ambiguous);
+
+    /// <summary>A shape / entity visible to a module, with the module that
+    /// DECLARED it — so a path stepping into this type keeps resolving in the
+    /// vocabulary its fields were written in.</summary>
+    private sealed record Aggregate(IReadOnlyList<FieldDecl> Fields, ModuleDecl Owner);
 
     private Dictionary<AstNode, OriginScope>? _originScopes;
 
@@ -1038,6 +1085,15 @@ public sealed partial class TypeChecker
         _originScopes ??= new Dictionary<AstNode, OriginScope>(NodeIdentityComparer.Instance);
         if (_originScopes.TryGetValue(origin, out var cached))
             return cached;
+        // Reserve the slot before building: a cyclic import would otherwise
+        // recurse. Imports are acyclic (TRULIC2081) but that is another
+        // reported-not-halting check, so this must not depend on it.
+        var placeholder = new OriginScope(
+            new VariantDomainIndex([]),
+            new Dictionary<string, TypeRef>(StringComparer.Ordinal),
+            new Dictionary<string, Aggregate>(StringComparer.Ordinal),
+            new HashSet<string>(StringComparer.Ordinal));
+        _originScopes[origin] = placeholder;
 
         var domains = VariantDomains.BuildIndex(origin, _allModules);
 
@@ -1045,22 +1101,56 @@ public sealed partial class TypeChecker
         // (`type Amounts: List<Status>`), and dropping the type arguments here
         // would lose the element type the value must answer to (round 9).
         var aliasBases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-        void AddAliases(ModuleDecl module, HashSet<string>? nameFilter)
+        var aggregates = new Dictionary<string, Aggregate>(StringComparer.Ordinal);
+        var ambiguous = new HashSet<string>(StringComparer.Ordinal);
+        var claimedBy = new Dictionary<string, AstNode>(StringComparer.Ordinal);
+
+        void Claim(string name, AstNode declaration)
+        {
+            if (claimedBy.TryGetValue(name, out var prior))
+            {
+                if (!ReferenceEquals(prior, declaration))
+                    ambiguous.Add(name);
+                return;
+            }
+            claimedBy[name] = declaration;
+        }
+
+        void AddDeclarations(ModuleDecl module, HashSet<string>? nameFilter)
         {
             foreach (var declaration in module.Declarations)
             {
-                if (declaration is TypeAliasDecl alias
-                    && (nameFilter is null || nameFilter.Contains(alias.Name))
-                    && !aliasBases.ContainsKey(alias.Name))
+                var (name, isType) = declaration switch
                 {
-                    aliasBases[alias.Name] = alias.BaseType;
+                    TypeAliasDecl a => (a.Name, true),
+                    ShapeDecl s => (s.Name, true),
+                    EntityDecl e => (e.Name, true),
+                    UnionDecl u => (u.Name, true),
+                    ErrorDecl er => (er.Name, true),
+                    _ => (null, false),
+                };
+                if (!isType || name is null || (nameFilter is not null && !nameFilter.Contains(name)))
+                    continue;
+
+                Claim(name, declaration);
+                switch (declaration)
+                {
+                    case TypeAliasDecl alias when !aliasBases.ContainsKey(alias.Name):
+                        aliasBases[alias.Name] = alias.BaseType;
+                        break;
+                    case ShapeDecl shape when !aggregates.ContainsKey(shape.Name):
+                        aggregates[shape.Name] = new Aggregate(shape.Fields, module);
+                        break;
+                    case EntityDecl entity when !aggregates.ContainsKey(entity.Name):
+                        aggregates[entity.Name] = new Aggregate(entity.Fields, module);
+                        break;
                 }
             }
         }
 
         // Scope order mirrors VariantDomains.BuildIndex: the module's own
         // declarations shadow imports, imports are not transitive.
-        AddAliases(origin, nameFilter: null);
+        AddDeclarations(origin, nameFilter: null);
         if (_allModules is not null)
         {
             foreach (var import in origin.Imports)
@@ -1072,7 +1162,7 @@ public sealed partial class TypeChecker
                     {
                         continue;
                     }
-                    AddAliases(
+                    AddDeclarations(
                         imported,
                         import.TypeList.Count > 0
                             ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
@@ -1081,7 +1171,7 @@ public sealed partial class TypeChecker
             }
         }
 
-        var scope = new OriginScope(domains, aliasBases);
+        var scope = new OriginScope(domains, aliasBases, aggregates, ambiguous);
         _originScopes[origin] = scope;
         return scope;
     }
@@ -1232,7 +1322,11 @@ public sealed partial class TypeChecker
         origin = _currentModule;
         foreach (var segment in segments)
         {
-            current = ResolveAssignmentPathType(currentName, [segment.FieldName], analysis, out origin);
+            // Thread the running origin INTO the next segment, so a path that
+            // steps through a dependency's private type keeps resolving there
+            // (round 12) — the same reason the plain path walk carries it.
+            current = ResolveAssignmentPathType(
+                currentName, [segment.FieldName], analysis, out origin, rootOrigin: origin);
             if (current is null)
                 return null;
             if (segment.Index is not null)
@@ -1327,13 +1421,17 @@ public sealed partial class TypeChecker
 
             if (foreign is not null)
             {
-                if (!foreign.AliasBases.TryGetValue(current.Name, out var foreignBase))
+                if (foreign.Ambiguous.Contains(current.Name)
+                    || !foreign.AliasBases.TryGetValue(current.Name, out var foreignBase))
+                {
                     return declared;
+                }
                 current = foreignBase;
                 continue;
             }
 
-            if (_symbols.ResolveType(current.Name)?.Declaration is TypeAliasDecl alias)
+            if (!IsAmbiguousIn(_currentModule, current.Name)
+                && _symbols.ResolveType(current.Name)?.Declaration is TypeAliasDecl alias)
             {
                 current = alias.BaseType;
                 continue;
@@ -1369,21 +1467,25 @@ public sealed partial class TypeChecker
     /// resolve at all — that path declines entirely, as before.
     /// </summary>
     private TypeRef? ResolveAssignmentPathType(
-        string rootTypeName, IReadOnlyList<string> path, ModuleAnalysis analysis, out ModuleDecl? origin)
+        string rootTypeName,
+        IReadOnlyList<string> path,
+        ModuleAnalysis analysis,
+        out ModuleDecl? origin,
+        ModuleDecl? rootOrigin = null)
     {
         var currentName = rootTypeName;
         TypeRef? current = null;
-        origin = _currentModule;
+        origin = rootOrigin ?? _currentModule;
         foreach (var segment in path)
         {
-            var entry = _symbols.ResolveType(currentName);
-            var fields = entry?.Declaration switch
-            {
-                ShapeDecl shape => shape.Fields,
-                EntityDecl entity => entity.Fields,
-                _ => null,
-            };
-            var declared = fields?.FirstOrDefault(f =>
+            // EVERY segment resolves in the module that declared the type it
+            // steps through, not just the first (PR #624 review, round 12).
+            // `outer with { In.V: … }` over a selectively imported `Outer` whose
+            // field type `Inner` was never selected used to lose the origin
+            // after hop 1, fail to resolve `Inner` in the consumer's table, and
+            // decline the whole path — leaking CS0029.
+            var aggregate = ResolveAggregate(currentName, origin);
+            var declared = aggregate?.Fields.FirstOrDefault(f =>
                 string.Equals(f.Name, segment, StringComparison.Ordinal))?.Type;
             if (declared is not null)
             {
@@ -1392,15 +1494,19 @@ public sealed partial class TypeChecker
                 // this one — an imported `Doc { S: Status }` types `S` by the
                 // dependency's `Status` even when a selective import kept that
                 // name out of here (round 10).
-                origin = ModuleNamed(entry!.ModuleName) ?? _currentModule;
+                origin = aggregate!.Owner;
                 current = declared;
                 currentName = declared.Name;
                 continue;
             }
 
             // The binder's name-only member index resolves over THIS module's
-            // import closure, so its answer is a local name.
-            var next = ExpressionTypes.ResolveMember(currentName, segment, analysis);
+            // import closure, so it can only answer for a LOCAL origin; asking
+            // it about a dependency's private type would answer in the wrong
+            // vocabulary.
+            var next = origin is null || ReferenceEquals(origin, _currentModule)
+                ? ExpressionTypes.ResolveMember(currentName, segment, analysis)
+                : null;
             if (next is null)
             {
                 origin = null;
@@ -1411,5 +1517,38 @@ public sealed partial class TypeChecker
             currentName = next;
         }
         return current;
+    }
+
+    /// <summary>
+    /// The shape / entity <paramref name="typeName"/> denotes, with the module
+    /// that declared it. A LOCAL origin resolves through the symbol table (the
+    /// import closure it already models); a FOREIGN origin resolves through
+    /// that module's own scope, so a dependency-private type a selective import
+    /// never exported is still reachable. An ambiguous name declines on both
+    /// paths — first-wins would attribute fields that were never determined.
+    /// </summary>
+    private Aggregate? ResolveAggregate(string typeName, ModuleDecl? origin)
+    {
+        if (origin is null || ReferenceEquals(origin, _currentModule))
+        {
+            if (IsAmbiguousIn(_currentModule, typeName))
+                return null;
+            var entry = _symbols.ResolveType(typeName);
+            var fields = entry?.Declaration switch
+            {
+                ShapeDecl shape => shape.Fields,
+                EntityDecl entity => entity.Fields,
+                _ => null,
+            };
+            if (fields is null)
+                return null;
+            var owner = ModuleNamed(entry!.ModuleName) ?? _currentModule;
+            return owner is null ? null : new Aggregate(fields, owner);
+        }
+
+        var scope = OriginScopeOf(origin);
+        if (scope.Ambiguous.Contains(typeName))
+            return null;
+        return scope.Aggregates.TryGetValue(typeName, out var aggregate) ? aggregate : null;
     }
 }

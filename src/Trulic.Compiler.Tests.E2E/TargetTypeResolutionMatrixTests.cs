@@ -11,17 +11,18 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// The TARGET-TYPE RESOLUTION matrix for TRULIC2099 (#612).
 ///
-/// <para>Rounds 5–10 of PR #624's review each found one more way for a single
+/// <para>Rounds 5–12 of PR #624's review each found one more way for a single
 /// capability to fail — "turn the declared type of a value POSITION into a
 /// variant domain": container elements, indexed paths, constructed bases,
 /// alias targets, selective imports, generic parameters, cross-module aliases,
-/// a same-named declaration elsewhere in the analysis set. That is one
-/// capability sampled eight times, not eight bugs. This file closes the family
-/// the same way <c>BlockReturnSemantics.ReturnedExpressions</c> closed block
-/// lowering and <c>EmitterCoercionTableTests</c> closed the coercion table: by
-/// enumerating the axes as a CROSS PRODUCT and asserting every cell.</para>
+/// a same-named declaration elsewhere in the analysis set, a deep path through
+/// a dependency-private type. That is one capability sampled nine times, not
+/// nine bugs. This file closes the family the same way
+/// <c>BlockReturnSemantics.ReturnedExpressions</c> closed block lowering and
+/// <c>EmitterCoercionTableTests</c> closed the coercion table: by enumerating
+/// the axes as a CROSS PRODUCT and asserting every cell.</para>
 ///
-/// <para>Three of those rounds were a missing axis VALUE rather than a missing
+/// <para>Four of those rounds were a missing axis VALUE rather than a missing
 /// axis, which a coverage gate over the declared axes cannot detect. Each axis
 /// is therefore also asserted as a DEFENDED ENUMERATION — its values listed
 /// with the dimensions they span and every exclusion named — in
@@ -30,6 +31,11 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="VisibilityAxis_IsADefendedEnumeration"/>, and no value may be
 /// inert (see the anti-vacuity gate in
 /// <see cref="Matrix_CoversTheFullCrossProduct_WithNoSilentOmissions"/>).</para>
+///
+/// <para>A condition that BELONGS to an axis but cannot be a cell — because
+/// no legal twin exists for it — is named in that axis's defence test with the
+/// dedicated test that pins it instead, so "not a cell" stays a decision with
+/// evidence rather than an omission.</para>
 ///
 /// <para>Axes: <b>position</b> (where a value meets a declared type) ×
 /// <b>type shape</b> (how that declared type is written) × <b>visibility</b>
@@ -178,6 +184,12 @@ public class TargetTypeResolutionMatrixTests
         "with-update", "indexed-with-update", "verify-input", "example-field",
         "projection-init", "container-element-of-return",
         "transition-arrow-with-update", "transition-verify-input", "projection-verify-event",
+        // ---- Round-12 addition. ----
+        // Every position above writes a ONE-segment path. A deep path
+        // (`o with { In.V: … }`) steps through an intermediate type that may be
+        // private to the dependency, and the origin has to survive the hop —
+        // which is exactly where round 12's third leak lived.
+        "nested-with-update",
     ];
 
     /// <summary>Positions written INSIDE the module that declares the type they
@@ -250,7 +262,7 @@ public class TargetTypeResolutionMatrixTests
         // OTHER module (an imported function's parameter, an imported shape's
         // field, an imported projection's event union) carry that visibility.
         var typeWrittenByDependency = position is "call-argument" or "construct-field"
-            or "payload-field" or "with-update" or "indexed-with-update";
+            or "payload-field" or "with-update" or "indexed-with-update" or "nested-with-update";
         if (HidesTheType(visibility) && !typeWrittenByDependency)
         {
             return new Cell(position, shape.Name, visibility, Verdict.NotApplicable,
@@ -322,7 +334,7 @@ public class TargetTypeResolutionMatrixTests
         // cells are recorded against the emit defect.
         if (shape.Name == ContainerOfAlias.Name
             && position is "call-argument" or "payload-field" or "with-update"
-                or "transition-arrow-with-update")
+                or "transition-arrow-with-update" or "nested-with-update")
         {
             return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,
                 "#631 — a container of aliased elements loses the element conversion in this "
@@ -468,6 +480,8 @@ public class TargetTypeResolutionMatrixTests
             "call-argument" or "verify-input" => $"pure Take(s: {shape.Type}): Integer {{\n  return 1;\n}}",
             "construct-field" or "with-update" => $"shape Holder {{\n  V: {shape.Type}\n}}",
             "indexed-with-update" => $"shape Holder {{\n  V: {shape.Type}\n}}",
+            "nested-with-update" =>
+                $"shape Inner {{\n  V: {shape.Type}\n}}\n\nshape Outer {{\n  In: Inner\n}}",
             "payload-field" => $"union Wrap {{\n  Boxed(Inner: {shape.Type})\n}}",
             "example-field" => $"shape Holder {{\n  V: {shape.Type}\n\n  example Start {{\n    V: {{VALUE}}\n  }}\n}}",
             "projection-init" => $"shape Counter {{\n  Latest: {shape.Type}\n}}\n\nprojection Counter handles Status {{\n  init {{\n    Latest: {{VALUE}},\n  }}\n\n  when Draft(e) {{\n    return state;\n  }}\n\n  when Active(e) {{\n    return state;\n  }}\n}}",
@@ -491,6 +505,7 @@ public class TargetTypeResolutionMatrixTests
             // the container, not the container itself.
             "indexed-with-update" => $"pure F(h: Holder): Holder {{\n  return h with {{ V[0]: {ElementValue(value)} }};\n}}",
             "payload-field" => $"pure F(flag: Boolean): Wrap {{\n  return Wrap.Boxed({value});\n}}",
+            "nested-with-update" => $"pure F(o: Outer): Outer {{\n  return o with {{ In.V: {value} }};\n}}",
             _ => "",
         };
 
@@ -529,6 +544,9 @@ public class TargetTypeResolutionMatrixTests
         {
             "call-argument" or "verify-input" => "Take",
             "payload-field" => "Wrap",
+            // The INTERMEDIATE type stays unexported on purpose: the deep path
+            // has to keep resolving in the library after hop 1.
+            "nested-with-update" => "Outer",
             _ => "Holder",
         };
         // FULL import also selects the type names; SELECTIVE deliberately omits
@@ -713,6 +731,8 @@ public class TargetTypeResolutionMatrixTests
             "verify-input", "example-field", "projection-init",
             // Transition / projection surfaces (round 10).
             "transition-arrow-with-update", "transition-verify-input", "projection-verify-event",
+            // Deep path (round 12).
+            "nested-with-update",
         ];
         Assert.Equal(
             declared.OrderBy(x => x, StringComparer.Ordinal).ToList(),
@@ -738,7 +758,7 @@ public class TargetTypeResolutionMatrixTests
         // * Verify EXPECTATION sides — not a value position: the expectation is
         //   compared, not assigned, and its declared type is the function's
         //   result, already covered by `return`.
-        Assert.Equal(14, AllPositions.Length);
+        Assert.Equal(15, AllPositions.Length);
     }
 
     /// <summary>
@@ -763,12 +783,35 @@ public class TargetTypeResolutionMatrixTests
             declared.OrderBy(x => x, StringComparer.Ordinal).ToList(),
             AllVisibilities.OrderBy(x => x, StringComparer.Ordinal).ToList());
 
-        // The fourth combination of those two facts — NAMEABLE with a rival
+        // TWO conditions belong to this axis by rights and CANNOT be cells,
+        // because every live cell must have a legal twin that analyses clean
+        // and compiles (EveryLiveCell_HasALegalTwinThatAnalysesCleanAndCompiles)
+        // and neither condition has one. Both are pinned as dedicated tests
+        // instead — named here so the exclusion is checkable, not a shrug
+        // (PR #624 review, round 12):
+        //
+        // * The CONSUMER declares a rival of the dependency's type NAME. The
+        //   foreign half is writable and must fire — nominal identity is not
+        //   enough — but while the consumer owns the name it cannot import the
+        //   dependency's type at all (that is TRULIC2003), so no correct call
+        //   can be written. Pinned by
+        //   ForeignVariantValueTests.ConsumerOwnedRivalUnionName_* and
+        //   ForeignVariantValueE2ETests.ConsumerOwnedRivalUnionName_IsRefused_*.
+        //   Note the rival must be on the UNION name to reach the identity
+        //   comparison; a rival on an ALIAS name resolves to the same union on
+        //   both sides and is already covered by the competing-declaration value.
+        //
+        // * The ORIGIN module's own scope is ambiguous (it imports two types of
+        //   one name). The program is TRULIC2082 either way, so there is no
+        //   legal spelling; the rule must DECLINE rather than take the first
+        //   declaration. Pinned by
+        //   ForeignVariantValueTests.AmbiguousOriginScope_* and
+        //   ForeignVariantValueE2ETests.AmbiguousOriginScope_Declines_*.
+        //
+        // The fourth combination of the two facts above — NAMEABLE with a rival
         // present — is not a separate value: when the consumer can name the
         // type, its own symbol table already resolves it, and a rival that
-        // reached the same scope would be a cross-import collision (TRULIC2082),
-        // refused before this rule runs. It is asserted directly in
-        // ForeignVariantValueTests rather than crossed with every cell.
+        // reached the same scope would be a cross-import collision (TRULIC2082).
         //
         // Further deliberate exclusions:
         //

@@ -19,6 +19,35 @@ internal sealed record VariantDomain(
     bool IsError,
     IReadOnlyList<UnionVariant> EffectiveVariants)
 {
+    /// <summary>
+    /// The module that DECLARED this domain, when the producing lookup knew it
+    /// (<c>"builtin"</c> for <c>ExternFault</c>). Null only where a caller built
+    /// a domain without a module in hand.
+    /// <para>
+    /// Nominal identity is not enough once two lookups can reach DIFFERENT
+    /// modules: a consumer's own <c>Status</c> and a dependency's hidden
+    /// <c>Status</c> are distinct types that share a name, and comparing names
+    /// alone silently equates them (PR #624 review, round 12). Module + name is
+    /// the identity, not the AST reference — analyses run over UFCS-rewritten
+    /// copies while symbol tables hold the originals, so reference equality is
+    /// not stable across the two.
+    /// </para>
+    /// </summary>
+    public string? DeclaringModule { get; init; }
+
+    /// <summary>Whether two domains denote the SAME declared type. Falls back to
+    /// name comparison only when a side's declaring module is unknown — there is
+    /// nothing sharper to say then, and the pre-identity behaviour is the
+    /// conservative one (it equates, so the refusal declines).</summary>
+    public bool SameAs(VariantDomain other)
+    {
+        if (!string.Equals(Name, other.Name, StringComparison.Ordinal))
+            return false;
+        if (DeclaringModule is null || other.DeclaringModule is null)
+            return true;
+        return string.Equals(DeclaringModule, other.DeclaringModule, StringComparison.Ordinal);
+    }
+
     /// <summary>The variant named <paramref name="variantName"/>, or null when
     /// the domain does not carry it.</summary>
     public UnionVariant? Variant(string variantName)
@@ -94,6 +123,12 @@ internal sealed class VariantDomainIndex
 /// </summary>
 internal static class VariantDomains
 {
+    /// <summary>The declaring-module name every built-in domain carries — the
+    /// same string <see cref="SymbolTable"/> stamps on a built-in entry, so a
+    /// symbol-keyed and a name-keyed lookup of <c>ExternFault</c> compare
+    /// equal.</summary>
+    internal const string BuiltInModule = "builtin";
+
     /// <summary>
     /// The union / error a resolved type entry denotes, carrying its EFFECTIVE
     /// variants, or null when the entry is not a union at all. Injection here
@@ -104,9 +139,15 @@ internal static class VariantDomains
     /// </summary>
     internal static VariantDomain? DomainOf(SymbolEntry? entry, SymbolTable symbols)
     {
+        // The entry's ModuleName is the DECLARING module: an import registers the
+        // source table's own entry, so it travels with the declaration rather
+        // than naming whoever imported it.
         return entry?.Declaration switch
         {
-            UnionDecl unionDecl => new VariantDomain(unionDecl.Name, IsError: false, unionDecl.Variants),
+            UnionDecl unionDecl => new VariantDomain(unionDecl.Name, IsError: false, unionDecl.Variants)
+            {
+                DeclaringModule = entry.ModuleName,
+            },
             ErrorDecl errorDecl => new VariantDomain(
                 errorDecl.Name,
                 IsError: true,
@@ -116,7 +157,10 @@ internal static class VariantDomains
                     symbols.AllFunctions
                         .Where(f => f.Declaration is FunctionDecl)
                         .Select(f => (FunctionDecl)f.Declaration),
-                    symbols.TransitionRejectionUnions.Contains(errorDecl.Name))),
+                    symbols.TransitionRejectionUnions.Contains(errorDecl.Name)))
+            {
+                DeclaringModule = entry.ModuleName,
+            },
             BuiltInMarker when string.Equals(entry.Name, "ExternFault", StringComparison.Ordinal) =>
                 new VariantDomain(
                     entry.Name,
@@ -126,7 +170,10 @@ internal static class VariantDomains
                         [],
                         symbols.AllFunctions
                             .Where(f => f.Declaration is FunctionDecl)
-                            .Select(f => (FunctionDecl)f.Declaration))),
+                            .Select(f => (FunctionDecl)f.Declaration)))
+                {
+                    DeclaringModule = BuiltInModule,
+                },
             _ => null,
         };
     }
@@ -165,7 +212,10 @@ internal static class VariantDomains
     {
         return declaration switch
         {
-            UnionDecl u => new VariantDomain(u.Name, IsError: false, u.Variants),
+            UnionDecl u => new VariantDomain(u.Name, IsError: false, u.Variants)
+            {
+                DeclaringModule = declaringModule,
+            },
             ErrorDecl e => new VariantDomain(
                 e.Name,
                 IsError: true,
@@ -173,7 +223,10 @@ internal static class VariantDomains
                     e.Name,
                     e.Variants,
                     scope.Functions,
-                    scope.TransitionRejections.Contains((declaringModule, e.Name)))),
+                    scope.TransitionRejections.Contains((declaringModule, e.Name))))
+            {
+                DeclaringModule = declaringModule,
+            },
             _ => null,
         };
     }
@@ -189,7 +242,10 @@ internal static class VariantDomains
         new(
             "ExternFault",
             IsError: true,
-            ExternContracts.GetEffectiveErrorVariants("ExternFault", [], scope.Functions));
+            ExternContracts.GetEffectiveErrorVariants("ExternFault", [], scope.Functions))
+        {
+            DeclaringModule = BuiltInModule,
+        };
 
     /// <summary>
     /// Builds the index for <paramref name="module"/>'s visible scope: its own
