@@ -12,3 +12,4 @@ pattern/alias-of-union/bare-nullary | expected=legal actual=invariant-violation 
 scope/projection-handler/bare-nullary | expected=legal actual=invariant-violation [CS0103] | #595
 scope/projection-handler/qualified-nullary | expected=legal actual=invariant-violation [CS9135] | #595
 scope/shape-check-clause/bare-nullary | expected=legal actual=invariant-violation [CS0841] | #621
+value/alias-qualified-value/same-union | expected=legal actual=invariant-violation [CS0117] | #629

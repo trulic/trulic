@@ -678,6 +678,131 @@ internal static class MatrixCells
             }
             """, expectLegal: false, requiredCode: "TRULIC2099");
 
+        // #629: an alias-QUALIFIED variant value. Legal by intent — an alias
+        // renames the union, so `SA.Draft` should denote `Status.Draft` — but
+        // codegen emits it verbatim against a wrapper type with no static
+        // variant members (CS0117), in BOTH directions. Deliberately NOT
+        // TRULIC2099's business: the value denotes no variant at all, so
+        // claiming an owning union would be a falsehood.
+        yield return new MatrixCell("value/alias-qualified-value/same-union", Module("""
+            type StatusAlias: Status
+
+            pure F(flag: Boolean): Status
+              verify "smoke" {
+                (true) is Status.Draft
+              }
+            {
+              return StatusAlias.Draft;
+            }
+            """), expectLegal: true);
+
+        // Round-7 positions (PR #624 review): a declared dependency type behind
+        // a SELECTIVE import, and a GENERIC construction's instantiated field.
+        yield return new MatrixCell("value/selective-import-parameter/same-union",
+            [
+                ("Lib.trulic", """
+                    module Matrix.Lib
+
+                    union Status {
+                      Draft
+                      Active
+                    }
+
+                    pure Take(s: Status): Integer
+                      verify "takes" {
+                        (Status.Draft) is 1
+                      }
+                    {
+                      return 1;
+                    }
+                    """),
+                ("Consumer.trulic", """
+                    module Matrix.Cell
+
+                    import Matrix.Lib { Take, Status }
+
+                    pure F(flag: Boolean): Integer
+                      verify "smoke" {
+                        (true) is 1
+                      }
+                    {
+                      return Take(Status.Draft);
+                    }
+                    """),
+            ], ExpectLegal: true);
+
+        yield return new MatrixCell("value/selective-import-parameter/foreign-union",
+            [
+                ("Lib.trulic", """
+                    module Matrix.Lib
+
+                    union Status {
+                      Draft
+                      Active
+                    }
+
+                    pure Take(s: Status): Integer
+                      verify "takes" {
+                        (Status.Draft) is 1
+                      }
+                    {
+                      return 1;
+                    }
+                    """),
+                ("Consumer.trulic", """
+                    module Matrix.Cell
+
+                    import Matrix.Lib { Take }
+
+                    union Other {
+                      Nix
+                    }
+
+                    pure F(flag: Boolean): Integer
+                      verify "smoke" {
+                        (true) is 1
+                      }
+                    {
+                      return Take(Other.Nix);
+                    }
+                    """),
+            ], ExpectLegal: false, RequiredCode: "TRULIC2099");
+
+        const string genericPreamble = """
+            union Other {
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Box<T> {
+              Value: T
+            }
+            """;
+
+        static string GenericCell(string value) => $$"""
+            module Matrix.Cell
+
+            {{genericPreamble}}
+
+            pure F(flag: Boolean): Box<Status>
+              verify "smoke" {
+                (true) is { Value: Status.Draft }
+              }
+            {
+              return Box<Status> { Value: {{value}} };
+            }
+            """;
+
+        yield return new MatrixCell("value/generic-construct-field/same-union",
+            GenericCell("Status.Draft"), expectLegal: true);
+
+        yield return new MatrixCell("value/generic-construct-field/foreign-union",
+            GenericCell("Other.Nix"), expectLegal: false, requiredCode: "TRULIC2099");
+
         // Round-6 positions (PR #624 review): indexed `with` paths, a
         // CONSTRUCTED `with` base, and an ALIAS-typed target — three positions
         // that used to decline and whose stated reasons had expired.

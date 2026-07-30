@@ -452,6 +452,174 @@ public class ForeignVariantValueTests
     }
 
     // -----------------------------------------------------------------------
+    // Selective imports and generic instantiation (PR #624 review, round 7)
+    // -----------------------------------------------------------------------
+
+    private const string LibModule = """
+        module Test.Lib
+        union Status {
+          Draft
+          Active
+        }
+        pure Take(s: Status): Integer {
+          return 1;
+        }
+        """;
+
+    private static List<Diagnostic> ForeignAcrossModules(string consumerSource)
+    {
+        var modules = new[] { TrulicParser.Parse(LibModule), TrulicParser.Parse(consumerSource) };
+        return SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.ForeignUnionVariantValue)
+            .ToList();
+    }
+
+    [Fact]
+    public void ParameterTypeBehindASelectiveImport_IsResolved_AndDiagnosed()
+    {
+        // `import Test.Lib { Take }` selects the function but NOT `Status`, so
+        // the consumer's symbol table cannot turn the declared parameter type
+        // into a domain — while the emitted call is still typed by it. The
+        // declared dependency type now resolves through the analysis set.
+        var diag = Assert.Single(ForeignAcrossModules("""
+            module Test.Consumer
+            import Test.Lib { Take }
+            union Other {
+              Nix
+            }
+            pure Use(flag: Boolean): Integer {
+              return Take(Other.Nix);
+            }
+            """));
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of parameter 's' "
+            + "of function 'Take'. The value can never be a 'Status'; use a variant of 'Status'.",
+            diag.Message);
+        Assert.Equal(7, diag.Location.Line);
+    }
+
+    [Fact]
+    public void SelectiveImport_SameUnion_StaysSilent()
+    {
+        Assert.Empty(ForeignAcrossModules("""
+            module Test.Consumer
+            import Test.Lib { Take, Status }
+            pure Use(flag: Boolean): Integer {
+              return Take(Status.Draft);
+            }
+            """));
+    }
+
+    [Fact]
+    public void AmbiguousCrossModuleName_Declines_RatherThanGuessing()
+    {
+        // Two modules declare DIFFERENT unions named `Status`, and the
+        // consumer selects neither. Which one the dependency meant is
+        // undecidable, so the lookup declines — the #598 rule, applied to the
+        // cross-module fallback rather than bypassed by it.
+        var modules = new[]
+        {
+            TrulicParser.Parse(LibModule),
+            TrulicParser.Parse("""
+                module Test.Other
+                union Status {
+                  Draft
+                }
+                """),
+            TrulicParser.Parse("""
+                module Test.Consumer
+                import Test.Lib { Take }
+                union Other {
+                  Nix
+                }
+                pure Use(flag: Boolean): Integer {
+                  return Take(Other.Nix);
+                }
+                """),
+        };
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Code == DiagnosticCodes.ForeignUnionVariantValue);
+    }
+
+    private const string GenericPreamble = """
+        module Test.ForeignValue
+        union Other {
+          Draft
+          Active
+          Nix
+        }
+        union Status {
+          Draft
+          Active
+        }
+        shape Box<T> {
+          Value: T
+        }
+        """;
+
+    [Fact]
+    public void GenericConstructionField_IsInstantiated_AndDiagnosed()
+    {
+        // `Box<Status> { Value: … }` assigns a `Status`, not a `T`. The type
+        // arguments written at the construction are substituted into the
+        // field's declared type before the check.
+        var diag = Assert.Single(Foreign(GenericPreamble + """
+
+            pure Make(flag: Boolean): Box<Status> {
+              return Box<Status> { Value: Other.Nix };
+            }
+            """));
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of field 'Value' "
+            + "of 'Box'. The value can never be a 'Status'; use a variant of 'Status'.",
+            diag.Message);
+        Assert.Equal(15, diag.Location.Line);
+    }
+
+    [Fact]
+    public void GenericConstructionField_SameUnion_StaysSilent()
+    {
+        Assert.Empty(Foreign(GenericPreamble + """
+
+            pure Make(flag: Boolean): Box<Status> {
+              return Box<Status> { Value: Status.Draft };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GenericConstruction_WithoutTypeArguments_SubstitutesNothing()
+    {
+        // An arity mismatch is TRULIC2019's business; substituting a partial
+        // map here would invent a type the author never wrote, so the field
+        // stays typed `T`, resolves to no union, and declines.
+        Assert.Empty(Foreign(GenericPreamble + """
+
+            pure Make(flag: Boolean): Box<Status> {
+              return Box { Value: Other.Nix };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GenericWithBase_Declines_TheBindersScopeCarriesNoTypeArguments()
+    {
+        // RESIDUAL, true today: a `with` base types through the binder's
+        // scope, which maps a binding name to a type NAME (`"Box"`) — the
+        // instantiation's arguments are not part of that model, so `Value`
+        // resolves to `T` and declines. Closing this means widening the
+        // binder's scope to carry TypeRefs, an owner-level change beyond this
+        // rule. Pinned so the gap stays a decision rather than drift.
+        Assert.Empty(Foreign(GenericPreamble + """
+
+            pure Bump(b: Box<Status>): Box<Status> {
+              return b with { Value: Other.Nix };
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
     // Honest declines — determine positively, or stay silent
     // -----------------------------------------------------------------------
 
@@ -495,6 +663,42 @@ public class ForeignVariantValueTests
             }
             pure Deep(flag: Boolean): StatusAgain {
               return Status.Active;
+            }
+            """));
+    }
+
+    [Fact]
+    public void AliasQualifiedValue_NeverFires_TheOwnershipClaimWouldBeFalse()
+    {
+        // ROUND 7 OVER-FIRE REGRESSION. Round 6 shared one resolver for the
+        // required TARGET and the value OWNER, so an alias-qualified VALUE was
+        // attributed to the aliased union and TRULIC2099 fired claiming
+        // "'Draft' is a variant of 'Status'". That claim is FALSE: an alias
+        // emits as a wrapper with no static variant members, so `SA.Draft`
+        // denotes nothing — it is CS0117 whatever the target is (asserted by
+        // the sibling test below). A non-overridable error may not say it.
+        Assert.Empty(Foreign(Preamble + """
+
+            type StatusAlias: Status
+
+            pure Make(flag: Boolean): Other {
+              return StatusAlias.Draft;
+            }
+            """));
+    }
+
+    [Fact]
+    public void AliasQualifiedValue_NeverFires_EvenWhenTheTargetIsTheAliasedUnion()
+    {
+        // The other direction of the same over-fire: with the target already
+        // `Status`, an alias-qualified value must stay silent too — the rule
+        // has nothing true to say about a qualifier that is not a union.
+        Assert.Empty(Foreign(Preamble + """
+
+            type StatusAlias: Status
+
+            pure Make(flag: Boolean): Status {
+              return StatusAlias.Draft;
             }
             """));
     }

@@ -706,6 +706,105 @@ public class ForeignVariantValueE2ETests
     }
 
     [Fact]
+    public void OffendingSelectiveImportArgument_IsRefused_AndItsEmittedCSharpIsCS1503()
+    {
+        // PR #624 review, round 7: `import Lib { Take }` selects the function
+        // but not its parameter's union, so the consumer's symbol table could
+        // not resolve the declared type while the emitted call is still typed
+        // by it. Compiled through the project pipeline (both modules), which
+        // is what the consumer's generated call actually goes through.
+        var lib = TrulicParser.Parse("""
+            module Test.SelectiveLib
+
+            union Status {
+              Draft
+              Active
+            }
+
+            pure Take(s: Status): Integer {
+              return 1;
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Test.SelectiveConsumer
+
+            import Test.SelectiveLib { Take }
+
+            union Other {
+              Nix
+            }
+
+            pure Use(flag: Boolean): Integer {
+              return Take(Other.Nix);
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([lib, consumer]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(10, diag.Location.Line);
+
+        AssertProjectCSharpFails([lib, consumer], "CS1503");
+    }
+
+    [Fact]
+    public void OffendingGenericConstructField_IsRefused_AndItsEmittedCSharpIsCS1503()
+    {
+        // PR #624 review, round 7: `Box<Status> { Value: … }` assigns a
+        // `Status`, not the uninstantiated `T`.
+        var module = TrulicParser.Parse("""
+            module Test.ForeignValueGeneric
+
+            union Other {
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Box<T> {
+              Value: T
+            }
+
+            pure Make(flag: Boolean): Box<Status> {
+              return Box<Status> { Value: Other.Nix };
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(17, diag.Location.Line);
+
+        AssertEmittedCSharpFails(module, "CS1503");
+    }
+
+    /// <summary>Compiles a whole PROJECT's emit (the pipeline a cross-module
+    /// program really goes through) and asserts the given Roslyn error id.</summary>
+    private static void AssertProjectCSharpFails(
+        IReadOnlyList<Trulic.Compiler.Ast.ModuleDecl> modules, string roslynId)
+    {
+        var emitted = CodeGenPipeline.EmitProject(
+            modules, modules.Select(m => m.Name + ".trulic").ToList(), config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "ForeignValueProject_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var peStream = new MemoryStream();
+        var result = compilation.Emit(peStream);
+        Assert.False(result.Success);
+        Assert.Contains(
+            result.Diagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error),
+            d => d.Id == roslynId);
+    }
+
+    [Fact]
     public void OffendingModule_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
     {
         var module = TrulicParser.Parse(Offending);
