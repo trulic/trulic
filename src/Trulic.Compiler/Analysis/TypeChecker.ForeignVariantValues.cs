@@ -35,13 +35,20 @@ namespace Trulic.Compiler.Analysis;
 ///   union / error declaration that DECLARES the variant. A bare variant name,
 ///   a qualifier that is a shape / alias / module / in-scope binding, a
 ///   variant the named union does not declare (#592's territory), and a value
-///   that flows through a call result all decline.</item>
+///   whose own type would have to be INFERRED rather than read — a call
+///   result, an indexer read, an arbitrary computed expression — all decline.
+///   That last residual is not an expired justification but a missing
+///   capability: typing an arbitrary expression is
+///   <see cref="ExpressionTypes"/>'s job and it returns null for a call, so
+///   there is nothing true to say about the value's union.</item>
 ///   <item>The TARGET's declared type must itself resolve to a union / error
 ///   entry via <see cref="VariantDomains.DomainOf(SymbolEntry?, SymbolTable)"/> — the same owner the
 ///   exhaustiveness tier and the pattern twin (TRULIC2098) consult, so all
-///   three reason over one variant domain. An alias over a union resolves to
-///   the alias name, which is not a union entry, so it declines — matching the
-///   alias decline in the pattern analyzer.</item>
+///   three reason over one variant domain. An ALIAS over a union resolves
+///   through its chain to that union (round 6): the alias renames the union,
+///   so the position accepts exactly its variants. What still declines is a
+///   target whose declared type resolves to no union at all — a shape, a
+///   primitive, an unresolved name.</item>
 /// </list>
 /// The scope/typing walk is the binder's (<see cref="BoundSites"/> /
 /// <see cref="ExpressionTypes"/>), never re-derived here, so let-shadowing,
@@ -478,19 +485,46 @@ public sealed partial class TypeChecker
                 var baseType = ExpressionTypes.ResolveDeclaredType(with.Base, site.Scope, analysis);
                 if (baseType is null)
                     return;
-                foreach (var assignment in with.Assignments.OfType<FieldAssignment>())
+                foreach (var assignment in with.Assignments)
                 {
-                    // Deep paths resolve segment by segment; an indexed path
-                    // (IndexedFieldAssignment) has no resolvable element type
-                    // here and declines.
-                    var fieldType = ResolveAssignmentPathType(baseType, assignment.Path, analysis);
-                    if (fieldType is null)
-                        continue;
-                    CheckValueAgainst(
-                        assignment.Value,
-                        fieldType,
-                        $"field '{assignment.Path[assignment.Path.Count - 1]}' of '{baseType}'",
-                        site.Scope);
+                    switch (assignment)
+                    {
+                        case FieldAssignment plain:
+                        {
+                            var fieldType = ResolveAssignmentPathType(baseType, plain.Path, analysis);
+                            if (fieldType is null)
+                                continue;
+                            CheckValueAgainst(
+                                plain.Value,
+                                fieldType,
+                                $"field '{plain.Path[plain.Path.Count - 1]}' of '{baseType}'",
+                                site.Scope);
+                            break;
+                        }
+
+                        // An INDEXED path (`Items[0]: …`, `Inners[0].S: …`)
+                        // writes through the collection: the emitter lowers it
+                        // to `.SetItem(index, value)` / `.UpdateItem(index, …)`
+                        // (ExpressionEmitter.EmitIndexedSegments), so the value
+                        // answers to the ELEMENT type at the end of the path.
+                        // This used to decline because the rule only carried
+                        // type NAMES and could not see through `List<T>`;
+                        // round 5 threaded the full TypeRef, so the old
+                        // justification expired and the position is checked
+                        // (PR #624 review, round 6).
+                        case IndexedFieldAssignment indexed:
+                        {
+                            var targetType = ResolveIndexedPathType(baseType, indexed.Segments, analysis);
+                            if (targetType is null)
+                                continue;
+                            var last = indexed.Segments[indexed.Segments.Count - 1];
+                            var where = last.Index is not null
+                                ? $"the element type of field '{last.FieldName}' of '{baseType}'"
+                                : $"field '{last.FieldName}' of '{baseType}'";
+                            CheckValueAgainst(indexed.Value, targetType, where, site.Scope);
+                            break;
+                        }
+                    }
                 }
                 break;
             }
@@ -842,10 +876,37 @@ public sealed partial class TypeChecker
     /// are the same set the exhaustiveness tier and TRULIC2098 see.
     /// <c>includeErrorTypes</c> admits an <c>ErrorDecl</c> or built-in error
     /// name on either side.
+    /// <para>
+    /// An ALIAS over a union resolves through its chain to the union it
+    /// renames (PR #624 review, round 6). A value position typed by
+    /// <c>type StatusAlias: Status</c> accepts exactly <c>Status</c>'s
+    /// variants — verified: the same-union spelling compiles clean, the
+    /// foreign one was a raw CS0029 — so declining here left a real leak.
+    /// This is the VALUE side only; the pattern twin's alias decline stands,
+    /// because an alias-typed <c>match</c> subject is a separate open codegen
+    /// defect (#620) rather than a resolvable domain question. The walk is
+    /// depth-capped, so a cyclic alias chain terminates instead of hanging.
+    /// </para>
     /// </summary>
-    private VariantDomain? ResolveUnionEntry(string typeName) =>
-        VariantDomains.DomainOf(
-            _symbols.ResolveType(typeName, includeErrorTypes: true), _symbols);
+    private VariantDomain? ResolveUnionEntry(string typeName)
+    {
+        var name = typeName;
+        for (var depth = 0; depth < AliasChainDepthCap; depth++)
+        {
+            var entry = _symbols.ResolveType(name, includeErrorTypes: true);
+            var domain = VariantDomains.DomainOf(entry, _symbols);
+            if (domain is not null)
+                return domain;
+            if (entry?.Declaration is not TypeAliasDecl alias)
+                return null;
+            name = alias.BaseType.Name;
+        }
+        return null;
+    }
+
+    /// <summary>Mirrors <c>ModuleAnalysis.ResolveBaseTypeName</c>'s cap so a
+    /// cyclic alias chain terminates.</summary>
+    private const int AliasChainDepthCap = 32;
 
     private static FieldDecl? FindField(UnionVariant variant, string name)
     {
@@ -910,6 +971,48 @@ public sealed partial class TypeChecker
         public int GetHashCode(AstNode obj) =>
             System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
+
+    /// <summary>
+    /// The declared type an INDEXED assignment path writes to. Each segment
+    /// resolves its declared field type; an INDEXED segment then steps into
+    /// the collection's element type — <c>List&lt;T&gt;</c> yields <c>T</c> and
+    /// <c>Map&lt;K, V&gt;</c> yields <c>V</c>, matching what
+    /// <c>SetItem</c> / <c>UpdateItem</c> assign. Null when a segment's field
+    /// is not visible, or when an indexed segment's field is not a container
+    /// carrying an element type (a <c>Bytes</c> index, an unresolved generic):
+    /// no element type is knowable there, so that path still declines — the
+    /// one residual, and it is about the CONTAINER, not about indexing.
+    /// </summary>
+    private TypeRef? ResolveIndexedPathType(
+        string rootTypeName, IReadOnlyList<PathSegment> segments, ModuleAnalysis analysis)
+    {
+        var currentName = rootTypeName;
+        TypeRef? current = null;
+        foreach (var segment in segments)
+        {
+            current = ResolveAssignmentPathType(currentName, [segment.FieldName], analysis);
+            if (current is null)
+                return null;
+            if (segment.Index is not null)
+            {
+                current = ElementTypeOf(current);
+                if (current is null)
+                    return null;
+            }
+            currentName = current.Name;
+        }
+        return current;
+    }
+
+    /// <summary>The type an INDEX into <paramref name="container"/> yields —
+    /// a list's element or a map's value — or null when the type carries no
+    /// indexable element type.</summary>
+    private static TypeRef? ElementTypeOf(TypeRef container) => container switch
+    {
+        { Name: "List", TypeArgs.Count: 1 } => container.TypeArgs[0],
+        { Name: "Map", TypeArgs.Count: 2 } => container.TypeArgs[1],
+        _ => null,
+    };
 
     /// <summary>
     /// The declared type at the end of an assignment path (<c>S</c>, or a deep

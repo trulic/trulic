@@ -64,6 +64,21 @@ internal static class ExpressionTypes
             }
             case UnaryExpr { Operator: "-" } neg:
                 return BaseTypeOf(neg.Operand, scope, analysis);
+            case ConstructExpr ctor:
+                // A construction's declared type is the one the author WROTE —
+                // `Doc { … }` denotes a `Doc`. Typed only when the name
+                // positively resolves to a visible shape / entity whose model
+                // is unambiguous, so a named-record VARIANT construction
+                // (`Status.Draft { … }`, whose value type is the UNION, not the
+                // written `Status.Draft`) and an ambiguity-poisoned name both
+                // stay null and consumers refuse honestly, exactly as before.
+                // PR #624 review, round 6: without this, a `with`-update over a
+                // constructed base (`Doc { … } with { S: … }`) could not type
+                // its base and every field of the update went unchecked.
+                return analysis.AggregateEqualityFor(ctor.Type.Name) is not null
+                       && !analysis.IsAmbiguousAggregate(ctor.Type.Name)
+                    ? ctor.Type.Name
+                    : null;
             case LiteralExpr lit:
                 return lit.Kind switch
                 {
