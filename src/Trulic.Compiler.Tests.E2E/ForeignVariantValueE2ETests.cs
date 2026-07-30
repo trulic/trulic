@@ -217,6 +217,108 @@ public class ForeignVariantValueE2ETests
             d => d.Id == "CS0029");
     }
 
+    [Fact]
+    public void OffendingTransitionUpdate_IsRefusedAtAnalysis_AndItsEmittedCSharpIsCS0029()
+    {
+        // PR #624 review, finding 1: the arrow's own `with { … }` update —
+        // TransitionEmitter splices the value into `self with { S = … }`.
+        var module = TrulicParser.Parse("""
+            module Test.ForeignValueArrow
+
+            union Ev {
+              Reset
+              Bump
+            }
+
+            union Other {
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            shape Doc {
+              State: Ev
+              S: Status
+
+              transitions on State {
+                Go() {
+                  Reset => Bump
+                    with { S: Other.Nix }
+                }
+              }
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(24, diag.Location.Line);
+
+        AssertEmittedCSharpFails(module, "CS0029");
+    }
+
+    [Fact]
+    public void OffendingVerifyInput_IsRefusedAtAnalysis_AndItsManifestCSharpIsCS1503()
+    {
+        // PR #624 review, finding 2: a verify row's input is the subject
+        // application's argument — ManifestEmitter splices it verbatim into
+        // `Weight(Other.Nix)` in the generated verify manifest.
+        var module = TrulicParser.Parse("""
+            module Test.ForeignValueVerify
+
+            union Other {
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+
+            pure Weight(s: Status): Integer
+              verify "smoke" {
+                (Other.Nix) is 1
+              }
+            {
+              return 1;
+            }
+            """);
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == Trulic.Compiler.Diagnostics.DiagnosticCodes.ForeignUnionVariantValue);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Equal(14, diag.Location.Line);
+
+        AssertEmittedCSharpFails(module, "CS1503");
+    }
+
+    /// <summary>Compiles the module's FULL emit — domain code and verify
+    /// manifests — and asserts it fails with the given Roslyn error id, pinning
+    /// what the author used to be shown instead of the Trulic diagnostic.</summary>
+    private static void AssertEmittedCSharpFails(Trulic.Compiler.Ast.ModuleDecl module, string roslynId)
+    {
+        var emitted = CSharpEmitter.Emit(module)
+            .Concat(ManifestEmitter.Emit(module))
+            .ToList();
+        var compilation = CSharpCompilation.Create(
+            "ForeignValueLeak_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var peStream = new MemoryStream();
+        var result = compilation.Emit(peStream);
+        Assert.False(result.Success);
+        Assert.Contains(
+            result.Diagnostics.Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error),
+            d => d.Id == roslynId);
+    }
+
     private static object Construct(Type unionType, string variant, object[] args)
     {
         if (args.Length == 0)

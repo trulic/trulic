@@ -536,6 +536,101 @@ internal static class MatrixCells
               return Wrap.Boxed(Other.Nix);
             }
             """), expectLegal: false, requiredCode: "TRULIC2099");
+
+        // A transition arrow's own `with { Field: … }` update, and a verify
+        // row's inputs (the subject application's arguments) — the two value
+        // positions outside the code-root walk (PR #624 review findings).
+        const string transitionPreamble = """
+            union Ev {
+              Reset
+              Bump
+            }
+
+            union Other {
+              Draft
+              Active
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active
+            }
+            """;
+
+        yield return new MatrixCell("value/transition-update/same-union", $$"""
+            module Matrix.Cell
+
+            {{transitionPreamble}}
+
+            shape Doc {
+              State: Ev
+              S: Status
+
+              example Start {
+                State: Ev.Reset
+                S: Status.Draft
+              }
+
+              transitions on State {
+                Go() {
+                  Reset => Bump
+                    with { S: Status.Active }
+                }
+
+                verify "goes" {
+                  Go(Doc.Start) is { State: Ev.Bump, S: Status.Active }
+                }
+              }
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("value/transition-update/foreign-union", $$"""
+            module Matrix.Cell
+
+            {{transitionPreamble}}
+
+            shape Doc {
+              State: Ev
+              S: Status
+
+              example Start {
+                State: Ev.Reset
+                S: Status.Draft
+              }
+
+              transitions on State {
+                Go() {
+                  Reset => Bump
+                    with { S: Other.Active }
+                }
+
+                verify "goes" {
+                  Go(Doc.Start) is { State: Ev.Bump }
+                }
+              }
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2099");
+
+        yield return new MatrixCell("value/verify-input/same-union", Module("""
+            pure F(s: Status): Integer
+              verify "smoke" {
+                (Status.Draft) is 1
+              }
+            {
+              return 1;
+            }
+            """), expectLegal: true);
+
+        yield return new MatrixCell("value/verify-input/foreign-union", Module("""
+            pure F(s: Status): Integer
+              verify "smoke" {
+                (Other.Nix) is 1
+              }
+            {
+              return 1;
+            }
+            """), expectLegal: false, requiredCode: "TRULIC2099");
     }
 
     // ---------------------------------------------------------------------

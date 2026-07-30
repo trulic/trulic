@@ -8,7 +8,8 @@ namespace Trulic.Compiler.Analysis;
 /// #612: refuses a variant of one union used as a VALUE where another union's
 /// type is required — a <c>with</c>-update field (<c>d with { S: Other.Active }</c>),
 /// a <c>return</c> value, a construction field, a call argument against a
-/// union-typed parameter, or a variant payload field. A variant value only fits
+/// union-typed parameter, a variant payload field, a transition arrow's own
+/// <c>with { … }</c> update, or a verify row's input. A variant value only fits
 /// its own union, so such a program cannot build; without this check the
 /// mismatch passed <c>compile check</c> and surfaced as a raw Roslyn
 /// CS0029/CS1503 over generated C# the author never wrote. An <c>ErrorDecl</c>
@@ -79,6 +80,116 @@ public sealed partial class TypeChecker
 
             foreach (var site in BoundSites.Collect(root, analysis, IsValuePositionSite))
                 CheckValueSite(site, owningFunction, analysis, moduleFunctions);
+        }
+
+        // Positions the code-root walk cannot see (PR #624 review):
+        // a transition arrow's own `with { Field: … }` updates (the enumerator
+        // roots each update VALUE, so the value-vs-field pairing lives only on
+        // the arrow), and function verify-row inputs (verify rows are not code
+        // roots, #600 — but their inputs are subject-application arguments the
+        // manifest emitter splices verbatim).
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case ShapeDecl { Transitions: not null } shape:
+                    CheckTransitionUpdates(shape.Name, shape.Fields, shape.Transitions, analysis);
+                    break;
+                case EntityDecl { Transitions: not null } entity:
+                    CheckTransitionUpdates(entity.Name, entity.Fields, entity.Transitions, analysis);
+                    break;
+                case FunctionDecl fn:
+                    CheckVerifyRowInputs(fn, analysis, moduleFunctions);
+                    break;
+            }
+        }
+    }
+
+    /// <summary>
+    /// A transition arrow's <c>with { Field: value }</c> updates write shape /
+    /// entity fields directly — <c>TransitionEmitter</c> splices each value
+    /// verbatim into <c>self with { Field = … }</c>, so a foreign variant here
+    /// was a raw CS0029 over the generated transition method.
+    /// <see cref="CodeRootEnumerator"/> roots each update VALUE (nested sites
+    /// inside it are covered by the main walk above); the value-vs-declared-
+    /// field pairing is only on the arrow, so it is checked here. The scope is
+    /// the same one the enumerator builds for arrow roots: the declaration's
+    /// fields plus the entry's parameters.
+    /// </summary>
+    private void CheckTransitionUpdates(
+        string declName,
+        IReadOnlyList<FieldDecl> fields,
+        TransitionsBlock transitions,
+        ModuleAnalysis analysis)
+    {
+        var fieldScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var field in fields)
+            fieldScope[field.Name] = field.Type.Name;
+
+        foreach (var entry in transitions.Entries)
+        {
+            var scope = new Dictionary<string, string>(fieldScope, StringComparer.Ordinal);
+            foreach (var p in entry.Params)
+                scope[p.Name] = p.Type.Name;
+
+            foreach (var arrow in entry.Arrows)
+            {
+                foreach (var update in arrow.WithUpdates)
+                {
+                    var fieldType = ResolveAssignmentPathType(declName, update.Path, analysis);
+                    if (fieldType is null)
+                        continue;
+                    CheckValueAgainst(
+                        update.Value,
+                        fieldType,
+                        $"field '{update.Path[update.Path.Count - 1]}' of '{declName}'",
+                        scope);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A function verify row's INPUTS are the subject application's arguments
+    /// — <c>ManifestEmitter</c> splices them verbatim into the generated
+    /// <c>Fn(input, …)</c> call, so a foreign variant here was a raw CS1503
+    /// over the verify manifest. Each input is checked directly against its
+    /// declared parameter type, and then walked (empty scope — inputs are
+    /// closed expressions) so a construction / call / payload nested inside an
+    /// input answers to the same rules as one in a body. Verify BODIES are not
+    /// code roots (#600); this covers only the structured input surface.
+    /// </summary>
+    private void CheckVerifyRowInputs(
+        FunctionDecl fn,
+        ModuleAnalysis analysis,
+        Dictionary<string, FunctionDecl> moduleFunctions)
+    {
+        if (fn.VerifyBlocks.Count == 0)
+            return;
+
+        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var block in fn.VerifyBlocks)
+        {
+            foreach (var assertion in block.Assertions)
+            {
+                var count = Math.Min(assertion.Inputs.Count, fn.Params.Count);
+                for (var i = 0; i < count; i++)
+                {
+                    CheckValueAgainst(
+                        assertion.Inputs[i],
+                        fn.Params[i].Type.Name,
+                        $"parameter '{fn.Params[i].Name}' of function '{fn.Name}'",
+                        emptyScope);
+                }
+
+                foreach (var input in assertion.Inputs)
+                {
+                    var sites = BoundSites.Collect(
+                        input, emptyScope, analysis, [], IsValuePositionSite);
+                    foreach (var site in sites)
+                        CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+                }
+            }
         }
     }
 

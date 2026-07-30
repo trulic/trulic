@@ -520,6 +520,149 @@ public class ForeignVariantValueTests
     }
 
     // -----------------------------------------------------------------------
+    // Transition-arrow with-updates (PR #624 review, finding 1)
+    // -----------------------------------------------------------------------
+
+    private const string TransitionPreamble = """
+        module Test.ForeignValue
+        union Other {
+          Nix
+        }
+        union Ev {
+          Reset
+          Bump
+        }
+        union Lvl {
+          Low
+          High
+        }
+        """;
+
+    [Fact]
+    public void TransitionArrowWithUpdate_ForeignVariant_IsDiagnosed()
+    {
+        // The arrow's `with { Level: Other.Nix }` writes a DIFFERENT union's
+        // variant into the Lvl-typed field; TransitionEmitter splices it
+        // verbatim into `self with { Level = … }`, so without this check the
+        // author saw a raw CS0029 over the generated transition method.
+        var diag = Assert.Single(Foreign(TransitionPreamble + """
+
+            shape Doc {
+              State: Ev
+              Level: Lvl
+
+              transitions on State {
+                Go() {
+                  Reset => Bump
+                    with { Level: Other.Nix }
+                }
+              }
+            }
+            """));
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Lvl' — the declared union of field 'Level' "
+            + "of 'Doc'. The value can never be a 'Lvl'; use a variant of 'Lvl'.",
+            diag.Message);
+        Assert.Equal(20, diag.Location.Line);
+        Assert.True(diag.Location.Column > 0, "column must be populated");
+    }
+
+    [Fact]
+    public void TransitionArrowWithUpdate_SameUnion_StaysSilent()
+    {
+        Assert.Empty(Foreign(TransitionPreamble + """
+
+            shape Doc {
+              State: Ev
+              Level: Lvl
+
+              transitions on State {
+                Go(next: Lvl) {
+                  Reset => Bump
+                    with { Level: Lvl.High }
+                  Bump => Bump
+                    with { Level: next }
+                }
+              }
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
+    // Verify-row inputs (PR #624 review, finding 2)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void VerifyRowInput_ForeignVariant_AgainstUnionTypedParameter_IsDiagnosed()
+    {
+        // A verify row's inputs are the subject application's arguments; the
+        // manifest emitter splices them verbatim into `Weight(Other.Nix)`, so
+        // without this check the mismatch surfaced as a raw CS1503 over the
+        // generated verify manifest.
+        var diag = Assert.Single(Foreign(Preamble + """
+
+            pure Weight(s: Status): Integer
+              verify "smoke" {
+                (Other.Nix) is 1
+              }
+            {
+              return 1;
+            }
+            """));
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of parameter 's' "
+            + "of function 'Weight'. The value can never be a 'Status'; use a variant of 'Status'.",
+            diag.Message);
+        Assert.Equal(16, diag.Location.Line);
+    }
+
+    [Fact]
+    public void VerifyRowInput_NestedConstructionField_ForeignVariant_IsDiagnosed()
+    {
+        // The foreign variant sits INSIDE a construction in the input, not at
+        // the argument's top level — the same construction-field rule applies
+        // within verify inputs.
+        var diag = Assert.Single(Foreign(Preamble + """
+
+            pure Bump(d: Doc): Doc
+              verify "smoke" {
+                (Doc { S: Other.Active }) is { S: Status.Active }
+              }
+            {
+              return d with { S: Status.Active };
+            }
+            """));
+        Assert.Equal(
+            "Value 'Active' is a variant of 'Other', not of 'Status' — the declared union of field 'S' "
+            + "of 'Doc'. The value can never be a 'Status'; qualify it with 'Status'.",
+            diag.Message);
+        Assert.Equal(16, diag.Location.Line);
+    }
+
+    [Fact]
+    public void VerifyRowInputs_SameUnion_StaySilent()
+    {
+        Assert.Empty(Foreign(Preamble + """
+
+            pure Weight(s: Status): Integer
+              verify "smoke" {
+                (Status.Draft) is 1
+                (Status.Active) is 1
+              }
+            {
+              return 1;
+            }
+            pure Bump(d: Doc): Doc
+              verify "smoke" {
+                (Doc { S: Status.Draft }) is { S: Status.Active }
+              }
+            {
+              return d with { S: Status.Active };
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
     // Code roots beyond a function body
     // -----------------------------------------------------------------------
 

@@ -970,7 +970,8 @@ public static class DiagnosticCodes
     /// required (#612): <c>d with { S: Other.Active }</c> against a
     /// <c>Status</c>-typed field, <c>return Other.Draft</c> from a
     /// <c>Status</c>-returning function, a construction field, a call argument
-    /// against a union-typed parameter, or a variant payload field. An error
+    /// against a union-typed parameter, a variant payload field, a transition
+    /// arrow's own <c>with { … }</c> update, or a verify row's input. An error
     /// union's variant in a plain-union position is the same refusal. A variant
     /// value only fits its own union — the program cannot build — but the
     /// mismatch previously passed <c>compile check</c> and surfaced as a raw
