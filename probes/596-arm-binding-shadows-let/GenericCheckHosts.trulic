@@ -1,0 +1,35 @@
+module Probe.GenericCheckHosts
+
+union Tier {
+  Gold(Points: Integer)
+  Basic
+}
+
+/// Review round 7 on PR #625, REFUTED claim: a check binder named after an
+/// enclosing TYPE PARAMETER was predicted to emit CS0412. It does not — every
+/// check host is a member of the generic TYPE (`Validate()`, `ParseAt(…)`)
+/// and declares no type parameters of its own, and C# only forbids a local
+/// sharing a name with its own METHOD's type parameter. A local shadowing the
+/// enclosing type's parameter is legal, so this stays clean verbatim, with no
+/// rename.
+shape Card<T> {
+  Item: T
+  Level: Tier
+  check match Level {
+    Gold(T) => T >= 0
+    _ => true
+  } rejects "bad tier"
+}
+
+/// The same claim on the entity host, and across BOTH positions of a
+/// two-parameter declaration.
+entity Crate<K, V> {
+  Id: String
+  Key: K
+  Val: V
+  Level: Tier
+  check match Level {
+    Gold(V) => V >= 0
+    _ => true
+  } rejects "bad tier"
+}

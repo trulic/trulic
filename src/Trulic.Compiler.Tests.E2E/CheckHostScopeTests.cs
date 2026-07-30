@@ -8,18 +8,36 @@ namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
 /// Enumerates every emit path that HOSTS a <c>check</c> condition, crossed
-/// with every plain-named local those generated methods declare (#625 review
-/// round 3). A <c>check</c> is inlined into more than one generated method —
-/// a refined alias's into <c>Create</c>, <c>Validate</c> AND the boundary
-/// parser's <c>ParseAt</c>; a shape/entity's into the instance
+/// with every name already CLAIMED in the scope that hosts it (#625 review
+/// rounds 3 and 7). A <c>check</c> is inlined into more than one generated
+/// method — a refined alias's into <c>Create</c>, <c>Validate</c> AND the
+/// boundary parser's <c>ParseAt</c>; a shape/entity's into the instance
 /// <c>Validate</c> AND <c>ParseAt</c> — so an arm binder must dodge the UNION
-/// of their locals or the emitted C# fails with CS0136.
+/// of their claimed names or the emitted C# fails with CS0136.
 /// <para>
-/// Two review rounds each found one missed member of this cross-product (the
-/// shape/entity <c>errors</c>, then the alias parser's), so the set is pinned
-/// as a matrix rather than as one example: a new hosting path or a new
-/// generated local shows up as a missing row here, and every cell must both
-/// analyse cleanly AND compile.
+/// Two claimed-name categories are covered:
+/// </para>
+/// <list type="number">
+///   <item><b>Generated locals</b> — the <c>errors</c> accumulator, the
+///   <c>input</c>/<c>path</c>/<c>draft</c> parameters, the <c>map</c> binding,
+///   the coerced <c>value</c>, and one local per field name. A binder sharing
+///   one of these is renamed by <c>MatchBindingShadowRenamer</c>.</item>
+///   <item><b>Enclosing TYPE PARAMETERS</b> of a generic shape / entity
+///   (round 7). These require NO rename: every check host is a member of the
+///   generic TYPE (<c>Validate()</c>, <c>ParseAt(object?, string, bool,
+///   Func&lt;…&gt;)</c>) and declares no type parameters of its own, and C#
+///   only forbids a local sharing a name with its own METHOD's type parameter
+///   (CS0412) — a local shadowing the enclosing type's parameter is legal.
+///   The cells below pin that: if a future host ever emits a GENERIC METHOD,
+///   they go red rather than the defect reaching a reviewer.</item>
+/// </list>
+/// <para>
+/// Three review rounds each found one missed member of this cross-product
+/// (the shape/entity <c>errors</c>, the alias parser's, then the
+/// type-parameter category), so the set is pinned as a matrix rather than as
+/// one example: a new hosting path, generated local, or claimed-name category
+/// shows up as a missing row here, and every cell must both analyse cleanly
+/// AND compile.
 /// </para>
 /// </summary>
 public class CheckHostScopeTests
@@ -192,6 +210,154 @@ public class CheckHostScopeTests
             }
             """);
     }
+
+    // ---- claimed-name category 2: enclosing TYPE PARAMETERS ----------------
+
+    public static TheoryData<string, string> GenericShapeCells()
+    {
+        var data = new TheoryData<string, string>();
+        // (declaration type params, the binder name — each type param in turn,
+        // so a two-parameter declaration covers both positions.)
+        data.Add("<T>", "T");
+        data.Add("<K, V>", "K");
+        data.Add("<K, V>", "V");
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(GenericShapeCells))]
+    public void GenericShapeCheck_BinderNamedLikeATypeParam_Compiles(string typeParams, string binder)
+    {
+        // Hosts: the generic record's `Validate()` and its `ParseAt(...)` —
+        // both MEMBERS of `Card<…>`, neither declaring type parameters of its
+        // own, so `var T` legally shadows the enclosing type's parameter.
+        AssertClean($$"""
+            module Test.HostGenericShape
+            union Tier {
+              Gold(Points: Integer)
+              Basic
+            }
+            shape Card{{typeParams}} {
+              Item: {{FirstParam(typeParams)}}
+              Level: Tier
+              check match Level {
+                Gold({{binder}}) => {{binder}} >= 0
+                _ => true
+              } rejects "bad tier"
+            }
+            """);
+    }
+
+    [Theory]
+    [MemberData(nameof(GenericShapeCells))]
+    public void GenericEntityCheck_BinderNamedLikeATypeParam_Compiles(string typeParams, string binder)
+    {
+        AssertClean($$"""
+            module Test.HostGenericEntity
+            union Tier {
+              Gold(Points: Integer)
+              Basic
+            }
+            entity Crate{{typeParams}} {
+              Id: String
+              Item: {{FirstParam(typeParams)}}
+              Level: Tier
+              check match Level {
+                Gold({{binder}}) => {{binder}} >= 0
+                _ => true
+              } rejects "bad tier"
+            }
+            """);
+    }
+
+    [Fact]
+    public void GenericShapeCheck_NonCollidingBinder_Compiles()
+    {
+        // The silence half: genericity alone must not provoke a rename.
+        AssertClean("""
+            module Test.HostGenericSilence
+            union Tier {
+              Gold(Points: Integer)
+              Basic
+            }
+            shape Card<T> {
+              Item: T
+              Level: Tier
+              check match Level {
+                Gold(pts) => pts >= 0
+                _ => true
+              } rejects "bad tier"
+            }
+            """);
+    }
+
+    [Fact]
+    public void OnlyShapesEntitiesAndUnions_CarryTypeParameters()
+    {
+        // The structural half of the type-parameter axis: the cells above
+        // cover the hosts that HAVE type parameters today. If a future
+        // language change gives functions or refined aliases their own
+        // (generic functions would emit a GENERIC METHOD, where a colliding
+        // binder IS CS0412), this fails and forces the axis to be re-covered
+        // rather than the gap reaching a review round.
+        var withTypeParams = typeof(Trulic.Compiler.Ast.AstNode).Assembly.GetTypes()
+            .Where(t => !t.IsAbstract && typeof(Trulic.Compiler.Ast.AstNode).IsAssignableFrom(t))
+            .Where(t => t.GetProperty("TypeParams") is not null)
+            .Select(t => t.Name)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.Equal(["EntityDecl", "ShapeDecl", "UnionDecl"], withTypeParams);
+    }
+
+    [Fact]
+    public void GenericShapeWithTransitions_IsBaselinedOn628()
+    {
+        // BASELINED, both directions (#628): a `transitions` block on a
+        // GENERIC shape emits the bare type name in the transitions class
+        // (`Result<Door, DoorError>`), so it fails CS0305 before any binder
+        // question arises — it reproduces with an ordinary `check limit >= 0`
+        // and with a non-colliding payload binder alike. Kept as a cell, not
+        // deleted, so it flips visibly when #628 is fixed; the non-generic
+        // transition host above is green, pinning genericity as the cause.
+        var outcome = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", """
+                module Test.HostGenericTransition
+                union DoorState {
+                  Open
+                  Shut
+                }
+                error DoorError {
+                  Blocked
+                }
+                shape Door<T> {
+                  Payload: T
+                  Status: DoorState
+
+                  example Opened {
+                    Payload: 1
+                    Status: DoorState.Open
+                  }
+
+                  transitions on Status {
+                    verify "close" {
+                      Close(Door.Opened, 1) is { Status: DoorState.Shut }
+                    }
+
+                    Close(limit: Integer) {
+                      Open => Shut
+                        check limit >= 0 rejects DoorError.Blocked
+                    }
+                  }
+                }
+                """)]);
+
+        Assert.Equal("invariant-violation", outcome.Status);
+        Assert.Equal(["CS0305"], outcome.DiagnosticCodes);
+    }
+
+    private static string FirstParam(string typeParams) =>
+        typeParams.Trim('<', '>').Split(',')[0].Trim();
 
     private static void AssertClean(string source)
     {
