@@ -439,12 +439,10 @@ public class ForeignVariantValueTests
     }
 
     [Fact]
-    public void ValueFlowingThroughAMatchExpression_Declines()
+    public void SameUnionMatchArmResults_StaySilent()
     {
-        // The arm bodies are not direct variant references of the return — the
-        // check judges only directly-placed values. The foreign variant inside
-        // still reaches codegen (documented residual); what is pinned here is
-        // that no FALSE diagnostic fires on the legal same-union arms.
+        // Arm results FLOW to the return type (the round-2 expansion), so the
+        // load-bearing pin here is that legal same-union arms stay silent.
         Assert.Empty(Foreign(Preamble + """
 
             pure Make(s: Status): Status {
@@ -658,6 +656,286 @@ public class ForeignVariantValueTests
               }
             {
               return d with { S: Status.Active };
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
+    // Implicit returns and annotated lets (PR #624 review, round 2)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void ImplicitReturn_ForeignVariant_IsDiagnosed()
+    {
+        // The body's trailing expression statement is the implicit return
+        // value (MakeBlock promotes it; EmitBlock lowers it to `return …;`),
+        // so it pairs with the declared return type exactly as an explicit
+        // `return` does.
+        var diag = Assert.Single(Foreign(Preamble + """
+
+            pure Make(flag: Boolean): Status {
+              Other.Draft;
+            }
+            """));
+        Assert.Equal(
+            "Value 'Draft' is a variant of 'Other', not of 'Status' — the declared union of the return "
+            + "type of function 'Make'. The value can never be a 'Status'; qualify it with 'Status'.",
+            diag.Message);
+        Assert.Equal(15, diag.Location.Line);
+    }
+
+    [Fact]
+    public void AnnotatedLet_ForeignVariant_IsDiagnosed()
+    {
+        // `let s: Status = Other.Draft;` — codegen emits a typed local, so the
+        // initializer pairs with the explicit annotation.
+        var diag = Assert.Single(Foreign(Preamble + """
+
+            pure Make(flag: Boolean): Status {
+              let s: Status = Other.Draft;
+              return s;
+            }
+            """));
+        Assert.Equal(
+            "Value 'Draft' is a variant of 'Other', not of 'Status' — the declared union of the "
+            + "annotated binding 's'. The value can never be a 'Status'; qualify it with 'Status'.",
+            diag.Message);
+        Assert.Equal(15, diag.Location.Line);
+    }
+
+    [Fact]
+    public void ImplicitReturnAndAnnotatedLet_SameUnion_StaySilent()
+    {
+        Assert.Empty(Foreign(Preamble + """
+
+            pure Make(flag: Boolean): Status {
+              Status.Draft;
+            }
+            pure Bind(flag: Boolean): Status {
+              let s: Status = Status.Active;
+              return s;
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
+    // Example blocks and projection init (PR #624 review, round 2)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void ExampleBlockField_ForeignVariant_IsDiagnosed()
+    {
+        // Examples lower to the record's full positional constructor, so a
+        // foreign variant here was a raw CS1503. A rootless module (no
+        // executable code) must still be checked.
+        var diag = Assert.Single(Foreign("""
+            module Test.ForeignValue
+            union Other {
+              Nix
+            }
+            union Status {
+              Draft
+              Active
+            }
+            shape Doc {
+              S: Status
+
+              example Start {
+                S: Other.Nix
+              }
+            }
+            """));
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of field 'S' "
+            + "of 'Doc'. The value can never be a 'Status'; use a variant of 'Status'.",
+            diag.Message);
+        Assert.Equal(13, diag.Location.Line);
+    }
+
+    [Fact]
+    public void ProjectionInitField_ForeignVariant_IsDiagnosed()
+    {
+        // The init block parses to a synthetic `_Init` construction whose
+        // assignments initialize the state shape's fields; the emitted
+        // `Initial` is that shape's constructor call.
+        var diag = Assert.Single(Foreign("""
+            module Test.ForeignValue
+            union Other {
+              Nix
+            }
+            union Ev {
+              Reset
+              Bump
+            }
+            shape Counter {
+              Latest: Ev
+            }
+            projection Counter handles Ev {
+              init {
+                Latest: Other.Nix,
+              }
+
+              when Bump(e) {
+                return state;
+              }
+
+              when Reset(e) {
+                return state;
+              }
+            }
+            """));
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Ev' — the declared union of field 'Latest' "
+            + "of 'Counter'. The value can never be a 'Ev'; use a variant of 'Ev'.",
+            diag.Message);
+        Assert.Equal(14, diag.Location.Line);
+    }
+
+    [Fact]
+    public void ExampleAndInit_SameUnion_StaySilent()
+    {
+        Assert.Empty(Foreign("""
+            module Test.ForeignValue
+            union Ev {
+              Reset
+              Bump
+            }
+            shape Counter {
+              Latest: Ev
+
+              example Fresh {
+                Latest: Ev.Reset
+              }
+            }
+            projection Counter handles Ev {
+              init {
+                Latest: Ev.Reset,
+              }
+
+              when Bump(e) {
+                return state;
+              }
+
+              when Reset(e) {
+                return state;
+              }
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
+    // Result flow: match arms, if branches, table rows feeding a paired
+    // position (PR #624 review, round 2)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void MatchArmResult_FlowingToReturn_IsDiagnosed()
+    {
+        var diag = Assert.Single(Foreign(Preamble + """
+
+            pure Make(s: Status): Status {
+              return match s {
+                Status.Draft => Other.Nix
+                _ => Status.Draft
+              };
+            }
+            """));
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Status' — the declared union of the return "
+            + "type of function 'Make'. The value can never be a 'Status'; use a variant of 'Status'.",
+            diag.Message);
+        Assert.Equal(16, diag.Location.Line);
+    }
+
+    [Fact]
+    public void TableRowResult_FlowingToReturn_IsDiagnosed()
+    {
+        var diag = Assert.Single(Foreign(Preamble + """
+
+            pure Make(flag: Boolean): Status {
+              return table (flag) {
+                (true) => Other.Nix
+                (_) => Status.Draft
+              };
+            }
+            """));
+        Assert.Contains("'Nix'", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("'Other'", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("'Status'", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(16, diag.Location.Line);
+    }
+
+    [Fact]
+    public void IfExpressionBranch_FlowingToAnnotatedLet_IsDiagnosed()
+    {
+        var diag = Assert.Single(Foreign(Preamble + """
+
+            pure Make(flag: Boolean): Status {
+              let s: Status = if (flag) { Other.Nix } else { Status.Draft };
+              return s;
+            }
+            """));
+        Assert.Contains("annotated binding 's'", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(15, diag.Location.Line);
+    }
+
+    [Fact]
+    public void StatementShapedTrailingMatch_ArmBlockTrailing_IsDiagnosed()
+    {
+        // A statement-shaped trailing match does not return itself — its arm
+        // blocks' own trailing expressions do (BlockReturnSemantics), so the
+        // flow follows them.
+        var diag = Assert.Single(Foreign(Preamble + """
+
+            pure Make(s: Status): Status {
+              match s {
+                Status.Draft => {
+                  Other.Nix;
+                }
+                _ => {
+                  return Status.Draft;
+                }
+              };
+            }
+            """));
+        Assert.Contains("the return type of function 'Make'", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(17, diag.Location.Line);
+    }
+
+    [Fact]
+    public void ArmBinderShadowingTheUnionName_Declines()
+    {
+        // The arm binds a payload variable named like the union `Other`, so
+        // `Other.S` inside that arm is a member path on the binding — the flow
+        // walk collects binder names and refuses to judge, never types them.
+        Assert.Empty(Foreign(Preamble + """
+
+            union Holder {
+              Wrapped(D: Doc)
+            }
+            pure Make(h: Holder): Status {
+              return match h {
+                Holder.Wrapped(Other) => Other.S
+                _ => Status.Draft
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void SameUnionFlowResults_StaySilent()
+    {
+        Assert.Empty(Foreign(Preamble + """
+
+            pure Make(s: Status, flag: Boolean): Status {
+              let pick: Status = if (flag) { Status.Active } else { Status.Draft };
+              return match s {
+                Status.Draft => pick
+                _ => table (flag) {
+                  (true) => Status.Active
+                  (_) => Status.Draft
+                }
+              };
             }
             """));
     }

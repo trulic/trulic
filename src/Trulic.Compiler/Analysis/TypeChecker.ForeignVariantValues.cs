@@ -47,9 +47,17 @@ public sealed partial class TypeChecker
     private void CheckForeignVariantValues(ModuleDecl module)
     {
         var roots = CodeRootEnumerator.Enumerate(module).ToList();
-        // A module of pure data declarations lowers no code root, so it never
-        // pays for the member-typing index.
-        if (roots.Count == 0)
+        // A module of pure data declarations lowers no code root AND no
+        // paired declaration surface (examples, transitions, verify inputs,
+        // projection init), so it never pays for the member-typing index.
+        // Examples exist on rootless modules (a shape with examples and no
+        // executable code), so roots alone must not gate the declaration pass.
+        var hasDeclarationSurface = module.Declarations.Any(d =>
+            d is ProjectionDecl
+            || (d is ShapeDecl s && (s.Examples.Count > 0 || s.Transitions is not null))
+            || (d is EntityDecl e && (e.Examples.Count > 0 || e.Transitions is not null))
+            || (d is FunctionDecl f && f.VerifyBlocks.Count > 0));
+        if (roots.Count == 0 && !hasDeclarationSurface)
             return;
 
         var analysis = ModuleAnalysis.Build(module, _allModules ?? [module]);
@@ -78,8 +86,49 @@ public sealed partial class TypeChecker
                 }
             }
 
-            foreach (var site in BoundSites.Collect(root, analysis, IsValuePositionSite))
+            // An ANNOTATED let (`let s: Status = …`) pairs its initializer with
+            // the explicit annotation — codegen emits a typed local, so a
+            // foreign variant was a raw CS0029 (PR #624 review, round 2).
+            // Collected by reference (AST records are value-equal; two
+            // identical initializers must stay distinct sites) and selected
+            // alongside the standard kinds so each site carries the binder's
+            // true scope at the initializer. A root that mentions `self` is
+            // RECONSTRUCTED by the walk's normalization, in which case these
+            // reference keys never match and the pairing declines silently.
+            var annotatedLets = new Dictionary<AstNode, LetStatement>(NodeIdentityComparer.Instance);
+            CollectAnnotatedLets(root.Node, annotatedLets);
+            var select = annotatedLets.Count == 0
+                ? IsValuePositionSite
+                : (Func<AstNode, bool>)(n => IsValuePositionSite(n) || annotatedLets.ContainsKey(n));
+
+            foreach (var site in BoundSites.Collect(root, analysis, select))
+            {
+                if (annotatedLets.TryGetValue(site.Node, out var let))
+                {
+                    CheckValueAgainst(
+                        site.Node,
+                        let.TypeAnnotation!.Name,
+                        $"the annotated binding '{let.Name}'",
+                        site.Scope);
+                }
                 CheckValueSite(site, owningFunction, analysis, moduleFunctions);
+            }
+
+            // An IMPLICIT return — the body's trailing expression statement,
+            // which EmitBlock lowers to `return …;` — pairs with the declared
+            // return type exactly as an explicit `return` does (PR #624
+            // review, round 2). The flow expansion inside CheckValueAgainst
+            // follows BlockReturnSemantics: block let names join the decline
+            // set, and a statement-shaped trailing match flows through its arm
+            // blocks' own returned expressions.
+            if (owningFunction is not null)
+            {
+                CheckValueAgainst(
+                    owningFunction.Body!,
+                    owningFunction.ReturnType.Name,
+                    $"the return type of function '{owningFunction.Name}'",
+                    root.Scope);
+            }
         }
 
         // Positions the code-root walk cannot see (PR #624 review):
@@ -92,16 +141,93 @@ public sealed partial class TypeChecker
         {
             switch (decl)
             {
-                case ShapeDecl { Transitions: not null } shape:
-                    CheckTransitionUpdates(shape.Name, shape.Fields, shape.Transitions, analysis);
+                case ShapeDecl shape:
+                    if (shape.Transitions is not null)
+                        CheckTransitionUpdates(shape.Name, shape.Fields, shape.Transitions, analysis);
+                    CheckExampleBlocks(shape.Name, shape.Examples, analysis, moduleFunctions);
                     break;
-                case EntityDecl { Transitions: not null } entity:
-                    CheckTransitionUpdates(entity.Name, entity.Fields, entity.Transitions, analysis);
+                case EntityDecl entity:
+                    if (entity.Transitions is not null)
+                        CheckTransitionUpdates(entity.Name, entity.Fields, entity.Transitions, analysis);
+                    CheckExampleBlocks(entity.Name, entity.Examples, analysis, moduleFunctions);
                     break;
                 case FunctionDecl fn:
                     CheckVerifyRowInputs(fn, analysis, moduleFunctions);
                     break;
+                case ProjectionDecl proj:
+                    CheckProjectionInit(proj, analysis);
+                    break;
             }
+        }
+    }
+
+    /// <summary>
+    /// An <c>example</c> block's assignments pair each field with its declared
+    /// type — examples lower to the record's full positional constructor, so a
+    /// foreign variant here was a raw CS1503 over the generated constructor
+    /// call (PR #624 review, round 2). Example values are closed expressions
+    /// (empty scope); each value is also walked so a construction / call /
+    /// payload nested inside answers to the same rules.
+    /// </summary>
+    private void CheckExampleBlocks(
+        string declName,
+        IReadOnlyList<ExampleBlock> examples,
+        ModuleAnalysis analysis,
+        Dictionary<string, FunctionDecl> moduleFunctions)
+    {
+        if (examples.Count == 0)
+            return;
+
+        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var example in examples)
+        {
+            foreach (var assignment in example.Assignments)
+            {
+                var fieldType = ResolveAssignmentPathType(declName, assignment.Path, analysis);
+                if (fieldType is not null)
+                {
+                    CheckValueAgainst(
+                        assignment.Value,
+                        fieldType,
+                        $"field '{assignment.Path[assignment.Path.Count - 1]}' of '{declName}'",
+                        emptyScope);
+                }
+
+                foreach (var site in BoundSites.Collect(
+                    assignment.Value, emptyScope, analysis, [], IsValuePositionSite))
+                {
+                    CheckValueSite(site, owningFunction: null, analysis, moduleFunctions);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A projection's <c>init</c> block parses to a synthetic <c>_Init</c>
+    /// construction whose assignments initialize the STATE shape's fields — the
+    /// emitted <c>Initial</c> is that shape's constructor call, so a foreign
+    /// variant here was a raw CS1503 (PR #624 review, round 2). The state
+    /// shape is the projection's own name; the synthetic type name resolves to
+    /// nothing, which is why the ordinary construction check declined. Nested
+    /// sites inside init values are covered by the main walk — the init block
+    /// IS a code root.
+    /// </summary>
+    private void CheckProjectionInit(ProjectionDecl proj, ModuleAnalysis analysis)
+    {
+        if (proj.InitBlock.TrailingExpr is not ConstructExpr init)
+            return;
+
+        var emptyScope = new Dictionary<string, string>(StringComparer.Ordinal);
+        foreach (var assignment in init.Assignments)
+        {
+            var fieldType = ResolveAssignmentPathType(proj.Name, assignment.Path, analysis);
+            if (fieldType is null)
+                continue;
+            CheckValueAgainst(
+                assignment.Value,
+                fieldType,
+                $"field '{assignment.Path[assignment.Path.Count - 1]}' of '{proj.Name}'",
+                emptyScope);
         }
     }
 
@@ -373,11 +499,19 @@ public sealed partial class TypeChecker
     }
 
     /// <summary>
-    /// The one refusal. Fires only when BOTH sides pin: the required type name
-    /// resolves to a union / error domain, the value is a union-qualified
-    /// variant reference whose owner declares the variant, and the owner is a
-    /// DIFFERENT union than the required one. Everything else declines
-    /// silently — an honest refusal, never a guess.
+    /// Pair a value expression with the position's declared type. The value is
+    /// first EXPANDED through the result-flow constructs — <c>match</c> arm
+    /// bodies, <c>if</c>-expression branches, <c>table</c> row results, and
+    /// block trailing expressions per <see cref="BlockReturnSemantics"/> — so a
+    /// variant reference that flows to the position through one of them
+    /// answers to the same rule as one placed directly (PR #624 review,
+    /// round 2: <c>return table (…) { (…) =&gt; Other.Nix }</c> leaked a raw
+    /// CS0029). Names bound along the way (arm payload binders, table-row
+    /// destructuring binders, block <c>let</c>s) join the decline set: this
+    /// walk never TYPES those bindings — it only refuses to judge a leaf
+    /// rooted at one, so the binder's scoping rules are declined-around, never
+    /// re-derived. Explicit <c>return</c> / <c>reject</c> statements inside
+    /// arm blocks are separate walk sites and are not expanded here.
     /// </summary>
     private void CheckValueAgainst(
         AstNode value,
@@ -388,17 +522,121 @@ public sealed partial class TypeChecker
         var required = ResolveUnionEntry(requiredTypeName);
         if (required is null)
             return;
+        CheckValueFlow(value, required, position, scope, boundNames: null);
+    }
 
+    private void CheckValueFlow(
+        AstNode value,
+        TransitionAnalyzer.SubjectUnion required,
+        string position,
+        IReadOnlyDictionary<string, string> scope,
+        HashSet<string>? boundNames)
+    {
+        switch (value)
+        {
+            // A match arm's expression body parses wrapped in an ExprStatement.
+            case ExprStatement exprStatement:
+                CheckValueFlow(exprStatement.Expression, required, position, scope, boundNames);
+                return;
+
+            case MatchExpr match:
+                foreach (var arm in match.Arms)
+                {
+                    HashSet<string>? armBound = null;
+                    foreach (var bound in ExpressionTypes.ArmBoundNames(arm.Pattern))
+                    {
+                        armBound ??= CopyBound(boundNames);
+                        armBound.Add(bound);
+                    }
+                    CheckValueFlow(arm.Body, required, position, scope, armBound ?? boundNames);
+                }
+                return;
+
+            case IfExpr ifExpr:
+                CheckValueFlow(ifExpr.ThenBranch, required, position, scope, boundNames);
+                CheckValueFlow(ifExpr.ElseBranch, required, position, scope, boundNames);
+                return;
+
+            case TableExpr table:
+                foreach (var row in table.Rows)
+                {
+                    HashSet<string>? rowBound = null;
+                    foreach (var pattern in row.Patterns)
+                    {
+                        foreach (var bound in ExpressionTypes.ArmBoundNames(pattern))
+                        {
+                            rowBound ??= CopyBound(boundNames);
+                            rowBound.Add(bound);
+                        }
+                    }
+                    CheckValueFlow(row.Result, required, position, scope, rowBound ?? boundNames);
+                }
+                return;
+
+            case Block block:
+            {
+                var blockBound = boundNames;
+                foreach (var statement in block.Statements)
+                {
+                    if (statement is LetStatement let)
+                    {
+                        if (ReferenceEquals(blockBound, boundNames))
+                            blockBound = CopyBound(boundNames);
+                        blockBound!.Add(let.Name);
+                    }
+                }
+                // Per BlockReturnSemantics: every trailing expression returns
+                // except a statement-shaped match, whose arm blocks' own
+                // returned expressions flow instead.
+                if (BlockReturnSemantics.TrailingExpressionReturns(block))
+                    CheckValueFlow(block.TrailingExpr!, required, position, scope, blockBound);
+                else if (block.TrailingExpr is MatchExpr statementMatch)
+                    CheckValueFlow(statementMatch, required, position, scope, blockBound);
+                return;
+            }
+
+            // Explicit control-flow statements in arm bodies are separate walk
+            // sites (a `return` pairs with the function's return type there);
+            // a lambda's body does not flow to the enclosing position.
+            case ReturnStatement or RejectStatement or LambdaExpr:
+                return;
+
+            default:
+                CheckLeafValue(value, required, position, scope, boundNames);
+                return;
+        }
+    }
+
+    private static HashSet<string> CopyBound(HashSet<string>? boundNames) =>
+        boundNames is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : new HashSet<string>(boundNames, StringComparer.Ordinal);
+
+    /// <summary>
+    /// The one refusal. Fires only when BOTH sides pin: the required type name
+    /// resolves to a union / error domain, the value is a union-qualified
+    /// variant reference whose owner declares the variant, and the owner is a
+    /// DIFFERENT union than the required one. Everything else declines
+    /// silently — an honest refusal, never a guess.
+    /// </summary>
+    private void CheckLeafValue(
+        AstNode value,
+        TransitionAnalyzer.SubjectUnion required,
+        string position,
+        IReadOnlyDictionary<string, string> scope,
+        HashSet<string>? boundNames)
+    {
         var variantName = MatchArmSubsumption.VariantName(value);
         // A bare name has no owner extractable (PatternUnionOwner yields null),
         // so unqualified values decline here — positively determined only.
         var ownerName = ExpressionTypes.PatternUnionOwner(value);
         if (variantName is null || ownerName is null)
             return;
-        // A dotted path rooted at an in-scope binding (`d.S`) is a member
-        // access on a value, not a variant reference — even when a same-named
-        // union exists.
-        if (RootIsInScope(value, scope))
+        // A dotted path rooted at an in-scope binding (`d.S`) — or at a name
+        // bound along the flow expansion (an arm payload binder, a block let)
+        // — is a member access on a value, not a variant reference, even when
+        // a same-named union exists.
+        if (RootDeclines(value, scope, boundNames))
             return;
         var owner = ResolveUnionEntry(ownerName);
         if (owner is null || FindVariant(owner, variantName) is null)
@@ -466,6 +704,47 @@ public sealed partial class TypeChecker
             IdentifierExpr id => scope.ContainsKey(id.Name),
             _ => false,
         };
+
+    /// <summary>As <see cref="RootIsInScope"/>, additionally declining a root
+    /// bound along the flow expansion (arm binders, table-row binders, block
+    /// lets) — names this check refuses to judge rather than type.</summary>
+    private static bool RootDeclines(
+        AstNode value, IReadOnlyDictionary<string, string> scope, HashSet<string>? boundNames)
+    {
+        if (RootIsInScope(value, scope))
+            return true;
+        if (boundNames is null || boundNames.Count == 0)
+            return false;
+        return value switch
+        {
+            QualifiedIdentifierExpr q when q.Parts.Count >= 1 => boundNames.Contains(q.Parts[0]),
+            CallExpr c => RootDeclines(c.Target, scope, boundNames),
+            MemberAccessExpr m => RootDeclines(m.Object, scope, boundNames),
+            IdentifierExpr id => boundNames.Contains(id.Name),
+            _ => false,
+        };
+    }
+
+    /// <summary>Collects every annotated <c>let</c> under a root, keyed by its
+    /// initializer node's REFERENCE identity. Rides on the single owned
+    /// traversal (<see cref="AstWalk.Children"/>).</summary>
+    private static void CollectAnnotatedLets(AstNode node, Dictionary<AstNode, LetStatement> map)
+    {
+        if (node is LetStatement { TypeAnnotation: not null } let)
+            map[let.Value] = let;
+        foreach (var child in AstWalk.Children(node))
+            CollectAnnotatedLets(child, map);
+    }
+
+    /// <summary>Reference-identity comparer: AST nodes are value-equal
+    /// records, so identical initializers would otherwise collide.</summary>
+    private sealed class NodeIdentityComparer : IEqualityComparer<AstNode>
+    {
+        public static readonly NodeIdentityComparer Instance = new();
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(AstNode obj) =>
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
 
     /// <summary>
     /// The declared type at the end of an assignment path (<c>S</c>, or a deep
