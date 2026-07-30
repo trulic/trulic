@@ -41,11 +41,27 @@ public class AnnotatedLetRootReachabilityTests
     private static IReadOnlyList<Diagnostic> Analyze(string source) =>
         SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics;
 
-    private static string ParseError(string source)
+    /// <summary>Every diagnostic a fixture produces, rendered
+    /// <c>CODE@line:column [severity]</c> and ordered by position so the
+    /// comparison is deterministic. The WHOLE set is asserted, not a filtered
+    /// subset: these fixtures are the evidence for not writing a fix, so an
+    /// independent error silently disappearing — or the load-bearing one moving
+    /// to another token — has to fail here (PR #624 review, round 19).</summary>
+    private static List<string> Rendered(string source) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics
+            .Select(d => $"{d.Code}@{d.Location.Line}:{d.Location.Column} [{d.Severity}]")
+            .OrderBy(x => x, StringComparer.Ordinal)
+            .ToList();
+
+    private static string MessageOf(string source, string code) =>
+        Assert.Single(
+            SemanticAnalyzer.Analyze([TrulicParser.Parse(source)]).Diagnostics,
+            d => d.Code == code).Message;
+
+    private static Trulic.Compiler.Syntax.ParseException ParseFailure(string source)
     {
         var ex = Record.Exception(() => TrulicParser.Parse(source));
-        Assert.NotNull(ex);
-        return ex!.Message;
+        return Assert.IsType<Trulic.Compiler.Syntax.ParseException>(ex);
     }
 
     [Fact]
@@ -76,28 +92,50 @@ public class AnnotatedLetRootReachabilityTests
         // The first half of unreachability: a match-arm body IS a block, but not
         // where the match is an expression — and every self-capable root is an
         // expression position. A transition arrow's `with`-update value is one.
-        Assert.Contains(
-            Analyze(Preamble + """
+        var source = Preamble + """
 
-                shape Doc {
-                  State: Ev
-                  Level: Lvl
+            shape Doc {
+              State: Ev
+              Level: Lvl
 
-                  transitions on State {
-                    Go(pick: Ev) {
-                      Reset => Bump
-                        with { Level: match pick {
-                            Ev.Reset => {
-                              let s: Lvl = Other.Nix;
-                              s;
-                            }
-                            _ => Lvl.Low
-                          } }
-                    }
-                  }
+              transitions on State {
+                Go(pick: Ev) {
+                  Reset => Bump
+                    with { Level: match pick {
+                        Ev.Reset => {
+                          let s: Lvl = Other.Nix;
+                          s;
+                        }
+                        _ => Lvl.Low
+                      } }
                 }
-                """),
-            d => d.Code == DiagnosticCodes.NonExpressionMatchArm);
+              }
+            }
+            """;
+
+        Assert.Equal(
+            [
+                "TRULIC2011@17:3 [Warning]",
+                "TRULIC2050@21:25 [Error]",
+                "TRULIC2099@22:28 [Error]",
+                "TRULIC3001@18:5 [Error]",
+            ],
+            Rendered(source));
+
+        Assert.Equal(
+            "This match is used as an expression, so every arm must have an expression body, but this "
+            + "arm's body is a block. Block- and statement-bodied arms are only allowed where the match "
+            + "is used as a statement.",
+            MessageOf(source, DiagnosticCodes.NonExpressionMatchArm));
+
+        // Worth stating plainly: the annotated-let pairing DOES fire here
+        // (TRULIC2099@22:28), so the miss the note predicted is narrower than
+        // supposed. The conclusion does not rest on that — this program is
+        // refused by TRULIC2050 either way — but it must not silently change.
+        Assert.Equal(
+            "Value 'Nix' is a variant of 'Other', not of 'Lvl' — the declared union of the annotated "
+            + "binding 's'. The value can never be a 'Lvl'; use a variant of 'Lvl'.",
+            MessageOf(source, DiagnosticCodes.ForeignUnionVariantValue));
     }
 
     [Fact]
@@ -105,28 +143,32 @@ public class AnnotatedLetRootReachabilityTests
     {
         // The second half: an if-EXPRESSION branch parses an expression, so a
         // `let` there is a parse error rather than a silently unchecked site.
-        Assert.Contains(
-            "found `let`",
-            ParseError(Preamble + """
+        var failure = ParseFailure(Preamble + """
 
-                shape Doc {
-                  State: Ev
-                  Level: Lvl
+            shape Doc {
+              State: Ev
+              Level: Lvl
 
-                  transitions on State {
-                    Go() {
-                      Reset => Bump
-                        with { Level: if (Level == Lvl.Low) {
-                            let s: Lvl = Other.Nix;
-                            s;
-                          } else {
-                            Lvl.High;
-                          } }
-                    }
-                  }
+              transitions on State {
+                Go() {
+                  Reset => Bump
+                    with { Level: if (Level == Lvl.Low) {
+                        let s: Lvl = Other.Nix;
+                        s;
+                      } else {
+                        Lvl.High;
+                      } }
                 }
-                """),
-            StringComparison.Ordinal);
+              }
+            }
+            """);
+
+        // Pinned whole, the way the parser's message snapshots are: a recovery
+        // change that blames a different token fails here rather than leaving
+        // this proof resting on a substring.
+        Assert.Equal("expected an expression, found `let`", failure.Message);
+        Assert.Equal(21, failure.Line);
+        Assert.Equal(13, failure.Column);
     }
 
     [Fact]
@@ -134,20 +176,21 @@ public class AnnotatedLetRootReachabilityTests
     {
         // The other self-capable root kind: a shape / entity check condition and
         // its rejects expression are expressions, so neither can hold a `let`.
-        Assert.Contains(
-            "found `{`",
-            ParseError(Preamble + """
+        var failure = ParseFailure(Preamble + """
 
-                shape Doc {
-                  Level: Lvl
+            shape Doc {
+              Level: Lvl
 
-                  check {
-                    let s: Lvl = Other.Nix;
-                    Level == s
-                  } rejects Other.Nix
-                }
-                """),
-            StringComparison.Ordinal);
+              check {
+                let s: Lvl = Other.Nix;
+                Level == s
+              } rejects Other.Nix
+            }
+            """);
+
+        Assert.Equal("expected an expression, found `{`", failure.Message);
+        Assert.Equal(16, failure.Line);
+        Assert.Equal(9, failure.Column);
     }
 
     [Fact]
@@ -156,21 +199,29 @@ public class AnnotatedLetRootReachabilityTests
         // Why function bodies stay unnormalized: `self` is the rewriter's
         // vocabulary, not the author's, so a root the author can put a block in
         // never references it.
-        Assert.Contains(
-            Analyze(Preamble + """
+        var source = Preamble + """
 
-                shape Doc {
-                  State: Ev
-                  Level: Lvl
+            shape Doc {
+              State: Ev
+              Level: Lvl
 
-                  transitions on State {
-                    Go() {
-                      Reset => Bump
-                        with { Level: if (self.Level == Lvl.Low) { Lvl.High } else { Lvl.Low } }
-                    }
-                  }
+              transitions on State {
+                Go() {
+                  Reset => Bump
+                    with { Level: if (self.Level == Lvl.Low) { Lvl.High } else { Lvl.Low } }
                 }
-                """),
-            d => d.Code == DiagnosticCodes.UndefinedSymbol);
+              }
+            }
+            """;
+
+        Assert.Equal(
+            [
+                "TRULIC2002@20:27 [Error]",
+                "TRULIC2011@17:3 [Warning]",
+                "TRULIC3001@18:5 [Error]",
+            ],
+            Rendered(source));
+
+        Assert.Equal("Value 'self' is not defined", MessageOf(source, DiagnosticCodes.UndefinedSymbol));
     }
 }
