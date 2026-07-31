@@ -9,7 +9,5 @@ exhaustive/integer-literals/no-catch-all | expected=rejected actual=clean | #599
 invalid-pattern/unknown-variant/bare | expected=rejected actual=invariant-violation [CS0103] | #592
 invalid-pattern/unknown-variant/positional | expected=rejected actual=invariant-violation [CS0103, CS0246] | #592
 pattern/alias-of-union/bare-nullary | expected=legal actual=invariant-violation [CS0103] | #620
-scope/projection-handler/bare-nullary | expected=legal actual=invariant-violation [CS0103] | #595
-scope/projection-handler/qualified-nullary | expected=legal actual=invariant-violation [CS9135] | #595
 scope/shape-check-clause/bare-nullary | expected=legal actual=invariant-violation [CS0841] | #621
 value/alias-qualified-value/same-union | expected=legal actual=invariant-violation [CS0117] | #629

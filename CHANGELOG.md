@@ -164,9 +164,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   payload. Both spellings compile, so only executing the verify tells them
   apart.
 
+  The payload lookup that types the handler binding reads the variant-domain
+  owner (#613) rather than a second index built here, so `UfcsRewriter` asks
+  one question of one owner for both variant names and payloads.
+
   Every emitted file for `examples`, `stdlib`, `patterns` and the dogfooded
-  toolchain modules is byte-identical, and no verification outcome moved. Two
-  consequences fall outside the corpus and so are invisible to that sweep:
+  toolchain modules is byte-identical against the current `main`, and no
+  verification outcome moved. That sweep is evidence about *existing* code
+  only — it cannot see any of the behaviour this change adds, and did not
+  catch the field-shadowing defect above. Two further consequences fall
+  outside the corpus and so are equally invisible to it:
 
   - The **TRULIC2095** obligation (a reject-capable operation in a total
     projection handler) now fires on programs previously accepted, because the

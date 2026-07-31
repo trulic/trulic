@@ -37,16 +37,17 @@ internal static class UfcsRewriter
     private static Dictionary<string, HashSet<string>>? _unionVariants;
 
     /// <summary>
-    /// The same index carrying each variant's declared payload fields, keyed
-    /// union name → variant name → fields. A union variant is not a declared
-    /// type, so its payload is absent from the module's shape/entity/trait
-    /// field map; a projection handler's event-payload binding is typed by its
-    /// variant, and this is what lets a member access on that binding
-    /// (<c>evt.G</c>) resolve. Built on both the analysis and the code-gen
-    /// path, so the two agree on what a handler body's names mean.
+    /// The variant-domain owner (#613) for this module's scope, and the single
+    /// answer to "does this variant exist / who owns it / what is its payload".
+    /// A variant is not a declared type, so its payload is absent from the
+    /// module's shape/entity/trait field map; a projection handler's
+    /// event-payload binding is typed by its variant, and this is what lets a
+    /// member access on that binding (<c>evt.G</c>) resolve. Built on both the
+    /// analysis and the code-gen path, so the two agree on what a handler
+    /// body's names mean.
     /// </summary>
     [ThreadStatic]
-    private static Dictionary<string, Dictionary<string, IReadOnlyList<FieldDecl>>>? _unionVariantFields;
+    private static VariantDomainIndex? _variantDomains;
 
     /// <summary>
     /// The qualifiers that may legally precede <c>Union.Variant</c> in a match
@@ -133,7 +134,7 @@ internal static class UfcsRewriter
             _importedFunctionClasses = null;
             _aliasQualifiedFunctionClasses = null;
             _unionVariants = null;
-            _unionVariantFields = null;
+            _variantDomains = null;
             _visibleModuleQualifiers = null;
             _codeGenPath = false;
             _csharpEmissionPath = false;
@@ -215,48 +216,31 @@ internal static class UfcsRewriter
         foreach (var t in module.Declarations.OfType<TraitDecl>())
             typeFieldsByName[t.Name] = t.Fields;
 
-        // Index union variant names and payload fields for the module itself
-        // plus its *direct* imports only. Imports are not transitive — a module
-        // does not re-export what it imports (SymbolTable.ImportFrom binds only
-        // the source module's own declarations) — so following imports-of-imports
-        // could pull an unrelated, same-named union into this first-wins map and
-        // mis-qualify a valid match arm. Each import's type filter is honored so
-        // only actually-visible unions contribute.
+        // The variant-domain owner (#613) indexes the module itself plus its
+        // *direct* imports only. Imports are not transitive — a module does not
+        // re-export what it imports (SymbolTable.ImportFrom binds only the
+        // source module's own declarations) — and each import's type filter is
+        // honored, so only actually-visible domains contribute.
         //
-        // The payload half (variant name -> declared fields) is built on BOTH
-        // paths, because it types a projection handler's event-payload binding.
-        // The name half feeds bare-pattern qualification and stays code-gen-only
-        // (below), so the match exhaustiveness analyzer keeps seeing variant
-        // names directly.
+        // Built on BOTH paths, because its payload half types a projection
+        // handler's event-payload binding. Its name half feeds bare-pattern
+        // qualification and is read code-gen-only (below), so the match
+        // exhaustiveness analyzer keeps seeing variant names directly.
         //
-        // The imported-union block below is reached only when a caller supplies
-        // `moduleLookup` or `allModules`. Code gen and VC generation do;
-        // SemanticAnalyzer does NOT (it passes the symbol table alone), so on
-        // the analysis path this index holds the module's OWN unions only. A
-        // projection whose event union is IMPORTED therefore does not type its
-        // payload binding during analysis, and a UFCS call on that payload
-        // (`evt.G.Risky()`) is left un-lowered — measured: TRULIC2095 fires for
-        // a local event union and is missed for an imported one. Code gen still
-        // lowers both, so nothing is mis-emitted; the gap is a missed analysis-
-        // path diagnostic, and closing it means widening what SemanticAnalyzer
-        // passes here. Tracked separately — do not "fix" it by assuming this
-        // index is complete on the analysis path.
-        var unionVariantFields = new Dictionary<string, Dictionary<string, IReadOnlyList<FieldDecl>>>(StringComparer.Ordinal);
-        AddUnionVariants(unionVariantFields, module.Declarations, nameFilter: null);
-        if (moduleLookup is not null || allModules is not null)
-        {
-            var unionLookup = moduleLookup ?? BuildModuleLookup(allModules!);
-            foreach (var import in module.Imports)
-            {
-                if (!unionLookup.TryGetValue(import.ModulePath, out var imported))
-                    continue;
-                var nameFilter = import.TypeList.Count > 0
-                    ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                    : null;
-                AddUnionVariants(unionVariantFields, imported.Declarations, nameFilter);
-            }
-        }
-        _unionVariantFields = unionVariantFields;
+        // `allModules`/`moduleLookup` are supplied by code gen and VC
+        // generation; SemanticAnalyzer does NOT (it passes the symbol table
+        // alone), so on the analysis path this index holds the module's OWN
+        // declarations only. A projection whose event union is IMPORTED
+        // therefore does not type its payload binding during analysis, and a
+        // UFCS call on that payload (`evt.G.Risky()`) is left un-lowered —
+        // measured: TRULIC2095 fires for a local event union and is missed for
+        // an imported one. Code gen still lowers both, so nothing is
+        // mis-emitted; the gap is a missed analysis-path diagnostic, and
+        // closing it means widening what SemanticAnalyzer passes here. Tracked
+        // separately — do not "fix" it by assuming this index is complete on
+        // the analysis path.
+        var variantDomains = VariantDomains.BuildIndex(module, allModules, moduleLookup);
+        _variantDomains = variantDomains;
 
         // Qualifiers a variant pattern may legally carry (see the field docs).
         var visibleQualifiers = new HashSet<string>(StringComparer.Ordinal) { module.Name };
@@ -289,7 +273,7 @@ internal static class UfcsRewriter
             // InvalidState), so a match on an error-typed subject qualifies
             // its arms exactly like a union subject's.
             var unionVariants = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
-            foreach (var domain in VariantDomains.BuildIndex(module, allModules, moduleLookup).Domains)
+            foreach (var domain in variantDomains.Domains)
             {
                 if (!unionVariants.ContainsKey(domain.Name))
                     unionVariants[domain.Name] = new HashSet<string>(
@@ -303,29 +287,6 @@ internal static class UfcsRewriter
             .ToList();
 
         return module with { Declarations = declarations };
-    }
-
-    /// <summary>
-    /// Index a declaration list's union variants by owner and variant name,
-    /// carrying each variant's declared payload fields. This is the payload
-    /// half only; variant *names* come from the <see cref="VariantDomains"/>
-    /// owner (#613), which additionally covers errors and effective variants.
-    /// </summary>
-    private static void AddUnionVariants(
-        Dictionary<string, Dictionary<string, IReadOnlyList<FieldDecl>>> map,
-        IReadOnlyList<AstNode> declarations,
-        HashSet<string>? nameFilter)
-    {
-        foreach (var u in declarations.OfType<UnionDecl>())
-        {
-            if ((nameFilter is not null && !nameFilter.Contains(u.Name)) || map.ContainsKey(u.Name))
-                continue;
-            var variants = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
-            foreach (var v in u.Variants)
-                if (!variants.ContainsKey(v.Name)) // first-wins on a duplicate variant name
-                    variants[v.Name] = v.Fields;
-            map[u.Name] = variants;
-        }
     }
 
     private static AstNode RewriteDeclaration(
@@ -774,18 +735,20 @@ internal static class UfcsRewriter
     /// </summary>
     private static IReadOnlyList<FieldDecl>? LookupVariantFields(string unionName, string variantName)
     {
-        if (_unionVariantFields is null)
+        if (_variantDomains is null)
             return null;
-        if (!_unionVariantFields.TryGetValue(unionName, out var variants))
+
+        var domain = _variantDomains.DomainOf(unionName);
+        if (domain is null)
         {
             var lastDot = unionName.LastIndexOf('.');
-            if (lastDot < 0 ||
-                !_unionVariantFields.TryGetValue(unionName.Substring(lastDot + 1), out variants))
-            {
+            if (lastDot < 0)
                 return null;
-            }
+            domain = _variantDomains.DomainOf(unionName.Substring(lastDot + 1));
+            if (domain is null)
+                return null;
         }
-        return variants.TryGetValue(variantName, out var fields) ? fields : null;
+        return domain.PayloadOf(variantName);
     }
 
     /// <summary>
