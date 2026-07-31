@@ -155,25 +155,63 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   variant is now read as its owner, the rule the named-record branch already
   used, and the prefix left of it must name a module this one can see — its own
   name, an imported module path, or an import alias — so a pattern qualified by
-  a module that was never imported stays untouched for TRULIC2098 instead of
-  being re-rooted onto the subject's union. A `match` arm's own bindings now
-  shadow the host shape's fields across the arm's guard and body, as a lambda
-  parameter already did: inside a transition an unqualified field reference is
-  rewritten to `self.<field>` before scope is consulted, so `Wrapped(V) => V >
-  100` over a shape that also has a field `V` read the shape instead of the
+  a module that was never imported is left exactly as written instead of being
+  re-rooted onto the subject's union. Nothing at the Trulic tier reports that
+  spelling (TRULIC2098 judges a pattern against the unions of the import
+  closure, and an unimported module contributes none), so leaving it verbatim
+  keeps the emitted C# as the thing that refuses it — the behaviour on `main`.
+  Re-rooting it would have replaced that refusal with a clean compile of the
+  wrong branch. A `match` arm's own bindings now shadow the host shape's fields
+  across the arm's guard and body, as a lambda parameter already did: inside a
+  transition an unqualified field reference is rewritten to `self.<field>`
+  before scope is consulted, so `Wrapped(V) => V > 100` over a shape that also
+  has a field `V` read the shape instead of the
   payload. Both spellings compile, so only executing the verify tells them
-  apart.
+  apart. That shadowing is applied at **every nesting depth**: sub-patterns
+  nest (`Wrap(Box(V))`), so the binder that collides with a field is not always
+  the outermost one, and a one-level walk let a nested binder be silently
+  rewritten to `self.<field>`.
 
   The payload lookup that types the handler binding reads the variant-domain
   owner (#613) rather than a second index built here, so `UfcsRewriter` asks
   one question of one owner for both variant names and payloads.
 
+- **A lowered UFCS call now names the class it is emitted from.** UFCS lowering
+  turns a member access into a **bare** call (`value.Validate()` →
+  `Validate(value)`), and a bare name resolves only inside the module's own
+  `…Functions` class. Wherever a lowering happened outside that class the
+  emitted C# named nothing: a shape or entity `check` (`check V.Positive()`), a
+  refined alias's `check`, a transition arrow's `check`, a projection handler's
+  body. The call is now qualified with its owning functions class at exactly
+  those emit targets; a function's own body and checks emit *into* that class,
+  where a bare call already binds to its sibling, and are left unchanged.
+  Two consequences worth naming:
+
+  - The refined-alias case failed **silently**. An alias emits its own
+    `public static bool Validate(TBase value)`, so an unqualified lowered call
+    to a user function named `Validate` bound to that method instead — passing
+    `compile check`, compiling clean under Roslyn, and recursing until the
+    stack overflowed at run time. The emitted text and the executed outcome are
+    both pinned now (`ufcs-emit-target`).
+  - A transition's lowered receiver is rooted on `self`. `check V.BigEnough()`
+    lowered to `BigEnough(V)`, dropping the `self.<field>` rewrite the receiver
+    needed, so the receiver was as unresolvable as the callee. The receiver is
+    typed from the raw identifier and emitted through the expression walk.
+
+  A rendered `<remarks>` constraint keeps the **source** spelling
+  (`value.Validate()`), not the lowered call: the rewrite exists for the
+  emitted code, and the Markdown and JSON doc artifacts — rendered from the
+  un-rewritten AST — already read that way.
+
   Every emitted file for `examples`, `stdlib`, `patterns` and the dogfooded
   toolchain modules is byte-identical against the current `main`, and no
-  verification outcome moved. That sweep is evidence about *existing* code
-  only — it cannot see any of the behaviour this change adds, and did not
-  catch the field-shadowing defect above. Two further consequences fall
-  outside the corpus and so are equally invisible to it:
+  verification outcome moved. That sweep says nothing about whether this change
+  is safe: it holds only code written before it, and no corpus module lowers a
+  UFCS call outside its functions class, nests a pattern binding, or calls a
+  function on a projection's `state` or a refined alias's `value`. Every defect
+  above was found by a hand-written probe and is pinned by a targeted test, not
+  by the sweep. Three further consequences fall outside the corpus and are
+  equally invisible to it:
 
   - The **TRULIC2095** obligation (a reject-capable operation in a total
     projection handler) now fires on programs previously accepted, because the
@@ -187,6 +225,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     arm body that now rewrites, a newly-qualified pattern, a newly-typed
     subject. Cached proofs for those targets are invalidated and re-discharge
     on the next run. No corpus target moved.
+  - The functions-class qualifier is scoped to **C# source emission**, so the
+    SMT VC encoding, the proof and conjecture claim keys, and the logic hash
+    never see it: a program whose only change is this qualification keeps its
+    cached proofs.
 
 - **The SMT match-exhaustiveness obligation is no longer skipped for a
   bare-variant arm** (#601). `MatchExhaustivenessGenerator` carried its own

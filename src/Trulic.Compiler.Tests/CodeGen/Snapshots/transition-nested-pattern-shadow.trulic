@@ -1,0 +1,76 @@
+module Test.TransitionNestedPatternShadow
+
+// The same shadowing rule as `transition-pattern-shadow.trulic`, one nesting
+// level deeper. Positional sub-patterns nest — `Wrap(Box(V))` — so the binder
+// that must shadow the host shape's field is not always the outermost one. As
+// there, the shape field `V` and the payload binding `V` are given values that
+// answer the predicate OPPOSITELY, so a shadowing failure inverts the outcome
+// of every case rather than merely changing the emitted text.
+
+union Phase {
+    Open
+    Closed
+}
+
+union Inner {
+    Box(V: Integer)
+}
+
+union Payload {
+    Wrap(I: Inner)
+    Empty
+}
+
+error ShadowError {
+    TooSmall(Reason: String)
+}
+
+shape Crate {
+    Stage: Phase
+    V: Integer
+    Body: Payload
+
+    transitions on Stage {
+        verify "the nested arm binding wins over the same-named field" {
+            Seal(Crate.BigPayloadSmallField) is { Stage: Phase.Closed }
+            Seal(Crate.SmallPayloadBigField) rejects ShadowError.TooSmall
+            Guarded(Crate.BigPayloadSmallField) is { Stage: Phase.Closed }
+            Guarded(Crate.SmallPayloadBigField) rejects ShadowError.TooSmall
+        }
+
+        // The nested binding is read from the arm BODY.
+        Seal() {
+            Closed => Closed
+            Open => Closed
+                check match Body {
+                    Wrap(Box(V)) => V > 100
+                    Empty => false
+                } rejects ShadowError.TooSmall("payload too small")
+        }
+
+        // The nested binding is read from the arm GUARD.
+        Guarded() {
+            Closed => Closed
+            Open => Closed
+                check match Body {
+                    Wrap(Box(V)) when V > 100 => true
+                    Wrap(_) => false
+                    Empty => false
+                } rejects ShadowError.TooSmall("payload too small")
+        }
+    }
+
+    // Payload passes the predicate, the same-named field would fail it.
+    example BigPayloadSmallField {
+        Stage: Phase.Open
+        V: 1
+        Body: Payload.Wrap(Inner.Box(500))
+    }
+
+    // Payload fails the predicate, the same-named field would pass it.
+    example SmallPayloadBigField {
+        Stage: Phase.Open
+        V: 999
+        Body: Payload.Wrap(Inner.Box(5))
+    }
+}

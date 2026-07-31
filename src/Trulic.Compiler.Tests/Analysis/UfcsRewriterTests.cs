@@ -509,6 +509,182 @@ public class UfcsRewriterTests
         Assert.Equal(expected, ((ConstructExpr)match.Arms[0].Pattern).Type.Name);
     }
 
+    // -------------------------------------------------------------------------
+    // Where a lowered call is EMITTED. UFCS lowering produces a BARE call, which
+    // resolves only inside the module's own `…Functions` class.
+    // -------------------------------------------------------------------------
+
+    [Theory]
+    // Every declaration kind whose code lands outside the functions class.
+    [InlineData("""
+        module T
+        pure Positive(n: Integer): Boolean { return n > 0; }
+        shape S {
+            V: Integer
+            check V.Positive() rejects E("x")
+        }
+        """, "S")]
+    [InlineData("""
+        module T
+        pure Positive(n: Integer): Boolean { return n > 0; }
+        entity En {
+            Id: Integer
+            V: Integer
+            check V.Positive() rejects E("x")
+        }
+        """, "En")]
+    [InlineData("""
+        module T
+        pure Positive(n: Integer): Boolean { return n > 0; }
+        type Pos: Integer
+            check value.Positive() rejects E("x")
+        """, "Pos")]
+    public void LoweredCall_OutsideTheFunctionsClass_IsQualified(string source, string declName)
+    {
+        var rewritten = UfcsRewriter.RewriteModule(TrulicParser.Parse(source), csharpEmission: true);
+        var call = Assert.IsType<CallExpr>(ChecksOf(rewritten, declName).Single().Condition);
+        Assert.Equal("TFunctions.Positive", RenderPattern(call.Target));
+    }
+
+    [Fact]
+    public void LoweredCall_InsideTheFunctionsClass_StaysBare()
+    {
+        // A function's own body and checks emit INTO the functions class, where
+        // a bare call already binds to its sibling.
+        var rewritten = UfcsRewriter.RewriteModule(TrulicParser.Parse("""
+            module T
+            pure Positive(n: Integer): Boolean { return n > 0; }
+            pure F(n: Integer): Integer
+                check n.Positive() rejects E("x")
+            { return n; }
+            """), csharpEmission: true);
+
+        var f = rewritten.Declarations.OfType<FunctionDecl>().Single(d => d.Name == "F");
+        var call = Assert.IsType<CallExpr>(f.Checks.Single().Condition);
+        Assert.Equal("Positive", RenderPattern(call.Target));
+    }
+
+    [Fact]
+    public void LoweredCall_OffTheCSharpEmissionPath_StaysBare()
+    {
+        // The qualifier is an emission detail: the SMT VC encoding, the proof
+        // and conjecture claim keys, and the logic hash all share the
+        // symbol-less path and must not see it.
+        var rewritten = UfcsRewriter.RewriteModule(TrulicParser.Parse("""
+            module T
+            pure Positive(n: Integer): Boolean { return n > 0; }
+            shape S {
+                V: Integer
+                check V.Positive() rejects E("x")
+            }
+            """));
+
+        var call = Assert.IsType<CallExpr>(ChecksOf(rewritten, "S").Single().Condition);
+        Assert.Equal("Positive", RenderPattern(call.Target));
+    }
+
+    [Fact]
+    public void LoweredCall_InATransition_RootsItsReceiverOnSelf()
+    {
+        // The receiver is typed from the raw identifier but emitted through the
+        // expression walk, so an unqualified shape field still becomes
+        // `self.<field>` — `BigEnough(V)` names nothing in the transitions class.
+        var rewritten = UfcsRewriter.RewriteModule(TrulicParser.Parse("""
+            module T
+            union Phase {
+                Open
+                Closed
+            }
+            pure BigEnough(n: Integer): Boolean { return n > 100; }
+            shape S {
+                Stage: Phase
+                V: Integer
+                transitions on Stage {
+                    Seal() {
+                        Open => Closed
+                            check V.BigEnough() rejects E("x")
+                    }
+                }
+            }
+            """), csharpEmission: true);
+
+        var shape = rewritten.Declarations.OfType<ShapeDecl>().Single();
+        var arrow = shape.Transitions!.Entries.Single().Arrows.Single(a => a.Checks.Count > 0);
+        var call = Assert.IsType<CallExpr>(arrow.Checks.Single().Condition);
+        Assert.Equal("TFunctions.BigEnough", RenderPattern(call.Target));
+        var receiver = Assert.IsType<MemberAccessExpr>(Assert.Single(call.Arguments));
+        Assert.Equal("V", receiver.MemberName);
+        Assert.Equal("self", Assert.IsType<IdentifierExpr>(receiver.Object).Name);
+    }
+
+    // -------------------------------------------------------------------------
+    // Pattern bindings shadow same-named shape fields at EVERY nesting depth.
+    // -------------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Wrap(V)")]              // one level — already covered
+    [InlineData("Wrap(Box(V))")]         // nested positional
+    [InlineData("Wrap(Box { V: V })")]   // nested named-record
+    public void NestedPatternBinding_ShadowsTheSameNamedTransitionField(string pattern)
+    {
+        var rewritten = UfcsRewriter.RewriteModule(TrulicParser.Parse($$"""
+            module T
+            union Phase {
+                Open
+                Closed
+            }
+            union Inner {
+                Box(V: Integer)
+            }
+            union Payload {
+                Wrap(V: Inner)
+                Empty
+            }
+            shape S {
+                Stage: Phase
+                V: Integer
+                Body: Payload
+                transitions on Stage {
+                    Seal() {
+                        Open => Closed
+                            check match Body {
+                                {{pattern}} => V > 100
+                                _ => false
+                            } rejects E("x")
+                    }
+                }
+            }
+            """), csharpEmission: true);
+
+        var shape = rewritten.Declarations.OfType<ShapeDecl>().Single();
+        var arrow = shape.Transitions!.Entries.Single().Arrows.Single(a => a.Checks.Count > 0);
+        var match = Assert.IsType<MatchExpr>(arrow.Checks.Single().Condition);
+        var body = Assert.IsType<BinaryExpr>(BareExpression(match.Arms[0].Body));
+        // The binder wins: `self.V` here would silently read the shape's field.
+        Assert.Equal("V", Assert.IsType<IdentifierExpr>(body.Left).Name);
+        // The match SUBJECT is a field, so it is still rooted on `self` — the
+        // shadowing is scoped to the arm, not switched off wholesale.
+        var subject = Assert.IsType<MemberAccessExpr>(match.Subject);
+        Assert.Equal("Body", subject.MemberName);
+    }
+
+    private static IReadOnlyList<CheckClause> ChecksOf(ModuleDecl module, string declName) =>
+        module.Declarations.Select(d => d switch
+        {
+            ShapeDecl s when s.Name == declName => s.Checks,
+            EntityDecl e when e.Name == declName => e.Checks,
+            TypeAliasDecl a when a.Name == declName => a.Checks,
+            _ => null,
+        }).OfType<IReadOnlyList<CheckClause>>().Single();
+
+    /// <summary>A match arm body arrives wrapped as a statement or a block.</summary>
+    private static AstNode BareExpression(AstNode armBody) => armBody switch
+    {
+        ExprStatement s => s.Expression,
+        Block { Statements.Count: 0, TrailingExpr: not null } b => b.TrailingExpr,
+        _ => armBody,
+    };
+
     private static string RenderPattern(AstNode pattern) => pattern switch
     {
         QualifiedIdentifierExpr q => string.Join(".", q.Parts),

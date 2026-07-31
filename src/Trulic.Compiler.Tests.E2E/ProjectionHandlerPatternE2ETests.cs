@@ -320,12 +320,72 @@ public class ProjectionHandlerPatternE2ETests
     }
 
     // -----------------------------------------------------------------------
+    // Sub-patterns NEST — `Wrap(Box(V))` — so the binder that must shadow the
+    // field is not always the outermost one. Same fixture design, one level
+    // deeper: the field and the payload answer the predicate oppositely, so a
+    // missed nested binding inverts every row while still compiling.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Seal", "BigPayloadSmallField", true)]      // payload 500 > 100; field V is 1
+    [InlineData("Seal", "SmallPayloadBigField", false)]     // payload 5 <= 100; field V is 999
+    [InlineData("Guarded", "BigPayloadSmallField", true)]
+    [InlineData("Guarded", "SmallPayloadBigField", false)]
+    public void NestedTransitionArmBinding_ShadowsTheSameNamedShapeField(
+        string transition, string example, bool expectOk)
+    {
+        var assembly = NestedShadowCompiled.Value;
+        var crate = assembly.GetType("Test.TransitionNestedPatternShadow.Crate")!;
+        var self = crate.GetField(example, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+        var transitions = assembly.GetType("Test.TransitionNestedPatternShadow.CrateTransitions")!;
+        var result = transitions.GetMethod(transition, BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [self])!;
+
+        var isError = (bool)result.GetType()
+            .GetProperty("IsError", BindingFlags.Public | BindingFlags.Instance)!
+            .GetValue(result)!;
+        Assert.Equal(expectOk, !isError);
+    }
+
+    [Fact]
+    public void NestedTransitionArmBinding_EmitsThePayloadBinder_NotTheField()
+    {
+        // Both spellings compile, so the emitted text is pinned as well as the
+        // outcome: `self.V` here would silently read the shape's field.
+        var emitted = string.Concat(EmitFixture("transition-nested-pattern-shadow").Select(e => e.SourceText));
+        Assert.Contains(
+            "Payload.Variants.Wrap { I: Inner.Variants.Box { V: var V } } => (V > 100)",
+            emitted, StringComparison.Ordinal);
+        Assert.Contains(
+            "Payload.Variants.Wrap { I: Inner.Variants.Box { V: var V } } when (V > 100) => true",
+            emitted, StringComparison.Ordinal);
+        Assert.DoesNotContain("self.V > 100", emitted, StringComparison.Ordinal);
+    }
+
+    // -----------------------------------------------------------------------
     // Helpers
     // -----------------------------------------------------------------------
 
     private static readonly Lazy<Assembly> ShadowCompiled = new(() =>
         CompileToAssembly(File.ReadAllText(Path.Combine(
             AppContext.BaseDirectory, "snapshots", "transition-pattern-shadow.trulic"))));
+
+    private static readonly Lazy<Assembly> NestedShadowCompiled = new(() =>
+        CompileToAssembly(File.ReadAllText(Path.Combine(
+            AppContext.BaseDirectory, "snapshots", "transition-nested-pattern-shadow.trulic"))));
+
+    private static List<(string HintName, string SourceText)> EmitFixture(string fixture)
+    {
+        ModuleDecl module = TrulicParser.Parse(File.ReadAllText(
+            Path.Combine(AppContext.BaseDirectory, "snapshots", fixture + ".trulic")));
+        var errors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Unexpected analysis errors:\n" + string.Join("\n", errors.Select(d => $"  {d.Code}: {d.Message}")));
+        return CSharpEmitter.Emit(module).ToList();
+    }
 
     private const string ImportedEventLibrarySource = """
         module Alpha.Lib

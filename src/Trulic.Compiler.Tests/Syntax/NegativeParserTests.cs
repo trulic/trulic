@@ -1303,6 +1303,31 @@ module Test.Orders
             """);
     }
 
+    /// <summary>
+    /// A projection's <c>handles</c> target is a single type identifier: an
+    /// import alias or module path in front of it does not parse. Pinned
+    /// because <c>UfcsRewriter.LookupVariantFields</c> reads the union name
+    /// straight out of the index on the strength of it never being dotted.
+    /// </summary>
+    [Fact]
+    public void ProjectionHandles_AliasQualifiedUnion_Fails()
+    {
+        var diagnostics = AssertParseFailureWithDiagnostics("""
+            module Test.Bad
+            import Other.Lib as L
+            shape Dashboard { Count: Integer }
+            projection Dashboard handles L.OrderEvent {
+              init { Count: 0 }
+              when Submitted(evt) { return state; }
+            }
+            """);
+
+        var error = diagnostics.First(d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
+        Assert.Contains("projection `Dashboard`", error.Message, StringComparison.Ordinal);
+        Assert.True(error.Location.Line > 0 && error.Location.Column > 0);
+    }
+
     // #370: `rejects` in a projection verify is legal only when the projection
     // declares a rejection contract. Without one the fold is total, so a
     // rejection expectation can never be met — and the message must point at

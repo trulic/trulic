@@ -16,7 +16,8 @@ public static class EntityEmitter
         IReadOnlyList<string> identityFields,
         IReadOnlyList<TraitDecl>? traits = null,
         IReadOnlyDictionary<string, TagDecl>? tagDecls = null,
-        ParserEmitter.Registry? parserRegistry = null)
+        ParserEmitter.Registry? parserRegistry = null,
+        IReadOnlyList<CheckClause>? docChecks = null)
     {
         var sb = new StringBuilder();
         var name = decl.Name;
@@ -38,7 +39,7 @@ public static class EntityEmitter
             ? $" : {string.Join(", ", baseTypes)}"
             : "";
 
-        sb.Append(CommonEmitter.EmitXmlDocWithRemarks(decl.Doc, BuildRemarks(decl, identityFields)));
+        sb.Append(CommonEmitter.EmitXmlDocWithRemarks(decl.Doc, BuildRemarks(decl, identityFields, docChecks)));
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public sealed record {name}{typeParamStr}(");
         sb.AppendLine($"    {paramList}){baseClause}");
@@ -88,7 +89,8 @@ public static class EntityEmitter
     /// readably without needing Mermaid support.</summary>
     private static List<RemarksSection> BuildRemarks(
         EntityDecl decl,
-        IReadOnlyList<string> identityFields)
+        IReadOnlyList<string> identityFields,
+        IReadOnlyList<CheckClause>? docChecks)
     {
         var sections = new List<RemarksSection>();
         if (identityFields.Count > 0)
@@ -99,7 +101,7 @@ public static class EntityEmitter
         }
         sections.Add(new RemarksBulletSection(
             "Constraints",
-            [.. decl.Checks.Select(c => new RemarkBullet(null, CommonEmitter.FormatCheckClauseForDoc(c)))]));
+            [.. (docChecks ?? decl.Checks).Select(c => new RemarkBullet(null, CommonEmitter.FormatCheckClauseForDoc(c)))]));
         sections.Add(new RemarksBulletSection(
             "Examples",
             [.. decl.Examples.Select(e => new RemarkBullet(e.Name, e.Description ?? ""))]));

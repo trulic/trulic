@@ -1,4 +1,5 @@
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
 
 namespace Trulic.Compiler.Analysis;
 
@@ -28,6 +29,32 @@ internal static class UfcsRewriter
     private static IReadOnlyDictionary<(string Alias, string Function), string>? _aliasQualifiedFunctionClasses;
 
     /// <summary>
+    /// This module's own functions and the C# static class they are emitted
+    /// into (<c>{ShortName}Functions</c>). A UFCS call lowers a member access to
+    /// a BARE call (<c>value.Validate()</c> → <c>Validate(value)</c>), and a bare
+    /// name only resolves inside that class — so every emit target that is not
+    /// the functions class (an alias struct, a shape/entity record, a
+    /// <c>…Transitions</c> class, a projection class) needs the call qualified or
+    /// the emitted C# names nothing. Set only on the C# emission path, where the
+    /// emit target is known; the SMT/logic-hash and analysis paths leave it null
+    /// so the verification encoding and the logic hash never see the qualifier.
+    /// </summary>
+    [ThreadStatic]
+    private static string? _localFunctionClass;
+
+    [ThreadStatic]
+    private static HashSet<string>? _localFunctionNames;
+
+    /// <summary>
+    /// True while rewriting a declaration whose emitted code lands somewhere
+    /// OTHER than the module's functions class. Inside the functions class a
+    /// bare call already resolves to its sibling, so it is left alone and the
+    /// emitted function bodies are unchanged.
+    /// </summary>
+    [ThreadStatic]
+    private static bool _qualifyLocalCalls;
+
+    /// <summary>
     /// Maps each union name to its set of variant names, so a bare
     /// identifier pattern in a <c>match</c> arm (e.g. <c>Draft</c>) can be
     /// qualified to the C# type pattern <c>OrderStatus.Draft_</c>. Held in
@@ -53,9 +80,8 @@ internal static class UfcsRewriter
     /// The qualifiers that may legally precede <c>Union.Variant</c> in a match
     /// pattern: this module's own name, and for each import both the module
     /// path and its alias. A pattern qualified by anything else names a module
-    /// this one cannot see, and must be left alone so the foreign-variant
-    /// analyzer (TRULIC2098) reports it rather than have it silently re-rooted
-    /// onto the subject's union.
+    /// this one cannot see, and is left exactly as written so the emitted C#
+    /// still refuses it (see <see cref="HasVisibleQualifier"/>).
     /// </summary>
     [ThreadStatic]
     private static HashSet<string>? _visibleModuleQualifiers;
@@ -140,6 +166,9 @@ internal static class UfcsRewriter
             _csharpEmissionPath = false;
             _transitionFieldRefs = null;
             _aliasBaseByName = null;
+            _localFunctionClass = null;
+            _localFunctionNames = null;
+            _qualifyLocalCalls = false;
         }
     }
 
@@ -252,6 +281,20 @@ internal static class UfcsRewriter
         }
         _visibleModuleQualifiers = visibleQualifiers;
 
+        // The module's own functions, and the class they emit into. Read only by
+        // QualifyCrossModuleCall, and only for declarations that emit outside
+        // that class (see `_qualifyLocalCalls`).
+        if (_csharpEmissionPath)
+        {
+            var localNames = new HashSet<string>(
+                module.Declarations.OfType<FunctionDecl>().Select(f => f.Name), StringComparer.Ordinal);
+            if (localNames.Count > 0)
+            {
+                _localFunctionNames = localNames;
+                _localFunctionClass = EmittedTypeNames.FunctionsClass(module.Name);
+            }
+        }
+
         _codeGenPath = symbols is null;
         if (symbols is null)
         {
@@ -294,15 +337,26 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
-        return decl switch
+        // A function's body and checks emit INTO the module's functions class,
+        // where a bare call already resolves; every other declaration emits into
+        // a type of its own, where it does not.
+        _qualifyLocalCalls = decl is not FunctionDecl;
+        try
         {
-            FunctionDecl func => RewriteFunctionDecl(func, functionsByName, typeFieldsByName),
-            ShapeDecl shape => RewriteShapeDecl(shape, functionsByName, typeFieldsByName),
-            EntityDecl entity => RewriteEntityDecl(entity, functionsByName, typeFieldsByName),
-            ProjectionDecl projection => RewriteProjectionDecl(projection, functionsByName, typeFieldsByName),
-            TypeAliasDecl alias => RewriteTypeAliasDecl(alias, functionsByName, typeFieldsByName),
-            _ => decl,
-        };
+            return decl switch
+            {
+                FunctionDecl func => RewriteFunctionDecl(func, functionsByName, typeFieldsByName),
+                ShapeDecl shape => RewriteShapeDecl(shape, functionsByName, typeFieldsByName),
+                EntityDecl entity => RewriteEntityDecl(entity, functionsByName, typeFieldsByName),
+                ProjectionDecl projection => RewriteProjectionDecl(projection, functionsByName, typeFieldsByName),
+                TypeAliasDecl alias => RewriteTypeAliasDecl(alias, functionsByName, typeFieldsByName),
+                _ => decl,
+            };
+        }
+        finally
+        {
+            _qualifyLocalCalls = false;
+        }
     }
 
     private static Dictionary<string, TypeRef> NewScope() =>
@@ -700,10 +754,10 @@ internal static class UfcsRewriter
         var payload = LookupVariantFields(projection.EventUnion.Name, handler.EventVariantName);
         if (payload is null)
         {
-            // The event union is not visible here (an unresolved or
-            // alias-qualified `handles` target). Fall back to the bare variant
-            // name: nothing can resolve through it, which is the same
-            // conservative pass-through as before.
+            // The event union is not visible here — an unresolved `handles`
+            // target, or one whose module this rewrite was not given. Fall back
+            // to the bare variant name: nothing can resolve through it, which is
+            // the same conservative pass-through as before.
             scope[handler.BindingName] = TypeRef.Simple(handler.EventVariantName);
             return handler with
             {
@@ -729,27 +783,12 @@ internal static class UfcsRewriter
     /// <summary>
     /// The declared payload fields of <paramref name="variantName"/> in
     /// <paramref name="unionName"/>, or null when the union or the variant is
-    /// not visible. The union may be written alias-qualified
-    /// (<c>handles L.Events</c>), so the last dotted segment is tried as well —
-    /// the index is keyed by declared union name.
+    /// not visible. A projection's <c>handles</c> target is a single type
+    /// identifier — <c>handles L.Events</c> does not parse (TRULIC1001) — so the
+    /// name is always undotted and matches the index's key directly.
     /// </summary>
     private static IReadOnlyList<FieldDecl>? LookupVariantFields(string unionName, string variantName)
-    {
-        if (_variantDomains is null)
-            return null;
-
-        var domain = _variantDomains.DomainOf(unionName);
-        if (domain is null)
-        {
-            var lastDot = unionName.LastIndexOf('.');
-            if (lastDot < 0)
-                return null;
-            domain = _variantDomains.DomainOf(unionName.Substring(lastDot + 1));
-            if (domain is null)
-                return null;
-        }
-        return domain.PayloadOf(variantName);
-    }
+        => _variantDomains?.DomainOf(unionName)?.PayloadOf(variantName);
 
     /// <summary>
     /// A refined alias's <c>check</c> clauses range over the implicit subject
@@ -861,14 +900,28 @@ internal static class UfcsRewriter
                 // scoped value as the same UFCS form; the receiver-type guard in
                 // TryRewriteUfcsCall keeps module/type qualifiers (whose head is
                 // not a value) from lowering.
-                if (target is QualifiedIdentifierExpr { Parts.Count: 2 } qualifiedTarget &&
-                    TryRewriteUfcsCall(
-                        new MemberAccessExpr(
-                            new IdentifierExpr(qualifiedTarget.Parts[0], qualifiedTarget.Location),
-                            qualifiedTarget.Parts[1], qualifiedTarget.Location),
-                        arguments, scope, functionsByName, typeFieldsByName, out var qualifiedUfcs))
+                if (target is QualifiedIdentifierExpr { Parts.Count: 2 } qualifiedTarget)
                 {
-                    return qualifiedUfcs is CallExpr qufcsCall ? QualifyCrossModuleCall(qufcsCall) : qualifiedUfcs;
+                    // The receiver is TYPED from the raw identifier — scope is
+                    // keyed by the source name — but EMITTED through the
+                    // expression walk. Inside a transition an unqualified shape
+                    // field must reach the generated method's `self`, and
+                    // lowering `V.BigEnough()` straight to `BigEnough(V)`
+                    // skipped that rewrite, emitting a receiver the transitions
+                    // class has no name for (CS0103). The member-access spelling
+                    // never had this hole: its receiver arrives already
+                    // rewritten.
+                    var receiver = new IdentifierExpr(qualifiedTarget.Parts[0], qualifiedTarget.Location);
+                    if (TryRewriteUfcsCall(
+                            new MemberAccessExpr(receiver, qualifiedTarget.Parts[1], qualifiedTarget.Location),
+                            arguments, scope, functionsByName, typeFieldsByName, out var qualifiedUfcs))
+                    {
+                        if (qualifiedUfcs is not CallExpr qufcsCall)
+                            return qualifiedUfcs;
+                        var loweredArguments = new List<AstNode>(qufcsCall.Arguments);
+                        loweredArguments[0] = RewriteExpr(receiver, scope, functionsByName, typeFieldsByName);
+                        return QualifyCrossModuleCall(qufcsCall with { Arguments = loweredArguments });
+                    }
                 }
 
                 return QualifyCrossModuleCall(call with { Target = target, Arguments = arguments });
@@ -1179,9 +1232,9 @@ internal static class UfcsRewriter
         // The prefix must itself name a module this one can SEE — its own name,
         // an imported module path, or an import alias. Accepting any prefix
         // would re-root `Gamma.Other.Ev.Started`, naming a union of a module
-        // that was never imported, onto the subject's own `Ev` — it would
-        // compile clean and suppress TRULIC2098, which is precisely the
-        // silent-wrong-answer this branch exists to avoid.
+        // that was never imported, onto the subject's own `Ev`: the emitted C#
+        // would then compile clean and match `Beta.Main.Ev.Started`, silently
+        // answering a question the source did not ask.
         // `Union.Variants.Variant` is left alone: its owner segment is
         // `Variants`, never a union name, so the rewrite stays idempotent.
         if (pattern is QualifiedIdentifierExpr { Parts.Count: >= 2 } qid
@@ -1365,8 +1418,21 @@ internal static class UfcsRewriter
     /// True when the segments left of <c>Union.Variant</c> name a module this
     /// one can see. Two segments (<c>Union.Variant</c>) carry no qualifier and
     /// are always fine. Anything longer must join to this module's own name, an
-    /// imported module path, or an import alias — otherwise the pattern names a
-    /// module that was never imported and must be left for TRULIC2098.
+    /// imported module path, or an import alias.
+    /// <para>
+    /// A prefix naming a module that was never imported is left verbatim, which
+    /// keeps the emitted C# — and only the emitted C# — as the thing that
+    /// refuses it: <c>Gamma.Other.Ev.Started</c> over a local <c>Ev</c> subject
+    /// passes <c>compile check</c> and fails at Roslyn (<c>CS0029 Cannot
+    /// implicitly convert type 'Gamma.Other.Ev' to 'Beta.Main.Ev'</c>).
+    /// TRULIC2098 does NOT cover this spelling: it judges a pattern against the
+    /// unions of the import closure, and an unimported module contributes none,
+    /// so the analyzer cannot claim the variant belongs to any union it knows —
+    /// it stays silent by design (that class is #592's). Rewriting the pattern
+    /// anyway would replace a Roslyn refusal with a clean compile of the wrong
+    /// branch, so this guard exists to preserve the refusal, not to hand the
+    /// case to an analyzer that would take it.
+    /// </para>
     /// </summary>
     private static bool HasVisibleQualifier(IReadOnlyList<string> parts)
     {
@@ -1384,6 +1450,14 @@ internal static class UfcsRewriter
     /// (<c>Wrapped(V)</c>) and the assigned values of a named-record pattern
     /// (<c>Rect { Width: w }</c>). The wildcard binds nothing, and literal or
     /// comparison sub-patterns are not bindings.
+    /// <para>
+    /// Sub-patterns NEST — <c>Wrap(Box(V))</c>, <c>Rect { Corner: Point(X) }</c>
+    /// — and a nested binder shadows an enclosing shape field exactly as a
+    /// top-level one does, so the walk recurses through every sub-pattern
+    /// position instead of reading one level. Field names are uppercase and
+    /// <c>let</c>/lambda parameters are lowercase-only, which makes a nested
+    /// positional binder the one binder that can collide with a field.
+    /// </para>
     /// </summary>
     private static void CollectPatternBindings(AstNode pattern, List<string> into)
     {
@@ -1391,13 +1465,21 @@ internal static class UfcsRewriter
         {
             case CallExpr call:
                 foreach (var argument in call.Arguments)
+                {
                     if (argument is IdentifierExpr { Name: not "_" } positional)
                         into.Add(positional.Name);
+                    else
+                        CollectPatternBindings(argument, into);
+                }
                 break;
             case ConstructExpr ctor:
                 foreach (var assignment in ctor.Assignments)
+                {
                     if (assignment.Value is IdentifierExpr { Name: not "_" } named)
                         into.Add(named.Name);
+                    else
+                        CollectPatternBindings(assignment.Value, into);
+                }
                 break;
         }
     }
@@ -1445,14 +1527,30 @@ internal static class UfcsRewriter
         TypeRef.StructurallyEquals(left, right);
 
     /// <summary>
-    /// On the code-gen path, qualifies a call to a function imported from
-    /// another module with the C# static class that function is emitted into.
-    /// A bare <c>Clamp(...)</c> becomes <c>SharedFunctions.Clamp(...)</c>; an
-    /// alias-qualified <c>Shared.Clamp(...)</c> is rewritten the same way.
-    /// Without this the emitted call references a name that does not exist in
-    /// the consuming module's namespace. Calls to local functions and to
-    /// union-variant constructors are left untouched. A no-op when no
-    /// cross-module context is active (semantic analysis, test emitter).
+    /// Qualifies a bare call target with the C# static class the called function
+    /// is emitted into, so the emitted call names something that exists at the
+    /// site it is emitted at.
+    /// <list type="bullet">
+    ///   <item>An IMPORTED function: <c>Clamp(...)</c> →
+    ///   <c>SharedFunctions.Clamp(...)</c>, and the alias-qualified
+    ///   <c>Shared.Clamp(...)</c> the same way. Without this the emitted call
+    ///   references a name absent from the consuming module's namespace.</item>
+    ///   <item>A function of THIS module, when the emit target is not this
+    ///   module's own functions class (<see cref="_qualifyLocalCalls"/>):
+    ///   <c>Validate(value)</c> → <c>OrdersFunctions.Validate(value)</c>. UFCS
+    ///   lowering turns a member access into a bare call, and a bare call
+    ///   resolves only inside the functions class — inside an alias struct,
+    ///   a shape/entity record, a transitions class or a projection it named
+    ///   nothing (CS0103), or, worse, bound to a same-named member of the
+    ///   emitted type itself: an alias's own generated
+    ///   <c>static bool Validate(TBase)</c> swallowed a lowered call to a
+    ///   user function named <c>Validate</c> and recursed until the stack
+    ///   overflowed.</item>
+    /// </list>
+    /// Calls to union-variant constructors (always qualified by their union) are
+    /// untouched. A no-op when no emission context is active (semantic analysis,
+    /// SMT VC generation, logic hashing, test emitter), so neither name
+    /// resolution nor the verification encoding sees the qualifier.
     /// </summary>
     private static CallExpr QualifyCrossModuleCall(CallExpr call)
     {
@@ -1464,6 +1562,17 @@ internal static class UfcsRewriter
                 return call with
                 {
                     Target = new QualifiedIdentifierExpr([functionsClass, id.Name], id.Location),
+                };
+
+            case IdentifierExpr localId
+                when _qualifyLocalCalls
+                    && _localFunctionClass is not null
+                    && _localFunctionNames is not null
+                    && _localFunctionNames.Contains(localId.Name):
+                return call with
+                {
+                    Target = new QualifiedIdentifierExpr(
+                        [_localFunctionClass, localId.Name], localId.Location),
                 };
 
             case QualifiedIdentifierExpr qid

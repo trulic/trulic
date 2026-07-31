@@ -49,6 +49,13 @@ public static class CSharpEmitter
             ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
         var (importedFunctionClasses, aliasQualifiedFunctionClasses) =
             BuildCrossModuleFunctionContext(module, allModules, lookupForNamespaces, config);
+        // The rewrite below lowers UFCS calls and qualifies them into the class
+        // they are emitted from — right for the emitted code, wrong for a doc
+        // comment, which must read like the source. Keep the source spelling of
+        // every declaration's `check` clauses so the rendered <remarks> matches
+        // what the author wrote (and what the Markdown/JSON doc artifacts, which
+        // never see this rewrite, already render).
+        var sourceChecks = BuildSourceCheckIndex(module);
         module = UfcsRewriter.RewriteModule(
             module,
             allModules: allModules,
@@ -143,7 +150,7 @@ public static class CSharpEmitter
         // Emit type aliases
         foreach (var decl in types)
         {
-            var body = TypeEmitter.Emit(decl, parserRegistry);
+            var body = TypeEmitter.Emit(decl, parserRegistry, DocChecks(sourceChecks, decl.Name));
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 
@@ -202,7 +209,7 @@ public static class CSharpEmitter
         foreach (var decl in shapes)
         {
             var sb = new StringBuilder();
-            sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry));
+            sb.Append(ShapeEmitter.Emit(decl, traits, tagLookup, parserRegistry, DocChecks(sourceChecks, decl.Name)));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -225,7 +232,8 @@ public static class CSharpEmitter
             var identityFields = EntityIdentityAnalyzer.ResolveForCodeGen(decl);
 
             var sb = new StringBuilder();
-            sb.Append(EntityEmitter.Emit(decl, identityFields, traits, tagLookup, parserRegistry));
+            sb.Append(EntityEmitter.Emit(
+                decl, identityFields, traits, tagLookup, parserRegistry, DocChecks(sourceChecks, decl.Name)));
 
             // Append transition methods if present
             if (decl.Transitions is not null)
@@ -363,6 +371,34 @@ public static class CSharpEmitter
             ? EmitNamespaceResolver.Resolve(imported, config)
             : modulePath;
     }
+
+    /// <summary>
+    /// The <c>check</c> clauses each shape / entity / type alias declares, as
+    /// written — captured BEFORE the UFCS rewrite so doc rendering can use the
+    /// source spelling. Keyed by declaration name; shapes, entities and aliases
+    /// share one name space within a module, so one index covers all three.
+    /// </summary>
+    private static Dictionary<string, IReadOnlyList<CheckClause>> BuildSourceCheckIndex(ModuleDecl module)
+    {
+        var index = new Dictionary<string, IReadOnlyList<CheckClause>>(StringComparer.Ordinal);
+        foreach (var decl in module.Declarations)
+        {
+            var (name, checks) = decl switch
+            {
+                ShapeDecl s => (s.Name, (IReadOnlyList<CheckClause>?)s.Checks),
+                EntityDecl e => (e.Name, e.Checks),
+                TypeAliasDecl a => (a.Name, a.Checks),
+                _ => (null, null),
+            };
+            if (name is not null && checks is not null)
+                index[name] = checks;
+        }
+        return index;
+    }
+
+    private static IReadOnlyList<CheckClause>? DocChecks(
+        Dictionary<string, IReadOnlyList<CheckClause>> index, string declName) =>
+        index.TryGetValue(declName, out var checks) ? checks : null;
 
     /// <summary>
     /// Builds the cross-module call-qualification context for <paramref name="module"/>.
