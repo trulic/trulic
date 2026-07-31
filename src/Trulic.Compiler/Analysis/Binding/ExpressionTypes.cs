@@ -21,15 +21,30 @@ internal static class ExpressionTypes
     /// <summary>
     /// The declared type name of <paramref name="node"/> under
     /// <paramref name="scope"/>, or null when it isn't resolvable — a bare
-    /// identifier resolves through the scope; a member / qualified path through
-    /// the field and variant-payload indices; numeric arithmetic (<c>+ - *</c>
-    /// and unary <c>-</c>) to its WIDENED base primitive (never a refined alias
-    /// — arithmetic doesn't preserve a refinement, and Trulic widens to
-    /// Decimal/Money when either operand does, mirroring
-    /// <c>NumericNarrowingAnalyzer</c>); a literal by its kind. Plain and
-    /// <c>rounded</c> division are deliberately NOT typed: the SMT encoder
-    /// cannot encode them, so a column defined by one must refuse honestly
-    /// rather than reason over a value disconnected from its definition.
+    /// identifier resolves through the scope (which is where a <c>let</c>
+    /// binding's inferred type arrives, threaded by <see cref="BoundSites"/> via
+    /// <see cref="InferLetType"/>); a member / qualified path through the field
+    /// and variant-payload indices; a CALL through the callee's declared return
+    /// type (<see cref="ModuleAnalysis.CallReturnTypeName"/>); numeric
+    /// arithmetic (<c>+ - *</c> and unary <c>-</c>) to its WIDENED base
+    /// primitive (never a refined alias — arithmetic doesn't preserve a
+    /// refinement, and Trulic widens to Decimal/Money when either operand does,
+    /// mirroring <c>NumericNarrowingAnalyzer</c>); a comparison, a logical
+    /// connective, or <c>!</c> to <c>Boolean</c>, which those operators yield
+    /// for every operand type; a literal by its kind. Plain and <c>rounded</c>
+    /// division are deliberately NOT typed: the SMT encoder cannot encode them,
+    /// so a column defined by one must refuse honestly rather than reason over a
+    /// value disconnected from its definition.
+    /// <para>
+    /// Typing a call and a comparison is what lets a consumer answer for the
+    /// subjects #603 lists — <c>match StatusOf(n)</c>, <c>match (x &gt; 0)</c>,
+    /// <c>let t = s; match t</c>. It is DECLARED-type propagation, never
+    /// inference from context: an unresolvable callee, an ambiguous or generic
+    /// return type, and an untypeable <c>let</c> initializer all stay null so
+    /// the consumer declines rather than guesses (the twin fixtures on
+    /// <c>TransitionAnalyzer.CheckGuardedArmTotality</c> show why guessing has
+    /// no sound form).
+    /// </para>
     /// </summary>
     public static string? ResolveDeclaredType(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
@@ -64,6 +79,21 @@ internal static class ExpressionTypes
             }
             case UnaryExpr { Operator: "-" } neg:
                 return BaseTypeOf(neg.Operand, scope, analysis);
+            // Relational, equality and logical operators yield Boolean whatever
+            // their operands are, so the result type is known even when the
+            // operands are not. Deliberately the BASE primitive and not a
+            // refined alias: a comparison's result is a fresh Boolean, carrying
+            // no refinement of either side.
+            case BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" }:
+            case UnaryExpr { Operator: "!" }:
+                return "Boolean";
+            case CallExpr call:
+                // The callee's DECLARED return type. Null for anything that is
+                // not a resolvable, non-generic, unambiguous function spelling —
+                // including a variant construction (`Status.Draft(1)`), whose
+                // value type is the union rather than the written path, and an
+                // intrinsic.
+                return analysis.CallReturnTypeName(call.Target);
             case ConstructExpr ctor:
                 // A construction's declared type is the one the author WROTE —
                 // `Doc { … }` denotes a `Doc`. Typed only when the name

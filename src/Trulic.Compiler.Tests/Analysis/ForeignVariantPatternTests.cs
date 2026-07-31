@@ -459,12 +459,13 @@ public class ForeignVariantPatternTests
     }
 
     [Fact]
-    public void UnpinnableSubject_StaysSilent_NeverGuessesTheUnion()
+    public void CallResultSubject_IsPinnedByTheDeclaredReturnType_AndFlagged()
     {
-        // The subject is a call result, so no declared type pins its union.
-        // Per the #598 rule the analyzer must NOT infer the subject's union
-        // from the arm names — it stays silent instead.
-        Assert.Empty(Foreign("""
+        // #603: the subject is a call, and a call's declared return type is now
+        // read by the binder — so the subject IS pinned and the dead
+        // `Other.Nix` arm is flagged. Still not INFERRED from the arm names:
+        // the union comes from `Pick`'s declaration.
+        var diag = Assert.Single(Foreign("""
             module Test.Foreign
             union Other {
               Nix
@@ -479,6 +480,36 @@ public class ForeignVariantPatternTests
             }
             pure Handle(n: Integer): Integer {
               return match Pick(n) {
+                Other.Nix => 1
+                _ => 0
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, diag.Code);
+        Assert.Contains("'Nix'", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("'Other'", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("'Ev'", diag.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnpinnableSubject_StaysSilent_NeverGuessesTheUnion()
+    {
+        // The residual: a callee nothing declares leaves the subject untyped, so
+        // no declared type pins its union. Per the #598/#603 rule the analyzer
+        // must NOT infer the subject's union from the arm names — it stays
+        // silent instead.
+        Assert.Empty(Foreign("""
+            module Test.Foreign
+            union Other {
+              Nix
+              Bump
+            }
+            union Ev {
+              Reset
+              Bump
+            }
+            pure Handle(n: Integer): Integer {
+              return match Nowhere(n) {
                 Other.Nix => 1
                 _ => 0
               };

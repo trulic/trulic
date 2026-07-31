@@ -2418,7 +2418,7 @@ match n {
 
 `TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
 
-`TRULIC2097` is checked only where the compiler can **positively type the subject** — a parameter or field whose declared type resolves. What closes the match then depends on that type:
+`TRULIC2097` is checked only where the compiler can **positively type the subject**. What closes the match then depends on that type:
 
 | subject type | closed by |
 | :--- | :--- |
@@ -2426,11 +2426,18 @@ match n {
 | `Boolean` (including an alias of it, `type Flag: Boolean`) | unguarded `true` **and** `false` |
 | any other resolved type — `Integer`, `String`, `Decimal`, a shape or entity, and fields thereof | an unguarded `_` only; literal arms cannot cover an open domain |
 
-There the rule is sound in both directions: a genuine gap fires, a genuine cover stays silent.
+A subject's declared type propagates through the constructs that carry one, so all of these are typed and checked:
 
-Every other subject is **skipped**, not guessed at — a computed subject (`match (x > 0)`), a call result (`match StatusOf(n)`), a `let` binding, or a union reached only through an alias (`type Doc: DocStatus`), whose variants are deliberately not enumerated. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.**
+| subject | typed by |
+| :--- | :--- |
+| a parameter or a field path (`s`, `h.S`) | its declaration |
+| a call result (`StatusOf(n)`) | the callee's declared return type, local or imported |
+| a comparison or connective (`x > 0`, `a && b`, `!a`) | `Boolean`, whatever the operands are |
+| a `let` binding (`let t = s;`) | its annotation, else its initializer's type — through as many hops as it takes |
 
-The restriction is not an oversight. The subject's union cannot be recovered from the arm names, because two modules identical but for one type name can present the same arm names over the same visible unions while one match is total and the other is not:
+A subject that has **no declared type to read** is skipped, not guessed at: an unresolvable callee, a callee whose name two visible modules claim with different return types, a generic return type (`Option<T>`, `Result<T, E>`), a division, a lambda parameter, a `let` whose initializer is itself untypeable, or a union reached only through an alias (`type Doc: DocStatus`), whose variants are deliberately not enumerated. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.** Over-firing a non-overridable error is the worse failure, so the rule declines.
+
+Reading the type is load-bearing, and *inferring* it is not an option. The subject's union cannot be recovered from the arm names, because two modules identical but for one type name can present the same arm names over the same visible unions while one match is total and the other is not:
 
 ```trulic ignore
 union Sm { Draft, Active }
@@ -2445,7 +2452,7 @@ match StatusOf(n) {
 }
 ```
 
-No rule over inferred candidates can accept the first and reject the second. Since the code is non-overridable, an inferential rule would either refuse a total match with no way to silence it, or certify a non-total one — and which it did could be flipped by an unrelated declaration elsewhere in the module. Skipping is the only sound option until subjects are typed through calls and bindings.
+No rule over inferred candidates can accept the first and reject the second, and which one it accepted could be flipped by an unrelated declaration elsewhere in the module. Reading `StatusOf`'s declared return type separates them for the only reason that can: the type is determined, never chosen.
 
 **TRULIC2077 vs TRULIC2030: two codes, one escalatable.** Both of *these* are warnings by default (unlike `TRULIC2097` above), and they sit on opposite sides of a **decidability boundary**, which is why they are separate codes:
 

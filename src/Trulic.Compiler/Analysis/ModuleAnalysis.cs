@@ -140,6 +140,16 @@ internal sealed class ModuleAnalysis
     private readonly IReadOnlyCollection<string> _declaredAggregates;
     private readonly IReadOnlyCollection<string> _declaredNonAggregates;
 
+    // Declared RETURN type name per callable spelling this module can write:
+    // its own functions by bare name, and each DIRECT import's functions by
+    // bare name and by every qualifier form the import admits (the `as` alias,
+    // the module path's last segment, the full module path — the same three
+    // `QualifiedNameStripper` strips at emit). Poison-on-conflict: a spelling
+    // two visible functions claim with DIFFERENT declared return types, or one
+    // whose return type is GENERIC, is removed so the call un-types and every
+    // consumer refuses honestly rather than reason over the wrong domain (#603).
+    private readonly IReadOnlyDictionary<string, string> _callReturnTypes;
+
     private ModuleAnalysis(
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<string, TypeAliasDecl> aliases,
@@ -154,7 +164,8 @@ internal sealed class ModuleAnalysis
         IReadOnlyDictionary<string, AggregateEquality> equalityModels,
         IReadOnlyCollection<string> ambiguousAggregates,
         IReadOnlyCollection<string> declaredAggregates,
-        IReadOnlyCollection<string> declaredNonAggregates)
+        IReadOnlyCollection<string> declaredNonAggregates,
+        IReadOnlyDictionary<string, string> callReturnTypes)
     {
         FunctionsByName = functions;
         AliasesByName = aliases;
@@ -170,6 +181,7 @@ internal sealed class ModuleAnalysis
         _ambiguousAggregates = ambiguousAggregates;
         _declaredAggregates = declaredAggregates;
         _declaredNonAggregates = declaredNonAggregates;
+        _callReturnTypes = callReturnTypes;
     }
 
     /// <summary>
@@ -630,7 +642,80 @@ internal sealed class ModuleAnalysis
         return new ModuleAnalysis(
             functions, aliases, fieldTypes, fieldAliasBase, allAliases, ambiguousFieldAliases,
             variantPositional, variantNamed, ownerPositional, ownerNamed,
-            equalityModels, ambiguousAggregates, declaredAggregates, declaredNonAggregates);
+            equalityModels, ambiguousAggregates, declaredAggregates, declaredNonAggregates,
+            BuildCallReturnTypes(module, byName));
+    }
+
+    /// <summary>
+    /// Indexes the declared RETURN type of every function this module can NAME,
+    /// under every spelling it can write it: its own by bare name, a directly
+    /// imported one by bare name and by each qualifier the import admits (its
+    /// <c>as</c> alias, the module path's last segment, the full module path).
+    /// Direct imports only — imports are not transitive, so a module cannot call
+    /// what its dependency imports.
+    /// <para>
+    /// Two rules keep this an evidence index rather than a guess, both matching
+    /// the poison-on-conflict discipline of the field / variant indices:
+    /// a spelling claimed by two visible functions with DIFFERENT declared
+    /// return types is REMOVED (the bare name cannot say which was meant), and a
+    /// GENERIC return type (<c>Result&lt;Doc, E&gt;</c>, <c>Option&lt;T&gt;</c>)
+    /// is never indexed at all. Dropping the type arguments the way the field
+    /// index does would hand consumers the bare constructor name — and a match
+    /// on an <c>Option</c>-returning call would then read as an OPEN domain
+    /// whose <c>Some</c>/<c>None</c> arms cannot close it, manufacturing a
+    /// non-overridable TRULIC2097 on a total match. A generic call therefore
+    /// un-types, exactly as it did before this index existed.
+    /// </para>
+    /// </summary>
+    private static Dictionary<string, string> BuildCallReturnTypes(
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+    {
+        var returns = new Dictionary<string, string>(StringComparer.Ordinal);
+        var poisoned = new HashSet<string>(StringComparer.Ordinal);
+
+        void Offer(string key, FunctionDecl fn)
+        {
+            // A generic return type poisons its spelling rather than being
+            // skipped: skipping would let a same-named non-generic sibling
+            // answer for a call that might have meant this one.
+            if (fn.ReturnType.TypeArgs.Count > 0)
+            {
+                poisoned.Add(key);
+                return;
+            }
+            if (returns.TryGetValue(key, out var seen))
+            {
+                if (!string.Equals(seen, fn.ReturnType.Name, StringComparison.Ordinal))
+                    poisoned.Add(key);
+                return;
+            }
+            returns[key] = fn.ReturnType.Name;
+        }
+
+        foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+            Offer(fn.Name, fn);
+
+        foreach (var import in module.Imports)
+        {
+            if (!byName.TryGetValue(import.ModulePath, out var source)
+                || ReferenceEquals(source, module))
+            {
+                continue;
+            }
+            var lastSegment = import.ModulePath.Split('.').Last();
+            foreach (var fn in source.Declarations.OfType<FunctionDecl>())
+            {
+                Offer(fn.Name, fn);
+                Offer(import.ModulePath + "." + fn.Name, fn);
+                Offer(lastSegment + "." + fn.Name, fn);
+                if (import.Alias is { } alias)
+                    Offer(alias + "." + fn.Name, fn);
+            }
+        }
+
+        foreach (var key in poisoned)
+            returns.Remove(key);
+        return returns;
     }
 
     /// <summary>Rendered declared type, type arguments included, so
@@ -651,6 +736,31 @@ internal sealed class ModuleAnalysis
     /// name is ambiguity-poisoned (<see cref="IsAmbiguousAggregate"/>), so the
     /// caller refuses instead of expanding the wrong structure.
     /// </summary>
+    /// <summary>
+    /// The declared return type name of the function a call target names, or
+    /// <see langword="null"/> when the target is not a function spelling this
+    /// module can resolve to exactly one declared return type — an unknown or
+    /// ambiguity-poisoned name, a generic-returning function, a variant
+    /// constructor (<c>Status.Draft(1)</c>), an intrinsic, or a computed
+    /// callee. Declined, never guessed: a consumer that cannot type a call
+    /// refuses honestly.
+    /// <para>
+    /// This answers about the DECLARATION, so a function's kind is irrelevant —
+    /// an <c>extern</c> and a non-<c>pure</c> function declare their return type
+    /// exactly as a <c>pure</c> one does, and callers reasoning about
+    /// purity/effects (<c>ProofRefusalPredicate</c>) ask that question
+    /// separately.
+    /// </para>
+    /// </summary>
+    public string? CallReturnTypeName(AstNode target) => target switch
+    {
+        IdentifierExpr id =>
+            _callReturnTypes.TryGetValue(id.Name, out var bare) ? bare : null,
+        QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
+            _callReturnTypes.TryGetValue(string.Join(".", q.Parts), out var qualified) ? qualified : null,
+        _ => null,
+    };
+
     public AggregateEquality? AggregateEqualityFor(string typeName) =>
         _equalityModels.TryGetValue(typeName, out var model) ? model : null;
 

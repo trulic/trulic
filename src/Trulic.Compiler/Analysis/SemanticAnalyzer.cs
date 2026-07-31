@@ -312,7 +312,12 @@ public sealed class SemanticAnalyzer
             // transition-arrow checks / payloads / with-updates are walked too —
             // positions the per-declaration walk missed, where a guarded closing
             // arm shipped undiagnosed and threw at runtime.
-            AddModuleDiagnostics(module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(module, table));
+            // #603: the analysis set is passed so a subject typed across the
+            // import boundary (a call to an imported function, a field of an
+            // imported shape) resolves rather than declining.
+            AddModuleDiagnostics(
+                module.Name,
+                TransitionAnalyzer.CheckMatchExhaustiveness(module, table, rewrittenModules));
             // #597: a match arm / table row pattern naming a variant of some
             // OTHER union than the subject's. Same roots, same positively-typed
             // subject discipline — but a hard error, because the branch is dead
