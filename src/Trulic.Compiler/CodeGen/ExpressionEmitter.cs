@@ -465,7 +465,7 @@ public static class ExpressionEmitter
                 ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                 : null;
             var names = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var name in DeclaredTypeNames(source))
+            foreach (var name in EmittedTypeNames.DeclaredIn(source))
                 if (selected is null || selected.Contains(name))
                     names.Add(name);
             if (names.Count == 0)
@@ -499,26 +499,6 @@ public static class ExpressionEmitter
         }
 
         return map;
-    }
-
-    /// <summary>Every declaration of <paramref name="module"/> that emits a
-    /// named C# type. Mirrors <c>CrossModuleGraph.CollectDeclaredTypeNames</c>;
-    /// functions are excluded because a qualified call is resolved upstream by
-    /// <c>UfcsRewriter</c> against the imported module's functions class.</summary>
-    private static IEnumerable<string> DeclaredTypeNames(Ast.ModuleDecl module)
-    {
-        foreach (var decl in module.Declarations)
-        {
-            switch (decl)
-            {
-                case Ast.TypeAliasDecl t: yield return t.Name; break;
-                case Ast.TraitDecl tr: yield return tr.Name; break;
-                case Ast.UnionDecl u: yield return u.Name; break;
-                case Ast.ErrorDecl e: yield return e.Name; break;
-                case Ast.ShapeDecl s: yield return s.Name; break;
-                case Ast.EntityDecl en: yield return en.Name; break;
-            }
-        }
     }
 
     /// <summary>

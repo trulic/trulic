@@ -5,22 +5,33 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.Analysis.Binding;
 
 /// <summary>
-/// Every value name a module BINDS anywhere: the root scopes
-/// <see cref="CodeRootEnumerator"/> reports (parameters, shape / entity fields,
-/// transition-entry parameters, <c>value</c>, <c>state</c>, a projection
-/// handler's event binding) plus the interior binders reached through
-/// <see cref="AstWalk.Children"/> (<c>let</c> locals, lambda parameters, match
-/// and decision-table pattern binders).
+/// Every value name a module BINDS anywhere.
 /// <para>
-/// Deliberately OVER-APPROXIMATE, in the same spirit as
-/// <see cref="FreeIdentifiers"/>: pattern heads are collected wholesale, and
-/// scoping is flattened to the module rather than tracked per position. The one
-/// consumer — the emitter's import-qualifier strip (#593) — uses this to answer
-/// "could this dotted name's head be a value rather than a module qualifier?",
-/// where a wrong NO is a silently mis-bound reference and a wrong YES only
-/// declines an optimisation. Over-approximating is therefore the safe
-/// direction, and a name that is both bound and an import qualifier is refused
-/// rather than guessed.
+/// This walk knows <b>no binder kinds of its own</b>, by design. Roots come
+/// from <see cref="ExpressionRootEnumerator"/> and interior binders from
+/// <see cref="BoundSites.BindersUnder"/> — the single owner of let-shadowing,
+/// lambda parameters, match-arm payload bindings and table-row bindings. A new
+/// binder kind is picked up here the moment <see cref="BoundSites"/> threads
+/// it, with nothing to keep in step; the walker convergence gate
+/// (<c>BindingWalkConvergenceTests</c>) is what keeps that promise.
+/// </para>
+/// <para>
+/// The roots are <see cref="ExpressionRootEnumerator"/>'s, NOT
+/// <see cref="CodeRootEnumerator"/>'s. The question here is "what does the
+/// module bind in the text an emitter will lower", and that includes
+/// <c>verify</c> rows, which <c>ManifestEmitter</c> lowers through the very
+/// <c>ExpressionEmitter</c> that consumes this answer. Reading VC roots instead
+/// made a <c>match</c> binder inside a verify input invisible, and the strip
+/// below then mangled the row into a constant (#616 review).
+/// </para>
+/// <para>
+/// The result is deliberately OVER-APPROXIMATE — module-wide rather than
+/// per-position — in the same spirit as <see cref="FreeIdentifiers"/>. Its one
+/// consumer, the emitter's import-qualifier strip (#593), asks "could this
+/// dotted name's head be a value rather than a module qualifier?", where a
+/// wrong NO silently re-binds a reference and a wrong YES only declines the
+/// strip, leaving the qualified form to fail loudly at the host compiler.
+/// Over-approximating is therefore the only safe direction.
 /// </para>
 /// </summary>
 internal static class BoundNames
@@ -31,12 +42,9 @@ internal static class BoundNames
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
 
-        // Fields are bindings whether or not their owner lowers a code root: a
-        // shape with no `check` and no transitions has no root, yet its fields
-        // still root member paths in a verify predicate the manifest emits.
-        // Asking the declaration is not re-deriving scope — it is the same
-        // fact CodeRootEnumerator.FieldScope reads, just not gated on a root
-        // existing.
+        // Fields are bindings whether or not their owner carries any expression:
+        // a shape with no `check` and no transitions has no root at all, yet its
+        // fields still root member paths in a manifest verify predicate.
         foreach (var decl in module.Declarations)
         {
             var fields = decl switch
@@ -50,47 +58,20 @@ internal static class BoundNames
                 names.Add(field.Name);
         }
 
-        foreach (var root in CodeRootEnumerator.Enumerate(module))
+        // The binder sink is SYNTACTIC (see BoundSites.BindersUnder), so the
+        // names it reports do not depend on anything the analysis resolves —
+        // the module's own declarations are enough, and no import closure has
+        // to be plumbed through the emitter to reach a correct answer.
+        var analysis = ModuleAnalysis.Build(module);
+
+        foreach (var root in ExpressionRootEnumerator.Enumerate(module))
         {
             foreach (var bound in root.Scope.Keys)
                 names.Add(bound);
-            CollectInteriorBinders(root.Node, names);
+            foreach (var bound in BoundSites.BindersUnder(root.Node, root.Scope, analysis))
+                names.Add(bound);
         }
+
         return names;
-    }
-
-    /// <summary>
-    /// Binders introduced INSIDE a code root. Rides
-    /// <see cref="AstWalk.Children"/> so a new child-bearing node kind is
-    /// covered here the moment it is added to the shared traversal — the same
-    /// contract the binder walk itself relies on.
-    /// </summary>
-    private static void CollectInteriorBinders(AstNode? node, ISet<string> into)
-    {
-        if (node is null) return;
-        switch (node)
-        {
-            case LetStatement let:
-                into.Add(let.Name);
-                break;
-            case LambdaExpr lambda:
-                into.Add(lambda.Parameter);
-                break;
-            case MatchExpr match:
-                // A pattern's payload binders are identifiers inside it; the
-                // over-approximate head walk also picks up the variant name,
-                // which only makes the answer more conservative.
-                foreach (var arm in match.Arms)
-                    FreeIdentifiers.CollectHeads(arm.Pattern, into);
-                break;
-            case TableExpr table:
-                foreach (var row in table.Rows)
-                    foreach (var pattern in row.Patterns)
-                        FreeIdentifiers.CollectHeads(pattern, into);
-                break;
-        }
-
-        foreach (var child in AstWalk.Children(node))
-            CollectInteriorBinders(child, into);
     }
 }
