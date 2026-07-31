@@ -16,29 +16,45 @@ internal readonly record struct ExpressionRoot(
 /// <para>
 /// <see cref="CodeRootEnumerator"/> answers <b>"what does verification generate
 /// obligations for"</b>, so it stops at executable code: a specification block
-/// is a claim ABOUT that code, not part of it. This enumerator answers
-/// <b>"what expressions does this module contain at all"</b>, and adds the
-/// specification blocks — <c>verify</c>, <c>proof</c>, <c>conjecture</c> —
-/// on top.
+/// is a claim ABOUT that code, an <c>example</c> is a fixture, and a tag
+/// argument is metadata — none of them are part of it. This enumerator answers
+/// <b>"what expressions does this module contain at all"</b>, and adds, on top
+/// of the executable roots:
+/// <list type="bullet">
+///   <item>the specification blocks — <c>verify</c>, <c>proof</c>,
+///   <c>conjecture</c>;</item>
+///   <item><c>example</c> assignment values, on shapes and entities;</item>
+///   <item><c>@Tag(…)</c> argument values, at every position a tag can be
+///   applied.</item>
+/// </list>
 /// </para>
 /// <para>
-/// The distinction is load-bearing, not cosmetic. <c>ManifestEmitter</c> lowers
-/// every <c>verify</c> row to real C# through the same <c>ExpressionEmitter</c>
-/// as a function body, so an emit-time consumer reading VC roots sees a
-/// systematically incomplete picture. That was the #616 review's blocking
-/// defect: a <c>match</c> arm binder inside a verify input was invisible to
+/// The distinction is load-bearing, not cosmetic. The emitters lower all three
+/// of those additions to real C# through the same <c>ExpressionEmitter</c> as a
+/// function body — <c>ManifestEmitter</c> for a <c>verify</c> row,
+/// <c>ShapeEmitter</c>/<c>EntityEmitter</c> for an <c>example</c> value,
+/// <c>CommonEmitter</c> for a tag argument — so an emit-time consumer reading
+/// only VC roots sees a systematically incomplete picture. That was the #616
+/// review's blocking defect, twice over: a <c>match</c> arm binder inside a
+/// verify input, and then inside an example value, was invisible to
 /// <see cref="BoundNames"/>, the emitter mistook the binder for an import
-/// qualifier, and the mangled row turned a false claim into a passing one — no
-/// Trulic diagnostic, no C# diagnostic. <c>proof</c> and <c>conjecture</c> rows
-/// take a different back end (SMT discharge and interpreted sampling, neither
-/// through <c>ExpressionEmitter</c>) but bind names in the same module and are
-/// included for the same reason: for the one consumer, a missed binder is a
-/// silent mis-binding while a spurious one only declines an optimisation.
+/// qualifier, and the mangled expression turned a <c>false</c> example into a
+/// <c>true</c> one — no Trulic diagnostic, no C# diagnostic. <c>proof</c> and
+/// <c>conjecture</c> rows take a different back end (SMT discharge and
+/// interpreted sampling, neither through <c>ExpressionEmitter</c>) but bind
+/// names in the same module and are included for the same reason: for the one
+/// consumer, a missed binder is a silent mis-binding while a spurious one only
+/// declines an optimisation.
 /// </para>
 /// <para>
 /// Executable roots are DELEGATED to <see cref="CodeRootEnumerator"/> rather
 /// than re-derived, so the two can never drift on the part they share; only the
-/// specification-block roots are added here.
+/// non-executable roots are added here. That this list stays COMPLETE is not
+/// left to review: <c>BindingWalkConvergenceTests</c> derives the set of AST
+/// edges the emitters actually lower through — by walking the CodeGen call
+/// graph to <c>ExpressionEmitter</c>'s lowering entry points and reading each
+/// caller's IL — and fails when one of them is reachable from neither this
+/// enumerator nor the interior walkers.
 /// </para>
 /// </summary>
 internal static class ExpressionRootEnumerator
@@ -52,16 +68,21 @@ internal static class ExpressionRootEnumerator
             yield return new ExpressionRoot(root.Node, root.Scope);
 
         foreach (var decl in module.Declarations)
+        {
             foreach (var root in SpecificationRoots(decl))
                 yield return root;
+            foreach (var root in ExampleRoots(decl))
+                yield return root;
+            foreach (var root in TagArgumentRoots(decl))
+                yield return root;
+        }
     }
 
     /// <summary>
     /// The specification blocks a declaration carries. Every declaration kind
     /// that can hold one has a case; the set is pinned by
-    /// <c>SpecificationRootConvergenceTests</c>, so a new specification-block
-    /// owner cannot ship without either a case here or an explicit allow-list
-    /// reason.
+    /// <c>BindingWalkConvergenceTests</c>, so a new specification-block owner
+    /// cannot ship without either a case here or an explicit allow-list reason.
     /// </summary>
     private static IEnumerable<ExpressionRoot> SpecificationRoots(AstNode decl)
     {
@@ -98,6 +119,100 @@ internal static class ExpressionRootEnumerator
         }
     }
 
+    /// <summary>
+    /// The values of an <c>example</c> block's assignments. Each one parses as
+    /// an ARBITRARY expression (<c>ParseExampleBlock</c> reuses the field
+    /// assignment production), so an example value can carry a <c>match</c>, a
+    /// <c>table</c>, or a lambda — and every binder in it. <c>ShapeEmitter</c>
+    /// and <c>EntityEmitter</c> lower each value through
+    /// <c>ExpressionEmitter.EmitCoerced</c> into a <c>static readonly</c>
+    /// initializer, so a binder here is emitted code by any measure. An example
+    /// is evaluated in a static initializer with nothing else in scope, so the
+    /// root's scope is empty.
+    /// </summary>
+    private static IEnumerable<ExpressionRoot> ExampleRoots(AstNode decl)
+    {
+        var examples = decl switch
+        {
+            ShapeDecl shape => shape.Examples,
+            EntityDecl entity => entity.Examples,
+            _ => null,
+        };
+        if (examples is null) yield break;
+
+        foreach (var example in examples)
+            foreach (var assignment in example.Assignments)
+                yield return new ExpressionRoot(assignment.Value, EmptyScope);
+    }
+
+    /// <summary>
+    /// The argument values of every <c>@Tag(…)</c> application at a position an
+    /// emitter LOWERS. Tag arguments parse as arbitrary expressions, and
+    /// <c>CommonEmitter.EmitFieldTagAttributes</c> / <c>EmitParameterTagAttributes</c>
+    /// lower each one through <c>ExpressionEmitter.Emit</c> into a C# attribute
+    /// argument. A binder there could only fail loudly today (an attribute
+    /// argument must be a constant, so a <c>match</c> does not survive the host
+    /// compiler) — but "fails loudly" is a property of the current C# target,
+    /// not of the binder, and this consumer's safe direction is to
+    /// over-approximate.
+    /// <para>
+    /// Which positions those are is not a guess: the two tag-attribute emitters
+    /// are called only from the shape / entity field emission and the function
+    /// / transition / facade parameter emission, which
+    /// <c>BindingWalkConvergenceTests.TagAttributes_AreEmittedOnlyForFieldsAndParameters</c>
+    /// pins. Tags on a union variant's payload field, a trait field, a tag
+    /// declaration's own fields, or a declaration itself reach no emitter, and
+    /// are deliberately not enumerated — walking a union's variants here would
+    /// re-derive variant structure the #613 owner rule reserves for
+    /// <c>VariantDomains</c>, for a position where a binder cannot be lowered
+    /// at all.
+    /// </para>
+    /// </summary>
+    private static IEnumerable<ExpressionRoot> TagArgumentRoots(AstNode decl)
+    {
+        switch (decl)
+        {
+            case ShapeDecl shape:
+                foreach (var root in FieldTagRoots(shape.Fields)) yield return root;
+                foreach (var root in TransitionParamTagRoots(shape.Transitions)) yield return root;
+                break;
+
+            case EntityDecl entity:
+                foreach (var root in FieldTagRoots(entity.Fields)) yield return root;
+                foreach (var root in TransitionParamTagRoots(entity.Transitions)) yield return root;
+                break;
+
+            case FunctionDecl fn:
+                foreach (var param in fn.Params)
+                    foreach (var root in TagRoots(param.Tags))
+                        yield return root;
+                break;
+        }
+    }
+
+    private static IEnumerable<ExpressionRoot> FieldTagRoots(IReadOnlyList<FieldDecl> fields)
+    {
+        foreach (var field in fields)
+            foreach (var root in TagRoots(field.Tags))
+                yield return root;
+    }
+
+    private static IEnumerable<ExpressionRoot> TransitionParamTagRoots(TransitionsBlock? transitions)
+    {
+        if (transitions is null) yield break;
+        foreach (var entry in transitions.Entries)
+            foreach (var param in entry.Params)
+                foreach (var root in TagRoots(param.Tags))
+                    yield return root;
+    }
+
+    private static IEnumerable<ExpressionRoot> TagRoots(IReadOnlyList<TagApplication> tags)
+    {
+        foreach (var tag in tags)
+            foreach (var arg in tag.Args)
+                yield return new ExpressionRoot(arg.Value, EmptyScope);
+    }
+
     private static IEnumerable<ExpressionRoot> TransitionVerifyRoots(TransitionsBlock? transitions)
     {
         if (transitions is null) yield break;
@@ -127,9 +242,10 @@ internal static class ExpressionRootEnumerator
     /// <summary>
     /// Every expression a verify-shaped row carries: the subject inputs, and
     /// each form the expectation can take (<c>== value</c>, <c>rejects e</c>,
-    /// <c>emits [...]</c>, and an <c>is { … }</c> pattern's field paths and
-    /// predicates). A row introduces no names of its own beyond what its
-    /// enclosing block supplies.
+    /// <c>emits [...]</c>, an <c>is { … }</c> pattern's field paths and
+    /// predicates, and the tag applications of <c>is value tagged [@Tag(…)]</c>).
+    /// A row introduces no names of its own beyond what its enclosing block
+    /// supplies.
     /// </summary>
     private static IEnumerable<ExpressionRoot> AssertionRoots(
         IReadOnlyList<VerifyAssertion> assertions, IReadOnlyDictionary<string, string> scope)
@@ -157,6 +273,14 @@ internal static class ExpressionRootEnumerator
                         yield return new ExpressionRoot(item.Predicate, scope);
                 }
             }
+            // `is value tagged [@Tag(Field: expr)]`. No emitter lowers a tag
+            // expectation today — the taint analyzer reads it and the formatter
+            // renders it back to Trulic — but it is the one tag position the
+            // enumeration would otherwise miss, and the cost of carrying it is
+            // one more name in an over-approximate set.
+            if (expected.TaggedWith is not null)
+                foreach (var root in TagRoots(expected.TaggedWith))
+                    yield return root;
         }
     }
 }

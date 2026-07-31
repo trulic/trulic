@@ -1,0 +1,34 @@
+module Probe.App
+
+import Probe.Lib as L
+
+/// A slot holding an event kind.
+shape Slot {
+  Tock: Ev
+}
+
+/// A wrapper around a slot.
+shape Wrapper {
+  Ev: Slot
+}
+
+/// A box that may hold a wrapper.
+union Box {
+  Held(W: Wrapper)
+  Nil
+}
+
+/// A shape whose example reads through a match arm binder that spells the
+/// import alias. `L.Ev.Tock` is the binder's path, not the alias's — and both
+/// readings compile, so a mis-strip flips the shipped example from `false` to
+/// the tautology `Ev.Tock == Ev.Tock` with nothing to report it.
+shape Holder {
+  Flag: Boolean
+
+  example Sample {
+    Flag: match Box.Held(Wrapper { Ev: Slot { Tock: Ev.Tick } }) {
+      Box.Held(L) => L.Ev.Tock == Ev.Tock
+      _ => false
+    }
+  }
+}

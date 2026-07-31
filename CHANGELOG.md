@@ -248,12 +248,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are normalised for consistency, not repair. A qualifier on a `match`/`table`
   *pattern* is a separate defect in pattern qualification and is not addressed
   here (see #595, #613). No corpus emission changed: the whole emitted corpus
-  is byte-identical, and no `compile verify` outcome moved — but note that
-  guarantee is only as wide as the in-tree corpus, which contains no module
-  that binds a name colliding with one of its own import qualifiers, and none
-  at all that does so inside a `verify` block. The byte-identical sweep is
-  evidence of no REGRESSION on existing code; the targeted tests below are the
-  only evidence about the new behaviour.
+  is byte-identical, and no `compile verify` outcome moved — but that guarantee
+  is only as wide as the in-tree corpus, which contains no module that binds a
+  name colliding with one of its own import qualifiers, none at all that does
+  so inside a `verify` block, and not one `example` block anywhere in it whose
+  value contains a `match`. The sweep is structurally blind to every path this
+  change enables. It is evidence of no REGRESSION on existing code and nothing
+  more; the targeted tests and probes below are the only evidence about the new
+  behaviour.
   <br>**Known limitation.** A dotted name is a member path exactly when its
   head is a value, and the emitter cannot tell the two apart from the segments
   alone — `Contact.Email.length` over a field named `Contact` reads identically
@@ -265,14 +267,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `X`-qualified reference is left un-lowered and still fails to build — loudly,
   exactly as before, never silently re-bound to a different member.
   <br>The guard reads its roots from a new `Binding/ExpressionRootEnumerator`
-  — the code roots `CodeRootEnumerator` reports PLUS the specification-block
-  rows — because `ManifestEmitter` lowers every `verify` row through the same
-  `ExpressionEmitter` that performs the strip. Sourcing it from the VC roots
-  alone made a `match` binder inside a verify input invisible: the qualifier
-  was registered, the arm's member path was rewritten to a constant, and a
-  false claim reported `Verified` with no Trulic and no C# diagnostic.
-  `BoundNames` now owns no traversal at all — it reads binders from
-  `BoundSites`, the single owner — and the walker convergence gate pins both.
+  — the code roots `CodeRootEnumerator` reports PLUS everything else an emitter
+  lowers: the specification-block rows, **`example` assignment values on shapes
+  and entities**, and **`@Tag(…)` argument values**. `CodeRootEnumerator`
+  answers "what does verification generate obligations for" and stops at
+  executable code, but `ManifestEmitter` lowers every `verify` row,
+  `ShapeEmitter`/`EntityEmitter` every `example` value, and `CommonEmitter`
+  every tag argument through the same `ExpressionEmitter` that performs the
+  strip. Sourcing the guard from the VC roots alone made a `match` binder in
+  those positions invisible: the qualifier was registered, the arm's member
+  path was rewritten, and a false claim reported `Verified` — or a shipped
+  `example` flipped from `false` to a tautological `true` — with no Trulic and
+  no C# diagnostic. `BoundNames` now owns no traversal at all — it reads
+  binders from `BoundSites`, the single owner — and `AstWalk.Children` /
+  `BoundSites.Visit` now descend into a rounded division's `by <increment>`,
+  the one remaining edge an emitter lowered and no binder walk reached.
+  <br>What keeps that list complete is no longer review. `BindingWalkConvergence
+  Tests.EveryAstEdgeAnEmitterLowers_IsReachableFromTheBinderRoots` **derives**
+  the lowered positions from the emitters themselves — call graph backwards
+  from `ExpressionEmitter`'s lowering entry points, forwards through the
+  AST-returning helpers those methods delegate to, keeping the property getters
+  that can host an expression — and differences them against what the binder's
+  traversals live-read (reachability on both sides, so a helper the enumerator
+  stopped calling stops counting). A position an emitter starts lowering fails
+  the gate until it is enumerated, or entered in an explicit residual list whose
+  five entries are the whole of the derivation's edge-level imprecision — each
+  a structural read of a union variant / trait / tag declaration's fields, and
+  each resting on a premise a companion test asserts (a tag argument reaches an
+  emitter only through shape/entity field and function/transition/facade
+  parameter emission). The earlier gate asked whether a node held a
+  specification block, so it could only ever see the round in front of it.
   <br>The registry's census of what an import exports moved to
   `EmittedTypeNames.DeclaredIn`, joining the rest of the "what lands in C# under
   a writable name" rules, and gained the projection it was missing: a

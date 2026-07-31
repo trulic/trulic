@@ -460,6 +460,12 @@ internal static class BoundSites
             case RoundedDivisionExpr rde:
                 Visit(rde.Left, scope, lets, sites, analysis, guards, select, binders);
                 Visit(rde.Right, scope, lets, sites, analysis, guards, select, binders);
+                // The `by <increment>` grid is lowered by
+                // `ExpressionEmitter.EmitRoundedDivision`, so it is emitted code
+                // and must be walked — even though the parser currently admits
+                // only a numeric literal there.
+                if (rde.Increment is not null)
+                    Visit(rde.Increment, scope, lets, sites, analysis, guards, select, binders);
                 break;
         }
     }
