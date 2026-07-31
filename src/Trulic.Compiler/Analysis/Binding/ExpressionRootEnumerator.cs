@@ -24,8 +24,8 @@ internal readonly record struct ExpressionRoot(
 ///   <item>the specification blocks — <c>verify</c>, <c>proof</c>,
 ///   <c>conjecture</c>;</item>
 ///   <item><c>example</c> assignment values, on shapes and entities;</item>
-///   <item><c>@Tag(…)</c> argument values, at every position a tag can be
-///   applied.</item>
+///   <item><c>@Tag(…)</c> argument values, at the positions an emitter lowers
+///   them.</item>
 /// </list>
 /// </para>
 /// <para>
@@ -50,11 +50,15 @@ internal readonly record struct ExpressionRoot(
 /// Executable roots are DELEGATED to <see cref="CodeRootEnumerator"/> rather
 /// than re-derived, so the two can never drift on the part they share; only the
 /// non-executable roots are added here. That this list stays COMPLETE is not
-/// left to review: <c>BindingWalkConvergenceTests</c> derives the set of AST
-/// edges the emitters actually lower through — by walking the CodeGen call
-/// graph to <c>ExpressionEmitter</c>'s lowering entry points and reading each
-/// caller's IL — and fails when one of them is reachable from neither this
-/// enumerator nor the interior walkers.
+/// left to review: <c>BindingWalkConvergenceTests.EveryAstEdgeAnEmitterLowers_</c>
+/// <c>IsReachableFromTheBinderRoots</c> DERIVES the set of AST edges the
+/// emitters lower through — call graph backwards from
+/// <c>ExpressionEmitter</c>'s lowering entry points, forwards through the
+/// AST-returning helpers those methods delegate to, read out of their IL — and
+/// fails when one of them is reachable from neither this enumerator nor the
+/// interior walkers. A hand-maintained axis is what let this list ship short
+/// three times running; do not add a position here without checking that the
+/// gate would have caught its omission.
 /// </para>
 /// </summary>
 internal static class ExpressionRootEnumerator
