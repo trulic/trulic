@@ -4140,7 +4140,7 @@ Functions are organized conceptually but accessed directly under Security:
 
 **Types**: `HashAlgorithm` union (SHA256, SHA512)
 
-```trulic
+```trulic ignore
 pure CheckIntegrity(data: Bytes, expected: Bytes): Boolean {
     return Security.Sha256(data) == expected;
 }

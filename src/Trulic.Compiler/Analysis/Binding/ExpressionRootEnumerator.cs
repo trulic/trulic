@@ -71,9 +71,43 @@ internal static class ExpressionRootEnumerator
         foreach (var root in CodeRootEnumerator.Enumerate(module))
             yield return new ExpressionRoot(root.Node, root.Scope);
 
+        foreach (var root in NonExecutableRoots(module, valueReferencesOnly: false))
+            yield return root;
+    }
+
+    /// <summary>
+    /// The non-executable roots only — specification rows, <c>example</c>
+    /// values, <c>@Tag(…)</c> arguments — restricted to the positions where a
+    /// dotted name is a <b>value reference</b>, so a consumer resolving the
+    /// head of a qualified name (<c>UndefinedReferenceAnalyzer</c>, #636) can
+    /// reach the lowered positions its own positional walk does not, without
+    /// re-deriving where they are.
+    /// <para>
+    /// Two positions are withheld because a dotted name means something else
+    /// there. A row's <c>rejects</c> form names an ERROR FORM, which Trulic
+    /// conventionally allows undeclared (<c>rejects InvalidMoney("…")</c>
+    /// appears in the repo's own examples, and its qualified spelling lowers to
+    /// an error NAME, not to a C# expression). An <c>is { … }</c> pattern's
+    /// field path is a path into the SUBJECT'S RESULT by grammar — its head is
+    /// a field of a type that may be declared in any module — so it can never
+    /// be a module qualifier and resolving it against the current module's
+    /// names would refuse valid rows.
+    /// </para>
+    /// <para>
+    /// The executable roots are deliberately absent: their scoping rules
+    /// (which names a <c>check</c>, a body, or a transition arrow binds) are
+    /// the analyzer's own positional walk, and feeding them again here would
+    /// double-report.
+    /// </para>
+    /// </summary>
+    public static IEnumerable<ExpressionRoot> NonExecutableValueRoots(ModuleDecl module) =>
+        NonExecutableRoots(module, valueReferencesOnly: true);
+
+    private static IEnumerable<ExpressionRoot> NonExecutableRoots(ModuleDecl module, bool valueReferencesOnly)
+    {
         foreach (var decl in module.Declarations)
         {
-            foreach (var root in SpecificationRoots(decl))
+            foreach (var root in SpecificationRoots(decl, valueReferencesOnly))
                 yield return root;
             foreach (var root in ExampleRoots(decl))
                 yield return root;
@@ -88,36 +122,37 @@ internal static class ExpressionRootEnumerator
     /// <c>BindingWalkConvergenceTests</c>, so a new specification-block owner
     /// cannot ship without either a case here or an explicit allow-list reason.
     /// </summary>
-    private static IEnumerable<ExpressionRoot> SpecificationRoots(AstNode decl)
+    private static IEnumerable<ExpressionRoot> SpecificationRoots(AstNode decl, bool valueReferencesOnly)
     {
         switch (decl)
         {
             case FunctionDecl fn:
                 foreach (var block in fn.VerifyBlocks)
-                    foreach (var root in AssertionRoots(block.Assertions, EmptyScope))
+                    foreach (var root in AssertionRoots(block.Assertions, EmptyScope, valueReferencesOnly))
                         yield return root;
                 foreach (var proof in fn.ProofBlocks)
-                    foreach (var root in QuantifiedRoots(proof.Bindings, proof.Where, proof.Assertions))
+                    foreach (var root in QuantifiedRoots(
+                        proof.Bindings, proof.Where, proof.Assertions, valueReferencesOnly))
                         yield return root;
                 foreach (var conjecture in fn.ConjectureBlocks)
                     foreach (var root in QuantifiedRoots(
-                        conjecture.Bindings, conjecture.Where, conjecture.Assertions))
+                        conjecture.Bindings, conjecture.Where, conjecture.Assertions, valueReferencesOnly))
                         yield return root;
                 break;
 
             case ShapeDecl shape:
-                foreach (var root in TransitionVerifyRoots(shape.Transitions))
+                foreach (var root in TransitionVerifyRoots(shape.Transitions, valueReferencesOnly))
                     yield return root;
                 break;
 
             case EntityDecl entity:
-                foreach (var root in TransitionVerifyRoots(entity.Transitions))
+                foreach (var root in TransitionVerifyRoots(entity.Transitions, valueReferencesOnly))
                     yield return root;
                 break;
 
             case ProjectionDecl projection:
                 foreach (var block in projection.VerifyBlocks)
-                    foreach (var root in AssertionRoots(block.Assertions, EmptyScope))
+                    foreach (var root in AssertionRoots(block.Assertions, EmptyScope, valueReferencesOnly))
                         yield return root;
                 break;
         }
@@ -217,11 +252,12 @@ internal static class ExpressionRootEnumerator
                 yield return new ExpressionRoot(arg.Value, EmptyScope);
     }
 
-    private static IEnumerable<ExpressionRoot> TransitionVerifyRoots(TransitionsBlock? transitions)
+    private static IEnumerable<ExpressionRoot> TransitionVerifyRoots(
+        TransitionsBlock? transitions, bool valueReferencesOnly)
     {
         if (transitions is null) yield break;
         foreach (var block in transitions.VerifyBlocks)
-            foreach (var root in AssertionRoots(block.Assertions, EmptyScope))
+            foreach (var root in AssertionRoots(block.Assertions, EmptyScope, valueReferencesOnly))
                 yield return root;
     }
 
@@ -231,7 +267,8 @@ internal static class ExpressionRootEnumerator
     /// with an empty declared type rather than dropped, because a consumer
     /// asking WHICH NAMES ARE BOUND must still see it.</summary>
     private static IEnumerable<ExpressionRoot> QuantifiedRoots(
-        IReadOnlyList<ForallBinding> bindings, AstNode? where, IReadOnlyList<VerifyAssertion> assertions)
+        IReadOnlyList<ForallBinding> bindings, AstNode? where, IReadOnlyList<VerifyAssertion> assertions,
+        bool valueReferencesOnly)
     {
         var scope = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var binding in bindings)
@@ -239,7 +276,7 @@ internal static class ExpressionRootEnumerator
 
         if (where is not null)
             yield return new ExpressionRoot(where, scope);
-        foreach (var root in AssertionRoots(assertions, scope))
+        foreach (var root in AssertionRoots(assertions, scope, valueReferencesOnly))
             yield return root;
     }
 
@@ -250,9 +287,17 @@ internal static class ExpressionRootEnumerator
     /// predicates, and the tag applications of <c>is value tagged [@Tag(…)]</c>).
     /// A row introduces no names of its own beyond what its enclosing block
     /// supplies.
+    /// <para>
+    /// <paramref name="valueReferencesOnly"/> withholds the two positions where
+    /// a dotted name is not a value reference — the <c>rejects</c> form and an
+    /// <c>is { … }</c> pattern's field paths; see
+    /// <see cref="NonExecutableValueRoots"/>. It is <c>false</c> for the
+    /// bound-names walk, which wants every expression a row carries.
+    /// </para>
     /// </summary>
     private static IEnumerable<ExpressionRoot> AssertionRoots(
-        IReadOnlyList<VerifyAssertion> assertions, IReadOnlyDictionary<string, string> scope)
+        IReadOnlyList<VerifyAssertion> assertions, IReadOnlyDictionary<string, string> scope,
+        bool valueReferencesOnly)
     {
         foreach (var assertion in assertions)
         {
@@ -262,7 +307,7 @@ internal static class ExpressionRootEnumerator
             var expected = assertion.Expected;
             if (expected.EqualityValue is not null)
                 yield return new ExpressionRoot(expected.EqualityValue, scope);
-            if (expected.RejectsValue is not null)
+            if (expected.RejectsValue is not null && !valueReferencesOnly)
                 yield return new ExpressionRoot(expected.RejectsValue, scope);
             if (expected.EmitsValues is not null)
                 foreach (var emitted in expected.EmitsValues)
@@ -271,7 +316,7 @@ internal static class ExpressionRootEnumerator
             {
                 foreach (var item in expected.PatternItems)
                 {
-                    if (item.Field is not null)
+                    if (item.Field is not null && !valueReferencesOnly)
                         yield return new ExpressionRoot(item.Field, scope);
                     if (item.Predicate is not null)
                         yield return new ExpressionRoot(item.Predicate, scope);

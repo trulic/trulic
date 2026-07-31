@@ -17,15 +17,22 @@ namespace Trulic.Compiler.Analysis;
 /// Scope model, deliberately conservative (a false "undefined" on valid code
 /// is worse than a missed typo):
 /// <list type="bullet">
-///   <item>Only bare <see cref="IdentifierExpr"/> value references and call
-///   targets are validated. <see cref="QualifiedIdentifierExpr"/> forms
-///   (types, variants, module-qualified calls, example references) resolve
-///   through their own machinery and are skipped.</item>
+///   <item>Bare <see cref="IdentifierExpr"/> value references and call targets
+///   are validated in full. For a <see cref="QualifiedIdentifierExpr"/> only
+///   the HEAD is validated (#636) — the segments after it are a type, a
+///   variant, or a member, each resolved by its own machinery — and only
+///   against "matches nothing at all", never "is not a value": a legal head
+///   can be a binding, a field, a type, a function, a variant, or an import
+///   spelling.</item>
 ///   <item>Member names are validated only in call position; property-style
 ///   access (<c>.length</c>) is untyped in v0.x and passes through.</item>
-///   <item>Verify / proof / conjecture blocks have their own binding rules
-///   (subject fields, forall bindings, example references) and are not
-///   walked.</item>
+///   <item>Verify / proof / conjecture blocks, <c>example</c> values and
+///   <c>@Tag(…)</c> arguments have their own binding rules (subject fields,
+///   forall bindings, example references) so their BARE names are not walked
+///   — but their qualified heads are, through
+///   <see cref="Binding.ExpressionRootEnumerator.NonExecutableValueRoots"/>,
+///   because every one of those positions is lowered through the same
+///   <c>ExpressionEmitter</c> as a function body (#616).</item>
 /// </list>
 /// </summary>
 public static class UndefinedReferenceAnalyzer
@@ -57,7 +64,15 @@ public static class UndefinedReferenceAnalyzer
         if (module.IsExtern)
             return diagnostics;
 
-        var context = new Context(symbols, diagnostics);
+        var context = new Context(module, symbols, diagnostics);
+
+        // The specification rows, `example` values and `@Tag(…)` arguments an
+        // emitter lowers (#616). Their bare-name rules are not this analyzer's,
+        // but a qualified name's head resolves identically everywhere, and an
+        // unresolvable one reaches Roslyn from here exactly as it does from a
+        // function body.
+        foreach (var root in Binding.ExpressionRootEnumerator.NonExecutableValueRoots(module))
+            CheckQualifiedHeadsUnder(root.Node, Scope(root.Scope.Keys), context);
 
         foreach (var decl in module.Declarations)
         {
@@ -86,10 +101,11 @@ public static class UndefinedReferenceAnalyzer
         return diagnostics;
     }
 
-    private sealed record Context(SymbolTable Symbols, List<Diagnostic> Diagnostics)
+    private sealed record Context(ModuleDecl Module, SymbolTable Symbols, List<Diagnostic> Diagnostics)
     {
         private HashSet<string>? _variantNames;
         private List<string>? _functionNames;
+        private HashSet<string>? _qualifiedHeads;
 
         /// <summary>Variant names of every visible union/error declaration —
         /// bare variant constructor calls (e.g. an alias check's
@@ -103,6 +119,96 @@ public static class UndefinedReferenceAnalyzer
 
         public bool IsTypeName(string name) =>
             Symbols.ResolveType(name, includeErrorTypes: true) is not null;
+
+        /// <summary>
+        /// Whether <paramref name="head"/> — the first segment of a dotted name
+        /// — denotes ANYTHING at all. The question is deliberately "matches
+        /// nothing", not "is not a value": <c>Status.Draft</c>,
+        /// <c>Contact.Email.length</c>, <c>L.SharedError.Boom</c> and
+        /// <c>Probe.Lib.Ev.Tick</c> are all legal and root at four different
+        /// kinds of name.
+        /// </summary>
+        public bool IsDefinedHead(string head) =>
+            QualifiedHeads.Contains(head)
+            || IsTypeName(head)
+            || IsFunction(head)
+            || VariantNames.Contains(head);
+
+        /// <summary>The static half of the legal-head set (the dynamic half —
+        /// types, functions, variants — resolves through the symbol table).</summary>
+        private HashSet<string> QualifiedHeads => _qualifiedHeads ??= CollectQualifiedHeads(Module, Symbols);
+
+        /// <summary>
+        /// Names a dotted path's head may denote beyond what the symbol table
+        /// resolves. Every source here is deliberately OVER-approximate, and
+        /// that is the safe direction for a refusal: a name wrongly admitted
+        /// only means this analyzer stays quiet and the reference fails later
+        /// at the host compiler exactly as it does today, while a name wrongly
+        /// omitted is a false "not defined" on a valid program, which a
+        /// non-overridable band-2 error gives the author no way out of.
+        /// <list type="bullet">
+        ///   <item><see cref="Binding.BoundNames"/> — every value name the
+        ///   module BINDS anywhere: fields, parameters, <c>let</c>s, lambda
+        ///   parameters, match-arm and table-row payload bindings, <c>value</c>,
+        ///   <c>state</c> and handler bindings. Module-wide rather than
+        ///   per-position, and its bias ("bound" when unsure) is this
+        ///   consumer's safe direction too.</item>
+        ///   <item>Fields of every shape / entity / trait the symbol table can
+        ///   see, so an <c>is { … }</c> row over an IMPORTED result type roots
+        ///   on a name this module never declared.</item>
+        ///   <item>The type names this module emits, from
+        ///   <see cref="CodeGen.EmittedTypeNames.DeclaredIn"/> — the owner of
+        ///   "what lands in C# under a writable name".</item>
+        ///   <item>Every spelling that names an import: its <c>as</c> alias, the
+        ///   module path's last segment, and the head of the full dotted path,
+        ///   so <c>L.Ev.Tick</c>, <c>Ev.Tick</c> and <c>Probe.Lib.Ev.Tick</c>
+        ///   all resolve. The module's own path is included for the same
+        ///   reason.</item>
+        ///   <item>The subject keywords a row or a body can root on.</item>
+        /// </list>
+        /// </summary>
+        private static HashSet<string> CollectQualifiedHeads(ModuleDecl module, SymbolTable symbols)
+        {
+            // `self` (ADR field access), `it` (the verify subject), `value` (an
+            // alias check), `state` (a projection) and the wildcard.
+            var heads = new HashSet<string>(StringComparer.Ordinal)
+            {
+                "self", "it", "value", "state", "_",
+            };
+
+            heads.UnionWith(Binding.BoundNames.OfModule(module));
+
+            foreach (var name in CodeGen.EmittedTypeNames.DeclaredIn(module))
+                heads.Add(name);
+
+            foreach (var entry in symbols.AllTypes)
+            {
+                var fields = entry.Declaration switch
+                {
+                    ShapeDecl s => s.Fields,
+                    EntityDecl e => e.Fields,
+                    TraitDecl t => t.Fields,
+                    _ => null,
+                };
+                if (fields is null)
+                    continue;
+                foreach (var field in fields)
+                    heads.Add(field.Name);
+            }
+
+            foreach (var import in module.Imports)
+            {
+                if (import.Alias is not null)
+                    heads.Add(import.Alias);
+                var segments = import.ModulePath.Split('.');
+                heads.Add(segments[segments.Length - 1]);
+                heads.Add(segments[0]);
+            }
+
+            heads.Add(module.Name.Split('.')[0]);
+
+            return heads;
+        }
 
         private static HashSet<string> CollectVariantNames(SymbolTable symbols)
         {
@@ -264,10 +370,12 @@ public static class UndefinedReferenceAnalyzer
                 CheckValueReference(id, scope, context);
                 break;
 
-            case QualifiedIdentifierExpr:
-                // Type-, variant-, module-, or example-qualified — resolved by
-                // their own machinery (type checker, extern contracts, verify
-                // generation); never a bare value reference.
+            case QualifiedIdentifierExpr qualified:
+                // The segments AFTER the head are type-, variant-, member- or
+                // example-qualified and are resolved by their own machinery
+                // (type checker, extern contracts, verify generation). The head
+                // was resolved by nothing at all before #636.
+                CheckQualifiedHead(qualified, scope, context);
                 break;
 
             case CallExpr call:
@@ -417,6 +525,63 @@ public static class UndefinedReferenceAnalyzer
                 : $"Value '{id.Name}' is not defined; did you mean '{suggestion}'?",
             DiagnosticSeverity.Error,
             id.Location));
+    }
+
+    /// <summary>
+    /// Walks <paramref name="node"/> for qualified names and validates each
+    /// head, checking nothing else. Used for the positions whose BARE-name
+    /// rules are not this analyzer's (verify / proof / conjecture rows,
+    /// <c>example</c> values, <c>@Tag(…)</c> arguments), where a dotted name
+    /// nevertheless lowers through the same emitter as a function body.
+    /// Traversal is <see cref="AstWalk.Children"/>, so a new AST node kind is
+    /// reached the moment the binder's walk covers it; interior binders are not
+    /// threaded here because the head set already carries every name the module
+    /// binds anywhere.
+    /// </summary>
+    private static void CheckQualifiedHeadsUnder(AstNode node, HashSet<string> scope, Context context)
+    {
+        if (node is QualifiedIdentifierExpr qualified)
+            CheckQualifiedHead(qualified, scope, context);
+        foreach (var child in AstWalk.Children(node))
+            CheckQualifiedHeadsUnder(child, scope, context);
+    }
+
+    /// <summary>
+    /// The head of a dotted name — <c>Nonsense</c> in
+    /// <c>Nonsense.Marker.Level</c>. A qualified name has no C# counterpart of
+    /// its own: it lowers to whatever its head denotes, so a head that denotes
+    /// NOTHING is emitted verbatim and fails the host compiler with a raw
+    /// CS0103 over generated code (#636).
+    /// <para>
+    /// The refusal criterion is "matches nothing at all". The segments alone
+    /// never say which kind of name a head is — <c>Contact.Email.length</c>
+    /// over a field named <c>Contact</c> is textually identical to the same
+    /// path under <c>import Probe.Contact</c> — so every source a legal head
+    /// can come from is consulted and any one match is enough.
+    /// </para>
+    /// </summary>
+    private static void CheckQualifiedHead(
+        QualifiedIdentifierExpr qualified, HashSet<string> scope, Context context)
+    {
+        var head = qualified.Parts[0];
+        if (scope.Contains(head) || context.IsDefinedHead(head))
+            return;
+
+        var candidates = new List<string>(scope);
+        candidates.AddRange(context.FunctionNames);
+        candidates.AddRange(context.VariantNames);
+        candidates.AddRange(context.Symbols.TypeNameCandidates(includeErrorTypes: true));
+        var suggestion = Suggestions.ClosestKeyword(head, candidates);
+        var path = string.Join(".", qualified.Parts);
+        context.Diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.UndefinedSymbol,
+            suggestion is null
+                ? $"Qualified name '{path}' is not defined: '{head}' names no binding, "
+                  + "field, type, function, or import"
+                : $"Qualified name '{path}' is not defined: '{head}' names no binding, "
+                  + $"field, type, function, or import; did you mean '{suggestion}'?",
+            DiagnosticSeverity.Error,
+            qualified.Location));
     }
 
     private static void CheckCallTarget(IdentifierExpr target, HashSet<string> scope, Context context)
