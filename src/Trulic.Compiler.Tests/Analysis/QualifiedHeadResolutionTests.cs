@@ -1,0 +1,602 @@
+using System.Linq;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Xunit;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// #636 — the HEAD of a dotted name is resolved, and TRULIC2002 fires when it
+/// matches nothing at all. Before this, <c>UndefinedReferenceAnalyzer</c>
+/// skipped every <c>QualifiedIdentifierExpr</c> outright, so
+/// <c>Nonsense.Marker.Level</c> passed <c>compile check</c> and was emitted
+/// verbatim into a raw CS0103.
+/// <para>
+/// The rule fires on <b>every dotted expression in every program</b>, so the
+/// silence half of this class is the load-bearing half: a legal head can be a
+/// binding, a field, a type, a function, a variant, or any of the three
+/// spellings that name an import, and the refusal is a non-overridable band-2
+/// error with no escape hatch. Every source the head resolver consults has a
+/// silence test naming it, so removing one goes red here rather than in a
+/// user's build.
+/// </para>
+/// </summary>
+public class QualifiedHeadResolutionTests
+{
+    private static IReadOnlyList<Diagnostic> Analyze(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        return UndefinedReferenceAnalyzer.Analyze(module, symbols);
+    }
+
+    /// <summary>Full pipeline, for the cases whose head resolves through the
+    /// import closure — a bare <see cref="SymbolTable"/> has no imports.</summary>
+    private static IReadOnlyList<Diagnostic> AnalyzeAll(params string[] sources) =>
+        SemanticAnalyzer.Analyze([.. sources.Select(TrulicParser.Parse)]).Diagnostics;
+
+    private static IReadOnlyList<Diagnostic> Undefined(IReadOnlyList<Diagnostic> diagnostics) =>
+        [.. diagnostics.Where(d => d.Code == DiagnosticCodes.UndefinedSymbol)];
+
+    // =========================================================================
+    // Fires — the head resolves to nothing
+    // =========================================================================
+
+    /// <summary>The issue's verbatim repro.</summary>
+    [Fact]
+    public void UndefinedHead_InShapeCheck_ProducesTRULIC2002()
+    {
+        var diags = Analyze("""
+            module Probe.Ta4
+
+            union Marker {
+              Other
+              Same
+            }
+
+            error HolderError {
+              Bad(Why: String)
+            }
+
+            shape Holder {
+              Level: Integer
+
+              example Low {
+                Level: 1
+              }
+
+              check Nonsense.Marker.Level == 0 rejects HolderError.Bad("nonsense")
+            }
+            """);
+
+        var error = Assert.Single(Undefined(diags));
+        Assert.Equal(DiagnosticSeverity.Error, error.Severity);
+        Assert.Contains("'Nonsense.Marker.Level'", error.Message);
+        Assert.Contains("'Nonsense'", error.Message);
+        Assert.Equal(19, error.Location.Line);
+        Assert.Equal(9, error.Location.Column);
+    }
+
+    /// <summary>
+    /// Segment count is not the axis — the analyzer stopped at three because it
+    /// read a longer path as module-qualified, but two, four and five are the
+    /// same question. Each depth carries a distinct head so the exact-set
+    /// assertion names the depth that dropped out.
+    /// </summary>
+    [Fact]
+    public void UndefinedHead_AtEveryDepth_ProducesOneDiagnosticEach()
+    {
+        var diags = Undefined(Analyze("""
+            module Probe.Depth
+
+            pure Sum(n: Integer): Integer {
+              return Two.A + Three.A.B + Four.A.B.C + Five.A.B.C.D;
+            }
+            """));
+
+        Assert.Equal(4, diags.Count);
+        Assert.Equal(
+            ["'Five.A.B.C.D'", "'Four.A.B.C'", "'Three.A.B'", "'Two.A'"],
+            diags.Select(d => "'" + d.Message.Split('\'')[1] + "'").OrderBy(s => s, StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// Every position an emitter lowers a dotted name from, in one module — the
+    /// three the analyzer's own walk reaches plus the three #616 made visible
+    /// (a verify row, an <c>example</c> value, a <c>@Tag(…)</c> argument). All
+    /// six are reported, not just the first, and each carries its own location.
+    /// </summary>
+    [Fact]
+    public void UndefinedHead_InEveryLoweredPosition_IsReportedWithItsOwnLocation()
+    {
+        var diags = Undefined(AnalyzeAll("""
+            module Probe.Positions
+
+            tag Origin {
+              Source: String
+            }
+
+            union State {
+              Draft
+              Active
+            }
+
+            error DocError {
+              Bad(Why: String)
+            }
+
+            entity Doc(Id) {
+              Id: Uuid
+              @Origin(Source: NoTag.Where.From)
+              Level: Integer
+              Status: State
+
+              example Low {
+                Id: "00000000-0000-0000-0000-000000000001"
+                Level: NoExample.Depth.Value
+                Status: State.Draft
+              }
+
+              check NoShapeCheck.Guard.Value > 0 rejects DocError.Bad("nope")
+
+              transitions on Status {
+                Bump(amount: Integer) {
+                  Draft => Active
+                    check NoArrow.Guard.Value > 0 rejects DocError.Bad("nope")
+                  Active => Active
+                }
+              }
+            }
+
+            pure Depth(n: Integer): Integer
+              verify "depth" {
+                (NoVerifyRow.Input.Value) == 1
+              }
+            {
+              return NoBody.Deep.Nested.Value.Here;
+            }
+            """));
+
+        Assert.Equal(
+            [
+                ("NoArrow", 33),
+                ("NoBody", 44),
+                ("NoExample", 24),
+                ("NoShapeCheck", 28),
+                ("NoTag", 18),
+                ("NoVerifyRow", 41),
+            ],
+            diags
+                .Select(d => (Head: d.Message.Split('\'')[3], d.Location.Line))
+                .OrderBy(t => t.Head, StringComparer.Ordinal));
+        Assert.All(diags, d => Assert.True(d.Location.Column > 0, $"no column on: {d.Message}"));
+        Assert.All(diags, d => Assert.Equal(DiagnosticSeverity.Error, d.Severity));
+    }
+
+    [Fact]
+    public void UndefinedHead_NearAKnownName_CarriesASuggestion()
+    {
+        var diags = Undefined(Analyze("""
+            module Probe.Typo
+
+            union Marker {
+              Other
+            }
+
+            pure Pick(n: Integer): Integer {
+              return Markerr.Other.Rank;
+            }
+            """));
+
+        var error = Assert.Single(diags);
+        Assert.Contains("did you mean 'Marker'?", error.Message);
+    }
+
+    [Fact]
+    public void UndefinedHead_WithNoCloseName_CarriesNoSuggestion()
+    {
+        var error = Assert.Single(Undefined(Analyze("""
+            module Probe.NoTypo
+
+            pure Pick(n: Integer): Integer {
+              return Zzzzqqq.Other.Rank;
+            }
+            """)));
+
+        Assert.DoesNotContain("did you mean", error.Message);
+    }
+
+    // =========================================================================
+    // Silence — the head resolves, so no diagnostic (the over-fire corpus)
+    // =========================================================================
+
+    private const string EventLib = """
+        module Probe.Lib.Ev
+
+        union Tick {
+          Beat
+          Rest
+        }
+        """;
+
+    /// <summary>
+    /// The three spellings that name one import all root legal heads: the
+    /// <c>as</c> alias, the module path's last segment, and the full dotted
+    /// path. Only the last is a head the symbol table never registers.
+    /// </summary>
+    [Theory]
+    [InlineData("L.Tick.Beat")]
+    [InlineData("Ev.Tick.Beat")]
+    [InlineData("Probe.Lib.Ev.Tick.Beat")]
+    public void ImportSpellingHead_IsSilent(string reference)
+    {
+        // The consumer's own namespace root is DIFFERENT from the library's, so
+        // `Probe.Lib.Ev.Tick.Beat` can only resolve through the import's full
+        // path — not through the module's own name.
+        var diags = AnalyzeAll(EventLib, $$"""
+            module Consumer.App
+
+            import Probe.Lib.Ev as L
+
+            pure Pick(n: Integer): Tick {
+              return {{reference}};
+            }
+            """);
+
+        Assert.Empty(Undefined(diags));
+    }
+
+    /// <summary>
+    /// The collision the emitter's strip exists for (#593/#616), read from the
+    /// other side: `Contact.Address.length` is textually identical whether
+    /// `Contact` is a FIELD of this module or the last segment of
+    /// `import Probe.Contact`. Both must stay silent, so neither reading may be
+    /// assumed.
+    /// </summary>
+    [Fact]
+    public void HeadThatIsBothAFieldNameAndAnImportName_IsSilent()
+    {
+        var contactLib = """
+            module Probe.Contact
+
+            shape Email {
+              Address: String
+            }
+            """;
+
+        var asField = AnalyzeAll("""
+            module Probe.AsField
+
+            error HolderError {
+              Bad(Why: String)
+            }
+
+            shape Holder {
+              Contact: String
+
+              example Low {
+                Contact: "a@b.c"
+              }
+
+              check Contact.length > 0 rejects HolderError.Bad("empty")
+            }
+            """);
+        Assert.Empty(Undefined(asField));
+
+        var asImport = AnalyzeAll(contactLib, """
+            module Probe.AsImport
+
+            import Probe.Contact
+
+            pure Where(e: Email): String {
+              return Contact.Email.Address;
+            }
+            """);
+        Assert.Empty(Undefined(asImport));
+    }
+
+    /// <summary>
+    /// Heads rooted on a binder. A `let` name and a lambda parameter are
+    /// lowercase by the grammar, so they can only ever root a
+    /// <c>MemberAccessExpr</c> chain — the qualified-name path cannot reach
+    /// them, and asserting it keeps that true. A match-arm payload binding and
+    /// a table-row binding CAN be uppercase, so those are the ones the rule
+    /// could actually refuse; all four come from the binder's module-wide
+    /// <see cref="Compiler.Analysis.Binding.BoundNames"/> answer.
+    /// </summary>
+    [Fact]
+    public void BinderRootedHead_IsSilent()
+    {
+        var diags = Analyze("""
+            module Probe.Binders
+
+            shape Address {
+              City: String
+            }
+
+            shape Person {
+              Home: Address
+              Name: String
+            }
+
+            union Boxed {
+              Full(Inner: Person)
+              Empty
+            }
+
+            pure CityOfLet(p: Person): String {
+              let local = p;
+              return local.Home.City;
+            }
+
+            pure CityOfLambda(ps: List<Person>): List<String> {
+              return ps.map(P => P.Home.City);
+            }
+
+            pure CityOfArm(b: Boxed): String {
+              return match b {
+                Full(Held) => Held.Home.City
+                Empty => ""
+              };
+            }
+
+            pure CityOfRow(b: Boxed, flag: Boolean): String {
+              return table (b, flag) {
+                (Full(Held), true) => Held.Home.City
+                (_, _) => ""
+              };
+            }
+            """);
+
+        Assert.Empty(Undefined(diags));
+    }
+
+    /// <summary>
+    /// A binder inside a NON-EXECUTABLE root — a <c>match</c> arm in a verify
+    /// row, an <c>example</c> value and a <c>@Tag(…)</c> argument — rooting a
+    /// qualified name. These are the positions the analyzer's own positional
+    /// walk never reaches, so the head resolver has no per-position scope to
+    /// consult there and depends entirely on the binder's module-wide
+    /// <see cref="Compiler.Analysis.Binding.BoundNames"/> answer. Dropping that
+    /// source raises a false TRULIC2002 on all three — the same blind spot that
+    /// mangled a shipped example in the #616 review, read from the other side.
+    /// </summary>
+    [Fact]
+    public void BinderInsideANonExecutableRoot_IsSilent()
+    {
+        var diags = Analyze("""
+            module Probe.RootBinders
+
+            shape Address {
+              City: String
+            }
+
+            tag Owner {
+              Team: String
+            }
+
+            union Boxed {
+              Full(Inner: Address)
+              Empty
+            }
+
+            shape Holder {
+              @Owner(Team: match Boxed.Full(Address { City: "Oslo" }) {
+                Full(TagBinder) => TagBinder.City
+                Empty => ""
+              })
+              Home: Address
+
+              example Low {
+                Home: match Boxed.Full(Address { City: "Oslo" }) {
+                  Full(ExampleBinder) => ExampleBinder
+                  Empty => Address { City: "" }
+                }
+              }
+            }
+
+            pure CityOf(b: Boxed): String
+              verify "reads through a row binder" {
+                (match Boxed.Full(Address { City: "Oslo" }) {
+                  Full(RowBinder) => Boxed.Full(RowBinder)
+                  Empty => Boxed.Empty
+                }) == "Oslo"
+              }
+            {
+              return match b {
+                Full(Held) => Held.City
+                Empty => ""
+              };
+            }
+            """);
+
+        Assert.Empty(Undefined(diags));
+    }
+
+    /// <summary>
+    /// A deep field path — four segments rooted on a field, which is the shape
+    /// #633 is about and the shape a segment-count heuristic gets wrong.
+    /// </summary>
+    [Fact]
+    public void DeepFieldPathHead_IsSilent()
+    {
+        var diags = Analyze("""
+            module Probe.Deep
+
+            shape Address {
+              City: String
+            }
+
+            shape Email {
+              Home: Address
+            }
+
+            error PersonError {
+              Bad(Why: String)
+            }
+
+            shape Person {
+              Contact: Email
+              Name: String
+
+              check Contact.Home.City.length > 0 rejects PersonError.Bad("no city")
+            }
+            """);
+
+        Assert.Empty(Undefined(diags));
+    }
+
+    /// <summary>
+    /// A module may name its own declarations FULLY QUALIFIED. There is no
+    /// import to resolve the head against — it is the module's own path — and
+    /// the reference emits as a namespace-qualified C# name, so it compiles.
+    /// </summary>
+    [Fact]
+    public void SelfQualifiedHead_IsSilent()
+    {
+        var diags = Analyze("""
+            module Probe.SelfQ
+
+            union Marker {
+              Other
+              Same
+            }
+
+            pure Pick(n: Integer): Marker {
+              return Probe.SelfQ.Marker.Same;
+            }
+            """);
+
+        Assert.Empty(Undefined(diags));
+    }
+
+    /// <summary>
+    /// A head that names a declaration rather than a value: a union owner, an
+    /// error owner, a shape used in a static position (its `example`), a
+    /// projection, and a built-in generic. "Is not a value" would refuse every
+    /// one of them.
+    /// </summary>
+    [Fact]
+    public void DeclarationNameHead_IsSilent()
+    {
+        var diags = Analyze("""
+            module Probe.Owners
+
+            union State {
+              Draft
+              Active
+            }
+
+            error DocError {
+              Bad(Why: String)
+            }
+
+            shape Doc {
+              Status: State
+
+              example Low {
+                Status: State.Draft
+              }
+            }
+
+            pure Owners(n: Integer): State {
+              return match n {
+                0 => State.Draft
+                1 => Doc.Low.Status
+                _ => State.Active
+              };
+            }
+
+            pure Repeated(n: Integer): List<State> {
+              return List.Repeat(State.Draft, n);
+            }
+
+            pure Fail(n: Integer): Integer
+              rejects DocError
+            {
+              if (n == 0) {
+                reject DocError.Bad("zero");
+              }
+              return n;
+            }
+            """);
+
+        Assert.Empty(Undefined(diags));
+    }
+
+    /// <summary>
+    /// A `check`'s `rejects` form names an ERROR FORM, which Trulic allows
+    /// undeclared — `rejects InvalidMoney("…")` appears in the repo's own
+    /// examples — and its qualified spelling lowers to an error NAME, not to a
+    /// C# expression. Refusing it would break working programs, so the
+    /// rejection head keeps its exemption in every `check` position (shape,
+    /// alias, function, transition arrow) and in a verify row's expectation.
+    /// </summary>
+    [Fact]
+    public void UndeclaredRejectionFormHead_StaysExempt()
+    {
+        var diags = Analyze("""
+            module Probe.Rejections
+
+            type Positive: Integer
+              check value > 0 rejects UndeclaredAlias.Bad("must be positive")
+
+            shape Holder {
+              Level: Integer
+
+              example Low {
+                Level: 1
+              }
+
+              check Level > 0 rejects UndeclaredShape.Bad("must be positive")
+            }
+
+            pure Classify(n: Integer): Integer
+              check n > 0 rejects UndeclaredFn.Bad("must be positive")
+            {
+              return n;
+            }
+            """);
+
+        Assert.Empty(Undefined(diags));
+    }
+
+    /// <summary>
+    /// An `is { … }` row pattern's field path roots on a field of the SUBJECT'S
+    /// RESULT, which may be declared in a module this one never imports. It is
+    /// a field path by grammar and can never be a module qualifier, so the head
+    /// resolver must not see it — reading it as a value reference refuses valid
+    /// rows.
+    /// </summary>
+    [Fact]
+    public void VerifyRowPatternFieldPath_IsSilent()
+    {
+        var diags = AnalyzeAll("""
+            module Probe.Foreign
+
+            shape Inner {
+              Depth: Integer
+            }
+
+            shape Outer {
+              Held: Inner
+            }
+            """, """
+            module Probe.RowPattern
+
+            import Probe.Foreign
+
+            pure Wrap(n: Integer): Outer
+              verify "wraps" {
+                (1) is { Held.Depth: 1 }
+              }
+            {
+              return Outer { Held: Inner { Depth: n } };
+            }
+            """);
+
+        Assert.Empty(Undefined(diags));
+    }
+}

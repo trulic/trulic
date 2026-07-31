@@ -136,7 +136,7 @@ public static class UndefinedReferenceAnalyzer
 
         /// <summary>The static half of the legal-head set (the dynamic half —
         /// types, functions, variants — resolves through the symbol table).</summary>
-        private HashSet<string> QualifiedHeads => _qualifiedHeads ??= CollectQualifiedHeads(Module, Symbols);
+        private HashSet<string> QualifiedHeads => _qualifiedHeads ??= CollectQualifiedHeads(Module);
 
         /// <summary>
         /// Names a dotted path's head may denote beyond what the symbol table
@@ -153,21 +153,25 @@ public static class UndefinedReferenceAnalyzer
         ///   <c>state</c> and handler bindings. Module-wide rather than
         ///   per-position, and its bias ("bound" when unsure) is this
         ///   consumer's safe direction too.</item>
-        ///   <item>Fields of every shape / entity / trait the symbol table can
-        ///   see, so an <c>is { … }</c> row over an IMPORTED result type roots
-        ///   on a name this module never declared.</item>
-        ///   <item>The type names this module emits, from
-        ///   <see cref="CodeGen.EmittedTypeNames.DeclaredIn"/> — the owner of
-        ///   "what lands in C# under a writable name".</item>
         ///   <item>Every spelling that names an import: its <c>as</c> alias, the
         ///   module path's last segment, and the head of the full dotted path,
-        ///   so <c>L.Ev.Tick</c>, <c>Ev.Tick</c> and <c>Probe.Lib.Ev.Tick</c>
-        ///   all resolve. The module's own path is included for the same
-        ///   reason.</item>
+        ///   so <c>L.Tick</c>, <c>Ev.Tick</c> and <c>Probe.Lib.Ev.Tick</c> all
+        ///   resolve.</item>
+        ///   <item>The head of the module's OWN path — a module may name its own
+        ///   declarations fully qualified (<c>Probe.M.Marker.Same</c> inside
+        ///   <c>module Probe.M</c>), which emits as a namespace-qualified
+        ///   reference and compiles.</item>
         ///   <item>The subject keywords a row or a body can root on.</item>
         /// </list>
+        /// <para>
+        /// Everything else a head can be — a declared or imported type, a
+        /// function, a projection, a tag, a union or error variant, a built-in —
+        /// resolves through the symbol table in <see cref="IsDefinedHead"/>, and
+        /// is deliberately NOT copied here: a second index of the same names is
+        /// a second thing to drift.
+        /// </para>
         /// </summary>
-        private static HashSet<string> CollectQualifiedHeads(ModuleDecl module, SymbolTable symbols)
+        private static HashSet<string> CollectQualifiedHeads(ModuleDecl module)
         {
             // `self` (ADR field access), `it` (the verify subject), `value` (an
             // alias check), `state` (a projection) and the wildcard.
@@ -177,24 +181,6 @@ public static class UndefinedReferenceAnalyzer
             };
 
             heads.UnionWith(Binding.BoundNames.OfModule(module));
-
-            foreach (var name in CodeGen.EmittedTypeNames.DeclaredIn(module))
-                heads.Add(name);
-
-            foreach (var entry in symbols.AllTypes)
-            {
-                var fields = entry.Declaration switch
-                {
-                    ShapeDecl s => s.Fields,
-                    EntityDecl e => e.Fields,
-                    TraitDecl t => t.Fields,
-                    _ => null,
-                };
-                if (fields is null)
-                    continue;
-                foreach (var field in fields)
-                    heads.Add(field.Name);
-            }
 
             foreach (var import in module.Imports)
             {
