@@ -248,16 +248,36 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   are normalised for consistency, not repair. A qualifier on a `match`/`table`
   *pattern* is a separate defect in pattern qualification and is not addressed
   here (see #595, #613). No corpus emission changed: the whole emitted corpus
-  is byte-identical.
+  is byte-identical, and no `compile verify` outcome moved — but note that
+  guarantee is only as wide as the in-tree corpus, which contains no module
+  that binds a name colliding with one of its own import qualifiers, and none
+  at all that does so inside a `verify` block. The byte-identical sweep is
+  evidence of no REGRESSION on existing code; the targeted tests below are the
+  only evidence about the new behaviour.
   <br>**Known limitation.** A dotted name is a member path exactly when its
   head is a value, and the emitter cannot tell the two apart from the segments
   alone — `Contact.Email.length` over a field named `Contact` reads identically
   to the same text under `import Probe.Contact`. The strip therefore asks the
   binder and **declines whenever the head is a name the module binds anywhere**
-  (a field, parameter, transition-entry parameter, lambda or pattern binder).
+  (a field, parameter, transition-entry parameter, lambda or pattern binder,
+  and every such binder inside a `verify` / `proof` / `conjecture` block).
   In a module that both imports `X` and binds a value named `X`, an
   `X`-qualified reference is left un-lowered and still fails to build — loudly,
   exactly as before, never silently re-bound to a different member.
+  <br>The guard reads its roots from a new `Binding/ExpressionRootEnumerator`
+  — the code roots `CodeRootEnumerator` reports PLUS the specification-block
+  rows — because `ManifestEmitter` lowers every `verify` row through the same
+  `ExpressionEmitter` that performs the strip. Sourcing it from the VC roots
+  alone made a `match` binder inside a verify input invisible: the qualifier
+  was registered, the arm's member path was rewritten to a constant, and a
+  false claim reported `Verified` with no Trulic and no C# diagnostic.
+  `BoundNames` now owns no traversal at all — it reads binders from
+  `BoundSites`, the single owner — and the walker convergence gate pins both.
+  <br>The registry's census of what an import exports moved to
+  `EmittedTypeNames.DeclaredIn`, joining the rest of the "what lands in C# under
+  a writable name" rules, and gained the projection it was missing: a
+  projection's state record carries the projection's own name, so a
+  qualifier-reached projection now strips like any other declaration.
 - **The SMT match-exhaustiveness obligation is no longer skipped for a
   bare-variant arm** (#601). `MatchExhaustivenessGenerator` carried its own
   answer to "what closes a `match`" and accepted **any** unguarded identifier

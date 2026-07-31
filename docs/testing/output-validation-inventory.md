@@ -54,6 +54,8 @@ beyond the one fragment named — treat it as unpinned.
 | The same invariant on captured review repros | `SemanticAnalyzer` + `CodeGenPipeline.EmitProject` (domain AND manifest emission, canonical ordering) | Per-probe classification manifest with pinned refusing code / Roslyn fingerprint, turnstile in both directions | `ProbeCorpusTests` (`probes/*/expected.txt`) |
 | Emitted C# for an import-qualified reference (alias / module short name / full module path) | `ExpressionEmitter.EmitQualifiedIdentifier`, `ManifestEmitter.ExtractVariantTypeName` + the `emits` expectation | Differential whole-output (every qualifier spelling emits the same C# as the unqualified one) + round-trip (compile AND execute) | `QualifiedVariantReferenceE2ETests`, `ImportQualifierStrippingTests` |
 | Emitted C# for a member path whose head collides with an import qualifier | `ExpressionEmitter.BuildImportedTypesByQualifier` + `Binding.BoundNames` | Emitted-text pin (whole path survives) + round-trip (compile AND execute, asserting the validator stays data-dependent rather than constant-folded) | `ImportQualifierShadowingE2ETests` |
+| The same, for a binder inside a `verify` block | `ManifestEmitter` + `Binding.ExpressionRootEnumerator` | Emitted-text pin (the arm keeps its whole path) + **verification-outcome differential** (the same fixture in both polarities must report `Failed` / `Verified`) — a compile-only assertion cannot see the mis-strip, which constant-folds the claim | `ImportQualifierSpecificationBlockTests` |
+| The set of names a module binds | `Binding.BoundNames` | Exact-set assertion over every binder kind in every position (executable code and specification blocks) | `BoundNamesTests` |
 
 ## Known gaps
 
