@@ -136,7 +136,7 @@ public static class UndefinedReferenceAnalyzer
 
         /// <summary>The static half of the legal-head set (the dynamic half —
         /// types, functions, variants — resolves through the symbol table).</summary>
-        private HashSet<string> QualifiedHeads => _qualifiedHeads ??= CollectQualifiedHeads(Module);
+        private HashSet<string> QualifiedHeads => _qualifiedHeads ??= CollectQualifiedHeads(Module, Symbols);
 
         /// <summary>
         /// Names a dotted path's head may denote beyond what the symbol table
@@ -153,6 +153,11 @@ public static class UndefinedReferenceAnalyzer
         ///   <c>state</c> and handler bindings. Module-wide rather than
         ///   per-position, and its bias ("bound" when unsure) is this
         ///   consumer's safe direction too.</item>
+        ///   <item>Fields of every shape / entity / trait the symbol table can
+        ///   see. A verify row's predicate roots on the SUBJECT'S RESULT, whose
+        ///   type may be declared in a module this one merely imports — a name
+        ///   the binder never reports, because the module binds nothing by
+        ///   it.</item>
         ///   <item>Every spelling that names an import: its <c>as</c> alias, the
         ///   module path's last segment, and the head of the full dotted path,
         ///   so <c>L.Tick</c>, <c>Ev.Tick</c> and <c>Probe.Lib.Ev.Tick</c> all
@@ -171,7 +176,7 @@ public static class UndefinedReferenceAnalyzer
         /// a second thing to drift.
         /// </para>
         /// </summary>
-        private static HashSet<string> CollectQualifiedHeads(ModuleDecl module)
+        private static HashSet<string> CollectQualifiedHeads(ModuleDecl module, SymbolTable symbols)
         {
             // `self` (ADR field access), `it` (the verify subject), `value` (an
             // alias check), `state` (a projection) and the wildcard.
@@ -181,6 +186,26 @@ public static class UndefinedReferenceAnalyzer
             };
 
             heads.UnionWith(Binding.BoundNames.OfModule(module));
+
+            // Fields of every shape / entity / trait the symbol table can see.
+            // A verify row's predicate roots on the SUBJECT'S RESULT
+            // (`Items.contains(x)`, `Total.Amount > 30.00`), whose type may be
+            // declared in a module this one merely imports — a name the binder
+            // never sees, because it binds nothing here.
+            foreach (var entry in symbols.AllTypes)
+            {
+                var fields = entry.Declaration switch
+                {
+                    ShapeDecl s => s.Fields,
+                    EntityDecl e => e.Fields,
+                    TraitDecl t => t.Fields,
+                    _ => null,
+                };
+                if (fields is null)
+                    continue;
+                foreach (var field in fields)
+                    heads.Add(field.Name);
+            }
 
             foreach (var import in module.Imports)
             {

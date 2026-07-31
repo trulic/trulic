@@ -83,15 +83,11 @@ internal static class ExpressionRootEnumerator
     /// reach the lowered positions its own positional walk does not, without
     /// re-deriving where they are.
     /// <para>
-    /// Two positions are withheld because a dotted name means something else
-    /// there. A row's <c>rejects</c> form names an ERROR FORM, which Trulic
+    /// One position is withheld because a dotted name means something else
+    /// there: a row's <c>rejects</c> form names an ERROR FORM, which Trulic
     /// conventionally allows undeclared (<c>rejects InvalidMoney("…")</c>
     /// appears in the repo's own examples, and its qualified spelling lowers to
-    /// an error NAME, not to a C# expression). An <c>is { … }</c> pattern's
-    /// field path is a path into the SUBJECT'S RESULT by grammar — its head is
-    /// a field of a type that may be declared in any module — so it can never
-    /// be a module qualifier and resolving it against the current module's
-    /// names would refuse valid rows.
+    /// an error NAME, not to a C# expression).
     /// </para>
     /// <para>
     /// The executable roots are deliberately absent: their scoping rules
@@ -288,11 +284,14 @@ internal static class ExpressionRootEnumerator
     /// A row introduces no names of its own beyond what its enclosing block
     /// supplies.
     /// <para>
-    /// <paramref name="valueReferencesOnly"/> withholds the two positions where
-    /// a dotted name is not a value reference — the <c>rejects</c> form and an
-    /// <c>is { … }</c> pattern's field paths; see
+    /// <paramref name="valueReferencesOnly"/> withholds the one expression a row
+    /// carries that is not a value reference — its <c>rejects</c> form; see
     /// <see cref="NonExecutableValueRoots"/>. It is <c>false</c> for the
-    /// bound-names walk, which wants every expression a row carries.
+    /// bound-names walk, which wants every expression a row carries. An
+    /// <c>is { … }</c> pattern's field PATH needs no such treatment: it is
+    /// stored as <see cref="FieldAssignment.Path"/>, a list of names rather than
+    /// an expression, so no traversal can mistake it for one — while the
+    /// assignment's VALUE is an ordinary expression and must be walked.
     /// </para>
     /// </summary>
     private static IEnumerable<ExpressionRoot> AssertionRoots(
@@ -316,7 +315,7 @@ internal static class ExpressionRootEnumerator
             {
                 foreach (var item in expected.PatternItems)
                 {
-                    if (item.Field is not null && !valueReferencesOnly)
+                    if (item.Field is not null)
                         yield return new ExpressionRoot(item.Field, scope);
                     if (item.Predicate is not null)
                         yield return new ExpressionRoot(item.Predicate, scope);

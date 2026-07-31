@@ -564,14 +564,17 @@ public class QualifiedHeadResolutionTests
     }
 
     /// <summary>
-    /// An `is { … }` row pattern's field path roots on a field of the SUBJECT'S
-    /// RESULT, which may be declared in a module this one never imports. It is
-    /// a field path by grammar and can never be a module qualifier, so the head
-    /// resolver must not see it — reading it as a value reference refuses valid
-    /// rows.
+    /// An <c>is { … }</c> row roots on the SUBJECT'S RESULT, whose type may be
+    /// declared in a module this one merely imports. Both spellings that put
+    /// the result's field name in EXPRESSION position — the whole-subject
+    /// predicate <c>Names.contains(…)</c> and the desugared comparison
+    /// <c>Held.Depth &gt; 0</c> — must stay silent, and neither is reachable
+    /// through the binder: the module binds nothing by those names. The
+    /// colon-bound path (<c>Held.Depth: 1</c>) needs no help — it is stored as
+    /// names, not as an expression.
     /// </summary>
     [Fact]
-    public void VerifyRowPatternFieldPath_IsSilent()
+    public void VerifyRowOverAnImportedResultType_IsSilent()
     {
         var diags = AnalyzeAll("""
             module Probe.Foreign
@@ -582,21 +585,110 @@ public class QualifiedHeadResolutionTests
 
             shape Outer {
               Held: Inner
+              Names: List<String>
+            }
+
+            pure Build(n: Integer): Outer
+              verify "builds" {
+                (1) is { Held.Depth: 1 }
+              }
+            {
+              return Outer { Held: Inner { Depth: n }, Names: ["a"] };
             }
             """, """
-            module Probe.RowPattern
+            module Consumer.RowPattern
 
             import Probe.Foreign
 
             pure Wrap(n: Integer): Outer
               verify "wraps" {
-                (1) is { Held.Depth: 1 }
+                (1) is {
+                  Held.Depth: 1,
+                  Held.Depth: > 0,
+                  Names.contains("a"),
+                }
               }
             {
-              return Outer { Held: Inner { Depth: n } };
+              return Build(n);
             }
             """);
 
         Assert.Empty(Undefined(diags));
+    }
+
+    /// <summary>
+    /// The other half of the same row: a colon-bound item's VALUE is an
+    /// ordinary value expression and IS resolved, so skipping the item whole to
+    /// spare its path would lose a lowered position.
+    /// </summary>
+    [Fact]
+    public void UndefinedHead_InAVerifyRowExpectedValue_ProducesTRULIC2002()
+    {
+        var error = Assert.Single(Undefined(Analyze("""
+            module Probe.RowValue
+
+            shape Outer {
+              Depth: Integer
+            }
+
+            pure Wrap(n: Integer): Outer
+              verify "wraps" {
+                (1) is { Depth: Nonsense.Deep.Value }
+              }
+            {
+              return Outer { Depth: n };
+            }
+            """)));
+
+        Assert.Contains("'Nonsense'", error.Message);
+        Assert.Equal(9, error.Location.Line);
+    }
+
+    /// <summary>
+    /// The row-level half of the rejection exemption, pinned at the enumerator
+    /// because no legal program can express it end to end: a function's
+    /// <c>rejects</c> contract must name a declared type, so a row's undeclared
+    /// rejection head cannot occur there, and a transition's ad-hoc rejection
+    /// form fails to emit for reasons of its own. The exemption still has to
+    /// hold — the bound-names walk wants every expression a row carries, while
+    /// the head resolver must not read a rejection form as a value — so the two
+    /// enumerations are asserted to differ by exactly that node.
+    /// </summary>
+    [Fact]
+    public void VerifyRowRejectsForm_IsARootForBoundNamesButNotForHeadResolution()
+    {
+        var module = TrulicParser.Parse("""
+            module Probe.RowRejects
+
+            error DocError {
+              Boom
+            }
+
+            pure Fire(n: Integer): Integer
+              rejects DocError
+              verify "fires" {
+                (0) rejects DocError.Boom
+                (1) == 1
+              }
+            {
+              if (n == 0) {
+                reject DocError.Boom;
+              }
+              return n;
+            }
+            """);
+
+        static IReadOnlyList<string> QualifiedRoots(IEnumerable<Compiler.Analysis.Binding.ExpressionRoot> roots) =>
+            [.. roots
+                .Select(r => r.Node)
+                .OfType<Compiler.Ast.QualifiedIdentifierExpr>()
+                .Select(q => string.Join(".", q.Parts))
+                .OrderBy(s => s, StringComparer.Ordinal)];
+
+        Assert.Equal(
+            ["DocError.Boom"],
+            QualifiedRoots(Compiler.Analysis.Binding.ExpressionRootEnumerator.Enumerate(module)));
+        Assert.Empty(
+            QualifiedRoots(Compiler.Analysis.Binding.ExpressionRootEnumerator.NonExecutableValueRoots(module)));
     }
 }
