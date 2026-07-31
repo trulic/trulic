@@ -1,0 +1,7 @@
+module Probe.Lib
+
+/// An event kind.
+union Ev {
+  Tick
+  Tock
+}

@@ -1,8 +1,10 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
@@ -29,6 +31,15 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// over the AST assembly; the handled set is read from each method's IL, so
 /// the assertion tracks the actual switch rather than a hand-maintained
 /// mirror.
+/// <para>
+/// That axis is about the INTERIOR of an expression. The other axis — which
+/// ROOTS reach the walkers at all — is
+/// <see cref="EveryAstEdgeAnEmitterLowers_IsReachableFromTheBinderRoots"/>, and
+/// it is derived from the emitters rather than from the AST's shape. Three
+/// successive rounds of the same #616 defect got through shape-derived gates
+/// because each new lowered position had to be predicted; a gate that needs
+/// manual extension to see a new case is the next bug.
+/// </para>
 /// </summary>
 public class BindingWalkConvergenceTests
 {
@@ -67,17 +78,17 @@ public class BindingWalkConvergenceTests
             ["ParamDecl"] = "parameter type only; no expression body",
             ["FunctionDecl"] = "function body/checks are lifted by CodeRootEnumerator",
             ["TagDecl"] = "tag fields carry no expression body",
-            ["TagApplication"] = "tag argument assignments carry no walker-rooted body",
+            ["TagApplication"] = "tag argument values are lifted by ExpressionRootEnumerator",
             ["TransitionsBlock"] = "transition entries are lifted by CodeRootEnumerator",
             ["TransitionEntry"] = "transition arrows are lifted by CodeRootEnumerator",
             ["TransitionArrow"] = "arrow target/with-updates are lifted by CodeRootEnumerator",
-            ["ExampleBlock"] = "example assignments are literal fixtures, not walker-rooted code",
-            ["VerifyBlock"] = "verify assertions are executed, not statically walked",
-            ["VerifyAssertion"] = "verify inputs/expectation are executed rows, not code roots",
-            ["VerifyExpectation"] = "verify expectation values are executed rows, not code roots",
-            ["VerifyPatternItem"] = "verify pattern items are executed rows, not code roots",
-            ["ProofBlock"] = "proof assertions are discharged, not statically walked",
-            ["ConjectureBlock"] = "conjecture assertions are sampled, not statically walked",
+            ["ExampleBlock"] = "example assignment values are lifted by ExpressionRootEnumerator",
+            ["VerifyBlock"] = "verify rows are lifted to a walker root by ExpressionRootEnumerator",
+            ["VerifyAssertion"] = "verify inputs/expectation are lifted by ExpressionRootEnumerator",
+            ["VerifyExpectation"] = "verify expectation values are lifted by ExpressionRootEnumerator",
+            ["VerifyPatternItem"] = "verify pattern items are lifted by ExpressionRootEnumerator",
+            ["ProofBlock"] = "proof rows are lifted to a walker root by ExpressionRootEnumerator",
+            ["ConjectureBlock"] = "conjecture rows are lifted to a walker root by ExpressionRootEnumerator",
             ["ForallBinding"] = "quantifier binding type only; no expression body",
             ["CheckClause"] = "check condition/rejects-expr are lifted by CodeRootEnumerator",
             ["ImplementBlock"] = "trait field alias mappings carry no expression body",
@@ -124,6 +135,328 @@ public class BindingWalkConvergenceTests
             + "and are not allow-listed (a node nested in them would be a SILENT PASS for every "
             + "consumer of the binder). Add a case to the walker, or an entry to AllowedWithoutCase "
             + "with a reason: " + string.Join(", ", unaccounted));
+    }
+
+    // ---- Specification-block roots -------------------------------------------
+
+    /// <summary>
+    /// Declaration kinds that HOLD a specification block but need no case of
+    /// their own in <c>ExpressionRootEnumerator.SpecificationRoots</c>, with
+    /// the case that reaches them.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> SpecificationHoldersReachedByOwner =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["TransitionsBlock"] = "reached through the ShapeDecl / EntityDecl cases",
+        };
+
+    /// <summary>
+    /// A NARROW second axis, kept because it covers what the emitter-derived
+    /// gate below structurally cannot: <c>proof</c> and <c>conjecture</c> rows
+    /// are never lowered by <c>ExpressionEmitter</c> (they take SMT discharge
+    /// and interpreted sampling instead), so no call-graph walk from the
+    /// emitters can see them, yet they bind names in the same module and
+    /// <see cref="ExpressionRootEnumerator"/> carries them for the same
+    /// over-approximation reason. Every declaration kind that can hold a
+    /// <c>verify</c> / <c>proof</c> / <c>conjecture</c> block must therefore
+    /// have a case there.
+    /// </summary>
+    [Fact]
+    public void EverySpecificationBlockHolder_HasAnExpressionRootCase_OrIsReachedByItsOwner()
+    {
+        var holders = ConcreteAstNodeTypes()
+            .Where(HoldsSpecificationBlock)
+            .ToList();
+        Assert.NotEmpty(holders);
+
+        var handled = DispatchedTypes(
+            IteratorMoveNext(typeof(ExpressionRootEnumerator), "SpecificationRoots"));
+
+        // Non-vacuity: if IL reflection stops seeing the switch, fail loudly
+        // rather than pass an unenumerated holder.
+        Assert.Contains(typeof(FunctionDecl), handled);
+        Assert.Contains(typeof(ProjectionDecl), handled);
+
+        var unaccounted = holders
+            .Where(t => !handled.Contains(t) && !SpecificationHoldersReachedByOwner.ContainsKey(t.Name))
+            .Select(t => t.Name)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(unaccounted.Count == 0,
+            "AstNode subtype(s) carry a verify/proof/conjecture block but have no "
+            + "ExpressionRootEnumerator.SpecificationRoots case and are not accounted for by an owner "
+            + "(a binder inside them would be invisible to BoundNames, and the import-qualifier strip "
+            + "would silently re-bind a member path rooted at it). Add a case, or an entry to "
+            + "SpecificationHoldersReachedByOwner naming the case that reaches it: "
+            + string.Join(", ", unaccounted));
+    }
+
+    [Fact]
+    public void SpecificationHolderAllowList_NamesOnlyRealHolders()
+    {
+        var holderNames = ConcreteAstNodeTypes()
+            .Where(HoldsSpecificationBlock)
+            .Select(t => t.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        var stale = SpecificationHoldersReachedByOwner.Keys
+            .Where(name => !holderNames.Contains(name))
+            .ToList();
+        Assert.True(stale.Count == 0,
+            "Specification-holder allow-list names non-existent / non-holding AstNode type(s): "
+            + string.Join(", ", stale));
+    }
+
+    // ---- Emitter-lowered roots (the derived axis) ----------------------------
+
+    /// <summary>
+    /// AST edges an emitter lowers that are DELIBERATELY not reachable from the
+    /// binder's roots, each with the reason a binder there cannot matter — the
+    /// residual of the derivation below, asserted non-stale by
+    /// <see cref="LoweredEdgeResidual_NamesOnlyEdgesThatAreStillLowered"/> so a
+    /// reason cannot outlive the position it excuses. Keep it SMALL and keep
+    /// every reason mechanical: an entry whose justification is a judgement call
+    /// is a position where a silent mis-binding is being argued away rather than
+    /// prevented. The five below are all one fact, and that fact is itself a
+    /// test (<see cref="TagAttributes_AreEmittedOnlyForFieldsAndParameters"/>).
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> LoweredEdgesNotBinderReachable =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            // The derivation is EDGE-level, not path-level: it keeps an edge
+            // whose target can transitively reach an expression slot, even when
+            // the emitter reading it never travels that far. These five are the
+            // whole of that imprecision. Each is expression-bearing solely via
+            // FieldDecl.Tags -> TagApplication.Args -> FieldAssignment.Value,
+            // and no emitter lowers a tag argument at any of them: the two
+            // tag-attribute emitters are reached only from shape/entity field
+            // emission and function/transition/facade parameter emission, which
+            // TagAttributes_AreEmittedOnlyForFieldsAndParameters pins as an
+            // exact set — so the premise of every reason below is asserted, not
+            // asserted-by-comment.
+            ["UnionDecl.Variants"] =
+                "UnionEmitter reads variants for names and payload TYPES; a variant field's tags reach "
+                + "no tag-attribute emitter, so no expression under this edge is lowered",
+            ["ErrorDecl.Variants"] =
+                "same as UnionDecl.Variants (error unions emit through the same path); walking variants "
+                + "here would also re-derive variant structure the #613 owner rule reserves for VariantDomains",
+            ["UnionVariant.Fields"] =
+                "payload field names and types only — the emitted record's positional parameters",
+            ["TraitDecl.Fields"] =
+                "trait contract field names and types only; no tag attributes are emitted on them",
+            ["TagDecl.Fields"] =
+                "read by CommonEmitter to ORDER a tag application's arguments positionally; the values it "
+                + "lowers come from TagApplication.Args, which IS enumerated",
+        };
+
+    /// <summary>
+    /// The wide convergence axis, and the one that would have caught all three
+    /// rounds of the #616 review's defect instead of only the round in front of
+    /// it. The earlier gates asked a question about the AST's SHAPE ("does this
+    /// node hold a specification block?"), so each new lowered position had to
+    /// be predicted and hand-added; this one asks a question about the
+    /// EMITTERS, and derives the answer from their IL:
+    /// <list type="number">
+    ///   <item>walk the compiler's call graph BACKWARDS from
+    ///   <c>ExpressionEmitter</c>'s lowering entry points (<c>Emit</c>,
+    ///   <c>EmitCoerced</c>, <c>EmitBlock</c>, <c>EmitStatement</c>,
+    ///   <c>EmitResultError</c>) to every method that can reach one — the
+    ///   LOWERING methods;</item>
+    ///   <item>then FORWARDS from those through the calls that hand back AST,
+    ///   so an emitter that delegates a read (<c>EmitMatch</c> takes its arms
+    ///   from <c>MatchArmSubsumption.LiveArms</c>) still accounts for the edge
+    ///   the helper descended;</item>
+    ///   <item>read that whole set's IL for property getters on
+    ///   <see cref="AstNode"/> subtypes returning an AST edge — the positions an
+    ///   emitter actually descends through on its way to lowering
+    ///   something;</item>
+    ///   <item>keep the edges that can host an expression at all (an edge whose
+    ///   target transitively reaches an open <c>AstNode</c> slot), which drops
+    ///   the type/doc structure an emitter also reads;</item>
+    ///   <item>subtract everything the binder's own traversals LIVE-read — the
+    ///   two root enumerators, <see cref="BoundNames"/>, and the interior
+    ///   walkers, reached from their public entry points so a helper nobody
+    ///   calls any more stops answering.</item>
+    /// </list>
+    /// What remains is a position an emitter lowers and the binder cannot see:
+    /// a <c>match</c> arm binder there is invisible to <see cref="BoundNames"/>
+    /// and the import-qualifier strip silently re-binds a member path rooted at
+    /// it. Adding an emitter, or teaching an existing one to descend one edge
+    /// further, extends the gate automatically — nothing here lists positions.
+    /// <para>
+    /// Two limits are inherent, and both are asserted rather than assumed. The
+    /// call graph is STATIC, so a lowering reached only through a delegate in a
+    /// field or an interface dispatch would be missed — pinned by
+    /// <see cref="TheLoweringEmitters_AreExactlyTheOnesThatBuildCSharp"/>. And
+    /// coverage is judged per EDGE, not per path: reading <c>ShapeDecl.Fields</c>
+    /// for a scope counts as reading it, and an edge is kept whenever its target
+    /// COULD reach an expression even where the emitter stops short — the first
+    /// makes the gate a necessary rather than sufficient condition on the
+    /// enumeration, the second is what <see cref="LoweredEdgesNotBinderReachable"/>
+    /// absorbs.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void EveryAstEdgeAnEmitterLowers_IsReachableFromTheBinderRoots()
+    {
+        var lowered = EmitterLoweredEdges();
+        var reachable = BinderReachableEdges();
+
+        // Non-vacuity, three ways: the IL read must actually see edges, the
+        // expression-bearing filter must actually admit and reject, and the
+        // binder side must actually see the roots it owns.
+        Assert.Contains("MatchExpr.Arms", lowered);
+        Assert.Contains("ShapeDecl.Examples", lowered);
+        Assert.Contains("TagApplication.Args", lowered);
+        Assert.Contains("FunctionDecl.Body", reachable);
+        Assert.Contains("FunctionDecl.VerifyBlocks", reachable);
+
+        var unaccounted = lowered
+            .Where(e => !reachable.Contains(e) && !LoweredEdgesNotBinderReachable.ContainsKey(e))
+            .OrderBy(e => e, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(unaccounted.Count == 0,
+            "AST edge(s) an emitter lowers through are reachable from NEITHER root enumerator nor "
+            + "the interior walkers, so a `match` / `table` / lambda binder in that position is "
+            + "invisible to BoundNames and the #593 import-qualifier strip will silently re-bind a "
+            + "member path rooted at it. Enumerate the position in ExpressionRootEnumerator (or walk "
+            + "it in AstWalk/BoundSites), or add it to LoweredEdgesNotBinderReachable with a reason: "
+            + string.Join(", ", unaccounted));
+    }
+
+    /// <summary>
+    /// The static call graph is the derivation's one soft spot: a lowering
+    /// reached only through a delegate field or an interface would not appear.
+    /// Pinning the exact set of emitters that both lower AND read an AST edge
+    /// turns that into a visible fact — a doc emitter appearing here means the
+    /// documentation path started lowering to C#, and an emitter DISAPPEARING
+    /// means the walk stopped following it, which is how the gate would go
+    /// quietly vacuous.
+    /// </summary>
+    [Fact]
+    public void TheLoweringEmitters_AreExactlyTheOnesThatBuildCSharp()
+    {
+        Assert.Equal(
+            new[]
+            {
+                "CSharpEmitter", "CommonEmitter", "EntityEmitter", "ExpressionEmitter",
+                "FacadeEmitter", "FunctionEmitter", "ManifestEmitter", "ParserEmitter",
+                "ProjectionEmitter", "ShapeEmitter", "TransitionEmitter", "TypeEmitter",
+                "UnionEmitter",
+            },
+            LoweringOwnerNames().OrderBy(n => n, StringComparer.Ordinal).ToArray());
+    }
+
+    /// <summary>
+    /// The expression-bearing filter must reject as well as admit, or step 3
+    /// degenerates into "every edge" (noise that forces allow-list entries) or
+    /// "no edge" (a vacuous gate). A <c>TypeRef</c> and a <c>DocComment</c> can
+    /// never host an expression; a <c>FieldDecl</c> can, through its tags.
+    /// </summary>
+    [Theory]
+    [InlineData("ShapeDecl", "Examples", true)]
+    [InlineData("ShapeDecl", "Fields", true)]
+    [InlineData("TagApplication", "Args", true)]
+    [InlineData("RoundedDivisionExpr", "Increment", true)]
+    [InlineData("ShapeDecl", "TraitImpls", false)]
+    [InlineData("ShapeDecl", "Doc", false)]
+    [InlineData("TypeRef", "TypeArgs", false)]
+    [InlineData("ImplementBlock", "Mappings", false)]
+    public void ExpressionBearing_AdmitsExpressionSlots_AndRejectsTypeAndDocStructure(
+        string typeName, string propertyName, bool expected)
+    {
+        var type = ConcreteAstNodeTypes().Single(t => t.Name == typeName);
+        var property = type.GetProperty(propertyName, BindingFlags.Public | BindingFlags.Instance)
+            ?? throw new InvalidOperationException($"{typeName}.{propertyName} not found.");
+        var element = EnumerableElement(property.PropertyType)
+            ?? (typeof(AstNode).IsAssignableFrom(property.PropertyType) ? property.PropertyType : null)
+            ?? throw new InvalidOperationException($"{typeName}.{propertyName} is not an AST edge.");
+
+        Assert.Equal(expected, CanHostExpression(element, new HashSet<Type>()));
+    }
+
+    /// <summary>
+    /// The premise every residual entry rests on. A <c>@Tag(…)</c> argument
+    /// becomes C# only through <c>CommonEmitter</c>'s two tag-attribute
+    /// emitters, and those are reached from exactly five emitters — the ones
+    /// that emit shape/entity FIELDS and function/transition/facade PARAMETERS.
+    /// A union variant's payload field, a trait field and a tag declaration's
+    /// own fields are therefore positions where a binder in a tag argument
+    /// cannot be lowered at all, which is why <see cref="ExpressionRootEnumerator"/>
+    /// does not enumerate them and the residual excuses their edges. Teaching
+    /// any other emitter to emit tag attributes fails here first.
+    /// </summary>
+    [Fact]
+    public void TagAttributes_AreEmittedOnlyForFieldsAndParameters()
+    {
+        var commonEmitter = typeof(AstNode).Assembly.GetType($"{CodeGenNamespace}.CommonEmitter")
+            ?? throw new InvalidOperationException("CommonEmitter not found.");
+        var tagEmitters = commonEmitter
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(m => m.Name is "EmitFieldTagAttributes" or "EmitParameterTagAttributes")
+            .Select(m => m.MetadataToken)
+            .ToHashSet();
+        Assert.Equal(2, tagEmitters.Count);
+
+        var callers = typeof(AstNode).Assembly.GetTypes()
+            .Where(t => !t.IsNested && string.Equals(t.Namespace, CodeGenNamespace, StringComparison.Ordinal))
+            .SelectMany(DeclaredMethodsDeep)
+            .Where(m => Scan(m).CalleeTokens.Any(tagEmitters.Contains))
+            .Select(m => OutermostDeclaringType(m).Name)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(
+            new[]
+            {
+                "EntityEmitter", "FacadeEmitter", "FunctionEmitter",
+                "ShapeEmitter", "TransitionEmitter",
+            },
+            callers);
+    }
+
+    [Fact]
+    public void LoweredEdgeResidual_NamesOnlyEdgesThatAreStillLowered()
+    {
+        var lowered = EmitterLoweredEdges();
+        var stale = LoweredEdgesNotBinderReachable.Keys
+            .Where(e => !lowered.Contains(e))
+            .ToList();
+        Assert.True(stale.Count == 0,
+            "Lowered-edge residual names edge(s) no emitter lowers any more: " + string.Join(", ", stale));
+    }
+
+    /// <summary>
+    /// <see cref="BoundNames"/> must own NO traversal of its own: it reads
+    /// roots from <see cref="ExpressionRootEnumerator"/> and interior binders
+    /// from <see cref="BoundSites"/>, so a new binder kind is inherited rather
+    /// than re-implemented. It previously hand-coded a switch over the
+    /// binder-introducing node kinds, which drifted from
+    /// <see cref="BoundSites"/> — the two even disagreed on how to read a
+    /// match arm's bindings. The only AST types it may type-test are the
+    /// field-owning declarations, whose fields are bindings whether or not the
+    /// declaration carries any expression at all.
+    /// </summary>
+    [Fact]
+    public void BoundNames_OwnsNoTraversalOfItsOwn()
+    {
+        var method = typeof(BoundNames).GetMethod("OfModule", BindingFlags.Public | BindingFlags.Static)
+            ?? throw new InvalidOperationException("BoundNames.OfModule not found.");
+
+        var allowed = new HashSet<Type> { typeof(ShapeDecl), typeof(EntityDecl) };
+        var dispatched = DispatchedTypes(method).Where(t => !allowed.Contains(t)).ToList();
+
+        // Non-vacuity: the field-owning declarations ARE type-tested, so an IL
+        // read that sees nothing at all is a broken assertion, not a pass.
+        Assert.Contains(typeof(ShapeDecl), DispatchedTypes(method));
+
+        Assert.True(dispatched.Count == 0,
+            "BoundNames type-tests AST node kind(s) it should be inheriting from the binder: "
+            + string.Join(", ", dispatched.Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal))
+            + ". Extend BoundSites (the single owner of let/lambda/arm/row bindings) or "
+            + "ExpressionRootEnumerator instead of walking here.");
     }
 
     [Fact]
@@ -193,6 +526,24 @@ public class BindingWalkConvergenceTests
         return false;
     }
 
+    // A node HOLDS a specification block iff one of its properties is a
+    // collection of VerifyBlock / ProofBlock / ConjectureBlock.
+    private static bool HoldsSpecificationBlock(Type type)
+    {
+        foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (prop.GetIndexParameters().Length != 0) continue;
+            var element = EnumerableElement(prop.PropertyType);
+            if (element == typeof(VerifyBlock)
+                || element == typeof(ProofBlock)
+                || element == typeof(ConjectureBlock))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private static bool IsAstNodeEdge(Type t)
     {
         if (typeof(AstNode).IsAssignableFrom(t)) return true;
@@ -207,6 +558,306 @@ public class BindingWalkConvergenceTests
             if (i.IsGenericType && i.GetGenericTypeDefinition() == typeof(IEnumerable<>))
                 return i.GetGenericArguments()[0];
         return null;
+    }
+
+    // ---- Deriving the lowered positions from the emitters ---------------------
+
+    private const string CodeGenNamespace = "Trulic.Compiler.CodeGen";
+
+    // ExpressionEmitter's lowering entry points: every path that turns a Trulic
+    // AST node into C# source text passes through one of these.
+    private static readonly string[] LoweringEntryPoints =
+        ["Emit", "EmitCoerced", "EmitBlock", "EmitStatement", "EmitResultError"];
+
+    // The binder's own traversals — the two root enumerators, the module-wide
+    // binder set, and the interior walkers. An AST edge any of them reads is an
+    // edge BoundNames can reach.
+    private static readonly string[] BinderTraversalOwners =
+        ["CodeRootEnumerator", "ExpressionRootEnumerator", "BoundNames", "BoundSites", "AstWalk"];
+
+    private static readonly Module CompilerModule = typeof(AstNode).Assembly.ManifestModule;
+
+    private sealed record MethodScan(IReadOnlyList<int> CalleeTokens, IReadOnlyList<string> AstEdges);
+
+    private static readonly ConcurrentDictionary<int, MethodScan> Scans = new();
+    private static readonly ConcurrentDictionary<string, PropertyInfo> EdgeProperties = new(StringComparer.Ordinal);
+
+    private static readonly Lazy<(IReadOnlySet<string> Edges, IReadOnlyList<string> Owners)> Lowered =
+        new(DeriveLoweredEdges, LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private static readonly Lazy<IReadOnlySet<string>> BinderEdges =
+        new(DeriveBinderReachableEdges, LazyThreadSafetyMode.ExecutionAndPublication);
+
+    private static IReadOnlySet<string> EmitterLoweredEdges() => Lowered.Value.Edges;
+
+    private static IReadOnlyList<string> LoweringOwnerNames() => Lowered.Value.Owners;
+
+    private static IReadOnlySet<string> BinderReachableEdges() => BinderEdges.Value;
+
+    /// <summary>
+    /// The lowering methods and the AST edges they descend through, in two
+    /// passes over the whole compiler's call graph:
+    /// <list type="number">
+    ///   <item><b>backwards</b> from <c>ExpressionEmitter</c>'s lowering entry
+    ///   points — every method that can reach one is a method whose AST reads
+    ///   end up as emitted C#;</item>
+    ///   <item><b>forwards</b> from those, through calls that HAND BACK AST
+    ///   (a return type mentioning an <see cref="AstNode"/>). An emitter that
+    ///   delegates a read — <c>EmitMatch</c> takes its arms from
+    ///   <c>MatchArmSubsumption.LiveArms</c>, <c>ManifestEmitter</c> lowers the
+    ///   module <c>UfcsRewriter</c> hands it — still descends through the edge
+    ///   the helper read, and following AST-returning calls is what keeps that
+    ///   edge in the set. Non-AST calls (string building, dictionaries,
+    ///   diagnostics) are not followed, which is what keeps the closure to the
+    ///   AST plumbing.</item>
+    /// </list>
+    /// </summary>
+    private static (IReadOnlySet<string> Edges, IReadOnlyList<string> Owners) DeriveLoweredEdges()
+    {
+        var universe = typeof(AstNode).Assembly.GetTypes()
+            .Where(t => !t.IsNested)
+            .SelectMany(DeclaredMethodsDeep)
+            .ToList();
+        var byToken = new Dictionary<int, MethodBase>();
+        foreach (var method in universe)
+            byToken[method.MetadataToken] = method;
+
+        var callers = new Dictionary<int, List<MethodBase>>();
+        foreach (var method in universe)
+        {
+            foreach (var callee in Scan(method).CalleeTokens)
+            {
+                if (!callers.TryGetValue(callee, out var list))
+                    callers[callee] = list = [];
+                list.Add(method);
+            }
+        }
+
+        var expressionEmitter = typeof(AstNode).Assembly.GetType($"{CodeGenNamespace}.ExpressionEmitter")
+            ?? throw new InvalidOperationException("ExpressionEmitter not found.");
+        var frontier = new Queue<MethodBase>();
+        var seen = new HashSet<int>();
+        foreach (var sink in expressionEmitter
+            .GetMethods(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static)
+            .Where(m => Array.IndexOf(LoweringEntryPoints, m.Name) >= 0))
+        {
+            if (seen.Add(sink.MetadataToken)) frontier.Enqueue(sink);
+        }
+
+        // Pass 1: callers of a lowering entry point.
+        var lowering = new List<MethodBase>();
+        while (frontier.Count > 0)
+        {
+            var current = frontier.Dequeue();
+            lowering.Add(current);
+            if (!callers.TryGetValue(current.MetadataToken, out var preds)) continue;
+            foreach (var pred in preds)
+                if (seen.Add(pred.MetadataToken)) frontier.Enqueue(pred);
+        }
+
+        // Pass 2: the AST-returning helpers those methods pull their nodes from.
+        foreach (var method in lowering) frontier.Enqueue(method);
+        var providers = new List<MethodBase>();
+        while (frontier.Count > 0)
+        {
+            var current = frontier.Dequeue();
+            foreach (var token in Scan(current).CalleeTokens)
+            {
+                if (!byToken.TryGetValue(token, out var callee)) continue;
+                if (callee is not MethodInfo info || !MentionsAstNode(info.ReturnType)) continue;
+                if (!seen.Add(token)) continue;
+                providers.Add(callee);
+                frontier.Enqueue(callee);
+            }
+        }
+
+        var edges = new HashSet<string>(StringComparer.Ordinal);
+        var owners = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var method in lowering)
+        {
+            var read = Scan(method).AstEdges;
+            if (read.Count == 0) continue;
+            owners.Add(OutermostDeclaringType(method).Name);
+            foreach (var edge in read)
+                if (IsExpressionBearingEdge(edge)) edges.Add(edge);
+        }
+        foreach (var method in providers)
+            foreach (var edge in Scan(method).AstEdges)
+                if (IsExpressionBearingEdge(edge)) edges.Add(edge);
+
+        return (edges, [.. owners]);
+    }
+
+    // A method HANDS BACK AST when its return type mentions an AstNode anywhere
+    // — the node itself, a collection of them, or a tuple carrying one.
+    private static bool MentionsAstNode(Type type)
+    {
+        if (typeof(AstNode).IsAssignableFrom(type)) return true;
+        if (type.IsArray) return MentionsAstNode(type.GetElementType()!);
+        if (!type.IsGenericType) return false;
+        foreach (var argument in type.GetGenericArguments())
+            if (MentionsAstNode(argument)) return true;
+        return false;
+    }
+
+    /// <summary>
+    /// The AST edges the binder's traversals LIVE-read: a forward closure from
+    /// each owner's public entry points through the calls that stay inside the
+    /// owner set. Reachability, not mere presence, is what makes the gate honest
+    /// — a private helper the enumerator stopped calling would otherwise keep
+    /// answering for the position it used to enumerate, and the gate would pass
+    /// on a module the emitter has already mis-lowered.
+    /// </summary>
+    private static HashSet<string> DeriveBinderReachableEdges()
+    {
+        var owners = typeof(AstNode).Assembly.GetTypes()
+            .Where(t => !t.IsNested && Array.IndexOf(BinderTraversalOwners, t.Name) >= 0)
+            .ToList();
+        if (owners.Count != BinderTraversalOwners.Length)
+        {
+            throw new InvalidOperationException(
+                "Binder traversal owner(s) not found: "
+                + string.Join(", ", BinderTraversalOwners.Except(owners.Select(t => t.Name), StringComparer.Ordinal)));
+        }
+
+        var inOwners = new Dictionary<int, MethodBase>();
+        foreach (var method in owners.SelectMany(DeclaredMethodsDeep))
+            inOwners[method.MetadataToken] = method;
+
+        var seen = new HashSet<int>();
+        var frontier = new Queue<MethodBase>();
+        void Reach(MethodBase method)
+        {
+            if (!seen.Add(method.MetadataToken)) return;
+            frontier.Enqueue(method);
+            // An iterator's switch lives in a compiler-generated state machine
+            // whose MoveNext nothing in the owner CALLS — the stub only
+            // constructs it — so reaching the type reaches all of its methods.
+            if (method.DeclaringType?.IsNested != true) return;
+            foreach (var sibling in DeclaredMethodsDeep(method.DeclaringType))
+                if (seen.Add(sibling.MetadataToken)) frontier.Enqueue(sibling);
+        }
+
+        foreach (var entry in owners.SelectMany(t =>
+            t.GetMethods(BindingFlags.Public | BindingFlags.Static | BindingFlags.DeclaredOnly)))
+        {
+            Reach(entry);
+        }
+
+        var edges = new HashSet<string>(StringComparer.Ordinal);
+        while (frontier.Count > 0)
+        {
+            var current = frontier.Dequeue();
+            var scan = Scan(current);
+            foreach (var edge in scan.AstEdges) edges.Add(edge);
+            foreach (var token in scan.CalleeTokens)
+                if (inOwners.TryGetValue(token, out var callee)) Reach(callee);
+        }
+        return edges;
+    }
+
+    // Every method a type declares, including the compiler-generated nested
+    // types that hold iterator state machines and lambda display classes — the
+    // switch of an `IEnumerable<T>` method and the body of a `Select(a => …)`
+    // both live there, not in the stub.
+    private static IEnumerable<MethodBase> DeclaredMethodsDeep(Type type)
+    {
+        const BindingFlags All = BindingFlags.Public | BindingFlags.NonPublic
+            | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
+        foreach (var m in type.GetMethods(All)) yield return m;
+        foreach (var c in type.GetConstructors(All)) yield return c;
+        foreach (var nested in type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic))
+            foreach (var m in DeclaredMethodsDeep(nested))
+                yield return m;
+    }
+
+    private static Type OutermostDeclaringType(MethodBase method)
+    {
+        var type = method.DeclaringType
+            ?? throw new InvalidOperationException($"{method.Name} has no declaring type.");
+        while (type.DeclaringType is not null) type = type.DeclaringType;
+        return type;
+    }
+
+    // One IL pass per method: the calls it makes (for the call graph) and the
+    // AST property getters among them (for the edge set).
+    private static MethodScan Scan(MethodBase method) =>
+        Scans.GetOrAdd(method.MetadataToken, _ => ScanCore(method));
+
+    private static MethodScan ScanCore(MethodBase method)
+    {
+        byte[] il;
+        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
+        catch (InvalidOperationException) { il = []; }
+        if (il.Length == 0) return new MethodScan([], []);
+
+        var module = method.Module;
+        var typeArgs = method.DeclaringType?.IsGenericType == true
+            ? method.DeclaringType.GetGenericArguments() : null;
+        var methodArgs = method.IsGenericMethodDefinition ? method.GetGenericArguments() : null;
+
+        var callees = new List<int>();
+        var edges = new List<string>();
+        foreach (var (opcode, operand) in WalkIl(il))
+        {
+            if (opcode != OpCodes.Call && opcode != OpCodes.Callvirt && opcode != OpCodes.Newobj
+                && opcode != OpCodes.Ldftn && opcode != OpCodes.Ldvirtftn)
+            {
+                continue;
+            }
+
+            MethodBase? target;
+            try { target = module.ResolveMethod(operand, typeArgs, methodArgs); }
+            catch (ArgumentException) { continue; }
+            if (target is null || target.Module != CompilerModule) continue;
+            callees.Add(target.MetadataToken);
+
+            if (target is not MethodInfo getter
+                || !getter.IsSpecialName
+                || !getter.Name.StartsWith("get_", StringComparison.Ordinal))
+            {
+                continue;
+            }
+            var owner = getter.DeclaringType;
+            if (owner is null || !typeof(AstNode).IsAssignableFrom(owner)) continue;
+
+            var property = owner.GetProperty(
+                getter.Name[4..], BindingFlags.Public | BindingFlags.Instance);
+            if (property is null || !IsAstNodeEdge(property.PropertyType)) continue;
+
+            var edge = $"{owner.Name}.{property.Name}";
+            EdgeProperties[edge] = property;
+            edges.Add(edge);
+        }
+
+        return new MethodScan(callees, edges);
+    }
+
+    private static bool IsExpressionBearingEdge(string edge)
+    {
+        var property = EdgeProperties[edge];
+        var element = EnumerableElement(property.PropertyType)
+            ?? (typeof(AstNode).IsAssignableFrom(property.PropertyType) ? property.PropertyType : null);
+        return element is not null && CanHostExpression(element, []);
+    }
+
+    // A node can host an expression iff it is the AST's open expression slot
+    // (`AstNode` itself) or transitively reaches one. Everything the AST types
+    // precisely — TypeRef, DocComment, FieldAliasMapping — is thereby excluded,
+    // which is what keeps the derived edge set to positions where a binder
+    // could actually appear.
+    private static bool CanHostExpression(Type type, HashSet<Type> seen)
+    {
+        if (type == typeof(AstNode)) return true;
+        if (!seen.Add(type)) return false;
+        foreach (var property in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (property.GetIndexParameters().Length != 0) continue;
+            var element = EnumerableElement(property.PropertyType)
+                ?? (typeof(AstNode).IsAssignableFrom(property.PropertyType) ? property.PropertyType : null);
+            if (element is not null && CanHostExpression(element, seen)) return true;
+        }
+        return false;
     }
 
     // The set of AstNode subtypes a method type-tests, read from its IL

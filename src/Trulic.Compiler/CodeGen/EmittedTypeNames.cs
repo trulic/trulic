@@ -1,3 +1,5 @@
+using System.Collections.Generic;
+
 namespace Trulic.Compiler.CodeGen;
 
 /// <summary>
@@ -59,4 +61,36 @@ public static class EmittedTypeNames
     /// manifest lands in.
     /// </summary>
     public const string ManifestSubNamespace = "Verification";
+
+    /// <summary>
+    /// Every declaration of <paramref name="module"/> that lands in C# under a
+    /// name another module can write in a type position — the union / error /
+    /// shape / entity / alias / trait declarations, plus a projection, whose
+    /// state record carries the projection's own name.
+    /// <para>
+    /// Functions are excluded: a qualified call resolves upstream, through
+    /// <c>UfcsRewriter</c>, against the imported module's functions class.
+    /// </para>
+    /// <para>
+    /// This reads declaration NAMES, never variants — it answers "what type
+    /// names does this module export", not "what variants does this union
+    /// have", which is <c>VariantDomains</c>' question (#613).
+    /// </para>
+    /// </summary>
+    internal static IEnumerable<string> DeclaredIn(Ast.ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            switch (decl)
+            {
+                case Ast.TypeAliasDecl t: yield return t.Name; break;
+                case Ast.TraitDecl tr: yield return tr.Name; break;
+                case Ast.UnionDecl u: yield return u.Name; break;
+                case Ast.ErrorDecl e: yield return e.Name; break;
+                case Ast.ShapeDecl s: yield return s.Name; break;
+                case Ast.EntityDecl en: yield return en.Name; break;
+                case Ast.ProjectionDecl p: yield return p.Name; break;
+            }
+        }
+    }
 }

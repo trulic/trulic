@@ -48,7 +48,19 @@ internal static class AstWalk
                 }
                 break;
             case SomeExpr some: yield return some.Value; break;
-            case RoundedDivisionExpr rd: yield return rd.Left; yield return rd.Right; break;
+            // The `by <increment>` grid is a child like any other. Today
+            // `ParseRoundingIncrement` admits only a numeric literal, so
+            // descending finds nothing — but the walkers own the SHAPE of the
+            // node, not the parser's current restriction on it, and the two
+            // rewriting walkers (SelfFieldNormalizer, MatchBindingShadowRenamer)
+            // already descend here. Omitting it made this the one edge an
+            // emitter lowers (`ExpressionEmitter.EmitRoundedDivision` calls
+            // `Emit(rd.Increment)`) that no binder walk reached.
+            case RoundedDivisionExpr rd:
+                yield return rd.Left;
+                yield return rd.Right;
+                if (rd.Increment is not null) yield return rd.Increment;
+                break;
             case WithExpr with:
                 yield return with.Base;
                 foreach (var a in with.Assignments) yield return a;

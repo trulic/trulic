@@ -71,11 +71,12 @@ public static class ManifestEmitter
     {
         module = UfcsRewriter.RewriteModule(module);
 
-        // The manifest is its own emission entry point (source generator, LSP),
-        // so it must establish the expression-emitter thread state itself
-        // rather than inherit whatever a previous CSharpEmitter run left:
-        // deterministic `__seqN` temps, and the construct-field registry that
-        // coerces verify-input construct fields to their declared types (#502).
+        // The manifest is its own emission entry point (the source generator, and
+        // the verification pipeline the LSP drives), so it must establish the
+        // expression-emitter thread state itself rather than inherit whatever a
+        // previous CSharpEmitter run left: deterministic `__seqN` temps, and the
+        // construct-field registry that coerces verify-input construct fields to
+        // their declared types (#502).
         ExpressionEmitter.ResetSeqCounter();
         var fieldRegistry = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
         foreach (var m in importedModules.Prepend(module))
@@ -100,6 +101,13 @@ public static class ManifestEmitter
         ExpressionEmitter.SetVariantFactories(
             ExpressionEmitter.BuildVariantFactories(
                 VariantDomains.BuildIndex([module, .. importedModules])));
+        // #593: the import-qualifier registry, for the same reason — a verify
+        // block's `rejects L.OrderError.NotFound` reaches the emitted type test
+        // through this entry point, not CSharpEmitter's.
+        ExpressionEmitter.SetImportedTypesByQualifier(
+            ExpressionEmitter.BuildImportedTypesByQualifier(
+                module,
+                importedModules.Count > 0 ? CSharpEmitter.BuildModuleLookup(importedModules) : null));
 
         // Which functions return DomainOutcome<T> (they emit, directly or
         // transitively). The verify Run body must unwrap that wrapper before
@@ -474,14 +482,19 @@ public static class ManifestEmitter
             var evt = emitsValues[i];
             string? variantType = null;
             ConstructExpr? constructExpr = null;
+            // Both spellings can carry an import qualifier, which names a Trulic
+            // module and has no C# counterpart (#593) — `emits [L.Ev.Stopped]`
+            // would otherwise emit `is not L.Ev.Variants.Stopped` (CS0246).
             if (evt is ConstructExpr construct)
             {
                 constructExpr = construct;
-                variantType = VariantRecordType(CommonEmitter.ResolveType(construct.Type));
+                variantType = VariantRecordType(ExpressionEmitter.StripImportQualifier(
+                    CommonEmitter.ResolveType(construct.Type)));
             }
             else if (evt is QualifiedIdentifierExpr qid)
             {
-                variantType = VariantRecordType(string.Join(".", qid.Parts));
+                variantType = VariantRecordType(string.Join(
+                    ".", ExpressionEmitter.StripImportQualifier(qid.Parts)));
             }
 
             if (variantType is null)
@@ -1290,12 +1303,18 @@ public static class ManifestEmitter
     private static string? ExtractVariantTypeName(AstNode node)
     {
         // OrderError.NotFound → OrderError.Variants.NotFound  (nested backing record, #402)
+        // A leading import qualifier is stripped first (#593) — it names a
+        // Trulic module, so `L.OrderError.NotFound` would otherwise emit an
+        // `is L.OrderError.Variants.NotFound` type test over a name that does
+        // not exist in C#.
         switch (node)
         {
             case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
-                return CommonEmitter.VariantBackingType(string.Join(".", qid.Parts));
+                return CommonEmitter.VariantBackingType(
+                    string.Join(".", ExpressionEmitter.StripImportQualifier(qid.Parts)));
             case CallExpr { Target: QualifiedIdentifierExpr cqid } when cqid.Parts.Count >= 2:
-                return CommonEmitter.VariantBackingType(string.Join(".", cqid.Parts));
+                return CommonEmitter.VariantBackingType(
+                    string.Join(".", ExpressionEmitter.StripImportQualifier(cqid.Parts)));
             default:
                 return null;
         }
