@@ -90,6 +90,53 @@ public class UfcsEmitTargetE2ETests
             StringComparison.Ordinal);
     }
 
+    [Theory]
+    // Every constraint in the fixture whose condition lowers a UFCS call, as
+    // the AUTHOR wrote it. The three surfaces below must all render this.
+    [InlineData("value.Validate()")]
+    [InlineData("V.Positive()")]
+    public void ConstraintCondition_ReadsTheSame_OnAllThreeDocSurfaces(string sourceSpelling)
+    {
+        // `<remarks>` renders from the rewritten AST while the Markdown and
+        // JSON artifacts render from the un-rewritten one, so the three can
+        // disagree silently — qualifying the lowered call moved the C# doc
+        // comment to `…Functions.Validate(value)` while the artifacts kept the
+        // source spelling, and nothing compared them. Asserting each surface
+        // separately pins three facts; asserting they AGREE pins the invariant.
+        // Doc-comment lines only — the emitted *code* legitimately contains the
+        // lowered call, so comparing whole files would assert nothing.
+        var xmlDoc = string.Join("\n", Emitted.Value
+            .SelectMany(e => e.SourceText.Split('\n'))
+            .Where(l => l.Contains("<description>", StringComparison.Ordinal)));
+        var (markdown, json) = DocArtifacts.Value;
+
+        Assert.Contains(XmlEscape(sourceSpelling), xmlDoc, StringComparison.Ordinal);
+        Assert.Contains(sourceSpelling, markdown, StringComparison.Ordinal);
+        Assert.Contains(JsonEscape(sourceSpelling), json, StringComparison.Ordinal);
+
+        // …and the lowered spelling reaches none of them.
+        var lowered = LoweredSpelling(sourceSpelling);
+        Assert.DoesNotContain(lowered, xmlDoc, StringComparison.Ordinal);
+        Assert.DoesNotContain(lowered, markdown, StringComparison.Ordinal);
+        Assert.DoesNotContain(lowered, json, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// <c>x.F()</c> as the emitter would lower it: <c>Functions.F(x)</c>. A doc
+    /// surface rendering this instead of the source spelling is the regression.
+    /// </summary>
+    private static string LoweredSpelling(string sourceSpelling)
+    {
+        var dot = sourceSpelling.IndexOf('.');
+        var receiver = sourceSpelling.Substring(0, dot);
+        var method = sourceSpelling.Substring(dot + 1).TrimEnd('(', ')');
+        return $"{FunctionsClass}.{method}({receiver})";
+    }
+
+    private static string XmlEscape(string s) => s.Replace("\"", "&quot;", StringComparison.Ordinal);
+
+    private static string JsonEscape(string s) => s.Replace("\"", "\\u0022", StringComparison.Ordinal);
+
     // -----------------------------------------------------------------------
     // Execution — the lowered call reaches the user's function.
     // -----------------------------------------------------------------------
@@ -173,6 +220,14 @@ public class UfcsEmitTargetE2ETests
         new(() => EmitFixture(File.ReadAllText(FixturePath)));
 
     private static readonly Lazy<Assembly> Compiled = new(() => CompileEmitted(Emitted.Value));
+
+    private static readonly Lazy<(string Markdown, string Json)> DocArtifacts = new(() =>
+    {
+        ModuleDecl module = TrulicParser.Parse(File.ReadAllText(FixturePath));
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        return (DocumentationMarkdownEmitter.Emit(module),
+                DocumentationJsonEmitter.Emit([module], analysis));
+    });
 
     private static string EmittedFile(string hintName) =>
         Emitted.Value.Single(e => e.HintName == hintName).SourceText;
