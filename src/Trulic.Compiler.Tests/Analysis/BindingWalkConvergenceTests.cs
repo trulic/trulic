@@ -72,12 +72,12 @@ public class BindingWalkConvergenceTests
             ["TransitionEntry"] = "transition arrows are lifted by CodeRootEnumerator",
             ["TransitionArrow"] = "arrow target/with-updates are lifted by CodeRootEnumerator",
             ["ExampleBlock"] = "example assignments are literal fixtures, not walker-rooted code",
-            ["VerifyBlock"] = "verify assertions are executed, not statically walked",
-            ["VerifyAssertion"] = "verify inputs/expectation are executed rows, not code roots",
-            ["VerifyExpectation"] = "verify expectation values are executed rows, not code roots",
-            ["VerifyPatternItem"] = "verify pattern items are executed rows, not code roots",
-            ["ProofBlock"] = "proof assertions are discharged, not statically walked",
-            ["ConjectureBlock"] = "conjecture assertions are sampled, not statically walked",
+            ["VerifyBlock"] = "verify rows are lifted to a walker root by ExpressionRootEnumerator",
+            ["VerifyAssertion"] = "verify inputs/expectation are lifted by ExpressionRootEnumerator",
+            ["VerifyExpectation"] = "verify expectation values are lifted by ExpressionRootEnumerator",
+            ["VerifyPatternItem"] = "verify pattern items are lifted by ExpressionRootEnumerator",
+            ["ProofBlock"] = "proof rows are lifted to a walker root by ExpressionRootEnumerator",
+            ["ConjectureBlock"] = "conjecture rows are lifted to a walker root by ExpressionRootEnumerator",
             ["ForallBinding"] = "quantifier binding type only; no expression body",
             ["CheckClause"] = "check condition/rejects-expr are lifted by CodeRootEnumerator",
             ["ImplementBlock"] = "trait field alias mappings carry no expression body",
@@ -124,6 +124,108 @@ public class BindingWalkConvergenceTests
             + "and are not allow-listed (a node nested in them would be a SILENT PASS for every "
             + "consumer of the binder). Add a case to the walker, or an entry to AllowedWithoutCase "
             + "with a reason: " + string.Join(", ", unaccounted));
+    }
+
+    // ---- Specification-block roots -------------------------------------------
+
+    /// <summary>
+    /// Declaration kinds that HOLD a specification block but need no case of
+    /// their own in <c>ExpressionRootEnumerator.SpecificationRoots</c>, with
+    /// the case that reaches them.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> SpecificationHoldersReachedByOwner =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["TransitionsBlock"] = "reached through the ShapeDecl / EntityDecl cases",
+        };
+
+    /// <summary>
+    /// The second convergence axis, and the one the #616 review's blocking
+    /// defect fell through. <see cref="CodeRootEnumerator"/> enumerates
+    /// EXECUTABLE roots; specification blocks are deliberately not among them,
+    /// yet <c>ManifestEmitter</c> lowers every <c>verify</c> row to C# through
+    /// the same <c>ExpressionEmitter</c> as a function body.
+    /// <see cref="ExpressionRootEnumerator"/> owns that wider set, so every
+    /// declaration kind that can carry a <c>verify</c> / <c>proof</c> /
+    /// <c>conjecture</c> block must have a case there — otherwise a binder
+    /// inside it is invisible to <see cref="BoundNames"/> and the emitter
+    /// silently re-binds a member path rooted at it.
+    /// </summary>
+    [Fact]
+    public void EverySpecificationBlockHolder_HasAnExpressionRootCase_OrIsReachedByItsOwner()
+    {
+        var holders = ConcreteAstNodeTypes()
+            .Where(HoldsSpecificationBlock)
+            .ToList();
+        Assert.NotEmpty(holders);
+
+        var handled = DispatchedTypes(
+            IteratorMoveNext(typeof(ExpressionRootEnumerator), "SpecificationRoots"));
+
+        // Non-vacuity: if IL reflection stops seeing the switch, fail loudly
+        // rather than pass an unenumerated holder.
+        Assert.Contains(typeof(FunctionDecl), handled);
+        Assert.Contains(typeof(ProjectionDecl), handled);
+
+        var unaccounted = holders
+            .Where(t => !handled.Contains(t) && !SpecificationHoldersReachedByOwner.ContainsKey(t.Name))
+            .Select(t => t.Name)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(unaccounted.Count == 0,
+            "AstNode subtype(s) carry a verify/proof/conjecture block but have no "
+            + "ExpressionRootEnumerator.SpecificationRoots case and are not accounted for by an owner "
+            + "(a binder inside them would be invisible to BoundNames, and the import-qualifier strip "
+            + "would silently re-bind a member path rooted at it). Add a case, or an entry to "
+            + "SpecificationHoldersReachedByOwner naming the case that reaches it: "
+            + string.Join(", ", unaccounted));
+    }
+
+    [Fact]
+    public void SpecificationHolderAllowList_NamesOnlyRealHolders()
+    {
+        var holderNames = ConcreteAstNodeTypes()
+            .Where(HoldsSpecificationBlock)
+            .Select(t => t.Name)
+            .ToHashSet(StringComparer.Ordinal);
+        var stale = SpecificationHoldersReachedByOwner.Keys
+            .Where(name => !holderNames.Contains(name))
+            .ToList();
+        Assert.True(stale.Count == 0,
+            "Specification-holder allow-list names non-existent / non-holding AstNode type(s): "
+            + string.Join(", ", stale));
+    }
+
+    /// <summary>
+    /// <see cref="BoundNames"/> must own NO traversal of its own: it reads
+    /// roots from <see cref="ExpressionRootEnumerator"/> and interior binders
+    /// from <see cref="BoundSites"/>, so a new binder kind is inherited rather
+    /// than re-implemented. It previously hand-coded a switch over the
+    /// binder-introducing node kinds, which drifted from
+    /// <see cref="BoundSites"/> — the two even disagreed on how to read a
+    /// match arm's bindings. The only AST types it may type-test are the
+    /// field-owning declarations, whose fields are bindings whether or not the
+    /// declaration carries any expression at all.
+    /// </summary>
+    [Fact]
+    public void BoundNames_OwnsNoTraversalOfItsOwn()
+    {
+        var method = typeof(BoundNames).GetMethod("OfModule", BindingFlags.Public | BindingFlags.Static)
+            ?? throw new InvalidOperationException("BoundNames.OfModule not found.");
+
+        var allowed = new HashSet<Type> { typeof(ShapeDecl), typeof(EntityDecl) };
+        var dispatched = DispatchedTypes(method).Where(t => !allowed.Contains(t)).ToList();
+
+        // Non-vacuity: the field-owning declarations ARE type-tested, so an IL
+        // read that sees nothing at all is a broken assertion, not a pass.
+        Assert.Contains(typeof(ShapeDecl), DispatchedTypes(method));
+
+        Assert.True(dispatched.Count == 0,
+            "BoundNames type-tests AST node kind(s) it should be inheriting from the binder: "
+            + string.Join(", ", dispatched.Select(t => t.Name).OrderBy(n => n, StringComparer.Ordinal))
+            + ". Extend BoundSites (the single owner of let/lambda/arm/row bindings) or "
+            + "ExpressionRootEnumerator instead of walking here.");
     }
 
     [Fact]
@@ -189,6 +291,24 @@ public class BindingWalkConvergenceTests
         {
             if (prop.GetIndexParameters().Length != 0) continue;
             if (IsAstNodeEdge(prop.PropertyType)) return true;
+        }
+        return false;
+    }
+
+    // A node HOLDS a specification block iff one of its properties is a
+    // collection of VerifyBlock / ProofBlock / ConjectureBlock.
+    private static bool HoldsSpecificationBlock(Type type)
+    {
+        foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (prop.GetIndexParameters().Length != 0) continue;
+            var element = EnumerableElement(prop.PropertyType);
+            if (element == typeof(VerifyBlock)
+                || element == typeof(ProofBlock)
+                || element == typeof(ConjectureBlock))
+            {
+                return true;
+            }
         }
         return false;
     }

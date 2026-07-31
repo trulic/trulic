@@ -2,7 +2,6 @@
 # disagrees with its intent, linked to the issue tracking it. Regenerate with
 # UPDATE_GOLDENS=1 (issue links are preserved by cell id; new entries get #TODO
 # and must be filled in by hand). Fixing a bug retires its entries here.
-environment/alias-qualified-reject/error-variant | expected=legal actual=invariant-violation [CS0103] | #593
 exhaustive/boolean-pair/guarded-extra | expected=legal actual=invariant-violation [CS8510] | #602
 exhaustive/boolean-pair/no-wildcard | expected=legal actual=invariant-violation [CS8510] | #602
 exhaustive/integer-literals/no-catch-all | expected=rejected actual=clean | #599

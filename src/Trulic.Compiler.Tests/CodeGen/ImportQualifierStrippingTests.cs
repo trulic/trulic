@@ -129,11 +129,20 @@ public class ImportQualifierStrippingTests : IDisposable
     /// (#616 review). `Lib.Doc.Level` reads identically whether `Lib` is the
     /// imported module's short name or a value in scope, and `Doc` is a type
     /// that import really does export — so the membership check alone would
-    /// strip it and silently re-bind the path. Every binder kind is covered
-    /// because each one can root a member path.
+    /// strip it and silently re-bind the path.
+    /// <para>
+    /// Covers every binder kind in every POSITION one can occupy, because each
+    /// one can root a member path. The two axes are independent, and the second
+    /// is where the #616 review's blocking defect lived: the binder kinds were
+    /// covered, but only inside executable code. A `match` arm binder in a
+    /// verify input is the same binder kind in a position `CodeRootEnumerator`
+    /// does not enumerate — and `ManifestEmitter` lowers that row through the
+    /// same `ExpressionEmitter` that performs the strip.
+    /// </para>
     /// </summary>
     public static TheoryData<string, string> ShadowingBinders() => new()
     {
+        // -- binder kinds, in executable code --------------------------------
         { "shape field", "shape Holder {\n  Lib: Doc\n}\n" },
         { "entity field", "entity Holder {\n  Lib: Doc\n}\n" },
         {
@@ -149,9 +158,60 @@ public class ImportQualifierStrippingTests : IDisposable
             "pure Reach(e: Ev): Integer {\n  return match e {\n    Ev.Tick(Lib) => Lib\n    Ev.Tock => 0\n  };\n}\n"
         },
         {
+            "decision-table row binder",
+            "pure Reach(e: Ev): Integer {\n  return table (e) {\n"
+            + "    (Ev.Tick(Lib)) => Lib\n    (_) => 0\n  };\n}\n"
+        },
+        {
             "transition entry parameter",
             "shape Holder {\n  State: Ev\n\n  transitions on State {\n"
             + "    Go(Lib: Integer) {\n      Tock => Tick(Lib)\n      Tick => Tock\n    }\n  }\n}\n"
+        },
+
+        // -- the same binders, in SPECIFICATION positions ---------------------
+        // CodeRootEnumerator stops at executable code; these rows are what the
+        // manifest lowers, and a binder here was invisible to the guard.
+        {
+            "match arm binder in a verify input",
+            "pure Reach(n: Integer): Integer\n"
+            + "  verify \"arm binder\" {\n    (match Ev.Tick(1) {\n"
+            + "      Ev.Tick(Lib) => Lib\n      Ev.Tock => 0\n    }) == 1\n  }\n"
+            + "{\n  return n;\n}\n"
+        },
+        {
+            "match arm binder in a verify expectation",
+            "pure Reach(n: Integer): Integer\n"
+            + "  verify \"arm binder\" {\n    (1) == match Ev.Tick(1) {\n"
+            + "      Ev.Tick(Lib) => Lib\n      Ev.Tock => 0\n    }\n  }\n"
+            + "{\n  return n;\n}\n"
+        },
+        {
+            "forall binding in a proof block",
+            "pure Reach(n: Integer): Integer\n"
+            + "  proof \"identity\" forall (Lib: Integer) {\n    (Lib) == Lib\n  }\n"
+            + "{\n  return n;\n}\n"
+        },
+        {
+            "match arm binder in a proof where-filter",
+            "pure Reach(n: Integer): Integer\n"
+            + "  proof \"identity\" forall (n) where (match Ev.Tick(1) {\n"
+            + "      Ev.Tick(Lib) => Lib\n      Ev.Tock => 0\n    }) == 1 {\n    (n) == n\n  }\n"
+            + "{\n  return n;\n}\n"
+        },
+        {
+            "forall binding in a conjecture block",
+            "pure Reach(n: Integer): Integer\n"
+            + "  conjecture \"identity\" forall (Lib: Integer) {\n    (Lib) == Lib\n  }\n"
+            + "{\n  return n;\n}\n"
+        },
+        {
+            "match arm binder in a transitions verify block",
+            "shape Holder {\n  State: Ev\n\n  transitions on State {\n"
+            + "    Go() {\n      Tock => Tick(1)\n      Tick => Tock\n    }\n\n"
+            + "    verify \"arm binder\" {\n"
+            + "      Go(Holder.Sample) is { State: match Ev.Tick(1) {\n"
+            + "        Ev.Tick(Lib) => Ev.Tick(Lib)\n        Ev.Tock => Ev.Tock\n      } }\n    }\n  }\n\n"
+            + "  example Sample {\n    State: Ev.Tock\n  }\n}\n"
         },
     };
 
@@ -170,6 +230,29 @@ public class ImportQualifierStrippingTests : IDisposable
         // The full module path stays available: its head, `Probe`, is not bound.
         Assert.True(map.ContainsKey("Probe.Lib"),
             $"{label}: the full module path is not shadowed and must stay registered.");
+    }
+
+    /// <summary>
+    /// The one binder kind absent from <see cref="ShadowingBinders"/> is
+    /// <c>let</c>, and it is absent because the GRAMMAR excludes the collision,
+    /// not because the case was overlooked: a `let` binds only a lowercase
+    /// name, while every import-qualifier spelling is uppercase-initial (an
+    /// `as` alias and each module-path segment are all `Name`s). The two
+    /// refusals are pinned together, so a grammar change that admits either
+    /// spelling fails here and forces the binder back into the theory above.
+    /// </summary>
+    [Fact]
+    public void ALetCanNeverShadowAQualifier_BecauseTheGrammarsDoNotOverlap()
+    {
+        // A `let` will not take an uppercase name...
+        var upperLet = Assert.Throws<ParseException>(() => TrulicParser.Parse(
+            "module Probe.App\n\npure Reach(d: Integer): Integer {\n  let Lib = d;\n  return Lib;\n}\n"));
+        Assert.Contains("let", upperLet.Message, StringComparison.Ordinal);
+
+        // ...and an import alias will not take a lowercase one.
+        var lowerAlias = Assert.Throws<ParseException>(() => TrulicParser.Parse(
+            "module Probe.App\n\nimport Probe.Lib as lib\n\ntype Marker: String\n"));
+        Assert.Contains("alias", lowerAlias.Message, StringComparison.Ordinal);
     }
 
     /// <summary>
