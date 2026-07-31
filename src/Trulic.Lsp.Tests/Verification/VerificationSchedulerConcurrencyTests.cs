@@ -377,7 +377,21 @@ public class VerificationSchedulerConcurrencyTests
         // Every Fast/Background batch handed to ExecuteEntries, in dispatch
         // order. Lets tests assert what a cycle contained (e.g. no duplicate
         // dispatch of the same entry).
-        public List<IReadOnlyList<EntryDescriptor>> AsyncBatches { get; } = new();
+        //
+        // Written on the driver thread and read on the test thread, so the
+        // property hands back a SNAPSHOT taken under the same lock as the add
+        // (#635). Exposing the live list raced twice over: an unlocked reader
+        // could observe the incremented count before the element write was
+        // published — `AsyncBatches[^1]` then returned null and the assertion
+        // threw ArgumentNullException instead of failing on its subject — and a
+        // `Count >= 2` wait followed by an indexed read could observe two
+        // different states of a still-mutating list.
+        private readonly List<IReadOnlyList<EntryDescriptor>> _asyncBatches = new();
+
+        public List<IReadOnlyList<EntryDescriptor>> AsyncBatches
+        {
+            get { lock (_asyncBatches) return _asyncBatches.ToList(); }
+        }
 
         public void SetEntries(params EntryDescriptor[] entries) => _entries = entries.ToList();
         public void SetAffected(params string[] targets) =>
@@ -417,7 +431,7 @@ public class VerificationSchedulerConcurrencyTests
             if (list.All(d => d.Tier == VcTier.Instant))
                 return new DriverRun(System.Array.Empty<Trulic.Compiler.Diagnostics.Diagnostic>(), Results(list));
 
-            lock (AsyncBatches) AsyncBatches.Add(list);
+            lock (_asyncBatches) _asyncBatches.Add(list);
             ExecuteEntered = true;
             _executeEntered.Release();
             // Wait for the test to release the gate OR for cancellation.

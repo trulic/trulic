@@ -1,0 +1,172 @@
+module Test.UfcsEmitTarget
+
+// A UFCS call lowers a member access to a BARE call (`value.Validate()` ->
+// `Validate(value)`), and a bare name resolves only inside the module's own
+// `…Functions` class. Every call below is lowered from a declaration emitted
+// somewhere ELSE — a refined alias struct, a shape record's `Validate`, a
+// `…Transitions` class, a projection class — so each one must carry the
+// functions class or the emitted C# names nothing (CS0103), or worse binds to
+// a same-named member of the emitted type itself.
+
+union Phase {
+    Open
+    Closed
+}
+
+error CrateError {
+    Invalid(Reason: String)
+}
+
+shape Point {
+    X: Integer
+    Y: Integer
+
+    example Origin {
+        X: 0
+        Y: 0
+    }
+
+    example Up {
+        X: 1
+        Y: 1
+    }
+}
+
+/// Deliberately named `Validate`: every refined alias emits its own
+/// `public static bool Validate(TBase value)`, so an unqualified lowered call
+/// inside the alias binds to that instead of to this function and recurses
+/// until the stack overflows — a silent defect at both `compile check` and
+/// Roslyn.
+pure Validate(p: Point): Boolean
+    verify "both coordinates are positive" {
+        (Point.Up) == true
+        (Point.Origin) == false
+    }
+{
+    return p.X > 0 && p.Y > 0;
+}
+
+/// A UFCS call from one function to a sibling. This body emits INSIDE the
+/// functions class, where a bare call already binds, so it must stay bare.
+pure StrictlyPositive(p: Point): Boolean
+    verify "beyond the first quadrant's edge" {
+        (Point.Up) == false
+        (Point.Origin) == false
+    }
+{
+    return p.Validate() && p.X > 1;
+}
+
+/// The same shape of call under a name nothing else claims.
+pure Positive(n: Integer): Boolean
+    verify "positive" {
+        (5) == true
+        (0) == false
+    }
+{
+    return n > 0;
+}
+
+/// A primitive receiver, so the member-access spelling could not survive
+/// un-lowered: `long` is not eligible as a C# extension-method receiver.
+pure BigEnough(n: Integer): Boolean
+    verify "over one hundred" {
+        (500) == true
+        (5) == false
+    }
+{
+    return n > 100;
+}
+
+/// Folds one step of the projection's accumulator.
+pure Bump(s: Counter): Counter
+    verify "adds one" {
+        (Counter.Zero) is { Total: 1 }
+    }
+{
+    return Counter { Total: s.Total + 1 };
+}
+
+/// Called on the event payload rather than on the accumulator.
+pure Double(n: Integer): Integer
+    verify "doubles" {
+        (2) == 4
+    }
+{
+    return n * 2;
+}
+
+/// A refined alias whose `check` calls a same-module function on the implicit
+/// subject `value`.
+type PositivePoint: Point
+    check value.Validate() rejects CrateError.Invalid("not in the positive quadrant")
+
+/// A shape `check` calling a same-module function on a field.
+shape Amount {
+    V: Integer
+
+    check V.Positive() rejects CrateError.Invalid("must be positive")
+
+    example Good {
+        V: 5
+    }
+}
+
+/// A transition arrow `check`. The receiver is a shape field, so it must also
+/// reach the generated method's `self`.
+shape Crate {
+    Stage: Phase
+    V: Integer
+
+    transitions on Stage {
+        verify "seals only a big enough crate" {
+            Seal(Crate.Big) is { Stage: Phase.Closed }
+            Seal(Crate.Small) rejects CrateError.Invalid
+        }
+
+        Seal() {
+            Closed => Closed
+            Open => Closed
+                check V.BigEnough() rejects CrateError.Invalid("too small")
+        }
+    }
+
+    example Big {
+        Stage: Phase.Open
+        V: 500
+    }
+
+    example Small {
+        Stage: Phase.Open
+        V: 5
+    }
+}
+
+shape Counter {
+    Total: Integer
+
+    example Zero {
+        Total: 0
+    }
+}
+
+union Ev {
+    Tick(G: Integer)
+}
+
+// A projection handler: one call on the implicit `state` accumulator, one on
+// the event payload binding.
+projection Counter handles Ev {
+    init {
+        Total: 0,
+    }
+
+    when Tick(evt) {
+        let bumped = state.Bump();
+        return Counter { Total: bumped.Total + evt.G.Double() };
+    }
+
+    verify "folds each tick" {
+        [Ev.Tick(3)] is { Total: 7 }
+    }
+}

@@ -8,7 +8,16 @@ namespace Trulic.Compiler.CodeGen;
 /// </summary>
 public static class ShapeEmitter
 {
-    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null)
+    /// <param name="docChecks">
+    /// The declaration's <c>check</c> clauses as WRITTEN, used for the rendered
+    /// <c>&lt;remarks&gt;</c> constraints. The <paramref name="decl"/> reaching
+    /// an emitter has been through <c>UfcsRewriter</c>, which lowers
+    /// <c>value.Positive()</c> to a qualified call into the module's functions
+    /// class — correct for the emitted code, wrong for a doc comment, which must
+    /// read like the source (and match the Markdown/JSON doc artifacts, rendered
+    /// from the un-rewritten AST). Defaults to the declaration's own checks.
+    /// </param>
+    public static string Emit(ShapeDecl decl, IReadOnlyList<TraitDecl>? traits = null, IReadOnlyDictionary<string, TagDecl>? tagDecls = null, ParserEmitter.Registry? parserRegistry = null, IReadOnlyList<CheckClause>? docChecks = null)
     {
         var sb = new StringBuilder();
         var name = decl.Name;
@@ -30,7 +39,7 @@ public static class ShapeEmitter
             ? $" : {string.Join(", ", baseTypes)}"
             : "";
 
-        sb.Append(CommonEmitter.EmitXmlDocWithRemarks(decl.Doc, BuildRemarks(decl)));
+        sb.Append(CommonEmitter.EmitXmlDocWithRemarks(decl.Doc, BuildRemarks(decl, docChecks)));
         sb.AppendLine(CommonEmitter.CoverageExclusionAttribute);
         sb.AppendLine($"public sealed record {name}{typeParamStr}(");
         sb.AppendLine($"    {paramList}){baseClause}");
@@ -66,11 +75,12 @@ public static class ShapeEmitter
     /// constraint checks (with their <c>because</c> rationale) and a list
     /// of named examples. Mirrors the JSON doc artifact's content for the
     /// shape so the IDE tooltip matches.</summary>
-    private static IReadOnlyList<RemarksSection> BuildRemarks(ShapeDecl decl) =>
+    private static IReadOnlyList<RemarksSection> BuildRemarks(
+        ShapeDecl decl, IReadOnlyList<CheckClause>? docChecks) =>
     [
         new RemarksBulletSection(
             "Constraints",
-            [.. decl.Checks.Select(c => new RemarkBullet(null, CommonEmitter.FormatCheckClauseForDoc(c)))]),
+            [.. (docChecks ?? decl.Checks).Select(c => new RemarkBullet(null, CommonEmitter.FormatCheckClauseForDoc(c)))]),
         new RemarksBulletSection(
             "Examples",
             [.. decl.Examples.Select(e => new RemarkBullet(e.Name, e.Description ?? ""))]),

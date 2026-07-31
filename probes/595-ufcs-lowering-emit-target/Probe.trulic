@@ -1,0 +1,79 @@
+module Probe.P
+
+// A UFCS call lowers to a BARE call, which resolves only inside the module's
+// own `PFunctions` class. Every call below is lowered from a declaration
+// emitted somewhere else, so each one named nothing (CS0103 / CS0119) while
+// `compile check` stayed clean.
+
+union Ev {
+  Tick(G: Integer)
+}
+
+error E {
+  Bad(Why: String)
+}
+
+shape Point {
+  X: Integer
+  Y: Integer
+
+  example Up {
+    X: 1
+    Y: 1
+  }
+}
+
+shape Counter {
+  Total: Integer
+
+  example Zero {
+    Total: 0
+  }
+}
+
+/// True when both coordinates are positive.
+pure IsPositive(p: Point): Boolean
+  verify "positive" {
+    (Point.Up) == true
+  }
+{
+  return p.X > 0 && p.Y > 0;
+}
+
+/// Adds one.
+pure Bump(s: Counter): Counter
+  verify "adds one" {
+    (Counter.Zero) is { Total: 1 }
+  }
+{
+  return Counter { Total: s.Total + 1 };
+}
+
+/// Doubles.
+pure Double(n: Integer): Integer
+  verify "doubles" {
+    (2) == 4
+  }
+{
+  return n * 2;
+}
+
+// The refined alias's `check`, over the implicit subject `value`.
+type PositivePoint: Point
+  check value.IsPositive() rejects E.Bad("not positive")
+
+// The projection handler: one call on `state`, one on the event payload.
+projection Counter handles Ev {
+  init {
+    Total: 0,
+  }
+
+  when Tick(evt) {
+    let bumped = state.Bump();
+    return Counter { Total: bumped.Total + evt.G.Double() };
+  }
+
+  verify "folds each tick" {
+    [Ev.Tick(3)] is { Total: 7 }
+  }
+}

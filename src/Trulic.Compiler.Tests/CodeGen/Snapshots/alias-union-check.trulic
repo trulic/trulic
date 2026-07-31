@@ -1,0 +1,24 @@
+module Test.AliasUnionCheck
+
+/// The union a refined alias narrows.
+union Grade {
+    Pass
+    Merit
+    Fail
+}
+
+error GradeError {
+    NotAccepted(Reason: String)
+}
+
+/// A refined alias whose base is a UNION. Its `check` ranges over the implicit
+/// subject `value`, so a bare variant pattern in a `match` over it must be
+/// qualified from `value`'s declared base — the same subject-typing the
+/// projection handler needs (#595). With the subject untyped the arms emitted
+/// unqualified names and the generated `Create` / `Validate` did not compile.
+type Accepted: Grade
+    check match value {
+        Pass => true
+        Merit => true
+        Fail => false
+    } rejects NotAccepted("a failing grade is not accepted")
