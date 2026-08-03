@@ -13,6 +13,7 @@
 602-boolean-match-statement-shaped
 602-boolean-match-unreachable-fallback
 602-cross-module-alias-collision
+602-imported-field-hidden-alias
 612-foreign-variant-value-position
 613-error-typed-match-subject
 637-option-subject-match
