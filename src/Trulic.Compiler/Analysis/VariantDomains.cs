@@ -103,11 +103,29 @@ internal sealed class VariantDomainIndex
 
 /// <summary>
 /// The module prefixes a qualified reference may carry inside one module, each
-/// mapped to the module it BINDS. Built from exactly what
-/// <c>SymbolTable.ImportFrom</c> binds: the module's own name, and for every
-/// import its module path plus its alias — <c>import.Alias ?? the last path
-/// segment</c>, so the IMPLICIT alias a plain <c>import Probe.Lib</c> creates
-/// (<c>Lib</c>) is a spelling like any other.
+/// mapped to the module it BINDS. Three families, and they do NOT all
+/// correspond to a <c>SymbolTable</c> spelling:
+/// <list type="bullet">
+///   <item>An import's ALIAS — <c>import.Alias</c>, or the last path segment
+///   when none is written, so the IMPLICIT alias a plain
+///   <c>import Probe.Lib</c> creates (<c>Lib</c>) is a spelling like any other.
+///   This is the one family <c>SymbolTable.ImportFrom</c> also binds; it
+///   computes the same <c>Alias ?? last segment</c> and registers
+///   <c>{alias}.{member}</c> as a qualified TYPE name.</item>
+///   <item>An import's full MODULE PATH (<c>Gamma.Other</c>). The symbol table
+///   does not bind this at all — <c>AddImportedTypes</c> registers under the
+///   alias only, so <c>ResolveType("Gamma.Other.Ev")</c> is null.</item>
+///   <item>The module's OWN name, for its own declarations. The symbol table
+///   has no counterpart either; <c>Register</c> binds bare names.</item>
+/// </list>
+/// The last two are deliberately wider than the table, and the reason they are
+/// safe is that they are wider in SYNTAX only, never in VISIBILITY: a prefix
+/// here is a MODULE reference rather than a type spelling (the emitter has
+/// accepted a module path in that position since #624), and every family runs
+/// through the same member filter, so a name the import hides is bound by none
+/// of them. <c>ImportBindingsAgreementTests</c> pins each family against the
+/// table — agreement where it exists, and both asymmetries as decisions on the
+/// record.
 /// <para>
 /// This exists because a prefix and the owner it qualifies must be resolved as
 /// a PAIR. Validating the prefix as a STRING and then resolving the owner name
