@@ -97,14 +97,23 @@ public sealed class LiveVerificationCoordinator : IDisposable
     {
         ArgumentNullException.ThrowIfNull(filePath);
         ModuleDecl? module;
+        List<ModuleDecl> closure;
         lock (_gate)
         {
             if (!_modules.TryGetValue(filePath, out module))
                 return Array.Empty<CompilerDiagnostic>();
+            // Every tracked document, not just this one (#602 review round 5).
+            // The checker types a match subject through the module's imports; a
+            // single-document set left an imported Boolean alias unresolved, and
+            // the requirement then counted arms the emitter drops — an
+            // unsatisfiable TRULIC3005 in the editor on a file the CLI verifies
+            // clean. Only this file has stored results, so only its functions
+            // are reported on either way; the rest are the resolution closure.
+            closure = _modules.Values.ToList();
         }
         var results = _store.SnapshotForFile(filePath);
         if (results.Count == 0) return Array.Empty<CompilerDiagnostic>();
-        return TraceCoverageChecker.Check(new[] { module }, results)
+        return TraceCoverageChecker.Check(closure, results)
             .Select(t => t.Diagnostic)
             .ToList();
     }

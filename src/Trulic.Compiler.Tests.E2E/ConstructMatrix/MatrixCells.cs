@@ -1542,9 +1542,16 @@ internal static class MatrixCells
                     """),
             ], ExpectLegal: true);
 
-        // The silence twin: a same-name alias with the SAME base is a legal,
-        // harmless duplicate and must resolve, not be poisoned into a
-        // regression.
+        // The silence twin for VISIBILITY: an identically-named alias in a
+        // module the consumer does not import must not reach its scope at all.
+        //
+        // This cell does NOT exercise poison-on-conflict, and saying so matters
+        // — it was labelled as though it did, and passed for an unrelated reason
+        // (#602 review round 5). Both declarations are never in one scope here,
+        // so the same-base comparison is never reached; a program where they
+        // ARE both visible is refused before codegen (TRULIC2003 / TRULIC2082),
+        // which is why that comparison is pinned at the unit level instead, by
+        // `BooleanMatchExhaustionTests.VisibleAliasIndex_ComparesBasesStructurally`.
         yield return new MatrixCell("exhaustive/boolean-pair/alias-duplicate-same-base",
             [
                 ("AOther.trulic", """

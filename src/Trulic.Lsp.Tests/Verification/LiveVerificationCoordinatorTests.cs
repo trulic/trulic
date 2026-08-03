@@ -371,6 +371,87 @@ public class LiveVerificationCoordinatorTests
     }
 
     [Fact]
+    public async Task ExtraDiagnosticsForFile_ImportedBooleanAlias_AgreesWithTheCli()
+    {
+        // #602 review round 5. The editor and the CLI must agree about a given
+        // file. This module's match subject is an IMPORTED alias over Boolean,
+        // so `true`/`false` close it and the emitter drops the guarded arms
+        // after them — the CLI verifies it clean on four rows. The coordinator
+        // used to hand the trace checker THIS DOCUMENT ALONE, which cannot
+        // resolve the import, so the requirement counted every arm and the
+        // editor showed an unsatisfiable TRULIC3005 no extra row could clear.
+        //
+        // NOTE: this assertion alone cannot separate "resolved" from
+        // "declined" — the StillReportsARealShortfall test below is the half
+        // that fails when the closure does not reach the checker.
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+
+        await coordinator.OnDocumentChangedAsync("lib.trulic", Parse(
+            "module Coord.Lib\n\ntype Flag: Boolean\n"));
+        await coordinator.OnDocumentChangedAsync("app.trulic", Parse(
+            "module Coord.App\n\nimport Coord.Lib { Flag }\n\n"
+            + "pure Pick(n: Flag, p: Boolean): Integer\n"
+            + "  verify \"rows\" {\n"
+            + "    (true, false) == 1\n"
+            + "    (false, false) == 2\n"
+            + "    (true, true) == 1\n"
+            + "    (false, true) == 2\n"
+            + "  }\n"
+            + "{\n"
+            + "  return match n {\n"
+            + "    true => 1\n"
+            + "    false => 2\n"
+            + "    _ when p => 3\n"
+            + "    _ when p => 4\n"
+            + "    _ when p => 5\n"
+            + "    _ when p => 6\n"
+            + "    _ when p => 7\n"
+            + "    _ when p => 8\n"
+            + "    _ when p => 9\n"
+            + "  };\n"
+            + "}\n"));
+
+        Assert.DoesNotContain(
+            coordinator.ExtraDiagnosticsForFile("app.trulic"),
+            d => d.Code == "TRULIC3005");
+    }
+
+    [Fact]
+    public async Task ExtraDiagnosticsForFile_ImportedBooleanAlias_StillReportsARealShortfall()
+    {
+        // The discriminating half. "No TRULIC3005" is satisfied by the checker
+        // DECLINING just as well as by it resolving, so the test above cannot
+        // tell those apart on its own. This one can: the subject is the same
+        // imported Boolean alias, but the two rows genuinely share a trace, so
+        // a checker that resolved the import MUST report the shortfall. One
+        // handed a single document declines, reports nothing, and this goes red.
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+
+        await coordinator.OnDocumentChangedAsync("lib.trulic", Parse(
+            "module Coord.Lib\n\ntype Flag: Boolean\n"));
+        await coordinator.OnDocumentChangedAsync("app.trulic", Parse(
+            "module Coord.App\n\nimport Coord.Lib { Flag }\n\n"
+            + "pure Classify(n: Flag, k: Integer): Integer\n"
+            + "  verify \"row 1\" {\n    (true, 10) == 1\n  }\n"
+            + "  verify \"row 2\" {\n    (true, 10) == 1\n  }\n"
+            + "{\n"
+            + "  if (k > 100) { return 4; }\n"
+            + "  if (k > 50)  { return 3; }\n"
+            + "  if (k > 25)  { return 2; }\n"
+            + "  return match n {\n"
+            + "    true => 1\n"
+            + "    false => 0\n"
+            + "  };\n"
+            + "}\n"));
+
+        Assert.Contains(
+            coordinator.ExtraDiagnosticsForFile("app.trulic"),
+            d => d.Code == "TRULIC3005");
+    }
+
+    [Fact]
     public async Task ExtraDiagnosticsForFile_WhenVerifyRowsShareTrace_ReturnsTrulic3005()
     {
         var publisher = new RecordingPublisher();

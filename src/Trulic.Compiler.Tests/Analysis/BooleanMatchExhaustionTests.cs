@@ -136,6 +136,44 @@ public class BooleanMatchExhaustionTests
         Assert.Equal(expected, match.SubjectIsBoolean);
     }
 
+    [Theory]
+    // Same simple name, SAME base, declared in two different modules and so
+    // carrying different `SourceLocation`s — must resolve, not poison.
+    [InlineData("Boolean", "Boolean", true)]
+    // Same base with GENERIC arguments: the record's default equality compares
+    // `TypeArgs` with the default comparer, which is REFERENCE equality for a
+    // list, so this poisons even when the locations match.
+    [InlineData("List<Boolean>", "List<Boolean>", false)]
+    // Genuinely different bases: poison is correct here, and asserting it keeps
+    // this test from passing by the branch simply never firing.
+    [InlineData("Boolean", "Integer", false)]
+    public void VisibleAliasIndex_ComparesBasesStructurally(
+        string localBase, string importedBase, bool expectBoolean)
+    {
+        // Copilot, #602 review round 5. `TypeRef` declares no equality override,
+        // so the compiler-generated one folds in `Location` — always different
+        // across two modules — and compares `TypeArgs` by reference.
+        // `TypeRef.StructurallyEquals` exists for exactly this, and the
+        // alias-comparison lowering already used it one screen away.
+        //
+        // Driven through `RewriteModule` on a module set that semantic analysis
+        // would REFUSE (TRULIC2003/2082 catch both-visible collisions before
+        // codegen), because that is the input this branch actually serves: the
+        // LSP's live path mid-edit and VC generation both run the rewriter over
+        // ASTs that are not analysis-clean, and it must answer coherently there
+        // rather than throw or pick a declaration at random.
+        var lib = TrulicParser.Parse($"module Probe.Lib\ntype Flag: {importedBase}\n");
+        var app = TrulicParser.Parse(
+            $"module Probe.App\nimport Probe.Lib {{ Flag }}\ntype Flag: {localBase}\n"
+            + "pure F(n: Flag): Integer {\n"
+            + "  return match n {\n    true => 1\n    false => 2\n  };\n}\n");
+
+        var rewritten = UfcsRewriter.RewriteModule(app, allModules: [lib, app]);
+        var match = FindMatches(
+            rewritten.Declarations.OfType<FunctionDecl>().Single().Body!).Single();
+        Assert.Equal(expectBoolean, match.SubjectIsBoolean);
+    }
+
     [Fact]
     public void SubjectIsBoolean_IsNeverSetByTheParser()
     {

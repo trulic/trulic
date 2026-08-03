@@ -1374,7 +1374,18 @@ internal static class UfcsRewriter
     /// <see cref="ResolvesToBoolean"/> — reads one answer instead of walking
     /// separately and disagreeing (#602 review rounds 2 and 3).
     /// </summary>
-    private sealed record AliasEntry(TypeRef Base, TypeRef UltimateBase, int Depth);
+    /// <param name="Owner">
+    /// The module that DECLARED this alias — not the one that can name it. The
+    /// walk below already hops through it (an alias's chain unfolds in its
+    /// declaring module's scope, never the consumer's), and it is surfaced on
+    /// the entry so any other index that has to continue resolution from a
+    /// visible name has the scope to continue it IN. Without it the hand-off
+    /// has nothing to hand off to and a filtered-out intermediate silently ends
+    /// the resolution — the shape of #602 round 3 and of #639's union-index
+    /// mirror.
+    /// </param>
+    private sealed record AliasEntry(
+        TypeRef Base, TypeRef UltimateBase, int Depth, ModuleDecl Owner);
 
     /// <summary>
     /// Constrained type aliases <b>visible to this module</b>, each with its
@@ -1426,6 +1437,16 @@ internal static class UfcsRewriter
     /// answers a base the author never wrote. A chain that reaches a name
     /// poisoned in its own declaring module is dropped for the same reason:
     /// its depth is not knowable, and a partial unwrap is worse than none.
+    /// </para>
+    /// <para>
+    /// That branch is DEFENSIVE, not load-bearing for accepted code: measured
+    /// (#602 review round 5), a program where two same-named aliases are both
+    /// visible is already refused before codegen — TRULIC2003 when a local
+    /// declaration collides with an import, TRULIC2082 when two imports
+    /// collide — so no analysis-clean program reaches it. It stays because this
+    /// rewriter also runs on ASTs that are NOT analysis-clean (the LSP's live
+    /// path mid-edit, VC generation), where answering "ambiguous, decline" beats
+    /// answering with whichever declaration happened to be indexed first.
     /// </para>
     /// </summary>
     private static Dictionary<string, AliasEntry> BuildVisibleAliasIndex(
@@ -1490,7 +1511,8 @@ internal static class UfcsRewriter
             }
 
             if (!unresolvable)
-                index[pair.Key] = new AliasEntry(pair.Value.Base, ultimate, depth);
+                index[pair.Key] = new AliasEntry(
+                    pair.Value.Base, ultimate, depth, pair.Value.Owner);
         }
 
         return index;
@@ -1532,9 +1554,16 @@ internal static class UfcsRewriter
                 visible[alias.Name] = new AliasLink(alias.BaseType, owner);
                 return;
             }
-            // TypeRef equality is structural on Name + TypeArgs and ignores
-            // location, so the same base declared in two modules compares equal.
-            if (!existing.Base.Equals(alias.BaseType))
+            // `TypeRef.StructurallyEquals`, NOT the record's own `Equals`:
+            // `TypeRef` declares no equality override, so the compiler-generated
+            // one folds in `Location` (always different across two modules) and
+            // compares `TypeArgs` with the default comparer, which is REFERENCE
+            // equality for a list. Both make two identical bases compare unequal
+            // and poison a name that nothing is actually ambiguous about
+            // (Copilot, #602 review round 5). The structural helper exists for
+            // exactly this, and the alias-comparison lowering further down this
+            // file already uses it.
+            if (!TypeRef.StructurallyEquals(existing.Base, alias.BaseType))
             {
                 poisoned.Add(alias.Name);
                 visible.Remove(alias.Name);

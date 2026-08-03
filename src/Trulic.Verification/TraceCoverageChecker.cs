@@ -53,7 +53,25 @@ public static class TraceCoverageChecker
         // 80 functions and 22 matches produce identical required-trace counts
         // and identical live-arm sets either way, so this moves only the shapes
         // whose subject type the parsed tree could not answer for.
+        // Declining, rather than answering from a partial set (#602 review
+        // round 5). Rewriting HERE stops a caller forgetting the transformation;
+        // it does NOT stop one supplying an input the transformation cannot work
+        // with. The LSP handed this checker a single open document, so a match
+        // subject typed by an IMPORTED alias stayed unresolved, the requirement
+        // counted arms the emitter drops, and the editor showed an unsatisfiable
+        // TRULIC3005 on a file the CLI verifies clean. CLI and editor must agree
+        // about a given file; a checker that quietly downgrades on partial input
+        // is how they stopped agreeing. So the requirement is now visible in the
+        // checker's behaviour: a module whose imports are not all present is
+        // skipped, and reports nothing rather than a number it cannot stand
+        // behind.
+        var present = new HashSet<string>(modules.Select(m => m.Name), StringComparer.Ordinal);
+        var resolvable = new HashSet<string>(
+            modules.Where(m => m.Imports.All(i => present.Contains(i.ModulePath))).Select(m => m.Name),
+            StringComparer.Ordinal);
+
         modules = modules
+            .Where(m => resolvable.Contains(m.Name))
             .Select(m => UfcsRewriter.RewriteModule(m, allModules: modules))
             .ToList();
 
