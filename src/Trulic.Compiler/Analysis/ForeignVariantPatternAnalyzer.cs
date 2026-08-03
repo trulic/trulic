@@ -259,16 +259,22 @@ public static class ForeignVariantPatternAnalyzer
         if (verdict.Kind == VerdictKind.Foreign)
         {
             var ownerText = string.Join(" or ", verdict.Owners.Select(o => $"'{o}'"));
-            // The subject's union may carry a SAME-NAMED variant (the #597
-            // repro: both unions declare `Bumped`), in which case re-qualifying
-            // is the fix; otherwise the name is simply not part of the domain
-            // being matched.
-            var fix = subjectUnion.Declares(variant)
-                ? $"qualify it with '{subjectUnion.Name}'"
-                : $"name a variant of '{subjectUnion.Name}'";
+            // Under a NAME COLLISION the spelling is already right and the
+            // declaration is wrong, so "qualify it with 'Status'" names no fix
+            // the author can act on — the value rule words this case the same
+            // way. Otherwise: the subject's union may carry a SAME-NAMED
+            // variant (the #597 repro: both unions declare `Bumped`), in which
+            // case re-qualifying is the fix; failing that the name is simply
+            // not part of the domain being matched.
+            var fix = verdict.NameCollision
+                ? $"they are different declarations that share a name — the pattern must name a " +
+                  $"variant of '{verdict.SubjectLabel}'"
+                : subjectUnion.Declares(variant)
+                    ? $"qualify it with '{verdict.SubjectLabel}'"
+                    : $"name a variant of '{verdict.SubjectLabel}'";
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.ForeignUnionVariantPattern,
-                $"Pattern '{variant}' is a variant of {ownerText}, not of '{subjectUnion.Name}' — the declared " +
+                $"Pattern '{variant}' is a variant of {ownerText}, not of '{verdict.SubjectLabel}' — the declared " +
                 $"union of {subjectText}. " +
                 $"The {siteNoun} can never match; {fix} or remove it.",
                 DiagnosticSeverity.Error,
@@ -282,7 +288,7 @@ public static class ForeignVariantPatternAnalyzer
         // declaration, so an unresolved import (which contributes no union and
         // is its own TRULIC2009) cannot make it false.
         var claimed = verdict.Owners[0];
-        var claimText = SameUnion(claimed, subjectUnion.Name)
+        var claimText = verdict.ClaimIsSubjectUnion
             ? $"'{claimed}' — the declared union of {subjectText}"
             : $"'{claimed}', the union the pattern names";
         diagnostics.Add(new Diagnostic(
@@ -312,22 +318,54 @@ public static class ForeignVariantPatternAnalyzer
 
     private readonly struct Verdict
     {
-        private Verdict(VerdictKind kind, IReadOnlyList<string> owners)
+        private Verdict(
+            VerdictKind kind,
+            IReadOnlyList<string> owners,
+            string subjectLabel,
+            bool claimIsSubjectUnion,
+            bool nameCollision)
         {
             Kind = kind;
             Owners = owners;
+            SubjectLabel = subjectLabel;
+            ClaimIsSubjectUnion = claimIsSubjectUnion;
+            NameCollision = nameCollision;
         }
 
         public VerdictKind Kind { get; }
 
         /// <summary>Empty for <see cref="VerdictKind.Silent"/>; the declaring
         /// union(s) for <see cref="VerdictKind.Foreign"/>; the single claimed
-        /// union for <see cref="VerdictKind.Unknown"/>.</summary>
+        /// union for <see cref="VerdictKind.Unknown"/>. Each is a RENDERED
+        /// label — module-qualified where a bare name would collide with the
+        /// subject's (see <see cref="Label"/>).</summary>
         public IReadOnlyList<string> Owners { get; }
 
-        public static readonly Verdict Silent = new(VerdictKind.Silent, []);
-        public static Verdict Foreign(IReadOnlyList<string> owners) => new(VerdictKind.Foreign, owners);
-        public static Verdict Unknown(string claimedUnion) => new(VerdictKind.Unknown, [claimedUnion]);
+        /// <summary>How the subject's own union is rendered in the message,
+        /// qualified on the same terms as <see cref="Owners"/> so the two
+        /// sides of "is a variant of X, not of Y" can never read alike.</summary>
+        public string SubjectLabel { get; }
+
+        /// <summary>Whether the union an UNKNOWN pattern claims IS the
+        /// subject's declaration — decided by <see cref="VariantDomain.SameAs"/>
+        /// where both domains are in hand, never by comparing the rendered
+        /// names, which two distinct declarations can share.</summary>
+        public bool ClaimIsSubjectUnion { get; }
+
+        /// <summary>Whether a FOREIGN owner shares the subject union's simple
+        /// name while being a different declaration — the case where
+        /// re-qualifying cannot help.</summary>
+        public bool NameCollision { get; }
+
+        public static readonly Verdict Silent =
+            new(VerdictKind.Silent, [], string.Empty, claimIsSubjectUnion: false, nameCollision: false);
+
+        public static Verdict Foreign(
+            IReadOnlyList<string> owners, string subjectLabel, bool nameCollision) =>
+            new(VerdictKind.Foreign, owners, subjectLabel, claimIsSubjectUnion: false, nameCollision);
+
+        public static Verdict Unknown(string claimedUnion, string subjectLabel, bool claimIsSubjectUnion) =>
+            new(VerdictKind.Unknown, [claimedUnion], subjectLabel, claimIsSubjectUnion, nameCollision: false);
     }
 
     /// <summary>
@@ -388,11 +426,25 @@ public static class ForeignVariantPatternAnalyzer
             var prefix = ExpressionTypes.PatternOwnerPrefix(pattern);
             if (!bindings.PrefixNames(prefix, qualifier, owner.DeclaringModule))
                 return Verdict.Silent;
+            // NOMINAL IDENTITY IS NOT ENOUGH. The qualifier resolves in the
+            // CONSUMER's scope while an alias-typed subject resolves in the
+            // module that declared the alias, so the two lookups can reach
+            // DIFFERENT declarations that share a simple name — a dependency's
+            // hidden `Status` and an unrelated `B.Status`. Comparing names
+            // equated them and this rule went silent on exactly the arm it
+            // exists to refuse: analysis clean, then CS0029 over generated C#.
+            // `SameAs` compares declaring module + name, the identity the
+            // shared owner carries and the one the VALUE twin already used.
+            var sameDeclaration = owner.SameAs(subjectUnion);
+            var collision = !sameDeclaration
+                && string.Equals(owner.Name, subjectUnion.Name, StringComparison.Ordinal);
             if (owner.Declares(variant))
-                return SameUnion(owner.Name, subjectUnion.Name)
+                return sameDeclaration
                     ? Verdict.Silent
-                    : Verdict.Foreign([owner.Name]);
-            return Verdict.Unknown(owner.Name);
+                    : Verdict.Foreign(
+                        [Label(owner, collision)], Label(subjectUnion, collision), collision);
+            return Verdict.Unknown(
+                Label(owner, collision), Label(subjectUnion, collision), sameDeclaration);
         }
 
         if (subjectUnion.Declares(variant))
@@ -414,6 +466,15 @@ public static class ForeignVariantPatternAnalyzer
         // No need to exclude the subject's own union: it is here precisely
         // because that union does NOT declare the variant, and both sides now
         // read the same effective set.
+        //
+        // NO NAME COLLISION IS POSSIBLE HERE, unlike the qualified path. This
+        // scan reads the CONSUMER's visible types, and a module cannot legally
+        // see two same-named unions at all: a second import of the name is
+        // TRULIC2082, whether the module is imported plainly or under an alias.
+        // The collision the qualified path handles arises only because an
+        // alias-typed subject resolves in the module that DECLARED the alias,
+        // reaching a union this scan never enumerates. Labels stay bare, and
+        // `SameNamedUnionsCannotBothBeVisible` pins the premise.
         var found = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var entry in symbols.AllTypes)
         {
@@ -421,10 +482,20 @@ public static class ForeignVariantPatternAnalyzer
             if (owner is not null && owner.Declares(variant))
                 found.Add(owner.Name);
         }
-        return found.Count > 0 ? Verdict.Foreign(found.ToList()) : Verdict.Unknown(subjectUnion.Name);
+
+        // With no candidate the claim IS the subject's union, by construction —
+        // nothing else was consulted — so the message may say so.
+        return found.Count > 0
+            ? Verdict.Foreign(found.ToList(), subjectUnion.Name, nameCollision: false)
+            : Verdict.Unknown(subjectUnion.Name, subjectUnion.Name, claimIsSubjectUnion: true);
     }
 
-    private static bool SameUnion(string a, string b) =>
-        string.Equals(a, b, StringComparison.Ordinal);
-
+    /// <summary>How a domain is NAMED in a message. Under a collision — a
+    /// different declaration sharing the subject union's simple name — the
+    /// declaring module is prefixed, so the two sides of "is a variant of X,
+    /// not of Y" cannot render alike. Mirrors the value rule's labelling.</summary>
+    private static string Label(VariantDomain domain, bool collision) =>
+        collision && domain.DeclaringModule is not null
+            ? $"{domain.DeclaringModule}.{domain.Name}"
+            : domain.Name;
 }

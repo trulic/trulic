@@ -1732,10 +1732,19 @@ public static class TransitionAnalyzer
 
                 // A second distinct superset union makes the subject ambiguous —
                 // suppress rather than pick one. `AllTypes` can yield the same
-                // declaration twice (bare + alias-qualified name), so compare by
-                // union name before declaring ambiguity.
-                if (onlyCandidate is not null &&
-                    !string.Equals(onlyCandidate.Name, candidate.Name, StringComparison.Ordinal))
+                // declaration twice (bare + alias-qualified name), which must
+                // dedupe rather than read as ambiguity.
+                //
+                // `SameAs` (declaring module + name), not a name comparison:
+                // two DIFFERENT declarations sharing a simple name must count
+                // as ambiguous, so the inference declines instead of silently
+                // attributing the match to a union the author never named.
+                // Behaviour is unchanged today — this scan reads the CONSUMER's
+                // visible types and a module cannot legally see two same-named
+                // unions (TRULIC2082) — so this states the intent rather than
+                // fixing a live defect; it is the comparison that stays right
+                // if that ever becomes reachable.
+                if (onlyCandidate is not null && !onlyCandidate.SameAs(candidate))
                     return null;
                 onlyCandidate = candidate;
             }

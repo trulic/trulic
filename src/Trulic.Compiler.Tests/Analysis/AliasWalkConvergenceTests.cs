@@ -247,10 +247,12 @@ public class AliasWalkConvergenceTests
         var found = new SortedDictionary<string, int>(StringComparer.Ordinal);
         foreach (var rel in ProductionFiles())
         {
-            var text = File.ReadAllText(Path.Combine(root, rel));
-            // Comments describe the rule constantly; only code counts.
-            var code = string.Join("\n", text.Split('\n').Where(l => !l.TrimStart().StartsWith("///", StringComparison.Ordinal)));
-            var count = signature.Count(code);
+            // ONE stripper for BOTH frozen signatures. Counting doc comments
+            // out but leaving `//` comments and emitted-source string literals
+            // in would make this half of the gate answer a different question
+            // from the other half, and the claim "the counts read code" true of
+            // neither reliably.
+            var count = signature.Count(CodeOf(Path.Combine(root, rel)));
             if (count > 0) found[rel] = count;
         }
 
@@ -348,7 +350,10 @@ public class AliasWalkConvergenceTests
         // silenced, and the allow-list then means nothing.
         // Assembled from parts rather than one literal: the fixture must itself
         // contain a raw string, and nesting those is unreadable.
-        const string Both = "DomainOf( and .BaseType";
+        // All THREE frozen signatures, because both gates now share this
+        // stripper: `AssertFrozen` counting `ResolveThroughAliases<` and the
+        // domain-walk gate counting `DomainOf(` / `.BaseType`.
+        const string Both = "DomainOf( and .BaseType and ResolveThroughAliases<";
         var q = '"';
         var triple = new string(q, 3);
         var fixture = string.Join("\n",
@@ -375,6 +380,7 @@ public class AliasWalkConvergenceTests
             var code = CodeOf(path);
             Assert.Equal(0, DomainLookup.Count(code));
             Assert.Equal(0, AliasTraversal.Count(code));
+            Assert.Equal(0, OwnerCall.Count(code));
             // …and the stripper must not have eaten the code around them.
             Assert.Contains("class Sample", code, StringComparison.Ordinal);
         }
@@ -395,6 +401,7 @@ public class AliasWalkConvergenceTests
             {
                 object? M(object x) => VariantDomains.DomainOf(x);
                 object? N(TypeAliasDecl a) => a.BaseType;
+                object? O() => VariantDomains.ResolveThroughAliases<object>(null!, null, null!, out _);
             }
             """);
 
@@ -403,6 +410,7 @@ public class AliasWalkConvergenceTests
             var code = CodeOf(path);
             Assert.Equal(1, DomainLookup.Count(code));
             Assert.Equal(1, AliasTraversal.Count(code));
+            Assert.Equal(1, OwnerCall.Count(code));
         }
         finally
         {

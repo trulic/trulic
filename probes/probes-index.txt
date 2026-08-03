@@ -1,6 +1,7 @@
 592-foreign-module-qualifier
 592-implicit-import-alias
 592-prefix-owner-pair
+592-same-named-union-identity
 592-shared-alias-disjoint-members
 592-unknown-variant-arm
 592-unknown-variant-qualified
