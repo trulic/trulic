@@ -2505,7 +2505,7 @@ union Shape { Circle(Radius: Integer), Point }
 
 match s {                      // s: Shape
   Bogus => 1                   // TRULIC2100 — 'Shape' has no 'Bogus'
-  Other.Bogus => 2             // TRULIC2100 — nor does 'Other'
+  Other.Ghost => 2             // TRULIC2100 — nor has 'Other' a 'Ghost'
   _ => 0
 }
 ```

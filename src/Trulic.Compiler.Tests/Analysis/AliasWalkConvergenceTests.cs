@@ -43,21 +43,62 @@ namespace Trulic.Compiler.Tests.Analysis;
 public class AliasWalkConvergenceTests
 {
     /// <summary>
-    /// EVERY production project, not the ones that plausibly walk aliases —
-    /// `EveryOwnerCallSite_IsOnTheFrozenList` quantifies, so the scan has to.
-    /// `Trulic.Runtime` and `Trulic.SourceGenerator` contribute nothing today
-    /// and are here so that a walk appearing in one fails the gate instead of
-    /// falling outside its question (#592 review round 15).
+    /// The scanned project set, DERIVED rather than enumerated: every directory
+    /// under <c>src/</c> that holds a <c>.csproj</c>, minus test projects, which
+    /// are excluded by a stated predicate and not by absence from a list.
+    /// <para>
+    /// A hand-written array was wrong TWICE for the same reason — it listed four
+    /// projects, then six, and still missed <c>Trulic.Benchmarks</c> — while
+    /// `EveryOwnerCallSite_IsOnTheFrozenList` quantified over all of them.
+    /// CLAUDE.md's rule is the general form: <em>a convergence gate must DERIVE
+    /// its axis, not enumerate it; when a gate needs manual extension to see a
+    /// new case, that gate is the next bug.</em> A project added to the repo is
+    /// now scanned without anyone remembering to add it.
+    /// </para>
+    /// <para>
+    /// Test projects are excluded because the gate freezes PRODUCTION walk
+    /// sites; fixtures legitimately mention alias and domain vocabulary, and
+    /// counting them would make the allow-list churn on every test edit. That is
+    /// a predicate with a reason, which the rule allows — unlike silence.
+    /// </para>
     /// </summary>
-    private static readonly string[] ScannedProjects =
-    [
-        "src/Trulic.Compiler",
-        "src/Trulic.Lsp",
-        "src/Trulic.Verification",
-        "src/Trulic.Cli",
-        "src/Trulic.Runtime",
-        "src/Trulic.SourceGenerator",
-    ];
+    private static IEnumerable<string> ScannedProjects()
+    {
+        var src = Path.Combine(GoldenFile.RepoRoot(), "src");
+        foreach (var dir in Directory.GetDirectories(src).OrderBy(d => d, StringComparer.Ordinal))
+        {
+            var name = Path.GetFileName(dir);
+            if (name.Contains(".Tests", StringComparison.Ordinal))
+                continue;
+            if (!Directory.EnumerateFiles(dir, "*.csproj").Any())
+                continue;
+            yield return "src/" + name;
+        }
+    }
+
+    /// <summary>The derivation is itself pinned: the scan must see the projects
+    /// a reader expects and must NOT see the test projects. Without this, a
+    /// predicate that accidentally matched everything — or nothing — would make
+    /// the gate silently vacuous rather than loudly wrong.</summary>
+    [Fact]
+    public void ScannedProjects_IsDerivedFromTheRepo_AndExcludesTestsOnly()
+    {
+        var scanned = ScannedProjects().ToList();
+
+        Assert.Contains("src/Trulic.Compiler", scanned);
+        Assert.Contains("src/Trulic.Benchmarks", scanned);
+        Assert.Contains("src/Trulic.SourceGenerator", scanned);
+        Assert.DoesNotContain(scanned, p => p.Contains(".Tests", StringComparison.Ordinal));
+
+        // Every non-test project directory under src/ that has a project file.
+        var expected = Directory.GetDirectories(Path.Combine(GoldenFile.RepoRoot(), "src"))
+            .Where(d => !Path.GetFileName(d).Contains(".Tests", StringComparison.Ordinal))
+            .Where(d => Directory.EnumerateFiles(d, "*.csproj").Any())
+            .Select(d => "src/" + Path.GetFileName(d))
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
+        Assert.Equal(expected, scanned);
+    }
 
     /// <summary>
     /// Every production call site of the owner, with the number each file
@@ -153,7 +194,7 @@ public class AliasWalkConvergenceTests
     private static IEnumerable<string> ProductionFiles()
     {
         var root = GoldenFile.RepoRoot();
-        foreach (var project in ScannedProjects)
+        foreach (var project in ScannedProjects())
         {
             var dir = Path.Combine(root, project);
             if (!Directory.Exists(dir)) continue;

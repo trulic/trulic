@@ -1,3 +1,4 @@
+using System.Reflection;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
@@ -6,16 +7,10 @@ using Trulic.Compiler.Syntax;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// The alias walk's module set is held in thread-static state — set by the
-/// MODULE entry point, which is the only overload that receives one. The other
-/// overloads (function, projection, check-clause) analyse a standalone
-/// declaration and have no module set at all.
-///
-/// <para>If the module overload leaves that state populated, a later
-/// standalone-declaration call ON THE SAME THREAD reads the PREVIOUS call's
-/// module set, and an imported alias whose base is selectively hidden acquires
-/// a domain from stale ASTs — where the same call in isolation declines. The
-/// analysis result then depends on call ORDER.</para>
+/// #620 review round 5: the alias walk's module context is a THREAD-STATIC, and
+/// an entry point that merely SET it left it populated for whatever ran next on
+/// the same thread — so a standalone-declaration analysis could read a previous
+/// call's module set and resolve an alias against stale ASTs.
 ///
 /// <para>That is the CLI-vs-LSP divergence class specifically: the language
 /// server reuses threads and analyses standalone declarations constantly, so it
@@ -26,32 +21,37 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <para>WHICH MUTATION MOVES WHICH TEST — the measured table, not a summary of
 /// it. The fix has two barriers: every entry point ESTABLISHES its own context
 /// (the module overload with its module set, everything else with none), and
-/// <see cref="AliasContext"/> RESTORES the previous one on dispose. They are
-/// redundant by design, so <em>no single mutation moves any test</em> — each row
-/// below needs both halves broken:
+/// <c>AliasContext</c> RESTORES the previous one on dispose. They are redundant
+/// by design, so <em>no single mutation moves any test</em> — each row below
+/// needs both halves broken:
 /// <list type="table">
 ///   <item><term>restore only</term><description>nothing — every entry point
 ///   still establishes.</description></item>
 ///   <item><term>all standalone establishment only</term><description>nothing —
 ///   the module overload still restores.</description></item>
-///   <item><term>both</term><description>
-///   <c>StandaloneOverloads_AreOrderIndependent_AcrossEveryEntryPoint</c> and
+///   <item><term>both</term><description>every
+///   <c>StandaloneOverload_IsOrderIndependent</c> row, and
 ///   <c>ModuleOverloadThenStandalone_OnOneThread_DoesNotLeakTheModuleSet</c>.</description></item>
-///   <item><term>the PROJECTION overload's establishment only, + no
-///   restore</term><description>
-///   <c>StandaloneOverloads_AreOrderIndependent_AcrossEveryEntryPoint</c>
-///   alone.</description></item>
+///   <item><term>ONE overload's establishment only, + no restore</term>
+///   <description>that overload's row alone.</description></item>
 ///   <item><term>module overload inherits instead of establishing, + no
 ///   restore</term><description>
 ///   <c>ModuleOverload_IsRepeatable_AndDoesNotDependOnAPreviousCall</c>.</description></item>
 /// </list>
 /// Recorded because a reader will otherwise mutate one barrier, see green, and
 /// delete it — the redundancy is the point, and it is also what makes any
-/// single-mutation claim about this suite false. An earlier version of this
-/// comment attributed one barrier to each test; #592 review round 14 measured
-/// it and found neither attribution held. Round 15 then found the table itself
-/// blind to the projection entry point, and re-measured every row against all
-/// three.</para>
+/// single-mutation claim about this suite false.</para>
+///
+/// <para>THE HISTORY, because each fix here contained the next defect. Round 14
+/// found the per-test attributions above were invented rather than measured.
+/// Round 15 found the entry-point set covered two of three overloads, and that
+/// CHAINING the probes after one module call hid a per-overload defect, because
+/// a sibling overload's establishment cleared the leak in between. Round 16
+/// found the surviving check-clause row passed <em>empty</em> lists and so
+/// reached no code at all. The structural answer to all three is below: the axis
+/// is DERIVED from the type by reflection, each row gets its own module and its
+/// own module call, and every row must prove it is non-vacuous before its claim
+/// is allowed to mean anything.</para>
 /// </summary>
 public class TransitionAnalyzerContextLifecycleTests
 {
@@ -64,33 +64,36 @@ public class TransitionAnalyzerContextLifecycleTests
         type SA: Status
         """;
 
-    /// <summary>
-    /// Guarded, non-total matches over an alias whose base union the consumer
-    /// does NOT import — resolvable only with the module set. One per STANDALONE
-    /// entry point that can reach the alias walk, so the suite exercises each
-    /// rather than a representative.
-    /// <para>
-    /// The projection's shape is forced, not stylistic. `ProjectionScope` binds
-    /// only `state` (to the projection name) and the handler's binding (to the
-    /// EVENT VARIANT name), and `ResolveSubjectTypeName` follows member paths
-    /// only through shape/entity fields — so `evt.Field` never pins. Naming the
-    /// variant after the alias is the one spelling that types the binding as
-    /// something the alias walk can resolve, and it is a legal program. Measured
-    /// both ways: `evt.S` over a `Bumped(S: SA)` variant produces nothing at any
-    /// entry point, with or without the module set.
-    /// </para>
-    /// </summary>
-    private const string Consumer = """
+    private const string Header = """
         module Z.Consumer
         import A.Lib { SA }
-        union Ev {
-          SA(X: Integer)
-        }
+
+        """;
+
+    /// <summary>A guarded, non-total match over an alias whose base union the
+    /// consumer does NOT import — resolvable only with the module set.</summary>
+    private const string FunctionDeclaration = """
         pure Weigh(s: SA, n: Integer): Integer {
           return match s {
             Draft when n > 0 => 0
             Active(k) => k
           };
+        }
+        """;
+
+    /// <summary>
+    /// The projection's shape is forced, not stylistic. <c>ProjectionScope</c>
+    /// binds only <c>state</c> (to the projection name) and the handler's
+    /// binding (to the EVENT VARIANT name), and <c>ResolveSubjectTypeName</c>
+    /// follows member paths only through shape/entity fields — so
+    /// <c>evt.Field</c> never pins. Naming the variant after the alias is the
+    /// one spelling that types the binding as something the walk resolves.
+    /// Measured both ways: <c>evt.S</c> over a <c>Bumped(S: SA)</c> variant
+    /// produces nothing at any entry point, with or without the module set.
+    /// </summary>
+    private const string ProjectionDeclaration = """
+        union Ev {
+          SA(X: Integer)
         }
         projection Tally handles Ev {
           init {
@@ -108,10 +111,71 @@ public class TransitionAnalyzerContextLifecycleTests
         }
         """;
 
-    private static (ModuleDecl Consumer, ModuleDecl Lib, SymbolTable Table) Build()
+    private const string CheckClauseDeclaration = """
+        error BoxError {
+          Bad
+        }
+        shape Box {
+          S: SA
+          check match S {
+            Draft when 1 > 0 => false
+            Active(k) => k > 0
+          } rejects Bad
+        }
+        """;
+
+    /// <summary>
+    /// The standalone entry points, each with the declaration that reaches it.
+    /// Adding one here is all a new overload needs — the reflection gate below
+    /// fails until it is either listed or excluded with a reason.
+    /// </summary>
+    public static TheoryData<string> StandaloneEntryPoints() =>
+        new() { "function", "projection", "check-clause" };
+
+    /// <summary>
+    /// <paramref name="visibleBase"/> switches the import between the selective
+    /// form that HIDES the alias's base union — the scenario under test — and
+    /// the unfiltered form that makes it visible, which is the non-vacuity
+    /// control: with <c>Status</c> in scope the walk never needs the module set,
+    /// so the standalone overload must diagnose on its own.
+    /// </summary>
+    private static string SourceFor(string entryPoint, bool visibleBase = false)
+    {
+        var header = visibleBase
+            ? "module Z.Consumer\nimport A.Lib\n\n"
+            : Header;
+        return header + entryPoint switch
+        {
+            "function" => FunctionDeclaration,
+            "projection" => ProjectionDeclaration,
+            "check-clause" => CheckClauseDeclaration,
+            _ => throw new ArgumentOutOfRangeException(nameof(entryPoint), entryPoint, null),
+        };
+    }
+
+    private static IReadOnlyList<Diagnostic> Standalone(
+        string entryPoint, ModuleDecl consumer, SymbolTable table)
+    {
+        switch (entryPoint)
+        {
+            case "function":
+                return TransitionAnalyzer.CheckMatchExhaustiveness(
+                    consumer.Declarations.OfType<FunctionDecl>().Single(), table);
+            case "projection":
+                return TransitionAnalyzer.CheckMatchExhaustiveness(
+                    consumer.Declarations.OfType<ProjectionDecl>().Single(), table);
+            case "check-clause":
+                var box = consumer.Declarations.OfType<ShapeDecl>().Single();
+                return TransitionAnalyzer.CheckMatchExhaustiveness(box.Checks, box.Fields, table);
+            default:
+                throw new ArgumentOutOfRangeException(nameof(entryPoint), entryPoint, null);
+        }
+    }
+
+    private static (ModuleDecl Consumer, ModuleDecl Lib, SymbolTable Table) Build(string source)
     {
         var lib = TrulicParser.Parse(Lib);
-        var consumer = TrulicParser.Parse(Consumer);
+        var consumer = TrulicParser.Parse(source);
 
         var libTable = new SymbolTable(lib.Name);
         libTable.Register(lib);
@@ -126,28 +190,94 @@ public class TransitionAnalyzerContextLifecycleTests
     private static List<string> Codes(IReadOnlyList<Diagnostic> diagnostics) =>
         diagnostics.Select(d => d.Code).ToList();
 
-    [Fact]
-    public void StandaloneFunctionOverload_InIsolation_Declines()
+    /// <summary>
+    /// Each standalone overload must answer the same whether or not a module
+    /// analysis ran before it on this thread.
+    /// <para>
+    /// EVERY ROW PROVES ITSELF NON-VACUOUS FIRST. A probe that reaches no code
+    /// answers empty under both arms of the comparison and passes forever —
+    /// which is exactly what the check-clause row did for three rounds while
+    /// passing EMPTY check and field lists. Asserting that the same declaration
+    /// DOES diagnose once the module set is available makes that impossible to
+    /// repeat, for this row and for any row added later.
+    /// </para>
+    /// <para>
+    /// EACH ROW GETS ITS OWN MODULE AND ITS OWN MODULE CALL. Measured: with the
+    /// module set leaking and only ONE overload's establishment removed, a
+    /// chained module-call-then-probe-each sequence stays green, because a
+    /// sibling overload's establishment runs in between and clears the leak.
+    /// Chaining turns the other overloads into accidental cleanup.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(StandaloneEntryPoints))]
+    public void StandaloneOverload_IsOrderIndependent(string entryPoint)
     {
-        // The baseline the ordered case must reproduce. Without a module set,
-        // the walk cannot leave the consumer's scope, `Status` is not visible,
-        // the subject does not pin, and TRULIC2097 is skipped.
-        var (consumer, _, table) = Build();
-        var func = consumer.Declarations.OfType<FunctionDecl>().Single();
+        // NON-VACUITY, structural, and through THIS ENTRY POINT — not through
+        // the module overload, which cannot see a projection handler's body at
+        // all and would have passed the projection row for the wrong reason.
+        // Same declaration, same overload, base union visible so no module set
+        // is needed: it must diagnose.
+        var (visible, _, visibleTable) = Build(SourceFor(entryPoint, visibleBase: true));
+        Assert.NotEmpty(Standalone(entryPoint, visible, visibleTable));
 
-        Assert.Empty(Codes(TransitionAnalyzer.CheckMatchExhaustiveness(func, table)));
+        var (consumer, lib, table) = Build(SourceFor(entryPoint));
+
+        // The isolation baseline: without a module set the walk cannot leave the
+        // consumer's scope, the subject does not pin, and TRULIC2097 is skipped.
+        var before = Codes(Standalone(entryPoint, consumer, table));
+        Assert.Empty(before);
+
+        TransitionAnalyzer.CheckMatchExhaustiveness(consumer, table, [consumer, lib]);
+
+        Assert.Equal(before, Codes(Standalone(entryPoint, consumer, table)));
     }
 
+    /// <summary>
+    /// The AXIS, derived from the type rather than enumerated. Every public
+    /// entry point on <see cref="TransitionAnalyzer"/> must be covered by a row
+    /// above or excluded here with a reason a reviewer can check — so a new
+    /// overload fails this test instead of quietly falling outside the claim.
+    /// Round 15 added the third row only because a reviewer counted; this makes
+    /// counting the test's job.
+    /// </summary>
     [Fact]
-    public void ModuleOverload_WithTheModuleSet_Fires()
+    public void EveryPublicEntryPoint_IsCoveredByARow_OrExcludedWithAReason()
     {
-        // The control: the module overload DOES resolve it, so the two entry
-        // points genuinely differ and the ordered test below is meaningful.
-        var (consumer, lib, table) = Build();
+        var covered = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "CheckMatchExhaustiveness(FunctionDecl, SymbolTable)",
+            "CheckMatchExhaustiveness(ProjectionDecl, SymbolTable)",
+            "CheckMatchExhaustiveness(IReadOnlyList`1, IReadOnlyList`1, SymbolTable)",
+        };
+        var excluded = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["CheckMatchExhaustiveness(ModuleDecl, SymbolTable, IReadOnlyList`1)"] =
+                "the module overload IS the context establisher; its own repeatability is "
+                + "ModuleOverload_IsRepeatable_AndDoesNotDependOnAPreviousCall",
+            ["CheckExhaustiveness(ShapeDecl, SymbolTable)"] =
+                "routes through CheckExhaustivenessCore, which never calls CheckMatchesIn and so "
+                + "cannot reach the alias walk — it establishes no context and owes no claim",
+            ["CheckExhaustiveness(EntityDecl, SymbolTable)"] =
+                "same as the ShapeDecl overload",
+        };
 
-        Assert.Contains(
-            DiagnosticCodes.GuardedArmCannotCloseMatch,
-            Codes(TransitionAnalyzer.CheckMatchExhaustiveness(consumer, table, [consumer, lib])));
+        var actual = typeof(TransitionAnalyzer)
+            .GetMethods(BindingFlags.Public | BindingFlags.Static)
+            .Where(m => m.Name is "CheckMatchExhaustiveness" or "CheckExhaustiveness")
+            .Select(m =>
+                $"{m.Name}({string.Join(", ", m.GetParameters().Select(p => p.ParameterType.Name))})")
+            .OrderBy(s => s, StringComparer.Ordinal)
+            .ToList();
+
+        var unaccounted = actual.Where(s => !covered.Contains(s) && !excluded.ContainsKey(s)).ToList();
+        Assert.True(unaccounted.Count == 0,
+            "Entry points neither covered by a StandaloneOverload_IsOrderIndependent row nor "
+            + "excluded with a reason:\n  " + string.Join("\n  ", unaccounted));
+
+        var stale = covered.Concat(excluded.Keys).Where(s => !actual.Contains(s)).ToList();
+        Assert.True(stale.Count == 0,
+            "Listed entry points that no longer exist:\n  " + string.Join("\n  ", stale));
     }
 
     [Fact]
@@ -155,7 +285,7 @@ public class TransitionAnalyzerContextLifecycleTests
     {
         // THE BUG, and the ordering IS the test. The module overload populates
         // the walk's context; the standalone overload must not inherit it.
-        var (consumer, lib, table) = Build();
+        var (consumer, lib, table) = Build(Header + FunctionDeclaration);
         var func = consumer.Declarations.OfType<FunctionDecl>().Single();
 
         var fromModule = Codes(
@@ -166,76 +296,13 @@ public class TransitionAnalyzerContextLifecycleTests
         Assert.Empty(fromStandalone);
     }
 
-    /// <summary>
-    /// Each standalone overload must answer the same whether or not a module
-    /// analysis ran before it on this thread. Asserted per overload, because
-    /// they establish their context separately and one could be missed.
-    /// <para>
-    /// THE NAME IS A CLAIM, so it is enumerated rather than sampled. Three
-    /// public overloads reach <c>ResolveSubjectDomain</c> without a module set —
-    /// <c>FunctionDecl</c>, <c>ProjectionDecl</c>, and the
-    /// <c>CheckClause</c> list — and all three are here. (The
-    /// <c>ShapeDecl</c>/<c>EntityDecl</c> <c>CheckExhaustiveness</c> overloads
-    /// are public but route through <c>CheckExhaustivenessCore</c>, which never
-    /// reaches the walk, so they establish no context and belong to no claim
-    /// here.) An earlier version covered two of the three; #592 review round 15
-    /// counted the overloads.
-    /// </para>
-    /// <para>
-    /// EACH OVERLOAD GETS ITS OWN MODULE CALL, and that is load-bearing rather
-    /// than tidy. Measured: with the module set leaking and only the PROJECTION
-    /// overload's establishment removed, a chained
-    /// module-call-then-three-probes sequence stays green, because the function
-    /// overload's own establishment runs in between and clears the leak before
-    /// the projection is reached. Chaining turns the other overloads into
-    /// accidental cleanup, so a per-overload defect hides behind its
-    /// neighbours — the same one-of-N shape the coverage gap itself was.
-    /// </para>
-    /// </summary>
-    [Fact]
-    public void StandaloneOverloads_AreOrderIndependent_AcrossEveryEntryPoint()
-    {
-        var (consumer, lib, table) = Build();
-        var func = consumer.Declarations.OfType<FunctionDecl>().Single();
-        var projection = consumer.Declarations.OfType<ProjectionDecl>().Single();
-
-        List<string> Module() =>
-            Codes(TransitionAnalyzer.CheckMatchExhaustiveness(consumer, table, [consumer, lib]));
-
-        var beforeFunc = Codes(TransitionAnalyzer.CheckMatchExhaustiveness(func, table));
-        var beforeProjection = Codes(TransitionAnalyzer.CheckMatchExhaustiveness(projection, table));
-        var beforeChecks = Codes(TransitionAnalyzer.CheckMatchExhaustiveness([], [], table));
-
-        Module();
-        Assert.Equal(beforeFunc, Codes(TransitionAnalyzer.CheckMatchExhaustiveness(func, table)));
-
-        Module();
-        Assert.Equal(
-            beforeProjection, Codes(TransitionAnalyzer.CheckMatchExhaustiveness(projection, table)));
-
-        Module();
-        Assert.Equal(beforeChecks, Codes(TransitionAnalyzer.CheckMatchExhaustiveness([], [], table)));
-    }
-
-    [Fact]
-    public void StandaloneProjectionOverload_InIsolation_Declines()
-    {
-        // The projection baseline the ordered case must reproduce, so
-        // "unchanged" above is measured against a known value rather than
-        // against whatever the overload happens to return.
-        var (consumer, _, table) = Build();
-        var projection = consumer.Declarations.OfType<ProjectionDecl>().Single();
-
-        Assert.Empty(TransitionAnalyzer.CheckMatchExhaustiveness(projection, table));
-    }
-
     [Fact]
     public void ModuleOverload_IsRepeatable_AndDoesNotDependOnAPreviousCall()
     {
         // The other direction: a module analysis must not be affected by an
         // earlier one either, so the context is established per call rather
         // than merely cleared afterwards.
-        var (consumer, lib, table) = Build();
+        var (consumer, lib, table) = Build(Header + FunctionDeclaration);
 
         var first = Codes(TransitionAnalyzer.CheckMatchExhaustiveness(consumer, table, [consumer, lib]));
         var second = Codes(TransitionAnalyzer.CheckMatchExhaustiveness(consumer, table, [consumer, lib]));
