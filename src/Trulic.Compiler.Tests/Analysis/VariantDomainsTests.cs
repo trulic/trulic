@@ -299,57 +299,53 @@ public class VariantDomainsTests
     }
 
     /// <summary>
-    /// The lengths that matter, DERIVED from the cap rather than written out.
-    /// Hardcoded boundary values are how this defect survived a round: the pins
-    /// said 31/32/33 against a cap of 32, the cap moved to 1024, and every pin
-    /// became a trivially-passing interior case while the boundary went
-    /// uncovered. Deriving them means changing the constant can never again
-    /// un-cover the boundary — only the two small fixed lengths are literals,
-    /// and those are for readability.
+    /// There is no cap any more, so there is no boundary to derive lengths
+    /// from - the walk terminates by CYCLE DETECTION and resolves an acyclic
+    /// chain of any length. These lengths therefore sample rather than bracket:
+    /// two small ones for readability, and two well past the cap that used to
+    /// exist, because that is where the regression lived.
+    /// <para>
+    /// Round 19: unifying the emitter's previously uncapped walk onto this one
+    /// imported a 32-hop cap, and past it an acyclic chain truncated silently -
+    /// <c>compile check</c> clean, emitted C# failing with CS0103. The old
+    /// boundary tests derived their lengths from the constant and so followed it
+    /// out of relevance rather than catching that; these assert the property
+    /// that actually matters, which is that length does not change the answer.
+    /// </para>
     /// </summary>
-    public static TheoryData<int> ResolvableChainLengths()
-    {
-        var data = new TheoryData<int>();
-        data.Add(1);
-        data.Add(2);
-        data.Add(VariantDomains.AliasChainDepthCap - 1);
-        data.Add(VariantDomains.AliasChainDepthCap);
-        return data;
-    }
+    public static TheoryData<int> ResolvableChainLengths() => new() { 1, 2, 33, 64 };
 
     [Theory]
     [MemberData(nameof(ResolvableChainLengths))]
-    public void ResolveThroughAliases_ReachesTheDestination_AtTheChainLengthBoundaries(int length)
+    public void ResolveThroughAliases_ReachesTheDestination_AtAnyChainLength(int length)
     {
         var domain = WalkChain("A0", Chain(length), "Union", out var hops);
 
         Assert.NotNull(domain);
         Assert.Equal("Union", domain!.Name);
         // The hop count is what the emitter unwraps with, so it must equal the
-        // chain length exactly — one `.Value` per alias.
+        // chain length exactly - one `.Value` per alias. A truncating walk
+        // reports fewer and the emitted subject keeps an alias wrapper.
         Assert.Equal(length, hops);
     }
 
     [Fact]
-    public void ResolveThroughAliases_AtExactlyTheCap_StillInspectsTheDestination()
+    public void ResolveThroughAliases_TerminatesOnACycle_WithoutADepthBound()
     {
-        // The boundary, called out separately because it is the case that
-        // regressed: bounding the VISITED SET counts the destination as a hop,
-        // so a chain of exactly `cap` aliases exited one step early.
-        var domain = WalkChain(
-            "A0", Chain(VariantDomains.AliasChainDepthCap), "Union", out var hops);
+        // Termination is cycle detection, and this is the whole of it: every
+        // iteration either returns or adds a new (name, scope) pair to a set
+        // drawn from finitely many declarations. Removing the cap therefore
+        // cannot hang - if this test ever does, the claim in the walk's doc
+        // comment is false and the cap has to come back as a REFUSAL rather
+        // than a silent truncation.
+        var cyclic = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["A"] = "B",
+            ["B"] = "C",
+            ["C"] = "A",
+        };
 
-        Assert.NotNull(domain);
-        Assert.Equal(VariantDomains.AliasChainDepthCap, hops);
-    }
-
-    [Fact]
-    public void ResolveThroughAliases_OneHopPastTheCap_Declines()
-    {
-        // The other side of the boundary: the cap must still bound something,
-        // or the test above would pass for a walk with no bound at all.
-        Assert.Null(WalkChain(
-            "A0", Chain(VariantDomains.AliasChainDepthCap + 1), "Union", out _));
+        Assert.Null(WalkChain("A", cyclic, "Union", out _));
     }
 
     [Fact]

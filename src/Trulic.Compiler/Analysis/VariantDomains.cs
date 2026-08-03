@@ -294,21 +294,23 @@ internal static class VariantDomains
     internal const string BuiltInModule = "builtin";
 
     /// <summary>
-    /// A backstop bound on the number of ALIAS HOPS
-    /// <see cref="ResolveThroughAliases"/> will follow. Termination is primarily
-    /// by CYCLE DETECTION — a name already visited ends the walk — so this only
-    /// bounds a pathologically long acyclic chain.
+    /// TERMINATION IS CYCLE DETECTION, not a depth cap. Every iteration either
+    /// returns or adds a new <c>(name, scope)</c> pair to <c>visited</c>, and
+    /// both components are drawn from the finite set of declarations in the
+    /// analysis set — so the walk halts on every input, including a chain that
+    /// is pathologically long but acyclic.
     /// <para>
-    /// It bounds HOPS, not the size of the visited set. Bounding the visited set
-    /// counts the DESTINATION as if it were a hop, so a chain of exactly this
-    /// many aliases exited before its destination was ever inspected: null
-    /// domain, hops reset — while the emitter's own walk happily reported the
-    /// full depth, and unwrapped a subject whose patterns had gone unqualified.
-    /// The tests derive their boundary lengths from this constant so raising or
-    /// lowering it can never again move the boundary out from under them.
+    /// A hop cap used to sit here as well, and it was a defect rather than
+    /// belt-and-braces. Unifying the emitter's previously uncapped walk onto
+    /// this one imported the cap, and past it an ACYCLIC chain silently
+    /// truncated: measured, a 33-hop chain passed `compile check` and emitted
+    /// C# that failed with CS0103, because the union stopped resolving and the
+    /// arms went unqualified while the subject was still unwrapped. That is the
+    /// exact invariant this rule exists to protect, so the cap is gone rather
+    /// than documented — a depth limit is defensible, silently miscompiling
+    /// past it is not (#592 review round 19).
     /// </para>
     /// </summary>
-    internal const int AliasChainDepthCap = 32;
 
     /// <summary>
     /// The variant domain a TYPE NAME denotes, following alias chains: a
@@ -383,8 +385,6 @@ internal static class VariantDomains
                 return domain;
             if (aliasBase is null)
                 return null;                                  // chain ended at a non-domain
-            if (aliasHops >= AliasChainDepthCap)
-                return null;                                  // bound the HOPS
             // Continue where the alias was WRITTEN, not where it was used —
             // CANONICALLY. "The consuming module's own scope" is spelled null,
             // and a consumer that reports its own module by name means the same
