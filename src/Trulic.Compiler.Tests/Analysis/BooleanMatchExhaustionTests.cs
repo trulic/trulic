@@ -564,6 +564,52 @@ public class BooleanMatchExhaustionTests
     }
 
     [Fact]
+    public void CallSubject_AnswersTheSame_HoweverTheCallIsSpelled()
+    {
+        // #602 round 14, the SPELLING dual of the test above. `Read(s)` and
+        // `s.Read()` are the same call; the second parses as a CallExpr whose
+        // target is a member access and only becomes the first once the rewrite
+        // lowers it. Typing the subject BEFORE that lowering answered the two
+        // spellings differently — and, exactly as with the imported alias, the
+        // silent half was not the safe half: the same unresolved subject left
+        // the emitted switch carrying an unreachable `_ => throw` (CS8510) and
+        // fed the trace-count contract arms codegen removes.
+        //
+        // Asserted as equality between spellings, plus a non-vacuity check, so
+        // "both silent" cannot pass for agreement.
+        const string Decls = """
+            shape Settings {
+              Enabled: Boolean
+            }
+            pure Read(s: Settings): Boolean {
+              return s.Enabled;
+            }
+            """;
+        const string Arms = """
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+            """;
+
+        var direct = UnreachableArmWarnings(
+            "module Test.DirectSpelling\n" + Decls
+            + "\npure F(s: Settings, p: Boolean): Integer {\n  return match Read(s) {\n" + Arms);
+        var ufcs = UnreachableArmWarnings(
+            "module Test.UfcsSpelling\n" + Decls
+            + "\npure F(s: Settings, p: Boolean): Integer {\n  return match s.Read() {\n" + Arms);
+
+        Assert.Equal(direct.Count, ufcs.Count);
+        Assert.Single(direct);
+        // The same arm, for the same reason — not merely the same count.
+        Assert.Equal(direct[0].Message, ufcs[0].Message);
+        Assert.Equal(
+            "Match arm 3 is unreachable because arms 1-2 already cover both Boolean values (true and false)",
+            ufcs[0].Message);
+    }
+
+    [Fact]
     public void ArmAfterAWildcard_KeepsItsOwnWording()
     {
         // The wildcard closer's message is unchanged by #602 — the two closers

@@ -32,14 +32,18 @@ internal static class AliasVisibilityGrid
     /// spelling detail (#602 review round 13).
     /// </summary>
     /// <para>
-    /// The <c>call</c> route is deliberately NOT in this cross: a helper
-    /// returning the field's alias cannot be written in the CONSUMER when the
-    /// alias is hidden (the consumer cannot name the return type), so the cell
-    /// is inexpressible for a third of the import axis. It is covered by a
-    /// targeted test with the helper in the declaring module instead. Logged
-    /// here rather than silently truncated.
+    /// The two CALL routes are the SUBJECT-SPELLING axis (#602 review round 14).
+    /// A round-13 note logged the call route as inexpressible, but that was
+    /// about a helper written in the CONSUMER over a hidden alias; putting the
+    /// helper in the DECLARING module and exposing only its name makes every
+    /// cell expressible — including the hidden-alias one, which is now the
+    /// strongest cell rather than a logged gap. The distinction matters because
+    /// <c>ufcs</c> is where the fix was: <c>s.Read()</c> parses as a call whose
+    /// target is a member access, so a resolver reading the pre-lowering node
+    /// cannot type it while <c>Read(s)</c> types fine — the same program,
+    /// two spellings, two answers.
     /// </para>
-    public static readonly string[] Route = ["member", "let"];
+    public static readonly string[] Route = ["member", "let", "call", "ufcs"];
 
     public static IReadOnlyList<(string Name, string Source)> Build(
         string where, string typing, string import, string collision, string route = "member")
@@ -51,6 +55,21 @@ internal static class AliasVisibilityGrid
             _ => "type Bit: Boolean\ntype Flag: Bit\n\nshape Settings {\n  Enabled: Flag\n}\n",
         };
 
+        var isCallRoute = route is "call" or "ufcs";
+
+        // The helper is declared beside the shape, so it can name the field's
+        // type even when the consumer's import hides it.
+        var fieldType = typing == "direct" ? "Boolean" : "Flag";
+        var reader =
+            $"pure Read(s: Settings): {fieldType}\n"
+            + "  verify \"reads the field\" {\n"
+            + "    (Settings { Enabled: true }) == true\n"
+            + "    (Settings { Enabled: false }) == false\n"
+            + "  }\n"
+            + "{\n  return s.Enabled;\n}\n";
+        if (isCallRoute)
+            decls += "\n" + reader;
+
         var body = route switch
         {
             // The subject IS the member access.
@@ -58,7 +77,11 @@ internal static class AliasVisibilityGrid
             // The type is stored under a name first, so the owner must travel
             // with it rather than being re-looked-up where it lands.
             "let" => "{\n  let e = s.Enabled;\n  return match e {\n    true => 1\n    false => 2\n  };\n}\n",
-            _ => "{\n  let e = s.Enabled;\n  return match e {\n    true => 1\n    false => 2\n  };\n}\n",
+            // The type arrives as a function's declared return type.
+            "call" => "{\n  return match Read(s) {\n    true => 1\n    false => 2\n  };\n}\n",
+            // Same call, spelled UFCS: a CallExpr whose target is a
+            // MemberAccessExpr until the rewrite lowers it.
+            _ => "{\n  return match s.Read() {\n    true => 1\n    false => 2\n  };\n}\n",
         };
         var Pick =
             "pure Pick(s: Settings): Integer\n"
@@ -71,13 +94,16 @@ internal static class AliasVisibilityGrid
         if (where == "local")
             return [("App.trulic", "module App\n\n" + decls + "\n" + Pick)];
 
+        // The helper's NAME is always exposed; the alias's name follows the
+        // import axis. That is what keeps the hidden-alias call cell expressible.
+        var reads = isCallRoute ? ", Read" : "";
         var filter = import switch
         {
             "unfiltered" => "",
             "names-alias" => typing == "chain"
-                ? " { Settings, Flag, Bit }"
-                : typing == "alias" ? " { Settings, Flag }" : " { Settings }",
-            _ => " { Settings }",
+                ? $" {{ Settings, Flag, Bit{reads} }}"
+                : typing == "alias" ? $" {{ Settings, Flag{reads} }}" : $" {{ Settings{reads} }}",
+            _ => $" {{ Settings{reads} }}",
         };
 
         var consumerAlias = collision switch

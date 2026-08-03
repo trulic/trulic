@@ -632,7 +632,8 @@ internal static class UfcsRewriter
 
         var transitions = shape.Transitions is null
             ? null
-            : RewriteTransitionsBlock(shape.Transitions, fieldScope, functionsByName, typeFieldsByName);
+            : RewriteTransitionsBlock(
+                shape.Transitions, shape.Name, fieldScope, functionsByName, typeFieldsByName);
 
         return shape with
         {
@@ -661,7 +662,8 @@ internal static class UfcsRewriter
 
         var transitions = entity.Transitions is null
             ? null
-            : RewriteTransitionsBlock(entity.Transitions, fieldScope, functionsByName, typeFieldsByName);
+            : RewriteTransitionsBlock(
+                entity.Transitions, entity.Name, fieldScope, functionsByName, typeFieldsByName);
 
         return entity with
         {
@@ -699,12 +701,14 @@ internal static class UfcsRewriter
 
     private static TransitionsBlock RewriteTransitionsBlock(
         TransitionsBlock transitions,
+        string hostTypeName,
         IReadOnlyDictionary<string, TypeRef> shapeFieldScope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
         var entries = transitions.Entries
-            .Select(e => RewriteTransitionEntry(e, shapeFieldScope, functionsByName, typeFieldsByName))
+            .Select(e => RewriteTransitionEntry(
+                e, hostTypeName, shapeFieldScope, functionsByName, typeFieldsByName))
             .ToList();
         // A transition's verify subject is the host shape, so its fields seed
         // the predicate scope (e.g. `Amount.IsPositive()` lowers the same way
@@ -717,6 +721,7 @@ internal static class UfcsRewriter
 
     private static TransitionEntry RewriteTransitionEntry(
         TransitionEntry entry,
+        string hostTypeName,
         IReadOnlyDictionary<string, TypeRef> shapeFieldScope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
@@ -734,6 +739,21 @@ internal static class UfcsRewriter
             var paramNames = new HashSet<string>(entry.Params.Select(p => p.Name), StringComparer.Ordinal);
             _transitionFieldRefs = new HashSet<string>(
                 shapeFieldScope.Keys.Where(k => !paramNames.Contains(k)), StringComparer.Ordinal);
+
+            // `self` is the receiver the line above SYNTHESIZES, so it must be
+            // typeable — every consumer that resolves an expression's declared
+            // type now meets `self.<field>` wherever a transition body reads a
+            // field, and a receiver nothing can type resolves the whole path to
+            // nothing. Seeded after the field-ref set is built, so `self` is
+            // never itself treated as a field to rewrite (`self.self`).
+            //
+            // #602 round 14: this is the transition-shaped dual of the UFCS
+            // subject. Both are a name the rewrite REPLACES with a form the
+            // scope had no entry for, and in both the symptom was a match
+            // subject that silently stopped resolving — there, a dropped
+            // Boolean annotation; here, variant patterns emitted unqualified.
+            if (!scope.ContainsKey("self"))
+                scope["self"] = TypeRef.Simple(hostTypeName, entry.Location);
         }
 
         var arrows = entry.Arrows
@@ -957,9 +977,17 @@ internal static class UfcsRewriter
                 // scoped value as the same UFCS form; the receiver-type guard in
                 // TryRewriteUfcsCall keeps module/type qualifiers (whose head is
                 // not a value) from lowering.
-                if (target is QualifiedIdentifierExpr { Parts.Count: 2 } qualifiedTarget)
+                // Any DEPTH of receiver path, not just one segment: `Info.Amount.Big()`
+                // is the same UFCS form as `Amount.Big()` with a longer path, and
+                // pinning the branch to two parts left the deeper spelling with
+                // neither the UFCS lowering nor the `self` rewrite — it emitted the
+                // bare head (`Info`) into the transitions class (CS0103). Path
+                // DEPTH is an axis of this rewrite; the receiver-type guard in
+                // TryRewriteUfcsCall is what separates a value path from a module
+                // or type qualifier, and it does that at any length.
+                if (target is QualifiedIdentifierExpr { Parts.Count: >= 2 } qualifiedTarget)
                 {
-                    // The receiver is TYPED from the raw identifier — scope is
+                    // The receiver is TYPED from the raw identifier path — scope is
                     // keyed by the source name — but EMITTED through the
                     // expression walk. Inside a transition an unqualified shape
                     // field must reach the generated method's `self`, and
@@ -968,9 +996,12 @@ internal static class UfcsRewriter
                     // class has no name for (CS0103). The member-access spelling
                     // never had this hole: its receiver arrives already
                     // rewritten.
-                    var receiver = new IdentifierExpr(qualifiedTarget.Parts[0], qualifiedTarget.Location);
+                    AstNode receiver = new IdentifierExpr(qualifiedTarget.Parts[0], qualifiedTarget.Location);
+                    for (var i = 1; i < qualifiedTarget.Parts.Count - 1; i++)
+                        receiver = new MemberAccessExpr(receiver, qualifiedTarget.Parts[i], qualifiedTarget.Location);
+
                     if (TryRewriteUfcsCall(
-                            new MemberAccessExpr(receiver, qualifiedTarget.Parts[1], qualifiedTarget.Location),
+                            new MemberAccessExpr(receiver, qualifiedTarget.Parts[^1], qualifiedTarget.Location),
                             arguments, scope, functionsByName, typeFieldsByName, out var qualifiedUfcs))
                     {
                         if (qualifiedUfcs is not CallExpr qufcsCall)
@@ -1032,9 +1063,21 @@ internal static class UfcsRewriter
                 };
             case MatchExpr match:
             {
-                var subjectType = TryResolveExprType(match.Subject, scope, functionsByName, typeFieldsByName);
-                var subjectAlias = SubjectAliasEntry(
-                    match.Subject, subjectType, scope, functionsByName, typeFieldsByName);
+                // Lower FIRST, then type the lowered subject — never
+                // `match.Subject` (#602 round 14). A UFCS call (`s.Read()`)
+                // parses as a CallExpr with a MemberAccessExpr target, which
+                // TryResolveExprType cannot type; its lowered form (`Read(s)`)
+                // resolves to the function's return type. Typing pre-lowering
+                // left the subject untyped and silently starved all THREE
+                // consumers below — the Boolean annotation (CS8510), the alias
+                // `.Value` depth (CS9135) and the variant qualification
+                // (CS0103) — on a spelling the analysis accepts. The two other
+                // typing sites in this file (`LetStatement`,
+                // `UnwrapAliasComparisonOperands`) already read the lowered
+                // node; this was the one that did not.
+                var subject = RewriteExpr(match.Subject, scope, functionsByName, typeFieldsByName);
+                var subjectType = TryResolveExprType(subject, scope, functionsByName, typeFieldsByName);
+                var subjectAlias = SubjectAliasEntry(subjectType);
                 var variants = subjectType is not null && _unionVariants is not null
                     && _unionVariants.TryGetValue(subjectType.Name, out var vs) ? vs : null;
                 return match with
@@ -1044,8 +1087,7 @@ internal static class UfcsRewriter
                     // is Boolean — the only domain a C# switch can exhaust.
                     SubjectIsBoolean = subjectType is not null
                         && ResolvesToBoolean(subjectType, subjectAlias),
-                    Subject = RewriteMatchSubject(
-                        match, subjectType, subjectAlias, scope, functionsByName, typeFieldsByName),
+                    Subject = MaybeUnwrapMatchSubject(match, subject, subjectType, subjectAlias),
                     Arms = match.Arms
                         .Select(arm =>
                         {
@@ -1375,16 +1417,19 @@ internal static class UfcsRewriter
     /// the base value — the same rewrite a decision-table input receives. Union
     /// (variant) matches resolve to non-alias subjects, so they are untouched.
     /// </summary>
-    private static AstNode RewriteMatchSubject(
+    /// <summary>
+    /// Adds the alias <c>.Value</c> unwraps an already-lowered match subject
+    /// needs for its arms' patterns to apply. Takes the LOWERED subject rather
+    /// than lowering it: the caller must lower before typing (#602 round 14), so
+    /// this step never sees the pre-lowering node and cannot disagree with the
+    /// type the caller resolved.
+    /// </summary>
+    private static AstNode MaybeUnwrapMatchSubject(
         MatchExpr match,
+        AstNode loweredSubject,
         TypeRef? subjectType,
-        AliasEntry? subjectAlias,
-        Dictionary<string, TypeRef> scope,
-        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+        AliasEntry? subjectAlias)
     {
-        var rewritten = RewriteExpr(match.Subject, scope, functionsByName, typeFieldsByName);
-
         // The DEPTH comes from the entry the subject actually resolved through —
         // the field-keyed one when the subject is a member access, so a field
         // typed by an alias the consumer cannot name still unwraps (#602 rounds
@@ -1392,10 +1437,10 @@ internal static class UfcsRewriter
         if (_codeGenPath && subjectType is not null && subjectAlias is not null
             && match.Arms.Any(a => PatternNeedsPrimitiveSubject(a.Pattern)))
         {
-            return UnwrapAlias(rewritten, subjectAlias.Depth, match.Subject.Location);
+            return UnwrapAlias(loweredSubject, subjectAlias.Depth, match.Subject.Location);
         }
 
-        return rewritten;
+        return loweredSubject;
     }
 
     /// <summary>
@@ -1819,12 +1864,7 @@ internal static class UfcsRewriter
     /// consumer cannot spell must not be able to affect one it wrote (#602
     /// review round 12).
     /// </summary>
-    private static AliasEntry? SubjectAliasEntry(
-        AstNode subject,
-        TypeRef? subjectType,
-        Dictionary<string, TypeRef> scope,
-        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    private static AliasEntry? SubjectAliasEntry(TypeRef? subjectType)
     {
         // Identity first: when the subject's type IS a declared occurrence it
         // resolves in the module that wrote it, however the type travelled here

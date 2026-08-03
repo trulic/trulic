@@ -610,6 +610,107 @@ public class EmittedCodeExecutionTests
     }
 
     /// <summary>
+    /// #602 round 14: the SAME match, reached by a direct call and by the UFCS
+    /// spelling of that call. Compiling both is only half the claim — the pair
+    /// must also compute the same values, because the fix moved WHEN the
+    /// subject's type is resolved (after lowering, not before) and a resolution
+    /// that fires at the wrong phase can just as easily mis-unwrap an alias as
+    /// fail to unwrap it. Every function is exercised over its whole Boolean
+    /// domain and the two spellings are asserted equal input by input, so a
+    /// divergence between them fails even if both halves compile.
+    /// </summary>
+    [Fact]
+    public void UfcsCallSubject_ExecutesLikeTheDirectCall_OverPlainBooleanAndAnAlias()
+    {
+        var assembly = LoadProject("""
+            module Test.UfcsSubject
+
+            type Flag: Boolean
+
+            pure Positive(n: Integer): Boolean
+              verify "smoke" {
+                (1) == true
+                (0) == false
+              }
+            {
+              return n > 0;
+            }
+
+            pure Flagged(n: Integer): Flag
+              verify "smoke" {
+                (1) == true
+                (0) == false
+              }
+            {
+              return n > 0;
+            }
+
+            pure Direct(n: Integer): Integer
+              verify "direct spelling" {
+                (1) == 1
+                (0) == 2
+              }
+            {
+              return match Positive(n) {
+                true => 1
+                false => 2
+              };
+            }
+
+            pure Ufcs(n: Integer): Integer
+              verify "ufcs spelling" {
+                (1) == 1
+                (0) == 2
+              }
+            {
+              return match n.Positive() {
+                true => 1
+                false => 2
+              };
+            }
+
+            pure DirectAlias(n: Integer): Integer
+              verify "direct spelling over an alias" {
+                (1) == 1
+                (0) == 2
+              }
+            {
+              return match Flagged(n) {
+                true => 1
+                false => 2
+              };
+            }
+
+            pure UfcsAlias(n: Integer): Integer
+              verify "ufcs spelling over an alias" {
+                (1) == 1
+                (0) == 2
+              }
+            {
+              return match n.Flagged() {
+                true => 1
+                false => 2
+              };
+            }
+            """);
+
+        var functions = assembly.GetType("Test.UfcsSubject.UfcsSubjectFunctions");
+        Assert.NotNull(functions);
+
+        static object Call(Type t, string name, long arg) =>
+            t.GetMethod(name, BindingFlags.Public | BindingFlags.Static)!.Invoke(null, [arg])!;
+
+        foreach (var n in new long[] { 1, 0, -1 })
+        {
+            var expected = n > 0 ? 1L : 2L;
+            Assert.Equal(expected, (long)Call(functions!, "Direct", n));
+            Assert.Equal(expected, (long)Call(functions!, "Ufcs", n));
+            Assert.Equal(expected, (long)Call(functions!, "DirectAlias", n));
+            Assert.Equal(expected, (long)Call(functions!, "UfcsAlias", n));
+        }
+    }
+
+    /// <summary>
     /// Emits through <see cref="CodeGenPipeline.EmitProject"/> — the path
     /// production compiles, domain code AND verification manifests — so a
     /// manifest-only emission defect cannot pass by being invisible to a

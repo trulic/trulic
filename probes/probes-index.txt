@@ -14,6 +14,10 @@
 602-boolean-match-unreachable-fallback
 602-cross-module-alias-collision
 602-imported-field-hidden-alias
+602-ufcs-subject-alias-boolean
+602-ufcs-subject-in-transition
+602-ufcs-subject-plain-boolean
+602-ufcs-subject-union-variant
 612-foreign-variant-value-position
 613-error-typed-match-subject
 637-option-subject-match

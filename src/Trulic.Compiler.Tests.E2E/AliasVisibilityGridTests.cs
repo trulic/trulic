@@ -53,24 +53,79 @@ public class AliasVisibilityGridTests
         ["imported|chain|hides-alias|diff|let"] = "invariant-violation CS1503",
         ["imported|chain|hides-alias|same|member"] = "invariant-violation CS1503",
         ["imported|chain|hides-alias|same|let"] = "invariant-violation CS1503",
+        // #645 on the CALL routes. Same defect, one code wider: the helper the
+        // call routes add returns the chain alias, so its own verify rows fail
+        // the same two-hop conversion in the RETURN position (CS0030) as well as
+        // the argument position (CS1503). Both codes are listed so a cell that
+        // loses one drifts — the chain rows must stay pinned to #645's failure
+        // mode, not merely to "some violation".
+        ["local|chain|n/a|none|call"] = "invariant-violation CS1503 CS0030",
+        ["local|chain|n/a|none|ufcs"] = "invariant-violation CS1503 CS0030",
+        ["imported|chain|unfiltered|none|call"] = "invariant-violation CS1503 CS0030",
+        ["imported|chain|unfiltered|none|ufcs"] = "invariant-violation CS1503 CS0030",
+        ["imported|chain|names-alias|none|call"] = "invariant-violation CS1503 CS0030",
+        ["imported|chain|names-alias|none|ufcs"] = "invariant-violation CS1503 CS0030",
+        ["imported|chain|hides-alias|none|call"] = "invariant-violation CS1503 CS0030",
+        ["imported|chain|hides-alias|none|ufcs"] = "invariant-violation CS1503 CS0030",
+        ["imported|chain|hides-alias|diff|call"] = "invariant-violation CS1503 CS0030",
+        ["imported|chain|hides-alias|diff|ufcs"] = "invariant-violation CS1503 CS0030",
+        ["imported|chain|hides-alias|same|call"] = "invariant-violation CS1503 CS0030",
+        ["imported|chain|hides-alias|same|ufcs"] = "invariant-violation CS1503 CS0030",
         // TRULIC2003 — the name is BOTH imported and locally declared.
         ["imported|alias|unfiltered|diff|member"] = "rejected TRULIC2003",
         ["imported|alias|unfiltered|diff|let"] = "rejected TRULIC2003",
+        ["imported|alias|unfiltered|diff|call"] = "rejected TRULIC2003",
+        ["imported|alias|unfiltered|diff|ufcs"] = "rejected TRULIC2003",
         ["imported|alias|unfiltered|same|member"] = "rejected TRULIC2003",
         ["imported|alias|unfiltered|same|let"] = "rejected TRULIC2003",
+        ["imported|alias|unfiltered|same|call"] = "rejected TRULIC2003",
+        ["imported|alias|unfiltered|same|ufcs"] = "rejected TRULIC2003",
         ["imported|alias|names-alias|diff|member"] = "rejected TRULIC2003",
         ["imported|alias|names-alias|diff|let"] = "rejected TRULIC2003",
+        ["imported|alias|names-alias|diff|call"] = "rejected TRULIC2003",
+        ["imported|alias|names-alias|diff|ufcs"] = "rejected TRULIC2003",
         ["imported|alias|names-alias|same|member"] = "rejected TRULIC2003",
         ["imported|alias|names-alias|same|let"] = "rejected TRULIC2003",
+        ["imported|alias|names-alias|same|call"] = "rejected TRULIC2003",
+        ["imported|alias|names-alias|same|ufcs"] = "rejected TRULIC2003",
         ["imported|chain|unfiltered|diff|member"] = "rejected TRULIC2003",
         ["imported|chain|unfiltered|diff|let"] = "rejected TRULIC2003",
+        ["imported|chain|unfiltered|diff|call"] = "rejected TRULIC2003",
+        ["imported|chain|unfiltered|diff|ufcs"] = "rejected TRULIC2003",
         ["imported|chain|unfiltered|same|member"] = "rejected TRULIC2003",
         ["imported|chain|unfiltered|same|let"] = "rejected TRULIC2003",
+        ["imported|chain|unfiltered|same|call"] = "rejected TRULIC2003",
+        ["imported|chain|unfiltered|same|ufcs"] = "rejected TRULIC2003",
         ["imported|chain|names-alias|diff|member"] = "rejected TRULIC2003",
         ["imported|chain|names-alias|diff|let"] = "rejected TRULIC2003",
+        ["imported|chain|names-alias|diff|call"] = "rejected TRULIC2003",
+        ["imported|chain|names-alias|diff|ufcs"] = "rejected TRULIC2003",
         ["imported|chain|names-alias|same|member"] = "rejected TRULIC2003",
         ["imported|chain|names-alias|same|let"] = "rejected TRULIC2003",
+        ["imported|chain|names-alias|same|call"] = "rejected TRULIC2003",
+        ["imported|chain|names-alias|same|ufcs"] = "rejected TRULIC2003",
     };
+
+    /// <summary>
+    /// The grid's own turnstile. Every exception must name a cell the grid
+    /// actually generates: a renamed axis value would otherwise silently turn a
+    /// baselined-broken cell into an unwatched clean-by-default one, which is
+    /// the failure mode this whole class exists to prevent.
+    /// </summary>
+    [Fact]
+    public void EveryException_NamesACellTheGridGenerates()
+    {
+        var ids = Cells().Select(row => string.Join("|", row.Select(v => (string)v!)))
+            .ToHashSet(StringComparer.Ordinal);
+
+        var orphans = Exceptions.Keys.Where(k => !ids.Contains(k))
+            .OrderBy(k => k, StringComparer.Ordinal).ToList();
+
+        Assert.True(orphans.Count == 0,
+            "Exceptions names cells the grid does not generate — an axis value was "
+            + "renamed or removed and the baseline was not updated:\n  "
+            + string.Join("\n  ", orphans));
+    }
 
     public static TheoryData<string, string, string, string, string> Cells()
     {

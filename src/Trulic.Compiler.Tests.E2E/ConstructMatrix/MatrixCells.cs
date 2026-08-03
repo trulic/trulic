@@ -1395,6 +1395,91 @@ internal static class MatrixCells
             }
             """, expectLegal: true);
 
+        // The SPELLING sub-axis of the call subject (#602 review round 14). The
+        // cell above and these three are the same program; only the surface
+        // syntax of the call differs. A UFCS call parses as a CallExpr whose
+        // target is a MemberAccessExpr, so any resolver reading the subject
+        // BEFORE the rewrite lowers it types the direct spelling and declines
+        // the UFCS one — and declining silently re-synthesized the wildcard
+        // arm, which is #602 itself.
+        yield return new MatrixCell("exhaustive/boolean-pair/ufcs-call-subject", """
+            module Matrix.Cell
+
+            pure Positive(n: Integer): Boolean
+              verify "smoke" {
+                (1) == true
+                (0) == false
+              }
+            {
+              return n > 0;
+            }
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+                (0) == 2
+              }
+            {
+              return match n.Positive() {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/ufcs-alias-call-subject", """
+            module Matrix.Cell
+
+            type Flag: Boolean
+
+            pure Positive(n: Integer): Flag
+              verify "smoke" {
+                (1) == true
+                (0) == false
+              }
+            {
+              return n > 0;
+            }
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+                (0) == 2
+              }
+            {
+              return match n.Positive() {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/ufcs-call-let-subject", """
+            module Matrix.Cell
+
+            pure Positive(n: Integer): Boolean
+              verify "smoke" {
+                (1) == true
+                (0) == false
+              }
+            {
+              return n > 0;
+            }
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+                (0) == 2
+              }
+            {
+              let b = n.Positive();
+              return match b {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
         yield return new MatrixCell("exhaustive/boolean-pair/let-subject", """
             module Matrix.Cell
 
