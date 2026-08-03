@@ -114,9 +114,22 @@ internal static class UfcsRewriter
     private static Dictionary<string, AliasEntry>? _aliasBaseByName;
 
     /// <summary>
-    /// Alias resolutions for the declared type of a visible FIELD, keyed by
-    /// owning type + field name and resolved in the module that declared the
-    /// field (#602 review round 12).
+    /// Alias resolutions keyed by the IDENTITY of the declared <c>TypeRef</c>
+    /// the name was written on, resolved in the module that wrote it (#602
+    /// review rounds 12-13).
+    /// <para>
+    /// Reference identity, not the name: a <c>TypeRef</c> on a field or a
+    /// function signature IS that occurrence in its module's source, and
+    /// <c>TryResolveExprType</c> hands the same instance back — through a member
+    /// access, a <c>let</c> that binds it, a call result, a <c>with</c>. So the
+    /// resolution follows the type wherever it travels instead of being
+    /// re-looked-up by name in whatever scope it lands in. Round 12 keyed this
+    /// by owning type + field and consulted it only for a member-access
+    /// SUBJECT, which fixed <c>match s.Enabled</c> and left
+    /// <c>let e = s.Enabled; match e</c> broken — the same defect mirrored,
+    /// because the owner was dropped the moment the type was stored under a
+    /// name.
+    /// </para>
     /// <para>
     /// Deliberately NOT merged into <see cref="_aliasBaseByName"/>. A field's
     /// type may be a name the consumer cannot spell, and putting it in the map
@@ -128,7 +141,7 @@ internal static class UfcsRewriter
     /// </para>
     /// </summary>
     [ThreadStatic]
-    private static Dictionary<string, AliasEntry>? _fieldAliasByOwnerField;
+    private static Dictionary<TypeRef, AliasEntry>? _aliasByTypeRef;
 
     /// <summary>
     /// Shape field names that an unqualified identifier inside the current
@@ -183,7 +196,7 @@ internal static class UfcsRewriter
             _csharpEmissionPath = false;
             _transitionFieldRefs = null;
             _aliasBaseByName = null;
-            _fieldAliasByOwnerField = null;
+            _aliasByTypeRef = null;
             _localFunctionClass = null;
             _localFunctionNames = null;
             _qualifyLocalCalls = false;
@@ -1526,31 +1539,36 @@ internal static class UfcsRewriter
         // keyed by owning type + field, because the name may be one the consumer
         // cannot spell: merging it into the visible-names map let an unrelated
         // consumer alias of the same name poison it (round 12).
-        var byField = new Dictionary<string, AliasEntry>(StringComparer.Ordinal);
+        var byTypeRef = new Dictionary<TypeRef, AliasEntry>(TypeRefIdentity.Instance);
+        void SeedType(TypeRef? type, ModuleDecl owner)
+        {
+            if (type is null || string.IsNullOrEmpty(type.Name) || byTypeRef.ContainsKey(type))
+                return;
+            if (ResolveChain(ScopeOf(owner), type.Name, ScopeOf) is { } resolved)
+                byTypeRef[type] = resolved;
+        }
+
         foreach (var (decl, owner) in VisibleDeclarations(module, allModules, moduleLookup))
         {
-            var (ownerName, fields) = decl switch
+            switch (decl)
             {
-                ShapeDecl sd => (sd.Name, (IReadOnlyList<FieldDecl>?)sd.Fields),
-                EntityDecl ed => (ed.Name, ed.Fields),
-                TraitDecl td => (td.Name, td.Fields),
-                _ => (null, null),
-            };
-            if (ownerName is null || fields is null)
-                continue;
-            foreach (var field in fields)
-            {
-                var typeName = field.Type?.Name;
-                if (string.IsNullOrEmpty(typeName) || string.IsNullOrEmpty(field.Name))
-                    continue;
-                var key = ownerName + "\u0000" + field.Name;
-                if (byField.ContainsKey(key))
-                    continue;
-                if (ResolveChain(ScopeOf(owner), typeName!, ScopeOf) is { } resolved)
-                    byField[key] = resolved;
+                case ShapeDecl sd:
+                    foreach (var f in sd.Fields) SeedType(f.Type, owner);
+                    break;
+                case EntityDecl ed:
+                    foreach (var f in ed.Fields) SeedType(f.Type, owner);
+                    break;
+                case TraitDecl td:
+                    foreach (var f in td.Fields) SeedType(f.Type, owner);
+                    break;
+                case FunctionDecl fd:
+                    // A call result carries the callee's OWN return-type
+                    // occurrence, so it resolves where the callee was written.
+                    SeedType(fd.ReturnType, owner);
+                    break;
             }
         }
-        _fieldAliasByOwnerField = byField;
+        _aliasByTypeRef = byTypeRef;
         foreach (var pair in consumerScope.Visible)
         {
             // Walk the chain, each hop in the scope of the module that DECLARED
@@ -1634,6 +1652,21 @@ internal static class UfcsRewriter
         }
 
         return depth == 0 ? null : new AliasEntry(first.Base, ultimate, depth, first.Owner);
+    }
+
+    /// <summary>
+    /// Reference identity for <c>TypeRef</c>. The record's own equality is
+    /// structural, which is exactly wrong here: two occurrences of the name
+    /// `Flag` in different modules compare EQUAL under it and would collapse
+    /// into one entry, re-creating by the back door the name-keyed collision
+    /// this map exists to avoid.
+    /// </summary>
+    private sealed class TypeRefIdentity : IEqualityComparer<TypeRef>
+    {
+        public static readonly TypeRefIdentity Instance = new();
+        public bool Equals(TypeRef? x, TypeRef? y) => ReferenceEquals(x, y);
+        public int GetHashCode(TypeRef obj) =>
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
     /// <summary>One module's alias scope: the aliases it can name, and the names
@@ -1793,15 +1826,14 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
-        if (subject is MemberAccessExpr member && _fieldAliasByOwnerField is not null)
+        // Identity first: when the subject's type IS a declared occurrence it
+        // resolves in the module that wrote it, however the type travelled here
+        // — member access, `let` binding, call result. Only then fall back to
+        // the consumer's own visible names.
+        if (subjectType is not null && _aliasByTypeRef is not null
+            && _aliasByTypeRef.TryGetValue(subjectType, out var byIdentity))
         {
-            var objectType = TryResolveExprType(member.Object, scope, functionsByName, typeFieldsByName);
-            if (objectType is not null
-                && _fieldAliasByOwnerField.TryGetValue(
-                    objectType.Name + "\u0000" + member.MemberName, out var fieldEntry))
-            {
-                return fieldEntry;
-            }
+            return byIdentity;
         }
 
         return subjectType is not null && _aliasBaseByName is not null

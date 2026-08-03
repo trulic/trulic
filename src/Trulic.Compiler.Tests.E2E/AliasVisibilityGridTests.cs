@@ -38,29 +38,43 @@ public class AliasVisibilityGridTests
     {
         // #645 — two-hop chain, no collision. The local row proves it is not a
         // visibility effect.
-        ["local|chain|n/a|none"] = "invariant-violation CS1503",
-        ["imported|chain|unfiltered|none"] = "invariant-violation CS1503",
-        ["imported|chain|names-alias|none"] = "invariant-violation CS1503",
-        ["imported|chain|hides-alias|none"] = "invariant-violation CS1503",
+        ["local|chain|n/a|none|member"] = "invariant-violation CS1503",
+        ["local|chain|n/a|none|let"] = "invariant-violation CS1503",
+        ["imported|chain|unfiltered|none|member"] = "invariant-violation CS1503",
+        ["imported|chain|unfiltered|none|let"] = "invariant-violation CS1503",
+        ["imported|chain|names-alias|none|member"] = "invariant-violation CS1503",
+        ["imported|chain|names-alias|none|let"] = "invariant-violation CS1503",
+        ["imported|chain|hides-alias|none|member"] = "invariant-violation CS1503",
+        ["imported|chain|hides-alias|none|let"] = "invariant-violation CS1503",
         // #645 again: the alias is HIDDEN, so the consumer's same-named alias is
         // not a collision at all and analysis has no objection — only the
         // two-hop conversion fails.
-        ["imported|chain|hides-alias|diff"] = "invariant-violation CS1503",
-        ["imported|chain|hides-alias|same"] = "invariant-violation CS1503",
+        ["imported|chain|hides-alias|diff|member"] = "invariant-violation CS1503",
+        ["imported|chain|hides-alias|diff|let"] = "invariant-violation CS1503",
+        ["imported|chain|hides-alias|same|member"] = "invariant-violation CS1503",
+        ["imported|chain|hides-alias|same|let"] = "invariant-violation CS1503",
         // TRULIC2003 — the name is BOTH imported and locally declared.
-        ["imported|alias|unfiltered|diff"] = "rejected TRULIC2003",
-        ["imported|alias|unfiltered|same"] = "rejected TRULIC2003",
-        ["imported|alias|names-alias|diff"] = "rejected TRULIC2003",
-        ["imported|alias|names-alias|same"] = "rejected TRULIC2003",
-        ["imported|chain|unfiltered|diff"] = "rejected TRULIC2003",
-        ["imported|chain|unfiltered|same"] = "rejected TRULIC2003",
-        ["imported|chain|names-alias|diff"] = "rejected TRULIC2003",
-        ["imported|chain|names-alias|same"] = "rejected TRULIC2003",
+        ["imported|alias|unfiltered|diff|member"] = "rejected TRULIC2003",
+        ["imported|alias|unfiltered|diff|let"] = "rejected TRULIC2003",
+        ["imported|alias|unfiltered|same|member"] = "rejected TRULIC2003",
+        ["imported|alias|unfiltered|same|let"] = "rejected TRULIC2003",
+        ["imported|alias|names-alias|diff|member"] = "rejected TRULIC2003",
+        ["imported|alias|names-alias|diff|let"] = "rejected TRULIC2003",
+        ["imported|alias|names-alias|same|member"] = "rejected TRULIC2003",
+        ["imported|alias|names-alias|same|let"] = "rejected TRULIC2003",
+        ["imported|chain|unfiltered|diff|member"] = "rejected TRULIC2003",
+        ["imported|chain|unfiltered|diff|let"] = "rejected TRULIC2003",
+        ["imported|chain|unfiltered|same|member"] = "rejected TRULIC2003",
+        ["imported|chain|unfiltered|same|let"] = "rejected TRULIC2003",
+        ["imported|chain|names-alias|diff|member"] = "rejected TRULIC2003",
+        ["imported|chain|names-alias|diff|let"] = "rejected TRULIC2003",
+        ["imported|chain|names-alias|same|member"] = "rejected TRULIC2003",
+        ["imported|chain|names-alias|same|let"] = "rejected TRULIC2003",
     };
 
-    public static TheoryData<string, string, string, string> Cells()
+    public static TheoryData<string, string, string, string, string> Cells()
     {
-        var data = new TheoryData<string, string, string, string>();
+        var data = new TheoryData<string, string, string, string, string>();
         foreach (var where in AliasVisibilityGrid.Where)
         foreach (var typing in AliasVisibilityGrid.Typing)
         {
@@ -70,7 +84,8 @@ public class AliasVisibilityGridTests
             var collisions = where == "local" ? ["none"] : AliasVisibilityGrid.Collision;
             foreach (var import in imports)
             foreach (var collision in collisions)
-                data.Add(where, typing, import, collision);
+            foreach (var route in AliasVisibilityGrid.Route)
+                data.Add(where, typing, import, collision, route);
         }
         return data;
     }
@@ -78,13 +93,19 @@ public class AliasVisibilityGridTests
     [Theory]
     [MemberData(nameof(Cells))]
     public void Cell_MatchesItsExpectedClassification(
-        string where, string typing, string import, string collision)
+        string where, string typing, string import, string collision, string route)
     {
-        var id = $"{where}|{typing}|{import}|{collision}";
+        // The ROUTE the subject takes to the field's type is an axis because a
+        // fix once turned on it: round 12 keyed field resolution on the subject
+        // still being a direct member access, so `let e = s.Enabled; match e`
+        // was the same defect one indirection away. A discriminator a fix
+        // depends on has to be a dimension here, or the fix is conditional on
+        // something the grid cannot see (#602 review round 13).
+        var id = $"{where}|{typing}|{import}|{collision}|{route}";
         var expected = Exceptions.TryGetValue(id, out var e) ? e : "clean";
 
         var outcome = InvariantClassifier.ClassifySources(
-            AliasVisibilityGrid.Build(where, typing, import, collision));
+            AliasVisibilityGrid.Build(where, typing, import, collision, route));
 
         var parts = expected.Split(' ');
         var status = parts[0];

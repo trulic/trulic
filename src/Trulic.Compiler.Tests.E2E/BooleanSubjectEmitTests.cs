@@ -67,6 +67,36 @@ public class BooleanSubjectEmitTests
         },
     };
 
+    [Fact]
+    public void CallResultOverAHiddenAlias_Emits_AndCompiles()
+    {
+        // The call route, which the grid cannot express: a helper returning the
+        // field's alias cannot be written in the CONSUMER when that alias is
+        // hidden (it could not name the return type), so the helper lives in the
+        // declaring module. Logged in `AliasVisibilityGrid.Route` as the
+        // deliberate gap this covers rather than a silent truncation.
+        var lib =
+            "module Probe.Lib\ntype Flag: Boolean\nshape Settings {\n  Enabled: Flag\n}\n\n"
+            + "pure Read(s: Settings): Flag\n"
+            + "  verify \"smoke\" {\n    (Settings { Enabled: true }) == true\n  }\n"
+            + "{\n  return s.Enabled;\n}\n";
+        var app =
+            "module Probe.App\nimport Probe.Lib { Settings, Read }\n\n"
+            + "pure Pick(s: Settings): Integer\n"
+            + "  verify \"smoke\" {\n"
+            + "    (Settings { Enabled: true }) == 1\n"
+            + "    (Settings { Enabled: false }) == 2\n"
+            + "  }\n"
+            + "{\n  return match Read(s) {\n    true => 1\n    false => 2\n  };\n}\n";
+
+        var outcome = InvariantClassifier.ClassifySources(
+            [("Lib.trulic", lib), ("App.trulic", app)]);
+
+        Assert.True(outcome.Status == "clean",
+            "A call result over a hidden alias should analyse cleanly AND emit "
+            + $"compilable C#, but classified '{outcome.Render()}'.\n{outcome.Detail}");
+    }
+
     [Theory]
     [MemberData(nameof(LegalPrograms))]
     public void LegalProgram_Emits_AndCompiles(string name, string lib, string app)

@@ -25,8 +25,24 @@ internal static class AliasVisibilityGrid
     /// name, and if so whether its base agrees.</summary>
     public static readonly string[] Collision = ["none", "diff", "same"];
 
+    /// <summary>
+    /// How the subject REACHES the field's declared type. Round 12 fixed the
+    /// member-access route and left the others resolving in the consumer's
+    /// scope — the same defect mirrored — so the route is an axis, not a
+    /// spelling detail (#602 review round 13).
+    /// </summary>
+    /// <para>
+    /// The <c>call</c> route is deliberately NOT in this cross: a helper
+    /// returning the field's alias cannot be written in the CONSUMER when the
+    /// alias is hidden (the consumer cannot name the return type), so the cell
+    /// is inexpressible for a third of the import axis. It is covered by a
+    /// targeted test with the helper in the declaring module instead. Logged
+    /// here rather than silently truncated.
+    /// </para>
+    public static readonly string[] Route = ["member", "let"];
+
     public static IReadOnlyList<(string Name, string Source)> Build(
-        string where, string typing, string import, string collision)
+        string where, string typing, string import, string collision, string route = "member")
     {
         var decls = typing switch
         {
@@ -35,13 +51,22 @@ internal static class AliasVisibilityGrid
             _ => "type Bit: Boolean\ntype Flag: Bit\n\nshape Settings {\n  Enabled: Flag\n}\n",
         };
 
-        const string Pick =
+        var body = route switch
+        {
+            // The subject IS the member access.
+            "member" => "{\n  return match s.Enabled {\n    true => 1\n    false => 2\n  };\n}\n",
+            // The type is stored under a name first, so the owner must travel
+            // with it rather than being re-looked-up where it lands.
+            "let" => "{\n  let e = s.Enabled;\n  return match e {\n    true => 1\n    false => 2\n  };\n}\n",
+            _ => "{\n  let e = s.Enabled;\n  return match e {\n    true => 1\n    false => 2\n  };\n}\n",
+        };
+        var Pick =
             "pure Pick(s: Settings): Integer\n"
             + "  verify \"smoke\" {\n"
             + "    (Settings { Enabled: true }) == 1\n"
             + "    (Settings { Enabled: false }) == 2\n"
             + "  }\n"
-            + "{\n  return match s.Enabled {\n    true => 1\n    false => 2\n  };\n}\n";
+            + body;
 
         if (where == "local")
             return [("App.trulic", "module App\n\n" + decls + "\n" + Pick)];
