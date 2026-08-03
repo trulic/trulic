@@ -23,17 +23,29 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// therefore exercises the ORDERING — a single entry point in isolation cannot
 /// observe the bug.</para>
 ///
-/// <para>WHICH TEST PINS WHICH HALF, established by mutating each in turn. The
-/// fix has two barriers: the module overload SAVES AND RESTORES its context,
-/// and every standalone overload ESTABLISHES AN EMPTY one. Either alone is
-/// enough for the ordered case, so mutating one leaves the ordering test green —
-/// which is exactly what makes them defence in depth rather than duplication.
-/// <c>ModuleOverload_IsRepeatable_AndDoesNotDependOnAPreviousCall</c> fails when
-/// the module overload stops restoring;
-/// <c>ModuleOverloadThenStandalone_OnOneThread_DoesNotLeakTheModuleSet</c> fails
-/// when the standalone overloads stop establishing AND the module overload leaks.
-/// Recorded because a reader will otherwise mutate one, see green, and delete
-/// the barrier.</para>
+/// <para>WHICH MUTATION MOVES WHICH TEST — the measured table, not a summary of
+/// it. The fix has two barriers: every entry point ESTABLISHES its own context
+/// (the module overload with its module set, everything else with none), and
+/// <see cref="AliasContext"/> RESTORES the previous one on dispose. They are
+/// redundant by design, so <em>no single mutation moves any test</em> — each row
+/// below needs both halves broken:
+/// <list type="table">
+///   <item><term>restore only</term><description>nothing — every entry point
+///   still establishes.</description></item>
+///   <item><term>standalone establish only</term><description>nothing — the
+///   module overload still restores.</description></item>
+///   <item><term>both</term><description>
+///   <c>ModuleOverloadThenStandalone_OnOneThread_DoesNotLeakTheModuleSet</c> and
+///   <c>StandaloneOverloads_AreOrderIndependent_AcrossEveryEntryPoint</c>.</description></item>
+///   <item><term>module overload inherits instead of establishing, + no
+///   restore</term><description>
+///   <c>ModuleOverload_IsRepeatable_AndDoesNotDependOnAPreviousCall</c>.</description></item>
+/// </list>
+/// Recorded because a reader will otherwise mutate one barrier, see green, and
+/// delete it — the redundancy is the point, and it is also what makes any
+/// single-mutation claim about this suite false. An earlier version of this
+/// comment attributed one barrier to each test; #592 review round 14 measured
+/// it and found neither attribution held.</para>
 /// </summary>
 public class TransitionAnalyzerContextLifecycleTests
 {

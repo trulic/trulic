@@ -242,7 +242,7 @@ public class ImportBindingsAgreementTests
     [Fact]
     public void OwnModuleName_BindsItsOwnDeclarations_AndNotAnImportsUnlistedOnes()
     {
-        var (_, bindings, consumer) = Build(QcShared, """
+        var (table, bindings, consumer) = Build(QcShared, """
             module P.C
             import Qc.Shared { Status }
             union Local {
@@ -252,6 +252,15 @@ public class ImportBindingsAgreementTests
 
         Assert.Equal("P.C", bindings.Bind(consumer.Name, "Local"));
         Assert.Null(bindings.Bind(consumer.Name, "Status"));
+
+        // The ASYMMETRY half, which this test asserted only on the registry
+        // until #592 review round 14. `Register` binds bare names, so the
+        // module's own name is not a qualified spelling the table resolves —
+        // and `VariantDomains`'s doc cites this test as the evidence for that.
+        // Without this line a change making `Register` bind `P.C.Local` would
+        // leave the test green and the cited claim false, which is the sibling
+        // module-path test's shape one construct over.
+        Assert.Null(table.ResolveType(consumer.Name + ".Local", includeErrorTypes: true));
     }
 
     [Fact]
