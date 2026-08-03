@@ -209,14 +209,16 @@ public static class LogicHasher
         "ConjectureBlocks",
         "Examples",
         "Fulfills",
-        // A DERIVED annotation, not source content (#602): UfcsRewriter records
-        // whether it typed a match subject as Boolean, and this hasher runs over
-        // that same rewritten AST. Every input the annotation is derived from is
-        // already hashed — the subject expression here, and the declaration that
-        // gives it its type either here too or through the reference graph — so
-        // folding the annotation in would only add a one-time invalidation of
-        // every cached claim whose logic contains a `match`, for no change in
-        // logic.
+        // A DERIVED annotation (#602), and one that gates only PROVABLY DEAD
+        // code: whether the emitter appends its synthesised `_ => throw`
+        // fallback to a switch the arms already exhaust. It does not move the
+        // live arm set — `MatchArmSubsumption.ClosingArmIndex` reads the arms,
+        // not the annotation — so it cannot move an arm INDEX, and arm indices
+        // are the branch-outcome ids every trace and coverage claim is
+        // fingerprinted over. No claim's truth can turn on it, so folding it in
+        // would only invalidate every cached claim whose logic holds a `match`,
+        // for no change in logic. Pinned by
+        // `BooleanMatchExhaustionTests.SubjectAnnotation_GatesTheFallbackAlone_NotTheEmittedArmSet`.
         "SubjectIsBoolean",
     };
 

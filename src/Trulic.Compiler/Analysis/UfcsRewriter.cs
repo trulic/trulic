@@ -296,28 +296,10 @@ internal static class UfcsRewriter
         }
 
         _codeGenPath = symbols is null;
-
-        // Index alias names across every visible module (aliases are often
-        // declared in a shared module and used cross-module). Built on BOTH
-        // paths: every OTHER reader of this index additionally gates on
-        // `_codeGenPath` / `_csharpEmissionPath`, but the Boolean-subject
-        // annotation (#602) is read by the ANALYSIS-path consumers of
-        // `MatchArmSubsumption.LiveArms` too (the dead-arm warning, the
-        // complexity/trace counters), and those must agree with the emitter arm
-        // for arm. On the symbol-table path `allModules` is not supplied, so the
-        // index holds this module's own aliases only — a cross-module
-        // `type Flag: Boolean` leaves the annotation unset there, which is the
-        // conservative answer, not a wrong one.
-        var aliasSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
-        var aliasBase = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-        foreach (var m in aliasSource)
-            foreach (var a in m.Declarations.OfType<TypeAliasDecl>())
-                if (!aliasBase.ContainsKey(a.Name)) // first-wins on duplicate names
-                    aliasBase[a.Name] = a.BaseType;
-        _aliasBaseByName = aliasBase;
-
         if (symbols is null)
         {
+            _aliasBaseByName = BuildVisibleAliasIndex(module, allModules, moduleLookup);
+
             // Index every visible variant domain — the module itself plus its
             // *direct* imports only (imports are not transitive, and each
             // import's type filter is honored), via the single variant-domain
@@ -1380,6 +1362,86 @@ internal static class UfcsRewriter
 
     private static bool IsComparisonOperator(string op) =>
         op is "==" or "!=" or "<" or "<=" or ">" or ">=";
+
+    /// <summary>
+    /// Constrained type aliases <b>visible to this module</b>, mapped to their
+    /// declared base: its own declarations plus its <b>direct</b> imports, each
+    /// import's type filter honored — the same visibility rule
+    /// <see cref="VariantDomains.BuildIndex"/> applies to variant domains, and
+    /// the rule the symbol table enforces (imports are not transitive; a module
+    /// does not re-export what it imports).
+    /// <para>
+    /// Scoped rather than project-wide, because a project-wide index keyed by
+    /// the SIMPLE name resolved the wrong declaration whenever two modules
+    /// declare an alias of the same name — with the winner chosen by the module
+    /// ORDER <c>CodeGenPipeline.EmitProject</c> sorts into, so an unrelated,
+    /// unimported module could silently change how a consumer's alias lowered.
+    /// Measured (#602 review round 2): an unimported <c>type Flag: Integer</c>
+    /// made an imported <c>type Flag: Boolean</c> read as non-Boolean while
+    /// still unwrapping to <c>bool</c>, re-creating the CS8510 this PR removes;
+    /// and an unimported alias-over-alias made <see cref="AliasUnwrapDepth"/>
+    /// answer 2 for a depth-1 subject, emitting <c>a.Value.Value</c> (CS1061)
+    /// with no Boolean involved at all.
+    /// </para>
+    /// <para>
+    /// Two visible aliases can still share a simple name. The same base is a
+    /// harmless duplicate and resolves normally; DIFFERENT bases are POISONED —
+    /// the name is dropped, so every reader (the <c>.Value</c> unwraps, the
+    /// unwrap depth, and the Boolean test) declines together rather than one
+    /// answering "it is an alias" while another answers a base the author never
+    /// wrote. Poison-on-conflict is <c>ModuleAnalysis</c>'s rule for an
+    /// ambiguous name, applied here.
+    /// </para>
+    /// </summary>
+    private static Dictionary<string, TypeRef> BuildVisibleAliasIndex(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    {
+        var index = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        var poisoned = new HashSet<string>(StringComparer.Ordinal);
+
+        void Add(TypeAliasDecl alias)
+        {
+            if (poisoned.Contains(alias.Name))
+                return;
+            if (!index.TryGetValue(alias.Name, out var existing))
+            {
+                index[alias.Name] = alias.BaseType;
+                return;
+            }
+            // TypeRef equality is structural on Name + TypeArgs and ignores
+            // location, so the same base declared in two modules compares equal.
+            if (!existing.Equals(alias.BaseType))
+            {
+                poisoned.Add(alias.Name);
+                index.Remove(alias.Name);
+            }
+        }
+
+        foreach (var a in module.Declarations.OfType<TypeAliasDecl>())
+            Add(a);
+
+        var lookup = moduleLookup
+            ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
+        if (lookup is null)
+            return index;
+
+        foreach (var import in module.Imports)
+        {
+            if (!lookup.TryGetValue(import.ModulePath, out var imported)
+                || ReferenceEquals(imported, module))
+                continue;
+            var filter = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
+            foreach (var a in imported.Declarations.OfType<TypeAliasDecl>())
+                if (filter is null || filter.Contains(a.Name))
+                    Add(a);
+        }
+
+        return index;
+    }
 
     /// <summary>The <c>Boolean</c> type at an expression's own location, so a
     /// derived type carries the span of the expression it came from.</summary>

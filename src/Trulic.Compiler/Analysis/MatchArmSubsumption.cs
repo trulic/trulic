@@ -73,12 +73,33 @@ internal static class MatchArmSubsumption
     /// <para>
     /// Two closers, both decidable, and both a PREFIX property (the boundary is
     /// the arm at which the closer completes): an unguarded wildcard <c>_</c>,
-    /// and — when the subject is Boolean (<see cref="MatchExpr.SubjectIsBoolean"/>)
-    /// — the later of an unguarded <c>true</c> and an unguarded <c>false</c>
+    /// and the later of an unguarded <c>true</c> and an unguarded <c>false</c>
     /// arm. A full unguarded variant cover deliberately does NOT close the match
     /// here: it closes it in Trulic, but the emitted C# switch still needs its
     /// fallback (a type pattern does not match null), so treating it as a closer
     /// would drop arms the emitted switch keeps.
+    /// </para>
+    /// <para>
+    /// The Boolean closer reads the ARMS ONLY — deliberately not
+    /// <see cref="MatchExpr.SubjectIsBoolean"/>, which is set by a rewrite some
+    /// consumers of this answer never run. `ComplexityAnalyzer` /
+    /// <c>BranchSites</c> are handed the PARSED modules at verify time while the
+    /// emitter holds the rewritten ones, so an annotation-gated boundary made
+    /// them disagree: the emitter dropped arms the trace requirement still
+    /// counted, and TRULIC3005 demanded more distinct traces than the emitted
+    /// switch could ever produce — measured, on a legal program (#602 review
+    /// round 2). Reading the arms makes the answer a function of the AST both
+    /// hold.
+    /// </para>
+    /// <para>
+    /// That is sound rather than a guess, because the two closing arms are
+    /// themselves EMITTED: any program whose subject is not Boolean-domained
+    /// emits <c>case true:</c> / <c>case false:</c> against a non-<c>bool</c>
+    /// scrutinee, which Roslyn refuses (CS0029), so no program that compiles at
+    /// all can have a reachable arm past this boundary. The subject's TYPE is
+    /// still required for the separate question of whether the emitted switch is
+    /// exhaustive (<see cref="ExhaustsEmittedSwitch"/>), which removes code
+    /// rather than adding a diagnostic, and is positively typed there.
     /// </para>
     /// </summary>
     public static int ClosingArmIndex(MatchExpr match)
@@ -96,7 +117,7 @@ internal static class MatchArmSubsumption
             if (ExpressionTypes.IsWildcard(arm.Pattern))
                 return i;
 
-            if (match.SubjectIsBoolean && arm.Pattern is LiteralExpr { Kind: LiteralKind.Boolean } lit)
+            if (arm.Pattern is LiteralExpr { Kind: LiteralKind.Boolean } lit)
             {
                 if (string.Equals(lit.RawValue, "true", System.StringComparison.Ordinal))
                     sawTrue = true;
