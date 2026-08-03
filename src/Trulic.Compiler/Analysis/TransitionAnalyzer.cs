@@ -1171,29 +1171,31 @@ public static class TransitionAnalyzer
         // match is visited twice.
         foreach (var root in roots)
         {
-            // BoundSites normalizes the rewriter's `self.<field>` handle before
-            // walking, which RECONSTRUCTS the tree — so the MatchExpr objects it
-            // reports are not the ones under `root.Node`. Normalize here, once,
-            // and walk the SAME tree with both readers; otherwise the
-            // scope lookup below silently never matches for every `self`-bearing
-            // root (transition arrows, shape / entity `Validate`) — the
-            // reference-identity trap documented on `BoundSite.Root`.
-            var node = root.Node;
-            if (!root.Scope.ContainsKey("self")
-                && Binding.FreeIdentifiers.ReferencesName(node, "self"))
+            var sites = Binding.BoundSites.Collect(root, analysis, static n => n is MatchExpr);
+            if (sites.Count == 0)
             {
-                node = Binding.SelfFieldNormalizer.Normalize(node);
+                // No match anywhere under this root, so there is nothing to
+                // correlate. Still walked, so a FindMatches case that ever
+                // outruns the binder's selector degrades to the pre-#603
+                // flat-scope reader rather than being skipped silently.
+                CheckMatchesIn(root.Node, root.Scope, symbols, diagnostics);
+                continue;
             }
 
+            // Walk the tree the BINDER walked, published on the site — NOT the
+            // `root.Node` handed in. `BoundSites.Collect` may RECONSTRUCT the
+            // tree (it normalizes the code-gen rewriter's `self.<field>` handle
+            // before walking), and a reference-keyed lookup against the original
+            // would then silently never match: the failure documented on
+            // `BoundSite.Root`, where a consumer refused a whole root class with
+            // no symptom. Taking the walked tree makes the correlation hold by
+            // CONSTRUCTION rather than by a condition kept in sync by hand.
             var binderScopes = new Dictionary<MatchExpr, IReadOnlyDictionary<string, string>>(
                 MatchReferenceComparer.Instance);
-            foreach (var site in Binding.BoundSites.Collect(
-                         node, root.Scope, analysis, root.InitialGuards, static n => n is MatchExpr))
-            {
+            foreach (var site in sites)
                 binderScopes[(MatchExpr)site.Node] = site.Scope;
-            }
 
-            CheckMatchesIn(node, root.Scope, symbols, diagnostics, analysis, binderScopes);
+            CheckMatchesIn(sites[0].Root, root.Scope, symbols, diagnostics, analysis, binderScopes);
         }
         return diagnostics;
     }
