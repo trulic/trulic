@@ -111,7 +111,7 @@ internal static class UfcsRewriter
     /// to the underlying primitive — see <see cref="AliasUnwrapDepth"/>.
     /// </summary>
     [ThreadStatic]
-    private static Dictionary<string, TypeRef>? _aliasBaseByName;
+    private static Dictionary<string, AliasEntry>? _aliasBaseByName;
 
     /// <summary>
     /// Shape field names that an unqualified identifier inside the current
@@ -1336,20 +1336,10 @@ internal static class UfcsRewriter
     /// distinct aliases so a cyclic alias (a semantic error reported elsewhere)
     /// terminates rather than inflating into a pathological access chain.
     /// </summary>
-    private static int AliasUnwrapDepth(string typeName)
-    {
-        if (_aliasBaseByName is null)
-            return 0;
-        var depth = 0;
-        var current = typeName;
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        while (visited.Add(current) && _aliasBaseByName.TryGetValue(current, out var baseType))
-        {
-            depth++;
-            current = baseType.Name;
-        }
-        return depth;
-    }
+    private static int AliasUnwrapDepth(string typeName) =>
+        _aliasBaseByName is not null && _aliasBaseByName.TryGetValue(typeName, out var entry)
+            ? entry.Depth
+            : 0;
 
     /// <summary>Wraps <paramref name="subject"/> in <paramref name="depth"/>
     /// nested <c>.Value</c> accesses to reach an alias chain's primitive.</summary>
@@ -1364,83 +1354,200 @@ internal static class UfcsRewriter
         op is "==" or "!=" or "<" or "<=" or ">" or ">=";
 
     /// <summary>
-    /// Constrained type aliases <b>visible to this module</b>, mapped to their
-    /// declared base: its own declarations plus its <b>direct</b> imports, each
-    /// import's type filter honored — the same visibility rule
-    /// <see cref="VariantDomains.BuildIndex"/> applies to variant domains, and
-    /// the rule the symbol table enforces (imports are not transitive; a module
-    /// does not re-export what it imports).
+    /// One visible alias, with its chain already unfolded: the base the author
+    /// wrote, the type the chain ENDS at, and how many <c>.Value</c> unwraps
+    /// reach it. Resolved once at index-build time so every reader — the
+    /// <c>.Value</c> unwraps, <see cref="AliasUnwrapDepth"/> and
+    /// <see cref="ResolvesToBoolean"/> — reads one answer instead of walking
+    /// separately and disagreeing (#602 review rounds 2 and 3).
+    /// </summary>
+    private sealed record AliasEntry(TypeRef Base, TypeRef UltimateBase, int Depth);
+
+    /// <summary>
+    /// Constrained type aliases <b>visible to this module</b>, each with its
+    /// chain unfolded. Two different questions, kept apart on purpose:
+    /// <list type="number">
+    ///   <item><b>Visibility</b> — which simple names may the CONSUMER spell?
+    ///   Its own declarations plus its <b>direct</b> imports, each import's type
+    ///   filter honored; the same rule <see cref="VariantDomains.BuildIndex"/>
+    ///   applies to variant domains and the symbol table enforces for
+    ///   everything (imports are not transitive). Poison-on-conflict lives
+    ///   here, because ambiguity is a property of what the consumer can
+    ///   name.</item>
+    ///   <item><b>Unfolding</b> — how does a visible alias unwrap? Each hop
+    ///   continues in the DECLARING module's own scope, never the consumer's.
+    ///   A chain's intermediate links are internal to the module that declares
+    ///   them: <c>type Bit: Boolean; type Flag: Bit</c> exported through
+    ///   <c>import B { Flag }</c> still unfolds two links deep, even though the
+    ///   consumer cannot name <c>Bit</c> and an unrelated <c>Bit</c> elsewhere
+    ///   cannot poison it.</item>
+    /// </list>
     /// <para>
-    /// Scoped rather than project-wide, because a project-wide index keyed by
-    /// the SIMPLE name resolved the wrong declaration whenever two modules
-    /// declare an alias of the same name — with the winner chosen by the module
-    /// ORDER <c>CodeGenPipeline.EmitProject</c> sorts into, so an unrelated,
-    /// unimported module could silently change how a consumer's alias lowered.
-    /// Measured (#602 review round 2): an unimported <c>type Flag: Integer</c>
-    /// made an imported <c>type Flag: Boolean</c> read as non-Boolean while
-    /// still unwrapping to <c>bool</c>, re-creating the CS8510 this PR removes;
-    /// and an unimported alias-over-alias made <see cref="AliasUnwrapDepth"/>
-    /// answer 2 for a depth-1 subject, emitting <c>a.Value.Value</c> (CS1061)
-    /// with no Boolean involved at all.
+    /// Gating the unfolding on the consumer's import filter — as the first
+    /// scoped version did — broke exactly that case: the walk stopped at the
+    /// filtered-out intermediate, so the subject was unwrapped once instead of
+    /// twice and Boolean literal patterns landed on the wrapper (CS9135), on a
+    /// legal import (#602 review round 3). Indexing the intermediates into the
+    /// consumer's flat map would have been the wrong repair: it would subject
+    /// <c>Bit</c> to poison-on-conflict against names the consumer can spell,
+    /// letting an unrelated alias break a chain that is entirely internal to
+    /// its own module. Both mistakes are the same one — one map answering two
+    /// questions — which is also the shape of the defect this index replaced,
+    /// where "is this an alias" and "what is its base" came from a
+    /// project-wide first-wins map and disagreed.
     /// </para>
     /// <para>
-    /// Two visible aliases can still share a simple name. The same base is a
-    /// harmless duplicate and resolves normally; DIFFERENT bases are POISONED —
-    /// the name is dropped, so every reader (the <c>.Value</c> unwraps, the
-    /// unwrap depth, and the Boolean test) declines together rather than one
-    /// answering "it is an alias" while another answers a base the author never
-    /// wrote. Poison-on-conflict is <c>ModuleAnalysis</c>'s rule for an
-    /// ambiguous name, applied here.
+    /// Scoping the VISIBILITY half is what fixed that: a project-wide index
+    /// keyed by the simple name resolved the wrong declaration whenever two
+    /// modules declare an alias of the same name, with the winner chosen by the
+    /// module ORDER <c>CodeGenPipeline.EmitProject</c> sorts into. Measured
+    /// (round 2): an unimported <c>type Flag: Integer</c> made an imported
+    /// <c>type Flag: Boolean</c> read as non-Boolean while still unwrapping to
+    /// <c>bool</c> (CS8510), and an unimported alias-over-alias made the unwrap
+    /// depth answer 2 for a depth-1 subject (CS1061), with no Boolean involved.
+    /// </para>
+    /// <para>
+    /// Same name, SAME base is a harmless duplicate and resolves; different
+    /// bases are POISONED — the name is dropped, so every reader declines
+    /// together rather than one answering "it is an alias" while another
+    /// answers a base the author never wrote. A chain that reaches a name
+    /// poisoned in its own declaring module is dropped for the same reason:
+    /// its depth is not knowable, and a partial unwrap is worse than none.
     /// </para>
     /// </summary>
-    private static Dictionary<string, TypeRef> BuildVisibleAliasIndex(
+    private static Dictionary<string, AliasEntry> BuildVisibleAliasIndex(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
     {
-        var index = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        var lookup = moduleLookup
+            ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
+
+        // One scope per module, built on demand and reused across hops. Keyed by
+        // module NAME, matching the lookup a hop resolves its owner through.
+        var scopes = new Dictionary<string, AliasScope>(StringComparer.Ordinal);
+        AliasScope ScopeOf(ModuleDecl m)
+        {
+            if (scopes.TryGetValue(m.Name, out var cached))
+                return cached;
+            var built = BuildAliasScope(m, lookup);
+            scopes[m.Name] = built;
+            return built;
+        }
+
+        var consumerScope = ScopeOf(module);
+        var index = new Dictionary<string, AliasEntry>(StringComparer.Ordinal);
+
+        foreach (var pair in consumerScope.Visible)
+        {
+            // Walk the chain, each hop in the scope of the module that DECLARED
+            // the link. `visited` is keyed by owner + name so two same-named
+            // aliases in different modules are distinct steps, and a cyclic
+            // alias (a semantic error reported elsewhere) terminates.
+            var visited = new HashSet<string>(StringComparer.Ordinal);
+            var scope = consumerScope;
+            var current = pair.Key;
+            var depth = 0;
+            var ultimate = pair.Value.Base;
+            var unresolvable = false;
+
+            while (true)
+            {
+                // A malformed declaration can carry a base with no name (the
+                // parser recovers rather than dropping the declaration). It
+                // names nothing to continue into, so the chain ends here — a
+                // partial answer, not a throw, because this index is built for
+                // every module the analyzer reaches, including ones already
+                // holding errors.
+                if (string.IsNullOrEmpty(current))
+                    break;
+                if (scope.Poisoned.Contains(current))
+                {
+                    unresolvable = true;
+                    break;
+                }
+                if (!scope.Visible.TryGetValue(current, out var link))
+                    break;
+                if (!visited.Add(link.Owner.Name + "." + current))
+                    break;
+                depth++;
+                ultimate = link.Base;
+                current = link.Base.Name;
+                scope = ScopeOf(link.Owner);
+            }
+
+            if (!unresolvable)
+                index[pair.Key] = new AliasEntry(pair.Value.Base, ultimate, depth);
+        }
+
+        return index;
+    }
+
+    /// <summary>One module's alias scope: the aliases it can name, and the names
+    /// it cannot resolve because two visible declarations disagree.</summary>
+    private sealed record AliasScope(
+        Dictionary<string, AliasLink> Visible,
+        HashSet<string> Poisoned);
+
+    /// <summary>An alias as seen from one scope: its declared base and the
+    /// module that declared it — the scope the NEXT hop resolves in.</summary>
+    private sealed record AliasLink(TypeRef Base, ModuleDecl Owner);
+
+    /// <summary>
+    /// The aliases <paramref name="module"/> itself can name: its own
+    /// declarations plus its direct imports, filters honored, poison-on-conflict
+    /// on differing bases. This is the VISIBILITY half; see
+    /// <see cref="BuildVisibleAliasIndex"/> for why the unfolding half must not
+    /// share it.
+    /// </summary>
+    private static AliasScope BuildAliasScope(
+        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl>? lookup)
+    {
+        var visible = new Dictionary<string, AliasLink>(StringComparer.Ordinal);
         var poisoned = new HashSet<string>(StringComparer.Ordinal);
 
-        void Add(TypeAliasDecl alias)
+        void Add(TypeAliasDecl alias, ModuleDecl owner)
         {
+            // A recovered declaration can be nameless; it binds nothing, so it
+            // neither enters the scope nor poisons anything.
+            if (string.IsNullOrEmpty(alias.Name))
+                return;
             if (poisoned.Contains(alias.Name))
                 return;
-            if (!index.TryGetValue(alias.Name, out var existing))
+            if (!visible.TryGetValue(alias.Name, out var existing))
             {
-                index[alias.Name] = alias.BaseType;
+                visible[alias.Name] = new AliasLink(alias.BaseType, owner);
                 return;
             }
             // TypeRef equality is structural on Name + TypeArgs and ignores
             // location, so the same base declared in two modules compares equal.
-            if (!existing.Equals(alias.BaseType))
+            if (!existing.Base.Equals(alias.BaseType))
             {
                 poisoned.Add(alias.Name);
-                index.Remove(alias.Name);
+                visible.Remove(alias.Name);
             }
         }
 
         foreach (var a in module.Declarations.OfType<TypeAliasDecl>())
-            Add(a);
+            Add(a, module);
 
-        var lookup = moduleLookup
-            ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
-        if (lookup is null)
-            return index;
-
-        foreach (var import in module.Imports)
+        if (lookup is not null)
         {
-            if (!lookup.TryGetValue(import.ModulePath, out var imported)
-                || ReferenceEquals(imported, module))
-                continue;
-            var filter = import.TypeList.Count > 0
-                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                : null;
-            foreach (var a in imported.Declarations.OfType<TypeAliasDecl>())
-                if (filter is null || filter.Contains(a.Name))
-                    Add(a);
+            foreach (var import in module.Imports)
+            {
+                if (!lookup.TryGetValue(import.ModulePath, out var imported)
+                    || ReferenceEquals(imported, module))
+                    continue;
+                var filter = import.TypeList.Count > 0
+                    ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                    : null;
+                foreach (var a in imported.Declarations.OfType<TypeAliasDecl>())
+                    if (filter is null || filter.Contains(a.Name))
+                        Add(a, imported);
+            }
         }
 
-        return index;
+        return new AliasScope(visible, poisoned);
     }
 
     /// <summary>The <c>Boolean</c> type at an expression's own location, so a
@@ -1462,22 +1569,16 @@ internal static class UfcsRewriter
     {
         if (type.TypeArgs.Count > 0)
             return false;
-        var current = type.Name;
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        while (visited.Add(current))
-        {
-            if (string.Equals(current, "Boolean", StringComparison.Ordinal))
-                return true;
-            if (_aliasBaseByName is null || !_aliasBaseByName.TryGetValue(current, out var baseType))
-                return false;
-            // A refined alias over Boolean still emits `bool` after the `.Value`
-            // unwrap RewriteMatchSubject applies for literal patterns, so the
-            // chain is followed regardless of refinement.
-            if (baseType.TypeArgs.Count > 0)
-                return false;
-            current = baseType.Name;
-        }
-        return false;
+        if (string.Equals(type.Name, "Boolean", StringComparison.Ordinal))
+            return true;
+        // A refined alias over Boolean still emits `bool` after the `.Value`
+        // unwraps RewriteMatchSubject applies for literal patterns, so a
+        // refinement anywhere on the chain is irrelevant — only where the chain
+        // ENDS matters, which the index resolved once, in each link's own scope.
+        return _aliasBaseByName is not null
+            && _aliasBaseByName.TryGetValue(type.Name, out var entry)
+            && entry.UltimateBase.TypeArgs.Count == 0
+            && string.Equals(entry.UltimateBase.Name, "Boolean", StringComparison.Ordinal);
     }
 
     /// <summary>

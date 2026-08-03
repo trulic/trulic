@@ -96,6 +96,46 @@ public class BooleanMatchExhaustionTests
         Assert.Equal(expected, RewrittenMatch(source).SubjectIsBoolean);
     }
 
+    [Theory]
+    // The chain's intermediate is filtered out of the consumer's import. How
+    // `Flag` unfolds is a property of `Flag`, declared in B — the consumer's
+    // import list gets no vote on it, and gating the walk on that filter is
+    // what broke this (#602 review round 3).
+    [InlineData("import Probe.Lib { Flag }", "", true)]
+    // ... and stays so when the consumer separately declares that same name.
+    // Indexing the intermediate into the consumer's flat map would poison it
+    // here and answer `false` on a legal program.
+    [InlineData("import Probe.Lib { Flag }", "type Bit: Integer", true)]
+    // The unfiltered control, and the one where the head itself is not
+    // imported at all — which the consumer genuinely cannot name.
+    [InlineData("import Probe.Lib", "", true)]
+    [InlineData("import Probe.Lib { Bit }", "", false)]
+    public void SubjectIsBoolean_FollowsAChainThroughItsDeclaringModule(
+        string import, string consumerDecl, bool expected)
+    {
+        var lib = TrulicParser.Parse("""
+            module Probe.Lib
+            type Bit: Boolean
+            type Flag: Bit
+            """);
+        var app = TrulicParser.Parse($$"""
+            module Probe.App
+            {{import}}
+            {{consumerDecl}}
+            pure F(n: Flag): Integer {
+              return match n {
+                true => 1
+                false => 2
+              };
+            }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(app, allModules: [lib, app]);
+        var match = FindMatches(
+            rewritten.Declarations.OfType<FunctionDecl>().Single().Body!).Single();
+        Assert.Equal(expected, match.SubjectIsBoolean);
+    }
+
     [Fact]
     public void SubjectIsBoolean_IsNeverSetByTheParser()
     {
