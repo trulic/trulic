@@ -312,10 +312,12 @@ internal static class VariantDomains
     /// union it renames is an internal property of <c>SA</c> and the consumer's
     /// import list has no vote on it. Threading the scope through the owner
     /// makes that a parameter a consumer must answer rather than a rule it must
-    /// rediscover; <c>AliasWalkConvergenceTests</c> freezes the consumer list
-    /// and every file that both traverses aliases and resolves a domain, so the
-    /// known spellings of a fifth consumer cannot appear silently. That gate is
-    /// textual and states its own residual — read it before relying on it.
+    /// rediscover. <c>AliasWalkConvergenceTests</c> is the safety net beside it:
+    /// it freezes the owner's call sites and, per file, the number of alias
+    /// traversals and domain lookups, so a new walk fails the build whether it
+    /// lands in a new file or inside one already listed. It is a TEXTUAL gate
+    /// with a stated residual — it is not what makes the rule hold, and it
+    /// documents its own limits; read it before relying on it.
     /// </para>
     /// <para>
     /// <paramref name="step"/> receives <c>(name, scopeModule)</c> — where
