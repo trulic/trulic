@@ -238,26 +238,44 @@ public class BooleanMatchExhaustionTests
     }
 
     [Fact]
-    public void ImportedFieldType_DoesNotOverrideTheConsumersOwnMeaningOfTheName()
+    public void HiddenFieldTypeCannotBeAffectedByASameNamedConsumerAlias()
     {
-        // Seeding a field's type into the consumer's index must not let an
-        // imported meaning silently win over one the consumer wrote. Here the
-        // consumer's own `Flag` is an Integer alias while the imported field's
-        // `Flag` is Boolean — a genuine disagreement about one simple name, and
-        // the index declines rather than picking. Conservative: the fallback is
-        // kept, so the emitted switch stays compilable.
+        // THE INVARIANT, stated directly, after it was violated twice by two
+        // different mechanisms (#602 review round 12): a name the consumer
+        // cannot spell must never affect the resolution of a name it wrote, and
+        // vice versa. `Probe.Lib.Flag` is internal to `Settings`; `Probe.App`
+        // declares an unrelated `Flag: Integer`. Neither may disturb the other.
+        //
+        // This test previously asserted `Assert.False(SubjectIsBoolean)` and
+        // called that "conservative: the fallback is kept, so the emitted switch
+        // stays compilable". Both halves were wrong. Declining also stops the
+        // `.Value` unwrap, so the subject stays the WRAPPER and the literal
+        // patterns fail against it — measured as CS9135, which the fallback has
+        // no bearing on. An analyzer-level assertion could not see that; the
+        // emit-backed twin in `Trulic.Compiler.Tests.E2E` now does.
         var lib = TrulicParser.Parse(
             "module Probe.Lib\ntype Flag: Boolean\nshape Settings {\n  Enabled: Flag\n}\n");
         var app = TrulicParser.Parse(
             "module Probe.App\nimport Probe.Lib { Settings }\n"
             + "type Flag: Integer\n"
+            + "shape Local {\n  N: Flag\n}\n"
             + "pure Pick(s: Settings): Integer {\n"
-            + "  return match s.Enabled {\n    true => 1\n    false => 2\n  };\n}\n");
+            + "  return match s.Enabled {\n    true => 1\n    false => 2\n  };\n}\n"
+            + "pure Count(l: Local): Integer {\n"
+            + "  return match l.N {\n    1 => 1\n    _ => 2\n  };\n}\n");
 
         var rewritten = UfcsRewriter.RewriteModule(app, allModules: [lib, app]);
-        var match = FindMatches(
-            rewritten.Declarations.OfType<FunctionDecl>().Single().Body!).Single();
-        Assert.False(match.SubjectIsBoolean);
+        var functions = rewritten.Declarations.OfType<FunctionDecl>().ToList();
+
+        // The imported field resolves through ITS module: Boolean.
+        var imported = FindMatches(functions.Single(f => f.Name == "Pick").Body!).Single();
+        Assert.True(imported.SubjectIsBoolean);
+
+        // The consumer's own alias is untouched by it: still Integer, still not
+        // Boolean. Asserted in both directions so the test cannot pass by the
+        // two simply never meeting.
+        var own = FindMatches(functions.Single(f => f.Name == "Count").Body!).Single();
+        Assert.False(own.SubjectIsBoolean);
     }
 
     [Fact]

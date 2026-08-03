@@ -114,6 +114,23 @@ internal static class UfcsRewriter
     private static Dictionary<string, AliasEntry>? _aliasBaseByName;
 
     /// <summary>
+    /// Alias resolutions for the declared type of a visible FIELD, keyed by
+    /// owning type + field name and resolved in the module that declared the
+    /// field (#602 review round 12).
+    /// <para>
+    /// Deliberately NOT merged into <see cref="_aliasBaseByName"/>. A field's
+    /// type may be a name the consumer cannot spell, and putting it in the map
+    /// of "names this module can see" made an unrelated consumer alias of the
+    /// same name collide with it — poisoning a chain internal to a foreign type,
+    /// which is round 3's defect re-created one construct over. Visibility
+    /// governs the consumer's own namespace; this map is reachable only when
+    /// resolution ARRIVES from the field that carries the type.
+    /// </para>
+    /// </summary>
+    [ThreadStatic]
+    private static Dictionary<string, AliasEntry>? _fieldAliasByOwnerField;
+
+    /// <summary>
     /// Shape field names that an unqualified identifier inside the current
     /// transition entry should resolve to — rewritten to <c>self.&lt;field&gt;</c>
     /// so the generated transition method (which receives the shape as
@@ -166,6 +183,7 @@ internal static class UfcsRewriter
             _csharpEmissionPath = false;
             _transitionFieldRefs = null;
             _aliasBaseByName = null;
+            _fieldAliasByOwnerField = null;
             _localFunctionClass = null;
             _localFunctionNames = null;
             _qualifyLocalCalls = false;
@@ -1002,6 +1020,8 @@ internal static class UfcsRewriter
             case MatchExpr match:
             {
                 var subjectType = TryResolveExprType(match.Subject, scope, functionsByName, typeFieldsByName);
+                var subjectAlias = SubjectAliasEntry(
+                    match.Subject, subjectType, scope, functionsByName, typeFieldsByName);
                 var variants = subjectType is not null && _unionVariants is not null
                     && _unionVariants.TryGetValue(subjectType.Name, out var vs) ? vs : null;
                 return match with
@@ -1009,8 +1029,10 @@ internal static class UfcsRewriter
                     // #602: the emitter cannot see declared types, so the one
                     // pass that already resolved this subject records whether it
                     // is Boolean — the only domain a C# switch can exhaust.
-                    SubjectIsBoolean = subjectType is not null && ResolvesToBoolean(subjectType),
-                    Subject = RewriteMatchSubject(match, subjectType, scope, functionsByName, typeFieldsByName),
+                    SubjectIsBoolean = subjectType is not null
+                        && ResolvesToBoolean(subjectType, subjectAlias),
+                    Subject = RewriteMatchSubject(
+                        match, subjectType, subjectAlias, scope, functionsByName, typeFieldsByName),
                     Arms = match.Arms
                         .Select(arm =>
                         {
@@ -1343,17 +1365,21 @@ internal static class UfcsRewriter
     private static AstNode RewriteMatchSubject(
         MatchExpr match,
         TypeRef? subjectType,
+        AliasEntry? subjectAlias,
         Dictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
         var rewritten = RewriteExpr(match.Subject, scope, functionsByName, typeFieldsByName);
 
-        if (_codeGenPath && _aliasBaseByName is not null
-            && subjectType is not null && _aliasBaseByName.ContainsKey(subjectType.Name)
+        // The DEPTH comes from the entry the subject actually resolved through —
+        // the field-keyed one when the subject is a member access, so a field
+        // typed by an alias the consumer cannot name still unwraps (#602 rounds
+        // 11-12).
+        if (_codeGenPath && subjectType is not null && subjectAlias is not null
             && match.Arms.Any(a => PatternNeedsPrimitiveSubject(a.Pattern)))
         {
-            return UnwrapAlias(rewritten, AliasUnwrapDepth(subjectType.Name), match.Subject.Location);
+            return UnwrapAlias(rewritten, subjectAlias.Depth, match.Subject.Location);
         }
 
         return rewritten;
@@ -1492,28 +1518,39 @@ internal static class UfcsRewriter
 
         var consumerScope = ScopeOf(module);
         var index = new Dictionary<string, AliasEntry>(StringComparer.Ordinal);
-        var seedPoisoned = new HashSet<string>(StringComparer.Ordinal);
 
-        // Record a resolution under `name`, poisoning on a genuine disagreement:
-        // a name reachable both directly and through a field type must mean the
-        // same thing, or nothing.
-        void Record(string name, AliasEntry entry)
+        // A field's declared type is hop 1 of a resolution that BEGAN inside the
+        // module declaring the field, so the consumer's import filter gets no
+        // vote on it — `shape Settings { Enabled: Flag }` exported through
+        // `import B { Settings }` still unfolds `Flag`. Kept in its OWN map,
+        // keyed by owning type + field, because the name may be one the consumer
+        // cannot spell: merging it into the visible-names map let an unrelated
+        // consumer alias of the same name poison it (round 12).
+        var byField = new Dictionary<string, AliasEntry>(StringComparer.Ordinal);
+        foreach (var (decl, owner) in VisibleDeclarations(module, allModules, moduleLookup))
         {
-            if (seedPoisoned.Contains(name))
-                return;
-            if (index.TryGetValue(name, out var existing))
+            var (ownerName, fields) = decl switch
             {
-                if (existing.Depth != entry.Depth
-                    || !TypeRef.StructurallyEquals(existing.UltimateBase, entry.UltimateBase))
-                {
-                    seedPoisoned.Add(name);
-                    index.Remove(name);
-                }
-                return;
+                ShapeDecl sd => (sd.Name, (IReadOnlyList<FieldDecl>?)sd.Fields),
+                EntityDecl ed => (ed.Name, ed.Fields),
+                TraitDecl td => (td.Name, td.Fields),
+                _ => (null, null),
+            };
+            if (ownerName is null || fields is null)
+                continue;
+            foreach (var field in fields)
+            {
+                var typeName = field.Type?.Name;
+                if (string.IsNullOrEmpty(typeName) || string.IsNullOrEmpty(field.Name))
+                    continue;
+                var key = ownerName + "\u0000" + field.Name;
+                if (byField.ContainsKey(key))
+                    continue;
+                if (ResolveChain(ScopeOf(owner), typeName!, ScopeOf) is { } resolved)
+                    byField[key] = resolved;
             }
-            index[name] = entry;
         }
-
+        _fieldAliasByOwnerField = byField;
         foreach (var pair in consumerScope.Visible)
         {
             // Walk the chain, each hop in the scope of the module that DECLARED
@@ -1553,44 +1590,8 @@ internal static class UfcsRewriter
             }
 
             if (!unresolvable)
-                Record(pair.Key, new AliasEntry(
-                    pair.Value.Base, ultimate, depth, pair.Value.Owner));
-        }
-
-        // A field's declared type is hop 1 of a resolution that BEGAN inside the
-        // module declaring the field, so the consumer's import filter gets no
-        // vote on it (#602 review round 11). `shape Settings { Enabled: Flag }`
-        // exported through `import B { Settings }` still unfolds `Flag`, even
-        // though the consumer never named it and could not: what
-        // `Settings.Enabled` unfolds into is internal to `Settings`.
-        //
-        // This is the rule round 3 established for alias-to-alias chains,
-        // applied one construct over. Round 10 widened the FIELD index without
-        // it, so the field resolved and its type did not — measured as CS9135 on
-        // an analysis-clean program. Round 3's fix only engages once a first
-        // entry is found; when that first lookup runs in the wrong scope the
-        // walk is never entered at all.
-        foreach (var (decl, owner) in VisibleDeclarations(module, allModules, moduleLookup))
-        {
-            var fields = decl switch
-            {
-                ShapeDecl sd => (IReadOnlyList<FieldDecl>?)sd.Fields,
-                EntityDecl ed => ed.Fields,
-                TraitDecl td => td.Fields,
-                _ => null,
-            };
-            if (fields is null)
-                continue;
-
-            foreach (var field in fields)
-            {
-                var name = field.Type?.Name;
-                if (string.IsNullOrEmpty(name) || seedPoisoned.Contains(name!))
-                    continue;
-                // Resolved in the OWNER's scope, never the consumer's.
-                if (ResolveChain(ScopeOf(owner), name!, ScopeOf) is { } resolved)
-                    Record(name!, resolved);
-            }
+                index[pair.Key] = new AliasEntry(
+                    pair.Value.Base, ultimate, depth, pair.Value.Owner);
         }
 
         return index;
@@ -1776,6 +1777,50 @@ internal static class UfcsRewriter
     /// (<c>Option&lt;Boolean&gt;</c>) is NOT Boolean: its emitted scrutinee is
     /// the wrapper, which no pair of literal patterns exhausts.
     /// </summary>
+    /// <summary>
+    /// The alias resolution a match subject actually goes through. A member
+    /// access resolves through the FIELD's entry — keyed by owning type and
+    /// field, resolved in the module that declared the field — so a type the
+    /// consumer cannot spell still unfolds. Anything else resolves through the
+    /// consumer's own visible names. The two maps are never merged: a name the
+    /// consumer cannot spell must not be able to affect one it wrote (#602
+    /// review round 12).
+    /// </summary>
+    private static AliasEntry? SubjectAliasEntry(
+        AstNode subject,
+        TypeRef? subjectType,
+        Dictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        if (subject is MemberAccessExpr member && _fieldAliasByOwnerField is not null)
+        {
+            var objectType = TryResolveExprType(member.Object, scope, functionsByName, typeFieldsByName);
+            if (objectType is not null
+                && _fieldAliasByOwnerField.TryGetValue(
+                    objectType.Name + "\u0000" + member.MemberName, out var fieldEntry))
+            {
+                return fieldEntry;
+            }
+        }
+
+        return subjectType is not null && _aliasBaseByName is not null
+            && _aliasBaseByName.TryGetValue(subjectType.Name, out var entry)
+            ? entry
+            : null;
+    }
+
+    private static bool ResolvesToBoolean(TypeRef type, AliasEntry? viaEntry)
+    {
+        if (type.TypeArgs.Count > 0)
+            return false;
+        if (string.Equals(type.Name, "Boolean", StringComparison.Ordinal))
+            return true;
+        return viaEntry is not null
+            && viaEntry.UltimateBase.TypeArgs.Count == 0
+            && string.Equals(viaEntry.UltimateBase.Name, "Boolean", StringComparison.Ordinal);
+    }
+
     private static bool ResolvesToBoolean(TypeRef type)
     {
         if (type.TypeArgs.Count > 0)

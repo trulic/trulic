@@ -1,0 +1,106 @@
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// The alias-visibility grid, crossed mechanically and asserted in CI (#602).
+/// <para>
+/// This grid was measured by hand during review rounds 11 and 12 and reported as
+/// a table in the PR description. That is coverage written down rather than
+/// committed: nobody re-runs a markdown table, and the ten cells that stayed
+/// clean — the silence corpus for this work — had nothing watching them. The
+/// axes are crossed here instead, so a new axis value crosses every existing one
+/// automatically rather than being hand-added and forgotten, which is how rounds
+/// 10 and 11 each tested the axis just fixed and missed its composition with an
+/// axis fixed earlier.
+/// </para>
+/// <para>
+/// CLEAN IS THE DEFAULT. Every cell must analyse cleanly and emit C# Roslyn
+/// accepts unless it is named in <see cref="Exceptions"/> with the issue that
+/// explains it — so a new axis crossing that turns out broken fails loudly
+/// instead of being absorbed.
+/// </para>
+/// </summary>
+public class AliasVisibilityGridTests
+{
+    /// <summary>
+    /// Cells that are NOT clean, each with the issue that accounts for it. Two
+    /// families, neither about this PR's fix:
+    /// <list type="bullet">
+    ///   <item><c>CS1503</c> — a value never converts into a two-hop alias chain
+    ///   (#645). Present in the LOCAL row too, so it is orthogonal to
+    ///   visibility; that row is what proves it.</item>
+    ///   <item><c>TRULIC2003</c> — the consumer declares an alias whose simple
+    ///   name its import also exposes. A genuine collision, correctly refused
+    ///   before codegen, and the reason the poison branch in the alias index is
+    ///   defensive rather than load-bearing.</item>
+    /// </list>
+    /// </summary>
+    private static readonly Dictionary<string, string> Exceptions = new(StringComparer.Ordinal)
+    {
+        // #645 — two-hop chain, no collision. The local row proves it is not a
+        // visibility effect.
+        ["local|chain|n/a|none"] = "invariant-violation CS1503",
+        ["imported|chain|unfiltered|none"] = "invariant-violation CS1503",
+        ["imported|chain|names-alias|none"] = "invariant-violation CS1503",
+        ["imported|chain|hides-alias|none"] = "invariant-violation CS1503",
+        // #645 again: the alias is HIDDEN, so the consumer's same-named alias is
+        // not a collision at all and analysis has no objection — only the
+        // two-hop conversion fails.
+        ["imported|chain|hides-alias|diff"] = "invariant-violation CS1503",
+        ["imported|chain|hides-alias|same"] = "invariant-violation CS1503",
+        // TRULIC2003 — the name is BOTH imported and locally declared.
+        ["imported|alias|unfiltered|diff"] = "rejected TRULIC2003",
+        ["imported|alias|unfiltered|same"] = "rejected TRULIC2003",
+        ["imported|alias|names-alias|diff"] = "rejected TRULIC2003",
+        ["imported|alias|names-alias|same"] = "rejected TRULIC2003",
+        ["imported|chain|unfiltered|diff"] = "rejected TRULIC2003",
+        ["imported|chain|unfiltered|same"] = "rejected TRULIC2003",
+        ["imported|chain|names-alias|diff"] = "rejected TRULIC2003",
+        ["imported|chain|names-alias|same"] = "rejected TRULIC2003",
+    };
+
+    public static TheoryData<string, string, string, string> Cells()
+    {
+        var data = new TheoryData<string, string, string, string>();
+        foreach (var where in AliasVisibilityGrid.Where)
+        foreach (var typing in AliasVisibilityGrid.Typing)
+        {
+            // The import and collision axes need a consumer to vary; a
+            // single-module cell collapses them to one combination.
+            var imports = where == "local" ? ["n/a"] : AliasVisibilityGrid.Import;
+            var collisions = where == "local" ? ["none"] : AliasVisibilityGrid.Collision;
+            foreach (var import in imports)
+            foreach (var collision in collisions)
+                data.Add(where, typing, import, collision);
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Cells))]
+    public void Cell_MatchesItsExpectedClassification(
+        string where, string typing, string import, string collision)
+    {
+        var id = $"{where}|{typing}|{import}|{collision}";
+        var expected = Exceptions.TryGetValue(id, out var e) ? e : "clean";
+
+        var outcome = InvariantClassifier.ClassifySources(
+            AliasVisibilityGrid.Build(where, typing, import, collision));
+
+        var parts = expected.Split(' ');
+        var status = parts[0];
+
+        Assert.True(outcome.Status == status,
+            $"Cell '{id}' is '{outcome.Render()}' but expected '{expected}'.\n"
+            + "A cell not listed in Exceptions must analyse cleanly AND emit C# "
+            + "Roslyn accepts. If this cell legitimately changed, move it in or "
+            + "out of Exceptions with the issue that explains it — do not delete "
+            + "the cell.\n" + outcome.Detail);
+
+        foreach (var code in parts.Skip(1))
+        {
+            Assert.True(outcome.DiagnosticCodes.Contains(code),
+                $"Cell '{id}' classified '{outcome.Render()}', missing expected "
+                + $"code '{code}'.\n{outcome.Detail}");
+        }
+    }
+}
