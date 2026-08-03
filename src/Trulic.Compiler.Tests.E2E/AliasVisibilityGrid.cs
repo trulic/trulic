@@ -51,12 +51,22 @@ internal static class AliasVisibilityGrid
     /// cannot type it while <c>Read(s)</c> types fine — the same program,
     /// two spellings, two answers.
     /// </para>
-    public static readonly string[] Route = ["member", "let", "call", "ufcs"];
+    /// <para>
+    /// <c>index</c> is the ELEMENT route (#602 review round 16): the owner
+    /// arrives as an element of a <c>List&lt;Settings&gt;</c> rather than as a
+    /// parameter, so the path's head is a subscript. Nothing else in the
+    /// resolver descends into a type ARGUMENT, which is why this was the route
+    /// still undetermined after the member, <c>let</c> and both call routes
+    /// were fixed — and it starved all three consumers, exactly as round 14's
+    /// did.
+    /// </para>
+    public static readonly string[] Route = ["member", "let", "call", "ufcs", "index"];
 
     public static IReadOnlyList<(string Name, string Source)> Build(
         string where, string typing, string import, string collision, string route = "member")
     {
         var isNested = typing == "nested";
+        var isIndexRoute = route == "index";
 
         // The nested shape carries `example`s so the consumer can name INPUTS
         // without naming the intermediate type — otherwise the hidden-hop cells
@@ -76,6 +86,7 @@ internal static class AliasVisibilityGrid
 
         // The path the subject reads, and the inputs a verify row can name.
         var path = isNested ? "s.Info.Enabled" : "s.Enabled";
+        var indexPath = isNested ? "ss[0].Info.Enabled" : "ss[0].Enabled";
         var onRow = isNested ? "Settings.On" : "Settings { Enabled: true }";
         var offRow = isNested ? "Settings.Off" : "Settings { Enabled: false }";
 
@@ -103,13 +114,16 @@ internal static class AliasVisibilityGrid
             "call" => "{\n  return match Read(s) {\n    true => 1\n    false => 2\n  };\n}\n",
             // Same call, spelled UFCS: a CallExpr whose target is a
             // MemberAccessExpr until the rewrite lowers it.
-            _ => "{\n  return match s.Read() {\n    true => 1\n    false => 2\n  };\n}\n",
+            "ufcs" => "{\n  return match s.Read() {\n    true => 1\n    false => 2\n  };\n}\n",
+            // The owner arrives as a list ELEMENT, so the path's head is a
+            // subscript and the type must be read out of a type ARGUMENT.
+            _ => $"{{\n  return match {indexPath} {{\n    true => 1\n    false => 2\n  }};\n}}\n",
         };
         var Pick =
-            "pure Pick(s: Settings): Integer\n"
+            (isIndexRoute ? "pure Pick(ss: List<Settings>): Integer\n" : "pure Pick(s: Settings): Integer\n")
             + "  verify \"smoke\" {\n"
-            + $"    ({onRow}) == 1\n"
-            + $"    ({offRow}) == 2\n"
+            + $"    ({(isIndexRoute ? $"[{onRow}]" : onRow)}) == 1\n"
+            + $"    ({(isIndexRoute ? $"[{offRow}]" : offRow)}) == 2\n"
             + "  }\n"
             + body;
 

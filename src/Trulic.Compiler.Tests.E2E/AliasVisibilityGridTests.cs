@@ -33,6 +33,14 @@ public class AliasVisibilityGridTests
     ///   before codegen, and the reason the poison branch in the alias index is
     ///   defensive rather than load-bearing.</item>
     /// </list>
+    /// <para>
+    /// The <c>index</c> route's 18 baselined cells reproduce the <c>member</c>
+    /// row's exactly — same two families, same crossings — which is what says
+    /// the element read fails where the member path fails and nowhere else. It
+    /// does NOT pick up the <c>call</c>/<c>ufcs</c> rows' extra <c>CS0030</c>:
+    /// those come from the helper those routes add, and the index route has
+    /// none.
+    /// </para>
     /// </summary>
     private static readonly Dictionary<string, string> Exceptions = new(StringComparer.Ordinal)
     {
@@ -40,19 +48,25 @@ public class AliasVisibilityGridTests
         // visibility effect.
         ["local|chain|n/a|none|member"] = "invariant-violation CS1503",
         ["local|chain|n/a|none|let"] = "invariant-violation CS1503",
+        ["local|chain|n/a|none|index"] = "invariant-violation CS1503",
         ["imported|chain|unfiltered|none|member"] = "invariant-violation CS1503",
         ["imported|chain|unfiltered|none|let"] = "invariant-violation CS1503",
+        ["imported|chain|unfiltered|none|index"] = "invariant-violation CS1503",
         ["imported|chain|names-alias|none|member"] = "invariant-violation CS1503",
         ["imported|chain|names-alias|none|let"] = "invariant-violation CS1503",
+        ["imported|chain|names-alias|none|index"] = "invariant-violation CS1503",
         ["imported|chain|hides-alias|none|member"] = "invariant-violation CS1503",
         ["imported|chain|hides-alias|none|let"] = "invariant-violation CS1503",
+        ["imported|chain|hides-alias|none|index"] = "invariant-violation CS1503",
         // #645 again: the alias is HIDDEN, so the consumer's same-named alias is
         // not a collision at all and analysis has no objection — only the
         // two-hop conversion fails.
         ["imported|chain|hides-alias|diff|member"] = "invariant-violation CS1503",
         ["imported|chain|hides-alias|diff|let"] = "invariant-violation CS1503",
+        ["imported|chain|hides-alias|diff|index"] = "invariant-violation CS1503",
         ["imported|chain|hides-alias|same|member"] = "invariant-violation CS1503",
         ["imported|chain|hides-alias|same|let"] = "invariant-violation CS1503",
+        ["imported|chain|hides-alias|same|index"] = "invariant-violation CS1503",
         // #645 on the CALL routes. Same defect, one code wider: the helper the
         // call routes add returns the chain alias, so its own verify rows fail
         // the same two-hop conversion in the RETURN position (CS0030) as well as
@@ -74,34 +88,42 @@ public class AliasVisibilityGridTests
         // TRULIC2003 — the name is BOTH imported and locally declared.
         ["imported|alias|unfiltered|diff|member"] = "rejected TRULIC2003",
         ["imported|alias|unfiltered|diff|let"] = "rejected TRULIC2003",
+        ["imported|alias|unfiltered|diff|index"] = "rejected TRULIC2003",
         ["imported|alias|unfiltered|diff|call"] = "rejected TRULIC2003",
         ["imported|alias|unfiltered|diff|ufcs"] = "rejected TRULIC2003",
         ["imported|alias|unfiltered|same|member"] = "rejected TRULIC2003",
         ["imported|alias|unfiltered|same|let"] = "rejected TRULIC2003",
+        ["imported|alias|unfiltered|same|index"] = "rejected TRULIC2003",
         ["imported|alias|unfiltered|same|call"] = "rejected TRULIC2003",
         ["imported|alias|unfiltered|same|ufcs"] = "rejected TRULIC2003",
         ["imported|alias|names-alias|diff|member"] = "rejected TRULIC2003",
         ["imported|alias|names-alias|diff|let"] = "rejected TRULIC2003",
+        ["imported|alias|names-alias|diff|index"] = "rejected TRULIC2003",
         ["imported|alias|names-alias|diff|call"] = "rejected TRULIC2003",
         ["imported|alias|names-alias|diff|ufcs"] = "rejected TRULIC2003",
         ["imported|alias|names-alias|same|member"] = "rejected TRULIC2003",
         ["imported|alias|names-alias|same|let"] = "rejected TRULIC2003",
+        ["imported|alias|names-alias|same|index"] = "rejected TRULIC2003",
         ["imported|alias|names-alias|same|call"] = "rejected TRULIC2003",
         ["imported|alias|names-alias|same|ufcs"] = "rejected TRULIC2003",
         ["imported|chain|unfiltered|diff|member"] = "rejected TRULIC2003",
         ["imported|chain|unfiltered|diff|let"] = "rejected TRULIC2003",
+        ["imported|chain|unfiltered|diff|index"] = "rejected TRULIC2003",
         ["imported|chain|unfiltered|diff|call"] = "rejected TRULIC2003",
         ["imported|chain|unfiltered|diff|ufcs"] = "rejected TRULIC2003",
         ["imported|chain|unfiltered|same|member"] = "rejected TRULIC2003",
         ["imported|chain|unfiltered|same|let"] = "rejected TRULIC2003",
+        ["imported|chain|unfiltered|same|index"] = "rejected TRULIC2003",
         ["imported|chain|unfiltered|same|call"] = "rejected TRULIC2003",
         ["imported|chain|unfiltered|same|ufcs"] = "rejected TRULIC2003",
         ["imported|chain|names-alias|diff|member"] = "rejected TRULIC2003",
         ["imported|chain|names-alias|diff|let"] = "rejected TRULIC2003",
+        ["imported|chain|names-alias|diff|index"] = "rejected TRULIC2003",
         ["imported|chain|names-alias|diff|call"] = "rejected TRULIC2003",
         ["imported|chain|names-alias|diff|ufcs"] = "rejected TRULIC2003",
         ["imported|chain|names-alias|same|member"] = "rejected TRULIC2003",
         ["imported|chain|names-alias|same|let"] = "rejected TRULIC2003",
+        ["imported|chain|names-alias|same|index"] = "rejected TRULIC2003",
         ["imported|chain|names-alias|same|call"] = "rejected TRULIC2003",
         ["imported|chain|names-alias|same|ufcs"] = "rejected TRULIC2003",
         // TRULIC2003 for the AGGREGATE hop (#602 round 15). Identical family:
@@ -111,18 +133,22 @@ public class AliasVisibilityGridTests
         // every route) are exactly what round 15 fixed, so they must be clean.
         ["imported|nested|unfiltered|diff|member"] = "rejected TRULIC2003",
         ["imported|nested|unfiltered|diff|let"] = "rejected TRULIC2003",
+        ["imported|nested|unfiltered|diff|index"] = "rejected TRULIC2003",
         ["imported|nested|unfiltered|diff|call"] = "rejected TRULIC2003",
         ["imported|nested|unfiltered|diff|ufcs"] = "rejected TRULIC2003",
         ["imported|nested|unfiltered|same|member"] = "rejected TRULIC2003",
         ["imported|nested|unfiltered|same|let"] = "rejected TRULIC2003",
+        ["imported|nested|unfiltered|same|index"] = "rejected TRULIC2003",
         ["imported|nested|unfiltered|same|call"] = "rejected TRULIC2003",
         ["imported|nested|unfiltered|same|ufcs"] = "rejected TRULIC2003",
         ["imported|nested|names-alias|diff|member"] = "rejected TRULIC2003",
         ["imported|nested|names-alias|diff|let"] = "rejected TRULIC2003",
+        ["imported|nested|names-alias|diff|index"] = "rejected TRULIC2003",
         ["imported|nested|names-alias|diff|call"] = "rejected TRULIC2003",
         ["imported|nested|names-alias|diff|ufcs"] = "rejected TRULIC2003",
         ["imported|nested|names-alias|same|member"] = "rejected TRULIC2003",
         ["imported|nested|names-alias|same|let"] = "rejected TRULIC2003",
+        ["imported|nested|names-alias|same|index"] = "rejected TRULIC2003",
         ["imported|nested|names-alias|same|call"] = "rejected TRULIC2003",
         ["imported|nested|names-alias|same|ufcs"] = "rejected TRULIC2003",
     };

@@ -166,6 +166,17 @@ internal static class UfcsRewriter
     private static Dictionary<TypeRef, IReadOnlyList<FieldDecl>>? _fieldsByTypeRef;
 
     /// <summary>
+    /// Named <c>example</c> values, keyed by the <c>Owner.Example</c> spelling
+    /// an expression writes them as, mapped to a <see cref="TypeRef"/>
+    /// occurrence for the declaring aggregate. That occurrence is registered in
+    /// <see cref="_fieldsByTypeRef"/>, so a hop off an example unfolds in the
+    /// module that DECLARED the aggregate — the same rule every other hop
+    /// follows, rather than a second one for values that happen to be static.
+    /// </summary>
+    [ThreadStatic]
+    private static Dictionary<string, TypeRef>? _exampleTypes;
+
+    /// <summary>
     /// Shape field names that an unqualified identifier inside the current
     /// transition entry should resolve to — rewritten to <c>self.&lt;field&gt;</c>
     /// so the generated transition method (which receives the shape as
@@ -220,6 +231,7 @@ internal static class UfcsRewriter
             _aliasBaseByName = null;
             _aliasByTypeRef = null;
             _fieldsByTypeRef = null;
+            _exampleTypes = null;
             _localFunctionClass = null;
             _localFunctionNames = null;
             _qualifyLocalCalls = false;
@@ -1287,26 +1299,34 @@ internal static class UfcsRewriter
             case WithExpr withExpr:
                 return TryResolveExprType(withExpr.Base, scope, functionsByName, typeFieldsByName);
             case MemberAccessExpr member:
-            {
-                var objectType = TryResolveExprType(member.Object, scope, functionsByName, typeFieldsByName);
-                if (objectType is null)
-                    return null;
-
-                // Identity first, exactly as the alias half does: when the
-                // receiver's type IS a declared occurrence it unfolds in the
-                // module that wrote it, so a hop through a type the consumer
-                // cannot name still types (#602 round 15). Only then the
-                // consumer's own visible names.
-                if (_fieldsByTypeRef is not null
-                    && _fieldsByTypeRef.TryGetValue(objectType, out var ownFields))
-                {
-                    return ownFields.FirstOrDefault(f => f.Name == member.MemberName)?.Type;
-                }
-
-                return typeFieldsByName.TryGetValue(objectType.Name, out var fields)
-                    ? fields.FirstOrDefault(f => f.Name == member.MemberName)?.Type
-                    : null;
-            }
+                return FieldTypeOf(
+                    TryResolveExprType(member.Object, scope, functionsByName, typeFieldsByName),
+                    member.MemberName,
+                    typeFieldsByName);
+            // A dotted path whose head is a VALUE is a member path
+            // (`Cfg.Enabled` where `Cfg` is a parameter), and one whose head is
+            // a TYPE carrying the named example is that example's value
+            // (`Settings.On.Enabled`). Both parse to this node rather than to a
+            // member-access chain — the parser branches on the head's casing,
+            // not on what it denotes — so a resolver that handles only
+            // `MemberAccessExpr` types one spelling of the same path and
+            // declines the other.
+            case QualifiedIdentifierExpr qualifiedPath:
+                return TryResolveQualifiedPath(qualifiedPath, scope, typeFieldsByName);
+            // An element read is the collection's element type. Nothing else in
+            // this resolver descends into a type ARGUMENT, which is why the
+            // indexed subject was the one route that stayed undetermined long
+            // after the member, `let`, call and nested-aggregate routes were
+            // fixed (#602 round 16).
+            case IndexExpr index:
+                return CollectionElementType(
+                    TryResolveExprType(index.Collection, scope, functionsByName, typeFieldsByName));
+            // A Boolean-returning INTRINSIC member call. These never lower to a
+            // `functionsByName` entry — `TryRewriteUfcsCall` refuses to lower a
+            // reserved intrinsic name — so the two CallExpr cases below cannot
+            // see them, and `ns.contains(x)` reached codegen undetermined.
+            case CallExpr intrinsicCall when IntrinsicMemberCalls.BooleanResult(IntrinsicMemberName(intrinsicCall)):
+                return BooleanType(intrinsicCall.Location);
             case CallExpr call when call.Target is IdentifierExpr id && functionsByName.TryGetValue(id.Name, out var function):
                 return function.ReturnType;
             case CallExpr call when call.Target is QualifiedIdentifierExpr qid:
@@ -1323,13 +1343,37 @@ internal static class UfcsRewriter
                     return lastPartFunction.ReturnType;
                 return null;
             }
+            // The three branching forms all denote the ONE type every branch
+            // agrees on, or nothing. A disagreement (or a branch this resolver
+            // cannot type) declines rather than picking the first — the
+            // "determine positively, or decline" rule, applied at the join.
             case IfExpr ifExpr:
+                return CommonBranchType(
+                    [ifExpr.ThenBranch, ifExpr.ElseBranch], scope, functionsByName, typeFieldsByName);
+            case MatchExpr nestedMatch:
+                return CommonBranchType(
+                    nestedMatch.Arms.Select(a => a.Body), scope, functionsByName, typeFieldsByName);
+            case TableExpr nestedTable:
+                return CommonBranchType(
+                    nestedTable.Rows.Select(r => r.Result), scope, functionsByName, typeFieldsByName);
+            // The match-arm parser fallbacks wrap an expression body in an
+            // ExprStatement, and `ExpressionEmitter.Emit` unwraps it
+            // transparently. This resolver must too, or every arm body of a
+            // nested `match` types as nothing and the case above declines for a
+            // wrapper's sake.
+            case ExprStatement wrapped:
+                return TryResolveExprType(wrapped.Expression, scope, functionsByName, typeFieldsByName);
+            // A list literal is `List<T>` for the one element type they all
+            // agree on. Typed because the ELEMENT read above is: leaving the
+            // literal undetermined left `[b][0]` — an indexed literal — the one
+            // spelling of an element read that still lost its type, which is the
+            // shape of every partial fix this issue has collected.
+            case ListExpr list when list.Elements.Count > 0:
             {
-                var thenType = TryResolveExprType(ifExpr.ThenBranch, scope, functionsByName, typeFieldsByName);
-                var elseType = TryResolveExprType(ifExpr.ElseBranch, scope, functionsByName, typeFieldsByName);
-                return thenType is not null && elseType is not null && TypeMatches(thenType, elseType)
-                    ? thenType
-                    : null;
+                var elementType = CommonBranchType(list.Elements, scope, functionsByName, typeFieldsByName);
+                return elementType is null
+                    ? null
+                    : new TypeRef("List", [elementType], list.Location);
             }
             // The Boolean-producing forms (#602). A comparison, a logical
             // connective, a negation and a Boolean literal all denote Boolean by
@@ -1360,6 +1404,160 @@ internal static class UfcsRewriter
                 return null;
         }
     }
+
+    /// <summary>
+    /// One field hop, identity first — exactly as the alias half does: when the
+    /// receiver's type IS a declared occurrence it unfolds in the module that
+    /// wrote it, so a hop through a type the consumer cannot name still types
+    /// (#602 round 15). Only then the consumer's own visible names. Shared by
+    /// the member-access and dotted-path cases so the two spellings of one path
+    /// cannot resolve by different rules.
+    /// </summary>
+    private static TypeRef? FieldTypeOf(
+        TypeRef? objectType,
+        string memberName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        if (objectType is null)
+            return null;
+
+        if (_fieldsByTypeRef is not null
+            && _fieldsByTypeRef.TryGetValue(objectType, out var ownFields))
+        {
+            return ownFields.FirstOrDefault(f => f.Name == memberName)?.Type;
+        }
+
+        return typeFieldsByName.TryGetValue(objectType.Name, out var fields)
+            ? fields.FirstOrDefault(f => f.Name == memberName)?.Type
+            : null;
+    }
+
+    /// <summary>
+    /// A dotted name written with a capitalized head, which the parser produces
+    /// as a <see cref="QualifiedIdentifierExpr"/> rather than a member-access
+    /// chain. Two heads denote a value, and only those two resolve:
+    /// <list type="bullet">
+    ///   <item>a name BOUND in the current scope — a parameter, a <c>let</c>,
+    ///   an arm binding — after which the remaining segments are field
+    ///   hops;</item>
+    ///   <item>a visible aggregate carrying the named <c>example</c>
+    ///   (<c>Settings.On</c>), whose value has the aggregate's own type.</item>
+    /// </list>
+    /// Everything else is declined, positively: a module path
+    /// (<c>Alpha.Lib.Fn</c>), a union variant (<c>Status.Draft</c>) and a type
+    /// name with no such example denote no value this resolver can type, and
+    /// guessing from the segments alone is what re-binds a reference to the
+    /// wrong thing.
+    /// <para>
+    /// A head that is BOTH a bound value and a visible module qualifier resolves
+    /// as the VALUE, and that is a match rather than a choice: the emitter's
+    /// import-qualifier strip already leaves such a path as a member access, so
+    /// its emitted scrutinee is the field. Declining on the collision was
+    /// written first and MEASURED wrong — a parameter named after an imported
+    /// module (or its alias) is a legal, analysis-clean program whose emitted
+    /// switch then got the fallback back (CS8510). The rule that a qualified
+    /// name must decline on a collision governs a consumer that REWRITES the
+    /// path, where a guess changes what the code means; this one only annotates
+    /// a type, where declining against the emitter is itself the defect.
+    /// </para>
+    /// </summary>
+    private static TypeRef? TryResolveQualifiedPath(
+        QualifiedIdentifierExpr path,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        if (path.Parts.Count < 2)
+            return null;
+
+        TypeRef? current;
+        int next;
+        if (scope.TryGetValue(path.Parts[0], out var bound))
+        {
+            current = bound;
+            next = 1;
+        }
+        else if (_exampleTypes is not null
+            && _exampleTypes.TryGetValue($"{path.Parts[0]}.{path.Parts[1]}", out var exampleType))
+        {
+            current = exampleType;
+            next = 2;
+        }
+        else
+        {
+            return null;
+        }
+
+        for (var i = next; i < path.Parts.Count; i++)
+        {
+            current = FieldTypeOf(current, path.Parts[i], typeFieldsByName);
+            if (current is null)
+                return null;
+        }
+        return current;
+    }
+
+    /// <summary>
+    /// The element a subscript reads: <c>List&lt;T&gt;</c> yields <c>T</c>.
+    /// Any other shape — an unparameterized name, a wrong arity, a type this
+    /// resolver could not determine — declines.
+    /// <para>
+    /// <c>Map&lt;K, V&gt;</c> is deliberately NOT here. The emitter lowers
+    /// <c>c[i]</c> to a C# indexer and the runtime's map has none — a map is
+    /// read with <c>m.get(k)</c>, which returns <c>Option&lt;V&gt;</c> — so
+    /// <c>m[k]</c> does not emit compilable C# at any typing. Answering for a
+    /// spelling that cannot be emitted would be a claim nothing can check.
+    /// </para>
+    /// <para>
+    /// The element <see cref="TypeRef"/> handed back is the OCCURRENCE written
+    /// inside the collection's declared type argument, so an element type the
+    /// consumer cannot spell still unfolds in its own module, the same way a
+    /// field's type does.
+    /// </para>
+    /// </summary>
+    private static TypeRef? CollectionElementType(TypeRef? collectionType) => collectionType switch
+    {
+        { Name: "List", TypeArgs.Count: 1 } list => list.TypeArgs[0],
+        _ => null,
+    };
+
+    /// <summary>
+    /// The single type every branch of a join agrees on, or <see langword="null"/>
+    /// when one of them cannot be typed or two disagree. Shared by <c>if</c>,
+    /// nested <c>match</c> and nested <c>table</c>, which are the same question.
+    /// An empty branch list declines.
+    /// </summary>
+    private static TypeRef? CommonBranchType(
+        IEnumerable<AstNode> branches,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        TypeRef? common = null;
+        foreach (var branch in branches)
+        {
+            var branchType = TryResolveExprType(branch, scope, functionsByName, typeFieldsByName);
+            if (branchType is null)
+                return null;
+            if (common is null)
+                common = branchType;
+            else if (!TypeMatches(common, branchType))
+                return null;
+        }
+        return common;
+    }
+
+    /// <summary>
+    /// The intrinsic member name a call invokes, or <see langword="null"/> when
+    /// the target is not a member call. Both spellings: <c>ns.contains(x)</c>
+    /// parses as a member access, <c>Items.contains(x)</c> (capitalized
+    /// receiver) as a dotted path.
+    /// </summary>
+    private static string? IntrinsicMemberName(CallExpr call) => call.Target switch
+    {
+        MemberAccessExpr member => member.MemberName,
+        QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^1],
+        _ => null,
+    };
 
     /// <summary>
     /// Rewrites a variant pattern that names a variant of the match subject's
@@ -1666,6 +1864,34 @@ internal static class UfcsRewriter
             }
             if (!fieldsByTypeRef.ContainsKey(type))
                 pending.Enqueue((type, owner));
+            // A type ARGUMENT is written in the same module as the type that
+            // carries it, so `List<Flag>` seeds `Flag` with the same owner. An
+            // element read hands that occurrence back (#602 round 16), and
+            // without this seeding it would arrive with no provenance and fall
+            // back to the consumer's names — the round-11 defect one construct
+            // over.
+            foreach (var argument in type.TypeArgs)
+                SeedType(argument, owner);
+        }
+
+        // Named `example` values, keyed by the `Owner.Example` spelling a body
+        // writes them as. The aggregate's own name gets a synthesized TypeRef
+        // OCCURRENCE, seeded like any declared one, so a hop off the example
+        // unfolds in the module that declared the aggregate rather than in the
+        // consumer's scope.
+        var exampleTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        void SeedExamples(string name, IReadOnlyList<ExampleBlock> examples, ModuleDecl owner, SourceLocation location)
+        {
+            if (examples.Count == 0)
+                return;
+            var self = TypeRef.Simple(name, location);
+            SeedType(self, owner);
+            foreach (var example in examples)
+            {
+                var key = $"{name}.{example.Name}";
+                if (!exampleTypes.ContainsKey(key))
+                    exampleTypes[key] = self;
+            }
         }
 
         foreach (var (decl, owner) in VisibleDeclarations(module, allModules, moduleLookup))
@@ -1674,9 +1900,11 @@ internal static class UfcsRewriter
             {
                 case ShapeDecl sd:
                     foreach (var f in sd.Fields) SeedType(f.Type, owner);
+                    SeedExamples(sd.Name, sd.Examples, owner, sd.Location);
                     break;
                 case EntityDecl ed:
                     foreach (var f in ed.Fields) SeedType(f.Type, owner);
+                    SeedExamples(ed.Name, ed.Examples, owner, ed.Location);
                     break;
                 case TraitDecl td:
                     foreach (var f in td.Fields) SeedType(f.Type, owner);
@@ -1705,6 +1933,7 @@ internal static class UfcsRewriter
 
         _aliasByTypeRef = byTypeRef;
         _fieldsByTypeRef = fieldsByTypeRef;
+        _exampleTypes = exampleTypes;
         foreach (var pair in consumerScope.Visible)
         {
             // Walk the chain, each hop in the scope of the module that DECLARED

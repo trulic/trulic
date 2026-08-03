@@ -16,8 +16,15 @@
 602-hidden-aggregate-hop
 602-hidden-aggregate-hop-collision
 602-imported-field-hidden-alias
+602-indexed-element-hidden-alias
+602-indexed-element-subject
+602-intrinsic-predicate-subject
+602-it-subject-in-verify-row
+602-nested-join-subject
 602-nested-ufcs-non-boolean
 602-qualified-call-depth-silence
+602-qualified-path-qualifier-collision
+602-qualified-path-subject
 602-ufcs-subject-alias-boolean
 602-ufcs-subject-in-transition
 602-ufcs-subject-plain-boolean
