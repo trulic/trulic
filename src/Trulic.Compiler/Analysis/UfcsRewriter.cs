@@ -256,19 +256,24 @@ internal static class UfcsRewriter
         // qualification and is read code-gen-only (below), so the match
         // exhaustiveness analyzer keeps seeing variant names directly.
         //
-        // `allModules`/`moduleLookup` are supplied by code gen and VC
-        // generation; SemanticAnalyzer does NOT (it passes the symbol table
-        // alone), so on the analysis path this index holds the module's OWN
-        // declarations only. A projection whose event union is IMPORTED
-        // therefore does not type its payload binding during analysis, and a
-        // UFCS call on that payload (`evt.G.Risky()`) is left un-lowered —
+        // On the analysis path this index holds the module's OWN declarations
+        // only, and DELIBERATELY still does. A projection whose event union is
+        // IMPORTED therefore does not type its payload binding during analysis,
+        // and a UFCS call on that payload (`evt.G.Risky()`) is left un-lowered —
         // measured: TRULIC2095 fires for a local event union and is missed for
         // an imported one. Code gen still lowers both, so nothing is
-        // mis-emitted; the gap is a missed analysis-path diagnostic, and
-        // closing it means widening what SemanticAnalyzer passes here. Tracked
+        // mis-emitted; the gap is a missed analysis-path diagnostic. Tracked
         // separately — do not "fix" it by assuming this index is complete on
         // the analysis path.
-        var variantDomains = VariantDomains.BuildIndex(module, allModules, moduleLookup);
+        //
+        // SemanticAnalyzer now DOES pass the module set (#602 review round 6),
+        // because the alias scope needs it, so the narrowing that used to fall
+        // out of an absent `allModules` is made explicit here instead. Widening
+        // this index is a separate change with its own measurement burden; it
+        // must not ride in on an unrelated parameter suddenly being populated.
+        var variantDomains = symbols is null
+            ? VariantDomains.BuildIndex(module, allModules, moduleLookup)
+            : VariantDomains.BuildIndex(module, allModules: null, moduleLookup: null);
         _variantDomains = variantDomains;
 
         // Qualifiers a variant pattern may legally carry (see the field docs).
@@ -297,17 +302,18 @@ internal static class UfcsRewriter
 
         _codeGenPath = symbols is null;
 
-        // Built on BOTH paths (#602 review round 4). The Boolean-subject
-        // annotation gates `MatchArmSubsumption.ClosingArmIndex`, so the
-        // ANALYSIS-path consumers — TRULIC2049 and the complexity counters —
-        // need it too, or codegen drops arms the analyzer never flagged. On the
-        // symbol-table path `allModules` is not supplied, so the index holds
-        // this module's OWN aliases: enough for a locally declared
-        // `type Flag: Boolean`, and conservative (annotation unset) for an
-        // imported one. Widening it there means handing SemanticAnalyzer's
-        // rewrite the module set, which also widens the variant-domain index
-        // above — deliberately out of scope here, and tracked with the gap it
-        // leaves.
+        // Built on both paths, from the SAME module set on each (#602 review
+        // rounds 4 and 6). The Boolean-subject annotation gates
+        // `MatchArmSubsumption.ClosingArmIndex`, and the analysis-path consumers
+        // — TRULIC2049 and `ContractValidator`'s required-trace count — read it
+        // too. Round 4 left the analysis path with this module's own aliases
+        // only, on the reasoning that an unresolved import was conservative.
+        // It was not: `RequiredDistinctTraces` was then computed over arms
+        // codegen removes, and the same function that passes with a LOCAL
+        // `type Flag: Boolean` failed with an imported one — TRULIC3005
+        // demanding 4 traces for a body the emitted switch runs in 2. A
+        // diagnostic that fires only because a declaration moved modules is not
+        // conservative, it is wrong.
         _aliasBaseByName = BuildVisibleAliasIndex(module, allModules, moduleLookup);
 
         if (symbols is null)

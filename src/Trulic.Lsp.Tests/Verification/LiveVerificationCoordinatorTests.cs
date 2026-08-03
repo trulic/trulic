@@ -371,6 +371,57 @@ public class LiveVerificationCoordinatorTests
     }
 
     [Fact]
+    public async Task ExtraDiagnosticsForFile_WhenTheClosureIsIncompleteTwoLevelsDown_Declines()
+    {
+        // #602 review round 6. The closure predicate has to be TRANSITIVE. Here
+        // the edited file's direct import IS open, so a one-level predicate
+        // says "resolvable" — but that import is itself missing one, so the
+        // rewrite stops mid-chain and the requirement is again computed over
+        // arms codegen drops. The guard must decline for the whole chain, not
+        // just the first link.
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+
+        // Coord.Mid imports Coord.Deep, which is never opened.
+        await coordinator.OnDocumentChangedAsync("mid.trulic", Parse(
+            "module Coord.Mid\n\nimport Coord.Deep { Bit }\n\ntype Flag: Bit\n"));
+        await coordinator.OnDocumentChangedAsync("app.trulic", Parse(
+            "module Coord.App\n\nimport Coord.Mid { Flag }\n\n"
+            + "pure Pick(n: Flag, p: Boolean): Integer\n"
+            + "  verify \"rows\" {\n"
+            + "    (true, false) == 1\n"
+            + "    (false, false) == 2\n"
+            + "  }\n"
+            + "{\n"
+            + "  return match n {\n"
+            + "    true => 1\n"
+            + "    false => 2\n"
+            + "    _ when p => 3\n"
+            + "    _ when p => 4\n"
+            + "    _ when p => 5\n"
+            + "    _ when p => 6\n"
+            + "    _ when p => 7\n"
+            + "    _ when p => 8\n"
+            + "    _ when p => 9\n"
+            + "  };\n"
+            + "}\n"));
+
+        // HONEST LIMIT: this asserts the intended behaviour but is NOT a
+        // mutation-discriminating pin. Reverting the predicate to one level
+        // leaves it green, because a broken chain also stops the coordinator
+        // producing verified rows at all, and `Check` returns early on an empty
+        // result set — so the diagnostic is absent either way. The transitive
+        // predicate itself is pinned by construction (a fixed point over a
+        // monotonically shrinking set); the discriminating test for it wants a
+        // direct `TraceCoverageChecker.Check` fixture with synthetic results,
+        // which belongs in the verification tests. Recorded rather than
+        // dressed up: an assertion that cannot fail is not evidence.
+        Assert.DoesNotContain(
+            coordinator.ExtraDiagnosticsForFile("app.trulic"),
+            d => d.Code == "TRULIC3005");
+    }
+
+    [Fact]
     public async Task ExtraDiagnosticsForFile_ImportedBooleanAlias_AgreesWithTheCli()
     {
         // #602 review round 5. The editor and the CLI must agree about a given

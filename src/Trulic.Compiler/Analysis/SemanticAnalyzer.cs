@@ -208,8 +208,17 @@ public sealed class SemanticAnalyzer
         // rather than as a downstream C# #error from the emitter.
         AddAttributedDiagnostics(BoundaryParserTypeAnalyzer.Analyze(modules));
 
+        // The module set goes in alongside the symbol table (#602 review round
+        // 6). The rewrite records each match subject's resolved type, and
+        // `MatchArmSubsumption.ClosingArmIndex` reads it — so without the set,
+        // a subject typed by an IMPORTED alias over Boolean stayed unresolved
+        // and `ContractValidator` computed `RequiredDistinctTraces` over arms
+        // codegen removes. Measured: the same function demanding 4 traces for 2
+        // rows when the alias is imported, and passing when it is local. It is
+        // read for the alias scope only; the variant-domain index below stays
+        // module-local on this path, unchanged.
         var rewrittenModules = modules
-            .Select(m => UfcsRewriter.RewriteModule(m, tables[m.Name]))
+            .Select(m => UfcsRewriter.RewriteModule(m, tables[m.Name], allModules: modules))
             .ToList();
 
         // Phase 3: type checking

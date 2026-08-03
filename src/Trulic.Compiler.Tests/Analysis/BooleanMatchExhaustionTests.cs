@@ -364,7 +364,14 @@ public class BooleanMatchExhaustionTests
             foreach (var import in module.Imports)
                 symbols.ImportFrom(lib, import);
         }
-        var rewritten = UfcsRewriter.RewriteModule(module, symbols);
+        // Symbol table AND module set, mirroring what `SemanticAnalyzer` hands
+        // the rewrite. A helper that passed only the table would test a call
+        // shape production no longer makes — and would have gone on reporting
+        // the imported spelling as silent long after it stopped being.
+        var rewritten = UfcsRewriter.RewriteModule(
+            module,
+            symbols,
+            allModules: imported is null ? [module] : [imported, module]);
         return TransitionAnalyzer.CheckMatchExhaustiveness(rewritten, symbols)
             .Where(d => d.Code == DiagnosticCodes.UnreachableMatchArm)
             .ToList();
@@ -395,16 +402,22 @@ public class BooleanMatchExhaustionTests
     }
 
     [Fact]
-    public void ImportedAliasSubject_MissesTheDeadArmWarning()
+    public void AliasSubject_AnswersTheSame_WhereverTheAliasIsDeclared()
     {
-        // A stated, tested gap (#647). The analysis path is handed the symbol
-        // table, not the module set, so an alias declared in ANOTHER module does
-        // not resolve there and the Boolean closer stays shut — the arms are
-        // dead and codegen drops them, but nothing says so. A MISSED warning,
-        // never a false one, and the trace requirement still agrees with the
-        // emitter because TraceCoverageChecker rewrites with the full module
-        // set. Asserted in both spellings so closing the gap has to update this
-        // test rather than pass silently.
+        // This test used to assert the OPPOSITE — that the imported spelling
+        // reported nothing — and shipped that as a stated gap (#647) on the
+        // reasoning that a missed warning is conservative. It is not, and the
+        // decline was wrong (Codex, #602 review round 6): the same unresolved
+        // subject also fed `ContractValidator`, so `RequiredDistinctTraces` was
+        // computed over arms codegen removes and the imported spelling FAILED
+        // `compile check` with TRULIC3005 — 4 traces demanded of a body the
+        // emitted switch runs in 2 — while the local spelling passed. A
+        // diagnostic that fires only because a declaration moved modules is not
+        // conservative.
+        //
+        // The rule the two spellings must obey is that they are the same
+        // program, so the assertion is equality, not a count: where a module
+        // declares an alias cannot change what is said about code that uses it.
         const string Body = """
             pure F(n: Flag, p: Boolean): Integer {
               return match n {
@@ -415,12 +428,15 @@ public class BooleanMatchExhaustionTests
             }
             """;
 
-        Assert.Empty(UnreachableArmWarnings(
+        var imported = UnreachableArmWarnings(
             "module Test.Imported\nimport Test.Lib { Flag }\n" + Body,
-            TrulicParser.Parse("module Test.Lib\ntype Flag: Boolean\n")));
+            TrulicParser.Parse("module Test.Lib\ntype Flag: Boolean\n"));
+        var local = UnreachableArmWarnings("module Test.Local\ntype Flag: Boolean\n" + Body);
 
-        Assert.Single(UnreachableArmWarnings(
-            "module Test.Local\ntype Flag: Boolean\n" + Body));
+        Assert.Equal(local.Count, imported.Count);
+        // ... and not equal by both being empty, which is how the old gap would
+        // have satisfied an equality assertion.
+        Assert.Single(local);
     }
 
     [Fact]

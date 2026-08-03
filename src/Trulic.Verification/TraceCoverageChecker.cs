@@ -65,10 +65,37 @@ public static class TraceCoverageChecker
         // checker's behaviour: a module whose imports are not all present is
         // skipped, and reports nothing rather than a number it cannot stand
         // behind.
-        var present = new HashSet<string>(modules.Select(m => m.Name), StringComparer.Ordinal);
-        var resolvable = new HashSet<string>(
-            modules.Where(m => m.Imports.All(i => present.Contains(i.ModulePath))).Select(m => m.Name),
-            StringComparer.Ordinal);
+        // TRANSITIVELY, to a fixed point (#602 review round 6). A one-level
+        // predicate — "are this module's direct imports present" — answers
+        // "resolvable" for a module whose present import is itself missing one,
+        // so the rewrite stops mid-chain and the requirement is again computed
+        // over arms codegen drops. That is the partial-input problem this guard
+        // exists to refuse, one level further down; a predicate that cannot tell
+        // when it is unable to stand behind an answer is not a guard.
+        var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        foreach (var m in modules)
+            byName[m.Name] = m;
+
+        var resolvable = new HashSet<string>(byName.Keys, StringComparer.Ordinal);
+        bool changed;
+        do
+        {
+            changed = false;
+            foreach (var m in modules)
+            {
+                if (!resolvable.Contains(m.Name))
+                    continue;
+                // Unresolvable as soon as ANY import is absent, or is itself
+                // unresolvable. Shrinking a set monotonically terminates: each
+                // pass either removes a name or stops.
+                if (m.Imports.Any(i => !resolvable.Contains(i.ModulePath)))
+                {
+                    resolvable.Remove(m.Name);
+                    changed = true;
+                }
+            }
+        }
+        while (changed);
 
         modules = modules
             .Where(m => resolvable.Contains(m.Name))
