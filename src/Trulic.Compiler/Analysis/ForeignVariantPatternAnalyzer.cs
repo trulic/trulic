@@ -102,30 +102,11 @@ public static class ForeignVariantPatternAnalyzer
             return diagnostics;
 
         var analysis = ModuleAnalysis.Build(module, allModules);
-        var visibleQualifiers = VisibleModuleQualifiers(module);
+        var bindings = ImportBindings.For(module);
         foreach (var root in roots)
             foreach (var site in BoundSites.Collect(root, analysis, IsPatternSite))
-                CheckSite(site, analysis, symbols, visibleQualifiers, diagnostics);
+                CheckSite(site, analysis, symbols, bindings, diagnostics);
         return diagnostics;
-    }
-
-    /// <summary>
-    /// The module prefixes a pattern may legally carry: this module's own name,
-    /// and for each import both the module path and its alias. Mirrors
-    /// <c>UfcsRewriter.HasVisibleQualifier</c>, the emitter's rule for whether
-    /// a qualified pattern may be re-rooted, so analysis and lowering answer
-    /// the same question about the same spelling.
-    /// </summary>
-    private static HashSet<string> VisibleModuleQualifiers(ModuleDecl module)
-    {
-        var qualifiers = new HashSet<string>(StringComparer.Ordinal) { module.Name };
-        foreach (var import in module.Imports)
-        {
-            qualifiers.Add(import.ModulePath);
-            if (!string.IsNullOrEmpty(import.Alias))
-                qualifiers.Add(import.Alias!);
-        }
-        return qualifiers;
     }
 
     private static bool IsPatternSite(AstNode node) => node is MatchExpr or TableExpr;
@@ -134,7 +115,7 @@ public static class ForeignVariantPatternAnalyzer
         BoundSite site,
         ModuleAnalysis analysis,
         SymbolTable symbols,
-        HashSet<string> visibleQualifiers,
+        ImportBindings bindings,
         List<Diagnostic> diagnostics)
     {
         switch (site.Node)
@@ -145,7 +126,7 @@ public static class ForeignVariantPatternAnalyzer
                 if (union is null) return;
                 foreach (var arm in match.Arms)
                     CheckPattern(
-                        arm.Pattern, union, match.Subject, symbols, visibleQualifiers,
+                        arm.Pattern, union, match.Subject, symbols, bindings,
                         Site.MatchArm, diagnostics);
                 return;
             }
@@ -164,7 +145,7 @@ public static class ForeignVariantPatternAnalyzer
                         if (columns[col].Union is { } union)
                             CheckPattern(
                                 row.Patterns[col], union, columns[col].Subject, symbols,
-                                visibleQualifiers, Site.TableRow, diagnostics);
+                                bindings, Site.TableRow, diagnostics);
                 }
                 return;
             }
@@ -237,7 +218,7 @@ public static class ForeignVariantPatternAnalyzer
         VariantDomain subjectUnion,
         AstNode subjectExpr,
         SymbolTable symbols,
-        HashSet<string> visibleQualifiers,
+        ImportBindings bindings,
         Site site,
         List<Diagnostic> diagnostics)
     {
@@ -249,7 +230,7 @@ public static class ForeignVariantPatternAnalyzer
         if (variant is null)
             return;
 
-        var verdict = Classify(pattern, variant, subjectUnion, symbols, visibleQualifiers);
+        var verdict = Classify(pattern, variant, subjectUnion, symbols, bindings);
         if (verdict.Kind == VerdictKind.Silent)
             return;
 
@@ -359,7 +340,7 @@ public static class ForeignVariantPatternAnalyzer
         string variant,
         VariantDomain subjectUnion,
         SymbolTable symbols,
-        HashSet<string> visibleQualifiers)
+        ImportBindings bindings)
     {
         // The owner comes from the SAME extractor the verification tier's
         // `ExtendWithArmBindings` uses to type the arm's payload bindings, so
@@ -368,27 +349,28 @@ public static class ForeignVariantPatternAnalyzer
         var qualifier = ExpressionTypes.PatternUnionOwner(pattern);
         if (qualifier is not null)
         {
-            // THE OWNER SEGMENT IS NOT THE WHOLE QUALIFIER. `PatternUnionOwner`
-            // reads `Gamma.Other.Ev.Missing` as owner `Ev` and DROPS
-            // `Gamma.Other`; resolving that bare name finds whatever `Ev` THIS
-            // module happens to see, which is a different declaration from the
-            // one the author spelled. Reporting on it would name a union the
-            // source never referenced — and TRULIC2100 is non-overridable, so
-            // there would be no way to silence it.
-            //
-            // The prefix must therefore name a module in scope, the same rule
-            // the emitter applies before re-rooting a pattern
-            // (`UfcsRewriter.HasVisibleQualifier`). An unimported prefix is left
-            // to the host compiler by BOTH sides, exactly as before this rule
-            // existed: `Gamma.Other.Ev.Started` over a local `Ev` subject
-            // passes `compile check` and fails at Roslyn with CS0029.
-            var prefix = ExpressionTypes.PatternOwnerPrefix(pattern);
-            if (prefix is not null && !visibleQualifiers.Contains(prefix))
-                return Verdict.Silent;
-
             var owner = VariantDomains.DomainOf(
                 symbols.ResolveType(qualifier, includeErrorTypes: true), symbols);
             if (owner is null)
+                return Verdict.Silent;
+
+            // THE PREFIX AND THE OWNER ARE ONE QUESTION. `PatternUnionOwner`
+            // reads `Gamma.Other.Ev.Missing` as owner `Ev` and DROPS
+            // `Gamma.Other`; resolving that bare name finds whatever `Ev` THIS
+            // module happens to see. Checking the prefix as a STRING and the
+            // owner by NAME lets the two answer about different modules — with
+            // `import Gamma.Other { Helper }` and a local `Ev`, the string is
+            // real and the name resolves locally, so a reference to a union the
+            // module cannot legally see reads as one it can.
+            //
+            // So the prefix must BIND the module that DECLARED the owner. The
+            // binding also decides which prefixes are spellable at all,
+            // including the implicit alias a plain `import Probe.Lib` creates
+            // (`Lib`) — one source for both halves, which is what stops them
+            // disagreeing. The emitter asks the same question of the same
+            // object before it re-roots a pattern.
+            var prefix = ExpressionTypes.PatternOwnerPrefix(pattern);
+            if (!bindings.PrefixNames(prefix, owner.DeclaringModule))
                 return Verdict.Silent;
             if (owner.Declares(variant))
                 return SameUnion(owner.Name, subjectUnion.Name)

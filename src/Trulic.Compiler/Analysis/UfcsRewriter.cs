@@ -77,14 +77,14 @@ internal static class UfcsRewriter
     private static VariantDomainIndex? _variantDomains;
 
     /// <summary>
-    /// The qualifiers that may legally precede <c>Union.Variant</c> in a match
-    /// pattern: this module's own name, and for each import both the module
-    /// path and its alias. A pattern qualified by anything else names a module
-    /// this one cannot see, and is left exactly as written so the emitted C#
-    /// still refuses it (see <see cref="HasVisibleQualifier"/>).
+    /// What each spellable module prefix BINDS in this module (#592 review).
+    /// A qualified pattern may be re-rooted only when its prefix binds the
+    /// module that DECLARED the subject's union; anything else names something
+    /// this module cannot legally see and is left exactly as written, so the
+    /// emitted C# still refuses it (see <see cref="QualifierNamesOwner"/>).
     /// </summary>
     [ThreadStatic]
-    private static HashSet<string>? _visibleModuleQualifiers;
+    private static ImportBindings? _importBindings;
 
     /// <summary>True while rewriting for code generation (no symbol table).</summary>
     [ThreadStatic]
@@ -161,7 +161,7 @@ internal static class UfcsRewriter
             _aliasQualifiedFunctionClasses = null;
             _unionVariants = null;
             _variantDomains = null;
-            _visibleModuleQualifiers = null;
+            _importBindings = null;
             _codeGenPath = false;
             _csharpEmissionPath = false;
             _transitionFieldRefs = null;
@@ -271,15 +271,12 @@ internal static class UfcsRewriter
         var variantDomains = VariantDomains.BuildIndex(module, allModules, moduleLookup);
         _variantDomains = variantDomains;
 
-        // Qualifiers a variant pattern may legally carry (see the field docs).
-        var visibleQualifiers = new HashSet<string>(StringComparer.Ordinal) { module.Name };
-        foreach (var import in module.Imports)
-        {
-            visibleQualifiers.Add(import.ModulePath);
-            if (!string.IsNullOrEmpty(import.Alias))
-                visibleQualifiers.Add(import.Alias!);
-        }
-        _visibleModuleQualifiers = visibleQualifiers;
+        // What each spellable prefix binds (see the field docs). Built by the
+        // shared owner from exactly what SymbolTable.ImportFrom binds, so the
+        // implicit alias of a plain `import Probe.Lib` (`Lib`) is a spelling
+        // here too — it was missing, and a legal `Lib.Ev.Started` was emitted
+        // with its Trulic qualifier intact (CS0103).
+        _importBindings = ImportBindings.For(module);
 
         // The module's own functions, and the class they emit into. Read only by
         // QualifyCrossModuleCall, and only for declarations that emit outside
@@ -1006,7 +1003,9 @@ internal static class UfcsRewriter
                         {
                             return arm with
                             {
-                                Pattern = QualifyVariantPattern(arm.Pattern, domain?.UnionName, domain?.Variants),
+                                Pattern = QualifyVariantPattern(
+                                    arm.Pattern, domain?.UnionName, domain?.Variants,
+                                    domain?.DeclaringModule),
                                 Guard = arm.Guard is null ? null : RewriteExpr(arm.Guard, scope, functionsByName, typeFieldsByName),
                                 Body = RewriteExpr(arm.Body, scope, functionsByName, typeFieldsByName),
                             };
@@ -1060,7 +1059,9 @@ internal static class UfcsRewriter
                                         .Select((p, i) =>
                                         {
                                             var qualified = i < columns.Count
-                                                ? QualifyVariantPattern(p, columns[i]?.UnionName, columns[i]?.Variants)
+                                                ? QualifyVariantPattern(
+                                                    p, columns[i]?.UnionName, columns[i]?.Variants,
+                                                    columns[i]?.DeclaringModule)
                                                 : p;
                                             return ReferenceEquals(qualified, p)
                                                 ? RewriteExpr(p, scope, functionsByName, typeFieldsByName)
@@ -1228,7 +1229,7 @@ internal static class UfcsRewriter
     /// <c>Variants</c> holder are left untouched (idempotent).
     /// </summary>
     private static AstNode QualifyVariantPattern(
-        AstNode pattern, string? unionName, HashSet<string>? variants)
+        AstNode pattern, string? unionName, HashSet<string>? variants, string? declaringModule)
     {
         if (unionName is null || variants is null)
             return pattern;
@@ -1257,7 +1258,7 @@ internal static class UfcsRewriter
         if (pattern is QualifiedIdentifierExpr { Parts.Count: >= 2 } qid
             && qid.Parts[^2] == unionName
             && variants.Contains(qid.Parts[^1])
-            && HasVisibleQualifier(qid.Parts))
+            && QualifierNamesOwner(qid, declaringModule))
             return new QualifiedIdentifierExpr([unionName, "Variants", qid.Parts[^1]], qid.Location);
         // Named-record destructuring pattern `Variant { … }` / `Union.Variant { … }`
         // (ADR-0013): qualify the construct type to the backing record
@@ -1272,7 +1273,7 @@ internal static class UfcsRewriter
             var parts = ctor.Type.Name.Split('.');
             var variant = parts[^1];
             var ownerMatches = parts.Length < 2
-                || (parts[^2] == unionName && HasVisibleQualifier(parts));
+                || (parts[^2] == unionName && QualifierNamesOwner(ctor, declaringModule));
             if (ownerMatches && variants.Contains(variant))
                 return ctor with { Type = ctor.Type with { Name = $"{unionName}.Variants.{variant}" } };
         }
@@ -1287,7 +1288,8 @@ internal static class UfcsRewriter
         // the subject's union.
         if (pattern is CallExpr call)
         {
-            var qualifiedTarget = QualifyVariantPattern(call.Target, unionName, variants);
+            var qualifiedTarget = QualifyVariantPattern(
+                call.Target, unionName, variants, declaringModule);
             if (!ReferenceEquals(qualifiedTarget, call.Target))
                 return call with { Target = qualifiedTarget };
         }
@@ -1320,7 +1322,8 @@ internal static class UfcsRewriter
             type.Name,
             name => (
                 _unionVariants.TryGetValue(name, out var vs)
-                    ? new VariantSubjectDomain(name, vs, 0)
+                    ? new VariantSubjectDomain(
+                        name, vs, 0, _variantDomains?.DomainOf(name)?.DeclaringModule)
                     : null,
                 _aliasBaseByName is not null && _aliasBaseByName.TryGetValue(name, out var baseType)
                     ? baseType
@@ -1332,7 +1335,8 @@ internal static class UfcsRewriter
 
     /// <summary>The union a match subject / table column denotes, its variant
     /// names, and the number of alias <c>.Value</c> unwraps between the two.</summary>
-    private sealed record VariantSubjectDomain(string UnionName, HashSet<string> Variants, int AliasHops);
+    private sealed record VariantSubjectDomain(
+        string UnionName, HashSet<string> Variants, int AliasHops, string? DeclaringModule);
 
     /// <summary>
     /// Rewrites a match subject, unwrapping a constrained-alias subject to its
@@ -1515,34 +1519,34 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
-    /// True when the segments left of <c>Union.Variant</c> name a module this
-    /// one can see. Two segments (<c>Union.Variant</c>) carry no qualifier and
-    /// are always fine. Anything longer must join to this module's own name, an
-    /// imported module path, or an import alias.
+    /// True when a qualified pattern's module prefix BINDS the module that
+    /// DECLARED the subject's union — the one condition under which the pattern
+    /// may be re-rooted to <c>Union.Variants.Variant</c>. An unqualified
+    /// <c>Union.Variant</c> carries no prefix and is always fine.
     /// <para>
-    /// A prefix naming a module that was never imported is left verbatim, which
-    /// keeps the emitted C# — and only the emitted C# — as the thing that
-    /// refuses it: <c>Gamma.Other.Ev.Started</c> over a local <c>Ev</c> subject
-    /// passes <c>compile check</c> and fails at Roslyn (<c>CS0029 Cannot
-    /// implicitly convert type 'Gamma.Other.Ev' to 'Beta.Main.Ev'</c>).
-    /// TRULIC2098 does NOT cover this spelling: it judges a pattern against the
-    /// unions of the import closure, and an unimported module contributes none,
-    /// so the analyzer cannot claim the variant belongs to any union it knows —
-    /// it stays silent by design (that class is #592's). Rewriting the pattern
-    /// anyway would replace a Roslyn refusal with a clean compile of the wrong
-    /// branch, so this guard exists to preserve the refusal, not to hand the
-    /// case to an analyzer that would take it.
+    /// Matching the prefix against a set of visible module NAMES was not
+    /// enough, and the gap was silent rather than loud (#592 review). With
+    /// <c>import Gamma.Other { Helper }</c> the string <c>Gamma.Other</c> is a
+    /// real import, so <c>Gamma.Other.Ev.Started</c> passed — and since the
+    /// owner segment was only compared to the subject union's NAME, a local
+    /// <c>Ev</c> matched it. The pattern was re-rooted onto the local union:
+    /// clean C#, no diagnostic, and the arm FIRED on a local value the author
+    /// had spelled a foreign variant for. Measured by execution, not inference.
+    /// </para>
+    /// <para>
+    /// Comparing declaring MODULES instead makes the prefix and the owner one
+    /// question, and <see cref="ImportBindings"/> answers both halves — so the
+    /// analyzer (TRULIC2098 / TRULIC2100) and this rewrite cannot disagree
+    /// about which declaration a spelling names. A prefix that binds a
+    /// different module, or nothing at all, leaves the pattern verbatim, which
+    /// keeps the emitted C# as the thing that refuses it: <c>CS0029 Cannot
+    /// implicitly convert type 'Gamma.Other.Ev' to 'Beta.Main.Ev'</c>.
     /// </para>
     /// </summary>
-    private static bool HasVisibleQualifier(IReadOnlyList<string> parts)
-    {
-        if (parts.Count == 2)
-            return true;
-        if (_visibleModuleQualifiers is null)
-            return false;
-        var prefix = string.Join(".", parts.Take(parts.Count - 2));
-        return _visibleModuleQualifiers.Contains(prefix);
-    }
+    private static bool QualifierNamesOwner(AstNode pattern, string? declaringModule) =>
+        _importBindings is not null
+        && _importBindings.PrefixNames(
+            Binding.ExpressionTypes.PatternOwnerPrefix(pattern), declaringModule);
 
     /// <summary>
     /// The value names a <c>match</c> arm or <c>table</c> row pattern binds:

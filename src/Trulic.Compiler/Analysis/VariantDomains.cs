@@ -102,6 +102,107 @@ internal sealed class VariantDomainIndex
 }
 
 /// <summary>
+/// The module prefixes a qualified reference may carry inside one module, each
+/// mapped to the module it BINDS. Built from exactly what
+/// <c>SymbolTable.ImportFrom</c> binds: the module's own name, and for every
+/// import its module path plus its alias — <c>import.Alias ?? the last path
+/// segment</c>, so the IMPLICIT alias a plain <c>import Probe.Lib</c> creates
+/// (<c>Lib</c>) is a spelling like any other.
+/// <para>
+/// This exists because a prefix and the owner it qualifies must be resolved as
+/// a PAIR. Validating the prefix as a STRING and then resolving the owner name
+/// independently lets the two answer about different modules: with
+/// <c>import Gamma.Other { Helper }</c> and a local <c>Ev</c>,
+/// <c>Gamma.Other.Ev.Started</c> passes a string check (the module path is
+/// real) while the bare <c>Ev</c> resolves to the LOCAL declaration — so a
+/// reference to a union the module cannot legally see was silently re-rooted
+/// onto one it can, compiling clean and selecting the wrong arm. Consulting the
+/// binding for both halves is what stops them disagreeing.
+/// </para>
+/// <para>
+/// A prefix two imports could claim is POISONED rather than resolved
+/// first-wins: nothing determines which module the author meant, and taking one
+/// would state a binding that was never established.
+/// </para>
+/// </summary>
+internal sealed class ImportBindings
+{
+    private const string Ambiguous = "\0ambiguous";
+    private readonly Dictionary<string, string> _boundModuleByPrefix;
+
+    private ImportBindings(Dictionary<string, string> boundModuleByPrefix)
+    {
+        _boundModuleByPrefix = boundModuleByPrefix;
+    }
+
+    internal static ImportBindings For(ModuleDecl module)
+    {
+        var bound = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [module.Name] = module.Name,
+        };
+
+        void Bind(string prefix, string target)
+        {
+            if (string.IsNullOrEmpty(prefix))
+                return;
+            if (bound.TryGetValue(prefix, out var existing))
+            {
+                if (!string.Equals(existing, target, StringComparison.Ordinal))
+                    bound[prefix] = Ambiguous;
+                return;
+            }
+            bound[prefix] = target;
+        }
+
+        foreach (var import in module.Imports)
+        {
+            Bind(import.ModulePath, import.ModulePath);
+            // The alias SymbolTable.ImportFrom binds: the written one, or the
+            // module path's last segment when none is written.
+            var alias = string.IsNullOrEmpty(import.Alias)
+                ? LastSegment(import.ModulePath)
+                : import.Alias!;
+            Bind(alias, import.ModulePath);
+        }
+
+        return new ImportBindings(bound);
+    }
+
+    private static string LastSegment(string path)
+    {
+        var index = path.LastIndexOf('.');
+        return index < 0 ? path : path.Substring(index + 1);
+    }
+
+    /// <summary>The module <paramref name="prefix"/> binds, or null when it
+    /// names nothing this module can see — or when two imports claim it.</summary>
+    internal string? Bind(string prefix) =>
+        _boundModuleByPrefix.TryGetValue(prefix, out var target)
+        && !string.Equals(target, Ambiguous, StringComparison.Ordinal)
+            ? target
+            : null;
+
+    /// <summary>
+    /// Whether a pattern's module prefix and the module that DECLARED its owner
+    /// are the same — the one question both the analyzer and the emitter ask
+    /// before treating a qualified pattern as naming the owner it appears to.
+    /// A null <paramref name="prefix"/> (the unqualified <c>Union.Variant</c>
+    /// form) carries no claim and is always accepted; a null
+    /// <paramref name="declaringModule"/> means the owner's origin is unknown,
+    /// so a prefix cannot be confirmed against it and is refused.
+    /// </summary>
+    internal bool PrefixNames(string? prefix, string? declaringModule)
+    {
+        if (prefix is null)
+            return true;
+        if (declaringModule is null)
+            return false;
+        return string.Equals(Bind(prefix), declaringModule, StringComparison.Ordinal);
+    }
+}
+
+/// <summary>
 /// The single owner of "does this variant name exist / who owns it / what is
 /// its payload" (#613). Three PRs in a row fixed a consumer that answered that
 /// question from raw declarations where it needed the effective set, or from
@@ -130,13 +231,21 @@ internal static class VariantDomains
     internal const string BuiltInModule = "builtin";
 
     /// <summary>
-    /// A backstop bound on <see cref="ResolveThroughAliases"/>. Termination is
-    /// primarily by CYCLE DETECTION — a name already visited ends the walk — so
-    /// this only bounds a pathologically long acyclic chain. It is deliberately
-    /// far above any plausible alias depth, because a cap that bites is a cap
-    /// that makes two consumers of the same chain disagree.
+    /// A backstop bound on the number of ALIAS HOPS
+    /// <see cref="ResolveThroughAliases"/> will follow. Termination is primarily
+    /// by CYCLE DETECTION — a name already visited ends the walk — so this only
+    /// bounds a pathologically long acyclic chain.
+    /// <para>
+    /// It bounds HOPS, not the size of the visited set. Bounding the visited set
+    /// counts the DESTINATION as if it were a hop, so a chain of exactly this
+    /// many aliases exited before its destination was ever inspected: null
+    /// domain, hops reset — while the emitter's own walk happily reported the
+    /// full depth, and unwrapped a subject whose patterns had gone unqualified.
+    /// The tests derive their boundary lengths from this constant so raising or
+    /// lowering it can never again move the boundary out from under them.
+    /// </para>
     /// </summary>
-    internal const int AliasChainDepthCap = 1024;
+    internal const int AliasChainDepthCap = 32;
 
     /// <summary>
     /// The variant domain a TYPE NAME denotes, following alias chains: a
@@ -186,17 +295,20 @@ internal static class VariantDomains
         aliasHops = 0;
         var name = typeName;
         var visited = new HashSet<string>(StringComparer.Ordinal);
-        while (visited.Add(name) && visited.Count <= AliasChainDepthCap)
+        while (true)
         {
-            var (domain, aliasBase) = step(name);
+            if (!visited.Add(name))
+                return null;                            // cycle
+            var (domain, aliasBase) = step(name);       // the destination is ALWAYS inspected
             if (domain is not null)
                 return domain;
             if (aliasBase is null)
-                return null;
+                return null;                            // chain ended at a non-domain
+            if (aliasHops >= AliasChainDepthCap)
+                return null;                            // bound the HOPS, not the visited set
             name = aliasBase.Name;
             aliasHops++;
         }
-        return null;
     }
 
     /// <summary>

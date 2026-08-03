@@ -283,27 +283,67 @@ public class VariantDomainsTests
             out hops);
     }
 
-    [Theory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(31)]
-    [InlineData(32)]   // the old cap: the destination used to go uninspected
-    [InlineData(33)]
-    [InlineData(200)]
-    public void ResolveThroughAliases_ReachesTheDestination_AtEveryChainLength(int length)
+    /// <summary>A0 → A1 → … → A{length-1} → Union.</summary>
+    private static Dictionary<string, string> Chain(int length)
     {
-        // A0 -> A1 -> … -> A{length-1} -> Union
         var aliases = new Dictionary<string, string>(StringComparer.Ordinal);
         for (var i = 0; i < length; i++)
             aliases[$"A{i}"] = i == length - 1 ? "Union" : $"A{i + 1}";
+        return aliases;
+    }
 
-        var domain = WalkChain("A0", aliases, "Union", out var hops);
+    /// <summary>
+    /// The lengths that matter, DERIVED from the cap rather than written out.
+    /// Hardcoded boundary values are how this defect survived a round: the pins
+    /// said 31/32/33 against a cap of 32, the cap moved to 1024, and every pin
+    /// became a trivially-passing interior case while the boundary went
+    /// uncovered. Deriving them means changing the constant can never again
+    /// un-cover the boundary — only the two small fixed lengths are literals,
+    /// and those are for readability.
+    /// </summary>
+    public static TheoryData<int> ResolvableChainLengths()
+    {
+        var data = new TheoryData<int>();
+        data.Add(1);
+        data.Add(2);
+        data.Add(VariantDomains.AliasChainDepthCap - 1);
+        data.Add(VariantDomains.AliasChainDepthCap);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ResolvableChainLengths))]
+    public void ResolveThroughAliases_ReachesTheDestination_AtEveryChainLength(int length)
+    {
+        var domain = WalkChain("A0", Chain(length), "Union", out var hops);
 
         Assert.NotNull(domain);
         Assert.Equal("Union", domain!.Name);
         // The hop count is what the emitter unwraps with, so it must equal the
         // chain length exactly — one `.Value` per alias.
         Assert.Equal(length, hops);
+    }
+
+    [Fact]
+    public void ResolveThroughAliases_AtExactlyTheCap_StillInspectsTheDestination()
+    {
+        // The boundary, called out separately because it is the case that
+        // regressed: bounding the VISITED SET counts the destination as a hop,
+        // so a chain of exactly `cap` aliases exited one step early.
+        var domain = WalkChain(
+            "A0", Chain(VariantDomains.AliasChainDepthCap), "Union", out var hops);
+
+        Assert.NotNull(domain);
+        Assert.Equal(VariantDomains.AliasChainDepthCap, hops);
+    }
+
+    [Fact]
+    public void ResolveThroughAliases_OneHopPastTheCap_Declines()
+    {
+        // The other side of the boundary: the cap must still bound something,
+        // or the test above would pass for a walk with no bound at all.
+        Assert.Null(WalkChain(
+            "A0", Chain(VariantDomains.AliasChainDepthCap + 1), "Union", out _));
     }
 
     [Fact]

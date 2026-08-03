@@ -523,6 +523,100 @@ public class UnknownVariantPatternTests
     }
 
     [Fact]
+    public void SelectivelyImportedModulePrefix_ThatDoesNotBringTheOwner_StaysSilent()
+    {
+        // The prefix STRING is a real import, but `Ev` is not in its type list,
+        // so the bare owner name resolves to the LOCAL `Ev` — a different
+        // declaration from the one the author spelled. Validating the prefix
+        // and the owner independently accepted that pair; resolving them
+        // together refuses it. (The emitter half is
+        // ForeignModulePrefixE2ETests, which executes it.)
+        Assert.Empty(AnalyzeTwoModules("""
+            module Beta.Main
+            import Gamma.Other { Helper }
+            union Ev {
+              Started
+              Stopped
+            }
+            pure F(e: Ev): Integer {
+              return match e {
+                Gamma.Other.Ev.Started => 1
+                _ => 0
+              };
+            }
+            """, """
+            module Gamma.Other
+            union Ev {
+              Started
+              Missing
+            }
+            pure Helper(n: Integer): Integer {
+              return n;
+            }
+            """));
+    }
+
+    [Fact]
+    public void SelectivelyImportedModulePrefix_ThatDOESBringTheOwner_IsJudged()
+    {
+        // The control for the case above: same shape, but the type list brings
+        // `Ev`, so the prefix and the owner agree and the rule engages.
+        var diag = Assert.Single(AnalyzeTwoModules("""
+            module Beta.Main
+            import Gamma.Other { Ev }
+            union Local {
+              Only
+            }
+            pure F(e: Local): Integer {
+              return match e {
+                Gamma.Other.Ev.Nope => 1
+                _ => 0
+              };
+            }
+            """, """
+            module Gamma.Other
+            union Ev {
+              Started
+              Missing
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diag.Code);
+        Assert.Contains("not a variant of 'Ev'", diag.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ImplicitImportAliasPrefix_IsJudged()
+    {
+        // A plain `import Probe.Lib` binds `Lib` as an implicit alias
+        // (SymbolTable.ImportFrom: `Alias ?? ModulePath.Split('.').Last()`).
+        // The registry listed only module paths and EXPLICIT aliases, so this
+        // spelling was rejected by both halves.
+        var diag = Assert.Single(AnalyzeTwoModules("""
+            module Z.Consumer
+            import Probe.Lib
+            union Local {
+              Only
+            }
+            pure F(e: Local): Integer {
+              return match e {
+                Lib.Ev.Nope => 1
+                _ => 0
+              };
+            }
+            """, """
+            module Probe.Lib
+            union Ev {
+              Started
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diag.Code);
+        Assert.Equal(
+            "Pattern 'Nope' is not a variant of 'Ev', the union the pattern names. "
+            + "The arm can never match; check the spelling or name a variant of 'Ev'.",
+            diag.Message);
+    }
+
+    [Fact]
     public void ImportedModulePathPrefix_IsStillJudged()
     {
         // The CONTROL that makes the two silences above mean something: with the

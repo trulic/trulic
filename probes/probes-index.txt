@@ -1,4 +1,6 @@
 592-foreign-module-qualifier
+592-implicit-import-alias
+592-prefix-owner-pair
 592-unknown-variant-arm
 592-unknown-variant-qualified
 593-alias-qualified-reject
