@@ -2500,6 +2500,7 @@ The arm can never match, so the branch is dead in a way the tiers cannot see thr
 **A pattern from no union at all.** The sibling case is a pattern naming a variant *nothing* declares — a typo, or a variant that was renamed:
 
 ```trulic ignore
+union Other { Nix }
 union Shape { Circle(Radius: Integer), Point }
 
 match s {                      // s: Shape
@@ -2508,6 +2509,8 @@ match s {                      // s: Shape
   _ => 0
 }
 ```
+
+`Other` has to be declared for the second arm to be refused: the qualifier must resolve to a union the module can see, or there is no declaration to read the claim off and the pattern is left to the host compiler.
 
 This arm is equally dead, and codegen lowered the name verbatim, so the author saw only a raw host error over generated code they never wrote. It is refused with `TRULIC2100` (error, non-overridable), naming the pattern and the union it answers to: its own qualifier when it carries one, the subject's union when it is bare. The two codes **partition** the space of patterns the subject's union does not declare — a name some visible union declares is `TRULIC2098`, a name none declares is `TRULIC2100` — so exactly one fires per pattern and neither ever states an ownership claim that is not backed by a declaration.
 

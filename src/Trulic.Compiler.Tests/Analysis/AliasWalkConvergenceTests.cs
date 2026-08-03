@@ -154,11 +154,89 @@ public class AliasWalkConvergenceTests
         }
     }
 
-    /// <summary>File text with doc comments stripped: the rule is described in
-    /// prose constantly, and only code counts.</summary>
-    private static string CodeOf(string path) =>
-        string.Join("\n", File.ReadAllLines(path)
-            .Where(l => !l.TrimStart().StartsWith("///", StringComparison.Ordinal)));
+    /// <summary>
+    /// File text with every COMMENT and STRING LITERAL removed, so the counts
+    /// measure code and nothing else. Doc comments describe this rule
+    /// constantly, and an emitted-source string could contain either signature;
+    /// both would be pure false positives, and a gate that fires on prose is one
+    /// people learn to silence.
+    /// <para>
+    /// A declaration still counts as a site — deliberately. Excluding it needs
+    /// pattern-matching on modifiers and return types, which is exactly the
+    /// fragile spelling-based rule this gate moved away from; and adding a
+    /// <c>DomainOf</c> overload to the owner is a change a reviewer should
+    /// glance at anyway. So the numbers below are "declarations plus calls", and
+    /// an overload moves one by design rather than by accident.
+    /// </para>
+    /// </summary>
+    private static string CodeOf(string path)
+    {
+        var text = File.ReadAllText(path);
+        var sb = new StringBuilder(text.Length);
+        var i = 0;
+        while (i < text.Length)
+        {
+            var c = text[i];
+
+            if (c == '/' && i + 1 < text.Length && text[i + 1] == '/')
+            {
+                while (i < text.Length && text[i] != '\n') i++;
+                continue;
+            }
+
+            if (c == '/' && i + 1 < text.Length && text[i + 1] == '*')
+            {
+                i += 2;
+                while (i + 1 < text.Length && !(text[i] == '*' && text[i + 1] == '/')) i++;
+                i = Math.Min(i + 2, text.Length);
+                continue;
+            }
+
+            // Raw string literal: an opening run of three or more quotes is
+            // closed by a run of the same length.
+            if (c == '"' && i + 2 < text.Length && text[i + 1] == '"' && text[i + 2] == '"')
+            {
+                var quotes = 0;
+                while (i + quotes < text.Length && text[i + quotes] == '"') quotes++;
+                var fence = new string('"', quotes);
+                i += quotes;
+                var end = text.IndexOf(fence, i, StringComparison.Ordinal);
+                i = end < 0 ? text.Length : end + quotes;
+                continue;
+            }
+
+            if (c == '@' && i + 1 < text.Length && text[i + 1] == '"')
+            {
+                i += 2;
+                while (i < text.Length)
+                {
+                    if (text[i] != '"') { i++; continue; }
+                    if (i + 1 < text.Length && text[i + 1] == '"') { i += 2; continue; }
+                    i++;
+                    break;
+                }
+                continue;
+            }
+
+            if (c is '"' or '\'')
+            {
+                var quote = c;
+                i++;
+                while (i < text.Length)
+                {
+                    if (text[i] == '\\') { i += 2; continue; }
+                    if (text[i] == quote) { i++; break; }
+                    i++;
+                }
+                continue;
+            }
+
+            sb.Append(c);
+            i++;
+        }
+
+        return sb.ToString();
+    }
 
     private static void AssertFrozen(
         IReadOnlyDictionary<string, (int Sites, string Reason)> allowed,
@@ -259,6 +337,77 @@ public class AliasWalkConvergenceTests
         }
 
         Assert.True(report.Length == 0, $"Alias-walk convergence drifted:\n{report}");
+    }
+
+    [Fact]
+    public void CodeOf_StripsCommentsAndLiterals_SoProseCannotMoveACount()
+    {
+        // The counts are only meaningful if they measure CODE. Every form below
+        // mentions both signatures and must contribute nothing: a gate that
+        // fires when someone writes about the rule in a comment is one that gets
+        // silenced, and the allow-list then means nothing.
+        // Assembled from parts rather than one literal: the fixture must itself
+        // contain a raw string, and nesting those is unreadable.
+        const string Both = "DomainOf( and .BaseType";
+        var q = '"';
+        var triple = new string(q, 3);
+        var fixture = string.Join("\n",
+        [
+            $"// {Both} in a line comment",
+            $"/// <summary>{Both} in a doc comment</summary>",
+            $"/* {Both} in a block comment */",
+            "class Sample",
+            "{",
+            $"    const string A = {q}{Both} in a string{q};",
+            $"    const string B = @{q}{Both} verbatim{q};",
+            $"    const string C = {triple}",
+            $"        {Both} raw",
+            $"        {triple};",
+            $"    const char Q = '{q}';",
+            "}",
+        ]);
+
+        var path = Path.Combine(Path.GetTempPath(), $"alias-gate-{Guid.NewGuid():N}.cs");
+        File.WriteAllText(path, fixture);
+
+        try
+        {
+            var code = CodeOf(path);
+            Assert.Equal(0, DomainLookup.Count(code));
+            Assert.Equal(0, AliasTraversal.Count(code));
+            // …and the stripper must not have eaten the code around them.
+            Assert.Contains("class Sample", code, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void CodeOf_KeepsRealSites()
+    {
+        // The other direction, so the test above cannot be satisfied by a
+        // stripper that deletes everything.
+        var path = Path.Combine(Path.GetTempPath(), $"alias-gate-{Guid.NewGuid():N}.cs");
+        File.WriteAllText(path, """
+            class Sample
+            {
+                object? M(object x) => VariantDomains.DomainOf(x);
+                object? N(TypeAliasDecl a) => a.BaseType;
+            }
+            """);
+
+        try
+        {
+            var code = CodeOf(path);
+            Assert.Equal(1, DomainLookup.Count(code));
+            Assert.Equal(1, AliasTraversal.Count(code));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
     }
 
     [Fact]
