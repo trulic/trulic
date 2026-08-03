@@ -128,45 +128,90 @@ internal sealed class VariantDomainIndex
 internal sealed class ImportBindings
 {
     private const string Ambiguous = "\0ambiguous";
-    private readonly Dictionary<string, string> _boundModuleByPrefix;
 
-    private ImportBindings(Dictionary<string, string> boundModuleByPrefix)
+    /// <summary>Keyed by the SPELLING an author writes — <c>(prefix, member)</c>
+    /// — because that is the granularity the binding actually has.</summary>
+    private readonly Dictionary<(string Prefix, string Member), string> _declaringModuleByQualifiedName;
+
+    private ImportBindings(Dictionary<(string Prefix, string Member), string> byQualifiedName)
     {
-        _boundModuleByPrefix = boundModuleByPrefix;
+        _declaringModuleByQualifiedName = byQualifiedName;
     }
 
-    internal static ImportBindings For(ModuleDecl module)
+    internal static ImportBindings For(
+        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
     {
-        var bound = new Dictionary<string, string>(StringComparer.Ordinal)
-        {
-            [module.Name] = module.Name,
-        };
+        var bound = new Dictionary<(string, string), string>();
 
-        void Bind(string prefix, string target)
+        void BindMembers(string prefix, ModuleDecl target, HashSet<string>? nameFilter)
         {
             if (string.IsNullOrEmpty(prefix))
                 return;
-            if (bound.TryGetValue(prefix, out var existing))
+            foreach (var member in DeclaredTypeNames(target))
             {
-                if (!string.Equals(existing, target, StringComparison.Ordinal))
-                    bound[prefix] = Ambiguous;
-                return;
+                if (nameFilter is not null && !nameFilter.Contains(member))
+                    continue;
+                var key = (prefix, member);
+                if (bound.TryGetValue(key, out var existing))
+                {
+                    // Only a collision on the SAME member is undetermined.
+                    if (!string.Equals(existing, target.Name, StringComparison.Ordinal))
+                        bound[key] = Ambiguous;
+                    continue;
+                }
+                bound[key] = target.Name;
             }
-            bound[prefix] = target;
         }
 
-        foreach (var import in module.Imports)
+        BindMembers(module.Name, module, nameFilter: null);
+        if (moduleLookup is not null)
         {
-            Bind(import.ModulePath, import.ModulePath);
-            // The alias SymbolTable.ImportFrom binds: the written one, or the
-            // module path's last segment when none is written.
-            var alias = string.IsNullOrEmpty(import.Alias)
-                ? LastSegment(import.ModulePath)
-                : import.Alias!;
-            Bind(alias, import.ModulePath);
+            foreach (var import in module.Imports)
+            {
+                if (!moduleLookup.TryGetValue(import.ModulePath, out var imported)
+                    || ReferenceEquals(imported, module))
+                    continue;
+                var nameFilter = import.TypeList.Count > 0
+                    ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                    : null;
+                BindMembers(import.ModulePath, imported, nameFilter);
+                // The alias SymbolTable.ImportFrom binds: the written one, or
+                // the module path's last segment when none is written.
+                var alias = string.IsNullOrEmpty(import.Alias)
+                    ? LastSegment(import.ModulePath)
+                    : import.Alias!;
+                BindMembers(alias, imported, nameFilter);
+            }
         }
 
         return new ImportBindings(bound);
+    }
+
+    /// <summary>
+    /// The TYPE-namespace names a module declares — the same set
+    /// <c>SymbolTable.Register</c> puts in the type namespace. Written as a
+    /// switch over the declaration list rather than an <c>OfType</c> sweep:
+    /// this is a NAME question, and the variant-ownership ratchet reserves the
+    /// enumeration idiom for consumers that read variants.
+    /// </summary>
+    private static IEnumerable<string> DeclaredTypeNames(ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            var name = decl switch
+            {
+                ShapeDecl s => s.Name,
+                EntityDecl e => e.Name,
+                UnionDecl u => u.Name,
+                ErrorDecl er => er.Name,
+                TraitDecl t => t.Name,
+                TypeAliasDecl a => a.Name,
+                TagDecl g => g.Name,
+                _ => null,
+            };
+            if (name is not null)
+                yield return name;
+        }
     }
 
     private static string LastSegment(string path)
@@ -175,10 +220,10 @@ internal sealed class ImportBindings
         return index < 0 ? path : path.Substring(index + 1);
     }
 
-    /// <summary>The module <paramref name="prefix"/> binds, or null when it
+    /// <summary>The module <c>prefix.member</c> denotes, or null when the pair
     /// names nothing this module can see — or when two imports claim it.</summary>
-    internal string? Bind(string prefix) =>
-        _boundModuleByPrefix.TryGetValue(prefix, out var target)
+    internal string? Bind(string prefix, string member) =>
+        _declaringModuleByQualifiedName.TryGetValue((prefix, member), out var target)
         && !string.Equals(target, Ambiguous, StringComparison.Ordinal)
             ? target
             : null;
@@ -192,13 +237,13 @@ internal sealed class ImportBindings
     /// <paramref name="declaringModule"/> means the owner's origin is unknown,
     /// so a prefix cannot be confirmed against it and is refused.
     /// </summary>
-    internal bool PrefixNames(string? prefix, string? declaringModule)
+    internal bool PrefixNames(string? prefix, string? member, string? declaringModule)
     {
         if (prefix is null)
             return true;
-        if (declaringModule is null)
+        if (member is null || declaringModule is null)
             return false;
-        return string.Equals(Bind(prefix), declaringModule, StringComparison.Ordinal);
+        return string.Equals(Bind(prefix, member), declaringModule, StringComparison.Ordinal);
     }
 }
 

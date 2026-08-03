@@ -1,0 +1,6 @@
+module A.One
+
+union Status {
+  Draft
+  Active
+}

@@ -708,6 +708,130 @@ public class UnknownVariantPatternTests
             """));
     }
 
+    // -----------------------------------------------------------------------
+    // SURFACE COVERAGE. These rules replace a raw Roslyn error over emitted
+    // C#, so the walk asks ExpressionRootEnumerator ("what text will be
+    // lowered") rather than CodeRootEnumerator ("what must be proved") — the
+    // distinction CLAUDE.md records as load-bearing, and the one the value rule
+    // (TRULIC2099) already honours via CheckVerifyRowInputs / CheckExampleBlocks.
+    //
+    // The widening is OBSERVABLE, not bookkeeping: a `proof` row's `forall`
+    // binding carries a declared type, so a pattern there types positively and
+    // both refusals reach it. Verify inputs and example values are reached too
+    // but stay silent for a separate, filed reason (#646) — asserted below with
+    // the diagnosis, so the two causes are not conflated.
+    // -----------------------------------------------------------------------
+
+    private static string ProofModule(string armSet) => $$"""
+        module Q
+        union Other {
+          Nix
+        }
+        union Status {
+          Draft
+          Active
+        }
+        pure Weigh(s: Status): Integer
+          proof "arm" forall (s: Status) {
+            (s) == {{armSet}}
+          }
+        {
+          return match s {
+            Draft => 0
+            _ => 1
+          };
+        }
+        """;
+
+    [Fact]
+    public void ProofRowPattern_IsWalked_AndUnknownVariantIsRefused()
+    {
+        var diag = Assert.Single(Analyze(ProofModule("match s { Bogus => 1, _ => 0, }")));
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diag.Code);
+        Assert.Equal(
+            "Pattern 'Bogus' is not a variant of 'Status' — the declared union of match subject 's'. "
+            + "The arm can never match; check the spelling or name a variant of 'Status'.",
+            diag.Message);
+    }
+
+    [Fact]
+    public void ProofRowPattern_ForeignVariant_IsTRULIC2098()
+    {
+        // The partition holds in the widened surface too.
+        var diag = Assert.Single(Analyze(ProofModule("match s { Nix => 1, _ => 0, }")));
+        Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, diag.Code);
+    }
+
+    [Fact]
+    public void ProofRowPattern_DeclaredVariant_StaysSilent()
+    {
+        // The silence twin of both fires above: widening the walk must not make
+        // a correct proof row diagnose.
+        Assert.Empty(Analyze(ProofModule("match s { Draft => 0, _ => 1, }")));
+    }
+
+    [Fact]
+    public void VerifyInputAndExampleValue_AreWalked_ButTheirSubjectsDoNotType()
+    {
+        // Reached by the walk now, yet silent — because a verify input and an
+        // example value are CLOSED expressions with an empty scope, so the only
+        // way to name a union value in them is a variant literal, and a
+        // variant-literal subject types nowhere (#646).
+        Assert.Empty(Analyze("""
+            module Q
+            union Status {
+              Draft
+              Active
+            }
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (match Status.Draft { Bogus => 1, _ => 0, }) == 0
+              }
+            {
+              return n;
+            }
+            """));
+
+        // A ROOTLESS declaration — a shape with examples and no functions —
+        // which CodeRootEnumerator skipped entirely.
+        Assert.Empty(Analyze("""
+            module Q
+            union Status {
+              Draft
+              Active
+            }
+            shape Doc {
+              N: Integer
+
+              example Start {
+                N: match Status.Draft { Bogus => 1, _ => 0, }
+              }
+            }
+            """));
+    }
+
+    [Fact]
+    public void VariantValueSubject_IsUntyped_EvenInAWalkedFunctionBody()
+    {
+        // The diagnosis that separates "the walk misses it" from "the subject
+        // cannot be typed": this match IS in a function body the walk has
+        // always visited, and the rule still declines. Same cause as the two
+        // silences above, so extending the walk was never what unblocked them.
+        Assert.Empty(Analyze("""
+            module Q
+            union Status {
+              Draft
+              Active
+            }
+            pure F(n: Integer): Integer {
+              return match Status.Draft {
+                Bogus => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
     [Fact]
     public void PayloadBindingNames_AreNotPatterns_AndStaySilent()
     {

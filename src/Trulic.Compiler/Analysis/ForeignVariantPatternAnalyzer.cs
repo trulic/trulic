@@ -95,16 +95,29 @@ public static class ForeignVariantPatternAnalyzer
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
 
         var diagnostics = new List<Diagnostic>();
-        var roots = CodeRootEnumerator.Enumerate(module).ToList();
-        // A module of pure data declarations lowers no code root, so it never
-        // pays for the member-typing index.
+        // EVERY expression the module carries, not just the executable ones.
+        // These rules exist to replace a raw Roslyn error over emitted C#, so
+        // the question is "what text will be lowered" — which is
+        // ExpressionRootEnumerator's, not CodeRootEnumerator's. Reading VC
+        // roots would miss `verify` inputs and `example` values, both of which
+        // ManifestEmitter / ShapeEmitter lower through the same
+        // ExpressionEmitter as a function body, and would also skip a ROOTLESS
+        // declaration entirely (a shape with examples and no functions). It
+        // also reaches `proof` / `conjecture` rows, whose `forall` bindings
+        // supply a TYPED scope — the one non-executable position where a
+        // pattern's subject positively types today, and so the position that
+        // makes this widening observable rather than theoretical.
+        var roots = ExpressionRootEnumerator.Enumerate(module).ToList();
+        // A module carrying no expressions at all never pays for the
+        // member-typing index.
         if (roots.Count == 0)
             return diagnostics;
 
         var analysis = ModuleAnalysis.Build(module, allModules);
-        var bindings = ImportBindings.For(module);
+        var bindings = ImportBindings.For(
+            module, UfcsRewriter.BuildModuleLookup(allModules));
         foreach (var root in roots)
-            foreach (var site in BoundSites.Collect(root, analysis, IsPatternSite))
+            foreach (var site in BoundSites.Collect(root.Node, root.Scope, analysis, [], IsPatternSite))
                 CheckSite(site, analysis, symbols, bindings, diagnostics);
         return diagnostics;
     }
@@ -370,7 +383,7 @@ public static class ForeignVariantPatternAnalyzer
             // disagreeing. The emitter asks the same question of the same
             // object before it re-roots a pattern.
             var prefix = ExpressionTypes.PatternOwnerPrefix(pattern);
-            if (!bindings.PrefixNames(prefix, owner.DeclaringModule))
+            if (!bindings.PrefixNames(prefix, qualifier, owner.DeclaringModule))
                 return Verdict.Silent;
             if (owner.Declares(variant))
                 return SameUnion(owner.Name, subjectUnion.Name)

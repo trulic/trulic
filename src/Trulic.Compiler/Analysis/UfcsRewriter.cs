@@ -271,12 +271,14 @@ internal static class UfcsRewriter
         var variantDomains = VariantDomains.BuildIndex(module, allModules, moduleLookup);
         _variantDomains = variantDomains;
 
-        // What each spellable prefix binds (see the field docs). Built by the
-        // shared owner from exactly what SymbolTable.ImportFrom binds, so the
-        // implicit alias of a plain `import Probe.Lib` (`Lib`) is a spelling
-        // here too — it was missing, and a legal `Lib.Ev.Started` was emitted
-        // with its Trulic qualifier intact (CS0103).
-        _importBindings = ImportBindings.For(module);
+        // What each spellable prefix.member binds (see the field docs). Built
+        // by the shared owner from exactly what SymbolTable.ImportFrom binds:
+        // the implicit alias of a plain `import Probe.Lib` (`Lib`) is a
+        // spelling, and selective type lists are honoured per MEMBER, so two
+        // disjoint selective imports under one alias stay distinct.
+        _importBindings = ImportBindings.For(
+            module,
+            moduleLookup ?? (allModules is not null ? BuildModuleLookup(allModules) : null));
 
         // The module's own functions, and the class they emit into. Read only by
         // QualifyCrossModuleCall, and only for declarations that emit outside
@@ -1258,7 +1260,7 @@ internal static class UfcsRewriter
         if (pattern is QualifiedIdentifierExpr { Parts.Count: >= 2 } qid
             && qid.Parts[^2] == unionName
             && variants.Contains(qid.Parts[^1])
-            && QualifierNamesOwner(qid, declaringModule))
+            && QualifierNamesOwner(qid, unionName, declaringModule))
             return new QualifiedIdentifierExpr([unionName, "Variants", qid.Parts[^1]], qid.Location);
         // Named-record destructuring pattern `Variant { … }` / `Union.Variant { … }`
         // (ADR-0013): qualify the construct type to the backing record
@@ -1273,7 +1275,7 @@ internal static class UfcsRewriter
             var parts = ctor.Type.Name.Split('.');
             var variant = parts[^1];
             var ownerMatches = parts.Length < 2
-                || (parts[^2] == unionName && QualifierNamesOwner(ctor, declaringModule));
+                || (parts[^2] == unionName && QualifierNamesOwner(ctor, unionName, declaringModule));
             if (ownerMatches && variants.Contains(variant))
                 return ctor with { Type = ctor.Type with { Name = $"{unionName}.Variants.{variant}" } };
         }
@@ -1543,10 +1545,11 @@ internal static class UfcsRewriter
     /// implicitly convert type 'Gamma.Other.Ev' to 'Beta.Main.Ev'</c>.
     /// </para>
     /// </summary>
-    private static bool QualifierNamesOwner(AstNode pattern, string? declaringModule) =>
+    private static bool QualifierNamesOwner(
+        AstNode pattern, string unionName, string? declaringModule) =>
         _importBindings is not null
         && _importBindings.PrefixNames(
-            Binding.ExpressionTypes.PatternOwnerPrefix(pattern), declaringModule);
+            Binding.ExpressionTypes.PatternOwnerPrefix(pattern), unionName, declaringModule);
 
     /// <summary>
     /// The value names a <c>match</c> arm or <c>table</c> row pattern binds:

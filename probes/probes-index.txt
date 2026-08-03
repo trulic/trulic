@@ -1,6 +1,7 @@
 592-foreign-module-qualifier
 592-implicit-import-alias
 592-prefix-owner-pair
+592-shared-alias-disjoint-members
 592-unknown-variant-arm
 592-unknown-variant-qualified
 593-alias-qualified-reject
@@ -16,3 +17,4 @@
 620-alias-index-scope
 620-alias-of-error-table-column
 620-alias-of-union-match-subject
+646-variant-value-subject
