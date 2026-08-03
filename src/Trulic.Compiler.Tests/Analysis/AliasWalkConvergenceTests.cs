@@ -15,14 +15,26 @@ namespace Trulic.Compiler.Tests.Analysis;
 ///
 /// <para><c>VariantDomains.ResolveThroughAliases</c> now owns BOTH termination
 /// and scope continuation, so a consumer receives the scope as a parameter
-/// rather than rediscovering the rule. This test freezes the consumer list, so
-/// a fifth consumer — or a new private walk that bypasses the owner — fails the
-/// build instead of shipping and being found in a later round.</para>
+/// rather than rediscovering the rule. This test freezes two lists: every call
+/// site of the owner, and every file that both traverses aliases and resolves a
+/// variant domain — the two things a fifth consumer would have to do.</para>
 ///
-/// <para>This is a textual gate, deliberately coarse. It cannot judge whether a
-/// listed call site uses the scope correctly; it exists to make "quietly add
-/// another walk" impossible, which is the failure mode that actually
-/// recurred.</para>
+/// <para>WHAT THIS DOES NOT GUARANTEE. It is a textual gate. It cannot judge
+/// whether a listed call site uses the scope correctly, and its alias half keys
+/// on a <c>.BaseType</c> mention, so a consumer that receives a prebuilt alias
+/// map from another file and never names <c>BaseType</c> itself would not be
+/// flagged. Both halves must appear in ONE file to trip it.</para>
+///
+/// <para>The axis was chosen after the first attempt failed on exactly this
+/// point: keying on "a loop variable reassigned from <c>.BaseType</c>" froze one
+/// SPELLING of the walk, and a second spelling already existed in the tree
+/// (<c>IntegerRangeAnalyzer.ResolveBase</c> follows a chain through a prebuilt
+/// map). Requiring alias traversal AND a domain lookup keys on the QUESTION
+/// instead, which catches that shape — verified by simulating it — while
+/// staying narrow enough that a base-type walk or a plain domain lookup does not
+/// land here. The residual above is the honest cost of a textual gate; the claim
+/// is "the known spellings cannot appear silently", not "no fifth consumer is
+/// possible".</para>
 /// </summary>
 public class AliasWalkConvergenceTests
 {
@@ -50,68 +62,52 @@ public class AliasWalkConvergenceTests
         };
 
     /// <summary>
-    /// Private alias walks that remain, with a reason each is not the owner's
-    /// business. A new entry here is the thing this gate exists to catch.
+    /// Every file that BOTH traverses alias declarations AND resolves a variant
+    /// domain — the two things a first-family walk must do — with a reason each
+    /// is not a hand-rolled variant-domain walk.
     /// <para>
-    /// There are two families, and the distinction is the whole point. A
-    /// VARIANT-DOMAIN walk asks "what union does this rename", must cross module
-    /// boundaries, and therefore needs the declaring-scope hand-off — that is
-    /// <see cref="VariantDomains.ResolveThroughAliases"/>'s, and the four
-    /// defects were all in it. A BASE-TYPE walk asks "what primitive does this
-    /// bottom out at"; its destination resolves in every scope (built-in names
-    /// are universal), so the hand-off buys it nothing, and its owner is
-    /// <c>ModuleAnalysis</c> — the binder's documented alias facility — not this
-    /// one. Listing the second family here records that they were examined and
-    /// classified, rather than leaving a reader to wonder whether they were
-    /// missed.
+    /// The axis is the QUESTION, not the spelling. A previous version keyed on
+    /// "a loop variable reassigned from <c>.BaseType</c>", which is only one way
+    /// to write the walk: <c>IntegerRangeAnalyzer.ResolveBase</c> already
+    /// follows a chain through a PREBUILT MAP, assigning nothing from
+    /// <c>.BaseType</c> in a loop, and an equivalent variant-domain walk would
+    /// have passed unnoticed. Requiring both halves in one file keeps the gate
+    /// tight without keying on how the loop is written — a base-type walk has no
+    /// domain lookup, and a plain domain lookup has no alias traversal, so
+    /// neither alone lands here.
     /// </para>
     /// </summary>
-    private static readonly IReadOnlyDictionary<string, (int Sites, string Reason)> AllowedPrivateWalks =
-        new Dictionary<string, (int, string)>(StringComparer.Ordinal)
+    private static readonly IReadOnlyDictionary<string, string> AllowedDomainWalkers =
+        new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            // --- BASE-TYPE family: destination is a primitive. ---
-            ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
-                (3, "base-type family, and its OWNER: ResolveBaseTypeName, AliasChainContains and "
-                    + "the inherited-checks fold are the binder's alias facilities, walked over "
-                    + "its own import-closure index"),
-            ["src/Trulic.Compiler/Analysis/ComparisonOperatorAnalyzer.cs"] =
-                (1, "base-type family: walks to the primitive to judge comparison legality"),
-            ["src/Trulic.Compiler/Analysis/NumericNarrowingAnalyzer.cs"] =
-                (1, "base-type family: walks to the primitive to classify a numeric width"),
-
-            // --- Neither family: different destinations entirely. ---
-            ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
-                (2, "ResolveThroughAliases(name, symbols) answers a DIAGNOSTIC-TEXT question — "
-                    + "'is this non-union field an alias of a union, so the message can say so' — "
-                    + "and ResolveAliasChain answers 'what primitive does this end at' for the "
-                    + "Boolean domain test. Neither resolves a variant domain; the union half of "
-                    + "ResolveSubjectDomain goes through the owner"),
+            ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
+                "the owner itself",
             ["src/Trulic.Compiler/Analysis/TypeChecker.ForeignVariantValues.cs"] =
-                (1, "ResolveContainerShape follows a chain until a type carrying TYPE ARGUMENTS "
-                    + "is reached (`type Amounts: List<Status>`), which is a different "
-                    + "destination from a variant domain"),
+                "routes both walks through the owner; its own remaining loop is ResolveContainerShape, "
+                + "whose destination is a type carrying TYPE ARGUMENTS, not a variant domain",
+            ["src/Trulic.Compiler/Analysis/UfcsRewriter.cs"] =
+                "routes through the owner; its own remaining walk reports the primitive-alias unwrap "
+                + "DEPTH and never resolves a domain",
+            ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
+                "routes the union half of ResolveSubjectDomain through the owner; its two private "
+                + "walks answer a diagnostic-text question and the Boolean-domain terminal",
+            ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
+                "two SEPARATE questions in one file, not one walk: the base-type family "
+                + "(ResolveBaseTypeName / AliasChainContains / inherited checks, all ending at a "
+                + "primitive) and VisibleUnions, which enumerates domains without walking aliases",
+            ["src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs"] =
+                "alias mentions are declaration-kind switch arms collecting exported names; the "
+                + "domain lookup is a single DomainOf per declaration, with no chain",
+            ["src/Trulic.Compiler/CodeGen/ManifestEmitter.cs"] =
+                "alias mentions are an emitted-name index; the domain lookup is a single "
+                + "BuildIndex(...).DomainOf for one union name",
         };
 
     private static readonly Regex OwnerCall = new(
         @"ResolveThroughAliases\s*<", RegexOptions.Compiled);
 
-    /// <summary>
-    /// The signature of a hand-written alias WALK: a loop variable reassigned
-    /// from an alias's <c>BaseType</c>, which is how a chain is followed one hop
-    /// at a time.
-    /// <para>
-    /// Deliberately narrower than "mentions <c>TypeAliasDecl</c>". Nearly every
-    /// analyzer and emitter has a <c>case TypeAliasDecl a:</c> arm in a
-    /// declaration-kind switch — collecting names, formatting source, emitting a
-    /// struct — and none of those follows a chain. Matching those would freeze
-    /// twenty files that have nothing to do with this rule, and a gate that
-    /// broad is one that gets allow-listed into uselessness. An index BUILD
-    /// (<c>map[a.Name] = a.BaseType</c>) is excluded the same way: its
-    /// left-hand side is an indexer, not a loop variable.
-    /// </para>
-    /// </summary>
-    private static readonly Regex PrivateWalk = new(
-        @"(?m)^\s*(?:var\s+)?\w+\s*=\s*[\w.]+\.BaseType\b", RegexOptions.Compiled);
+    private static readonly Regex AliasTraversal = new(@"\.BaseType\b", RegexOptions.Compiled);
+    private static readonly Regex DomainLookup = new(@"\bDomainOf\s*\(", RegexOptions.Compiled);
 
     private static IEnumerable<string> ProductionFiles()
     {
@@ -130,6 +126,12 @@ public class AliasWalkConvergenceTests
             }
         }
     }
+
+    /// <summary>File text with doc comments stripped: the rule is described in
+    /// prose constantly, and only code counts.</summary>
+    private static string CodeOf(string path) =>
+        string.Join("\n", File.ReadAllLines(path)
+            .Where(l => !l.TrimStart().StartsWith("///", StringComparison.Ordinal)));
 
     private static void AssertFrozen(
         IReadOnlyDictionary<string, (int Sites, string Reason)> allowed,
@@ -182,8 +184,38 @@ public class AliasWalkConvergenceTests
         AssertFrozen(AllowedCallers, OwnerCall, "call of the alias-walk owner");
 
     [Fact]
-    public void EveryRemainingPrivateAliasWalk_IsOnTheFrozenList() =>
-        AssertFrozen(AllowedPrivateWalks, PrivateWalk, "hand-written alias walk");
+    public void EveryFileThatCouldHostADomainWalk_IsOnTheFrozenList()
+    {
+        var root = GoldenFile.RepoRoot();
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var rel in ProductionFiles())
+        {
+            var code = CodeOf(Path.Combine(root, rel));
+            if (AliasTraversal.IsMatch(code) && DomainLookup.IsMatch(code))
+                found.Add(rel);
+        }
+
+        var report = new StringBuilder();
+        foreach (var file in found)
+        {
+            if (!AllowedDomainWalkers.ContainsKey(file))
+            {
+                report.AppendLine($"NEW file traverses aliases AND resolves a variant domain: '{file}'.");
+                report.AppendLine("  -> If it walks a chain to a domain, route it through");
+                report.AppendLine("     VariantDomains.ResolveThroughAliases, which owns termination AND");
+                report.AppendLine("     scope continuation. If the two are unrelated questions that merely");
+                report.AppendLine("     share a file, add an entry here saying so.");
+            }
+        }
+
+        foreach (var file in AllowedDomainWalkers.Keys)
+        {
+            if (!found.Contains(file))
+                report.AppendLine($"RETIRED: '{file}' no longer does both — remove its entry.");
+        }
+
+        Assert.True(report.Length == 0, $"Alias-walk convergence drifted:\n{report}");
+    }
 
     [Fact]
     public void TheOwnerThreadsAScope_SoAConsumerCannotIgnoreIt()

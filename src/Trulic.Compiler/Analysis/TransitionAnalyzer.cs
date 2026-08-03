@@ -11,16 +11,52 @@ public static class TransitionAnalyzer
 {
     /// <summary>
     /// The module set and the module being analysed, for the alias walk's
-    /// declaring-scope hand-off. Held per call rather than threaded through
-    /// twelve signatures; set by the module-level entry point and left empty
-    /// for the per-declaration ones, whose walks then stop where they always
-    /// did.
+    /// declaring-scope hand-off. Held in thread-local state rather than threaded
+    /// through twelve signatures — but ESTABLISHED PER CALL by
+    /// <see cref="AliasContext"/>, never merely set.
+    /// <para>
+    /// Setting it in the module entry point alone left it populated afterwards,
+    /// so a standalone-declaration analysis on the same thread read the PREVIOUS
+    /// call's module set and could resolve an alias against stale ASTs — an
+    /// analysis result that depends on call ORDER. That is the CLI-vs-LSP
+    /// divergence class: the language server reuses threads and analyses
+    /// standalone declarations constantly.
+    /// </para>
     /// </summary>
     [ThreadStatic]
     private static IReadOnlyDictionary<string, ModuleDecl>? _moduleLookup;
 
     [ThreadStatic]
     private static string? _consumingModule;
+
+    /// <summary>
+    /// Establishes the alias walk's context for one analysis and restores
+    /// whatever was there before. EVERY public entry point that can reach
+    /// <see cref="ResolveSubjectDomain"/> opens one — the module overload with
+    /// its module set, the standalone overloads with none — so an entry point's
+    /// answer never depends on what ran before it on this thread. Save/restore
+    /// rather than clear, so nesting (a module analysis that reaches a
+    /// per-declaration helper) cannot truncate the outer context.
+    /// </summary>
+    private readonly struct AliasContext : IDisposable
+    {
+        private readonly IReadOnlyDictionary<string, ModuleDecl>? _previousLookup;
+        private readonly string? _previousModule;
+
+        internal AliasContext(IReadOnlyDictionary<string, ModuleDecl>? lookup, string? consumingModule)
+        {
+            _previousLookup = _moduleLookup;
+            _previousModule = _consumingModule;
+            _moduleLookup = lookup;
+            _consumingModule = consumingModule;
+        }
+
+        public void Dispose()
+        {
+            _moduleLookup = _previousLookup;
+            _consumingModule = _previousModule;
+        }
+    }
 
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
         ShapeDecl shape, SymbolTable symbols) =>
@@ -1157,13 +1193,11 @@ public static class TransitionAnalyzer
         var diagnostics = new List<Diagnostic>();
         // The alias walk continues in the module that DECLARED each alias, so
         // it needs the module set. Absent it (single-module tooling) the walk
-        // simply stops at the first hop it cannot resolve locally, which is the
+        // stops at the first hop it cannot resolve locally, which is the
         // behaviour it had before.
-        var moduleLookup = allModules is null
-            ? new Dictionary<string, ModuleDecl>(StringComparer.Ordinal)
-            : (IReadOnlyDictionary<string, ModuleDecl>)UfcsRewriter.BuildModuleLookup(allModules);
-        _moduleLookup = moduleLookup;
-        _consumingModule = module.Name;
+        using var context = allModules is null
+            ? new AliasContext(null, null)
+            : new AliasContext(UfcsRewriter.BuildModuleLookup(allModules), module.Name);
         // Roots are disjoint by construction (a body, a check condition, a
         // rejects payload, a transition target are distinct subtrees), so no
         // match is visited twice.
@@ -1180,6 +1214,9 @@ public static class TransitionAnalyzer
         FunctionDecl func, SymbolTable symbols)
     {
         var diagnostics = new List<Diagnostic>();
+        // No module set: this overload analyses a standalone declaration, and
+        // must answer the same whether or not a module analysis ran before it.
+        using var context = new AliasContext(null, null);
         var paramTypes = FieldScope(func.Params.Select(p => (p.Name, p.Type.Name)));
         foreach (var root in FunctionCodeRoots(func))
             CheckMatchesIn(root, paramTypes, symbols, diagnostics);
@@ -1197,6 +1234,9 @@ public static class TransitionAnalyzer
         ProjectionDecl projection, SymbolTable symbols)
     {
         var diagnostics = new List<Diagnostic>();
+        // No module set: this overload analyses a standalone declaration, and
+        // must answer the same whether or not a module analysis ran before it.
+        using var context = new AliasContext(null, null);
         CheckMatchesIn(projection.InitBlock, ProjectionScope(projection, null), symbols, diagnostics);
         foreach (var handler in projection.Handlers)
             CheckMatchesIn(handler.Body, ProjectionScope(projection, handler), symbols, diagnostics);
@@ -1213,6 +1253,9 @@ public static class TransitionAnalyzer
         IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldDecl> fields, SymbolTable symbols)
     {
         var diagnostics = new List<Diagnostic>();
+        // No module set: this overload analyses a standalone declaration, and
+        // must answer the same whether or not a module analysis ran before it.
+        using var context = new AliasContext(null, null);
         var fieldTypes = FieldScope(fields.Select(f => (f.Name, f.Type.Name)));
         foreach (var root in CheckClauseRoots(checks))
             CheckMatchesIn(root, fieldTypes, symbols, diagnostics);
