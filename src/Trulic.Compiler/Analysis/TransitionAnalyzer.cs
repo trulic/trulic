@@ -1878,7 +1878,15 @@ public static class TransitionAnalyzer
             return;
 
         // Name the closer the author wrote, so the warning points at what to
-        // delete: a wildcard names itself, a Boolean pair names both its arms.
+        // delete. A wildcard names its own arm exactly. A Boolean pair names the
+        // RANGE it completes in, not the two arms: the pair need not be
+        // adjacent, and guarded arms can sit between them, so `arms 1-N` is the
+        // span containing the cover rather than a pointer at the two literals.
+        // Naming them individually would be better and is deliberately not done
+        // here — the rendered text is snapshot-locked, and moving those goldens
+        // is not worth it for wording. Stated rather than implied, because a
+        // comment promising precision the string does not deliver is the defect
+        // this PR removed twice elsewhere (#602 review round 8).
         var reason = IsWildcard(match.Arms[closingIndex].Pattern)
             ? $"arm {closingIndex + 1} is a wildcard (_) that matches all values"
             : $"arms 1-{closingIndex + 1} already cover both Boolean values (true and false)";

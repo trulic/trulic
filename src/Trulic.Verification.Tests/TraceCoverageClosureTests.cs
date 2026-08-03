@@ -102,6 +102,65 @@ public class TraceCoverageClosureTests
     }
 
     [Fact]
+    public void DuplicateModuleName_ReportsOncePerFunction_AndTakesTheFirst()
+    {
+        // #602 review round 8. The LSP passes every tracked document, so a
+        // workspace holding two files that declare the same module — mid-edit,
+        // or genuinely duplicated — reaches this checker. Each `ModuleDecl` was
+        // rewritten and walked separately, so one function produced the same
+        // TRULIC3005 twice for one FQN.
+        //
+        // The two copies differ in the only thing the requirement is computed
+        // from — the BODY. The first has nine live arms and owes four distinct
+        // traces; the second has two and owes one, which `Check` skips outright.
+        // So this discriminates in both directions: iterating the input list
+        // reports twice, and LAST-wins reports not at all. An earlier version of
+        // this test varied the verify-row count instead, which the requirement
+        // does not read, and it stayed green under last-wins — the same
+        // could-not-fail defect this PR corrected three times.
+        //
+        // First-wins is `ImportGraphAnalyzer`'s and
+        // `UfcsRewriter.BuildModuleLookup`'s rule, so this is the codebase
+        // answering "which duplicate is the real module?" once rather than
+        // twice.
+        var first = TrulicParser.Parse(
+            "module Probe.Dup\n\n"
+            + "pure Pick(n: Integer, p: Boolean): Integer\n"
+            + "  verify \"row 1\" {\n    (1, false) == 1\n  }\n"
+            + "  verify \"row 2\" {\n    (2, false) == 2\n  }\n"
+            + "{\n" + IntegerNineArmMatch + "}\n");
+        var second = TrulicParser.Parse(
+            "module Probe.Dup\n\n"
+            + "pure Pick(n: Integer, p: Boolean): Integer\n"
+            + "  verify \"row 1\" {\n    (1, false) == 1\n  }\n"
+            + "{\n"
+            + "  return match n {\n    1 => 1\n    _ => 9\n  };\n"
+            + "}\n");
+
+        var diagnostics = TraceCoverageChecker.Check(
+            [first, second],
+            TwoDistinctRows("Probe.Dup.Pick"));
+
+        Assert.Single(diagnostics, d => d.Diagnostic.Code == "TRULIC3005");
+    }
+
+    /// <summary>Nine arms over an Integer subject: nothing closes the match, so
+    /// every arm stays live and the requirement genuinely exceeds two traces.</summary>
+    private const string IntegerNineArmMatch = """
+          return match n {
+            1 => 1
+            2 => 2
+            _ when p => 3
+            _ when p => 4
+            _ when p => 5
+            _ when p => 6
+            _ when p => 7
+            _ when p => 8
+            _ => 9
+          };
+        """;
+
+    [Fact]
     public void ResolvableModuleWithARealShortfall_StillReports()
     {
         // The anti-vacuity control. Same nine-arm shape, no imports at all, and

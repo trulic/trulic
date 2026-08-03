@@ -72,9 +72,16 @@ public static class TraceCoverageChecker
         // over arms codegen drops. That is the partial-input problem this guard
         // exists to refuse, one level further down; a predicate that cannot tell
         // when it is unable to stand behind an answer is not a guard.
+        // FIRST-wins on a duplicate module name, matching `ImportGraphAnalyzer`
+        // and `UfcsRewriter.BuildModuleLookup` (#602 review round 8). This map
+        // was last-wins, which made two components answer "which duplicate is
+        // the real module?" differently — the two-models-of-one-question shape
+        // this PR has now removed four times, and there is no reason to leave a
+        // fifth behind in the code it just added.
         var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
         foreach (var m in modules)
-            byName[m.Name] = m;
+            if (!byName.ContainsKey(m.Name))
+                byName[m.Name] = m;
 
         var resolvable = new HashSet<string>(byName.Keys, StringComparer.Ordinal);
         bool changed;
@@ -97,7 +104,12 @@ public static class TraceCoverageChecker
         }
         while (changed);
 
-        modules = modules
+        // Iterate the DEDUPED modules, not the input list. Two `ModuleDecl`s
+        // sharing a name were each rewritten and walked, so one function
+        // produced two identical TRULIC3005 diagnostics for one FQN — reachable
+        // from the LSP, which passes every tracked document and can hold two
+        // files declaring the same module mid-edit.
+        modules = byName.Values
             .Where(m => resolvable.Contains(m.Name))
             .Select(m => UfcsRewriter.RewriteModule(m, allModules: modules))
             .ToList();
