@@ -17,4 +17,5 @@
 620-alias-index-scope
 620-alias-of-error-table-column
 620-alias-of-union-match-subject
+620-selective-alias-hidden-base
 646-variant-value-subject

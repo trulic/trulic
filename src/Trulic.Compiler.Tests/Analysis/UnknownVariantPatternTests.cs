@@ -584,6 +584,98 @@ public class UnknownVariantPatternTests
         Assert.Contains("not a variant of 'Ev'", diag.Message, StringComparison.Ordinal);
     }
 
+    // -----------------------------------------------------------------------
+    // An alias chain continues in the ALIAS DECLARATION's scope (#620 review
+    // round 5). An import filter says what the consumer may SPELL; it has no
+    // vote on how a type it can already name unfolds.
+    // -----------------------------------------------------------------------
+
+    private const string AliasLib = """
+        module A.Lib
+        union Other {
+          Nix
+        }
+        union Status {
+          Draft
+          Active(Level: Integer)
+        }
+        type SA: Status
+        """;
+
+    [Fact]
+    public void SelectivelyImportedAlias_WhoseBaseUnionIsHidden_StillResolves()
+    {
+        // `Status` is not imported, so resolving the chain in the CONSUMER's
+        // scope found nothing and the rule declined — while the emitter, once
+        // fixed, resolved it. Both must reach the same union.
+        var diag = Assert.Single(AnalyzeTwoModules("""
+            module Z.Consumer
+            import A.Lib { SA }
+            pure F(s: SA): Integer {
+              return match s {
+                Bogus => 0
+                _ => 1
+              };
+            }
+            """, AliasLib));
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diag.Code);
+        Assert.Contains("not a variant of 'Status'", diag.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void SelectivelyImportedAlias_HiddenBase_DeclaredVariant_StaysSilent()
+    {
+        // The silence twin: the legal arms over the same subject.
+        Assert.Empty(AnalyzeTwoModules("""
+            module Z.Consumer
+            import A.Lib { SA }
+            pure F(s: SA): Integer {
+              return match s {
+                Draft => 0
+                Active(k) => k
+                _ => 1
+              };
+            }
+            """, AliasLib));
+    }
+
+    [Fact]
+    public void SelectivelyImportedAlias_HiddenBase_ForeignVariant_IsStillForeign()
+    {
+        // The partition survives the wider scope: a variant of a DIFFERENT
+        // union the consumer can see is foreign, not unknown.
+        var diag = Assert.Single(AnalyzeTwoModules("""
+            module Z.Consumer
+            import A.Lib { SA, Other }
+            pure F(s: SA): Integer {
+              return match s {
+                Nix => 0
+                _ => 1
+              };
+            }
+            """, AliasLib));
+        Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, diag.Code);
+    }
+
+    [Fact]
+    public void AnAliasTheConsumerCannotSpell_IsNotResolvedThroughAnyPath()
+    {
+        // THE OVER-CORRECTION GUARD. Following the chain in the declaring
+        // module's scope must not become "resolve anything in any module".
+        // Nothing is imported here, so `SA` names nothing the consumer can
+        // reach and the rule has no subject at all — no diagnostic, and in the
+        // full pipeline the program is refused as TRULIC2001 before codegen.
+        Assert.Empty(AnalyzeTwoModules("""
+            module Z.Consumer
+            pure F(s: SA): Integer {
+              return match s {
+                Bogus => 0
+                _ => 1
+              };
+            }
+            """, AliasLib));
+    }
+
     [Fact]
     public void ImplicitImportAliasPrefix_IsJudged()
     {
