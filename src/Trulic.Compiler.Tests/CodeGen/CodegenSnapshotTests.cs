@@ -97,6 +97,7 @@ public class CodegenSnapshotTests
     [InlineData("ufcs-emit-target")]
     [InlineData("match-destructure")]
     [InlineData("match-arm-shadow")]
+    [InlineData("match-boolean-exhaustive")]
     public void CodegenForm_MatchesGolden(string form)
     {
         var module = ParseAndAnalyze(ReadFixture(form));

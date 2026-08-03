@@ -296,18 +296,28 @@ internal static class UfcsRewriter
         }
 
         _codeGenPath = symbols is null;
+
+        // Index alias names across every visible module (aliases are often
+        // declared in a shared module and used cross-module). Built on BOTH
+        // paths: every OTHER reader of this index additionally gates on
+        // `_codeGenPath` / `_csharpEmissionPath`, but the Boolean-subject
+        // annotation (#602) is read by the ANALYSIS-path consumers of
+        // `MatchArmSubsumption.LiveArms` too (the dead-arm warning, the
+        // complexity/trace counters), and those must agree with the emitter arm
+        // for arm. On the symbol-table path `allModules` is not supplied, so the
+        // index holds this module's own aliases only — a cross-module
+        // `type Flag: Boolean` leaves the annotation unset there, which is the
+        // conservative answer, not a wrong one.
+        var aliasSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
+        var aliasBase = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        foreach (var m in aliasSource)
+            foreach (var a in m.Declarations.OfType<TypeAliasDecl>())
+                if (!aliasBase.ContainsKey(a.Name)) // first-wins on duplicate names
+                    aliasBase[a.Name] = a.BaseType;
+        _aliasBaseByName = aliasBase;
+
         if (symbols is null)
         {
-            // Index alias names across every visible module (aliases are
-            // often declared in a shared module and used cross-module).
-            var aliasSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
-            var aliasBase = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
-            foreach (var m in aliasSource)
-                foreach (var a in m.Declarations.OfType<TypeAliasDecl>())
-                    if (!aliasBase.ContainsKey(a.Name)) // first-wins on duplicate names
-                        aliasBase[a.Name] = a.BaseType;
-            _aliasBaseByName = aliasBase;
-
             // Index every visible variant domain — the module itself plus its
             // *direct* imports only (imports are not transitive, and each
             // import's type filter is honored), via the single variant-domain
@@ -980,6 +990,10 @@ internal static class UfcsRewriter
                     && _unionVariants.TryGetValue(subjectType.Name, out var vs) ? vs : null;
                 return match with
                 {
+                    // #602: the emitter cannot see declared types, so the one
+                    // pass that already resolved this subject records whether it
+                    // is Boolean — the only domain a C# switch can exhaust.
+                    SubjectIsBoolean = subjectType is not null && ResolvesToBoolean(subjectType),
                     Subject = RewriteMatchSubject(match, subjectType, scope, functionsByName, typeFieldsByName),
                     Arms = match.Arms
                         .Select(arm =>
@@ -1188,6 +1202,31 @@ internal static class UfcsRewriter
                     ? thenType
                     : null;
             }
+            // The Boolean-producing forms (#602). A comparison, a logical
+            // connective, a negation and a Boolean literal all denote Boolean by
+            // the language's own typing rules — no lookup, no inference — so a
+            // computed match subject (`match (n > 0)`) and a `let`-bound
+            // predicate can be typed positively rather than declined.
+            //
+            // Deliberately Boolean-only: this resolver also decides UFCS
+            // receivers and decision-table column types, so typing every literal
+            // kind and arithmetic result here would move lowering decisions
+            // across the whole codebase for no question anyone is asking. The
+            // arithmetic widening rules live in
+            // `Binding/ExpressionTypes.ResolveDeclaredType`, which owns that
+            // question for the binder's consumers.
+            //
+            // Both spellings of each connective, as `CommonEmitter.MapOperator`
+            // accepts: a surface spelling one of them knows and the other does
+            // not is exactly how a `let`-bound predicate would silently lose its
+            // type.
+            case BinaryExpr binary when IsComparisonOperator(binary.Operator)
+                    || binary.Operator is "and" or "&&" or "or" or "||":
+                return BooleanType(binary.Location);
+            case UnaryExpr { Operator: "not" or "!" } notExpr:
+                return BooleanType(notExpr.Location);
+            case LiteralExpr { Kind: LiteralKind.Boolean } literal:
+                return BooleanType(literal.Location);
             default:
                 return null;
         }
@@ -1341,6 +1380,43 @@ internal static class UfcsRewriter
 
     private static bool IsComparisonOperator(string op) =>
         op is "==" or "!=" or "<" or "<=" or ">" or ">=";
+
+    /// <summary>The <c>Boolean</c> type at an expression's own location, so a
+    /// derived type carries the span of the expression it came from.</summary>
+    private static TypeRef BooleanType(SourceLocation location) =>
+        TypeRef.Simple("Boolean", location);
+
+    /// <summary>
+    /// Whether a declared type is <c>Boolean</c>, following its alias chain
+    /// (<c>type Flag: Boolean</c>) to the base — the same walk
+    /// <see cref="AliasUnwrapDepth"/> makes, and the same one
+    /// <c>TransitionAnalyzer.ResolveSubjectDomain</c> makes over the symbol
+    /// table, so an alias-typed match subject is recognised identically by
+    /// TRULIC2097 and by codegen. A generic instantiation
+    /// (<c>Option&lt;Boolean&gt;</c>) is NOT Boolean: its emitted scrutinee is
+    /// the wrapper, which no pair of literal patterns exhausts.
+    /// </summary>
+    private static bool ResolvesToBoolean(TypeRef type)
+    {
+        if (type.TypeArgs.Count > 0)
+            return false;
+        var current = type.Name;
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        while (visited.Add(current))
+        {
+            if (string.Equals(current, "Boolean", StringComparison.Ordinal))
+                return true;
+            if (_aliasBaseByName is null || !_aliasBaseByName.TryGetValue(current, out var baseType))
+                return false;
+            // A refined alias over Boolean still emits `bool` after the `.Value`
+            // unwrap RewriteMatchSubject applies for literal patterns, so the
+            // chain is followed regardless of refinement.
+            if (baseType.TypeArgs.Count > 0)
+                return false;
+            current = baseType.Name;
+        }
+        return false;
+    }
 
     /// <summary>
     /// For a comparison against a constrained alias, unwrap the alias operand to

@@ -503,6 +503,132 @@ public class EmittedCodeExecutionTests
         Assert.Equal(2, (int)cafe!.Invoke(null, new object[] { 1 })!);
     }
 
+    /// <summary>
+    /// #602: a Boolean subject covered by unguarded <c>true</c> and
+    /// <c>false</c> arms exhausts the emitted C# switch, so the emitter drops
+    /// both the fallback and any later arm. Compiling is only half the claim —
+    /// the arms that survive must still compute what the source says, and a
+    /// dropped arm must be one that could never have fired. Both directions are
+    /// asserted on VALUES, over the whole input domain (a Boolean has two
+    /// members, so this is exhaustive, not a sample).
+    /// </summary>
+    [Fact]
+    public void BooleanPairMatch_ExecutesEveryArm_AndTheDeadGuardedArmNeverFires()
+    {
+        var assembly = LoadProject("""
+            module Test.BoolExhaustive
+
+            pure Pick(n: Boolean): Integer
+              verify "both literals" {
+                (true) == 1
+                (false) == 2
+              }
+            {
+              return match n {
+                true => 1
+                false => 2
+              };
+            }
+
+            pure PickGuardedExtra(n: Boolean, p: Boolean): Integer
+              verify "the guarded arm is dead" {
+                (true, false) == 1
+                (false, true) == 2
+              }
+            {
+              return match n {
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+
+            pure Route(n: Boolean): Integer
+              verify "statement-shaped pair" {
+                (true) == 1
+                (false) == 2
+              }
+            {
+              match n {
+                true => { return 1; }
+                false => { return 2; }
+              };
+            }
+            """);
+
+        var functions = assembly.GetType("Test.BoolExhaustive.BoolExhaustiveFunctions");
+        Assert.NotNull(functions);
+        var pick = functions!.GetMethod("Pick", BindingFlags.Public | BindingFlags.Static)!;
+        var guarded = functions.GetMethod("PickGuardedExtra", BindingFlags.Public | BindingFlags.Static)!;
+        var route = functions.GetMethod("Route", BindingFlags.Public | BindingFlags.Static)!;
+
+        Assert.Equal(1L, (long)pick.Invoke(null, [true])!);
+        Assert.Equal(2L, (long)pick.Invoke(null, [false])!);
+
+        // The whole 2x2 domain: the dropped `_ when p` arm's body (3) must be
+        // unreachable for EVERY input, including the two where its guard holds.
+        Assert.Equal(1L, (long)guarded.Invoke(null, [true, true])!);
+        Assert.Equal(1L, (long)guarded.Invoke(null, [true, false])!);
+        Assert.Equal(2L, (long)guarded.Invoke(null, [false, true])!);
+        Assert.Equal(2L, (long)guarded.Invoke(null, [false, false])!);
+
+        Assert.Equal(1L, (long)route.Invoke(null, [true])!);
+        Assert.Equal(2L, (long)route.Invoke(null, [false])!);
+    }
+
+    /// <summary>
+    /// The silence twin of the test above: one literal covers half a Boolean, so
+    /// the fallback is REACHABLE and must still be emitted. Asserted by
+    /// executing the uncovered input and demanding the defined host exception
+    /// — a fallback that had been dropped would compile (with a warning) and
+    /// throw <c>SwitchExpressionException</c> instead.
+    /// </summary>
+    [Fact]
+    public void SingleLiteralMatch_KeepsTheFallback_AndThrowsOnTheUncoveredValue()
+    {
+        var assembly = LoadProject("""
+            module Test.BoolPartial
+
+            pure Pick(n: Boolean): Integer
+              verify "single literal" {
+                (true) == 1
+              }
+            {
+              return match n {
+                true => 1
+              };
+            }
+            """);
+
+        var pick = assembly.GetType("Test.BoolPartial.BoolPartialFunctions")!
+            .GetMethod("Pick", BindingFlags.Public | BindingFlags.Static)!;
+
+        Assert.Equal(1L, (long)pick.Invoke(null, [true])!);
+        var thrown = Assert.Throws<TargetInvocationException>(() => pick.Invoke(null, [false]));
+        var inner = Assert.IsType<InvalidOperationException>(thrown.InnerException);
+        Assert.Equal("Non-exhaustive match", inner.Message);
+    }
+
+    /// <summary>
+    /// Emits through <see cref="CodeGenPipeline.EmitProject"/> — the path
+    /// production compiles, domain code AND verification manifests — so a
+    /// manifest-only emission defect cannot pass by being invisible to a
+    /// per-declaration emit.
+    /// </summary>
+    private static Assembly LoadProject(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var analysisErrors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(analysisErrors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        return CompileEmitted(
+            CodeGenPipeline.EmitProject([module], ["Module.trulic"], config: null).ToList());
+    }
+
     private static MethodInfo LoadFunction(string source, string functionsTypeName, string methodName)
     {
         var assembly = LoadAssembly(source);

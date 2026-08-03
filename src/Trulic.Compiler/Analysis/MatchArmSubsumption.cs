@@ -14,53 +14,120 @@ namespace Trulic.Compiler.Analysis;
 /// executes — an arm the emitter drops must be one the analyzer flags and one the
 /// obligation count excludes, so codegen never silently deletes a live arm and
 /// the trace-coverage requirement never exceeds what the emitted code can produce.
+/// <para>
+/// It answers three related but distinct questions, and keeping them apart is
+/// the point: <see cref="ClosingArmIndex"/> — where do the arms stop being
+/// reachable; <see cref="ClosedByUnguardedArms"/> — is the TRULIC match total;
+/// and <see cref="ExhaustsEmittedSwitch"/> — is the emitted C# switch total. The
+/// last two genuinely differ, because a full variant cover closes a Trulic match
+/// but not a C# one (#602).
+/// </para>
 /// </summary>
 internal static class MatchArmSubsumption
 {
     /// <summary>
     /// The arms actually emitted, dropping statically-unreachable ones: an arm
-    /// after an unguarded wildcard, or an arm whose variant an earlier
-    /// <b>unguarded total</b> arm of the same variant already matches in full.
-    /// These are exactly the arms flagged dead by TRULIC2049 (wildcard-shadowed)
-    /// and TRULIC2086 (variant-duplicate). Original arm indices are preserved so
-    /// branch-outcome ids stay stable. Literal collisions are never dropped here
-    /// — they are refused up front (TRULIC2087, fail-closed).
+    /// past the point the match CLOSES (<see cref="ClosingArmIndex"/>), or an
+    /// arm whose variant an earlier <b>unguarded total</b> arm of the same
+    /// variant already matches in full. These are exactly the arms flagged dead
+    /// by TRULIC2049 (past the closer) and TRULIC2086 (variant-duplicate).
+    /// Original arm indices are preserved so branch-outcome ids stay stable.
+    /// Literal collisions are never dropped here — they are refused up front
+    /// (TRULIC2087, fail-closed).
     /// </summary>
     public static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match)
     {
         var live = new List<(MatchArm Arm, int Index)>();
-        var sawUnguardedWildcard = false;
+        var closingIndex = ClosingArmIndex(match);
         var coveredVariants = new HashSet<string>(System.StringComparer.Ordinal);
         for (int i = 0; i < match.Arms.Count; i++)
         {
             var arm = match.Arms[i];
-            if (sawUnguardedWildcard)
+            if (closingIndex >= 0 && i > closingIndex)
                 continue;
 
-            var isWildcard = ExpressionTypes.IsWildcard(arm.Pattern);
             var variant = VariantName(arm.Pattern);
             if (variant is not null && coveredVariants.Contains(variant))
                 continue;
 
             live.Add((arm, i));
 
-            if (arm.Guard is null)
-            {
-                if (isWildcard)
-                    sawUnguardedWildcard = true;
-                // Only an unguarded *total* variant pattern subsumes later arms;
-                // a partial destructuring (`Rect { Width: 1 }`) matches only its
-                // subset, so a later arm on the same variant stays reachable.
-                else if (variant is not null && IsTotalVariantPattern(arm.Pattern))
-                    coveredVariants.Add(variant);
-            }
+            // Only an unguarded *total* variant pattern subsumes later arms;
+            // a partial destructuring (`Rect { Width: 1 }`) matches only its
+            // subset, so a later arm on the same variant stays reachable.
+            if (arm.Guard is null && variant is not null && IsTotalVariantPattern(arm.Pattern))
+                coveredVariants.Add(variant);
         }
         return live;
     }
 
     /// <summary>
+    /// The index of the arm that CLOSES the match — after which no later arm can
+    /// ever fire, whatever the values — or <c>-1</c> when nothing closes it.
+    /// The single owner of the "everything after here is dead" boundary, shared
+    /// by <see cref="LiveArms"/> (which drops those arms), by
+    /// <see cref="ReachablePrefix"/> (which stops there, so the redundancy
+    /// checks never double-diagnose an already-dead arm) and by
+    /// <c>TransitionAnalyzer</c>'s TRULIC2049, which reports them — the emitter
+    /// must never drop an arm the analyzer leaves unflagged.
+    /// <para>
+    /// Two closers, both decidable, and both a PREFIX property (the boundary is
+    /// the arm at which the closer completes): an unguarded wildcard <c>_</c>,
+    /// and — when the subject is Boolean (<see cref="MatchExpr.SubjectIsBoolean"/>)
+    /// — the later of an unguarded <c>true</c> and an unguarded <c>false</c>
+    /// arm. A full unguarded variant cover deliberately does NOT close the match
+    /// here: it closes it in Trulic, but the emitted C# switch still needs its
+    /// fallback (a type pattern does not match null), so treating it as a closer
+    /// would drop arms the emitted switch keeps.
+    /// </para>
+    /// </summary>
+    public static int ClosingArmIndex(MatchExpr match)
+    {
+        var sawTrue = false;
+        var sawFalse = false;
+        for (var i = 0; i < match.Arms.Count; i++)
+        {
+            var arm = match.Arms[i];
+            // A guard is an arbitrary runtime predicate: a guarded arm may fail
+            // to fire, so it never closes anything.
+            if (arm.Guard is not null)
+                continue;
+
+            if (ExpressionTypes.IsWildcard(arm.Pattern))
+                return i;
+
+            if (match.SubjectIsBoolean && arm.Pattern is LiteralExpr { Kind: LiteralKind.Boolean } lit)
+            {
+                if (string.Equals(lit.RawValue, "true", System.StringComparison.Ordinal))
+                    sawTrue = true;
+                else if (string.Equals(lit.RawValue, "false", System.StringComparison.Ordinal))
+                    sawFalse = true;
+                if (sawTrue && sawFalse)
+                    return i;
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>
+    /// Whether the C# <c>switch</c> the emitter builds from this match is
+    /// already EXHAUSTIVE over its scrutinee, so appending the synthesised
+    /// <c>_ =&gt; throw new InvalidOperationException("Non-exhaustive match")</c>
+    /// arm would be an unreachable pattern Roslyn refuses (CS8510, #602).
+    /// <para>
+    /// Asks <see cref="ClosedByUnguardedArms"/> — the owner — with no variant
+    /// domain, because a variant cover does not exhaust the emitted switch:
+    /// the arms are type patterns over the union's backing records and <c>_</c>
+    /// still catches null, so the fallback is reachable and load-bearing there.
+    /// Boolean is the one domain both languages agree is exhausted.
+    /// </para>
+    /// </summary>
+    public static bool ExhaustsEmittedSwitch(MatchExpr match) =>
+        ClosedByUnguardedArms(match, subjectVariants: null, subjectIsBoolean: false);
+
+    /// <summary>
     /// The reachable prefix of a match: every arm up to and <b>including</b> the
-    /// first unguarded wildcard (which catches all remaining values). Arms after
+    /// one that closes it (<see cref="ClosingArmIndex"/>). Arms after
     /// it are statically dead — already reported by TRULIC2049 and dropped by
     /// <see cref="LiveArms"/> — so redundancy (TRULIC2086) and literal-collision
     /// (TRULIC2087) diagnostics scan only this prefix and never double-diagnose an
@@ -69,11 +136,11 @@ internal static class MatchArmSubsumption
     /// </summary>
     public static IEnumerable<(MatchArm Arm, int Index)> ReachablePrefix(MatchExpr match)
     {
+        var closingIndex = ClosingArmIndex(match);
         for (int i = 0; i < match.Arms.Count; i++)
         {
-            var arm = match.Arms[i];
-            yield return (arm, i);
-            if (arm.Guard is null && ExpressionTypes.IsWildcard(arm.Pattern))
+            yield return (match.Arms[i], i);
+            if (i == closingIndex)
                 yield break;
         }
     }
@@ -165,6 +232,16 @@ internal static class MatchArmSubsumption
         // first allocated a list (and a closure) per match to serve three
         // separate scans (Copilot, PR #608). Indexed access, not `foreach`:
         // `Arms` is an IReadOnlyList, so an enumerator would box.
+
+        // Two positive determinations of the same fact, unioned in ONE place so
+        // no consumer has to pick between them: the caller's, resolved from the
+        // symbol table (TRULIC2097), and the annotation the rewriter records
+        // when it types the subject (#602). Neither ever asserts "not Boolean" —
+        // `false` means "not determined" on both sides — so the union is sound
+        // whenever either side answers, and no caller can see one and miss the
+        // other.
+        subjectIsBoolean |= match.SubjectIsBoolean;
+
         var wantVariants = subjectVariants is { Count: > 0 };
         HashSet<string>? covered = null;
         var sawTrue = false;

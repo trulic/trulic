@@ -133,7 +133,33 @@ public record MatchExpr(
     AstNode Subject,
     IReadOnlyList<MatchArm> Arms,
     SourceLocation Location
-) : AstNode(Location);
+) : AstNode(Location)
+{
+    /// <summary>
+    /// Whether the subject's declared type <b>positively</b> resolves — through
+    /// its alias chain — to <c>Boolean</c> (#602). Never written by the parser:
+    /// it is a derived annotation set by <see cref="Analysis.UfcsRewriter"/>,
+    /// the one pass that already types a match subject (it needs the type to
+    /// qualify bare variant patterns), so no consumer has to re-derive it.
+    /// <para>
+    /// Boolean is the only Trulic domain a C# <c>switch</c> can EXHAUST: two
+    /// unguarded literal arms close it, at which point both the arms after them
+    /// and the emitter's synthesised <c>_ =&gt; throw</c> fallback are patterns
+    /// Roslyn refuses as unreachable (CS8510 / CS8120). A union cover does not
+    /// close a C# switch — its arms are type patterns, and <c>_</c> still
+    /// catches null — so the fallback stays load-bearing there and no annotation
+    /// is needed.
+    /// </para>
+    /// <para>
+    /// <c>false</c> means "not determined", never "determined not Boolean":
+    /// every consumer's <c>false</c> behaviour is the conservative one it had
+    /// before the annotation existed, so a path that cannot type its subject
+    /// (an unresolvable computed expression, a cross-module alias on the
+    /// symbol-table path) declines rather than guessing.
+    /// </para>
+    /// </summary>
+    public bool SubjectIsBoolean { get; init; }
+}
 
 public record MatchArm(
     AstNode Pattern,

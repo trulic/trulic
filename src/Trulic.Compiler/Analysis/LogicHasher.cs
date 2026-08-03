@@ -209,6 +209,15 @@ public static class LogicHasher
         "ConjectureBlocks",
         "Examples",
         "Fulfills",
+        // A DERIVED annotation, not source content (#602): UfcsRewriter records
+        // whether it typed a match subject as Boolean, and this hasher runs over
+        // that same rewritten AST. Every input the annotation is derived from is
+        // already hashed — the subject expression here, and the declaration that
+        // gives it its type either here too or through the reference graph — so
+        // folding the annotation in would only add a one-time invalidation of
+        // every cached claim whose logic contains a `match`, for no change in
+        // logic.
+        "SubjectIsBoolean",
     };
 
     /// <summary>
