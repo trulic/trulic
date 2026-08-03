@@ -1,4 +1,5 @@
 592-unknown-variant-arm
+592-unknown-variant-qualified
 593-alias-qualified-reject
 593-example-block-arm-binder
 593-example-block-instance-member
@@ -9,3 +10,5 @@
 602-boolean-match-unreachable-fallback
 612-foreign-variant-value-position
 613-error-typed-match-subject
+620-alias-of-error-table-column
+620-alias-of-union-match-subject
