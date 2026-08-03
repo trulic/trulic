@@ -2358,6 +2358,8 @@ match s {                      // s: StatusAlias
 
 The same holds for an alias over an `error` union and for an alias-typed `table` column.
 
+**One boundary, and it is not a matching one.** Matching resolves through as many alias hops as the chain has, but a **value** cannot yet be produced for a type more than one hop from its base: C# does not chain user-defined implicit conversions, so passing `Status.Draft` where a `type SB: SA` over `type SA: Status` is required fails with a raw `CS1503` from the host compiler. Measured identical for an ordinary call argument with no `match` anywhere, so the limit constrains **construction**, not matching — but it is reached by a two-hop match in practice, because the `verify` rows that would exercise one have to construct the subject. Tracked as `#630`.
+
 **Ordered first-match.** Arms evaluate strictly top-to-bottom and the **first** arm whose pattern matches — and whose guard, if any, holds — wins; no later arm is consulted. This one rule governs *every* arm, guarded or not:
 
 - An arm's **pattern is tested first, then its guard**. A guard (`when cond`) is an ordinary boolean expression over the values the pattern bound; it never re-selects the arm, it only vetoes it.
