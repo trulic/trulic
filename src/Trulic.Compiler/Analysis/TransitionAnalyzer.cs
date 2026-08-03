@@ -1739,11 +1739,16 @@ public static class TransitionAnalyzer
                 // two DIFFERENT declarations sharing a simple name must count
                 // as ambiguous, so the inference declines instead of silently
                 // attributing the match to a union the author never named.
-                // Behaviour is unchanged today — this scan reads the CONSUMER's
-                // visible types and a module cannot legally see two same-named
-                // unions (TRULIC2082) — so this states the intent rather than
-                // fixing a live defect; it is the comparison that stays right
-                // if that ever becomes reachable.
+                //
+                // Behaviour is unchanged today, and for a reason specific to
+                // this loop: BOTH compared domains come from the same
+                // `symbols.AllTypes` — one module's own name table — where a
+                // second same-named type is refused (TRULIC2003 against a local
+                // declaration, TRULIC2082 between two imports). That is NOT the
+                // pattern rule's situation, where the subject arrives from
+                // another module's scope through an alias and the pair really
+                // can straddle two declarations. So this states the intent
+                // rather than fixing a live defect.
                 if (onlyCandidate is not null && !onlyCandidate.SameAs(candidate))
                     return null;
                 onlyCandidate = candidate;

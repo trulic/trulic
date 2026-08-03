@@ -220,31 +220,47 @@ public class SameNamedUnionIdentityE2ETests
     }
 
     /// <summary>
-    /// The premise the rest of this batch reasons from, made a test rather than
-    /// an assumption: a collision can only reach a lookup that resolves in
-    /// ANOTHER module's scope. A module's own visible types never hold two
-    /// same-named unions, because importing the name twice is TRULIC2082 —
-    /// under a plain import and under a module alias alike, since aliasing the
-    /// MODULE does not rename the members it brings in.
+    /// What ONE module's name table can hold, measured across every spelling —
+    /// import-vs-import AND local-declaration-vs-import, which resolve by
+    /// different paths and are refused under different codes. This is the
+    /// premise behind every scan over <c>SymbolTable.AllTypes</c>
+    /// (<c>AllTypes =&gt; _types.Values</c>, one module's own dictionary), so it
+    /// is measured rather than assumed.
     /// <para>
-    /// Every scan over <c>SymbolTable.AllTypes</c> depends on this: the bare
-    /// pattern scan in <c>ForeignVariantPatternAnalyzer</c> and the
-    /// superset-union subject inference in <c>TransitionAnalyzer</c> both
-    /// enumerate the consumer's visible types, so neither can meet the case the
-    /// qualified path had to be taught. If this ever stops holding, those two
-    /// need the same treatment and this test is where it shows.
+    /// The two rows carrying <c>null</c> are the CONTROL: they must be
+    /// ACCEPTED. Without them "rejected" is measured against nothing, and a
+    /// fixture typo would satisfy every row.
+    /// </para>
+    /// <para>
+    /// What this does NOT license: the pattern rule's subject does not come
+    /// from this table — see
+    /// <see cref="BarePattern_WhenTheSubjectsUnionSharesALocalUnionsName_QualifiesBothSides"/>.
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("import Probe.Left\nimport Probe.Right")]
-    [InlineData("import Probe.Left\nimport Probe.Right as R")]
-    [InlineData("import Probe.Left { Status }\nimport Probe.Right { Status }")]
-    public void SameNamedUnionsCannotBothBeVisible(string imports)
+    // import vs import — the second import is refused.
+    [InlineData("import Probe.Left\nimport Probe.Right", false, DiagnosticCodes.CrossImportCollision)]
+    [InlineData("import Probe.Left\nimport Probe.Right as R", false, DiagnosticCodes.CrossImportCollision)]
+    [InlineData("import Probe.Left { Status }\nimport Probe.Right { Status }", false, DiagnosticCodes.CrossImportCollision)]
+    // local declaration vs import — a DIFFERENT path, and a different code: the
+    // local declaration is not shadowed, the import is refused against it.
+    [InlineData("import Probe.Right", true, DiagnosticCodes.DuplicateDeclaration)]
+    [InlineData("import Probe.Right as R", true, DiagnosticCodes.DuplicateDeclaration)]
+    [InlineData("import Probe.Right { Status }", true, DiagnosticCodes.DuplicateDeclaration)]
+    // CONTROLS, which must be accepted — otherwise the rows above are satisfied
+    // by any refusal at all.
+    [InlineData("import Probe.Left", false, null)]
+    [InlineData("", true, null)]
+    public void OneModuleNeverHoldsTwoSameNamedUnions(
+        string imports, bool declareLocally, string? expected)
     {
+        var local = declareLocally ? "union Status {\n  Draft\n  Live\n}" : "";
         var consumer = $$"""
             module Probe.Consumer
 
             {{imports}}
+
+            {{local}}
 
             pure Pick(s: Status): Integer
               verify "smoke" {
@@ -258,11 +274,184 @@ public class SameNamedUnionIdentityE2ETests
             }
             """;
 
-        // The WHOLE code set, not just "2082 is in there": a second error would
-        // mean the fixture is refused for some other reason too, and the
-        // premise would rest on a program the pipeline rejects anyway.
+        // The WHOLE code set, not "the code is in there": an extra error would
+        // mean the fixture is refused for some other reason too, and a premise
+        // resting on a program the pipeline rejects anyway proves nothing.
         Assert.Equal(
-            [DiagnosticCodes.CrossImportCollision],
+            expected is null ? [] : new[] { expected },
             Analyze(consumer).Select(d => d.Code).Distinct().OrderBy(c => c, StringComparer.Ordinal));
+    }
+
+    /// <summary>
+    /// The case the premise above does NOT cover, and the reason the bare scan
+    /// keeps its collision handling. The candidates come from the consumer's
+    /// own table — which holds one <c>Status</c> — but the SUBJECT arrives from
+    /// the module that declared the alias, so the PAIR straddles two
+    /// declarations sharing a name.
+    /// <para>
+    /// Measured before the labels were qualified: <c>Pattern 'Archived' is a
+    /// variant of 'Status', not of 'Status' — the declared union of match
+    /// subject 's'. The arm can never match; name a variant of 'Status' or
+    /// remove it.</c> Nothing in it is actionable.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void BarePattern_WhenTheSubjectsUnionSharesALocalUnionsName_QualifiesBothSides()
+    {
+        var consumer = """
+            module Probe.Consumer
+
+            import Probe.Left as Left { SA, Origin }
+
+            /// The consumer's OWN union: same simple name, different declaration.
+            union Status {
+              Draft
+              Archived
+            }
+
+            pure Pick(n: Integer): Integer
+              verify "smoke" {
+                (0) == 0
+              }
+            {
+              let s: SA = Left.Origin();
+              return match s {
+                Archived => 1
+                _ => 0
+              };
+            }
+            """;
+
+        var diag = Assert.Single(Analyze(consumer));
+        Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, diag.Code);
+        Assert.Equal(
+            "Pattern 'Archived' is a variant of 'Probe.Consumer.Status', not of 'Probe.Left.Status' — "
+            + "the declared union of match subject 's'. The arm can never match; they are different "
+            + "declarations that share a name — the pattern must name a variant of "
+            + "'Probe.Left.Status' or remove it.",
+            diag.Message);
+        Assert.Equal(18, diag.Location.Line);
+        Assert.Equal(5, diag.Location.Column);
+    }
+
+    /// <summary>
+    /// The same exposure over a THREE-module chain, where the alias's base union
+    /// lives in a module the consumer neither imports nor can name: the subject
+    /// walks <c>SA</c> in <c>P.Mid</c>'s scope and lands on <c>P.Dep.Status</c>,
+    /// two hops from anything the consumer wrote. A one-hop fix would pass the
+    /// test above and fail here.
+    /// <para>
+    /// Measured with the collision handling forced off, verbatim: <c>Pattern
+    /// 'Archived' is a variant of 'Status', not of 'Status' — the declared union
+    /// of match subject 's'. The arm can never match; name a variant of 'Status'
+    /// or remove it.</c> A self-contradiction in a non-overridable error, whose
+    /// advice is the name already written — the author can neither satisfy it
+    /// nor suppress it.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void BarePattern_WhenTheSubjectsUnionIsTwoHopsAway_QualifiesBothSides()
+    {
+        var modules = new[]
+        {
+            TrulicParser.Parse("""
+                module P.Dep
+
+                union Status {
+                  Draft
+                  Live
+                }
+
+                pure Origin(): Status
+                  verify "smoke" {
+                    () == Status.Draft
+                  }
+                {
+                  return Status.Draft;
+                }
+                """),
+            TrulicParser.Parse("""
+                module P.Mid
+
+                import P.Dep
+
+                type SA: Status
+
+                pure Make(): SA
+                  verify "smoke" {
+                    () == Status.Draft
+                  }
+                {
+                  return Origin();
+                }
+                """),
+            TrulicParser.Parse("""
+                module Z.Consumer
+
+                import P.Mid as Mid { SA, Make }
+
+                union Status {
+                  Draft
+                  Archived
+                }
+
+                pure Pick(n: Integer): Integer
+                  verify "smoke" {
+                    (0) == 0
+                  }
+                {
+                  let s: SA = Mid.Make();
+                  return match s {
+                    Archived => 1
+                    _ => 0
+                  };
+                }
+                """),
+        };
+
+        var diag = Assert.Single(
+            SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, diag.Code);
+        Assert.Equal(
+            "Pattern 'Archived' is a variant of 'Z.Consumer.Status', not of 'P.Dep.Status' — the "
+            + "declared union of match subject 's'. The arm can never match; they are different "
+            + "declarations that share a name — the pattern must name a variant of 'P.Dep.Status' "
+            + "or remove it.",
+            diag.Message);
+        Assert.Equal(17, diag.Location.Line);
+        Assert.Equal(5, diag.Location.Column);
+    }
+
+    /// <summary>The silence twin for the bare path: the same local union, the
+    /// same alias-typed subject, an arm naming a variant the subject's union
+    /// DOES declare. Qualifying labels must not turn into refusing arms.</summary>
+    [Fact]
+    public void BarePattern_NamingTheSubjectsOwnVariant_StaysSilent()
+    {
+        var consumer = """
+            module Probe.Consumer
+
+            import Probe.Left as Left { SA, Origin }
+
+            union Status {
+              Draft
+              Archived
+            }
+
+            pure Pick(n: Integer): Integer
+              verify "smoke" {
+                (0) == 1
+              }
+            {
+              let s: SA = Left.Origin();
+              return match s {
+                Live => 0
+                _ => 1
+              };
+            }
+            """;
+
+        Assert.Empty(Analyze(consumer));
     }
 }

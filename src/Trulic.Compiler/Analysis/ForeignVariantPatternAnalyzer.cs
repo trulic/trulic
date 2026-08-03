@@ -467,27 +467,41 @@ public static class ForeignVariantPatternAnalyzer
         // because that union does NOT declare the variant, and both sides now
         // read the same effective set.
         //
-        // NO NAME COLLISION IS POSSIBLE HERE, unlike the qualified path. This
-        // scan reads the CONSUMER's visible types, and a module cannot legally
-        // see two same-named unions at all: a second import of the name is
-        // TRULIC2082, whether the module is imported plainly or under an alias.
-        // The collision the qualified path handles arises only because an
-        // alias-typed subject resolves in the module that DECLARED the alias,
-        // reaching a union this scan never enumerates. Labels stay bare, and
-        // `SameNamedUnionsCannotBothBeVisible` pins the premise.
-        var found = new SortedSet<string>(StringComparer.Ordinal);
+        // A NAME COLLISION IS REACHABLE HERE TOO, and the reason is not the one
+        // "a module cannot see two same-named unions" would suggest. That is
+        // true of the CANDIDATES — this scan reads `symbols.AllTypes`, which is
+        // one module's own name table, and a second `Status` in it is refused
+        // (TRULIC2003 against a local declaration, TRULIC2082 between two
+        // imports). But the SUBJECT does not come from that table: an
+        // alias-typed subject resolves in the module that DECLARED the alias.
+        // So the PAIR can straddle two declarations sharing a name — a
+        // consumer's own `Status` and a dependency's `Status` reached through
+        // an imported alias whose base the consumer never imports.
+        //
+        // Measured: that program produced "Pattern 'Archived' is a variant of
+        // 'Status', not of 'Status'". The labels are therefore qualified on the
+        // same terms as the qualified path.
+        var candidates = new List<VariantDomain>();
+        var bareCollision = false;
         foreach (var entry in symbols.AllTypes)
         {
             var owner = VariantDomains.DomainOf(entry, symbols);
-            if (owner is not null && owner.Declares(variant))
-                found.Add(owner.Name);
+            if (owner is null || !owner.Declares(variant))
+                continue;
+            candidates.Add(owner);
+            bareCollision |= !owner.SameAs(subjectUnion)
+                && string.Equals(owner.Name, subjectUnion.Name, StringComparison.Ordinal);
         }
 
         // With no candidate the claim IS the subject's union, by construction —
         // nothing else was consulted — so the message may say so.
-        return found.Count > 0
-            ? Verdict.Foreign(found.ToList(), subjectUnion.Name, nameCollision: false)
-            : Verdict.Unknown(subjectUnion.Name, subjectUnion.Name, claimIsSubjectUnion: true);
+        if (candidates.Count == 0)
+            return Verdict.Unknown(subjectUnion.Name, subjectUnion.Name, claimIsSubjectUnion: true);
+
+        var found = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var owner in candidates)
+            found.Add(Label(owner, bareCollision));
+        return Verdict.Foreign(found.ToList(), Label(subjectUnion, bareCollision), bareCollision);
     }
 
     /// <summary>How a domain is NAMED in a message. Under a collision — a

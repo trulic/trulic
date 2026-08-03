@@ -1,3 +1,4 @@
+592-bare-pattern-hidden-base-collision
 592-foreign-module-qualifier
 592-implicit-import-alias
 592-prefix-owner-pair
