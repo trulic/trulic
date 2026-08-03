@@ -101,6 +101,25 @@ public class AliasWalkConvergenceTests
     }
 
     /// <summary>
+    /// AN ALLOW-LIST ENTRY'S REASON IS WRITTEN AGAINST THE OWNER'S CONTRACT,
+    /// so changing that contract expires every reason at once. Round 19 removed
+    /// the owner's depth cap and re-read none of them; "this walk keeps its own
+    /// bound" was a fair judgement while the owner also bounded, and a different
+    /// judgement afterwards. `TransitionAnalyzer`'s fallback stayed capped, and
+    /// a legal program behind 33 aliases took a false, non-overridable
+    /// TRULIC2097 from the standalone entry points while the module pipeline
+    /// accepted it (round 20).
+    /// <para>
+    /// The gate cannot catch that — these entries are human judgements, which is
+    /// the point of them. So the rule is procedural: <b>when
+    /// <c>ResolveThroughAliases</c>'s termination, scoping or return contract
+    /// changes, re-read every reason below and say whether it still holds.</b>
+    /// A settled-looking list is exactly what stops people looking.
+    /// </para>
+    /// </summary>
+    private const string AllowListReasonsExpireWithTheOwnersContract = "";
+
+    /// <summary>
     /// Every production call site of the owner, with the number each file
     /// currently contains and why it walks. Asserted EXACTLY, so the list
     /// ratchets in both directions.
@@ -118,6 +137,12 @@ public class AliasWalkConvergenceTests
                 (2, "code gen: the match/table subject's variant domain, and the primitive-alias "
                     + "unwrap DEPTH (same walk, domain never resolved — that is why the hop "
                     + "count is reported even when nothing resolves)"),
+            ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
+                (1, "exhaustiveness: the no-module-set fallback that walks a subject's alias "
+                    + "chain to its base name. Routed here in round 20 — it had kept a private "
+                    + "bound of 32, and once the owner stopped capping, a legal match behind 33 "
+                    + "aliases took a false non-overridable TRULIC2097 from the standalone entry "
+                    + "points while the module pipeline accepted it"),
         };
 
     /// <summary>

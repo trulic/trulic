@@ -1610,22 +1610,40 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// Walks a type name through its alias chain to the base. Mirrors
-    /// <c>ModuleAnalysis.ResolveBaseTypeName</c>, which is not reachable from
-    /// this phase (it carries a <see cref="SymbolTable"/>, not a
-    /// <c>ModuleAnalysis</c>), including its bounded-depth defence — cycles are
-    /// rejected by the semantic analyzer, so the bound is belt-and-braces.
+    /// Walks a type name through its alias chain to the base, for the paths
+    /// with no module set — the standalone overloads, and the module overload
+    /// called without <c>allModules</c>. Every hop resolves in the one symbol
+    /// table those paths have, which is the whole scope available to them.
+    /// <para>
+    /// Routed through <see cref="VariantDomains.ResolveThroughAliases{TDomain}"/>
+    /// so this shares the owner's TERMINATION rule rather than keeping its own.
+    /// It used to be a hand-bounded loop of 32, and round 19 removed the owner's
+    /// matching cap without re-reading this one: past 33 same-module aliases the
+    /// chain stopped at an alias, the domain came back null, the match was
+    /// treated as open, and a LEGAL program — a guarded arm followed by
+    /// unguarded arms covering every variant — took a false, non-overridable
+    /// TRULIC2097, while the module pipeline's uncapped walk accepted the very
+    /// same program. Measured at 33 and 40 hops, clean at 2 and 32.
+    /// </para>
+    /// <para>
+    /// The old bound was documented as belt-and-braces because cycles are
+    /// rejected upstream; the owner's cycle detection is the real article, so
+    /// nothing is lost by dropping it. A cycle that did reach here now yields
+    /// null and falls back to the name as written, which resolves to an alias
+    /// rather than a union and declines — the conservative direction.
+    /// </para>
     /// </summary>
     private static string ResolveAliasChain(string typeName, SymbolTable symbols)
     {
-        var current = typeName;
-        for (var i = 0; i < 32; i++)
-        {
-            if (symbols.ResolveType(current)?.Declaration is not TypeAliasDecl alias)
-                break;
-            current = alias.BaseType.Name;
-        }
-        return current;
+        var resolved = VariantDomains.ResolveThroughAliases<string>(
+            typeName,
+            consumingModule: null,
+            step: (name, _) =>
+                symbols.ResolveType(name)?.Declaration is TypeAliasDecl alias
+                    ? ((string?)null, alias.BaseType, (string?)null)
+                    : (name, null, null),
+            out _);
+        return resolved ?? typeName;
     }
 
     /// <summary>
