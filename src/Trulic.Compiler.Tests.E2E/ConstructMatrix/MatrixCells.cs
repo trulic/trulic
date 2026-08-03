@@ -1610,6 +1610,81 @@ internal static class MatrixCells
                     """),
             ], ExpectLegal: true);
 
+        // The alias-CHAIN axis (#602 review round 3). Visibility decides which
+        // names the consumer may spell; it must not decide how a visible alias
+        // unfolds. All four carry a residual CS1503 from #645 (a value never
+        // converts into a two-hop chain, which is what makes these cells
+        // two-hop at all) — the assertion that bites is the exact fingerprint:
+        // a regression re-adds CS9135 (unwrapped too few times) or CS8510 (the
+        // chain read as non-Boolean).
+        foreach (var (id, consumerPreamble) in new[]
+        {
+            // The chain's intermediate is filtered out of the import.
+            ("alias-chain/selective-import", "import Matrix.Lib { Flag }\n"),
+            // ... and the consumer separately declares that same name.
+            ("alias-chain/intermediate-collision",
+                "import Matrix.Lib { Flag }\n\ntype Bit: Integer\n"),
+            // The silence twins: the whole module is imported, so nothing is
+            // filtered — these must never gain a chain-related code.
+            ("alias-chain/unfiltered-import", "import Matrix.Lib\n"),
+        })
+        {
+            yield return new MatrixCell(id,
+                [
+                    ("Lib.trulic", """
+                        module Matrix.Lib
+
+                        type Bit: Boolean
+                        type Flag: Bit
+                        """),
+                    ("Cell.trulic", $$"""
+                        module Matrix.Cell
+
+                        {{consumerPreamble}}
+                        shape Doc {
+                          F: Flag
+                        }
+
+                        pure F(d: Doc): Integer
+                          verify "smoke" {
+                            (Doc { F: true }) == 1
+                            (Doc { F: false }) == 2
+                          }
+                        {
+                          return match d.F {
+                            true => 1
+                            false => 2
+                          };
+                        }
+                        """),
+                ], ExpectLegal: true);
+        }
+
+        // The same chain with no imports at all — the control proving the
+        // residual CS1503 is independent of visibility.
+        yield return new MatrixCell("alias-chain/local", """
+            module Matrix.Cell
+
+            type Bit: Boolean
+            type Flag: Bit
+
+            shape Doc {
+              F: Flag
+            }
+
+            pure F(d: Doc): Integer
+              verify "smoke" {
+                (Doc { F: true }) == 1
+                (Doc { F: false }) == 2
+              }
+            {
+              return match d.F {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
         // The closer reads the ARMS, not the subject's type, so this cell is
         // what keeps that sound: a Boolean literal pattern over an Integer
         // subject must be REFUSED. It is not (#642) — the two closing arms
