@@ -1312,6 +1312,190 @@ internal static class MatrixCells
             }
             """, expectLegal: false, requiredCode: "TRULIC2097");
 
+        // The Boolean closer's SUBJECT axis (#602): the emitted switch is
+        // exhausted only when the subject is positively typed as Boolean, so
+        // every spelling of "a Boolean subject" is its own cell. Each one is a
+        // legal, total program whose emitted C# must compile.
+        yield return new MatrixCell("exhaustive/boolean-pair/alias-subject", """
+            module Matrix.Cell
+
+            type Flag: Boolean
+
+            pure F(n: Flag): Integer
+              verify "smoke" {
+                (true) == 1
+                (false) == 2
+              }
+            {
+              return match n {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/field-subject", """
+            module Matrix.Cell
+
+            shape Doc {
+              Flag: Boolean
+            }
+
+            pure F(d: Doc): Integer
+              verify "smoke" {
+                (Doc { Flag: true }) == 1
+                (Doc { Flag: false }) == 2
+              }
+            {
+              return match d.Flag {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/computed-subject", """
+            module Matrix.Cell
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+                (0) == 2
+              }
+            {
+              return match (n > 0) {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/call-subject", """
+            module Matrix.Cell
+
+            pure Positive(n: Integer): Boolean
+              verify "smoke" {
+                (1) == true
+                (0) == false
+              }
+            {
+              return n > 0;
+            }
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+                (0) == 2
+              }
+            {
+              return match Positive(n) {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/let-subject", """
+            module Matrix.Cell
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+                (0) == 2
+              }
+            {
+              let positive = n > 0;
+              return match positive {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/statement-shaped", """
+            module Matrix.Cell
+
+            pure F(n: Boolean): Integer
+              verify "smoke" {
+                (true) == 1
+                (false) == 2
+              }
+            {
+              match n {
+                true => { return 1; }
+                false => { return 2; }
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/statement-guarded-extra", """
+            module Matrix.Cell
+
+            pure F(n: Boolean, p: Boolean): Integer
+              verify "smoke" {
+                (true, false) == 1
+                (false, false) == 2
+              }
+            {
+              match n {
+                true => { return 1; }
+                false => { return 2; }
+                _ when p => { return 3; }
+              };
+            }
+            """, expectLegal: true);
+
+        // The silence corpus for the closer: shapes it must NOT treat as
+        // closed, so the synthesised fallback stays and the program still
+        // compiles. A single literal leaves half the domain open; a GUARDED
+        // literal may fail to fire, so it can never count towards the cover —
+        // which is exactly what TRULIC2097 says about the second cell.
+        yield return new MatrixCell("exhaustive/boolean-single/true-only", """
+            module Matrix.Cell
+
+            pure F(n: Boolean): Integer
+              verify "smoke" {
+                (true) == 1
+              }
+            {
+              return match n {
+                true => 1
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-guarded-literal/no-closure", """
+            module Matrix.Cell
+
+            pure F(n: Boolean, p: Boolean): Integer
+              verify "smoke" {
+                (true, true) == 1
+                (false, true) == 2
+              }
+            {
+              return match n {
+                true when p => 1
+                false => 2
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2097");
+
+        yield return new MatrixCell("exhaustive/option-of-boolean/some-none", """
+            module Matrix.Cell
+
+            pure F(n: Option<Boolean>): Integer
+              verify "smoke" {
+                (Some(true)) == 1
+                (None) == 0
+              }
+            {
+              return match n {
+                Some(b) => 1
+                None => 0
+              };
+            }
+            """, expectLegal: true);
+
         yield return new MatrixCell("exhaustive/integer-literals/no-catch-all", """
             module Matrix.Cell
 
