@@ -210,40 +210,55 @@ internal static class UfcsRewriter
             // O(N²) when emitting per module). If only `allModules` is supplied,
             // build a first-wins map so duplicate module names don't throw —
             // duplicate-module diagnostics elsewhere handle the error case.
-            var moduleByName = moduleLookup ?? BuildModuleLookup(allModules!);
-
-            foreach (var import in module.Imports)
+            // Through the same visibility walk as the field and alias indexes,
+            // so this method has ONE answer to "what can this module see" rather
+            // than one per index (#602 review round 10). The module's own
+            // functions are already in the map above, and first-wins keeps them
+            // ahead of an imported same-named one.
+            foreach (var (decl, owner) in VisibleDeclarations(module, allModules, moduleLookup))
             {
-                if (!moduleByName.TryGetValue(import.ModulePath, out var sourceModule))
+                if (ReferenceEquals(owner, module))
                     continue;
-
-                // Hoist the imported-name set out of the per-function filter so
-                // it isn't re-evaluated for every pure function in the source.
-                var importedNames = import.TypeList.Count > 0
-                    ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                    : null;
-
-                foreach (var func in sourceModule.Declarations.OfType<FunctionDecl>())
-                {
-                    if (func.Kind != FunctionKind.Pure)
-                        continue;
-                    if (importedNames is not null && !importedNames.Contains(func.Name))
-                        continue;
-                    if (!functionsByName.ContainsKey(func.Name))
-                        functionsByName[func.Name] = func;
-                }
+                if (decl is not FunctionDecl { Kind: FunctionKind.Pure } func)
+                    continue;
+                if (!functionsByName.ContainsKey(func.Name))
+                    functionsByName[func.Name] = func;
             }
         }
 
-        // Build a combined field-lookup from shapes, entities, and traits for
-        // member-access resolution (trait-typed subjects resolve their fields too).
+        // Field lookup for member-access resolution, over shapes, entities and
+        // traits (a trait-typed subject resolves its fields too).
+        //
+        // The module PLUS its direct imports, filters honoured — the same
+        // visibility rule the variant-domain index below and the alias scope
+        // apply, via the same helper, so the three cannot drift apart. It was
+        // current-module-only, three lines above a comment documenting the
+        // correct scope, and that is #602 itself surviving on an ordinary
+        // program: a subject like `s.Enabled` where `s` is an IMPORTED shape
+        // could not be typed, so the Boolean pair did not close the match and
+        // the synthesised fallback made Roslyn refuse the emitted switch
+        // (CS8510). Measured on the shape, entity and unfiltered-import
+        // spellings; the same program with the shape declared locally was
+        // always clean, which is why round 1's table missed it.
+        //
+        // First-wins, so a local declaration shadows an imported one of the same
+        // name — `ImportGraphAnalyzer`'s and `BuildModuleLookup`'s rule. A
+        // program where two are BOTH visible is refused before codegen
+        // (TRULIC2003 / TRULIC2082), the same reason the alias scope's
+        // poison branch is defensive rather than load-bearing.
         var typeFieldsByName = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
-        foreach (var s in module.Declarations.OfType<ShapeDecl>())
-            typeFieldsByName[s.Name] = s.Fields;
-        foreach (var e in module.Declarations.OfType<EntityDecl>())
-            typeFieldsByName[e.Name] = e.Fields;
-        foreach (var t in module.Declarations.OfType<TraitDecl>())
-            typeFieldsByName[t.Name] = t.Fields;
+        foreach (var (decl, _) in VisibleDeclarations(module, allModules, moduleLookup))
+        {
+            var (fieldOwner, fields) = decl switch
+            {
+                ShapeDecl sd => (sd.Name, (IReadOnlyList<FieldDecl>?)sd.Fields),
+                EntityDecl ed => (ed.Name, ed.Fields),
+                TraitDecl td => (td.Name, td.Fields),
+                _ => (null, null),
+            };
+            if (fieldOwner is not null && fields is not null && !typeFieldsByName.ContainsKey(fieldOwner))
+                typeFieldsByName[fieldOwner] = fields;
+        }
 
         // The variant-domain owner (#613) indexes the module itself plus its
         // *direct* imports only. Imports are not transitive — a module does not
@@ -1576,27 +1591,79 @@ internal static class UfcsRewriter
             }
         }
 
-        foreach (var a in module.Declarations.OfType<TypeAliasDecl>())
-            Add(a, module);
-
-        if (lookup is not null)
-        {
-            foreach (var import in module.Imports)
-            {
-                if (!lookup.TryGetValue(import.ModulePath, out var imported)
-                    || ReferenceEquals(imported, module))
-                    continue;
-                var filter = import.TypeList.Count > 0
-                    ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                    : null;
-                foreach (var a in imported.Declarations.OfType<TypeAliasDecl>())
-                    if (filter is null || filter.Contains(a.Name))
-                        Add(a, imported);
-            }
-        }
+        foreach (var (decl, owner) in VisibleDeclarations(module, allModules: null, lookup))
+            if (decl is TypeAliasDecl a)
+                Add(a, owner);
 
         return new AliasScope(visible, poisoned);
     }
+
+    /// <summary>
+    /// Every declaration visible to <paramref name="module"/>, paired with the
+    /// module that declared it: its own first, then those its <b>direct</b>
+    /// imports expose, each import's type filter honoured. Imports are not
+    /// transitive — a module does not re-export what it imports — matching
+    /// <c>SymbolTable.ImportFrom</c> and <see cref="VariantDomains.BuildIndex"/>.
+    /// <para>
+    /// One walk, because the alternative was measured: the field lookup was
+    /// current-module-only while the variant index next to it was module-plus-
+    /// imports, and the narrower one silently lost a cross-module match subject
+    /// (#602 review round 10). Every index in this method that answers "what can
+    /// this module see" goes through here, so a scope decision is made once
+    /// instead of once per index. Own declarations come first so callers can
+    /// apply first-wins and get local-shadows-imported for free.
+    /// </para>
+    /// </summary>
+    private static IEnumerable<(AstNode Decl, ModuleDecl Owner)> VisibleDeclarations(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    {
+        foreach (var decl in module.Declarations)
+            yield return (decl, module);
+
+        var lookup = moduleLookup
+            ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
+        if (lookup is null)
+            yield break;
+
+        foreach (var import in module.Imports)
+        {
+            if (!lookup.TryGetValue(import.ModulePath, out var imported)
+                || ReferenceEquals(imported, module))
+                continue;
+            var filter = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
+            foreach (var decl in imported.Declarations)
+                if (filter is null || filter.Contains(DeclaredName(decl) ?? string.Empty))
+                    yield return (decl, imported);
+        }
+    }
+
+    /// <summary>
+    /// The declared name of a kind the visibility indexes in this method key on
+    /// — field owners, aliases and pure functions — or null for anything else,
+    /// which the import filter then never admits.
+    /// <para>
+    /// Variant-carrying declarations are deliberately absent. Their visibility
+    /// is <see cref="VariantDomains.BuildIndex"/>'s question, and it answers it
+    /// with the EFFECTIVE variants (injected InvalidState, extern faults) that
+    /// a raw read of the declaration would miss — the single-owner rule
+    /// `VariantOwnershipRatchetTests` enforces. A consumer that needs them asks
+    /// that owner; listing them here would put a second, rawer answer in this
+    /// file, which is the exact drift the ratchet exists to catch (and did).
+    /// </para>
+    /// </summary>
+    private static string? DeclaredName(AstNode decl) => decl switch
+    {
+        ShapeDecl s => s.Name,
+        EntityDecl e => e.Name,
+        TraitDecl t => t.Name,
+        TypeAliasDecl a => a.Name,
+        FunctionDecl f => f.Name,
+        _ => null,
+    };
 
     /// <summary>The <c>Boolean</c> type at an expression's own location, so a
     /// derived type carries the span of the expression it came from.</summary>

@@ -174,6 +174,57 @@ public class BooleanMatchExhaustionTests
         Assert.Equal(expectBoolean, match.SubjectIsBoolean);
     }
 
+    [Theory]
+    // The field owner declared in an IMPORTED module, in all three spellings
+    // that feed the field index, plus the unfiltered import. Round 1's table
+    // measured `d.Flag` only on a LOCAL shape, so this whole axis went untested
+    // and #602 survived on it: the index was current-module-only, the subject
+    // could not be typed, and the emitted switch got its fallback back — CS8510
+    // through EmitProject -> Roslyn (#602 review round 10).
+    [InlineData("shape", "import Probe.Lib { Settings }", true)]
+    [InlineData("entity", "import Probe.Lib { Settings }", true)]
+    [InlineData("shape", "import Probe.Lib", true)]
+    // The filter is honoured: a module imported WITHOUT exposing the type does
+    // not contribute it, so nothing is typed from it.
+    [InlineData("shape", "import Probe.Lib { Other }", false)]
+    public void SubjectIsBoolean_ResolvesAFieldOwnerFromAnImportedModule(
+        string kind, string import, bool expected)
+    {
+        var idField = kind == "entity" ? "  Id: Uuid\n" : "";
+        var lib = TrulicParser.Parse(
+            $"module Probe.Lib\n{kind} Settings {{\n{idField}  Enabled: Boolean\n}}\n"
+            + "shape Other {\n  N: Integer\n}\n");
+        var app = TrulicParser.Parse(
+            $"module Probe.App\n{import}\n"
+            + "pure Pick(s: Settings): Integer {\n"
+            + "  return match s.Enabled {\n    true => 1\n    false => 2\n  };\n}\n");
+
+        var rewritten = UfcsRewriter.RewriteModule(app, allModules: [lib, app]);
+        var match = FindMatches(
+            rewritten.Declarations.OfType<FunctionDecl>().Single().Body!).Single();
+        Assert.Equal(expected, match.SubjectIsBoolean);
+    }
+
+    [Fact]
+    public void SubjectIsBoolean_PrefersALocalFieldOwnerOverAnImportedOne()
+    {
+        // First-wins, so a local declaration shadows an imported one of the same
+        // name. The two differ in the FIELD's type, which is the only input the
+        // answer reads, so this fails if the imported one is taken.
+        var lib = TrulicParser.Parse(
+            "module Probe.Lib\nshape Settings {\n  Enabled: Integer\n}\n");
+        var app = TrulicParser.Parse(
+            "module Probe.App\nimport Probe.Lib { Settings }\n"
+            + "shape Settings {\n  Enabled: Boolean\n}\n"
+            + "pure Pick(s: Settings): Integer {\n"
+            + "  return match s.Enabled {\n    true => 1\n    false => 2\n  };\n}\n");
+
+        var rewritten = UfcsRewriter.RewriteModule(app, allModules: [lib, app]);
+        var match = FindMatches(
+            rewritten.Declarations.OfType<FunctionDecl>().Single().Body!).Single();
+        Assert.True(match.SubjectIsBoolean);
+    }
+
     [Fact]
     public void SubjectIsBoolean_IsNeverSetByTheParser()
     {
