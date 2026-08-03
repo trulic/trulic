@@ -104,44 +104,58 @@ public class TraceCoverageClosureTests
     [Fact]
     public void DuplicateModuleName_ReportsOncePerFunction_AndTakesTheFirst()
     {
-        // #602 review round 8. The LSP passes every tracked document, so a
-        // workspace holding two files that declare the same module — mid-edit,
-        // or genuinely duplicated — reaches this checker. Each `ModuleDecl` was
-        // rewritten and walked separately, so one function produced the same
-        // TRULIC3005 twice for one FQN.
+        // The LSP passes every tracked document, so a workspace holding two
+        // files that declare the same module — mid-edit, or genuinely
+        // duplicated — reaches this checker. First-wins is
+        // `ImportGraphAnalyzer`'s and `UfcsRewriter.BuildModuleLookup`'s rule,
+        // so the checker must answer "which duplicate is the real module?" the
+        // same way they do, in all THREE places that ask: the index, the
+        // rewrite, and the resolvability predicate.
         //
-        // The two copies differ in the only thing the requirement is computed
-        // from — the BODY. The first has nine live arms and owes four distinct
-        // traces; the second has two and owes one, which `Check` skips outright.
-        // So this discriminates in both directions: iterating the input list
-        // reports twice, and LAST-wins reports not at all. An earlier version of
-        // this test varied the verify-row count instead, which the requirement
-        // does not read, and it stayed green under last-wins — the same
-        // could-not-fail defect this PR corrected three times.
+        // One fixture, three mutations, because varying one input at a time is
+        // what let two earlier versions of this test measure nothing:
         //
-        // First-wins is `ImportGraphAnalyzer`'s and
-        // `UfcsRewriter.BuildModuleLookup`'s rule, so this is the codebase
-        // answering "which duplicate is the real module?" once rather than
-        // twice.
+        //   * iterate the input list when rewriting -> both copies walked, TWO
+        //     diagnostics for one FQN. Needs both copies to owe a diagnostic,
+        //     so both carry the nine-arm body.
+        //   * LAST-wins in the index -> the wrong copy is evaluated. Caught by
+        //     the reported LINE, not by the count: the second copy declares its
+        //     function two lines further down, so taking it moves the
+        //     diagnostic even though one is still produced.
+        //   * iterate the input list in the fixed-point loop -> the discarded
+        //     copy's missing import removes the SHARED name from `resolvable`
+        //     and the canonical copy is skipped, producing NONE.
+        //
+        // History worth keeping: version one varied the verify-ROW count, which
+        // the requirement does not read, and was green under last-wins. Version
+        // two varied the body and caught last-wins but silently STOPPED
+        // catching the rewrite mutation — and that regression went unnoticed
+        // because only the newly-relevant mutation was re-run. Re-run every
+        // mutation a shared fixture is supposed to carry, not just the one the
+        // current edit is about.
         var first = TrulicParser.Parse(
             "module Probe.Dup\n\n"
             + "pure Pick(n: Integer, p: Boolean): Integer\n"
             + "  verify \"row 1\" {\n    (1, false) == 1\n  }\n"
             + "  verify \"row 2\" {\n    (2, false) == 2\n  }\n"
             + "{\n" + IntegerNineArmMatch + "}\n");
+        // Same module name; imports a module that is NOT in the set, and
+        // declares its function lower down the file.
         var second = TrulicParser.Parse(
             "module Probe.Dup\n\n"
+            + "import Probe.Absent { Marker }\n\n"
             + "pure Pick(n: Integer, p: Boolean): Integer\n"
             + "  verify \"row 1\" {\n    (1, false) == 1\n  }\n"
-            + "{\n"
-            + "  return match n {\n    1 => 1\n    _ => 9\n  };\n"
-            + "}\n");
+            + "  verify \"row 2\" {\n    (2, false) == 2\n  }\n"
+            + "{\n" + IntegerNineArmMatch + "}\n");
 
         var diagnostics = TraceCoverageChecker.Check(
             [first, second],
             TwoDistinctRows("Probe.Dup.Pick"));
 
-        Assert.Single(diagnostics, d => d.Diagnostic.Code == "TRULIC3005");
+        var reported = Assert.Single(diagnostics, d => d.Diagnostic.Code == "TRULIC3005");
+        // Line 3 is the FIRST copy's function; the second declares it at line 5.
+        Assert.Equal(3, reported.Diagnostic.Location.Line);
     }
 
     /// <summary>Nine arms over an Integer subject: nothing closes the match, so

@@ -88,7 +88,15 @@ public static class TraceCoverageChecker
         do
         {
             changed = false;
-            foreach (var m in modules)
+            // The DEDUPED modules, not the input list (#602 review round 9).
+            // Reading the raw list let a discarded duplicate's imports decide
+            // the shared name's fate: a missing import on a copy `byName` threw
+            // away removed the name from `resolvable`, so the canonical first
+            // copy — with a real shortfall — was skipped entirely. Round 8
+            // applied first-wins to the index and the rewrite and left this
+            // predicate on the raw list, which is the same defect one line
+            // further down the method it was fixing.
+            foreach (var m in byName.Values)
             {
                 if (!resolvable.Contains(m.Name))
                     continue;
@@ -109,9 +117,29 @@ public static class TraceCoverageChecker
         // produced two identical TRULIC3005 diagnostics for one FQN — reachable
         // from the LSP, which passes every tracked document and can hold two
         // files declaring the same module mid-edit.
-        modules = byName.Values
+        // Materialise the canonical set BEFORE rewriting, and feed that to the
+        // rewrite as well (#602 review round 9, Copilot). `allModules: modules`
+        // inside the `Select` lambda read the ORIGINAL list: `modules` is only
+        // reassigned once `ToList()` completes, so every rewrite resolved its
+        // imports against the un-deduped, unfiltered input while the modules
+        // being rewritten were the deduped ones. First-wins therefore needed
+        // applying at FOUR sites in this method, not one — the index (round 8),
+        // the resolvability predicate, this list, and this lambda's argument —
+        // and each was found by a different reviewer.
+        //
+        // `moduleLookup` is passed rather than left to be rebuilt: without it
+        // `RewriteModule` calls `BuildModuleLookup` once per module, which is
+        // O(n^2) over the module set. Built by the same function over the same
+        // list it would have built from, so this is the identical map, computed
+        // once.
+        var canonical = byName.Values
             .Where(m => resolvable.Contains(m.Name))
-            .Select(m => UfcsRewriter.RewriteModule(m, allModules: modules))
+            .ToList();
+        var canonicalLookup = UfcsRewriter.BuildModuleLookup(canonical);
+
+        modules = canonical
+            .Select(m => UfcsRewriter.RewriteModule(
+                m, allModules: canonical, moduleLookup: canonicalLookup))
             .ToList();
 
         // Only Verified rows can claim to "exercise" a real trace; Failed /

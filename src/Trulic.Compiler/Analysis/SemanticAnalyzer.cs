@@ -217,8 +217,14 @@ public sealed class SemanticAnalyzer
         // rows when the alias is imported, and passing when it is local. It is
         // read for the alias scope only; the variant-domain index below stays
         // module-local on this path, unchanged.
+        // The lookup is precomputed rather than rebuilt per module: without it
+        // `RewriteModule` calls `BuildModuleLookup` once for each, which is
+        // O(n^2) over the module set (#602 review round 9, Copilot). Same
+        // function over the same list, so it is the identical map.
+        var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
         var rewrittenModules = modules
-            .Select(m => UfcsRewriter.RewriteModule(m, tables[m.Name], allModules: modules))
+            .Select(m => UfcsRewriter.RewriteModule(
+                m, tables[m.Name], allModules: modules, moduleLookup: moduleLookup))
             .ToList();
 
         // Phase 3: type checking
