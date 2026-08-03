@@ -296,9 +296,22 @@ internal static class UfcsRewriter
         }
 
         _codeGenPath = symbols is null;
+
+        // Built on BOTH paths (#602 review round 4). The Boolean-subject
+        // annotation gates `MatchArmSubsumption.ClosingArmIndex`, so the
+        // ANALYSIS-path consumers — TRULIC2049 and the complexity counters —
+        // need it too, or codegen drops arms the analyzer never flagged. On the
+        // symbol-table path `allModules` is not supplied, so the index holds
+        // this module's OWN aliases: enough for a locally declared
+        // `type Flag: Boolean`, and conservative (annotation unset) for an
+        // imported one. Widening it there means handing SemanticAnalyzer's
+        // rewrite the module set, which also widens the variant-domain index
+        // above — deliberately out of scope here, and tracked with the gap it
+        // leaves.
+        _aliasBaseByName = BuildVisibleAliasIndex(module, allModules, moduleLookup);
+
         if (symbols is null)
         {
-            _aliasBaseByName = BuildVisibleAliasIndex(module, allModules, moduleLookup);
 
             // Index every visible variant domain — the module itself plus its
             // *direct* imports only (imports are not transitive, and each

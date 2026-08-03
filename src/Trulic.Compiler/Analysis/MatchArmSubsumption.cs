@@ -80,26 +80,24 @@ internal static class MatchArmSubsumption
     /// would drop arms the emitted switch keeps.
     /// </para>
     /// <para>
-    /// The Boolean closer reads the ARMS ONLY — deliberately not
-    /// <see cref="MatchExpr.SubjectIsBoolean"/>, which is set by a rewrite some
-    /// consumers of this answer never run. `ComplexityAnalyzer` /
-    /// <c>BranchSites</c> are handed the PARSED modules at verify time while the
-    /// emitter holds the rewritten ones, so an annotation-gated boundary made
-    /// them disagree: the emitter dropped arms the trace requirement still
-    /// counted, and TRULIC3005 demanded more distinct traces than the emitted
-    /// switch could ever produce — measured, on a legal program (#602 review
-    /// round 2). Reading the arms makes the answer a function of the AST both
-    /// hold.
+    /// The Boolean closer requires the subject to be POSITIVELY typed
+    /// (<see cref="MatchExpr.SubjectIsBoolean"/>). An earlier revision read the
+    /// arms alone, so that every consumer of this answer agreed whether or not
+    /// it had run the rewrite that types the subject — but two unguarded
+    /// literal arms do not close a match whose subject is not Boolean, and the
+    /// boundary then reported an arm dead that a user can plainly see is
+    /// reachable. TRULIC2049 said so out loud, in the editor, on a program whose
+    /// real error is elsewhere (#602 review round 4). "It fails to compile
+    /// anyway" does not make the claim true; the test is whether the answer is
+    /// determined.
     /// </para>
     /// <para>
-    /// That is sound rather than a guess, because the two closing arms are
-    /// themselves EMITTED: any program whose subject is not Boolean-domained
-    /// emits <c>case true:</c> / <c>case false:</c> against a non-<c>bool</c>
-    /// scrutinee, which Roslyn refuses (CS0029), so no program that compiles at
-    /// all can have a reachable arm past this boundary. The subject's TYPE is
-    /// still required for the separate question of whether the emitted switch is
-    /// exhaustive (<see cref="ExhaustsEmittedSwitch"/>), which removes code
-    /// rather than adding a diagnostic, and is positively typed there.
+    /// Consumers agree because they are all handed the same typed AST, not
+    /// because the question was made type-free: <c>TraceCoverageChecker</c>
+    /// rewrites the modules it is given before asking, so the emitter's arm set
+    /// and the trace requirement come from one tree. That is what makes the type
+    /// gate affordable here — restoring it without that would walk back into the
+    /// unsatisfiable-coverage defect of round 2.
     /// </para>
     /// </summary>
     public static int ClosingArmIndex(MatchExpr match)
@@ -117,7 +115,7 @@ internal static class MatchArmSubsumption
             if (ExpressionTypes.IsWildcard(arm.Pattern))
                 return i;
 
-            if (arm.Pattern is LiteralExpr { Kind: LiteralKind.Boolean } lit)
+            if (match.SubjectIsBoolean && arm.Pattern is LiteralExpr { Kind: LiteralKind.Boolean } lit)
             {
                 if (string.Equals(lit.RawValue, "true", System.StringComparison.Ordinal))
                     sawTrue = true;

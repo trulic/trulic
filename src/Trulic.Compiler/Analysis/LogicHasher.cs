@@ -209,17 +209,6 @@ public static class LogicHasher
         "ConjectureBlocks",
         "Examples",
         "Fulfills",
-        // A DERIVED annotation (#602), and one that gates only PROVABLY DEAD
-        // code: whether the emitter appends its synthesised `_ => throw`
-        // fallback to a switch the arms already exhaust. It does not move the
-        // live arm set — `MatchArmSubsumption.ClosingArmIndex` reads the arms,
-        // not the annotation — so it cannot move an arm INDEX, and arm indices
-        // are the branch-outcome ids every trace and coverage claim is
-        // fingerprinted over. No claim's truth can turn on it, so folding it in
-        // would only invalidate every cached claim whose logic holds a `match`,
-        // for no change in logic. Pinned by
-        // `BooleanMatchExhaustionTests.SubjectAnnotation_GatesTheFallbackAlone_NotTheEmittedArmSet`.
-        "SubjectIsBoolean",
     };
 
     /// <summary>

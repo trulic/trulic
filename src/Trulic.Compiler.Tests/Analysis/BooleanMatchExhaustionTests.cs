@@ -181,75 +181,34 @@ public class BooleanMatchExhaustionTests
     }
 
     [Theory]
-    // A subject the rewriter CAN type, one it cannot, and one that is not
-    // Boolean at all — the boundary must be the same number on both ASTs in
-    // every case.
+    // A subject the rewriter can type, one it cannot, and one that is not
+    // Boolean at all. The boundary is a function of the TYPED tree, so the
+    // assertion is that every consumer sees that tree — not that the answer is
+    // type-free, which is what round 3 asserted and round 4 had to undo.
     [InlineData("module T\npure F(n: Boolean, p: Boolean): Integer {\n  return match n {\n    true => 1\n    false => 2\n    _ when p => 3\n  };\n}\n", 1)]
-    [InlineData("module T\npure F(n: Integer, p: Boolean): Integer {\n  return match n {\n    true => 1\n    false => 2\n    _ when p => 3\n  };\n}\n", 1)]
+    [InlineData("module T\npure F(n: Integer, p: Boolean): Integer {\n  return match n {\n    true => 1\n    false => 2\n    _ when p => 3\n  };\n}\n", -1)]
     [InlineData("module T\npure F(n: Integer, p: Boolean): Integer {\n  return match n {\n    1 => 1\n    _ => 2\n    _ when p => 3\n  };\n}\n", 1)]
     [InlineData("module T\npure F(n: Boolean, p: Boolean): Integer {\n  return match n {\n    true => 1\n    _ when p => 3\n  };\n}\n", -1)]
-    public void ClosingArmIndex_IsTheSameOnTheParsedAndRewrittenAst(string source, int expected)
+    public void ClosingArmIndex_ReadsTheTypedTree(string source, int expected)
     {
-        // The boundary must be a function of the AST that BOTH holders of a
-        // module see. `ComplexityAnalyzer` / `BranchSites` are handed the PARSED
-        // modules at verify time (`VerifyRunner`) while the emitter holds the
-        // rewritten ones; when the boundary was gated on the rewriter's
-        // annotation the two disagreed, the emitter dropped arms the trace
-        // requirement still counted, and TRULIC3005 demanded more distinct
-        // traces than the emitted switch could produce — on a legal program
-        // (#602 review round 2). This is the pin for that.
-        var parsedModule = TrulicParser.Parse(source);
-        var parsed = FindMatches(
-            parsedModule.Declarations.OfType<FunctionDecl>().Single().Body!).Single();
-        var rewritten = FindMatches(
-            UfcsRewriter.RewriteModule(parsedModule)
-                .Declarations.OfType<FunctionDecl>().Single().Body!).Single();
-
-        Assert.Equal(expected, MatchArmSubsumption.ClosingArmIndex(parsed));
-        Assert.Equal(expected, MatchArmSubsumption.ClosingArmIndex(rewritten));
-        // And so is everything derived from it — the arm set the emitter emits,
-        // with the original indices the branch table records.
-        Assert.Equal(
-            MatchArmSubsumption.LiveArms(parsed).Select(a => a.Index),
-            MatchArmSubsumption.LiveArms(rewritten).Select(a => a.Index));
+        var rewritten = UfcsRewriter.RewriteModule(TrulicParser.Parse(source));
+        var match = FindMatches(
+            rewritten.Declarations.OfType<FunctionDecl>().Single().Body!).Single();
+        Assert.Equal(expected, MatchArmSubsumption.ClosingArmIndex(match));
     }
 
     [Fact]
-    public void ClosingArmIndex_DoesNotDependOnTheSubjectAnnotation()
+    public void SubjectAnnotation_MovesTheEmittedArmSet_SoItBelongsInTheLogicHash()
     {
-        // The soundness argument for reading the arms alone, made executable:
-        // flipping the annotation by hand must not move the boundary. The two
-        // closing arms are themselves emitted, so a non-Boolean subject fails
-        // Roslyn on `case true:` (CS0029) before any later arm could matter —
-        // pinned as the `exhaustive/boolean-literals/integer-subject` matrix
-        // cell.
-        var module = TrulicParser.Parse("""
-            module Test.Annot
-            pure F(n: Boolean, p: Boolean): Integer {
-              return match n {
-                true => 1
-                false => 2
-                _ when p => 3
-              };
-            }
-            """);
-        var match = FindMatches(module.Declarations.OfType<FunctionDecl>().Single().Body!).Single();
-
-        Assert.Equal(1, MatchArmSubsumption.ClosingArmIndex(match));
-        Assert.Equal(1, MatchArmSubsumption.ClosingArmIndex(match with { SubjectIsBoolean = true }));
-    }
-
-    [Fact]
-    public void SubjectAnnotation_GatesTheFallbackAlone_NotTheEmittedArmSet()
-    {
-        // The reason `LogicHasher` may exclude the annotation, made executable.
-        // Flipping it changes exactly one thing: whether the synthesised
-        // `_ => throw` fallback is appended. It does NOT move the live arm set,
-        // so it cannot move an arm INDEX either — and arm indices are the
-        // branch-outcome ids `EmitRecordedOutcome` records, which every trace
-        // and coverage claim is fingerprinted over. A claim's truth therefore
-        // cannot depend on the annotation, so folding it into the Logic Hash
-        // would only invalidate cached claims for no change in logic.
+        // Round 3 argued the annotation could be excluded from the Logic Hash
+        // because it gated only the synthesised fallback — provably dead code
+        // with no branch id. Round 4 restored the type gate on
+        // `ClosingArmIndex`, so that argument no longer holds: flipping the
+        // annotation now moves the LIVE ARM SET, which moves arm INDICES, which
+        // are the branch-outcome ids every trace and coverage claim is
+        // fingerprinted over. The exclusion was removed with it; this test is
+        // why, asserted in both directions so it cannot pass by the annotation
+        // being inert.
         var module = TrulicParser.Parse("""
             module Test.Gate
             pure F(n: Boolean, p: Boolean): Integer {
@@ -263,13 +222,45 @@ public class BooleanMatchExhaustionTests
         var off = FindMatches(module.Declarations.OfType<FunctionDecl>().Single().Body!).Single();
         var on = off with { SubjectIsBoolean = true };
 
-        Assert.Equal(
-            MatchArmSubsumption.LiveArms(off).Select(a => a.Index),
-            MatchArmSubsumption.LiveArms(on).Select(a => a.Index));
-        // ... and the one thing it does gate, asserted in both directions so
-        // this test cannot pass by the annotation being inert everywhere.
+        Assert.Equal([0, 1, 2], MatchArmSubsumption.LiveArms(off).Select(a => a.Index));
+        Assert.Equal([0, 1], MatchArmSubsumption.LiveArms(on).Select(a => a.Index));
         Assert.False(MatchArmSubsumption.ExhaustsEmittedSwitch(off));
         Assert.True(MatchArmSubsumption.ExhaustsEmittedSwitch(on));
+
+        // ... and the hash follows it, so a cached claim cannot be replayed
+        // across a change that moves the arms.
+        Assert.NotEqual(LogicHasher.NodeHash(off), LogicHasher.NodeHash(on));
+    }
+
+    [Fact]
+    public void IllTypedSubject_ProducesNoUnreachableWarning_AndKeepsEveryArm()
+    {
+        // The round-4 P1: two unguarded literal arms do NOT close a match whose
+        // subject is not Boolean. The analyzer must stay silent — a warning here
+        // told the author, in the editor, to delete an arm that is the only one
+        // that can ever fire — and the emitter must keep the arm. The program's
+        // real error (a Boolean pattern over an Integer subject, #642) is
+        // elsewhere, and being broken elsewhere never made this claim true.
+        var source = """
+            module Test.IllTyped
+            pure F(n: Integer): Integer {
+              return match n {
+                true => 1
+                false => 2
+                _ => 3
+              };
+            }
+            """;
+        Assert.Empty(UnreachableArmWarnings(source));
+
+        var rewritten = UfcsRewriter.RewriteModule(TrulicParser.Parse(source));
+        var match = FindMatches(
+            rewritten.Declarations.OfType<FunctionDecl>().Single().Body!).Single();
+        Assert.False(match.SubjectIsBoolean);
+        // The boundary is the trailing WILDCARD at index 2 — the only thing
+        // that genuinely closes this match — not the literal pair at index 1.
+        Assert.Equal(2, MatchArmSubsumption.ClosingArmIndex(match));
+        Assert.Equal([0, 1, 2], MatchArmSubsumption.LiveArms(match).Select(a => a.Index));
     }
 
     // -----------------------------------------------------------------------
@@ -323,11 +314,18 @@ public class BooleanMatchExhaustionTests
     // The analyzer half: codegen must never drop an unflagged arm
     // -----------------------------------------------------------------------
 
-    private static List<Diagnostic> UnreachableArmWarnings(string source)
+    private static List<Diagnostic> UnreachableArmWarnings(string source, ModuleDecl? imported = null)
     {
         var module = TrulicParser.Parse(source);
         var symbols = new SymbolTable(module.Name);
         symbols.Register(module);
+        if (imported is not null)
+        {
+            var lib = new SymbolTable(imported.Name);
+            lib.Register(imported);
+            foreach (var import in module.Imports)
+                symbols.ImportFrom(lib, import);
+        }
         var rewritten = UfcsRewriter.RewriteModule(module, symbols);
         return TransitionAnalyzer.CheckMatchExhaustiveness(rewritten, symbols)
             .Where(d => d.Code == DiagnosticCodes.UnreachableMatchArm)
@@ -356,6 +354,35 @@ public class BooleanMatchExhaustionTests
             "Match arm 3 is unreachable because arms 1-2 already cover both Boolean values (true and false)",
             diag.Message);
         Assert.Equal(6, diag.Location.Line);
+    }
+
+    [Fact]
+    public void ImportedAliasSubject_MissesTheDeadArmWarning()
+    {
+        // A stated, tested gap (#647). The analysis path is handed the symbol
+        // table, not the module set, so an alias declared in ANOTHER module does
+        // not resolve there and the Boolean closer stays shut — the arms are
+        // dead and codegen drops them, but nothing says so. A MISSED warning,
+        // never a false one, and the trace requirement still agrees with the
+        // emitter because TraceCoverageChecker rewrites with the full module
+        // set. Asserted in both spellings so closing the gap has to update this
+        // test rather than pass silently.
+        const string Body = """
+            pure F(n: Flag, p: Boolean): Integer {
+              return match n {
+                true => 1
+                false => 2
+                _ when p => 3
+              };
+            }
+            """;
+
+        Assert.Empty(UnreachableArmWarnings(
+            "module Test.Imported\nimport Test.Lib { Flag }\n" + Body,
+            TrulicParser.Parse("module Test.Lib\ntype Flag: Boolean\n")));
+
+        Assert.Single(UnreachableArmWarnings(
+            "module Test.Local\ntype Flag: Boolean\n" + Body));
     }
 
     [Fact]

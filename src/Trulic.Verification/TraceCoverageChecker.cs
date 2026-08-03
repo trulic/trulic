@@ -40,6 +40,23 @@ public static class TraceCoverageChecker
         var extra = new List<(string, CompilerDiagnostic)>();
         if (results.Count == 0) return extra;
 
+        // Compute the requirement over the SAME AST the emitter lowered (#602
+        // review rounds 2 and 4). Callers hand this checker the parsed modules;
+        // the emitter holds the UfcsRewriter-rewritten ones, which carry the
+        // resolved match-subject types. Reading the parsed tree made the
+        // requirement count arms the emitted switch had dropped, and TRULIC3005
+        // demanded more distinct traces than the emitted code could produce — on
+        // a legal program. Rewriting HERE rather than asking every caller to
+        // means no call site can forget; `ModuleVcGenerator` does its own
+        // rewrite for the same reason. Measured inert on the existing corpus:
+        // across examples, stdlib, patterns and the four dogfooded directories,
+        // 80 functions and 22 matches produce identical required-trace counts
+        // and identical live-arm sets either way, so this moves only the shapes
+        // whose subject type the parsed tree could not answer for.
+        modules = modules
+            .Select(m => UfcsRewriter.RewriteModule(m, allModules: modules))
+            .ToList();
+
         // Only Verified rows can claim to "exercise" a real trace; Failed /
         // Unverified rows don't count toward coverage.
         var byTarget = results
