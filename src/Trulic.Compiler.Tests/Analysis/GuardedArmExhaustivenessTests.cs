@@ -600,27 +600,20 @@ public class GuardedArmExhaustivenessTests
             """));
     }
 
-    [Theory]
-    // Total: every variant covered by an unguarded arm.
-    [InlineData("""
-                Draft when urgent => "urgent draft"
-                Draft => "draft"
-                Active => "active"
-        """)]
-    // NOT total: `Active` is reachable only through the guard.
-    [InlineData("""
-                Draft => "draft"
-                Active when urgent => "urgent"
-        """)]
-    public void GuardedArm_AliasOfUnionSubject_IsSkipped_WhetherTotalOrNot(string arms)
+    /// <summary>
+    /// An ALIAS over a union renames it, so the union's effective variants are
+    /// the alias subject's domain. This was declined while an alias-typed match
+    /// subject did not lower at all (#620) — the source could only answer about
+    /// code Trulic could not emit. #620 lowers every spelling, which turned the
+    /// decline into a live hole: the alias twin of a guarded-and-open match
+    /// compiled clean and threw at run time where its direct twin was refused.
+    /// Both directions are asserted, so a resolution that fires on everything
+    /// fails just as loudly as one that fires on nothing.
+    /// </summary>
+    [Fact]
+    public void GuardedArm_AliasOfUnionSubject_TotalCover_StaysSilent()
     {
-        // The union behind an alias is deliberately not enumerated (#598 review).
-        // ResolveMatchSubject returns null for a TypeAliasDecl, so the
-        // effective-variant path never engages and raw variants would miss an
-        // error union's injected InvalidState — concluding "total" for a match
-        // that is not. Declining is sound; the cost is the second case here,
-        // a true positive given up on code that does not compile anyway.
-        Assert.Empty(GuardedArmErrors($$"""
+        Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
             union DocStatus {
               Draft
@@ -629,20 +622,83 @@ public class GuardedArmExhaustivenessTests
             type Doc: DocStatus
             pure Describe(d: Doc, urgent: Boolean): String {
               return match d {
-            {{arms}}
+                Draft when urgent => "urgent draft"
+                Draft => "draft"
+                Active => "active"
               };
             }
             """));
     }
 
     [Fact]
-    public void GuardedArm_AliasOfErrorUnionSubject_IsSkipped_NotMisReportedAsClosed()
+    public void GuardedArm_AliasOfUnionSubject_VariantReachableOnlyThroughAGuard_Fires()
     {
-        // The shape that made declining necessary. `RejE` is a
-        // transition-rejection union, so `InvalidState` is injected into its
-        // EFFECTIVE variants; the raw declaration lists only `Bad`. Reading raw
-        // variants here found `Bad` covered and returned "closed" — a false
-        // negative on a positively-typed subject. Skipped now.
+        // `Active` is reachable only through the guard, so the match closes on
+        // nothing — the same verdict its direct-union twin already got.
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            union DocStatus {
+              Draft
+              Active
+            }
+            type Doc: DocStatus
+            pure Describe(d: Doc, urgent: Boolean): String {
+              return match d {
+                Draft => "draft"
+                Active when urgent => "urgent"
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.GuardedArmCannotCloseMatch, diag.Code);
+        Assert.Contains("'d'", diag.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GuardedArm_AliasOfErrorUnionSubject_UsesTheEFFECTIVEVariants_AndFires()
+    {
+        // The shape that made the raw-variant reading unsafe, now answered
+        // correctly rather than declined. `RejE` is a transition-rejection
+        // union, so `InvalidState` is injected into its EFFECTIVE variants while
+        // the raw declaration lists only `Bad`. Routing through the
+        // variant-domain owner sees the injected variant, finds it uncovered,
+        // and fires — where a raw read would have called the match closed.
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            error RejE {
+              Bad
+            }
+            union St {
+              Open
+              Shut
+            }
+            type AliasE: RejE
+            entity Door {
+              Id: String
+              State: St
+
+              transitions on State {
+                Close() {
+                  Open => Shut
+                    check Id.length > 0 rejects RejE.Bad
+                }
+              }
+            }
+            pure Describe(e: AliasE, p: Boolean): String {
+              return match e {
+                Bad => "bad"
+                _ when p => "u"
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.GuardedArmCannotCloseMatch, diag.Code);
+    }
+
+    [Fact]
+    public void GuardedArm_AliasOfErrorUnionSubject_CoveringTheInjectedVariant_StaysSilent()
+    {
+        // The silence twin of the fire above, and the proof that the effective
+        // set is what is consulted: adding an unguarded `InvalidState` arm — a
+        // variant the DECLARATION does not list — closes the match.
         Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
             error RejE {
@@ -667,6 +723,7 @@ public class GuardedArmExhaustivenessTests
             pure Describe(e: AliasE, p: Boolean): String {
               return match e {
                 Bad => "bad"
+                InvalidState => "invalid"
                 _ when p => "u"
               };
             }

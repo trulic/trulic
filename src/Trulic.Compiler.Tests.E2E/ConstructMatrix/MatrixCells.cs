@@ -1428,6 +1428,97 @@ internal static class MatrixCells
     // ---------------------------------------------------------------------
     private static IEnumerable<MatrixCell> ExhaustivenessAndGuards()
     {
+        // An ALIAS-typed union subject answers to the same totality rule as the
+        // union it renames (#620 made these lower, so a guarded-and-open match
+        // now compiles and throws instead of failing to build). Three cells:
+        // open must be refused, and each of the two closers must silence it.
+        const string aliasedUnion = """
+            union Status {
+              Draft
+              Active(Level: Integer)
+            }
+
+            type StatusAlias: Status
+            """;
+
+        yield return new MatrixCell("exhaustive/alias-of-union/guarded-open", $$"""
+            module Matrix.Cell
+
+            {{aliasedUnion}}
+
+            pure F(s: StatusAlias, n: Integer): Integer
+              verify "smoke" {
+                (Status.Draft, 1) == 0
+              }
+            {
+              return match s {
+                Draft when n > 0 => 0
+                Active(k) => k
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2097");
+
+        yield return new MatrixCell("exhaustive/alias-of-union/guarded-plus-full-cover", $$"""
+            module Matrix.Cell
+
+            {{aliasedUnion}}
+
+            pure F(s: StatusAlias, n: Integer): Integer
+              verify "smoke" {
+                (Status.Draft, 1) == 9
+                (Status.Active(3), 1) == 3
+              }
+            {
+              return match s {
+                Draft when n > 0 => 9
+                Draft => 0
+                Active(k) => k
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/alias-of-union/guarded-plus-wildcard", $$"""
+            module Matrix.Cell
+
+            {{aliasedUnion}}
+
+            pure F(s: StatusAlias, n: Integer): Integer
+              verify "smoke" {
+                (Status.Draft, 1) == 9
+                (Status.Active(3), 1) == 0
+              }
+            {
+              return match s {
+                Draft when n > 0 => 9
+                _ => 0
+              };
+            }
+            """, expectLegal: true);
+
+        // The same axis over an alias of an ERROR union, whose effective
+        // variants are the owner's rather than the declared list's.
+        yield return new MatrixCell("exhaustive/alias-of-error-union/guarded-open", """
+            module Matrix.Cell
+
+            error Rej {
+              Nope
+              Deep(Code: Integer)
+            }
+
+            type RejAlias: Rej
+
+            pure F(e: RejAlias, n: Integer): Integer
+              verify "smoke" {
+                (Rej.Nope, 1) == 0
+              }
+            {
+              return match e {
+                Nope when n > 0 => 0
+                Deep(c) => c
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2097");
+
         yield return new MatrixCell("exhaustive/boolean-pair/no-wildcard", """
             module Matrix.Cell
 

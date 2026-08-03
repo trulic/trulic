@@ -1459,16 +1459,17 @@ public static class TransitionAnalyzer
     /// or null when it cannot — in which case TRULIC2097 is skipped rather than
     /// approximated.
     /// <para>
-    /// One source for variants: the union <see cref="ResolveMatchSubject"/>
-    /// pinned from the subject's own declared type, which carries the EFFECTIVE
-    /// error variants. A union or error reached ONLY by walking an alias chain
-    /// (<c>type Doc: DocStatus</c>) is declined — see the comment at that branch.
+    /// Two sources for variants, both effective sets from the variant-domain
+    /// owner: the union <see cref="ResolveMatchSubject"/> pinned from the
+    /// subject's own declared type, and — since #620 made such subjects lower —
+    /// the union reached by walking an alias chain (<c>type Doc: DocStatus</c>),
+    /// which the alias renames.
     /// <para>
-    /// The alias chain is still walked, but for the domain rather than the
-    /// variants: it resolves the declared type to its base so a subject can be
-    /// recognised as Boolean (<c>type Flag: Boolean</c>, whose <c>true</c>/
-    /// <c>false</c> pair genuinely closes a match) or as some other closed/open
-    /// domain, where only an unguarded wildcard closes.
+    /// The alias chain is walked for the non-union domain too: it resolves the
+    /// declared type to its base so a subject can be recognised as Boolean
+    /// (<c>type Flag: Boolean</c>, whose <c>true</c>/<c>false</c> pair genuinely
+    /// closes a match) or as some other closed/open domain, where only an
+    /// unguarded wildcard closes.
     /// </para>
     /// <para>
     /// There is deliberately no third, inferential source. An earlier revision
@@ -1502,25 +1503,24 @@ public static class TransitionAnalyzer
         if (entry is null)
             return null;
 
-        // A union/error reached only by walking an ALIAS chain is deliberately
-        // NOT enumerated here (#598 review). ResolveMatchSubject returns null for
-        // a TypeAliasDecl, so the effective-variant path above never engages, and
-        // reading `ErrorDecl.Variants` raw would miss the injected InvalidState
-        // and extern faults — concluding "total" for a match that is not, which
-        // is the exact failure class this round removed everywhere else.
+        // A union/error reached by walking an ALIAS chain is enumerated HERE,
+        // through the variant-domain owner (#613) so the EFFECTIVE set — extern
+        // faults, the injected InvalidState — is what closes the match. Reading
+        // `ErrorDecl.Variants` raw instead would under-report the domain and
+        // conclude "total" for a match that is not.
         //
-        // Rather than mirror ExternContracts.GetEffectiveErrorVariants here and
-        // keep it in lockstep forever, the question is declined: an alias-typed
-        // union subject does not compile at all today (`match d { Draft => … }`
-        // over `type Doc: DocStatus` emits "The name 'Draft' does not exist in
-        // the current context", at base and at head), so this source could only
-        // ever answer about code Trulic cannot emit. Skipping costs a true
-        // positive on unemittable code and removes a latent false negative.
-        // If that lowering is fixed (tracked with #602, the sibling
-        // alias/emitter gap), enumerate the union HERE via the effective-variant
-        // helper — do not reintroduce raw variants.
-        if (entry.Declaration is UnionDecl or ErrorDecl)
-            return null;
+        // This declined until #620. The recorded reason was that an alias-typed
+        // union subject did not compile at all, so the source could only ever
+        // answer about code Trulic cannot emit. #620 makes every alias-typed
+        // subject spelling lower and execute, which spends that justification
+        // and turns the decline into a live hole: measured, the alias twin of a
+        // guarded-and-open match now compiles clean and throws at run time when
+        // the guard is false, while its DIRECT union twin is refused here.
+        if (VariantDomains.DomainOf(entry, symbols) is { } aliasedDomain)
+        {
+            return new SubjectDomain(
+                aliasedDomain.EffectiveVariants.Select(v => v.Name).ToList(), IsBoolean: false);
+        }
 
         return new SubjectDomain(
             VariantNames: null,
