@@ -553,7 +553,12 @@ public class ForeignVariantPatternTests
             """));
 
         Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, diag.Code);
-        Assert.Contains("not of 'Ev'", diag.Message, StringComparison.Ordinal);
+        // The WHOLE message: a substring leaves the rest of it free to mutate,
+        // and reaching 'Ev' through BOTH hops is exactly what this test claims.
+        Assert.Equal(
+            "Pattern 'Nix' is a variant of 'Other', not of 'Ev' — the declared union of match "
+            + "subject 'evt'. The arm can never match; name a variant of 'Ev' or remove it.",
+            diag.Message);
     }
 
     [Fact]

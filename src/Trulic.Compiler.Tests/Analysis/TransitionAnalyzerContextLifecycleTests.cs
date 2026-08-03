@@ -125,12 +125,25 @@ public class TransitionAnalyzerContextLifecycleTests
         """;
 
     /// <summary>
-    /// The standalone entry points, each with the declaration that reaches it.
-    /// Adding one here is all a new overload needs — the reflection gate below
+    /// The standalone entry points, each with the declaration that reaches it
+    /// and the EXACT code set its non-vacuity
+    /// control must produce. Non-emptiness would not do: if
+    /// <c>ResolveMatchSubject</c> kept emitting TRULIC2077 while
+    /// <c>ResolveSubjectDomain</c> stopped producing TRULIC2097, a non-empty
+    /// guard stays green while the row no longer exercises the guarded-arm
+    /// check it exists for. A vacuity guard that is itself vacuous is worse
+    /// than none, because it licenses trust (#592 review round 17).
+    /// <para>
+    /// Adding a row here is all a new overload needs — the reflection gate below
     /// fails until it is either listed or excluded with a reason.
+    /// </para>
     /// </summary>
-    public static TheoryData<string> StandaloneEntryPoints() =>
-        new() { "function", "projection", "check-clause" };
+    public static TheoryData<string, string[]> StandaloneEntryPoints() => new()
+    {
+        { "function", [DiagnosticCodes.GuardedArmCannotCloseMatch] },
+        { "projection", [DiagnosticCodes.GuardedArmCannotCloseMatch] },
+        { "check-clause", [DiagnosticCodes.GuardedArmCannotCloseMatch] },
+    };
 
     /// <summary>
     /// <paramref name="visibleBase"/> switches the import between the selective
@@ -211,15 +224,18 @@ public class TransitionAnalyzerContextLifecycleTests
     /// </summary>
     [Theory]
     [MemberData(nameof(StandaloneEntryPoints))]
-    public void StandaloneOverload_IsOrderIndependent(string entryPoint)
+    public void StandaloneOverload_IsOrderIndependent(string entryPoint, string[] expectedWhenVisible)
     {
         // NON-VACUITY, structural, and through THIS ENTRY POINT — not through
         // the module overload, which cannot see a projection handler's body at
         // all and would have passed the projection row for the wrong reason.
         // Same declaration, same overload, base union visible so no module set
-        // is needed: it must diagnose.
+        // is needed: it must produce EXACTLY the guarded-arm refusal this row
+        // exists to exercise, not merely something.
         var (visible, _, visibleTable) = Build(SourceFor(entryPoint, visibleBase: true));
-        Assert.NotEmpty(Standalone(entryPoint, visible, visibleTable));
+        Assert.Equal(
+            expectedWhenVisible.OrderBy(c => c, StringComparer.Ordinal),
+            Codes(Standalone(entryPoint, visible, visibleTable)).OrderBy(c => c, StringComparer.Ordinal));
 
         var (consumer, lib, table) = Build(SourceFor(entryPoint));
 
@@ -248,11 +264,11 @@ public class TransitionAnalyzerContextLifecycleTests
         {
             "CheckMatchExhaustiveness(FunctionDecl, SymbolTable)",
             "CheckMatchExhaustiveness(ProjectionDecl, SymbolTable)",
-            "CheckMatchExhaustiveness(IReadOnlyList`1, IReadOnlyList`1, SymbolTable)",
+            "CheckMatchExhaustiveness(IReadOnlyList<CheckClause>, IReadOnlyList<FieldDecl>, SymbolTable)",
         };
         var excluded = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            ["CheckMatchExhaustiveness(ModuleDecl, SymbolTable, IReadOnlyList`1)"] =
+            ["CheckMatchExhaustiveness(ModuleDecl, SymbolTable, IReadOnlyList<ModuleDecl>)"] =
                 "the module overload IS the context establisher; its own repeatability is "
                 + "ModuleOverload_IsRepeatable_AndDoesNotDependOnAPreviousCall",
             ["CheckExhaustiveness(ShapeDecl, SymbolTable)"] =
@@ -266,7 +282,7 @@ public class TransitionAnalyzerContextLifecycleTests
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
             .Where(m => m.Name is "CheckMatchExhaustiveness" or "CheckExhaustiveness")
             .Select(m =>
-                $"{m.Name}({string.Join(", ", m.GetParameters().Select(p => p.ParameterType.Name))})")
+                $"{m.Name}({string.Join(", ", m.GetParameters().Select(p => Render(p.ParameterType)))})")
             .OrderBy(s => s, StringComparer.Ordinal)
             .ToList();
 
@@ -280,6 +296,23 @@ public class TransitionAnalyzerContextLifecycleTests
             "Listed entry points that no longer exist:\n  " + string.Join("\n  ", stale));
     }
 
+    /// <summary>
+    /// A parameter type rendered with its GENERIC ARGUMENTS. <c>Type.Name</c>
+    /// gives <c>IReadOnlyList`1</c> for every closed list, so
+    /// <c>IReadOnlyList&lt;CheckClause&gt;</c> and
+    /// <c>IReadOnlyList&lt;SomethingElse&gt;</c> render identically — a new
+    /// overload taking a different element type would match an existing key and
+    /// pass the gate above with no theory row, which is the exact promise that
+    /// gate makes. #592 review round 17: deriving the axis was right, but the
+    /// derivation is itself a claim and gets the same scrutiny the hand-written
+    /// list did.
+    /// </summary>
+    private static string Render(Type type) =>
+        type.IsGenericType
+            ? $"{type.Name[..type.Name.IndexOf('`', StringComparison.Ordinal)]}"
+              + $"<{string.Join(", ", type.GetGenericArguments().Select(Render))}>"
+            : type.Name;
+
     [Fact]
     public void ModuleOverloadThenStandalone_OnOneThread_DoesNotLeakTheModuleSet()
     {
@@ -292,7 +325,11 @@ public class TransitionAnalyzerContextLifecycleTests
             TransitionAnalyzer.CheckMatchExhaustiveness(consumer, table, [consumer, lib]));
         var fromStandalone = Codes(TransitionAnalyzer.CheckMatchExhaustiveness(func, table));
 
-        Assert.Contains(DiagnosticCodes.GuardedArmCannotCloseMatch, fromModule);
+        // The exact set, not "contains": an extra code here would mean the
+        // module arm is refusing the fixture for some other reason too, and the
+        // contrast with the empty standalone arm would stop being about the
+        // module set at all.
+        Assert.Equal([DiagnosticCodes.GuardedArmCannotCloseMatch], fromModule);
         Assert.Empty(fromStandalone);
     }
 
@@ -309,7 +346,7 @@ public class TransitionAnalyzerContextLifecycleTests
         var withoutModules = Codes(TransitionAnalyzer.CheckMatchExhaustiveness(consumer, table));
 
         Assert.Equal(first, second);
-        Assert.Contains(DiagnosticCodes.GuardedArmCannotCloseMatch, first);
+        Assert.Equal([DiagnosticCodes.GuardedArmCannotCloseMatch], first);
         // No module set: the same module overload declines, and having run WITH
         // one first must not change that.
         Assert.Empty(withoutModules);
