@@ -276,16 +276,19 @@ public class VariantDomainsTests
     {
         var domain = new VariantDomain(unionName, IsError: false, []);
         // This fixture is single-scope on purpose: the chain lives in one
-        // module, so every hop is handed back a null scope and the walk's
-        // termination rules are exercised without the scope hand-off. The
+        // module, so no hop ever leaves home and the walk's termination rules
+        // are exercised without the scope hand-off. Passing a null foreign step
+        // is the point — a single-scope consumer says so, and the walk would
+        // decline rather than re-resolve here if a hop did leave. The
         // declaring-scope behaviour has its own tests.
         return VariantDomains.ResolveThroughAliases<VariantDomain>(
             start,
             consumingModule: null,
-            (name, _) => (
+            stepAtHome: name => (
                 string.Equals(name, unionName, StringComparison.Ordinal) ? domain : null,
                 aliases.TryGetValue(name, out var next) ? TypeRef.Simple(next) : null,
                 null),
+            stepInDeclaringModule: null,
             out hops);
     }
 
@@ -384,5 +387,92 @@ public class VariantDomainsTests
 
         Assert.Null(WalkChain("A", aliases, "Union", out var hops));
         Assert.Equal(2, hops);
+    }
+
+    /// <summary>
+    /// #592 review round 21. The scope is no longer a parameter a consumer may
+    /// discard: a hop that has LEFT the consuming module is routed to the
+    /// foreign lookup, and a consumer that has none stops there. Asserted by
+    /// giving the home lookup an answer the walk must NOT use — if the owner
+    /// ever falls back to it, the destination resolves and this fails.
+    /// </summary>
+    [Fact]
+    public void ResolveThroughAliases_WithNoForeignLookup_DeclinesAtTheModuleBoundary()
+    {
+        var domain = new VariantDomain("Union", IsError: false, []);
+        var homeCalls = new List<string>();
+
+        var resolved = VariantDomains.ResolveThroughAliases<VariantDomain>(
+            "A",
+            consumingModule: "Consumer",
+            stepAtHome: name =>
+            {
+                homeCalls.Add(name);
+                // Home would happily answer BOTH names. Only the first may be asked.
+                return name switch
+                {
+                    "A" => (null, TypeRef.Simple("B"), "Dependency"),
+                    _ => (domain, null, null),
+                };
+            },
+            stepInDeclaringModule: null,
+            out var hops);
+
+        Assert.Null(resolved);
+        Assert.Equal(["A"], homeCalls);
+        Assert.Equal(1, hops);
+    }
+
+    /// <summary>The other direction, so the test above is not satisfied by a
+    /// walk that declines on everything: with a foreign lookup supplied, the
+    /// same chain resolves — and the foreign name is asked of the DECLARING
+    /// module, not of home.</summary>
+    [Fact]
+    public void ResolveThroughAliases_WithAForeignLookup_ContinuesInTheDeclaringModule()
+    {
+        var domain = new VariantDomain("Union", IsError: false, []);
+        var foreignCalls = new List<(string Name, string Module)>();
+
+        var resolved = VariantDomains.ResolveThroughAliases<VariantDomain>(
+            "A",
+            consumingModule: "Consumer",
+            stepAtHome: name => name == "A"
+                ? (null, TypeRef.Simple("B"), "Dependency")
+                : (null, null, null),
+            stepInDeclaringModule: (name, module) =>
+            {
+                foreignCalls.Add((name, module));
+                return (domain, null, null);
+            },
+            out var hops);
+
+        Assert.Same(domain, resolved);
+        Assert.Equal([("B", "Dependency")], foreignCalls);
+        Assert.Equal(1, hops);
+    }
+
+    /// <summary>An alias declared in the CONSUMING module is not foreign: the
+    /// walk canonicalises it back to home, so a single-scope consumer keeps
+    /// working with no foreign lookup at all.</summary>
+    [Fact]
+    public void ResolveThroughAliases_AHopThatStaysHome_UsesTheHomeLookup()
+    {
+        var domain = new VariantDomain("Union", IsError: false, []);
+        var homeCalls = new List<string>();
+
+        var resolved = VariantDomains.ResolveThroughAliases<VariantDomain>(
+            "A",
+            consumingModule: "Consumer",
+            stepAtHome: name =>
+            {
+                homeCalls.Add(name);
+                return name == "A" ? (null, TypeRef.Simple("B"), "Consumer") : (domain, null, null);
+            },
+            stepInDeclaringModule: null,
+            out var hops);
+
+        Assert.Same(domain, resolved);
+        Assert.Equal(["A", "B"], homeCalls);
+        Assert.Equal(1, hops);
     }
 }

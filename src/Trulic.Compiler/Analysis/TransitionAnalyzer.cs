@@ -297,28 +297,33 @@ public static class TransitionAnalyzer
 
     /// <summary>
     /// Follows a type-alias chain to a union declaration, or null when the
-    /// chain does not end at one. Bounded by a visited set so a cyclic alias
-    /// (reported elsewhere) terminates.
+    /// chain does not end at one HERE. Used only to enrich TRULIC2005's
+    /// message: the transitions block is refused either way, and the union this
+    /// finds decides whether the author is told "of type 'SA', which is an alias
+    /// of union 'Status'" or the plain "which is not a union" — both true of an
+    /// alias-typed field, one more useful.
+    /// <para>
+    /// It is routed through the owner and passes NO foreign lookup, so it
+    /// declines the moment the chain leaves this module. That matters even
+    /// though no verdict rides on it: naming a union is an OWNERSHIP CLAIM, and
+    /// resolving the rest of the chain in the consumer's table is exactly how
+    /// rounds 11-12 came to print "'Archived' is a variant of 'Status', not of
+    /// 'Status'". A message that is accurate and less specific beats one that is
+    /// specific and possibly about a different declaration.
+    /// </para>
     /// </summary>
-    private static UnionDecl? ResolveThroughAliases(string typeName, SymbolTable symbols)
-    {
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        var current = typeName;
-        while (visited.Add(current))
-        {
-            switch (symbols.ResolveType(current)?.Declaration)
+    private static UnionDecl? ResolveThroughAliases(string typeName, SymbolTable symbols) =>
+        VariantDomains.ResolveThroughAliases<UnionDecl>(
+            typeName,
+            consumingModule: symbols.ModuleName,
+            stepAtHome: name => symbols.ResolveType(name)?.Declaration switch
             {
-                case UnionDecl union:
-                    return union;
-                case TypeAliasDecl alias:
-                    current = alias.BaseType.Name;
-                    continue;
-                default:
-                    return null;
-            }
-        }
-        return null;
-    }
+                UnionDecl union => (union, null, null),
+                TypeAliasDecl alias => (null, alias.BaseType, symbols.ResolveType(name)!.ModuleName),
+                _ => (null, null, null),
+            },
+            stepInDeclaringModule: null,
+            out _);
 
     // -----------------------------------------------------------------------
     // Projection when-handler exhaustiveness
@@ -1573,7 +1578,17 @@ public static class TransitionAnalyzer
                 viaOwner.EffectiveVariants.Select(v => v.Name).ToList(), IsBoolean: false);
         }
 
+        // DECLINE, do not guess. A chain this path cannot follow to its end —
+        // because it leaves the one module scope available here, or because it
+        // cycles — leaves the subject NOT POSITIVELY TYPED, and the contract of
+        // this method is to answer null there. Falling back to the name as
+        // written was not the conservative direction it was documented as: an
+        // alias name resolves to a TypeAliasDecl, `DomainOf` returns null, and
+        // the terminal below reports an OPEN non-Boolean domain, which is what
+        // makes TRULIC2097 fire.
         var baseName = ResolveAliasChain(declared, symbols);
+        if (baseName is null)
+            return null;
 
         // Prefer the pinned subject when it names this same type: it carries the
         // EFFECTIVE error variants (extern faults, the injected InvalidState),
@@ -1612,38 +1627,70 @@ public static class TransitionAnalyzer
     /// <summary>
     /// Walks a type name through its alias chain to the base, for the paths
     /// with no module set — the standalone overloads, and the module overload
-    /// called without <c>allModules</c>. Every hop resolves in the one symbol
-    /// table those paths have, which is the whole scope available to them.
+    /// called without <c>allModules</c>. Those paths hold exactly ONE symbol
+    /// table, so a hop that must be resolved in some OTHER module's scope is a
+    /// question they cannot answer; returns null when the chain reaches one.
     /// <para>
-    /// Routed through <see cref="VariantDomains.ResolveThroughAliases{TDomain}"/>
-    /// so this shares the owner's TERMINATION rule rather than keeping its own.
-    /// It used to be a hand-bounded loop of 32, and round 19 removed the owner's
-    /// matching cap without re-reading this one: past 33 same-module aliases the
-    /// chain stopped at an alias, the domain came back null, the match was
-    /// treated as open, and a LEGAL program — a guarded arm followed by
-    /// unguarded arms covering every variant — took a false, non-overridable
-    /// TRULIC2097, while the module pipeline's uncapped walk accepted the very
-    /// same program. Measured at 33 and 40 hops, clean at 2 and 32.
+    /// It used to answer anyway. The step ignored the scope the owner threads it
+    /// and resolved every hop in the consumer's table, and a same-named union
+    /// reachable there — but not the one the chain actually renames — silently
+    /// took over. That is not a spelling <c>SymbolTable</c> refuses: an
+    /// intermediate module imports <c>Status</c> SELECTIVELY and does not
+    /// re-export it (<c>AddImportedTypes</c> takes only the source's OWN
+    /// declarations), so the consumer's unfiltered import of that module brings
+    /// the alias chain and NOT its base, leaving room for an unrelated
+    /// <c>Status</c> from a third module with no TRULIC2003/2082 collision to
+    /// report. Measured at 2, 32, 33 and 64 hops — the divergence never depended
+    /// on chain length — with both faces live:
+    /// </para>
+    /// <list type="table">
+    ///   <item><term>real union wider</term><description>standalone and
+    ///   module-without-<c>allModules</c> stayed silent while the module
+    ///   pipeline reported TRULIC2097 — a MISSED refusal</description></item>
+    ///   <item><term>consumer's union wider</term><description>both reported
+    ///   TRULIC2097 while the pipeline accepted — a FALSE, non-overridable
+    ///   refusal of legal code, from the diagnostic this PR added</description></item>
+    /// </list>
+    /// <para>
+    /// The consumer's table CAN answer a foreign hop in one case, and it is not
+    /// a guess: when the entry it binds was itself DECLARED in that module. A
+    /// module's own declaration wins in its own scope (an import colliding with
+    /// it is refused, TRULIC2003), so the two bindings provably agree.
+    /// Anything else stops the walk. Built-ins are exempt because they are not
+    /// module-scoped — <c>Integer</c> denotes the same thing in every module, and
+    /// treating <c>type Flag: Boolean</c> in a dependency as unfollowable would
+    /// lose the Boolean-domain terminal for no benefit.
     /// </para>
     /// <para>
-    /// The old bound was documented as belt-and-braces because cycles are
-    /// rejected upstream; the owner's cycle detection is the real article, so
-    /// nothing is lost by dropping it. A cycle that did reach here now yields
-    /// null and falls back to the name as written, which resolves to an alias
-    /// rather than a union and declines — the conservative direction.
+    /// Termination is the owner's cycle detection, with no depth cap on either
+    /// side; a cycle yields null and the caller declines.
     /// </para>
     /// </summary>
-    private static string ResolveAliasChain(string typeName, SymbolTable symbols)
+    private static string? ResolveAliasChain(string typeName, SymbolTable symbols)
     {
-        var resolved = VariantDomains.ResolveThroughAliases<string>(
+        return VariantDomains.ResolveThroughAliases<string>(
             typeName,
-            consumingModule: null,
-            step: (name, _) =>
-                symbols.ResolveType(name)?.Declaration is TypeAliasDecl alias
-                    ? ((string?)null, alias.BaseType, (string?)null)
-                    : (name, null, null),
+            consumingModule: symbols.ModuleName,
+            stepAtHome: name => Step(name, null),
+            stepInDeclaringModule: (name, scopeModule) => Step(name, scopeModule),
             out _);
-        return resolved ?? typeName;
+
+        (string? Base, TypeRef? AliasBase, string? DeclaringModule) Step(
+            string name, string? scopeModule)
+        {
+            var entry = symbols.ResolveType(name, includeErrorTypes: true);
+            if (entry is null)
+                return (null, null, null);
+            if (scopeModule is not null
+                && !string.Equals(entry.ModuleName, scopeModule, StringComparison.Ordinal)
+                && !string.Equals(entry.ModuleName, VariantDomains.BuiltInModule, StringComparison.Ordinal))
+            {
+                return (null, null, null);
+            }
+            return entry.Declaration is TypeAliasDecl alias
+                ? (null, alias.BaseType, entry.ModuleName)
+                : (name, null, null);
+        }
     }
 
     /// <summary>

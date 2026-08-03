@@ -1019,14 +1019,12 @@ public sealed partial class TypeChecker
         return VariantDomains.ResolveThroughAliases<VariantDomain>(
             typeName,
             _currentModule?.Name,
-            (name, scopeModuleName) =>
+            // Hop 0 resolves in THIS module; later hops resolve where the alias
+            // was written, so a base union the consumer never imported is still
+            // reached (the alias renames it, and its internals are not the
+            // consumer's import list's business).
+            stepAtHome: name =>
             {
-                // Hop 0 resolves in THIS module; later hops resolve where the
-                // alias was written, so a base union the consumer never
-                // imported is still reached (the alias renames it, and its
-                // internals are not the consumer's import list's business).
-                if (scopeModuleName is not null)
-                    return ResolveUnionStepInOrigin(name, scopeModuleName);
                 var entry = ResolveTypeEntry(name, includeErrorTypes: true);
                 var domain = VariantDomains.DomainOf(entry, _symbols);
                 if (domain is not null)
@@ -1035,6 +1033,7 @@ public sealed partial class TypeChecker
                     ? (null, alias.BaseType, entry.ModuleName)
                     : (null, null, null);
             },
+            stepInDeclaringModule: ResolveUnionStepInOrigin,
             out _);
     }
 
@@ -1050,9 +1049,8 @@ public sealed partial class TypeChecker
         return VariantDomains.ResolveThroughAliases<VariantDomain>(
             typeName,
             origin.Name,
-            (name, scopeModuleName) => scopeModuleName is null
-                ? StepInOrigin(name, origin)
-                : ResolveUnionStepInOrigin(name, scopeModuleName),
+            stepAtHome: name => StepInOrigin(name, origin),
+            stepInDeclaringModule: ResolveUnionStepInOrigin,
             out _);
     }
 

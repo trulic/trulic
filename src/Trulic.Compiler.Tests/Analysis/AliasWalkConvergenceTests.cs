@@ -138,11 +138,16 @@ public class AliasWalkConvergenceTests
                     + "unwrap DEPTH (same walk, domain never resolved — that is why the hop "
                     + "count is reported even when nothing resolves)"),
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
-                (1, "exhaustiveness: the no-module-set fallback that walks a subject's alias "
-                    + "chain to its base name. Routed here in round 20 — it had kept a private "
-                    + "bound of 32, and once the owner stopped capping, a legal match behind 33 "
-                    + "aliases took a false non-overridable TRULIC2097 from the standalone entry "
-                    + "points while the module pipeline accepted it"),
+                (2, "exhaustiveness: the no-module-set fallback that walks a subject's alias "
+                    + "chain to its base name. Routed here in round 20 for TERMINATION, and in "
+                    + "round 21 it stopped discarding the scope: it holds one symbol table, so a "
+                    + "hop that leaves the module is answered only when that table's entry was "
+                    + "DECLARED there, and otherwise declines. Both faces of the discard were "
+                    + "measured — a missed TRULIC2097 and a false non-overridable one — at every "
+                    + "chain length. PLUS the TRULIC2005 message walk, which the round-21 derived "
+                    + "sweep found off the owner entirely: it decides no verdict, but naming a "
+                    + "union is an ownership claim, so it passes no foreign lookup and declines "
+                    + "at the module boundary"),
         };
 
     /// <summary>
@@ -481,7 +486,7 @@ public class AliasWalkConvergenceTests
             {
                 object? M(object x) => VariantDomains.DomainOf(x);
                 object? N(TypeAliasDecl a) => a.BaseType;
-                object? O() => VariantDomains.ResolveThroughAliases<object>(null!, null, null!, out _);
+                object? O() => VariantDomains.ResolveThroughAliases<object>(null!, null, null!, null, out _);
             }
             """);
 
@@ -498,18 +503,49 @@ public class AliasWalkConvergenceTests
         }
     }
 
+    /// <summary>
+    /// AN OWNER THAT THREADS A VALUE TO A CALLBACK HAS NOT ENFORCED ANYTHING —
+    /// IT HAS OFFERED. This test was called
+    /// <c>TheOwnerThreadsAScope_SoAConsumerCannotIgnoreIt</c>, and the name was
+    /// false in its own body: threading <c>(name, scopeModule)</c> to one lambda
+    /// is precisely what a <c>_</c> can discard, and one consumer did, silently,
+    /// for two rounds (#592 round 21). That is the limit of the
+    /// scope-continuation refactor, and the fix is structural rather than
+    /// procedural: the owner now takes TWO lookups and picks which one a hop
+    /// gets, so a consumer that cannot resolve in another module's scope passes
+    /// null and the walk DECLINES at the boundary. The home lookup is never
+    /// invoked for a foreign hop, so "resolve it at home instead" stopped being
+    /// an available answer rather than merely a discouraged one.
+    /// <para>
+    /// What is still not enforceable in C#: a consumer may pass a foreign lookup
+    /// that ignores its module argument. Two do — both reading the unscoped
+    /// <c>_aliasBaseByName</c>, which is #643, documented at its construction
+    /// and probed. The difference is that it is now a second lambda discarding a
+    /// NON-NULL module name, which a reviewer sees, rather than an underscore in
+    /// the middle of one.
+    /// </para>
+    /// </summary>
     [Fact]
-    public void TheOwnerThreadsAScope_SoAConsumerCannotIgnoreIt()
+    public void TheOwnerPicksTheLookupPerHop_SoDiscardingTheScopeIsNotOnOffer()
     {
-        // The structural half: the owner's step signature must TAKE a scope and
-        // RETURN a declaring module. If either disappears, scope continuation
-        // has silently gone back to being each consumer's problem — which is
-        // how this defect reached four consumers.
+        // The structural half: two lookups, the foreign one NULLABLE (that is
+        // how a consumer declines) and taking a NON-NULL module name (that is
+        // how it cannot be confused with home). If this collapses back to one
+        // step taking `string?`, scope continuation has gone back to being
+        // something each consumer may quietly opt out of.
         var owner = File.ReadAllText(Path.Combine(
             GoldenFile.RepoRoot(), "src/Trulic.Compiler/Analysis/VariantDomains.cs"));
         Assert.Contains(
-            "Func<string, string?, (TDomain? Domain, TypeRef? AliasBase, string? DeclaringModule)> step",
+            "Func<string, (TDomain? Domain, TypeRef? AliasBase, string? DeclaringModule)> stepAtHome",
             owner, StringComparison.Ordinal);
+        Assert.Contains(
+            "Func<string, string, (TDomain? Domain, TypeRef? AliasBase, string? DeclaringModule)>?\n"
+            + "            stepInDeclaringModule",
+            owner.Replace("\r\n", "\n", StringComparison.Ordinal), StringComparison.Ordinal);
         Assert.Contains("string? consumingModule", owner, StringComparison.Ordinal);
+        // …and the boundary rule itself, not just its signature.
+        Assert.Contains(
+            "if (scopeModule is not null && stepInDeclaringModule is null)",
+            owner, StringComparison.Ordinal);
     }
 }

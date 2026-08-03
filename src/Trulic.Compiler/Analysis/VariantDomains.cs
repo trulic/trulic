@@ -318,11 +318,26 @@ internal static class VariantDomains
     /// denotes exactly <c>Status</c>'s variant domain, and a chain of aliases
     /// denotes the domain at its end.
     /// <para>
-    /// This owns TWO rules, not one. TERMINATION — cycle detection, the depth
-    /// cap that bounds HOPS with the destination always inspected, and the hop
-    /// count. And SCOPE CONTINUATION — each hop after the first resolves in the
-    /// module that DECLARED the alias just followed, which the walk threads and
-    /// hands back to <paramref name="step"/> as its second argument.
+    /// This owns TWO rules, not one. TERMINATION — cycle detection, with no
+    /// depth cap, the destination always inspected, and the hop count. And
+    /// SCOPE CONTINUATION — each hop after the first resolves in the module that
+    /// DECLARED the alias just followed, which the walk enforces by CHOOSING THE
+    /// LOOKUP rather than by handing the scope to one lambda and hoping.
+    /// </para>
+    /// <para>
+    /// THE SCOPE IS NOT A PARAMETER A CONSUMER MAY DISCARD. It used to be: one
+    /// <c>step(name, scopeModule)</c>, and a lambda that wrote <c>_</c> for the
+    /// second argument silently resolved every hop in the CONSUMER's table.
+    /// Measured (#592 review round 21), that is a live correctness divergence,
+    /// not a theoretical one — see the remarks on
+    /// <c>TransitionAnalyzer.ResolveAliasChain</c> for the two faces and the
+    /// module shape that reaches them. So the walk takes TWO lookups:
+    /// <paramref name="stepAtHome"/> for a hop in the consuming module's own
+    /// scope, and <paramref name="stepInDeclaringModule"/> for a hop that has
+    /// left it, which is handed a NON-NULL module name it cannot mistake for
+    /// home. A consumer with no cross-scope lookup passes null and the walk
+    /// DECLINES at the boundary. Declining is correct; silently re-resolving
+    /// somewhere else is not, and that option no longer exists.
     /// </para>
     /// <para>
     /// Scope continuation lives here because it did not, and the same defect
@@ -340,15 +355,16 @@ internal static class VariantDomains
     /// documents its own limits; read it before relying on it.
     /// </para>
     /// <para>
-    /// <paramref name="step"/> receives <c>(name, scopeModule)</c> — where
-    /// <c>scopeModule</c> is null while still in the consuming module's own
-    /// scope — and answers with the domain the name denotes there, or the base
-    /// AND DECLARING MODULE of the alias it names. The cycle key is the pair,
-    /// so the same name in two scopes is two distinct hops.
+    /// Either lookup answers with the domain the name denotes in the scope it
+    /// was asked about, or the base AND DECLARING MODULE of the alias it names.
+    /// The cycle key is the <c>(name, scope)</c> pair, so the same name in two
+    /// scopes is two distinct hops.
     /// <paramref name="consumingModule"/> is the module doing the resolving:
     /// the walk uses it to canonicalise a hop that stays at home back to the
-    /// null spelling, so one scope can never be keyed two ways. Pass null when
-    /// the consumer has no module identity (a synthetic fixture).
+    /// null spelling, so one scope can never be keyed two ways — and so an alias
+    /// declared at home routes to <paramref name="stepAtHome"/> rather than
+    /// being treated as foreign. Pass null when the consumer has no module
+    /// identity (a synthetic fixture).
     /// </para>
     /// <para>
     /// <paramref name="aliasHops"/> is the number of hops ACTUALLY WALKED — the
@@ -365,11 +381,13 @@ internal static class VariantDomains
     internal static TDomain? ResolveThroughAliases<TDomain>(
         string typeName,
         string? consumingModule,
-        Func<string, string?, (TDomain? Domain, TypeRef? AliasBase, string? DeclaringModule)> step,
+        Func<string, (TDomain? Domain, TypeRef? AliasBase, string? DeclaringModule)> stepAtHome,
+        Func<string, string, (TDomain? Domain, TypeRef? AliasBase, string? DeclaringModule)>?
+            stepInDeclaringModule,
         out int aliasHops)
         where TDomain : class
     {
-        if (step is null) throw new ArgumentNullException(nameof(step));
+        if (stepAtHome is null) throw new ArgumentNullException(nameof(stepAtHome));
 
         aliasHops = 0;
         var name = typeName;
@@ -379,8 +397,16 @@ internal static class VariantDomains
         {
             if (!visited.Add((name, scopeModule)))
                 return null;                                  // cycle
-            // The destination is ALWAYS inspected: the cap below bounds hops.
-            var (domain, aliasBase, declaringModule) = step(name, scopeModule);
+            // The destination is ALWAYS inspected. WHICH lookup inspects it is
+            // the walk's decision, not the consumer's: a hop that has left the
+            // consuming module can only be answered by a lookup that was told
+            // WHERE, and a consumer that has none stops here rather than
+            // resolving the name somewhere it does not belong.
+            if (scopeModule is not null && stepInDeclaringModule is null)
+                return null;
+            var (domain, aliasBase, declaringModule) = scopeModule is null
+                ? stepAtHome(name)
+                : stepInDeclaringModule!(name, scopeModule);
             if (domain is not null)
                 return domain;
             if (aliasBase is null)
@@ -555,19 +581,18 @@ internal static class VariantDomains
         return ResolveThroughAliases<VariantDomain>(
             typeName,
             consumingModule,
-            (name, scopeModuleName) =>
+            stepAtHome: name =>
             {
-                if (scopeModuleName is null)
-                {
-                    var entry = symbols.ResolveType(name, includeErrorTypes: true);
-                    var domain = DomainOf(entry, symbols);
-                    if (domain is not null)
-                        return (domain, null, null);
-                    return entry?.Declaration is TypeAliasDecl alias
-                        ? (null, alias.BaseType, entry.ModuleName)
-                        : (null, null, null);
-                }
-
+                var entry = symbols.ResolveType(name, includeErrorTypes: true);
+                var domain = DomainOf(entry, symbols);
+                if (domain is not null)
+                    return (domain, null, null);
+                return entry?.Declaration is TypeAliasDecl alias
+                    ? (null, alias.BaseType, entry.ModuleName)
+                    : (null, null, null);
+            },
+            stepInDeclaringModule: (name, scopeModuleName) =>
+            {
                 // A module the lookup does not carry ends the walk rather than
                 // silently falling back to the consumer's scope.
                 if (!moduleLookup.TryGetValue(scopeModuleName, out var owner))

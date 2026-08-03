@@ -1584,6 +1584,70 @@ public class TransitionAnalyzerTests
         Assert.Contains("Status", error.Message);
     }
 
+    /// <summary>
+    /// #592 review round 21. The message above NAMES A UNION, which is an
+    /// ownership claim, and the walk behind it resolved every hop in the
+    /// consumer's table. Here the alias chain leaves the module and the
+    /// consumer binds the base's simple name to somebody else's union — the
+    /// shape <c>probes/644-hidden-base-same-named-union</c> holds — so the walk
+    /// declines and the message falls back to the plain form.
+    /// <para>
+    /// Both forms are TRUE of an alias-typed field, which is why declining
+    /// costs nothing: <c>SA</c> is indeed not a union. Claiming it renames
+    /// <c>P.Other</c>'s <c>Status</c> would not be true, and that is the shape
+    /// of the self-contradicting message rounds 11-12 removed from TRULIC2098.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TransitionsOn_AliasWhoseChainLeavesTheModule_DoesNotNameAForeignUnion()
+    {
+        var lib = TrulicParser.Parse("""
+            module P.Lib
+            union Status { Draft, Confirmed }
+            type SA: Status
+            """);
+        var other = TrulicParser.Parse("""
+            module P.Other
+            union Status { Draft, Confirmed, Archived }
+            """);
+        var app = TrulicParser.Parse("""
+            module P.App
+            import P.Lib { SA }
+            import P.Other { Status }
+            shape Order {
+              S: SA
+              transitions on S {
+                Confirm() {
+                  Draft => Confirmed
+                }
+              }
+            }
+            """);
+
+        var libT = new SymbolTable(lib.Name); libT.Register(lib);
+        var otherT = new SymbolTable(other.Name); otherT.Register(other);
+        var appT = new SymbolTable(app.Name); appT.Register(app);
+        foreach (var import in app.Imports)
+            appT.ImportFrom(import.ModulePath == "P.Lib" ? libT : otherT, import);
+
+        // The premise: a legal module set whose `Status` is P.Other's — the one
+        // the chain does NOT rename.
+        Assert.Empty(appT.Diagnostics);
+        Assert.Equal("P.Other", appT.ResolveType("Status")?.ModuleName);
+
+        var shape = app.Declarations.OfType<ShapeDecl>().Single(s => s.Transitions is not null);
+        var error = Assert.Single(
+            TransitionAnalyzer.CheckExhaustiveness(shape, appT),
+            d => d.Code == DiagnosticCodes.InvalidTransitionTargetField);
+
+        // Refused either way — only the wording is at stake. The whole message,
+        // so neither clause can drift.
+        Assert.Equal(
+            "Transitions in shape 'Order' target field 'S' of type 'SA', "
+            + "which is not a union; transitions require a union-typed field",
+            error.Message);
+    }
+
     [Fact]
     public void TransitionsOn_InvalidField_SurfacedBySemanticAnalyzer()
     {

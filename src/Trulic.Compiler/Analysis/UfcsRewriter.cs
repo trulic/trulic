@@ -1349,24 +1349,33 @@ internal static class UfcsRewriter
         if (type is null || _unionVariants is null)
             return null;
 
-        // The walk threads the scope: `scopeModule` is null while still in the
-        // CONSUMING module's own visible scope, then the module that declared
-        // the alias just followed.
+        // The owner picks the lookup per hop: `stepAtHome` while still in the
+        // CONSUMING module's own visible scope, `stepInDeclaringModule` once the
+        // chain has left it. The DOMAIN half is properly scoped either way; the
+        // ALIAS half reads `_aliasBaseByName`, which is unscoped — the known
+        // #643 defect documented at its construction, and the reason the foreign
+        // step is supplied at all rather than left null.
         var resolved = VariantDomains.ResolveThroughAliases<VariantSubjectDomain>(
             type.Name,
             _consumingModuleName,
-            (name, scopeModule) =>
-            {
-                var domain = LookupDomain(scopeModule, name);
-                if (domain is not null)
-                    return (domain, null, null);
-                if (_aliasBaseByName is null || !_aliasBaseByName.TryGetValue(name, out var alias))
-                    return (null, null, null);
-                return (null, alias.Base, alias.DeclaringModule);
-            },
+            stepAtHome: name => StepIn(null, name),
+            stepInDeclaringModule: (name, scopeModule) => StepIn(scopeModule, name),
             out var aliasHops);
 
         return resolved is null ? null : resolved with { AliasHops = aliasHops };
+    }
+
+    /// <summary>One hop of the subject-domain walk inside
+    /// <paramref name="scopeModule"/> — or the consuming module when null.</summary>
+    private static (VariantSubjectDomain? Domain, TypeRef? AliasBase, string? DeclaringModule) StepIn(
+        string? scopeModule, string name)
+    {
+        var domain = LookupDomain(scopeModule, name);
+        if (domain is not null)
+            return (domain, null, null);
+        if (_aliasBaseByName is null || !_aliasBaseByName.TryGetValue(name, out var alias))
+            return (null, null, null);
+        return (null, alias.Base, alias.DeclaringModule);
     }
 
     /// <summary>
@@ -1504,12 +1513,27 @@ internal static class UfcsRewriter
         // question — this one stopped on a `visited` set, the other on a depth
         // cap — and at the boundary they disagreed, unwrapping a subject whose
         // patterns had gone unqualified.
+        //
+        // Both lookups are the SAME unscoped index, which is not the owner's
+        // scope rule being waived but #643 showing through: `_aliasBaseByName`
+        // is name-keyed across every visible module (documented, probed, and
+        // being replaced by #638's scoped index). Supplying the foreign step
+        // keeps the hop COUNT — the number of `.Value` unwraps the emitted C#
+        // needs — identical to what `ResolveVariantDomain` above walks, and the
+        // two disagreeing is precisely the miscompile shape this walk exists to
+        // avoid. When #643's index is scoped, this becomes a genuine per-scope
+        // lookup with no change here beyond what the index answers.
+        var index = _aliasBaseByName;
+        (object? Domain, TypeRef? AliasBase, string? DeclaringModule) Step(string name) =>
+            index.TryGetValue(name, out var alias)
+                ? (null, alias.Base, alias.DeclaringModule)
+                : (null, null, null);
+
         VariantDomains.ResolveThroughAliases<object>(
             typeName,
             _consumingModuleName,
-            (name, _) => _aliasBaseByName.TryGetValue(name, out var alias)
-                ? (null, alias.Base, alias.DeclaringModule)
-                : (null, null, null),
+            stepAtHome: Step,
+            stepInDeclaringModule: (name, _) => Step(name),
             out var depth);
         return depth;
     }
