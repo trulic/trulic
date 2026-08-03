@@ -986,17 +986,11 @@ public sealed partial class TypeChecker
     /// <c>type StatusAlias: Status</c> accepts exactly <c>Status</c>'s
     /// variants — verified: the same-union spelling compiles clean, the
     /// foreign one was a raw CS0029 — so declining here left a real leak.
-    /// This is the VALUE side only, and the asymmetry with the pattern twin
-    /// (which still declines an alias-typed subject) is deliberate: an
-    /// alias-typed <c>match</c> subject does not compile AT ALL today, even
-    /// with correct same-union patterns — the matrix records
-    /// <c>pattern/alias-of-union/bare-nullary</c> as CS0103 under #620 — so a
-    /// refusal there would not REPLACE a host error, it would add a second
-    /// error on a construct that is broken end to end. Here the legal
-    /// counterpart compiles clean, so the refusal is a true replacement. When
-    /// #620 makes alias-typed subjects lower, the twin should follow this
-    /// resolution. The walk is depth-capped, so a cyclic alias chain
-    /// terminates instead of hanging.
+    /// The pattern twin (TRULIC2098) now resolves alias chains too: it
+    /// declined while an alias-typed <c>match</c> subject did not lower at all
+    /// (#620), and that is fixed, so the two sides agree. The walk itself is
+    /// <see cref="VariantDomains.ResolveThroughAliases"/> — one owner, one
+    /// depth cap, so a cyclic alias chain terminates instead of hanging.
     /// </para>
     /// </summary>
     private VariantDomain? ResolveUnionEntry(string typeName, ModuleDecl? origin)
@@ -1015,24 +1009,23 @@ public sealed partial class TypeChecker
         if (origin is not null && !ReferenceEquals(origin, _currentModule))
             return ResolveUnionInOrigin(typeName, origin);
 
-        var name = typeName;
-        for (var depth = 0; depth < AliasChainDepthCap; depth++)
-        {
-            var entry = ResolveTypeEntry(name, includeErrorTypes: true);
-            var domain = VariantDomains.DomainOf(entry, _symbols);
-            if (domain is not null)
-                return domain;
-            // A name that does not resolve locally — or resolves to something
-            // that is not a union (a shape, an entity, a built-in) — has its
-            // answer HERE, because `origin` already said this module is where
-            // the type was written. Reaching outside for a same-named union in
-            // an unrelated module would produce a false refusal naming a union
-            // the author never mentioned (PR #624 review, round 8).
-            if (entry?.Declaration is not TypeAliasDecl alias)
-                return null;
-            name = alias.BaseType.Name;
-        }
-        return null;
+        // A name that does not resolve locally — or resolves to something that
+        // is not a union (a shape, an entity, a built-in) — has its answer
+        // HERE, because `origin` already said this module is where the type was
+        // written. Reaching outside for a same-named union in an unrelated
+        // module would produce a false refusal naming a union the author never
+        // mentioned (PR #624 review, round 8). The walk stops on a null alias
+        // base, which is exactly that.
+        return VariantDomains.ResolveThroughAliases(
+            typeName,
+            name =>
+            {
+                var entry = ResolveTypeEntry(name, includeErrorTypes: true);
+                return (
+                    VariantDomains.DomainOf(entry, _symbols),
+                    entry?.Declaration is TypeAliasDecl alias ? alias.BaseType : null);
+            },
+            out _);
     }
 
     /// <summary>
@@ -1045,17 +1038,10 @@ public sealed partial class TypeChecker
     private VariantDomain? ResolveUnionInOrigin(string typeName, ModuleDecl origin)
     {
         var scope = OriginScopeOf(origin);
-        var name = typeName;
-        for (var depth = 0; depth < AliasChainDepthCap; depth++)
-        {
-            if (scope.LookupDomain(name) is { } domain)
-                return domain;
-            var baseRef = scope.LookupAliasBase(name);
-            if (baseRef is null)
-                return null;
-            name = baseRef.Name;
-        }
-        return null;
+        return VariantDomains.ResolveThroughAliases(
+            typeName,
+            name => (scope.LookupDomain(name), scope.LookupAliasBase(name)),
+            out _);
     }
 
     /// <summary>

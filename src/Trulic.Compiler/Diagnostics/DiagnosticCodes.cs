@@ -1021,6 +1021,36 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ForeignUnionVariantValue = "TRULIC2099";
 
+    /// <summary>
+    /// A <c>match</c> arm — or a <c>table</c> row pattern — names a variant no
+    /// union declares (#592): a typo, a renamed variant, or a name that is not
+    /// a variant at all. The arm can never match, and codegen lowered the name
+    /// verbatim, so the author saw only a raw Roslyn error over generated C#
+    /// they never wrote (CS0103 bare, CS0246 + CS0103 positional, CS0117 when
+    /// the pattern was union-qualified). Reported here instead, naming the
+    /// pattern and the union it answers to — the same shape
+    /// <see cref="ForeignUnionVariantPattern"/> (TRULIC2098) uses.
+    /// <para>
+    /// SCOPE: the sibling of TRULIC2098 and positively determined by the same
+    /// rule. The subject's union must resolve from its declared type (alias
+    /// chains followed), and the union the pattern ANSWERS TO must be
+    /// determined: its own qualifier when it carries one, the subject's union
+    /// when it is bare. A bare name some OTHER visible union declares is
+    /// TRULIC2098's, not this code's — the two partition the space, so exactly
+    /// one fires. What is skipped: a qualifier that resolves to no union (a
+    /// shape, an alias, a module path), and a subject whose union does not
+    /// positively type.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable: membership is by numeric range, and
+    /// only the three deliberately-overridable band-2 codes are named in
+    /// <c>ConfigSeverityPolicy.trulic</c> — everything else in the band falls
+    /// through its <c>(2, _) =&gt; false</c> row. A severity knob would ship
+    /// uncompilable host code.
+    /// </para>
+    /// </summary>
+    public const string UnknownVariantPattern = "TRULIC2100";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

@@ -976,34 +976,38 @@ internal static class UfcsRewriter
             case MatchExpr match:
             {
                 var subjectType = TryResolveExprType(match.Subject, scope, functionsByName, typeFieldsByName);
-                var variants = subjectType is not null && _unionVariants is not null
-                    && _unionVariants.TryGetValue(subjectType.Name, out var vs) ? vs : null;
+                // A subject typed by an ALIAS over a union denotes that union's
+                // variants (#620): the alias renames the union, so `Draft` is
+                // as much a pattern of `type SA: Status` as it is of `Status`.
+                var domain = ResolveVariantDomain(subjectType);
+                var arms = match.Arms
+                    .Select(arm =>
+                    {
+                        // The arm's own bindings shadow the host shape's
+                        // fields across BOTH the guard and the body — a
+                        // guard reads the payload the pattern bound just as
+                        // the body does.
+                        var shadowed = ShadowTransitionFields([arm.Pattern]);
+                        try
+                        {
+                            return arm with
+                            {
+                                Pattern = QualifyVariantPattern(arm.Pattern, domain?.UnionName, domain?.Variants),
+                                Guard = arm.Guard is null ? null : RewriteExpr(arm.Guard, scope, functionsByName, typeFieldsByName),
+                                Body = RewriteExpr(arm.Body, scope, functionsByName, typeFieldsByName),
+                            };
+                        }
+                        finally
+                        {
+                            RestoreShadowedTransitionFields(shadowed);
+                        }
+                    })
+                    .ToList();
                 return match with
                 {
-                    Subject = RewriteMatchSubject(match, subjectType, scope, functionsByName, typeFieldsByName),
-                    Arms = match.Arms
-                        .Select(arm =>
-                        {
-                            // The arm's own bindings shadow the host shape's
-                            // fields across BOTH the guard and the body — a
-                            // guard reads the payload the pattern bound just as
-                            // the body does.
-                            var shadowed = ShadowTransitionFields([arm.Pattern]);
-                            try
-                            {
-                                return arm with
-                                {
-                                    Pattern = QualifyVariantPattern(arm.Pattern, subjectType?.Name, variants),
-                                    Guard = arm.Guard is null ? null : RewriteExpr(arm.Guard, scope, functionsByName, typeFieldsByName),
-                                    Body = RewriteExpr(arm.Body, scope, functionsByName, typeFieldsByName),
-                                };
-                            }
-                            finally
-                            {
-                                RestoreShadowedTransitionFields(shadowed);
-                            }
-                        })
-                        .ToList(),
+                    Subject = RewriteMatchSubject(
+                        match, subjectType, domain, arms, scope, functionsByName, typeFieldsByName),
+                    Arms = arms,
                 };
             }
             case TableExpr table:
@@ -1012,14 +1016,13 @@ internal static class UfcsRewriter
                 // column whose input is a union) needs the same
                 // `Union.Variants.Name` qualification a match arm gets —
                 // resolved per column, since each input var has its own type.
+                // An alias-typed column resolves through its chain to the union
+                // it renames (#620), exactly as a match subject does. The
+                // column's own `.Value` unwrap is already unconditional in
+                // RewriteTableInputVar, so only the qualification was missing.
                 var columns = table.InputVars
-                    .Select(v =>
-                    {
-                        var t = TryResolveExprType(v, scope, functionsByName, typeFieldsByName);
-                        var variants = t is not null && _unionVariants is not null
-                            && _unionVariants.TryGetValue(t.Name, out var vs) ? vs : null;
-                        return (UnionName: variants is null ? null : t!.Name, Variants: variants);
-                    })
+                    .Select(v => ResolveVariantDomain(
+                        TryResolveExprType(v, scope, functionsByName, typeFieldsByName)))
                     .ToList();
                 return table with
                 {
@@ -1043,7 +1046,7 @@ internal static class UfcsRewriter
                                         .Select((p, i) =>
                                         {
                                             var qualified = i < columns.Count
-                                                ? QualifyVariantPattern(p, columns[i].UnionName, columns[i].Variants)
+                                                ? QualifyVariantPattern(p, columns[i]?.UnionName, columns[i]?.Variants)
                                                 : p;
                                             return ReferenceEquals(qualified, p)
                                                 ? RewriteExpr(p, scope, functionsByName, typeFieldsByName)
@@ -1278,23 +1281,86 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
+    /// The variant domain a subject / table-column type denotes, following
+    /// alias chains through the single owner
+    /// (<see cref="VariantDomains.ResolveThroughAliases"/>): the name itself
+    /// when it is a union or error, otherwise the domain at the end of its
+    /// alias chain (#620). <c>AliasHops</c> is how many <c>.Value</c> unwraps
+    /// the emitted subject needs to reach that domain — zero for a direct union
+    /// subject, one per alias hop otherwise.
+    /// <para>
+    /// A union name is preferred over an alias of the same name at every hop,
+    /// which keeps the walk consistent with <see cref="_unionVariants"/>'s own
+    /// first-wins order; a program declaring both is already TRULIC2003.
+    /// Returns null off the code-gen path, where
+    /// <see cref="_unionVariants"/> is not built and pattern qualification is
+    /// a no-op.
+    /// </para>
+    /// </summary>
+    private static VariantSubjectDomain? ResolveVariantDomain(TypeRef? type)
+    {
+        if (type is null || _unionVariants is null)
+            return null;
+
+        var resolved = VariantDomains.ResolveThroughAliases(
+            type.Name,
+            name => (
+                _unionVariants.TryGetValue(name, out var vs)
+                    ? new VariantSubjectDomain(name, vs, 0)
+                    : null,
+                _aliasBaseByName is not null && _aliasBaseByName.TryGetValue(name, out var baseType)
+                    ? baseType
+                    : null),
+            out var aliasHops);
+
+        return resolved is null ? null : resolved with { AliasHops = aliasHops };
+    }
+
+    /// <summary>The union a match subject / table column denotes, its variant
+    /// names, and the number of alias <c>.Value</c> unwraps between the two.</summary>
+    private sealed record VariantSubjectDomain(string UnionName, HashSet<string> Variants, int AliasHops);
+
+    /// <summary>
     /// Rewrites a match subject, unwrapping a constrained-alias subject to its
-    /// <c>.Value</c> when any arm uses a comparison or literal pattern (#289).
-    /// C# permits relational and constant patterns only over primitives, so a
-    /// predicate-dispatch match over an alias (e.g. <c>Money</c>) must switch on
-    /// the base value — the same rewrite a decision-table input receives. Union
-    /// (variant) matches resolve to non-alias subjects, so they are untouched.
+    /// <c>.Value</c> in the two cases the emitted C# needs it:
+    /// <list type="bullet">
+    ///   <item>any arm uses a comparison or literal pattern (#289) — C# permits
+    ///   relational and constant patterns only over primitives, so a
+    ///   predicate-dispatch match over an alias (e.g. <c>Money</c>) must switch
+    ///   on the base value, the same rewrite a decision-table input receives;</item>
+    ///   <item>the subject is an alias over a UNION and an arm names one of its
+    ///   variants (#620). The alias emits as a <c>readonly record struct</c>
+    ///   wrapping the union, and a C# type pattern does not see through the
+    ///   implicit conversion — so an unwrapped subject produced CS8121 for a
+    ///   positional arm, CS9135 for a qualified one, and (with the pattern left
+    ///   bare for want of a resolved union) CS0103 for a nullary one.</item>
+    /// </list>
+    /// The two are disjoint: an alias whose chain ends in a union carries no
+    /// primitive to compare against, and one ending in a primitive names no
+    /// variants. <paramref name="qualifiedArms"/> are the arms AFTER
+    /// qualification, so "an arm names a variant" is read off the rewritten
+    /// pattern rather than guessed from the source spelling.
     /// </summary>
     private static AstNode RewriteMatchSubject(
         MatchExpr match,
         TypeRef? subjectType,
+        VariantSubjectDomain? domain,
+        IReadOnlyList<MatchArm> qualifiedArms,
         Dictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
         var rewritten = RewriteExpr(match.Subject, scope, functionsByName, typeFieldsByName);
+        if (!_codeGenPath)
+            return rewritten;
 
-        if (_codeGenPath && _aliasBaseByName is not null
+        if (domain is { AliasHops: > 0 } aliased
+            && qualifiedArms.Any(a => NamesVariantOf(a.Pattern, aliased.UnionName)))
+        {
+            return UnwrapAlias(rewritten, aliased.AliasHops, match.Subject.Location);
+        }
+
+        if (_aliasBaseByName is not null
             && subjectType is not null && _aliasBaseByName.ContainsKey(subjectType.Name)
             && match.Arms.Any(a => PatternNeedsPrimitiveSubject(a.Pattern)))
         {
@@ -1303,6 +1369,24 @@ internal static class UfcsRewriter
 
         return rewritten;
     }
+
+    /// <summary>
+    /// Whether an ALREADY-QUALIFIED pattern names a variant of
+    /// <paramref name="unionName"/> — the <c>Union.Variants.Variant</c> form
+    /// <see cref="QualifyVariantPattern"/> produces, in its identifier,
+    /// named-record and positional spellings. Reading the qualified pattern
+    /// rather than the source one means a pattern the qualifier declined (a
+    /// wildcard, a literal, a foreign qualifier left verbatim) does not drag
+    /// the subject through an unwrap the emitted arm would then not match.
+    /// </summary>
+    private static bool NamesVariantOf(AstNode pattern, string unionName) => pattern switch
+    {
+        QualifiedIdentifierExpr { Parts.Count: 3 } qid =>
+            qid.Parts[0] == unionName && qid.Parts[1] == "Variants",
+        ConstructExpr ctor => ctor.Type.Name.StartsWith($"{unionName}.Variants.", StringComparison.Ordinal),
+        CallExpr call => NamesVariantOf(call.Target, unionName),
+        _ => false,
+    };
 
     /// <summary>
     /// The number of <c>.Value</c> unwraps needed to reach the underlying

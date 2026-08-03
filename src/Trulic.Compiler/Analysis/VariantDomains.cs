@@ -129,6 +129,62 @@ internal static class VariantDomains
     /// equal.</summary>
     internal const string BuiltInModule = "builtin";
 
+    /// <summary>How many alias hops <see cref="ResolveThroughAliases"/> follows
+    /// before giving up. A cyclic alias chain is a semantic error reported
+    /// elsewhere; the cap makes the walk terminate rather than hang.</summary>
+    internal const int AliasChainDepthCap = 32;
+
+    /// <summary>
+    /// The variant domain a TYPE NAME denotes, following alias chains: a
+    /// refined alias RENAMES its base, so <c>type StatusAlias: Status</c>
+    /// denotes exactly <c>Status</c>'s variant domain, and a chain of aliases
+    /// denotes the domain at its end.
+    /// <para>
+    /// This is the one alias walk for the question "what variants does this
+    /// declared type have". Each consumer supplies <paramref name="step"/> —
+    /// ONE lookup per hop, in ITS scope and under ITS ambiguity guard,
+    /// answering with the domain the name denotes directly or, failing that,
+    /// the base type of the alias it names — and inherits the termination rule
+    /// and the depth cap. Consumers kept private copies of this loop before,
+    /// and the PATTERN side had none at all, which is exactly the split #620
+    /// reports: the value rule (TRULIC2099) resolved alias-typed positions
+    /// while pattern qualification and the emitter stopped at the alias name.
+    /// </para>
+    /// <para>
+    /// <paramref name="aliasHops"/> is the number of hops taken to reach the
+    /// domain — the number of <c>.Value</c> unwraps the emitted C# needs to get
+    /// from the alias struct to the union it wraps. It is 0 both for a direct
+    /// hit and for a walk that resolves nothing, so a consumer must read it
+    /// only alongside a non-null result.
+    /// </para>
+    /// <typeparam name="TDomain">What the consumer's lookup yields — the shared
+    /// <see cref="VariantDomain"/> for the symbol-table consumers, or a
+    /// consumer-local record where the walk feeds code generation.</typeparam>
+    /// </summary>
+    internal static TDomain? ResolveThroughAliases<TDomain>(
+        string typeName,
+        Func<string, (TDomain? Domain, TypeRef? AliasBase)> step,
+        out int aliasHops)
+        where TDomain : class
+    {
+        if (step is null) throw new ArgumentNullException(nameof(step));
+
+        aliasHops = 0;
+        var name = typeName;
+        for (var depth = 0; depth < AliasChainDepthCap; depth++)
+        {
+            var (domain, aliasBase) = step(name);
+            if (domain is not null)
+                return domain;
+            if (aliasBase is null)
+                break;
+            name = aliasBase.Name;
+            aliasHops++;
+        }
+        aliasHops = 0;
+        return null;
+    }
+
     /// <summary>
     /// The union / error a resolved type entry denotes, carrying its EFFECTIVE
     /// variants, or null when the entry is not a union at all. Injection here

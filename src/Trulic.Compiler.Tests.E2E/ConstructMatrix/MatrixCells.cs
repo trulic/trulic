@@ -135,7 +135,84 @@ internal static class MatrixCells
                 """, expectLegal: true);
         }
 
-        yield return new MatrixCell("pattern/alias-of-union/bare-nullary", $$"""
+        // Alias-of-union subject (#620): the alias RENAMES the union, so every
+        // pattern spelling legal over `Status` is legal over `StatusAlias`.
+        // Each spelling failed differently before the fix — bare CS0103 (no
+        // union resolved, so the pattern stayed unqualified), positional
+        // CS8121 and qualified CS9135 (pattern qualified, subject not unwrapped
+        // to the union the alias struct wraps) — so all three are cells.
+        foreach (var (spelling, arms, expected) in unionSpellings)
+        {
+            yield return new MatrixCell($"pattern/alias-of-union/{spelling}", $$"""
+                module Matrix.Cell
+
+                {{unionDecl}}
+
+                type StatusAlias: Status
+
+                pure F(s: StatusAlias): Integer
+                  verify "smoke" {
+                    (Status.Draft) == {{expected}}
+                  }
+                {
+                  return match s {
+                    {{arms}}
+                  };
+                }
+                """, expectLegal: true);
+        }
+
+        // Alias over an ERROR union: same rename, and the effective variant set
+        // (extern faults, the injected InvalidState) is the owner's, not the
+        // declared list's.
+        yield return new MatrixCell("pattern/alias-of-error-union/bare-nullary", """
+            module Matrix.Cell
+
+            error Rej {
+              Nope
+              Deep(Code: Integer)
+            }
+
+            type RejAlias: Rej
+
+            pure F(e: RejAlias): Integer
+              verify "smoke" {
+                (Rej.Nope) == 0
+              }
+            {
+              return match e {
+                Nope => 0
+                _ => 1
+              };
+            }
+            """, expectLegal: true);
+
+        // A CHAIN of aliases renames the union just as one hop does, and the
+        // subject needs one `.Value` unwrap per hop.
+        yield return new MatrixCell("pattern/alias-chain-of-union/bare-nullary", $$"""
+            module Matrix.Cell
+
+            {{unionDecl}}
+
+            type StatusAlias: Status
+            type StatusAlias2: StatusAlias
+
+            pure F(s: StatusAlias2): Integer
+              verify "smoke" {
+                (Status.Draft) == 0
+              }
+            {
+              return match s {
+                Draft => 0
+                _ => 1
+              };
+            }
+            """, expectLegal: true);
+
+        // An alias-typed column in a decision TABLE is the same question with a
+        // different host: the column's `.Value` unwrap was already
+        // unconditional, so only the qualification was missing (CS0103).
+        yield return new MatrixCell("pattern/alias-of-union/table-column", $$"""
             module Matrix.Cell
 
             {{unionDecl}}
@@ -145,11 +222,12 @@ internal static class MatrixCells
             pure F(s: StatusAlias): Integer
               verify "smoke" {
                 (Status.Draft) == 0
+                (Status.Active(3)) == 1
               }
             {
-              return match s {
-                Draft => 0
-                _ => 1
+              return table (s) {
+                (Draft) => 0
+                (_) => 1
               };
             }
             """, expectLegal: true);
@@ -1200,11 +1278,122 @@ internal static class MatrixCells
             }
             """;
 
+        // #592 — the pattern names a variant NO union declares. Every spelling
+        // leaked a different raw Roslyn error (bare CS0103, positional
+        // CS0246 + CS0103, union-qualified CS0117); all are TRULIC2100.
         yield return new MatrixCell("invalid-pattern/unknown-variant/bare",
-            Module("Bogus => 1\n    _ => 0"), expectLegal: false);
+            Module("Bogus => 1\n    _ => 0"), expectLegal: false, requiredCode: "TRULIC2100");
 
         yield return new MatrixCell("invalid-pattern/unknown-variant/positional",
-            Module("Bogus(x) => x\n    _ => 0"), expectLegal: false);
+            Module("Bogus(x) => x\n    _ => 0"), expectLegal: false, requiredCode: "TRULIC2100");
+
+        yield return new MatrixCell("invalid-pattern/unknown-variant/named-record",
+            Module("Bogus { Level: k } => k\n    _ => 0"), expectLegal: false, requiredCode: "TRULIC2100");
+
+        // Qualified with the SUBJECT's own union: the claim is read off the
+        // qualifier, so it holds without consulting any other declaration.
+        yield return new MatrixCell("invalid-pattern/unknown-variant/qualified-own-union",
+            Module("Status.Bogus => 1\n    _ => 0"), expectLegal: false, requiredCode: "TRULIC2100");
+
+        // Qualified with a DIFFERENT visible union that also does not declare
+        // it — unknown, not foreign: TRULIC2098's claim ("is a variant of X")
+        // would be false.
+        yield return new MatrixCell("invalid-pattern/unknown-variant/qualified-other-union", """
+            module Matrix.Cell
+
+            union Other {
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active(Level: Integer)
+            }
+
+            pure F(s: Status): Integer
+              verify "smoke" {
+                (Status.Draft) == 0
+              }
+            {
+              return match s {
+                Other.Bogus => 1
+                _ => 0
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2100");
+
+        // Same refusal in a decision TABLE row — one walk, both hosts.
+        yield return new MatrixCell("invalid-pattern/unknown-variant/table-row", """
+            module Matrix.Cell
+
+            union Status {
+              Draft
+              Active(Level: Integer)
+            }
+
+            pure F(s: Status): Integer
+              verify "smoke" {
+                (Status.Draft) == 0
+                (Status.Active(2)) == 0
+              }
+            {
+              return table (s) {
+                (Bogus) => 1
+                (_) => 0
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2100");
+
+        // An ALIAS-typed subject resolves to the union it renames (#620), so
+        // both pattern refusals now reach it — they declined while the
+        // construct did not lower at all.
+        yield return new MatrixCell("invalid-pattern/unknown-variant/alias-subject", """
+            module Matrix.Cell
+
+            union Status {
+              Draft
+              Active(Level: Integer)
+            }
+
+            type StatusAlias: Status
+
+            pure F(s: StatusAlias): Integer
+              verify "smoke" {
+                (Status.Draft) == 0
+              }
+            {
+              return match s {
+                Bogus => 1
+                _ => 0
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2100");
+
+        yield return new MatrixCell("invalid-pattern/foreign-variant/alias-subject", """
+            module Matrix.Cell
+
+            union Other {
+              Nix
+            }
+
+            union Status {
+              Draft
+              Active(Level: Integer)
+            }
+
+            type StatusAlias: Status
+
+            pure F(s: StatusAlias): Integer
+              verify "smoke" {
+                (Status.Draft) == 0
+              }
+            {
+              return match s {
+                Nix => 1
+                _ => 0
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2098");
 
         yield return new MatrixCell("invalid-pattern/foreign-variant/bare", $$"""
             module Matrix.Cell
