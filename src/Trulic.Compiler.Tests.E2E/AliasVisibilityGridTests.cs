@@ -104,6 +104,27 @@ public class AliasVisibilityGridTests
         ["imported|chain|names-alias|same|let"] = "rejected TRULIC2003",
         ["imported|chain|names-alias|same|call"] = "rejected TRULIC2003",
         ["imported|chain|names-alias|same|ufcs"] = "rejected TRULIC2003",
+        // TRULIC2003 for the AGGREGATE hop (#602 round 15). Identical family:
+        // the consumer declares `shape Info` while its import also exposes one.
+        // The `hides-alias` rows are deliberately ABSENT — a hidden intermediate
+        // is not a collision, and those twelve cells (every collision value ×
+        // every route) are exactly what round 15 fixed, so they must be clean.
+        ["imported|nested|unfiltered|diff|member"] = "rejected TRULIC2003",
+        ["imported|nested|unfiltered|diff|let"] = "rejected TRULIC2003",
+        ["imported|nested|unfiltered|diff|call"] = "rejected TRULIC2003",
+        ["imported|nested|unfiltered|diff|ufcs"] = "rejected TRULIC2003",
+        ["imported|nested|unfiltered|same|member"] = "rejected TRULIC2003",
+        ["imported|nested|unfiltered|same|let"] = "rejected TRULIC2003",
+        ["imported|nested|unfiltered|same|call"] = "rejected TRULIC2003",
+        ["imported|nested|unfiltered|same|ufcs"] = "rejected TRULIC2003",
+        ["imported|nested|names-alias|diff|member"] = "rejected TRULIC2003",
+        ["imported|nested|names-alias|diff|let"] = "rejected TRULIC2003",
+        ["imported|nested|names-alias|diff|call"] = "rejected TRULIC2003",
+        ["imported|nested|names-alias|diff|ufcs"] = "rejected TRULIC2003",
+        ["imported|nested|names-alias|same|member"] = "rejected TRULIC2003",
+        ["imported|nested|names-alias|same|let"] = "rejected TRULIC2003",
+        ["imported|nested|names-alias|same|call"] = "rejected TRULIC2003",
+        ["imported|nested|names-alias|same|ufcs"] = "rejected TRULIC2003",
     };
 
     /// <summary>

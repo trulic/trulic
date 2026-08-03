@@ -144,6 +144,28 @@ internal static class UfcsRewriter
     private static Dictionary<TypeRef, AliasEntry>? _aliasByTypeRef;
 
     /// <summary>
+    /// The AGGREGATE half of the same rule (#602 round 15). Keyed by the
+    /// declared <see cref="TypeRef"/> occurrence a field was written with, it
+    /// answers "what fields does the type this field is declared as have" — so
+    /// a member path can take a hop through a type the CONSUMER cannot name.
+    /// <para>
+    /// <c>Lib: shape Info { Enabled: Boolean }  shape Settings { Info: Info }</c>
+    /// exported through <c>import Lib { Settings }</c> leaves <c>Info</c>
+    /// unnameable in the consumer, so a by-NAME field index — in this pass and
+    /// in <c>ModuleAnalysis</c> alike, both deliberately scoped to visible
+    /// declarations — stops at the second hop and <c>s.Info.Enabled</c> types to
+    /// nothing. Keying by the occurrence rather than the name is what makes the
+    /// hidden hop safe to index: the entry is reachable only when resolution
+    /// ARRIVES through the field that carries the type, so a same-named
+    /// aggregate the consumer CAN see never has its key occupied or poisoned —
+    /// the hazard that scoped both indexes to visible declarations in the first
+    /// place.
+    /// </para>
+    /// </summary>
+    [ThreadStatic]
+    private static Dictionary<TypeRef, IReadOnlyList<FieldDecl>>? _fieldsByTypeRef;
+
+    /// <summary>
     /// Shape field names that an unqualified identifier inside the current
     /// transition entry should resolve to — rewritten to <c>self.&lt;field&gt;</c>
     /// so the generated transition method (which receives the shape as
@@ -197,6 +219,7 @@ internal static class UfcsRewriter
             _transitionFieldRefs = null;
             _aliasBaseByName = null;
             _aliasByTypeRef = null;
+            _fieldsByTypeRef = null;
             _localFunctionClass = null;
             _localFunctionNames = null;
             _qualifyLocalCalls = false;
@@ -1266,10 +1289,23 @@ internal static class UfcsRewriter
             case MemberAccessExpr member:
             {
                 var objectType = TryResolveExprType(member.Object, scope, functionsByName, typeFieldsByName);
-                if (objectType is null || !typeFieldsByName.TryGetValue(objectType.Name, out var fields))
+                if (objectType is null)
                     return null;
 
-                return fields.FirstOrDefault(f => f.Name == member.MemberName)?.Type;
+                // Identity first, exactly as the alias half does: when the
+                // receiver's type IS a declared occurrence it unfolds in the
+                // module that wrote it, so a hop through a type the consumer
+                // cannot name still types (#602 round 15). Only then the
+                // consumer's own visible names.
+                if (_fieldsByTypeRef is not null
+                    && _fieldsByTypeRef.TryGetValue(objectType, out var ownFields))
+                {
+                    return ownFields.FirstOrDefault(f => f.Name == member.MemberName)?.Type;
+                }
+
+                return typeFieldsByName.TryGetValue(objectType.Name, out var fields)
+                    ? fields.FirstOrDefault(f => f.Name == member.MemberName)?.Type
+                    : null;
             }
             case CallExpr call when call.Target is IdentifierExpr id && functionsByName.TryGetValue(id.Name, out var function):
                 return function.ReturnType;
@@ -1585,12 +1621,51 @@ internal static class UfcsRewriter
         // cannot spell: merging it into the visible-names map let an unrelated
         // consumer alias of the same name poison it (round 12).
         var byTypeRef = new Dictionary<TypeRef, AliasEntry>(TypeRefIdentity.Instance);
+        var fieldsByTypeRef = new Dictionary<TypeRef, IReadOnlyList<FieldDecl>>(TypeRefIdentity.Instance);
+
+        // Aggregates each module can see, by name — the scope a type written IN
+        // that module unfolds in. Built on demand; a hop never consults the
+        // consumer's scope, which is the whole point of the rule.
+        var aggregates = new Dictionary<string, Dictionary<string, (IReadOnlyList<FieldDecl> Fields, ModuleDecl Owner)>>(StringComparer.Ordinal);
+        Dictionary<string, (IReadOnlyList<FieldDecl> Fields, ModuleDecl Owner)> AggregatesOf(ModuleDecl m)
+        {
+            if (aggregates.TryGetValue(m.Name, out var cached))
+                return cached;
+            var built = new Dictionary<string, (IReadOnlyList<FieldDecl>, ModuleDecl)>(StringComparer.Ordinal);
+            foreach (var (d, o) in VisibleDeclarations(m, allModules, moduleLookup))
+            {
+                var (name, fields) = d switch
+                {
+                    ShapeDecl sd => (sd.Name, (IReadOnlyList<FieldDecl>?)sd.Fields),
+                    EntityDecl ed => (ed.Name, ed.Fields),
+                    TraitDecl td => (td.Name, td.Fields),
+                    _ => (null, null),
+                };
+                if (name is not null && fields is not null && !built.ContainsKey(name))
+                    built[name] = (fields, o);
+            }
+            aggregates[m.Name] = built;
+            return built;
+        }
+
+        // The unfolding walk. A field's declared type is hop 1 of a resolution
+        // that BEGAN in the module declaring the field, so each hop resolves in
+        // its own owner's scope and the walk continues into types the consumer
+        // never imported. `byTypeRef` doubles as the visited set for the alias
+        // half; `fieldsByTypeRef` for the aggregate half, which is what bounds
+        // the walk on a recursive shape.
+        var pending = new Queue<(TypeRef Type, ModuleDecl Owner)>();
         void SeedType(TypeRef? type, ModuleDecl owner)
         {
-            if (type is null || string.IsNullOrEmpty(type.Name) || byTypeRef.ContainsKey(type))
+            if (type is null || string.IsNullOrEmpty(type.Name))
                 return;
-            if (ResolveChain(ScopeOf(owner), type.Name, ScopeOf) is { } resolved)
+            if (!byTypeRef.ContainsKey(type)
+                && ResolveChain(ScopeOf(owner), type.Name, ScopeOf) is { } resolved)
+            {
                 byTypeRef[type] = resolved;
+            }
+            if (!fieldsByTypeRef.ContainsKey(type))
+                pending.Enqueue((type, owner));
         }
 
         foreach (var (decl, owner) in VisibleDeclarations(module, allModules, moduleLookup))
@@ -1613,7 +1688,23 @@ internal static class UfcsRewriter
                     break;
             }
         }
+
+        while (pending.Count > 0)
+        {
+            var (type, owner) = pending.Dequeue();
+            if (fieldsByTypeRef.ContainsKey(type))
+                continue;
+            if (!AggregatesOf(owner).TryGetValue(type.Name, out var hit))
+                continue;
+            fieldsByTypeRef[type] = hit.Fields;
+            // Continue from the module that DECLARED the aggregate, so the next
+            // hop unfolds where IT was written rather than where we arrived from.
+            foreach (var f in hit.Fields)
+                SeedType(f.Type, hit.Owner);
+        }
+
         _aliasByTypeRef = byTypeRef;
+        _fieldsByTypeRef = fieldsByTypeRef;
         foreach (var pair in consumerScope.Visible)
         {
             // Walk the chain, each hop in the scope of the module that DECLARED

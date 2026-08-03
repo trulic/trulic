@@ -15,8 +15,16 @@ internal static class AliasVisibilityGrid
     /// <summary>Where the field owner is declared.</summary>
     public static readonly string[] Where = ["local", "imported"];
 
-    /// <summary>How the field's type reaches a primitive.</summary>
-    public static readonly string[] Typing = ["direct", "alias", "chain"];
+    /// <summary>
+    /// How the field's type reaches a primitive. <c>nested</c> is the AGGREGATE
+    /// hop (#602 round 15): the subject travels through a second shape rather
+    /// than an alias chain, so the import can hide the intermediate TYPE the
+    /// same way it hides an intermediate alias. Both indexes that answer "what
+    /// type is this field" — this pass's and <c>ModuleAnalysis</c>'s — scope
+    /// themselves to visible declarations, so the hop resolved to nothing and
+    /// the subject un-typed.
+    /// </summary>
+    public static readonly string[] Typing = ["direct", "alias", "chain", "nested"];
 
     /// <summary>What the consumer's import list exposes.</summary>
     public static readonly string[] Import = ["unfiltered", "names-alias", "hides-alias"];
@@ -48,35 +56,49 @@ internal static class AliasVisibilityGrid
     public static IReadOnlyList<(string Name, string Source)> Build(
         string where, string typing, string import, string collision, string route = "member")
     {
+        var isNested = typing == "nested";
+
+        // The nested shape carries `example`s so the consumer can name INPUTS
+        // without naming the intermediate type — otherwise the hidden-hop cells
+        // would be inexpressible for the same reason round 13's call route
+        // looked inexpressible: the fixture, not the language, was the limit.
         var decls = typing switch
         {
             "direct" => "shape Settings {\n  Enabled: Boolean\n}\n",
             "alias" => "type Flag: Boolean\n\nshape Settings {\n  Enabled: Flag\n}\n",
+            "nested" => "shape Info {\n  Enabled: Boolean\n}\n\nshape Settings {\n  Info: Info\n\n"
+                + "  example On {\n    Info: Info { Enabled: true }\n  }\n\n"
+                + "  example Off {\n    Info: Info { Enabled: false }\n  }\n}\n",
             _ => "type Bit: Boolean\ntype Flag: Bit\n\nshape Settings {\n  Enabled: Flag\n}\n",
         };
 
         var isCallRoute = route is "call" or "ufcs";
 
+        // The path the subject reads, and the inputs a verify row can name.
+        var path = isNested ? "s.Info.Enabled" : "s.Enabled";
+        var onRow = isNested ? "Settings.On" : "Settings { Enabled: true }";
+        var offRow = isNested ? "Settings.Off" : "Settings { Enabled: false }";
+
         // The helper is declared beside the shape, so it can name the field's
         // type even when the consumer's import hides it.
-        var fieldType = typing == "direct" ? "Boolean" : "Flag";
+        var fieldType = typing switch { "direct" => "Boolean", "nested" => "Boolean", _ => "Flag" };
         var reader =
             $"pure Read(s: Settings): {fieldType}\n"
             + "  verify \"reads the field\" {\n"
-            + "    (Settings { Enabled: true }) == true\n"
-            + "    (Settings { Enabled: false }) == false\n"
+            + $"    ({onRow}) == true\n"
+            + $"    ({offRow}) == false\n"
             + "  }\n"
-            + "{\n  return s.Enabled;\n}\n";
+            + $"{{\n  return {path};\n}}\n";
         if (isCallRoute)
             decls += "\n" + reader;
 
         var body = route switch
         {
             // The subject IS the member access.
-            "member" => "{\n  return match s.Enabled {\n    true => 1\n    false => 2\n  };\n}\n",
+            "member" => $"{{\n  return match {path} {{\n    true => 1\n    false => 2\n  }};\n}}\n",
             // The type is stored under a name first, so the owner must travel
             // with it rather than being re-looked-up where it lands.
-            "let" => "{\n  let e = s.Enabled;\n  return match e {\n    true => 1\n    false => 2\n  };\n}\n",
+            "let" => $"{{\n  let e = {path};\n  return match e {{\n    true => 1\n    false => 2\n  }};\n}}\n",
             // The type arrives as a function's declared return type.
             "call" => "{\n  return match Read(s) {\n    true => 1\n    false => 2\n  };\n}\n",
             // Same call, spelled UFCS: a CallExpr whose target is a
@@ -86,8 +108,8 @@ internal static class AliasVisibilityGrid
         var Pick =
             "pure Pick(s: Settings): Integer\n"
             + "  verify \"smoke\" {\n"
-            + "    (Settings { Enabled: true }) == 1\n"
-            + "    (Settings { Enabled: false }) == 2\n"
+            + $"    ({onRow}) == 1\n"
+            + $"    ({offRow}) == 2\n"
             + "  }\n"
             + body;
 
@@ -100,16 +122,28 @@ internal static class AliasVisibilityGrid
         var filter = import switch
         {
             "unfiltered" => "",
-            "names-alias" => typing == "chain"
-                ? $" {{ Settings, Flag, Bit{reads} }}"
-                : typing == "alias" ? $" {{ Settings, Flag{reads} }}" : $" {{ Settings{reads} }}",
+            // `names-alias` exposes whatever the intermediate is — an alias
+            // chain's links, or the nested SHAPE.
+            "names-alias" => typing switch
+            {
+                "chain" => $" {{ Settings, Flag, Bit{reads} }}",
+                "alias" => $" {{ Settings, Flag{reads} }}",
+                "nested" => $" {{ Settings, Info{reads} }}",
+                _ => $" {{ Settings{reads} }}",
+            },
             _ => $" {{ Settings{reads} }}",
         };
 
-        var consumerAlias = collision switch
+        // The consumer's own same-named declaration. For the nested typing that
+        // is a SHAPE, not an alias — `diff` gives it an entirely different field
+        // list, which is what proves the hop resolves through the occurrence
+        // rather than the name.
+        var consumerAlias = (isNested, collision) switch
         {
-            "diff" => "type Flag: Integer\n\n",
-            "same" => "type Flag: Boolean\n\n",
+            (true, "diff") => "shape Info {\n  Label: String\n}\n\n",
+            (true, "same") => "shape Info {\n  Enabled: Boolean\n}\n\n",
+            (false, "diff") => "type Flag: Integer\n\n",
+            (false, "same") => "type Flag: Boolean\n\n",
             _ => "",
         };
 

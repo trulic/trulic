@@ -13,6 +13,8 @@
 602-boolean-match-statement-shaped
 602-boolean-match-unreachable-fallback
 602-cross-module-alias-collision
+602-hidden-aggregate-hop
+602-hidden-aggregate-hop-collision
 602-imported-field-hidden-alias
 602-ufcs-subject-alias-boolean
 602-ufcs-subject-in-transition
