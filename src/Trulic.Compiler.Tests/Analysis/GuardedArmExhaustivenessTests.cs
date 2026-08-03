@@ -610,6 +610,74 @@ public class GuardedArmExhaustivenessTests
     /// Both directions are asserted, so a resolution that fires on everything
     /// fails just as loudly as one that fires on nothing.
     /// </summary>
+    // -----------------------------------------------------------------------
+    // The alias walk continues in the ALIAS DECLARATION's scope (#620 review
+    // round 6). Resolving downstream hops in the CONSUMER's table meant a base
+    // union the consumer never imported ended the walk, the subject did not
+    // pin, and TRULIC2097 was skipped — on a match the emitter (as of round 5)
+    // lowers to a real switch that falls through and throws.
+    // -----------------------------------------------------------------------
+
+    private const string AliasLib = """
+        module A.Lib
+        union Status {
+          Draft
+          Active(Level: Integer)
+        }
+        type SA: Status
+        """;
+
+    private static List<Diagnostic> GuardedArmErrorsTwoModules(string consumer, string other)
+    {
+        var consumerModule = TrulicParser.Parse(consumer);
+        var otherModule = TrulicParser.Parse(other);
+        return SemanticAnalyzer.Analyze([consumerModule, otherModule]).Diagnostics
+            .Where(d => string.Equals(
+                d.Code, DiagnosticCodes.GuardedArmCannotCloseMatch, StringComparison.Ordinal))
+            .ToList();
+    }
+
+    [Theory]
+    // The base union hidden by a selective import — the finding.
+    [InlineData("import A.Lib { SA }")]
+    // The silence twins for the OTHER direction: the same match must be refused
+    // however the alias's base happens to be imported, so the import filter is
+    // shown to be the variable rather than the match's shape.
+    [InlineData("import A.Lib { SA, Status }")]
+    [InlineData("import A.Lib")]
+    public void GuardedArm_AliasSubject_IsRefused_WhateverTheImportFilterHides(string importLine)
+    {
+        var diag = Assert.Single(GuardedArmErrorsTwoModules($$"""
+            module Z.Consumer
+            {{importLine}}
+            pure Weigh(s: SA, n: Integer): Integer {
+              return match s {
+                Draft when n > 0 => 0
+                Active(k) => k
+              };
+            }
+            """, AliasLib));
+        Assert.Equal(DiagnosticCodes.GuardedArmCannotCloseMatch, diag.Code);
+    }
+
+    [Fact]
+    public void GuardedArm_AliasSubject_HiddenBase_TotalCover_StaysSilent()
+    {
+        // The must-not-over-fire twin: reaching the union through the hidden
+        // base must not make a TOTAL match diagnose.
+        Assert.Empty(GuardedArmErrorsTwoModules("""
+            module Z.Consumer
+            import A.Lib { SA }
+            pure Weigh(s: SA, n: Integer): Integer {
+              return match s {
+                Draft when n > 0 => 0
+                Draft => 5
+                Active(k) => k
+              };
+            }
+            """, AliasLib));
+    }
+
     [Fact]
     public void GuardedArm_AliasOfUnionSubject_TotalCover_StaysSilent()
     {

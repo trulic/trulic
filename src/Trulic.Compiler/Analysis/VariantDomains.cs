@@ -298,15 +298,33 @@ internal static class VariantDomains
     /// denotes exactly <c>Status</c>'s variant domain, and a chain of aliases
     /// denotes the domain at its end.
     /// <para>
-    /// This is the one alias walk for the question "what variants does this
-    /// declared type have". Each consumer supplies <paramref name="step"/> —
-    /// ONE lookup per hop, in ITS scope and under ITS ambiguity guard,
-    /// answering with the domain the name denotes directly or, failing that,
-    /// the base type of the alias it names — and inherits the termination rule
-    /// and the depth cap. Consumers kept private copies of this loop before,
-    /// and the PATTERN side had none at all, which is exactly the split #620
-    /// reports: the value rule (TRULIC2099) resolved alias-typed positions
-    /// while pattern qualification and the emitter stopped at the alias name.
+    /// This owns TWO rules, not one. TERMINATION — cycle detection, the depth
+    /// cap that bounds HOPS with the destination always inspected, and the hop
+    /// count. And SCOPE CONTINUATION — each hop after the first resolves in the
+    /// module that DECLARED the alias just followed, which the walk threads and
+    /// hands back to <paramref name="step"/> as its second argument.
+    /// </para>
+    /// <para>
+    /// Scope continuation lives here because it did not, and the same defect
+    /// then appeared in four consumers one at a time: an import filter answers
+    /// "what may the consumer SPELL", and each consumer independently let it
+    /// gate "how does a visible type UNFOLD". Once <c>SA</c> is visible, the
+    /// union it renames is an internal property of <c>SA</c> and the consumer's
+    /// import list has no vote on it. Threading the scope through the owner
+    /// makes that a parameter a consumer must answer rather than a rule it must
+    /// rediscover; <c>AliasWalkConvergenceTests</c> freezes the consumer list so
+    /// a fifth cannot appear silently.
+    /// </para>
+    /// <para>
+    /// <paramref name="step"/> receives <c>(name, scopeModule)</c> — where
+    /// <c>scopeModule</c> is null while still in the consuming module's own
+    /// scope — and answers with the domain the name denotes there, or the base
+    /// AND DECLARING MODULE of the alias it names. The cycle key is the pair,
+    /// so the same name in two scopes is two distinct hops.
+    /// <paramref name="consumingModule"/> is the module doing the resolving:
+    /// the walk uses it to canonicalise a hop that stays at home back to the
+    /// null spelling, so one scope can never be keyed two ways. Pass null when
+    /// the consumer has no module identity (a synthetic fixture).
     /// </para>
     /// <para>
     /// <paramref name="aliasHops"/> is the number of hops ACTUALLY WALKED — the
@@ -316,22 +334,14 @@ internal static class VariantDomains
     /// emitter's primitive-alias unwrap) can use this same walk instead of
     /// keeping a second one.
     /// </para>
-    /// <para>
-    /// TERMINATION IS BY CYCLE DETECTION, with the depth cap only as a backstop,
-    /// and the destination reached by the last permitted hop IS inspected. Both
-    /// halves matter: a cap that stops one hop short of the destination returns
-    /// "no domain" for a chain whose unwrap depth another walk happily reports,
-    /// and the emitter then unwraps a subject whose patterns went unqualified —
-    /// the exact analyzer/emitter divergence #620 is about, reintroduced at the
-    /// boundary. One rule, one place.
-    /// </para>
     /// <typeparam name="TDomain">What the consumer's lookup yields — the shared
     /// <see cref="VariantDomain"/> for the symbol-table consumers, or a
     /// consumer-local record where the walk feeds code generation.</typeparam>
     /// </summary>
     internal static TDomain? ResolveThroughAliases<TDomain>(
         string typeName,
-        Func<string, (TDomain? Domain, TypeRef? AliasBase)> step,
+        string? consumingModule,
+        Func<string, string?, (TDomain? Domain, TypeRef? AliasBase, string? DeclaringModule)> step,
         out int aliasHops)
         where TDomain : class
     {
@@ -339,18 +349,37 @@ internal static class VariantDomains
 
         aliasHops = 0;
         var name = typeName;
-        var visited = new HashSet<string>(StringComparer.Ordinal);
+        string? scopeModule = null;
+        var visited = new HashSet<(string Name, string? Scope)>();
         while (true)
         {
-            if (!visited.Add(name))
-                return null;                            // cycle
-            var (domain, aliasBase) = step(name);       // the destination is ALWAYS inspected
+            if (!visited.Add((name, scopeModule)))
+                return null;                                  // cycle
+            // The destination is ALWAYS inspected: the cap below bounds hops.
+            var (domain, aliasBase, declaringModule) = step(name, scopeModule);
             if (domain is not null)
                 return domain;
             if (aliasBase is null)
-                return null;                            // chain ended at a non-domain
+                return null;                                  // chain ended at a non-domain
             if (aliasHops >= AliasChainDepthCap)
-                return null;                            // bound the HOPS, not the visited set
+                return null;                                  // bound the HOPS
+            // Continue where the alias was WRITTEN, not where it was used —
+            // CANONICALLY. "The consuming module's own scope" is spelled null,
+            // and a consumer that reports its own module by name means the same
+            // thing; leaving both spellings live made the cycle key
+            // non-canonical, so `type A: B; type B: A` in one module walked
+            // (A,null) → (B,M) → (A,M) → (B,M) and reported three hops for two
+            // distinct aliases. Hop count is the emitted `.Value` unwrap depth,
+            // so that is the #620 failure class the walk exists to close.
+            //
+            // Collapsing on NAME alone would be wrong in the other direction: a
+            // chain may legitimately revisit a name in a DIFFERENT scope — a
+            // consumer alias whose base resolves, one module along, to a
+            // same-named union — and a name-keyed set would call that a cycle
+            // and decline a resolvable chain.
+            scopeModule = string.Equals(declaringModule, consumingModule, StringComparison.Ordinal)
+                ? null
+                : declaringModule;
             name = aliasBase.Name;
             aliasHops++;
         }
@@ -473,6 +502,100 @@ internal static class VariantDomains
         {
             DeclaringModule = BuiltInModule,
         };
+
+    /// <summary>
+    /// The variant domain a type NAME denotes here, following alias chains
+    /// through the single owner.
+    /// <para>
+    /// An alias chain continues in the scope of the module that DECLARED the
+    /// alias, not the consumer's. Once <c>SA</c> is legitimately visible, the
+    /// union it renames is an INTERNAL property of <c>SA</c> — the consumer's
+    /// import list decides what it may SPELL, never how a type it can already
+    /// name unfolds. Resolving every hop in the consumer's scope broke
+    /// <c>import A { SA }</c> over <c>type SA: Status</c>: the walk reached
+    /// <c>Status</c>, the consumer had not imported that name, and the whole
+    /// resolution failed on ordinary alias-based API usage.
+    /// </para>
+    /// <para>
+    /// Visibility is still enforced, one level up: a name the consumer cannot
+    /// spell never reaches here, because its declared type does not resolve at
+    /// all (TRULIC2001).
+    /// </para>
+    /// </summary>
+    internal static VariantDomain? DomainThroughAliases(
+        string typeName,
+        SymbolTable symbols,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        string consumingModule)
+    {
+        var indexCache = new Dictionary<string, VariantDomainIndex>(StringComparer.Ordinal);
+
+        return ResolveThroughAliases<VariantDomain>(
+            typeName,
+            consumingModule,
+            (name, scopeModuleName) =>
+            {
+                if (scopeModuleName is null)
+                {
+                    var entry = symbols.ResolveType(name, includeErrorTypes: true);
+                    var domain = DomainOf(entry, symbols);
+                    if (domain is not null)
+                        return (domain, null, null);
+                    return entry?.Declaration is TypeAliasDecl alias
+                        ? (null, alias.BaseType, entry.ModuleName)
+                        : (null, null, null);
+                }
+
+                // A module the lookup does not carry ends the walk rather than
+                // silently falling back to the consumer's scope.
+                if (!moduleLookup.TryGetValue(scopeModuleName, out var owner))
+                    return (null, null, null);
+                if (!indexCache.TryGetValue(owner.Name, out var index))
+                {
+                    index = BuildIndex(owner, null, moduleLookup);
+                    indexCache[owner.Name] = index;
+                }
+                if (index.DomainOf(name) is { } found)
+                    return (found, null, null);
+                var nextAlias = VisibleAlias(owner, name, moduleLookup);
+                return nextAlias is null
+                    ? (null, null, null)
+                    : (null, nextAlias.Value.Base, nextAlias.Value.Declaring.Name);
+            },
+            out _);
+    }
+
+    /// <summary>
+    /// The alias <paramref name="name"/> denotes inside
+    /// <paramref name="owner"/>'s own scope — its declarations, then its direct
+    /// imports with their selective lists honoured — together with the module
+    /// that declared it, so the walk knows where to continue next.
+    /// </summary>
+    private static (TypeRef Base, ModuleDecl Declaring)? VisibleAlias(
+        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        foreach (var decl in owner.Declarations)
+        {
+            if (decl is TypeAliasDecl a && string.Equals(a.Name, name, StringComparison.Ordinal))
+                return (a.BaseType, owner);
+        }
+
+        foreach (var import in owner.Imports)
+        {
+            if (!moduleLookup.TryGetValue(import.ModulePath, out var imported)
+                || ReferenceEquals(imported, owner))
+                continue;
+            if (import.TypeList.Count > 0 && !import.TypeList.Contains(name))
+                continue;
+            foreach (var decl in imported.Declarations)
+            {
+                if (decl is TypeAliasDecl a && string.Equals(a.Name, name, StringComparison.Ordinal))
+                    return (a.BaseType, imported);
+            }
+        }
+
+        return null;
+    }
 
     /// <summary>
     /// Builds the index for <paramref name="module"/>'s visible scope: its own

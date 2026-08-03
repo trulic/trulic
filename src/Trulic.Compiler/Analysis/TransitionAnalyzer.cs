@@ -9,6 +9,19 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public static class TransitionAnalyzer
 {
+    /// <summary>
+    /// The module set and the module being analysed, for the alias walk's
+    /// declaring-scope hand-off. Held per call rather than threaded through
+    /// twelve signatures; set by the module-level entry point and left empty
+    /// for the per-declaration ones, whose walks then stop where they always
+    /// did.
+    /// </summary>
+    [ThreadStatic]
+    private static IReadOnlyDictionary<string, ModuleDecl>? _moduleLookup;
+
+    [ThreadStatic]
+    private static string? _consumingModule;
+
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
         ShapeDecl shape, SymbolTable symbols) =>
         CheckExhaustivenessCore("shape", shape.Name, shape.Fields, shape.Transitions, symbols);
@@ -1139,9 +1152,18 @@ public static class TransitionAnalyzer
     /// </para>
     /// </summary>
     public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
-        ModuleDecl module, SymbolTable symbols)
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules = null)
     {
         var diagnostics = new List<Diagnostic>();
+        // The alias walk continues in the module that DECLARED each alias, so
+        // it needs the module set. Absent it (single-module tooling) the walk
+        // simply stops at the first hop it cannot resolve locally, which is the
+        // behaviour it had before.
+        var moduleLookup = allModules is null
+            ? new Dictionary<string, ModuleDecl>(StringComparer.Ordinal)
+            : (IReadOnlyDictionary<string, ModuleDecl>)UfcsRewriter.BuildModuleLookup(allModules);
+        _moduleLookup = moduleLookup;
+        _consumingModule = module.Name;
         // Roots are disjoint by construction (a body, a check condition, a
         // rejects payload, a transition target are distinct subtrees), so no
         // match is visited twice.
@@ -1490,6 +1512,23 @@ public static class TransitionAnalyzer
         var declared = ResolveSubjectTypeName(match.Subject, paramTypes, symbols);
         if (declared is null)
             return null;
+
+        // THE UNION HALF, through the shared resolver — which continues each
+        // hop in the module that DECLARED the alias. Resolving downstream hops
+        // in the CONSUMER's table meant `import A.Lib { SA }` over
+        // `type SA: Status` failed at the `Status` hop (intentionally absent
+        // from the consumer), so a guarded non-total match over `SA` missed
+        // TRULIC2097 — while the emitter, which resolves that same subject in
+        // `A.Lib`, emitted a switch that falls through and throws
+        // `InvalidOperationException("Non-exhaustive match")` at run time.
+        // Measured by execution, not inferred.
+        if (_moduleLookup is not null && _consumingModule is not null
+            && VariantDomains.DomainThroughAliases(
+                declared, symbols, _moduleLookup, _consumingModule) is { } viaOwner)
+        {
+            return new SubjectDomain(
+                viaOwner.EffectiveVariants.Select(v => v.Name).ToList(), IsBoolean: false);
+        }
 
         var baseName = ResolveAliasChain(declared, symbols);
 

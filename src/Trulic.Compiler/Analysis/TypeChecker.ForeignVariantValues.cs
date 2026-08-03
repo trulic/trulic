@@ -1016,14 +1016,24 @@ public sealed partial class TypeChecker
         // module would produce a false refusal naming a union the author never
         // mentioned (PR #624 review, round 8). The walk stops on a null alias
         // base, which is exactly that.
-        return VariantDomains.ResolveThroughAliases(
+        return VariantDomains.ResolveThroughAliases<VariantDomain>(
             typeName,
-            name =>
+            _currentModule?.Name,
+            (name, scopeModuleName) =>
             {
+                // Hop 0 resolves in THIS module; later hops resolve where the
+                // alias was written, so a base union the consumer never
+                // imported is still reached (the alias renames it, and its
+                // internals are not the consumer's import list's business).
+                if (scopeModuleName is not null)
+                    return ResolveUnionStepInOrigin(name, scopeModuleName);
                 var entry = ResolveTypeEntry(name, includeErrorTypes: true);
-                return (
-                    VariantDomains.DomainOf(entry, _symbols),
-                    entry?.Declaration is TypeAliasDecl alias ? alias.BaseType : null);
+                var domain = VariantDomains.DomainOf(entry, _symbols);
+                if (domain is not null)
+                    return (domain, null, null);
+                return entry?.Declaration is TypeAliasDecl alias
+                    ? (null, alias.BaseType, entry.ModuleName)
+                    : (null, null, null);
             },
             out _);
     }
@@ -1037,11 +1047,35 @@ public sealed partial class TypeChecker
     /// </summary>
     private VariantDomain? ResolveUnionInOrigin(string typeName, ModuleDecl origin)
     {
-        var scope = OriginScopeOf(origin);
-        return VariantDomains.ResolveThroughAliases(
+        return VariantDomains.ResolveThroughAliases<VariantDomain>(
             typeName,
-            name => (scope.LookupDomain(name), scope.LookupAliasBase(name)),
+            origin.Name,
+            (name, scopeModuleName) => scopeModuleName is null
+                ? StepInOrigin(name, origin)
+                : ResolveUnionStepInOrigin(name, scopeModuleName),
             out _);
+    }
+
+    /// <summary>One hop of the alias walk inside <paramref name="origin"/>'s
+    /// own scope, reporting the alias's declaring module so the walk continues
+    /// there.</summary>
+    private (VariantDomain? Domain, TypeRef? AliasBase, string? DeclaringModule) StepInOrigin(
+        string name, ModuleDecl origin)
+    {
+        var scope = OriginScopeOf(origin);
+        if (scope.LookupDomain(name) is { } domain)
+            return (domain, null, null);
+        var alias = scope.LookupAlias(name);
+        return alias is null ? (null, null, null) : (null, alias.Value.Base, alias.Value.DeclaringModule);
+    }
+
+    /// <summary>The same hop, keyed by declaring-module NAME — what the walk
+    /// hands back after following an alias.</summary>
+    private (VariantDomain? Domain, TypeRef? AliasBase, string? DeclaringModule) ResolveUnionStepInOrigin(
+        string name, string moduleName)
+    {
+        var module = ModuleNamed(moduleName);
+        return module is null ? (null, null, null) : StepInOrigin(name, module);
     }
 
     /// <summary>
@@ -1178,14 +1212,14 @@ public sealed partial class TypeChecker
     private sealed class OriginScope
     {
         private readonly VariantDomainIndex _domains;
-        private readonly Dictionary<string, TypeRef> _aliasBases;
+        private readonly Dictionary<string, (TypeRef Base, string DeclaringModule)> _aliasBases;
         private readonly Dictionary<string, Aggregate> _aggregates;
         private readonly HashSet<string> _ambiguous;
         private readonly HashSet<string> _ambiguousFunctions;
 
         internal OriginScope(
             VariantDomainIndex domains,
-            Dictionary<string, TypeRef> aliasBases,
+            Dictionary<string, (TypeRef Base, string DeclaringModule)> aliasBases,
             Dictionary<string, Aggregate> aggregates,
             HashSet<string> ambiguous,
             HashSet<string> ambiguousFunctions)
@@ -1215,11 +1249,13 @@ public sealed partial class TypeChecker
         public VariantDomain? LookupDomain(string name) =>
             _ambiguous.Contains(name) ? null : _domains.DomainOf(name);
 
-        /// <summary>The base type of the alias the name denotes here, or null —
-        /// same decline on ambiguity.</summary>
-        public TypeRef? LookupAliasBase(string name) =>
-            !_ambiguous.Contains(name) && _aliasBases.TryGetValue(name, out var baseRef)
-                ? baseRef
+        /// <summary>The base type of the alias the name denotes here TOGETHER
+        /// WITH the module that declared it, or null — same decline on
+        /// ambiguity. The declaring module is what lets the walk continue in the
+        /// alias's own scope rather than the consumer's.</summary>
+        public (TypeRef Base, string DeclaringModule)? LookupAlias(string name) =>
+            !_ambiguous.Contains(name) && _aliasBases.TryGetValue(name, out var found)
+                ? found
                 : null;
 
         /// <summary>The shape / entity the name denotes here, with its declaring
@@ -1247,7 +1283,7 @@ public sealed partial class TypeChecker
         // reported-not-halting check, so this must not depend on it.
         var placeholder = new OriginScope(
             new VariantDomainIndex([]),
-            new Dictionary<string, TypeRef>(StringComparer.Ordinal),
+            new Dictionary<string, (TypeRef Base, string DeclaringModule)>(StringComparer.Ordinal),
             new Dictionary<string, Aggregate>(StringComparer.Ordinal),
             new HashSet<string>(StringComparer.Ordinal),
             new HashSet<string>(StringComparer.Ordinal));
@@ -1258,7 +1294,7 @@ public sealed partial class TypeChecker
         // The base TYPE REF, not its name: an alias may rename a CONTAINER
         // (`type Amounts: List<Status>`), and dropping the type arguments here
         // would lose the element type the value must answer to (round 9).
-        var aliasBases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        var aliasBases = new Dictionary<string, (TypeRef Base, string DeclaringModule)>(StringComparer.Ordinal);
         var aggregates = new Dictionary<string, Aggregate>(StringComparer.Ordinal);
         // THE AMBIGUITY SETS ARE THE TABLE'S, NOT A COPY. When the analysis
         // set's tables are available the origin's own table answers; without
@@ -1294,7 +1330,7 @@ public sealed partial class TypeChecker
                 switch (declaration)
                 {
                     case TypeAliasDecl typeAlias when !aliasBases.ContainsKey(typeAlias.Name):
-                        aliasBases[typeAlias.Name] = typeAlias.BaseType;
+                        aliasBases[typeAlias.Name] = (typeAlias.BaseType, module.Name);
                         break;
                     case ShapeDecl shape when !aggregates.ContainsKey(shape.Name):
                         aggregates[shape.Name] = new Aggregate(shape.Fields, module);
@@ -1586,10 +1622,10 @@ public sealed partial class TypeChecker
 
             if (foreign is not null)
             {
-                var foreignBase = foreign.LookupAliasBase(current.Name);
-                if (foreignBase is null)
+                var foreignAlias = foreign.LookupAlias(current.Name);
+                if (foreignAlias is null)
                     return declared;
-                current = foreignBase;
+                current = foreignAlias.Value.Base;
                 continue;
             }
 

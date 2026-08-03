@@ -130,6 +130,11 @@ internal static class UfcsRewriter
     [ThreadStatic]
     private static IReadOnlyDictionary<string, ModuleDecl>? _moduleLookup;
 
+    /// <summary>The module being rewritten. The alias walk canonicalises a
+    /// hop that stays in this module back to its null scope spelling.</summary>
+    [ThreadStatic]
+    private static string? _consumingModuleName;
+
     /// <summary>
     /// Shape field names that an unqualified identifier inside the current
     /// transition entry should resolve to — rewritten to <c>self.&lt;field&gt;</c>
@@ -185,6 +190,7 @@ internal static class UfcsRewriter
             _aliasBaseByName = null;
             _domainsByModule = null;
             _moduleLookup = null;
+            _consumingModuleName = null;
             _localFunctionClass = null;
             _localFunctionNames = null;
             _qualifyLocalCalls = false;
@@ -342,6 +348,7 @@ internal static class UfcsRewriter
             _moduleLookup = moduleLookup
                 ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
             _domainsByModule = new Dictionary<string, VariantDomainIndex>(StringComparer.Ordinal);
+            _consumingModuleName = module.Name;
 
             // Index every visible variant domain — the module itself plus its
             // *direct* imports only (imports are not transitive, and each
@@ -1342,22 +1349,20 @@ internal static class UfcsRewriter
         if (type is null || _unionVariants is null)
             return null;
 
-        // The scope each hop resolves in: null while still in the CONSUMING
-        // module's own visible scope, then the module that declared the alias
-        // just followed.
-        string? scopeModule = null;
-
+        // The walk threads the scope: `scopeModule` is null while still in the
+        // CONSUMING module's own visible scope, then the module that declared
+        // the alias just followed.
         var resolved = VariantDomains.ResolveThroughAliases<VariantSubjectDomain>(
             type.Name,
-            name =>
+            _consumingModuleName,
+            (name, scopeModule) =>
             {
                 var domain = LookupDomain(scopeModule, name);
                 if (domain is not null)
-                    return (domain, null);
+                    return (domain, null, null);
                 if (_aliasBaseByName is null || !_aliasBaseByName.TryGetValue(name, out var alias))
-                    return (null, null);
-                scopeModule = alias.DeclaringModule;
-                return (null, alias.Base);
+                    return (null, null, null);
+                return (null, alias.Base, alias.DeclaringModule);
             },
             out var aliasHops);
 
@@ -1501,7 +1506,10 @@ internal static class UfcsRewriter
         // patterns had gone unqualified.
         VariantDomains.ResolveThroughAliases<object>(
             typeName,
-            name => (null, _aliasBaseByName.TryGetValue(name, out var alias) ? alias.Base : null),
+            _consumingModuleName,
+            (name, _) => _aliasBaseByName.TryGetValue(name, out var alias)
+                ? (null, alias.Base, alias.DeclaringModule)
+                : (null, null, null),
             out var depth);
         return depth;
     }

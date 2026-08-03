@@ -275,11 +275,17 @@ public class VariantDomainsTests
         string start, Dictionary<string, string> aliases, string unionName, out int hops)
     {
         var domain = new VariantDomain(unionName, IsError: false, []);
-        return VariantDomains.ResolveThroughAliases(
+        // This fixture is single-scope on purpose: the chain lives in one
+        // module, so every hop is handed back a null scope and the walk's
+        // termination rules are exercised without the scope hand-off. The
+        // declaring-scope behaviour has its own tests.
+        return VariantDomains.ResolveThroughAliases<VariantDomain>(
             start,
-            name => (
+            consumingModule: null,
+            (name, _) => (
                 string.Equals(name, unionName, StringComparison.Ordinal) ? domain : null,
-                aliases.TryGetValue(name, out var next) ? TypeRef.Simple(next) : null),
+                aliases.TryGetValue(name, out var next) ? TypeRef.Simple(next) : null,
+                null),
             out hops);
     }
 

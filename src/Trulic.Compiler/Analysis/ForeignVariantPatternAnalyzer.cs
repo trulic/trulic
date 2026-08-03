@@ -128,7 +128,7 @@ public static class ForeignVariantPatternAnalyzer
         var bindings = ImportBindings.For(module, moduleLookup);
         foreach (var root in roots)
             foreach (var site in BoundSites.Collect(root.Node, root.Scope, analysis, [], IsPatternSite))
-                CheckSite(site, analysis, symbols, bindings, moduleLookup, diagnostics);
+                CheckSite(site, analysis, symbols, bindings, moduleLookup, module.Name, diagnostics);
         return diagnostics;
     }
 
@@ -140,6 +140,7 @@ public static class ForeignVariantPatternAnalyzer
         SymbolTable symbols,
         ImportBindings bindings,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        string consumingModule,
         List<Diagnostic> diagnostics)
     {
         switch (site.Node)
@@ -147,7 +148,7 @@ public static class ForeignVariantPatternAnalyzer
             case MatchExpr match:
             {
                 var union = SubjectUnionOf(
-                    match.Subject, site.Scope, analysis, symbols, moduleLookup);
+                    match.Subject, site.Scope, analysis, symbols, moduleLookup, consumingModule);
                 if (union is null) return;
                 foreach (var arm in match.Arms)
                     CheckPattern(
@@ -163,7 +164,8 @@ public static class ForeignVariantPatternAnalyzer
                 var columns = table.InputVars
                     .Select(v => (
                         Subject: v,
-                        Union: SubjectUnionOf(v, site.Scope, analysis, symbols, moduleLookup)))
+                        Union: SubjectUnionOf(
+                            v, site.Scope, analysis, symbols, moduleLookup, consumingModule)))
                     .ToList();
                 foreach (var row in table.Rows)
                 {
@@ -217,109 +219,14 @@ public static class ForeignVariantPatternAnalyzer
         IReadOnlyDictionary<string, string> scope,
         ModuleAnalysis analysis,
         SymbolTable symbols,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        string consumingModule)
     {
         var declared = ExpressionTypes.ResolveDeclaredType(subject, scope, analysis);
-        return declared is null ? null : DomainThroughAliases(declared, symbols, moduleLookup);
-    }
-
-    /// <summary>
-    /// The variant domain a type NAME denotes here, following alias chains
-    /// through the single owner.
-    /// <para>
-    /// An alias chain continues in the scope of the module that DECLARED the
-    /// alias, not the consumer's. Once <c>SA</c> is legitimately visible, the
-    /// union it renames is an INTERNAL property of <c>SA</c> — the consumer's
-    /// import list decides what it may SPELL, never how a type it can already
-    /// name unfolds. Resolving every hop in the consumer's scope broke
-    /// <c>import A { SA }</c> over <c>type SA: Status</c>: the walk reached
-    /// <c>Status</c>, the consumer had not imported that name, and the whole
-    /// resolution failed on ordinary alias-based API usage.
-    /// </para>
-    /// <para>
-    /// Visibility is still enforced, one level up: a name the consumer cannot
-    /// spell never reaches here, because its declared type does not resolve at
-    /// all (TRULIC2001).
-    /// </para>
-    /// </summary>
-    private static VariantDomain? DomainThroughAliases(
-        string typeName,
-        SymbolTable symbols,
-        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
-    {
-        // Null while still in the consuming module's own scope; afterwards the
-        // module that declared the alias last followed.
-        ModuleDecl? scopeModule = null;
-        var indexCache = new Dictionary<string, VariantDomainIndex>(StringComparer.Ordinal);
-
-        return VariantDomains.ResolveThroughAliases<VariantDomain>(
-            typeName,
-            name =>
-            {
-                if (scopeModule is null)
-                {
-                    var entry = symbols.ResolveType(name, includeErrorTypes: true);
-                    var domain = VariantDomains.DomainOf(entry, symbols);
-                    if (domain is not null)
-                        return (domain, null);
-                    if (entry?.Declaration is not TypeAliasDecl alias)
-                        return (null, null);
-                    // Continue where the alias was written. A module the lookup
-                    // does not carry ends the walk rather than silently falling
-                    // back to the consumer's scope.
-                    if (!moduleLookup.TryGetValue(entry.ModuleName, out var declaring))
-                        return (null, null);
-                    scopeModule = declaring;
-                    return (null, alias.BaseType);
-                }
-
-                var owner = scopeModule;
-                if (!indexCache.TryGetValue(owner.Name, out var index))
-                {
-                    index = VariantDomains.BuildIndex(owner, null, moduleLookup);
-                    indexCache[owner.Name] = index;
-                }
-                if (index.DomainOf(name) is { } found)
-                    return (found, null);
-                var nextAlias = VisibleAlias(owner, name, moduleLookup);
-                if (nextAlias is null)
-                    return (null, null);
-                scopeModule = nextAlias.Value.Declaring;
-                return (null, nextAlias.Value.Base);
-            },
-            out _);
-    }
-
-    /// <summary>
-    /// The alias <paramref name="name"/> denotes inside
-    /// <paramref name="owner"/>'s own scope — its declarations, then its direct
-    /// imports with their selective lists honoured — together with the module
-    /// that declared it, so the walk knows where to continue next.
-    /// </summary>
-    private static (TypeRef Base, ModuleDecl Declaring)? VisibleAlias(
-        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
-    {
-        foreach (var decl in owner.Declarations)
-        {
-            if (decl is TypeAliasDecl a && string.Equals(a.Name, name, StringComparison.Ordinal))
-                return (a.BaseType, owner);
-        }
-
-        foreach (var import in owner.Imports)
-        {
-            if (!moduleLookup.TryGetValue(import.ModulePath, out var imported)
-                || ReferenceEquals(imported, owner))
-                continue;
-            if (import.TypeList.Count > 0 && !import.TypeList.Contains(name))
-                continue;
-            foreach (var decl in imported.Declarations)
-            {
-                if (decl is TypeAliasDecl a && string.Equals(a.Name, name, StringComparison.Ordinal))
-                    return (a.BaseType, imported);
-            }
-        }
-
-        return null;
+        return declared is null
+            ? null
+            : VariantDomains.DomainThroughAliases(
+                declared, symbols, moduleLookup, consumingModule);
     }
 
     private static void CheckPattern(
