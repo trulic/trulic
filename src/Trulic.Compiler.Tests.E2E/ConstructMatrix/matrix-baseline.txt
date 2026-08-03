@@ -2,6 +2,9 @@
 # disagrees with its intent, linked to the issue tracking it. Regenerate with
 # UPDATE_GOLDENS=1 (issue links are preserved by cell id; new entries get #TODO
 # and must be filled in by hand). Fixing a bug retires its entries here.
+exhaustive/alias-collision/unwrap-depth | expected=legal actual=invariant-violation [CS1061] | #602
+exhaustive/boolean-literals/integer-subject | expected=rejected actual=invariant-violation [CS0029] | #642
+exhaustive/boolean-pair/alias-name-collision | expected=legal actual=invariant-violation [CS8510] | #602
 exhaustive/integer-literals/no-catch-all | expected=rejected actual=clean | #599
 exhaustive/option-of-boolean/some-none | expected=legal actual=invariant-violation [CS0103, CS0426, CS8505] | #637
 invalid-pattern/unknown-variant/bare | expected=rejected actual=invariant-violation [CS0103] | #592

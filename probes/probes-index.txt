@@ -6,9 +6,11 @@
 595-bare-variant-projection-handler
 595-ufcs-lowering-emit-target
 596-arm-binding-shadows-let
+602-alias-collision-unwrap-depth
 602-boolean-match-guarded-extra-arm
 602-boolean-match-statement-shaped
 602-boolean-match-unreachable-fallback
+602-cross-module-alias-collision
 612-foreign-variant-value-position
 613-error-typed-match-subject
 637-option-subject-match
