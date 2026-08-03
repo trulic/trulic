@@ -80,12 +80,22 @@ public static class ForeignVariantPatternAnalyzer
         Analyze(module, symbols, [module]);
 
     /// <summary>
-    /// Walks every code root <see cref="CodeRootEnumerator"/> enumerates —
-    /// function bodies and <c>check</c> clauses, shape / entity checks and
-    /// transition arrows, refined-alias checks, projection <c>init</c> and
-    /// handler bodies — so a foreign-variant pattern is caught wherever codegen
-    /// would lower it. <paramref name="allModules"/> is the analysis set, used
-    /// to type members declared in imported modules.
+    /// Walks every expression <see cref="ExpressionRootEnumerator"/> enumerates
+    /// — the executable roots (function bodies and <c>check</c> clauses, shape /
+    /// entity checks and transition arrows, refined-alias checks, projection
+    /// <c>init</c> and handler bodies) PLUS the specification blocks
+    /// (<c>verify</c>, <c>proof</c>, <c>conjecture</c>), <c>example</c>
+    /// assignment values, and <c>@Tag(…)</c> arguments — so a pattern is caught
+    /// wherever an emitter would lower it, including in a declaration that
+    /// lowers no executable code at all (a shape with examples and no
+    /// functions). <paramref name="allModules"/> is the analysis set, used to
+    /// type members declared in imported modules.
+    /// <para>
+    /// Not <see cref="CodeRootEnumerator"/>: that answers "what must be proved",
+    /// and these rules exist to replace a raw Roslyn error over emitted C#, so
+    /// the question is "what text will be lowered". See the comment at the walk
+    /// for which surfaces that adds and which of them can fire today.
+    /// </para>
     /// </summary>
     public static IReadOnlyList<Diagnostic> Analyze(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules)
