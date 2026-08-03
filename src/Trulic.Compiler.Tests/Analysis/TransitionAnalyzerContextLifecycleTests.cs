@@ -32,11 +32,15 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <list type="table">
 ///   <item><term>restore only</term><description>nothing — every entry point
 ///   still establishes.</description></item>
-///   <item><term>standalone establish only</term><description>nothing — the
-///   module overload still restores.</description></item>
+///   <item><term>all standalone establishment only</term><description>nothing —
+///   the module overload still restores.</description></item>
 ///   <item><term>both</term><description>
-///   <c>ModuleOverloadThenStandalone_OnOneThread_DoesNotLeakTheModuleSet</c> and
-///   <c>StandaloneOverloads_AreOrderIndependent_AcrossEveryEntryPoint</c>.</description></item>
+///   <c>StandaloneOverloads_AreOrderIndependent_AcrossEveryEntryPoint</c> and
+///   <c>ModuleOverloadThenStandalone_OnOneThread_DoesNotLeakTheModuleSet</c>.</description></item>
+///   <item><term>the PROJECTION overload's establishment only, + no
+///   restore</term><description>
+///   <c>StandaloneOverloads_AreOrderIndependent_AcrossEveryEntryPoint</c>
+///   alone.</description></item>
 ///   <item><term>module overload inherits instead of establishing, + no
 ///   restore</term><description>
 ///   <c>ModuleOverload_IsRepeatable_AndDoesNotDependOnAPreviousCall</c>.</description></item>
@@ -45,7 +49,9 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// delete it — the redundancy is the point, and it is also what makes any
 /// single-mutation claim about this suite false. An earlier version of this
 /// comment attributed one barrier to each test; #592 review round 14 measured
-/// it and found neither attribution held.</para>
+/// it and found neither attribution held. Round 15 then found the table itself
+/// blind to the projection entry point, and re-measured every row against all
+/// three.</para>
 /// </summary>
 public class TransitionAnalyzerContextLifecycleTests
 {
@@ -58,16 +64,47 @@ public class TransitionAnalyzerContextLifecycleTests
         type SA: Status
         """;
 
-    /// <summary>A guarded, non-total match over an alias whose base union the
-    /// consumer does NOT import — resolvable only with the module set.</summary>
+    /// <summary>
+    /// Guarded, non-total matches over an alias whose base union the consumer
+    /// does NOT import — resolvable only with the module set. One per STANDALONE
+    /// entry point that can reach the alias walk, so the suite exercises each
+    /// rather than a representative.
+    /// <para>
+    /// The projection's shape is forced, not stylistic. `ProjectionScope` binds
+    /// only `state` (to the projection name) and the handler's binding (to the
+    /// EVENT VARIANT name), and `ResolveSubjectTypeName` follows member paths
+    /// only through shape/entity fields — so `evt.Field` never pins. Naming the
+    /// variant after the alias is the one spelling that types the binding as
+    /// something the alias walk can resolve, and it is a legal program. Measured
+    /// both ways: `evt.S` over a `Bumped(S: SA)` variant produces nothing at any
+    /// entry point, with or without the module set.
+    /// </para>
+    /// </summary>
     private const string Consumer = """
         module Z.Consumer
         import A.Lib { SA }
+        union Ev {
+          SA(X: Integer)
+        }
         pure Weigh(s: SA, n: Integer): Integer {
           return match s {
             Draft when n > 0 => 0
             Active(k) => k
           };
+        }
+        projection Tally handles Ev {
+          init {
+            N: 0,
+          }
+
+          when SA(evt) {
+            return state with {
+              N: match evt {
+                Draft when state.N > 0 => 0
+                Active(k) => k
+              },
+            };
+          }
         }
         """;
 
@@ -129,22 +166,67 @@ public class TransitionAnalyzerContextLifecycleTests
         Assert.Empty(fromStandalone);
     }
 
+    /// <summary>
+    /// Each standalone overload must answer the same whether or not a module
+    /// analysis ran before it on this thread. Asserted per overload, because
+    /// they establish their context separately and one could be missed.
+    /// <para>
+    /// THE NAME IS A CLAIM, so it is enumerated rather than sampled. Three
+    /// public overloads reach <c>ResolveSubjectDomain</c> without a module set —
+    /// <c>FunctionDecl</c>, <c>ProjectionDecl</c>, and the
+    /// <c>CheckClause</c> list — and all three are here. (The
+    /// <c>ShapeDecl</c>/<c>EntityDecl</c> <c>CheckExhaustiveness</c> overloads
+    /// are public but route through <c>CheckExhaustivenessCore</c>, which never
+    /// reaches the walk, so they establish no context and belong to no claim
+    /// here.) An earlier version covered two of the three; #592 review round 15
+    /// counted the overloads.
+    /// </para>
+    /// <para>
+    /// EACH OVERLOAD GETS ITS OWN MODULE CALL, and that is load-bearing rather
+    /// than tidy. Measured: with the module set leaking and only the PROJECTION
+    /// overload's establishment removed, a chained
+    /// module-call-then-three-probes sequence stays green, because the function
+    /// overload's own establishment runs in between and clears the leak before
+    /// the projection is reached. Chaining turns the other overloads into
+    /// accidental cleanup, so a per-overload defect hides behind its
+    /// neighbours — the same one-of-N shape the coverage gap itself was.
+    /// </para>
+    /// </summary>
     [Fact]
     public void StandaloneOverloads_AreOrderIndependent_AcrossEveryEntryPoint()
     {
-        // Each standalone overload must answer the same whether or not a module
-        // analysis ran before it on this thread. Asserted per overload, because
-        // they establish their context separately and one could be missed.
         var (consumer, lib, table) = Build();
         var func = consumer.Declarations.OfType<FunctionDecl>().Single();
+        var projection = consumer.Declarations.OfType<ProjectionDecl>().Single();
+
+        List<string> Module() =>
+            Codes(TransitionAnalyzer.CheckMatchExhaustiveness(consumer, table, [consumer, lib]));
 
         var beforeFunc = Codes(TransitionAnalyzer.CheckMatchExhaustiveness(func, table));
+        var beforeProjection = Codes(TransitionAnalyzer.CheckMatchExhaustiveness(projection, table));
         var beforeChecks = Codes(TransitionAnalyzer.CheckMatchExhaustiveness([], [], table));
 
-        TransitionAnalyzer.CheckMatchExhaustiveness(consumer, table, [consumer, lib]);
-
+        Module();
         Assert.Equal(beforeFunc, Codes(TransitionAnalyzer.CheckMatchExhaustiveness(func, table)));
+
+        Module();
+        Assert.Equal(
+            beforeProjection, Codes(TransitionAnalyzer.CheckMatchExhaustiveness(projection, table)));
+
+        Module();
         Assert.Equal(beforeChecks, Codes(TransitionAnalyzer.CheckMatchExhaustiveness([], [], table)));
+    }
+
+    [Fact]
+    public void StandaloneProjectionOverload_InIsolation_Declines()
+    {
+        // The projection baseline the ordered case must reproduce, so
+        // "unchanged" above is measured against a known value rather than
+        // against whatever the overload happens to return.
+        var (consumer, _, table) = Build();
+        var projection = consumer.Declarations.OfType<ProjectionDecl>().Single();
+
+        Assert.Empty(TransitionAnalyzer.CheckMatchExhaustiveness(projection, table));
     }
 
     [Fact]

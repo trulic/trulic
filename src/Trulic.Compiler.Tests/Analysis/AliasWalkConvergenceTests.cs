@@ -42,8 +42,22 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </summary>
 public class AliasWalkConvergenceTests
 {
+    /// <summary>
+    /// EVERY production project, not the ones that plausibly walk aliases —
+    /// `EveryOwnerCallSite_IsOnTheFrozenList` quantifies, so the scan has to.
+    /// `Trulic.Runtime` and `Trulic.SourceGenerator` contribute nothing today
+    /// and are here so that a walk appearing in one fails the gate instead of
+    /// falling outside its question (#592 review round 15).
+    /// </summary>
     private static readonly string[] ScannedProjects =
-        ["src/Trulic.Compiler", "src/Trulic.Lsp", "src/Trulic.Verification", "src/Trulic.Cli"];
+    [
+        "src/Trulic.Compiler",
+        "src/Trulic.Lsp",
+        "src/Trulic.Verification",
+        "src/Trulic.Cli",
+        "src/Trulic.Runtime",
+        "src/Trulic.SourceGenerator",
+    ];
 
     /// <summary>
     /// Every production call site of the owner, with the number each file

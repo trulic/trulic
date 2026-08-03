@@ -357,17 +357,41 @@ public class UnknownVariantPatternTests
     {
         // The control: BareUnknownVariant_IsRefused fires on the same module
         // shape with one name changed.
+        //
+        // ALL SIX spellings, split across functions because one match cannot
+        // hold two arms for the same variant — the second would be an
+        // unreachable duplicate, so a single body can never carry the set the
+        // name quantifies over. Three of the six were missing until #592 review
+        // round 15 counted them.
         Assert.Empty(Analyze("""
             module Q
             union Shape {
               Circle(Radius: Integer)
               Point
             }
-            pure A(s: Shape): Integer {
+            pure BareAndQualifiedPositional(s: Shape): Integer {
               return match s {
                 Point => 1
                 Shape.Circle(r) => r
+                _ => 0
+              };
+            }
+            pure QualifiedNullaryAndBarePositional(s: Shape): Integer {
+              return match s {
+                Shape.Point => 1
+                Circle(r) => r
+                _ => 0
+              };
+            }
+            pure NamedRecordBareAndQualified(s: Shape): Integer {
+              return match s {
                 Circle { Radius: r } => r
+                _ => 0
+              };
+            }
+            pure QualifiedNamedRecord(s: Shape): Integer {
+              return match s {
+                Shape.Circle { Radius: r } => r
                 _ => 0
               };
             }

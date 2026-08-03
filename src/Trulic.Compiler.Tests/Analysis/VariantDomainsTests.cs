@@ -319,7 +319,7 @@ public class VariantDomainsTests
 
     [Theory]
     [MemberData(nameof(ResolvableChainLengths))]
-    public void ResolveThroughAliases_ReachesTheDestination_AtEveryChainLength(int length)
+    public void ResolveThroughAliases_ReachesTheDestination_AtTheChainLengthBoundaries(int length)
     {
         var domain = WalkChain("A0", Chain(length), "Union", out var hops);
 
