@@ -406,16 +406,15 @@ public class LiveVerificationCoordinatorTests
             + "  };\n"
             + "}\n"));
 
-        // HONEST LIMIT: this asserts the intended behaviour but is NOT a
-        // mutation-discriminating pin. Reverting the predicate to one level
-        // leaves it green, because a broken chain also stops the coordinator
-        // producing verified rows at all, and `Check` returns early on an empty
-        // result set — so the diagnostic is absent either way. The transitive
-        // predicate itself is pinned by construction (a fixed point over a
-        // monotonically shrinking set); the discriminating test for it wants a
-        // direct `TraceCoverageChecker.Check` fixture with synthetic results,
-        // which belongs in the verification tests. Recorded rather than
-        // dressed up: an assertion that cannot fail is not evidence.
+        // SCOPE: this asserts the coordinator's end of the contract and is NOT
+        // where the predicate itself is pinned. Reverting the fixed point to one
+        // level leaves this green, because a broken chain also stops the
+        // coordinator producing verified rows at all and `Check` returns early
+        // on an empty result set — so the diagnostic is absent either way. The
+        // discriminating pin supplies the result set directly, removing that
+        // mask: `TraceCoverageClosureTests.IncompleteClosureTwoLevelsDown_
+        // ReportsNothing` in the verification tests, which does go red under
+        // that revert.
         Assert.DoesNotContain(
             coordinator.ExtraDiagnosticsForFile("app.trulic"),
             d => d.Code == "TRULIC3005");

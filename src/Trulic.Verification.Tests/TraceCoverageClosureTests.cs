@@ -1,0 +1,138 @@
+using Trulic.Compiler.Syntax;
+using Trulic.Verification;
+using Xunit;
+
+namespace Trulic.Verification.Tests;
+
+/// <summary>
+/// #602 review round 6: <see cref="TraceCoverageChecker.Check"/> computes the
+/// required-trace count over the AST the emitter lowered, which means resolving
+/// each module's imports. When that resolution CANNOT be completed it must
+/// report nothing rather than a number computed from arms codegen removes.
+/// <para>
+/// Driven directly, with a synthetic result set that is non-empty by
+/// construction. The LSP-level test for the same rule is not
+/// mutation-discriminating — a broken import chain also stops the coordinator
+/// producing verified rows, so <c>Check</c> returns early on an empty result
+/// set and the diagnostic is absent whichever predicate is in force. Supplying
+/// the results here removes that mask, so the predicate is the only thing the
+/// assertions can be measuring.
+/// </para>
+/// </summary>
+public class TraceCoverageClosureTests
+{
+    // Nine arms and two verify rows. With the subject's Boolean-ness resolved,
+    // the `true`/`false` pair closes the match, the seven guarded arms are
+    // dropped, and the requirement is small. UNRESOLVED, every arm counts and
+    // the requirement climbs to 4 — more than the two distinct traces the
+    // emitted program can produce.
+    private const string NineArmBody = """
+          verify "row 1" {
+            (true, false) == 1
+          }
+          verify "row 2" {
+            (false, false) == 2
+          }
+        {
+          return match n {
+            true => 1
+            false => 2
+            _ when p => 3
+            _ when p => 4
+            _ when p => 5
+            _ when p => 6
+            _ when p => 7
+            _ when p => 8
+            _ when p => 9
+          };
+        }
+        """;
+
+    private static Compiler.Ast.ModuleDecl Deep() =>
+        TrulicParser.Parse("module Probe.Deep\n\ntype Bit: Boolean\n");
+
+    private static Compiler.Ast.ModuleDecl Mid() =>
+        TrulicParser.Parse("module Probe.Mid\n\nimport Probe.Deep { Bit }\n\ntype Flag: Bit\n");
+
+    private static Compiler.Ast.ModuleDecl App() =>
+        TrulicParser.Parse(
+            "module Probe.App\n\nimport Probe.Mid { Flag }\n\n"
+            + "pure Pick(n: Flag, p: Boolean): Integer\n" + NineArmBody + "\n");
+
+    /// <summary>
+    /// Two Verified rows on <c>Probe.App.Pick</c> with DISTINCT trace hashes —
+    /// so the checker sees two distinct traces, and any requirement above two
+    /// is one the emitted program cannot satisfy.
+    /// </summary>
+    private static IReadOnlyList<VerificationResult> TwoDistinctRows(string target) =>
+    [
+        new VerificationResult("row 1", "app.trulic", 5, 3, VerificationState.Verified,
+            TraceHashes: [1UL], TargetFunction: target),
+        new VerificationResult("row 2", "app.trulic", 8, 3, VerificationState.Verified,
+            TraceHashes: [2UL], TargetFunction: target),
+    ];
+
+    [Fact]
+    public void IncompleteClosureTwoLevelsDown_ReportsNothing()
+    {
+        // `Probe.App`'s DIRECT import is present, so a one-level predicate calls
+        // it resolvable — but `Probe.Mid` is itself missing `Probe.Deep`, the
+        // chain `Flag -> Bit -> Boolean` cannot be walked, and the requirement
+        // is computed over all nine arms. This is the assertion the fixed point
+        // has to earn: reverting it to one level makes this fire.
+        var diagnostics = TraceCoverageChecker.Check(
+            [Mid(), App()],
+            TwoDistinctRows("Probe.App.Pick"));
+
+        Assert.DoesNotContain(diagnostics, d => d.Diagnostic.Code == "TRULIC3005");
+    }
+
+    [Fact]
+    public void CompleteClosure_ResolvesTheChain_AndReportsNothing()
+    {
+        // The whole chain present: the pair closes the match, seven arms are
+        // dropped, and two distinct traces are enough. Silent for the RIGHT
+        // reason — contrast the control below, which shares the shape and does
+        // report.
+        var diagnostics = TraceCoverageChecker.Check(
+            [Deep(), Mid(), App()],
+            TwoDistinctRows("Probe.App.Pick"));
+
+        Assert.DoesNotContain(diagnostics, d => d.Diagnostic.Code == "TRULIC3005");
+    }
+
+    [Fact]
+    public void ResolvableModuleWithARealShortfall_StillReports()
+    {
+        // The anti-vacuity control. Same nine-arm shape, no imports at all, and
+        // an INTEGER subject so nothing closes the match and every arm stays
+        // live. The module is fully resolvable, so the checker must answer — and
+        // the answer is a genuine shortfall. Without this, the two assertions
+        // above could both be satisfied by a checker that never reports
+        // anything.
+        var module = TrulicParser.Parse(
+            "module Probe.Local\n\n"
+            + "pure Pick(n: Integer, p: Boolean): Integer\n"
+            + "  verify \"row 1\" {\n    (1, false) == 1\n  }\n"
+            + "  verify \"row 2\" {\n    (2, false) == 2\n  }\n"
+            + "{\n"
+            + "  return match n {\n"
+            + "    1 => 1\n"
+            + "    2 => 2\n"
+            + "    _ when p => 3\n"
+            + "    _ when p => 4\n"
+            + "    _ when p => 5\n"
+            + "    _ when p => 6\n"
+            + "    _ when p => 7\n"
+            + "    _ when p => 8\n"
+            + "    _ => 9\n"
+            + "  };\n"
+            + "}\n");
+
+        var diagnostics = TraceCoverageChecker.Check(
+            [module],
+            TwoDistinctRows("Probe.Local.Pick"));
+
+        Assert.Contains(diagnostics, d => d.Diagnostic.Code == "TRULIC3005");
+    }
+}
