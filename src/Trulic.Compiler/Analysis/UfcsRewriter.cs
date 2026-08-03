@@ -1492,6 +1492,27 @@ internal static class UfcsRewriter
 
         var consumerScope = ScopeOf(module);
         var index = new Dictionary<string, AliasEntry>(StringComparer.Ordinal);
+        var seedPoisoned = new HashSet<string>(StringComparer.Ordinal);
+
+        // Record a resolution under `name`, poisoning on a genuine disagreement:
+        // a name reachable both directly and through a field type must mean the
+        // same thing, or nothing.
+        void Record(string name, AliasEntry entry)
+        {
+            if (seedPoisoned.Contains(name))
+                return;
+            if (index.TryGetValue(name, out var existing))
+            {
+                if (existing.Depth != entry.Depth
+                    || !TypeRef.StructurallyEquals(existing.UltimateBase, entry.UltimateBase))
+                {
+                    seedPoisoned.Add(name);
+                    index.Remove(name);
+                }
+                return;
+            }
+            index[name] = entry;
+        }
 
         foreach (var pair in consumerScope.Visible)
         {
@@ -1532,11 +1553,86 @@ internal static class UfcsRewriter
             }
 
             if (!unresolvable)
-                index[pair.Key] = new AliasEntry(
-                    pair.Value.Base, ultimate, depth, pair.Value.Owner);
+                Record(pair.Key, new AliasEntry(
+                    pair.Value.Base, ultimate, depth, pair.Value.Owner));
+        }
+
+        // A field's declared type is hop 1 of a resolution that BEGAN inside the
+        // module declaring the field, so the consumer's import filter gets no
+        // vote on it (#602 review round 11). `shape Settings { Enabled: Flag }`
+        // exported through `import B { Settings }` still unfolds `Flag`, even
+        // though the consumer never named it and could not: what
+        // `Settings.Enabled` unfolds into is internal to `Settings`.
+        //
+        // This is the rule round 3 established for alias-to-alias chains,
+        // applied one construct over. Round 10 widened the FIELD index without
+        // it, so the field resolved and its type did not — measured as CS9135 on
+        // an analysis-clean program. Round 3's fix only engages once a first
+        // entry is found; when that first lookup runs in the wrong scope the
+        // walk is never entered at all.
+        foreach (var (decl, owner) in VisibleDeclarations(module, allModules, moduleLookup))
+        {
+            var fields = decl switch
+            {
+                ShapeDecl sd => (IReadOnlyList<FieldDecl>?)sd.Fields,
+                EntityDecl ed => ed.Fields,
+                TraitDecl td => td.Fields,
+                _ => null,
+            };
+            if (fields is null)
+                continue;
+
+            foreach (var field in fields)
+            {
+                var name = field.Type?.Name;
+                if (string.IsNullOrEmpty(name) || seedPoisoned.Contains(name!))
+                    continue;
+                // Resolved in the OWNER's scope, never the consumer's.
+                if (ResolveChain(ScopeOf(owner), name!, ScopeOf) is { } resolved)
+                    Record(name!, resolved);
+            }
         }
 
         return index;
+    }
+
+    /// <summary>
+    /// Unfolds <paramref name="name"/> starting in <paramref name="startScope"/>,
+    /// each hop continuing in the scope of the module that DECLARED that link —
+    /// the one walk behind both the consumer's own aliases and the types its
+    /// visible fields are declared with. Null when the name is not an alias
+    /// there, or when the chain reaches a name its own declaring module cannot
+    /// resolve unambiguously, because a partial unwrap is worse than none.
+    /// </summary>
+    private static AliasEntry? ResolveChain(
+        AliasScope startScope, string name, Func<ModuleDecl, AliasScope> scopeOf)
+    {
+        if (!startScope.Visible.TryGetValue(name, out var first))
+            return null;
+
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        var scope = startScope;
+        var current = name;
+        var depth = 0;
+        var ultimate = first.Base;
+
+        while (true)
+        {
+            if (string.IsNullOrEmpty(current))
+                break;
+            if (scope.Poisoned.Contains(current))
+                return null;
+            if (!scope.Visible.TryGetValue(current, out var link))
+                break;
+            if (!visited.Add(link.Owner.Name + "." + current))
+                break;
+            depth++;
+            ultimate = link.Base;
+            current = link.Base.Name;
+            scope = scopeOf(link.Owner);
+        }
+
+        return depth == 0 ? null : new AliasEntry(first.Base, ultimate, depth, first.Owner);
     }
 
     /// <summary>One module's alias scope: the aliases it can name, and the names

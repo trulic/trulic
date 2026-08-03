@@ -205,6 +205,61 @@ public class BooleanMatchExhaustionTests
         Assert.Equal(expected, match.SubjectIsBoolean);
     }
 
+    [Theory]
+    // The crossed grid the hand-picked rows kept missing (#602 review round 11).
+    // Round 1's row K measured a LOCAL shape with a field typed DIRECTLY
+    // Boolean; round 10 fixed the imported spelling but still measured only the
+    // direct typing. The composition — imported owner whose field is typed by an
+    // alias the import does NOT expose — was the hole, and it is the same rule
+    // round 3 wrote down: an import filter gates the FIRST lookup of a name the
+    // AUTHOR wrote, and nothing downstream of it. `Settings.Enabled: Flag` is
+    // internal to `Settings`, so `Flag` resolves where it was DECLARED.
+    [InlineData("direct", " { Settings }", true)]
+    [InlineData("alias", " { Settings }", true)]          // was CS9135
+    [InlineData("alias", " { Settings, Flag }", true)]    // already worked: the
+                                                         // filter admitted Flag
+    [InlineData("alias", "", true)]
+    public void SubjectIsBoolean_UnfoldsAnImportedFieldTypeInItsDeclaringModule(
+        string typing, string filter, bool expected)
+    {
+        var decls = typing == "direct"
+            ? "shape Settings {\n  Enabled: Boolean\n}\n"
+            : "type Flag: Boolean\nshape Settings {\n  Enabled: Flag\n}\n";
+        var lib = TrulicParser.Parse("module Probe.Lib\n" + decls);
+        var app = TrulicParser.Parse(
+            $"module Probe.App\nimport Probe.Lib{filter}\n"
+            + "pure Pick(s: Settings): Integer {\n"
+            + "  return match s.Enabled {\n    true => 1\n    false => 2\n  };\n}\n");
+
+        var rewritten = UfcsRewriter.RewriteModule(app, allModules: [lib, app]);
+        var match = FindMatches(
+            rewritten.Declarations.OfType<FunctionDecl>().Single().Body!).Single();
+        Assert.Equal(expected, match.SubjectIsBoolean);
+    }
+
+    [Fact]
+    public void ImportedFieldType_DoesNotOverrideTheConsumersOwnMeaningOfTheName()
+    {
+        // Seeding a field's type into the consumer's index must not let an
+        // imported meaning silently win over one the consumer wrote. Here the
+        // consumer's own `Flag` is an Integer alias while the imported field's
+        // `Flag` is Boolean — a genuine disagreement about one simple name, and
+        // the index declines rather than picking. Conservative: the fallback is
+        // kept, so the emitted switch stays compilable.
+        var lib = TrulicParser.Parse(
+            "module Probe.Lib\ntype Flag: Boolean\nshape Settings {\n  Enabled: Flag\n}\n");
+        var app = TrulicParser.Parse(
+            "module Probe.App\nimport Probe.Lib { Settings }\n"
+            + "type Flag: Integer\n"
+            + "pure Pick(s: Settings): Integer {\n"
+            + "  return match s.Enabled {\n    true => 1\n    false => 2\n  };\n}\n");
+
+        var rewritten = UfcsRewriter.RewriteModule(app, allModules: [lib, app]);
+        var match = FindMatches(
+            rewritten.Declarations.OfType<FunctionDecl>().Single().Body!).Single();
+        Assert.False(match.SubjectIsBoolean);
+    }
+
     [Fact]
     public void SubjectIsBoolean_PrefersALocalFieldOwnerOverAnImportedOne()
     {
