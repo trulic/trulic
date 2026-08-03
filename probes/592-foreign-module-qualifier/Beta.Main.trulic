@@ -1,0 +1,42 @@
+// #592 review (Codex P2): `ExpressionTypes.PatternUnionOwner` reads
+// `Gamma.Other.Ev.Missing` as owner `Ev` and DROPS the `Gamma.Other` prefix.
+// Resolving that bare name finds THIS module's `Ev` — a different declaration
+// from the one the author spelled. TRULIC2098 could only ever fall silent on
+// that (it needs a foreign owner that DECLARES the variant), but TRULIC2100's
+// unknown branch turned it into a fire: "Pattern 'Missing' is not a variant of
+// 'Ev'", naming a union the source never referenced, under a NON-OVERRIDABLE
+// code that no project setting can silence.
+//
+// The emitter has always left this spelling verbatim (HasVisibleQualifier), so
+// analysis and lowering also disagreed about the same pattern — the split this
+// PR exists to close, reopened on a new axis.
+//
+// Both arms below carry an unimported prefix, and both must be left to the host
+// compiler exactly as before the rule existed: CS0029.
+module Beta.Main
+
+union Ev {
+  Started
+}
+
+pure NamesAVariantOnlyTheForeignUnionHas(e: Ev): Integer
+  verify "smoke" {
+    (Ev.Started) == 0
+  }
+{
+  return match e {
+    Gamma.Other.Ev.Missing => 1
+    _ => 0
+  };
+}
+
+pure NamesAVariantBothUnionsHave(e: Ev): Integer
+  verify "smoke" {
+    (Ev.Started) == 0
+  }
+{
+  return match e {
+    Gamma.Other.Ev.Started => 1
+    _ => 0
+  };
+}

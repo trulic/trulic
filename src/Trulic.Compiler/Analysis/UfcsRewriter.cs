@@ -300,6 +300,20 @@ internal static class UfcsRewriter
         {
             // Index alias names across every visible module (aliases are
             // often declared in a shared module and used cross-module).
+            //
+            // THIS INDEX IS UNSCOPED, and that is a known defect being fixed in
+            // PR #638, not here: it ignores imports entirely and resolves a
+            // simple name first-wins across the whole compilation, so an alias
+            // in a module this one never imported can win. Since
+            // CodeGenPipeline.EmitProject orders modules by NAME, which one wins
+            // is decided by alphabetical accident — reproducibly, on every
+            // machine. `ResolveVariantDomain` below reads it, so the alias-chain
+            // half of a subject's domain inherits the flaw; the union half is
+            // properly scoped via VariantDomains.BuildIndex. Measured faces are
+            // committed as probes/620-alias-index-scope. Do NOT add a second
+            // scoped index here: #638 replaces this block with
+            // BuildVisibleAliasIndex (module + direct imports, selective filters
+            // honoured, poison-on-conflict) and this PR rebases onto it.
             var aliasSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
             var aliasBase = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
             foreach (var m in aliasSource)
@@ -1403,14 +1417,16 @@ internal static class UfcsRewriter
     {
         if (_aliasBaseByName is null)
             return 0;
-        var depth = 0;
-        var current = typeName;
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        while (visited.Add(current) && _aliasBaseByName.TryGetValue(current, out var baseType))
-        {
-            depth++;
-            current = baseType.Name;
-        }
+        // The SAME walk that resolves a variant domain, asked only for its hop
+        // count: the step never yields a domain, so it runs to the end of the
+        // chain. Keeping a second loop here meant two termination rules for one
+        // question — this one stopped on a `visited` set, the other on a depth
+        // cap — and at the boundary they disagreed, unwrapping a subject whose
+        // patterns had gone unqualified.
+        VariantDomains.ResolveThroughAliases<object>(
+            typeName,
+            name => (null, _aliasBaseByName.TryGetValue(name, out var baseType) ? baseType : null),
+            out var depth);
         return depth;
     }
 

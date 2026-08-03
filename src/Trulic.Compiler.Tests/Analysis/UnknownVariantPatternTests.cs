@@ -452,6 +452,142 @@ public class UnknownVariantPatternTests
             """));
     }
 
+    // -----------------------------------------------------------------------
+    // A FOREIGN MODULE PREFIX (Codex review, P2). `PatternUnionOwner` reads
+    // `Gamma.Other.Ev.Missing` as owner `Ev` and drops `Gamma.Other`, so the
+    // bare name resolves to whatever `Ev` THIS module sees — a different
+    // declaration from the one the author spelled. Reporting on it would name a
+    // union the source never referenced, under a non-overridable code.
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// Runs the full pipeline over two modules, so imports are really wired and
+    /// the consumer's symbol table sees exactly what its import clause admits.
+    /// Filtered to this rule's two codes: a two-module fixture without verify
+    /// rows also raises contract-obligation diagnostics, which are not what
+    /// these cases are about.
+    /// </summary>
+    private static List<Diagnostic> AnalyzeTwoModules(string consumer, string other) =>
+        SemanticAnalyzer.Analyze([TrulicParser.Parse(consumer), TrulicParser.Parse(other)])
+            .Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.UnknownVariantPattern
+                     || d.Code == DiagnosticCodes.ForeignUnionVariantPattern)
+            .ToList();
+
+    private const string GammaOther = """
+        module Gamma.Other
+        union Ev {
+          Missing
+          Started
+        }
+        """;
+
+    [Fact]
+    public void UnimportedModulePrefix_StaysSilent_NeverNamesTheLocalUnion()
+    {
+        // The local `Ev` has no `Missing`, so the truncated owner would fire
+        // TRULIC2100 naming `Ev` — a union this pattern does not mention.
+        Assert.Empty(AnalyzeTwoModules("""
+            module Beta.Main
+            union Ev {
+              Started
+            }
+            pure F(e: Ev): Integer {
+              return match e {
+                Gamma.Other.Ev.Missing => 1
+                _ => 0
+              };
+            }
+            """, GammaOther));
+    }
+
+    [Fact]
+    public void UnimportedModulePrefix_StaysSilent_EvenWhenBothUnionsDeclareIt()
+    {
+        // The sibling spelling: truncation would resolve the local `Ev`, find
+        // `Started`, and fall silent for the WRONG reason. Both arms must be
+        // silent for the SAME reason — the prefix names nothing in scope — so
+        // the two spellings cannot diverge.
+        Assert.Empty(AnalyzeTwoModules("""
+            module Beta.Main
+            union Ev {
+              Started
+            }
+            pure F(e: Ev): Integer {
+              return match e {
+                Gamma.Other.Ev.Started => 1
+                _ => 0
+              };
+            }
+            """, GammaOther));
+    }
+
+    [Fact]
+    public void ImportedModulePathPrefix_IsStillJudged()
+    {
+        // The CONTROL that makes the two silences above mean something: with the
+        // module imported, the prefix names something in scope, so the rule
+        // engages and the unknown variant is refused. Without this, a fix that
+        // declined every prefixed pattern would pass both tests above.
+        var diag = Assert.Single(AnalyzeTwoModules("""
+            module Beta.Main
+            import Gamma.Other
+            union Local {
+              Only
+            }
+            pure F(e: Local): Integer {
+              return match e {
+                Gamma.Other.Ev.Nope => 1
+                _ => 0
+              };
+            }
+            """, GammaOther));
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diag.Code);
+        Assert.Equal(
+            "Pattern 'Nope' is not a variant of 'Ev', the union the pattern names. "
+            + "The arm can never match; check the spelling or name a variant of 'Ev'.",
+            diag.Message);
+    }
+
+    [Fact]
+    public void ImportAliasPrefix_IsStillJudged()
+    {
+        // The alias spelling of the same control.
+        var diag = Assert.Single(AnalyzeTwoModules("""
+            module Beta.Main
+            import Gamma.Other as G
+            union Local {
+              Only
+            }
+            pure F(e: Local): Integer {
+              return match e {
+                G.Ev.Nope => 1
+                _ => 0
+              };
+            }
+            """, GammaOther));
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diag.Code);
+    }
+
+    [Fact]
+    public void OwnModuleNamePrefix_IsStillJudged()
+    {
+        // A module may qualify with its OWN name; that prefix is in scope.
+        var diag = Assert.Single(Analyze("""
+            module Beta.Main
+            union Ev {
+              Started
+            }
+            pure F(e: Ev): Integer {
+              return match e {
+                Beta.Main.Ev.Nope => 1
+                _ => 0
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diag.Code);
+    }
+
     [Fact]
     public void QualifierThatIsNotAUnion_StaysSilent()
     {

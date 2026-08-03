@@ -129,10 +129,14 @@ internal static class VariantDomains
     /// equal.</summary>
     internal const string BuiltInModule = "builtin";
 
-    /// <summary>How many alias hops <see cref="ResolveThroughAliases"/> follows
-    /// before giving up. A cyclic alias chain is a semantic error reported
-    /// elsewhere; the cap makes the walk terminate rather than hang.</summary>
-    internal const int AliasChainDepthCap = 32;
+    /// <summary>
+    /// A backstop bound on <see cref="ResolveThroughAliases"/>. Termination is
+    /// primarily by CYCLE DETECTION — a name already visited ends the walk — so
+    /// this only bounds a pathologically long acyclic chain. It is deliberately
+    /// far above any plausible alias depth, because a cap that bites is a cap
+    /// that makes two consumers of the same chain disagree.
+    /// </summary>
+    internal const int AliasChainDepthCap = 1024;
 
     /// <summary>
     /// The variant domain a TYPE NAME denotes, following alias chains: a
@@ -151,11 +155,21 @@ internal static class VariantDomains
     /// while pattern qualification and the emitter stopped at the alias name.
     /// </para>
     /// <para>
-    /// <paramref name="aliasHops"/> is the number of hops taken to reach the
-    /// domain — the number of <c>.Value</c> unwraps the emitted C# needs to get
-    /// from the alias struct to the union it wraps. It is 0 both for a direct
-    /// hit and for a walk that resolves nothing, so a consumer must read it
-    /// only alongside a non-null result.
+    /// <paramref name="aliasHops"/> is the number of hops ACTUALLY WALKED — the
+    /// number of <c>.Value</c> unwraps the emitted C# needs to get from the
+    /// alias struct to whatever the chain ends at. It is reported whether or not
+    /// a domain resolved, so a consumer that only wants the chain length (the
+    /// emitter's primitive-alias unwrap) can use this same walk instead of
+    /// keeping a second one.
+    /// </para>
+    /// <para>
+    /// TERMINATION IS BY CYCLE DETECTION, with the depth cap only as a backstop,
+    /// and the destination reached by the last permitted hop IS inspected. Both
+    /// halves matter: a cap that stops one hop short of the destination returns
+    /// "no domain" for a chain whose unwrap depth another walk happily reports,
+    /// and the emitter then unwraps a subject whose patterns went unqualified —
+    /// the exact analyzer/emitter divergence #620 is about, reintroduced at the
+    /// boundary. One rule, one place.
     /// </para>
     /// <typeparam name="TDomain">What the consumer's lookup yields — the shared
     /// <see cref="VariantDomain"/> for the symbol-table consumers, or a
@@ -171,17 +185,17 @@ internal static class VariantDomains
 
         aliasHops = 0;
         var name = typeName;
-        for (var depth = 0; depth < AliasChainDepthCap; depth++)
+        var visited = new HashSet<string>(StringComparer.Ordinal);
+        while (visited.Add(name) && visited.Count <= AliasChainDepthCap)
         {
             var (domain, aliasBase) = step(name);
             if (domain is not null)
                 return domain;
             if (aliasBase is null)
-                break;
+                return null;
             name = aliasBase.Name;
             aliasHops++;
         }
-        aliasHops = 0;
         return null;
     }
 

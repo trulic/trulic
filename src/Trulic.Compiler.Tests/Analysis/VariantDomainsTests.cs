@@ -261,4 +261,86 @@ public class VariantDomainsTests
         // Both stay enumerable for consumers with their own collision policy.
         Assert.Equal(2, index.Domains.Count(d => d.Name == "Shared"));
     }
+
+    // -----------------------------------------------------------------------
+    // ResolveThroughAliases — one termination rule. Cycle detection is primary
+    // and the destination reached by the last permitted hop IS inspected; the
+    // depth cap is only a backstop. A cap that stopped one hop short returned
+    // "no domain" for a chain whose length the emitter's own walk still
+    // reported, so the subject got unwrapped while its patterns went
+    // unqualified (#620 review).
+    // -----------------------------------------------------------------------
+
+    private static VariantDomain? WalkChain(
+        string start, Dictionary<string, string> aliases, string unionName, out int hops)
+    {
+        var domain = new VariantDomain(unionName, IsError: false, []);
+        return VariantDomains.ResolveThroughAliases(
+            start,
+            name => (
+                string.Equals(name, unionName, StringComparison.Ordinal) ? domain : null,
+                aliases.TryGetValue(name, out var next) ? TypeRef.Simple(next) : null),
+            out hops);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(31)]
+    [InlineData(32)]   // the old cap: the destination used to go uninspected
+    [InlineData(33)]
+    [InlineData(200)]
+    public void ResolveThroughAliases_ReachesTheDestination_AtEveryChainLength(int length)
+    {
+        // A0 -> A1 -> … -> A{length-1} -> Union
+        var aliases = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var i = 0; i < length; i++)
+            aliases[$"A{i}"] = i == length - 1 ? "Union" : $"A{i + 1}";
+
+        var domain = WalkChain("A0", aliases, "Union", out var hops);
+
+        Assert.NotNull(domain);
+        Assert.Equal("Union", domain!.Name);
+        // The hop count is what the emitter unwraps with, so it must equal the
+        // chain length exactly — one `.Value` per alias.
+        Assert.Equal(length, hops);
+    }
+
+    [Fact]
+    public void ResolveThroughAliases_DirectHit_TakesNoHops()
+    {
+        Assert.NotNull(WalkChain("Union", new Dictionary<string, string>(), "Union", out var hops));
+        Assert.Equal(0, hops);
+    }
+
+    [Fact]
+    public void ResolveThroughAliases_CyclicChain_Terminates_AndResolvesNothing()
+    {
+        // A cyclic alias is a semantic error reported elsewhere; the walk must
+        // end rather than hang, and must not claim a domain.
+        var aliases = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["A"] = "B",
+            ["B"] = "C",
+            ["C"] = "A",
+        };
+
+        Assert.Null(WalkChain("A", aliases, "Union", out _));
+    }
+
+    [Fact]
+    public void ResolveThroughAliases_ChainEndingInANonUnion_ResolvesNothing_ButReportsItsLength()
+    {
+        // The emitter's primitive-alias unwrap (#289) rides this same walk and
+        // wants the length even though no domain resolves — which is exactly
+        // why the two walks had to become one.
+        var aliases = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["A"] = "B",
+            ["B"] = "Integer",
+        };
+
+        Assert.Null(WalkChain("A", aliases, "Union", out var hops));
+        Assert.Equal(2, hops);
+    }
 }
