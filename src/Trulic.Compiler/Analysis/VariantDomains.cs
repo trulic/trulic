@@ -646,8 +646,14 @@ internal static class VariantDomains
                 // built-in it does not shadow — the chain ends here, and saying
                 // so is what stops a caller re-resolving it against a table that
                 // cannot see this scope.
+                // "Is this a built-in" goes through the ONE predicate. Reading
+                // the primitive set alone answered correctly for `Integer` and
+                // wrongly for `List` / `Map` / `Option` / `Result`, which live
+                // in a sibling set — and round 24 had just removed the retry
+                // that used to mask it, so the gap became a production false
+                // negative rather than a harmless omission.
                 if (BindsTypeName(owner, name, moduleLookup)
-                    || SymbolTable.BuiltInTypeNames.Contains(name))
+                    || SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
                 {
                     terminal = name;
                 }

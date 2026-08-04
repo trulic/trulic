@@ -303,14 +303,49 @@ public sealed class SymbolTable
         if (_types.TryGetValue(name, out var entry))
             return entry;
 
-        if (BuiltInTypeNames.Contains(name) || BuiltInGenericNames.Contains(name))
-            return new SymbolEntry(name, new BuiltInMarker(name), "builtin");
-
-        if (includeErrorTypes && BuiltInErrorNames.Contains(name))
+        if (IsBuiltInTypeName(name, includeErrorTypes))
             return new SymbolEntry(name, new BuiltInMarker(name), "builtin");
 
         return null;
     }
+
+    /// <summary>
+    /// THE ONE PREDICATE for "does this name denote a built-in type", over
+    /// every set that holds one. <paramref name="includeErrorTypes"/> admits the
+    /// rejects-context-only error names, matching
+    /// <see cref="ResolveType(string, bool)"/>.
+    /// <para>
+    /// The sets are split because they answer DIFFERENT questions and a
+    /// consumer sometimes needs one of them specifically: the generics carry
+    /// ARITY (<c>TypeChecker.BuiltInGenericArity</c>) where the scalars have
+    /// none, and the error names are only nameable in a <c>rejects</c> clause.
+    /// Membership is not one of those questions. Asking it against a single set
+    /// is how a predicate comes to be right about <c>Integer</c> and wrong about
+    /// <c>List</c> — measured (#592 review round 25): an alias over
+    /// <c>List&lt;Integer&gt;</c> left an alias-walk terminal unset, the subject
+    /// went untyped, and TRULIC2097 was skipped on a guarded non-total match, so
+    /// a false guard reached the generated non-exhaustive-match throw.
+    /// </para>
+    /// <para>
+    /// So new call sites ask HERE. A site that genuinely needs one set — arity,
+    /// or the completion list's curated subset — is a named asymmetry with a
+    /// reason at the site, not a default. <c>BuiltInNameSetTests</c> derives its
+    /// coverage from the sets themselves rather than listing names, so a set
+    /// gaining a member cannot leave this predicate behind.
+    /// </para>
+    /// </summary>
+    internal static bool IsBuiltInTypeName(string name, bool includeErrorTypes = false) =>
+        BuiltInTypeNames.Contains(name)
+        || BuiltInGenericNames.Contains(name)
+        || (includeErrorTypes && BuiltInErrorNames.Contains(name));
+
+    /// <summary>Every built-in type name, for consumers that need the NAMES
+    /// rather than the predicate — the "did you mean?" candidate list, and the
+    /// tests that derive their axis from the sets.</summary>
+    internal static IEnumerable<string> AllBuiltInTypeNames(bool includeErrorTypes = false) =>
+        includeErrorTypes
+            ? BuiltInTypeNames.Concat(BuiltInGenericNames).Concat(BuiltInErrorNames)
+            : BuiltInTypeNames.Concat(BuiltInGenericNames);
 
     /// <summary>Resolve a function name. Returns null when not found.</summary>
     public SymbolEntry? ResolveFunction(string name)
@@ -354,12 +389,11 @@ public sealed class SymbolTable
     /// </summary>
     public IReadOnlyList<string> TypeNameCandidates(bool includeErrorTypes = false)
     {
-        var candidates = new List<string>(_types.Count + BuiltInTypeNames.Count + BuiltInGenericNames.Count);
-        candidates.AddRange(_types.Keys);
-        candidates.AddRange(BuiltInTypeNames);
-        candidates.AddRange(BuiltInGenericNames);
-        if (includeErrorTypes)
-            candidates.AddRange(BuiltInErrorNames);
+        // A NAMED ASYMMETRY: this needs the NAMES, not the predicate, so it
+        // enumerates — but through the same accessor, so a set gaining a member
+        // reaches the suggestions and the predicate together.
+        var candidates = new List<string>(_types.Keys);
+        candidates.AddRange(AllBuiltInTypeNames(includeErrorTypes));
         return candidates;
     }
 

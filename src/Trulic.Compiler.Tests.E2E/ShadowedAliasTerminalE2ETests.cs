@@ -227,6 +227,55 @@ public class ShadowedAliasTerminalE2ETests
     }
 
     /// <summary>
+    /// Round 25 — the chain ends at a GENERIC container. <c>List</c> lives in a
+    /// sibling built-in set the terminal predicate did not read, so the subject
+    /// went untyped and the guarded non-total match was accepted on the
+    /// pipeline.
+    /// <para>
+    /// The refusal is asserted here; the THROW is not executed on this fixture,
+    /// because it does not emit — a list/`Option` pattern over an alias hits the
+    /// pre-existing <c>CS0103</c>/<c>CS0426</c> gap this PR records as untouched
+    /// (the `match o { Some(v) => … }` silence control). Its id set is pinned so
+    /// that stays a measured fact. The runtime hazard itself is executed above
+    /// on the primitive twin, where the emit is clean — same missing terminal,
+    /// same skipped diagnostic, same throw.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AnOpenMatchOverAGenericContainerAlias_IsRefused_ThoughItDoesNotEmit()
+    {
+        var modules = new[]
+        {
+            """
+            module P.Lib
+
+            type Values: List<Integer>
+            """,
+            """
+            module P.App
+
+            import P.Lib { Values }
+
+            pure Pick(v: Values, n: Integer): Integer
+            {
+              return match v {
+                [] when n > 0 => 0
+                [x] => x
+              };
+            }
+            """,
+        }.Select(TrulicParser.Parse).ToList();
+
+        // The fix: production refuses it. Exact code set.
+        Assert.Equal(["TRULIC2097"], PipelineCodes(modules));
+
+        // And the emit residual, measured rather than assumed absent.
+        var (assembly, errors) = EmitAndCompile(modules);
+        Assert.Null(assembly);
+        Assert.Equal(["CS0103", "CS0426"], errors);
+    }
+
+    /// <summary>
     /// Why the shadowing fixture is not the one executed above, pinned by its
     /// WHOLE Roslyn id set rather than left as prose: a type declaration that
     /// shadows a built-in name analyses clean and cannot emit. That is #653,

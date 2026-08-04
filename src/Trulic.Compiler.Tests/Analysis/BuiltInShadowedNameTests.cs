@@ -240,6 +240,65 @@ public class BuiltInShadowedNameTests
         Assert.Empty(noModuleSet);
     }
 
+    // ------------------------------------------------------------------
+    // Round 25 — the terminal predicate read ONE built-in set.
+    //
+    // `List`/`Map`/`Option`/`Result` live in `BuiltInGenericNames`, a sibling
+    // of the primitive set the terminal condition consulted, so the terminal
+    // was left null for an alias over a generic container. Round 24 had just
+    // removed the retry that used to mask that, so it became a PRODUCTION
+    // false negative rather than a harmless omission — measured:
+    //
+    //   alias over List<Integer>,   OPEN guarded   pipeline (none)  <- lost
+    //   alias over Option<Integer>, OPEN guarded   pipeline (none)  <- lost
+    //   alias over Integer,         OPEN guarded   pipeline 2097    <- control
+    //
+    // Fixed by one predicate over every set, not by adding `List` to a
+    // condition; the derivation is guarded in `BuiltInNameSetTests`.
+    // ------------------------------------------------------------------
+
+    /// <summary>
+    /// A chain ending at a GENERIC container is typed exactly like one ending
+    /// at a primitive: an open guarded match is refused on the pipeline. Both
+    /// containers, so the fix is not "List was special-cased".
+    /// </summary>
+    [Theory]
+    [InlineData(
+        "type Values: List<Integer>\n",
+        "import P.Lib { Values }\n"
+        + "pure Pick(v: Values, n: Integer): Integer {\n"
+        + "  return match v {\n    [] when n > 0 => 0\n    [x] => x\n  };\n}\n")]
+    [InlineData(
+        "type Maybe: Option<Integer>\n",
+        "import P.Lib { Maybe }\n"
+        + "pure Pick(v: Maybe, n: Integer): Integer {\n"
+        + "  return match v {\n    None when n > 0 => 0\n    None => 1\n  };\n}\n")]
+    public void ThePipeline_KeepsTheTerminal_WhenAChainEndsAtAGenericContainer(
+        string libBody, string appBody)
+    {
+        var (standalone, noModuleSet, pipeline) = Measure(libBody, appBody);
+
+        Assert.Equal(["TRULIC2097"], pipeline);
+        Assert.Empty(standalone);
+        Assert.Empty(noModuleSet);
+    }
+
+    /// <summary>The over-fire control on the same chain: closed by an unguarded
+    /// wildcard, so every path stays silent.</summary>
+    [Fact]
+    public void AClosedMatchOverAGenericContainerAlias_StaysSilentOnEveryPath()
+    {
+        var (standalone, noModuleSet, pipeline) = Measure(
+            "type Values: List<Integer>\n",
+            "import P.Lib { Values }\n"
+            + "pure Pick(v: Values, n: Integer): Integer {\n"
+            + "  return match v {\n    [] when n > 0 => 0\n    _ => 1\n  };\n}\n");
+
+        Assert.Empty(pipeline);
+        Assert.Empty(standalone);
+        Assert.Empty(noModuleSet);
+    }
+
     /// <summary>
     /// The owner-level half: <see cref="VariantDomains.BindsTypeName"/> is what
     /// separates "the declaring module means the built-in" from "it means its
