@@ -1,3 +1,6 @@
+using System.Collections.ObjectModel;
+using System.Linq;
+
 namespace Trulic.Compiler.Analysis;
 
 /// <summary>
@@ -43,6 +46,18 @@ public static class IntrinsicMemberCalls
         "any", "exists", "some", "all", "forall", "every",
     };
 
+    // Read-only VIEWS over the two sets, initialized after them (static field
+    // initializers run in textual order). Exposing the backing HashSet as
+    // IReadOnlyCollection lets any caller cast it back and mutate the
+    // vocabulary that decides emit behaviour, process-wide — the interface is
+    // a statement about the caller's intent, not a guarantee (#602 review
+    // round 29). ReadOnlyCollection has no mutators to cast back TO.
+    private static readonly ReadOnlyCollection<string> NamesView =
+        new(Names.ToList());
+
+    private static readonly ReadOnlyCollection<string> BooleanResultsView =
+        new(BooleanResults.ToList());
+
     /// <summary>Returns true if <paramref name="name"/> is a reserved intrinsic member-call name.</summary>
     public static bool IsReserved(string name) => Names.Contains(name);
 
@@ -57,11 +72,11 @@ public static class IntrinsicMemberCalls
     /// The Boolean-returning intrinsic member-call names, so a test can cross
     /// every one of them against the emitted C# rather than trusting the set.
     /// </summary>
-    public static IReadOnlyCollection<string> BooleanResultNames => BooleanResults;
+    public static IReadOnlyCollection<string> BooleanResultNames => BooleanResultsView;
 
     /// <summary>
     /// All intrinsic member-call names, exposed as "did you mean?" candidates
     /// for the unknown-member-call diagnostic (#391).
     /// </summary>
-    public static IReadOnlyCollection<string> All => Names;
+    public static IReadOnlyCollection<string> All => NamesView;
 }

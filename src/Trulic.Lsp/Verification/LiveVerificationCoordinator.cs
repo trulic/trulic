@@ -96,11 +96,12 @@ public sealed class LiveVerificationCoordinator : IDisposable
     public IReadOnlyList<CompilerDiagnostic> ExtraDiagnosticsForFile(string filePath)
     {
         ArgumentNullException.ThrowIfNull(filePath);
-        ModuleDecl? module;
         List<ModuleDecl> closure;
         lock (_gate)
         {
-            if (!_modules.TryGetValue(filePath, out module))
+            // The VALUE is never read — only whether the file is tracked — so
+            // the out target is discarded rather than bound to an unused local.
+            if (!_modules.ContainsKey(filePath))
                 return Array.Empty<CompilerDiagnostic>();
             // Every tracked document, not just this one (#602 review round 5).
             // The checker types a match subject through the module's imports; a

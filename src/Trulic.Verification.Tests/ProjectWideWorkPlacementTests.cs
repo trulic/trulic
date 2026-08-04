@@ -70,6 +70,17 @@ public class ProjectWideWorkPlacementTests
     /// build-once helper is covered the moment it exists: a public static method
     /// named <c>Build*</c> taking the whole module set.
     /// </summary>
+    /// <summary>
+    /// A method's identity ACROSS assemblies. <see cref="MemberInfo.MetadataToken"/>
+    /// is unique only within one metadata module — both assemblies here number
+    /// their methods from <c>0x06000001</c> — so comparing tokens alone lets a
+    /// <c>Trulic.Verification</c> method be mistaken for a compiler API that
+    /// happens to share its number. That produced two failure modes in the gate
+    /// below: a phantom call-graph edge, and an argument array indexed at a
+    /// position taken from the WRONG signature (#602 review round 29).
+    /// </summary>
+    private static (Module Module, int Token) Id(MethodBase m) => (m.Module, m.MetadataToken);
+
     private static List<MethodInfo> BuildOnceHelpers() =>
         typeof(UfcsRewriter)
             .GetMethods(BindingFlags.Public | BindingFlags.Static)
@@ -92,7 +103,7 @@ public class ProjectWideWorkPlacementTests
     [Fact]
     public void NoClosureCallsAWholeProjectBuilder()
     {
-        var helpers = BuildOnceHelpers().Select(m => m.MetadataToken).ToHashSet();
+        var helpers = BuildOnceHelpers().Select(Id).ToHashSet();
         Assert.NotEmpty(helpers);
 
         var offenders = new List<string>();
@@ -142,36 +153,36 @@ public class ProjectWideWorkPlacementTests
                 BindingFlags.Public | BindingFlags.NonPublic
                 | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
             .ToList();
-        var byToken = methods.ToDictionary(m => m.MetadataToken, m => m);
+        var byId = methods.ToDictionary(Id, m => m);
 
         // callee sets, with a lowered state machine treated as a callee of the
         // method that lowers to it (an iterator's body lives in MoveNext).
-        var callees = new Dictionary<int, HashSet<int>>();
+        var callees = new Dictionary<(Module Module, int Token), HashSet<(Module Module, int Token)>>();
         foreach (var m in methods)
         {
-            var set = CalleeTokens(m).Where(byToken.ContainsKey).ToHashSet();
+            var set = CalleeIds(m).Where(byId.ContainsKey).ToHashSet();
             var machine = m.GetCustomAttribute<StateMachineAttribute>()?.StateMachineType;
             var moveNext = machine?.GetMethod("MoveNext",
                 BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
-            if (moveNext is not null) set.Add(moveNext.MetadataToken);
-            callees[m.MetadataToken] = set;
+            if (moveNext is not null) set.Add(Id(moveNext));
+            callees[Id(m)] = set;
         }
 
-        var rebuilding = BuildOnceHelpers().Select(h => h.MetadataToken).ToHashSet();
+        var rebuilding = BuildOnceHelpers().Select(Id).ToHashSet();
         for (var changed = true; changed;)
         {
             changed = false;
             foreach (var m in methods)
             {
-                if (rebuilding.Contains(m.MetadataToken)) continue;
-                if (!callees[m.MetadataToken].Any(rebuilding.Contains)) continue;
-                rebuilding.Add(m.MetadataToken);
+                if (rebuilding.Contains(Id(m))) continue;
+                if (!callees[Id(m)].Any(rebuilding.Contains)) continue;
+                rebuilding.Add(Id(m));
                 changed = true;
             }
         }
 
         return methods
-            .Where(m => rebuilding.Contains(m.MetadataToken))
+            .Where(m => rebuilding.Contains(Id(m)))
             .Where(m => LookupParameter(m) >= 0 && ModuleSetParameter(m) >= 0)
             .OrderBy(m => m.DeclaringType!.Name + "." + m.Name, StringComparer.Ordinal)
             .ToList();
@@ -184,6 +195,54 @@ public class ProjectWideWorkPlacementTests
     private static int ModuleSetParameter(MethodBase m) => Array.FindIndex(
         m.GetParameters(),
         p => p.ParameterType == typeof(IReadOnlyList<ModuleDecl>));
+
+    /// <summary>
+    /// The keying itself, pinned — because a token COLLISION cannot be forced
+    /// deterministically (the compiler assigns tokens in metadata order, so a
+    /// mutation cannot manufacture one), and an instrument that is only
+    /// accidentally right today is the failure this PR has now hit three times.
+    /// <para>
+    /// Non-vacuous by construction: it first asserts that the two scanned
+    /// assemblies DO share method tokens — they both number from
+    /// <c>0x06000001</c>, so the collision the old code could not survive is
+    /// present, not hypothetical — and then that <see cref="Id"/> separates
+    /// every colliding pair.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void MethodIdentity_SeparatesEqualTokensInDifferentAssemblies()
+    {
+        static List<MethodBase> Methods(Assembly a) => a.GetTypes()
+            .SelectMany(t => t.GetMethods(
+                BindingFlags.Public | BindingFlags.NonPublic
+                | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .Cast<MethodBase>()
+            .ToList();
+
+        var compiler = Methods(typeof(UfcsRewriter).Assembly);
+        var verification = Methods(typeof(TraceCoverageChecker).Assembly);
+        var verificationTokens = verification.Select(m => m.MetadataToken).ToHashSet();
+
+        var colliding = compiler.Where(m => verificationTokens.Contains(m.MetadataToken)).ToList();
+
+        Assert.True(colliding.Count > 0,
+            "Non-vacuity: the two assemblies share no method token at all, so this test "
+            + "proves nothing about the keying. Both number methods from 0x06000001, so "
+            + "an empty set means the derivation above is wrong, not that the risk is gone.");
+
+        // Every collision is separated by the module half of the identity, and
+        // a token comparison alone would have merged all of them.
+        foreach (var c in colliding)
+        {
+            var twins = verification.Where(v => v.MetadataToken == c.MetadataToken).ToList();
+            Assert.NotEmpty(twins);
+            foreach (var twin in twins)
+            {
+                Assert.NotEqual(Id(c), Id(twin));
+                Assert.NotEqual(c.Module, twin.Module);
+            }
+        }
+    }
 
     [Fact]
     public void TheRebuildingApis_AreTheOnesWeThinkTheyAre()
@@ -223,7 +282,7 @@ public class ProjectWideWorkPlacementTests
     [Fact]
     public void NoCallSiteDeclinesTheLookupWhilePassingTheModuleSet()
     {
-        var apis = RebuildingApis().ToDictionary(m => m.MetadataToken, m => m);
+        var apis = RebuildingApis().ToDictionary(Id, m => m);
         Assert.NotEmpty(apis);
 
         var offenders = new List<string>();
@@ -238,7 +297,7 @@ public class ProjectWideWorkPlacementTests
                     foreach (var (target, args) in CallSiteArguments(method, apis))
                     {
                         // Skip the API's own fallback and its recursion.
-                        if (method.MetadataToken == target.MetadataToken) continue;
+                        if (Id(method) == Id(target)) continue;
                         var lookup = LookupParameter(target);
                         var set = ModuleSetParameter(target);
                         if (args[lookup] != Arg.NullLiteral) continue;
@@ -271,7 +330,7 @@ public class ProjectWideWorkPlacementTests
     /// Determine positively, or decline.
     /// </summary>
     private static IEnumerable<(MethodInfo Target, Arg[] Args)> CallSiteArguments(
-        MethodBase method, Dictionary<int, MethodInfo> targets)
+        MethodBase method, Dictionary<(Module Module, int Token), MethodInfo> targets)
     {
         byte[] il;
         try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
@@ -302,7 +361,7 @@ public class ProjectWideWorkPlacementTests
                 if (stack.Count > 0) stack.RemoveAt(stack.Count - 1);
             }
 
-            if (callee is MethodInfo hit && targets.TryGetValue(hit.MetadataToken, out var api)
+            if (callee is MethodInfo hit && targets.TryGetValue(Id(hit), out var api)
                 && hit.IsStatic && op != OpCodes.Newobj)
             {
                 yield return (api, popped);
@@ -375,7 +434,7 @@ public class ProjectWideWorkPlacementTests
         return targets;
     }
 
-    private static bool Calls(MethodBase method, HashSet<int> targets)
+    private static bool Calls(MethodBase method, HashSet<(Module Module, int Token)> targets)
     {
         byte[] il;
         try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
@@ -388,12 +447,12 @@ public class ProjectWideWorkPlacementTests
             MethodBase? target;
             try { target = module.ResolveMethod(token); }
             catch (ArgumentException) { continue; }
-            if (target is not null && targets.Contains(target.MetadataToken)) return true;
+            if (target is not null && targets.Contains(Id(target))) return true;
         }
         return false;
     }
 
-    private static IEnumerable<int> CalleeTokens(MethodBase method)
+    private static IEnumerable<(Module Module, int Token)> CalleeIds(MethodBase method)
     {
         byte[] il;
         try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
@@ -407,7 +466,7 @@ public class ProjectWideWorkPlacementTests
             MethodBase? target;
             try { target = module.ResolveMethod(token); }
             catch (ArgumentException) { continue; }
-            if (target is not null) yield return target.MetadataToken;
+            if (target is not null) yield return Id(target);
         }
     }
 
