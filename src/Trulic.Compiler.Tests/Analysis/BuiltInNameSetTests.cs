@@ -84,53 +84,134 @@ public class BuiltInNameSetTests
     }
 
     /// <summary>
-    /// The generic containers are exactly the names that carry ARITY. That is
-    /// the real reason the sets are split, and it is also the mirror
-    /// <c>TypeChecker.BuiltInGenericArity</c> keeps by hand — its own comment
-    /// says "Mirrors SymbolTable.BuiltInGenericNames", which was an undefended
-    /// claim until this test. Derived from the set, so adding a container to one
-    /// side without the other fails here.
+    /// ARITY IS NO LONGER A MIRROR. <c>BuiltInGenericNames</c> is now derived
+    /// from <c>BuiltInGenericArities</c>' keys and <c>TypeChecker</c> reads that
+    /// table, so "the set and the switch agree" is true by construction rather
+    /// than by assertion — which is the only way to close the hole round 26
+    /// found. Round 25's version swept the CURRENT set names, so a case left
+    /// behind in the switch for a removed or renamed container was never probed:
+    /// the test could not observe the drift it existed to catch.
+    /// <para>
+    /// What remains testable is that <c>TypeChecker</c> really reads the table
+    /// rather than having reacquired a private opinion. The names come from the
+    /// TABLE and the answers from the METHOD — two different sources, so they
+    /// can disagree.
+    /// </para>
+    /// </summary>
+    /// <summary>
+    /// WHAT THIS STILL CANNOT SEE, stated rather than implied. A hardcoded
+    /// branch for a name NO SET HOLDS — <c>name == "Seq" ? 1 : …</c> — passes
+    /// every test here, and that is not an oversight: a sweep whose axis is the
+    /// sets cannot probe a name outside them, and enumerating candidate stale
+    /// names would be the hand-maintained list this whole round is about.
+    /// <para>
+    /// Verified by mutation, twice. It is narrowed instead: the arity lives with
+    /// its table as a two-line lookup, and <c>TypeChecker</c> holds only the call
+    /// site, so the surviving hole is "someone adds a branch to a two-line
+    /// accessor sitting directly beneath the table it reads" — visible in review
+    /// in a way a six-case switch in another file was not. Round 25's version
+    /// missed a stale case in that switch; this one cannot be reached without
+    /// editing the lookup itself.
+    /// </para>
+    /// <para>
+    /// Widening further means reading the accessor's IL for string literals,
+    /// which is the textual-gate class <c>AliasWalkConvergenceTests</c> already
+    /// documents the limits of. Narrow the claim, do not widen the mechanism.
+    /// </para>
     /// </summary>
     [Fact]
-    public void EveryGenericContainer_HasANonZeroArity_AndNothingElseDoes()
+    public void BuiltInGenericArityOf_AnswersFromTheSharedTable_ForEveryEntryAndNothingElse()
     {
-        var arity = typeof(TypeChecker).GetMethod(
-            "BuiltInGenericArity", BindingFlags.NonPublic | BindingFlags.Static)!;
-        int Arity(string name) => (int)arity.Invoke(null, [name])!;
-
-        var sets = NameSets();
-        foreach (var name in sets["BuiltInGenericNames"])
+        // Every entry, with its exact declared arity — not merely "> 0", so a
+        // table entry the accessor disagrees with is visible.
+        foreach (var (name, expected) in SymbolTable.BuiltInGenericArities)
         {
-            Assert.True(Arity(name) > 0, $"generic container '{name}' has no declared arity");
+            Assert.Equal(expected, SymbolTable.BuiltInGenericArityOf(name));
         }
 
-        // Scalars and domain primitives carry none — so the mirror cannot drift
-        // by gaining an entry either.
-        foreach (var name in sets["BuiltInTypeNames"])
+        // And nothing else carries one: the scalars, plus a name no set holds.
+        foreach (var name in NameSets()["BuiltInTypeNames"])
         {
-            Assert.Equal(0, Arity(name));
+            Assert.Equal(0, SymbolTable.BuiltInGenericArityOf(name));
         }
+        Assert.Equal(0, SymbolTable.BuiltInGenericArityOf("NotAContainerAnywhere"));
+    }
+
+    /// <summary>The set the resolver consults IS the arity table's key set —
+    /// asserted, because the derivation is what replaced the mirror, and a
+    /// future edit that reintroduces a literal set would silently restore the
+    /// drift this closed.</summary>
+    [Fact]
+    public void TheGenericNameSet_IsExactlyTheArityTablesKeys()
+    {
+        Assert.Equal(
+            SymbolTable.BuiltInGenericArities.Keys.OrderBy(n => n, StringComparer.Ordinal).ToArray(),
+            NameSets()["BuiltInGenericNames"].OrderBy(n => n, StringComparer.Ordinal).ToArray());
     }
 
     /// <summary>
-    /// The candidate list and the predicate read the same sets, so a "did you
-    /// mean?" suggestion can never name something the resolver would then refuse
-    /// — or omit something it accepts.
+    /// BOTH SIDES MUST NOT COME FROM ONE DERIVATION. Round 25's version read
+    /// <c>expected</c> from <c>AllBuiltInTypeNames</c> and <c>offered</c> from
+    /// <c>TypeNameCandidates</c>, which calls it — so an accessor that dropped a
+    /// set shrank both sides together and the test stayed green while the
+    /// suggestions stopped offering names the resolver accepts.
+    /// <para>
+    /// The expectation now comes from the SETS THEMSELVES, reflected, and the
+    /// actual from the subject. Reflection is the right source for one side of a
+    /// correspondence and never for both.
+    /// </para>
     /// </summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void TypeNameCandidates_OffersEveryBuiltInName_ForItsMode(bool includeErrors)
+    {
+        var sets = NameSets();
+        var expected = sets["BuiltInTypeNames"]
+            .Concat(sets["BuiltInGenericNames"])
+            .Concat(includeErrors ? sets["BuiltInErrorNames"] : [])
+            .ToHashSet(StringComparer.Ordinal);
+
+        var offered = new SymbolTable("Test.M").TypeNameCandidates(includeErrors)
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.Equal(
+            expected.OrderBy(n => n, StringComparer.Ordinal).ToArray(),
+            offered.OrderBy(n => n, StringComparer.Ordinal).ToArray());
+    }
+
+    /// <summary>The accessor is pinned against the sets independently, so a set
+    /// it stops reading is visible here even though the candidate list above
+    /// would also catch it. Two consumers, one expectation source.</summary>
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void AllBuiltInTypeNames_EnumeratesEveryBuiltInName_ForItsMode(bool includeErrors)
+    {
+        var sets = NameSets();
+        var expected = sets["BuiltInTypeNames"]
+            .Concat(sets["BuiltInGenericNames"])
+            .Concat(includeErrors ? sets["BuiltInErrorNames"] : [])
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.Equal(
+            expected.OrderBy(n => n, StringComparer.Ordinal).ToArray(),
+            SymbolTable.AllBuiltInTypeNames(includeErrors)
+                .OrderBy(n => n, StringComparer.Ordinal).ToArray());
+    }
+
+    /// <summary>…and every name the suggestions offer really does resolve, which
+    /// is the user-facing promise: a "did you mean?" can never name something
+    /// the resolver would then refuse.</summary>
     [Fact]
-    public void TypeNameCandidates_OffersExactlyWhatThePredicateAccepts()
+    public void EveryOfferedCandidate_IsAcceptedByThePredicate()
     {
         var table = new SymbolTable("Test.M");
-
         foreach (var includeErrors in new[] { false, true })
         {
-            var offered = table.TypeNameCandidates(includeErrors).ToHashSet(StringComparer.Ordinal);
-            var expected = SymbolTable.AllBuiltInTypeNames(includeErrors).ToHashSet(StringComparer.Ordinal);
-
-            Assert.Equal(
-                expected.OrderBy(n => n, StringComparer.Ordinal).ToArray(),
-                offered.OrderBy(n => n, StringComparer.Ordinal).ToArray());
-            Assert.All(offered, n => Assert.True(SymbolTable.IsBuiltInTypeName(n, includeErrors)));
+            Assert.All(
+                table.TypeNameCandidates(includeErrors),
+                n => Assert.True(SymbolTable.IsBuiltInTypeName(n, includeErrors)));
         }
     }
 }
