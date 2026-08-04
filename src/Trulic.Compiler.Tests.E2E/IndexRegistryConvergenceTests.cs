@@ -21,13 +21,21 @@ namespace Trulic.Compiler.Tests.E2E;
 /// is a name-keyed collection — a dictionary, set or lookup. Field names come
 /// out of metadata, so a new field is named in the failure and must be
 /// registered with both columns filled.</para>
-/// <para><b>What the gate cannot see.</b> Indexes built into LOCALS. Local
-/// variable NAMES are not in metadata (only their types are), so locals cannot
-/// be discovered by name. The gate falls back to a COUNT for those: it reads the
-/// local variable types of each pass's entry point and asserts the number of
-/// name-keyed collection locals equals the number registered for that method. A
-/// new local index therefore fails the count even though the gate cannot name
-/// it — which is the honest limit, stated rather than papered over.</para>
+/// <para><b>What the gate cannot see.</b> Indexes that live only in LOCALS.
+/// Local variable NAMES are not in metadata (only their types are), so a local
+/// index cannot be discovered by name and the gate can only report that a NUMBER
+/// changed, never which index changed it. That is strictly weaker than the
+/// derived gates elsewhere in this PR, which name their subject.</para>
+/// <para><b>And the number is not the local count.</b> The first version of this
+/// gate counted name-keyed collection LOCALS, which measured 7 in Debug and 6 in
+/// Release — the optimizer elides local slots, so an exact count of them is a
+/// property of the build configuration rather than of the code. It passed here
+/// and failed in CI on the very commit that introduced it. The instrument is now
+/// ACQUISITION SITES: every `newobj` of a name-keyed collection plus every call
+/// returning one, which is what "this pass builds or fetches an index" actually
+/// means and which measures identically in both configurations (verified in
+/// both). Counting storage was measuring the compiler; counting acquisition
+/// measures the method.</para>
 /// </summary>
 public class IndexRegistryConvergenceTests
 {
@@ -195,27 +203,63 @@ public class IndexRegistryConvergenceTests
     }
 
     /// <summary>
-    /// The locals the gate cannot name, counted instead. A new name-keyed
-    /// collection local in an audited entry point changes this count and fails,
-    /// even though metadata cannot tell us what it is called.
+    /// The indexes the gate cannot NAME, counted instead. An acquisition site is
+    /// a `newobj` of a name-keyed collection or a call returning one, so this
+    /// number moves when an index is added to an audited pass AND when one is
+    /// removed — verified in both directions rather than assumed, because a
+    /// count that only bites one way would let the direction it exists for
+    /// (an index added without registration) pass silently.
+    /// <para>
+    /// Exact, and stable across Debug and Release. It is the count of SITES, not
+    /// of distinct indexes: a helper call that returns an index counts where it
+    /// is called, which is the point — an index fetched from an owner is still
+    /// an index this pass relies on.
+    /// </para>
     /// </summary>
     [Theory]
-    [InlineData("RewriteModuleCore", 3)]
+    [InlineData("RewriteModuleCore", 10)]
     [InlineData("InferEmits", 7)]
-    public void TheLocalIndexCount_MatchesTheRegistry(string method, int registered)
+    public void TheIndexAcquisitionCount_MatchesTheRegistry(string method, int registered)
     {
         var pass = Passes.Single(p => string.Equals(p.Method, method, StringComparison.Ordinal));
-        var body = pass.Owner
+        var target = pass.Owner
             .GetMethod(method, BindingFlags.NonPublic | BindingFlags.Public
-                               | BindingFlags.Static | BindingFlags.Instance)!
-            .GetMethodBody()!;
+                               | BindingFlags.Static | BindingFlags.Instance)!;
 
-        var actual = body.LocalVariables.Count(v => IsNameKeyedCollection(v.LocalType));
+        Assert.Equal(registered, AcquisitionSites(target, pass.Owner));
+    }
 
-        Assert.True(actual == registered,
-            $"{method} builds {actual} name-keyed collection locals but the registry lists "
-            + $"{registered}. A local index cannot be discovered by NAME — local names are not in "
-            + "metadata — so this count is the only signal that one was added.");
+    /// <summary>
+    /// Every place <paramref name="method"/> constructs or fetches a name-keyed
+    /// index. Unlike a local-slot count this survives optimization, because a
+    /// construction and a call are real instructions whatever the configuration.
+    /// </summary>
+    private static int AcquisitionSites(MethodBase method, Type owner)
+    {
+        var il = method.GetMethodBody()?.GetILAsByteArray() ?? [];
+        var typeArgs = owner.GetGenericArguments();
+        var sites = 0;
+
+        foreach (var (op, token) in WalkIl(il))
+        {
+            MethodBase? target;
+            try { target = method.Module.ResolveMethod(token, typeArgs, null); }
+            catch (ArgumentException) { continue; }
+            if (target is null) continue;
+
+            if (op == System.Reflection.Emit.OpCodes.Newobj)
+            {
+                if (target.DeclaringType is { } declaring && IsNameKeyedCollection(declaring))
+                    sites++;
+            }
+            else if (op == System.Reflection.Emit.OpCodes.Call
+                     || op == System.Reflection.Emit.OpCodes.Callvirt)
+            {
+                if (target is MethodInfo returning && IsNameKeyedCollection(returning.ReturnType))
+                    sites++;
+            }
+        }
+        return sites;
     }
 
     /// <summary>
@@ -242,6 +286,55 @@ public class IndexRegistryConvergenceTests
                 Assert.True(entry.Note.Contains('#', StringComparison.Ordinal),
                     $"'{index}' applies a filter only one of its questions needs and must name the issue.");
         }
+    }
+
+    private static IEnumerable<(System.Reflection.Emit.OpCode Op, int Token)> WalkIl(byte[] il)
+    {
+        var pos = 0;
+        while (pos < il.Length)
+        {
+            var first = il[pos++];
+            System.Reflection.Emit.OpCode op;
+            if (first == 0xFE && pos < il.Length) op = TwoByte[il[pos++]];
+            else op = OneByte[first];
+
+            var operandSize = op.OperandType switch
+            {
+                System.Reflection.Emit.OperandType.InlineNone => 0,
+                System.Reflection.Emit.OperandType.ShortInlineBrTarget
+                    or System.Reflection.Emit.OperandType.ShortInlineI
+                    or System.Reflection.Emit.OperandType.ShortInlineVar => 1,
+                System.Reflection.Emit.OperandType.InlineVar => 2,
+                System.Reflection.Emit.OperandType.InlineI8
+                    or System.Reflection.Emit.OperandType.InlineR => 8,
+                System.Reflection.Emit.OperandType.InlineSwitch =>
+                    4 + 4 * BitConverter.ToInt32(il, pos),
+                _ => 4,
+            };
+
+            if (op.OperandType is System.Reflection.Emit.OperandType.InlineMethod
+                or System.Reflection.Emit.OperandType.InlineTok
+                && pos + 4 <= il.Length)
+                yield return (op, BitConverter.ToInt32(il, pos));
+
+            pos += operandSize;
+        }
+    }
+
+    private static readonly System.Reflection.Emit.OpCode[] OneByte = BuildOpCodes(false);
+    private static readonly System.Reflection.Emit.OpCode[] TwoByte = BuildOpCodes(true);
+
+    private static System.Reflection.Emit.OpCode[] BuildOpCodes(bool twoByte)
+    {
+        var table = new System.Reflection.Emit.OpCode[256];
+        foreach (var field in typeof(System.Reflection.Emit.OpCodes)
+                     .GetFields(BindingFlags.Public | BindingFlags.Static))
+        {
+            var op = (System.Reflection.Emit.OpCode)field.GetValue(null)!;
+            var isTwoByte = (op.Value & 0xFF00) == 0xFE00;
+            if (isTwoByte == twoByte) table[op.Value & 0xFF] = op;
+        }
+        return table;
     }
 
     private static bool IsNameKeyedCollection(Type type)

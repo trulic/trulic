@@ -169,7 +169,18 @@ public static class IntentInferrer
         // than a pre-narrowed one: two filters over one question is how an index
         // ends up answering neither.
         var domains = VariantDomains.BuildIndex(module, allModules);
-        var boundNames = BoundNames.OfModule(module);
+
+        // NOT `BoundNames.OfModule`. That set is the module-wide
+        // over-approximation — every binding anywhere in the module — and
+        // CLAUDE.md sends qualified-name consumers to it because for the
+        // emitter's import-qualifier strip, DECLINING means leaving the path
+        // alone, which is conservative. Here the decline branch reports a CALL
+        // EDGE, which is a positive claim about the emits graph, so an
+        // over-approximate input turns every collision into a wrong answer: a
+        // shape field named `App`, in module `App`, made `App.Status.Ready(n)`
+        // in an unrelated function emit `DomainOutcome<Status>` (#602 review
+        // round 25). Same rule, same mechanism, opposite safety.
+        var analysis = ModuleAnalysis.Build(module);
 
         // Qualifiers a variant construction may legally carry. The SAME helper
         // the pattern position reads, so the two cannot answer differently.
@@ -204,6 +215,10 @@ public static class IntentInferrer
             foreach (var func in functions)
             {
                 if (func.Body is null || result.ContainsKey(func.Name)) continue;
+
+                // The binder's answer for THIS function, not the module. A name
+                // bound in another declaration cannot shadow a qualifier here.
+                var boundNames = FunctionBinders(func, analysis);
 
                 foreach (var calleeName in FindCallTargets(func.Body, domains, boundNames, moduleQualifiers))
                 {
@@ -334,6 +349,33 @@ public static class IntentInferrer
     /// function call sites, including nested calls in arguments, binary
     /// expressions, with-expressions, constructors, match arms, etc.
     /// </summary>
+    /// <summary>
+    /// The names bound inside one function: its parameters plus every binder the
+    /// binder's own walk finds under its body (lets, lambda parameters, match-arm
+    /// and table-row payload bindings).
+    /// <para>
+    /// Function-scoped rather than per-site, and that is a stated narrowing: a
+    /// name bound in one branch is reported for the whole body, so a variant
+    /// domain colliding with a binding elsewhere in the SAME function still
+    /// declines to "call". That residual is far smaller than the module-wide set
+    /// it replaces — which collided across unrelated declarations — and it is
+    /// pinned by a test rather than left implicit.
+    /// </para>
+    /// </summary>
+    private static HashSet<string> FunctionBinders(FunctionDecl func, ModuleAnalysis analysis)
+    {
+        var bound = func.Body is null
+            ? new HashSet<string>(StringComparer.Ordinal)
+            : (HashSet<string>)BoundSites.BindersUnder(
+                func.Body,
+                new Dictionary<string, string>(StringComparer.Ordinal),
+                analysis);
+
+        foreach (var parameter in func.Params)
+            bound.Add(parameter.Name);
+        return bound;
+    }
+
     /// <summary>
     /// True when a dotted call-shaped target constructs a union or error variant
     /// rather than calling anything — <c>Status.Ready(1)</c>, not

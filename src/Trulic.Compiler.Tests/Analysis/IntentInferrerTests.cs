@@ -300,6 +300,117 @@ public class IntentInferrerTests
     }
 
     /// <summary>
+    /// A binding in ANOTHER declaration must not decide whether a dotted target
+    /// here is a construction (#602 review round 25). `BoundNames.OfModule` is
+    /// the module-wide over-approximation, so a shape field named `App`, in
+    /// module `App`, made `App.Status.Ready(n)` inside an unrelated function
+    /// look like a member path — and the decline branch REPORTS A CALL EDGE,
+    /// which is a claim rather than an absence.
+    /// </summary>
+    [Fact]
+    public void ABindingInAnotherDeclaration_DoesNotMakeAConstructionACall()
+    {
+        var module = ParseModule("""
+            module App
+
+            union Ev { Happened }
+
+            union Status {
+              Idle
+              Ready(N: Integer)
+            }
+
+            shape Holder {
+              App: Integer
+
+              example One {
+                App: 1
+              }
+            }
+
+            pure Ready(n: Integer): Boolean {
+              emit Ev.Happened;
+              return n > 0;
+            }
+
+            pure Make(n: Integer): Status {
+              return App.Status.Ready(n);
+            }
+            """);
+
+        var result = IntentInferrer.InferEmits(module, [module]);
+
+        Assert.Equal("Ev", result["Ready"]);
+        Assert.False(result.ContainsKey("Make"),
+            "`App` is a field of `Holder`, not a binding in `Make`. Asking the module-wide bound "
+            + "set made the constructor look like a member path, and the decline branch reports a "
+            + "call edge — a positive claim, so an over-approximate input is a wrong answer.");
+    }
+
+    /// <summary>
+    /// Function-scoped is EXACT for this question, not a narrowing — and the
+    /// reason is a grammar fact worth pinning rather than a claim worth
+    /// trusting. A dotted head that can collide with a variant domain is
+    /// capitalized, and the only capitalized binder expressible inside a
+    /// function is a PARAMETER, which scopes over the whole body. `let`,
+    /// match-arm payload and lambda binders all reject a capitalized name at
+    /// parse time, so there is no branch a binding can hide in.
+    /// <para>
+    /// A parameter named `App` therefore declines correctly: it really is a
+    /// value in scope at the site, and the path really is a member path.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AParameterNamedLikeTheModule_CorrectlyDeclinesToCall()
+    {
+        // The grammar fact the exactness rests on, asserted rather than assumed.
+        Assert.Throws<Trulic.Compiler.Syntax.ParseException>(() => ParseModule("""
+            module App
+            union Status { Idle Ready(N: Integer) }
+            pure Pick(s: Status): Integer {
+              return match s {
+                Ready(App) => App
+                Idle => 0
+              };
+            }
+            """));
+
+        // And the correct decline: a PARAMETER named `App` is a real binding at
+        // the site, so the dotted path is a member path and not a construction.
+        var module = ParseModule("""
+            module App
+
+            union Ev { Happened }
+
+            union Status {
+              Idle
+              Ready(N: Integer)
+            }
+
+            shape Wrap {
+              Status: Integer
+
+              example One {
+                Status: 1
+              }
+            }
+
+            pure Ready(n: Integer): Boolean {
+              emit Ev.Happened;
+              return n > 0;
+            }
+
+            pure Make(App: Wrap): Integer {
+              return App.Status;
+            }
+            """);
+
+        var result = IntentInferrer.InferEmits(module, [module]);
+        Assert.Equal("Ev", result["Ready"]);
+        Assert.False(result.ContainsKey("Make"));
+    }
+
+    /// <summary>
     /// The anti-vacuity twin for the rule above: when the head is a genuine
     /// qualified CALL rather than a variant domain, the edge must survive.
     /// Without this, dropping every dotted edge would pass the test above.
