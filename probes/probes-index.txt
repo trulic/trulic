@@ -13,6 +13,8 @@
 602-boolean-match-guarded-extra-arm
 602-boolean-match-statement-shaped
 602-boolean-match-unreachable-fallback
+602-callable-kind-return-type
+602-contextual-capability-threading
 602-cross-module-alias-collision
 602-hidden-aggregate-hop
 602-hidden-aggregate-hop-collision

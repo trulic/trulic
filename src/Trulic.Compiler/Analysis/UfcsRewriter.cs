@@ -245,24 +245,41 @@ internal static class UfcsRewriter
         IReadOnlyList<ModuleDecl>? allModules,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
     {
-        // Include zero-arg pure functions: they can never be UFCS *targets*
+        // Every function this module can CALL, whatever its kind — one
+        // derivation, two questions (#602 review round 19).
+        //
+        // This map used to admit `FunctionKind.Pure` only. That is exactly right
+        // for one of its two consumers — purity IS the UFCS eligibility rule,
+        // and `TryRewriteUfcsCall` re-applies it below — and simply wrong for
+        // the other: "what does this call RETURN" does not care whether the
+        // callee is pure. A `contextual` callee therefore typed as null, and the
+        // subject starved all three consumers at once, exactly as round 14's
+        // UFCS spelling and round 16's element read did: the Boolean annotation
+        // (CS8510), the alias `.Value` depth (CS9135) and the variant
+        // qualification (CS0103).
+        //
+        // One index answering two questions is the defect this PR was opened to
+        // fix; six earlier instances were separated by SCOPE, and this is the
+        // first by KIND FILTER. The filter is not deleted — it moves to the
+        // consumer whose question it belongs to.
+        //
+        // Zero-arg functions are included: they can never be UFCS *targets*
         // (TryRewriteUfcsCall enforces Params.Count > 0), but TryResolveExprType
-        // needs to know their return types so a `let x = ZeroArgFn()` binding
-        // can resolve, allowing a downstream `x.OtherFn()` UFCS call to lower.
+        // needs their return types so a `let x = ZeroArgFn()` binding can
+        // resolve, allowing a downstream `x.OtherFn()` UFCS call to lower.
         var functionsByName = module.Declarations
             .OfType<FunctionDecl>()
-            .Where(f => f.Kind == FunctionKind.Pure)
             .GroupBy(f => f.Name, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
-        // Supplement with imported pure functions from the symbol table so that
-        // UFCS works on functions imported from other modules (semantic analysis path).
+        // Supplement with imported functions from the symbol table so that UFCS
+        // lowering and return-type resolution both reach across modules
+        // (semantic analysis path).
         if (symbols is not null)
         {
             foreach (var entry in symbols.AllFunctions)
             {
                 if (entry.Declaration is FunctionDecl importedFunc &&
-                    importedFunc.Kind == FunctionKind.Pure &&
                     !functionsByName.ContainsKey(entry.Name))
                 {
                     functionsByName[entry.Name] = importedFunc;
@@ -286,7 +303,7 @@ internal static class UfcsRewriter
             {
                 if (ReferenceEquals(owner, module))
                     continue;
-                if (decl is not FunctionDecl { Kind: FunctionKind.Pure } func)
+                if (decl is not FunctionDecl func)
                     continue;
                 if (!functionsByName.ContainsKey(func.Name))
                     functionsByName[func.Name] = func;
@@ -1296,6 +1313,15 @@ internal static class UfcsRewriter
             return false;
         }
 
+        // PURITY IS THE ELIGIBILITY RULE, and it lives here rather than in the
+        // index (round 19). A `contextual` function takes capability parameters
+        // the UFCS spelling has nowhere to put, and an `extern` one is a host
+        // primitive; neither may be lowered from `x.F()` to `F(x)`. The index
+        // that answers "what can this module call" must still SEE them, because
+        // the other consumer of that index asks what such a call returns.
+        if (function.Kind != FunctionKind.Pure)
+            return false;
+
         var receiverType = TryResolveExprType(memberAccess.Object, scope, functionsByName, typeFieldsByName);
         if (receiverType is null || !TypeMatches(receiverType, function.Params[0].Type))
             return false;
@@ -1352,7 +1378,25 @@ internal static class UfcsRewriter
                     IntrinsicMemberName(intrinsicCall, scope, functionsByName, typeFieldsByName)):
                 return BooleanType(intrinsicCall.Location);
             case CallExpr call when call.Target is IdentifierExpr id && functionsByName.TryGetValue(id.Name, out var function):
-                return function.ReturnType;
+                return CallResultType(function);
+            // A UFCS-spelled call the rewrite did NOT lower. Purity is the
+            // lowering rule, but a `contextual` callee is emitted as an
+            // EXTENSION METHOD (`static bool Read(this Settings s)`), so
+            // `s.Read()` is valid C# with no lowering at all — and an unlowered
+            // node is one round 14's "type the lowered subject" rule leaves
+            // untyped. Same round-19 lesson at the other consumer: what a call
+            // RETURNS does not depend on whether it was eligible to be
+            // rewritten. Positively determined — the receiver must type and
+            // match the callee's first parameter, the same test the lowering
+            // makes — so a member access that merely shares a name declines.
+            case CallExpr ufcsShaped
+                when ufcsShaped.Target is MemberAccessExpr ufcsTarget
+                    && functionsByName.TryGetValue(ufcsTarget.MemberName, out var ufcsFunction)
+                    && ufcsFunction.Params.Count > 0
+                    && TryResolveExprType(ufcsTarget.Object, scope, functionsByName, typeFieldsByName)
+                        is { } ufcsReceiver
+                    && TypeMatches(ufcsReceiver, ufcsFunction.Params[0].Type):
+                return CallResultType(ufcsFunction);
             case CallExpr call when call.Target is QualifiedIdentifierExpr qid:
             {
                 // Qualified function call (e.g. Shared.Clamp(...)) parses to
@@ -1362,9 +1406,9 @@ internal static class UfcsRewriter
                 // functionsByName.
                 var qualifiedName = string.Join(".", qid.Parts);
                 if (functionsByName.TryGetValue(qualifiedName, out var qFunction))
-                    return qFunction.ReturnType;
+                    return CallResultType(qFunction);
                 if (functionsByName.TryGetValue(qid.Parts[^1], out var lastPartFunction))
-                    return lastPartFunction.ReturnType;
+                    return CallResultType(lastPartFunction);
                 return null;
             }
             // The three branching forms all denote the ONE type every branch
@@ -1450,6 +1494,42 @@ internal static class UfcsRewriter
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// What a call to <paramref name="callee"/> DENOTES — the shape the emitter
+    /// gives it, not the return type the author wrote (#602 review round 19).
+    /// <para>
+    /// A rejecting function emits <c>Result&lt;T, E&gt;</c> and an <c>extern</c>
+    /// one is rejecting by construction (the injected <c>ExternFault</c>), so
+    /// reporting the bare <c>T</c> would tell every consumer the subject is a
+    /// <c>Boolean</c> when the emitted scrutinee is a wrapper. That is the
+    /// dangerous direction: <c>SubjectIsBoolean</c> would be set, the closer
+    /// would fire, and <c>LiveArms</c> would DROP arms that can still run. A
+    /// missing type costs a redundant fallback; a wrong one costs an arm.
+    /// </para>
+    /// <para>
+    /// The wrapper is returned rather than <see langword="null"/> because it is
+    /// the honest answer and it declines for free: <see cref="ResolvesToBoolean"/>
+    /// refuses any generic instantiation, so no consumer can mistake it for the
+    /// success type it wraps.
+    /// </para>
+    /// <para>
+    /// <c>DomainOutcome&lt;T&gt;</c> — the wrapper an <c>emit</c>ting function
+    /// gets — is deliberately NOT handled: `IntentInferrer` needs the module set
+    /// to see a transitive emit, and this pass is called without one on the
+    /// manifest path. Reporting the bare type there is the PRE-EXISTING
+    /// behaviour (measured identical at 65806ed), and narrowing it blindly would
+    /// be the guess this rule exists to prevent.
+    /// </para>
+    /// </summary>
+    private static TypeRef? CallResultType(FunctionDecl callee)
+    {
+        var declared = callee.ReturnType;
+        var rejects = ExternContracts.GetEffectiveRejects(callee);
+        return rejects is null
+            ? declared
+            : new TypeRef("Result", [ExternContracts.GetSuccessType(callee), rejects], declared.Location);
     }
 
     /// <summary>
