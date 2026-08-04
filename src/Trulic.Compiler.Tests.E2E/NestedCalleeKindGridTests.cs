@@ -36,10 +36,21 @@ public class NestedCalleeKindGridTests
 {
     /// <param name="Body">`Caller`'s body.</param>
     /// <param name="Expected">The emitted signature `Caller` must carry.</param>
-    private sealed record Cell(string Body, string V1, string V0, string Expected);
+    private sealed record Cell(string Body, string V1, string V0, string Expected)
+    {
+        /// <summary>`Caller`'s parameter list — varied only where the cell's
+        /// construct needs a different input shape (the lambda cell maps a
+        /// list).</summary>
+        public string Param { get; init; } = "n: Integer";
+
+        /// <summary>`Caller`'s declared return type.</summary>
+        public string Ret { get; init; } = "Boolean";
+    }
 
     private const string Wrapped = "public static DomainOutcome<bool> Caller(long n)";
     private const string Plain = "public static bool Caller(long n)";
+    private const string WrappedList =
+        "public static DomainOutcome<TrulicList<bool>> Caller(this TrulicList<long> xs)";
 
     private static readonly Dictionary<string, Cell> Cells = new(StringComparer.Ordinal)
     {
@@ -56,6 +67,14 @@ public class NestedCalleeKindGridTests
             new("return match n > 0 {\n    true => LogB(n)\n    false => false\n  };", "true", "false", Wrapped),
         ["MemberAccessExpr — UFCS n.Log()"] =
             new("return n.LogB();", "true", "false", Wrapped),
+        // `xs.map(x => …)` is the surface syntax — `Parser.ParseCallArg` is the
+        // only place a LambdaExpr is constructed, and it is reachable from an
+        // ordinary function body. An earlier draft of this grid excused the kind
+        // with "no surface syntax reaches a lambda body", which was FALSE; a
+        // reason is a claim, and this one was refuted by asking the parser.
+        ["LambdaExpr — lambda body"] =
+            new("return xs.map(x => LogB(x));", "[true]", "[false]", WrappedList)
+            { Param = "xs: List<Integer>", Ret = "List<Boolean>" },
         ["no call at all (silence)"] =
             new("return n > 0;", "true", "false", Plain),
 
@@ -129,7 +148,7 @@ public class NestedCalleeKindGridTests
           return 4.00;
         }
 
-        pure Caller(n: Integer): Boolean
+        pure Caller({{cell.Param}}): {{cell.Ret}}
           verify "c" {
             (1) == {{cell.V1}}
             (0) == {{cell.V0}}
@@ -315,7 +334,6 @@ public class NestedCalleeKindGridTests
             // Crossed by the pattern pair above rather than by a grid cell,
             // because what needs asserting is the EXCLUSION.
             ["ConstructExpr"] = "shape construction takes no call-shaped target; its assignment values ride the FieldAssignment path above",
-            ["LambdaExpr"] = "no surface syntax reaches a lambda body from a function body (#652-adjacent); the node is produced by lowering only",
         };
 
     /// <summary>
