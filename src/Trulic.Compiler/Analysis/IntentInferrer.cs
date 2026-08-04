@@ -143,27 +143,37 @@ public static class IntentInferrer
         // emitted signature from `bool` into `DomainOutcome<bool>` (#602 review
         // round 23). Narrowing here rather than at the three call sites makes
         // them agree by construction instead of by comment.
-        var visible = VisibleModules(module, allModules);
-
-        // Build a lookup of all known functions (current module + imported modules)
-        // so transitive inference can resolve calls to imported emitting functions
-        var allFunctions = new List<FunctionDecl>(functions);
-        foreach (var m in visible)
-            foreach (var f in m.Declarations.OfType<FunctionDecl>())
-                allFunctions.Add(f);
-
-        // Collect known union type names for validation
-        var unionNames = new HashSet<string>();
-        unionNames.UnionWith(module.Declarations.OfType<UnionDecl>().Select(u => u.Name));
-        foreach (var m in visible)
-            unionNames.UnionWith(m.Declarations.OfType<UnionDecl>().Select(u => u.Name));
+        // `UfcsRewriter.VisibleDeclarations` is the one visibility walk behind
+        // the field index, the alias scope and the imported-function index, and
+        // it honours each import's TYPE LIST. Round 23 wrote a second walk here
+        // that reduced visibility to module NAMES, so `import Lib { Status }`
+        // admitted every function in `Lib` and a hidden emitting `Ready`
+        // overwrote the local one (#602 review round 24). This PR had already
+        // applied the import-filter rule to the alias index (rounds 3, 11) and
+        // the field index (round 10); the new index did not inherit it because
+        // it did not go through the owner. Now it does.
+        var allFunctions = new List<FunctionDecl>();
+        var unionNames = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var (decl, _) in UfcsRewriter.VisibleDeclarations(module, allModules, moduleLookup: null))
+        {
+            switch (decl)
+            {
+                case FunctionDecl f: allFunctions.Add(f); break;
+                case UnionDecl u: unionNames.Add(u.Name); break;
+            }
+        }
 
         // A dotted target is a call exactly when its head is not a variant
-        // domain — `Status.Ready(1)` constructs, it does not call. Built from
-        // the module's own visible scope, which is the scope the constructions
-        // in its bodies are written in.
-        var domains = VariantDomains.BuildIndex(module, visible.Count > 0 ? visible : null);
+        // domain — `Status.Ready(1)` constructs, it does not call. `BuildIndex`
+        // applies the import filter itself, so it is given the raw set rather
+        // than a pre-narrowed one: two filters over one question is how an index
+        // ends up answering neither.
+        var domains = VariantDomains.BuildIndex(module, allModules);
         var boundNames = BoundNames.OfModule(module);
+
+        // Qualifiers a variant construction may legally carry. The SAME helper
+        // the pattern position reads, so the two cannot answer differently.
+        var moduleQualifiers = UfcsRewriter.ModuleQualifiers(module);
 
         // Phase 1: Direct inference — find all emit statements in each function body
         var directEmits = new Dictionary<string, string>();
@@ -195,7 +205,7 @@ public static class IntentInferrer
             {
                 if (func.Body is null || result.ContainsKey(func.Name)) continue;
 
-                foreach (var calleeName in FindCallTargets(func.Body, domains, boundNames))
+                foreach (var calleeName in FindCallTargets(func.Body, domains, boundNames, moduleQualifiers))
                 {
                     if (directEmits.TryGetValue(calleeName, out var emitType)
                         || result.TryGetValue(calleeName, out emitType))
@@ -325,33 +335,6 @@ public static class IntentInferrer
     /// expressions, with-expressions, constructors, match arms, etc.
     /// </summary>
     /// <summary>
-    /// The modules <paramref name="module"/> can actually name: itself plus its
-    /// DIRECT imports, resolved out of <paramref name="candidates"/>. Imports
-    /// are not transitive, matching <c>SymbolTable.ImportFrom</c> and
-    /// <see cref="VariantDomains.BuildIndex"/>.
-    /// <para>
-    /// The callers pass three different sets (whole project, imports, single
-    /// module). Narrowing here means the answer no longer depends on which,
-    /// which is what makes the emitter's and the manifest's inferences agree.
-    /// </para>
-    /// </summary>
-    private static List<ModuleDecl> VisibleModules(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? candidates)
-    {
-        var visible = new List<ModuleDecl>();
-        if (candidates is null) return visible;
-
-        var wanted = new HashSet<string>(
-            module.Imports.Select(i => i.ModulePath), StringComparer.Ordinal);
-        foreach (var candidate in candidates)
-            if (wanted.Contains(candidate.Name)
-                && !ReferenceEquals(candidate, module)
-                && !string.Equals(candidate.Name, module.Name, StringComparison.Ordinal))
-                visible.Add(candidate);
-        return visible;
-    }
-
-    /// <summary>
     /// True when a dotted call-shaped target constructs a union or error variant
     /// rather than calling anything — <c>Status.Ready(1)</c>, not
     /// <c>Shared.Ready(1)</c>.
@@ -364,55 +347,74 @@ public static class IntentInferrer
     /// an unwrapped signature. Declining toward "call" keeps that direction
     /// safe.
     /// </para>
+    /// <para>
+    /// The owner is the segment BEFORE the variant, not the first segment.
+    /// Round 23 read <c>Parts[0]</c>, which is the MODULE QUALIFIER in
+    /// <c>Lib.Status.Ready(n)</c> and <c>L.Status.Ready(n)</c> — both legal — so
+    /// the domain lookup missed and an edge was reported for a constructor
+    /// (#602 review round 24). That round varied the construct kind and held
+    /// qualifier DEPTH fixed at one.
+    /// </para>
     /// </summary>
     private static bool ConstructsAVariant(
         QualifiedIdentifierExpr path,
         VariantDomainIndex domains,
-        ISet<string> boundNames)
+        ISet<string> boundNames,
+        ISet<string> moduleQualifiers)
     {
         if (path.Parts.Count < 2) return false;
+        if (boundNames.Contains(path.Parts[0])) return false;
 
-        var head = path.Parts[0];
-        if (boundNames.Contains(head)) return false;
+        var ownerIndex = path.Parts.Count - 2;
 
-        var domain = domains.DomainOf(head);
+        // Anything before the owner has to be a module path or alias. If it is
+        // not, this is a member path of some other shape and we decline toward
+        // "call", which is the safe direction.
+        if (ownerIndex > 0)
+        {
+            var prefix = string.Join(".", path.Parts.Take(ownerIndex));
+            if (!moduleQualifiers.Contains(prefix)) return false;
+        }
+
+        var domain = domains.DomainOf(path.Parts[ownerIndex]);
         return domain is not null && domain.Declares(path.Parts[path.Parts.Count - 1]);
     }
 
     private static IEnumerable<string> FindCallTargets(
         AstNode node,
         VariantDomainIndex domains,
-        ISet<string> boundNames)
+        ISet<string> boundNames,
+        ISet<string> moduleQualifiers)
     {
         switch (node)
         {
             case Block block:
                 foreach (var stmt in block.Statements)
-                    foreach (var target in FindCallTargets(stmt, domains, boundNames))
+                    foreach (var target in FindCallTargets(stmt, domains, boundNames, moduleQualifiers))
                         yield return target;
                 if (block.TrailingExpr is not null)
-                    foreach (var target in FindCallTargets(block.TrailingExpr, domains, boundNames))
+                    foreach (var target in FindCallTargets(block.TrailingExpr, domains, boundNames, moduleQualifiers))
                         yield return target;
                 break;
             case ExprStatement expr:
-                foreach (var target in FindCallTargets(expr.Expression, domains, boundNames))
+                foreach (var target in FindCallTargets(expr.Expression, domains, boundNames, moduleQualifiers))
                     yield return target;
                 break;
             case ReturnStatement ret:
-                foreach (var target in FindCallTargets(ret.Value, domains, boundNames))
+                foreach (var target in FindCallTargets(ret.Value, domains, boundNames, moduleQualifiers))
                     yield return target;
                 break;
             case LetStatement let:
-                foreach (var target in FindCallTargets(let.Value, domains, boundNames))
+                foreach (var target in FindCallTargets(let.Value, domains, boundNames, moduleQualifiers))
                     yield return target;
                 break;
             case IfStatement ifs:
-                foreach (var target in FindCallTargets(ifs.Condition, domains, boundNames))
+                foreach (var target in FindCallTargets(ifs.Condition, domains, boundNames, moduleQualifiers))
                     yield return target;
-                foreach (var target in FindCallTargets(ifs.ThenBlock, domains, boundNames))
+                foreach (var target in FindCallTargets(ifs.ThenBlock, domains, boundNames, moduleQualifiers))
                     yield return target;
                 if (ifs.ElseBlock is not null)
-                    foreach (var target in FindCallTargets(ifs.ElseBlock, domains, boundNames))
+                    foreach (var target in FindCallTargets(ifs.ElseBlock, domains, boundNames, moduleQualifiers))
                         yield return target;
                 break;
             case CallExpr call:
@@ -448,73 +450,73 @@ public static class IntentInferrer
                     // does not have (#602 review round 23). The segments never
                     // say which — the head does.
                     case QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified
-                        when !ConstructsAVariant(qualified, domains, boundNames):
+                        when !ConstructsAVariant(qualified, domains, boundNames, moduleQualifiers):
                         yield return qualified.Parts[qualified.Parts.Count - 1];
                         break;
                 }
                 // …and any call nested inside the target's own receiver path.
-                foreach (var target in FindCallTargets(call.Target, domains, boundNames))
+                foreach (var target in FindCallTargets(call.Target, domains, boundNames, moduleQualifiers))
                     yield return target;
                 foreach (var arg in call.Arguments)
-                    foreach (var target in FindCallTargets(arg, domains, boundNames))
+                    foreach (var target in FindCallTargets(arg, domains, boundNames, moduleQualifiers))
                         yield return target;
                 break;
             case MemberAccessExpr standalone:
-                foreach (var target in FindCallTargets(standalone.Object, domains, boundNames))
+                foreach (var target in FindCallTargets(standalone.Object, domains, boundNames, moduleQualifiers))
                     yield return target;
                 break;
             case BinaryExpr bin:
-                foreach (var target in FindCallTargets(bin.Left, domains, boundNames))
+                foreach (var target in FindCallTargets(bin.Left, domains, boundNames, moduleQualifiers))
                     yield return target;
-                foreach (var target in FindCallTargets(bin.Right, domains, boundNames))
+                foreach (var target in FindCallTargets(bin.Right, domains, boundNames, moduleQualifiers))
                     yield return target;
                 break;
             case WithExpr with:
-                foreach (var target in FindCallTargets(with.Base, domains, boundNames))
+                foreach (var target in FindCallTargets(with.Base, domains, boundNames, moduleQualifiers))
                     yield return target;
                 foreach (var assignment in with.Assignments)
-                    foreach (var target in FindCallTargets(assignment, domains, boundNames))
+                    foreach (var target in FindCallTargets(assignment, domains, boundNames, moduleQualifiers))
                         yield return target;
                 break;
             case FieldAssignment field:
-                foreach (var target in FindCallTargets(field.Value, domains, boundNames))
+                foreach (var target in FindCallTargets(field.Value, domains, boundNames, moduleQualifiers))
                     yield return target;
                 break;
             case IndexedFieldAssignment indexed:
                 foreach (var seg in indexed.Segments)
                     if (seg.Index is not null)
-                        foreach (var target in FindCallTargets(seg.Index, domains, boundNames))
+                        foreach (var target in FindCallTargets(seg.Index, domains, boundNames, moduleQualifiers))
                             yield return target;
-                foreach (var target in FindCallTargets(indexed.Value, domains, boundNames))
+                foreach (var target in FindCallTargets(indexed.Value, domains, boundNames, moduleQualifiers))
                     yield return target;
                 break;
             case ConstructExpr ctor:
                 foreach (var assignment in ctor.Assignments)
-                    foreach (var target in FindCallTargets(assignment.Value, domains, boundNames))
+                    foreach (var target in FindCallTargets(assignment.Value, domains, boundNames, moduleQualifiers))
                         yield return target;
                 break;
             case EmitStatement emit:
-                foreach (var target in FindCallTargets(emit.Event, domains, boundNames))
+                foreach (var target in FindCallTargets(emit.Event, domains, boundNames, moduleQualifiers))
                     yield return target;
                 break;
             case RejectStatement rej:
-                foreach (var target in FindCallTargets(rej.Error, domains, boundNames))
+                foreach (var target in FindCallTargets(rej.Error, domains, boundNames, moduleQualifiers))
                     yield return target;
                 break;
             case MatchExpr match:
-                foreach (var target in FindCallTargets(match.Subject, domains, boundNames))
+                foreach (var target in FindCallTargets(match.Subject, domains, boundNames, moduleQualifiers))
                     yield return target;
                 foreach (var arm in match.Arms)
                 {
-                    foreach (var target in FindCallTargets(arm.Body, domains, boundNames))
+                    foreach (var target in FindCallTargets(arm.Body, domains, boundNames, moduleQualifiers))
                         yield return target;
                     if (arm.Guard is not null)
-                        foreach (var target in FindCallTargets(arm.Guard, domains, boundNames))
+                        foreach (var target in FindCallTargets(arm.Guard, domains, boundNames, moduleQualifiers))
                             yield return target;
                 }
                 break;
             case LambdaExpr lambda:
-                foreach (var target in FindCallTargets(lambda.Body, domains, boundNames))
+                foreach (var target in FindCallTargets(lambda.Body, domains, boundNames, moduleQualifiers))
                     yield return target;
                 break;
         }

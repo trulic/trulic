@@ -255,6 +255,51 @@ public class IntentInferrerTests
     }
 
     /// <summary>
+    /// The same rule at qualifier DEPTH 2. `App.Status.Ready(n)` qualifies the
+    /// domain with the module's own name — legal, and the domain is then named
+    /// by the segment BEFORE the variant, not the first one. Round 23 read
+    /// `Parts[0]`, found the qualifier, and reported a call edge (#602 review
+    /// round 24).
+    /// <para>
+    /// The collider is VISIBLE here on purpose: with an out-of-scope collider
+    /// the visibility fix alone makes the cell pass, which is why round 24's
+    /// first mutation run showed this rule as inert. The mutation was measuring
+    /// the suite, not the code.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AModuleQualifiedConstruction_IsNotACallEdge()
+    {
+        var module = ParseModule("""
+            module App
+
+            union Ev { Happened }
+
+            union Status {
+              Idle
+              Ready(N: Integer)
+            }
+
+            pure Ready(n: Integer): Boolean {
+              emit Ev.Happened;
+              return n > 0;
+            }
+
+            pure Make(n: Integer): Status {
+              return App.Status.Ready(n);
+            }
+            """);
+
+        var result = IntentInferrer.InferEmits(module, [module]);
+
+        Assert.Equal("Ev", result["Ready"]);
+        Assert.False(result.ContainsKey("Make"),
+            "`App.Status.Ready(n)` is a variant construction carrying a module qualifier. Reading "
+            + "the FIRST segment finds the qualifier, misses the domain, and reports an edge to the "
+            + "visible emitting `Ready`.");
+    }
+
+    /// <summary>
     /// The anti-vacuity twin for the rule above: when the head is a genuine
     /// qualified CALL rather than a variant domain, the edge must survive.
     /// Without this, dropping every dotted edge would pass the test above.

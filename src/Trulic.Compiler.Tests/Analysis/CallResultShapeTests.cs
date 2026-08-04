@@ -177,6 +177,44 @@ public class CallResultShapeTests
     }
 
     /// <summary>
+    /// The same rule at qualifier DEPTH 2 (#602 review round 24). The domain is
+    /// named by the segment before the variant; reading the first segment finds
+    /// the module qualifier and falls through to the visible `Ready`.
+    /// </summary>
+    [Fact]
+    public void AModuleQualifiedConstruction_IsNotTypedAsTheCallItResembles()
+    {
+        var subject = SubjectOf("""
+            module App
+
+            union Status {
+              Idle
+              Ready(N: Integer)
+            }
+
+            pure Ready(n: Integer): Boolean
+            {
+              return n > 0;
+            }
+
+            pure Pick(n: Integer): Integer
+            {
+              return match App.Status.Ready(n) {
+                true => 1
+                false => 2
+                _ => 3
+              };
+            }
+            """, "Pick");
+
+        Assert.False(subject.SubjectIsBoolean,
+            "`App.Status.Ready(n)` constructs a variant behind a module qualifier. Reading the "
+            + "first segment reports `Ready`'s Boolean return type and drops a live arm.");
+        Assert.Equal(2, MatchArmSubsumption.ClosingArmIndex(subject));
+        Assert.Equal(3, MatchArmSubsumption.LiveArms(subject).Count);
+    }
+
+    /// <summary>
     /// The anti-vacuity twin: a genuine qualified call to a Boolean function
     /// must still be typed, or the assertion above would pass on a resolver that
     /// stopped typing dotted calls altogether.

@@ -574,123 +574,13 @@ public class ExpressionKindTypingConvergenceTests
 
     // ---- the index FILTER audit -----------------------------------------------
 
-    /// <param name="Filter">The predicate the index applies when it is built.</param>
-    /// <param name="Questions">Every question the index is read to answer.</param>
-    /// <param name="FilterBelongsToAll">
-    /// Whether that filter is part of ALL of those questions. <see langword="false"/>
-    /// means one consumer's eligibility rule is being imposed on another
-    /// consumer that does not share it — one index, two questions, different
-    /// correct answers. That is the defect this PR was opened to fix.
-    /// </param>
-    private sealed record IndexFilter(
-        string Filter, string Questions, bool FilterBelongsToAll, string Note);
-
-    /// <summary>
-    /// Round 10 produced the table of every index <c>RewriteModule</c> builds,
-    /// with its SCOPE and the reason for it — and audited scope and nothing
-    /// else. `functionsByName`'s own row said outright that it served two
-    /// questions ("UFCS targets and return types"), and the audit still passed,
-    /// because the column that would have failed did not exist (#602 review
-    /// round 19).
-    /// <para>
-    /// So this is that column: the predicate each index applies, and which of
-    /// its questions the predicate belongs to. Six earlier instances of "one
-    /// index, two questions" in this PR were separated by SCOPE; the seventh was
-    /// the first by KIND FILTER — <c>functionsByName</c> admitted only
-    /// <c>FunctionKind.Pure</c>, which is exactly right for UFCS eligibility and
-    /// simply irrelevant to what a call returns.
-    /// </para>
-    /// </summary>
-    private static readonly IReadOnlyDictionary<string, IndexFilter> IndexFilters =
-        new Dictionary<string, IndexFilter>(StringComparer.Ordinal)
-        {
-            ["functionsByName"] = new(
-                "none — every visible function, any kind",
-                "UFCS eligibility; call return type",
-                true,
-                "ROUND 19 FIXED THIS. The filter was `Kind == Pure`, which belongs to eligibility "
-                + "only; it now lives in TryRewriteUfcsCall, the consumer whose question it is. The "
-                + "index is one derivation and the two questions read it differently."),
-            ["typeFieldsByName"] = new(
-                "shape / entity / trait declarations, visible to this module",
-                "what fields does this type have",
-                true,
-                "the filter IS the question — a declaration kind with no fields cannot answer what fields a type has, so nothing is being excluded that a consumer wanted"),
-            ["_aliasBaseByName"] = new(
-                "aliases visible to this module, poisoned on conflict",
-                "does this name denote an alias; what does it unfold to",
-                true,
-                "both questions are about a name the CONSUMER can spell, which is what visibility "
-                + "means here; the unfolding half deliberately continues in the declaring module"),
-            ["_aliasByTypeRef"] = new(
-                "none — keyed by declared TypeRef occurrence",
-                "what does this occurrence unfold to",
-                true,
-                "occurrence keying exists precisely so no visibility filter applies (round 13)"),
-            ["_fieldsByTypeRef"] = new(
-                "none — keyed by declared TypeRef occurrence",
-                "what fields does this occurrence's type have",
-                true,
-                "as _aliasByTypeRef: occurrence keying is what lets a hidden aggregate be indexed safely, so no visibility filter applies (round 15)"),
-            ["_exampleTypes"] = new(
-                "aggregates carrying at least one example",
-                "what type does Owner.Example denote",
-                true,
-                "the filter IS the question: an aggregate with no examples has no Owner.Example to name"),
-            ["variantDomains"] = new(
-                "domains visible to this module",
-                "may a bare pattern name this variant; what is a payload's declared type",
-                false,
-                "NOT FIXED — #654. Visibility belongs to the first question (a name the consumer "
-                + "can spell) and not to the second (a payload's type is internal to the domain "
-                + "that declares it). Same shape as functionsByName, at the index whose widening "
-                + "moves TRULIC2095 and needs its own measurement."),
-            ["_visibleModuleQualifiers"] = new(
-                "this module's name, its import paths and aliases",
-                "may a pattern carry this qualifier",
-                true,
-                "the filter IS the question: the qualifiers a pattern may carry are exactly the module names and aliases this module can see"),
-            ["_localFunctionNames"] = new(
-                "this module's own functions, any kind",
-                "which functions emit into MY class",
-                true,
-                "no kind filter, correctly: emission target does not depend on purity"),
-            ["BuildModuleLookup"] = new(
-                "none — the whole module set, first-wins",
-                "which ModuleDecl does this name denote",
-                true,
-                "deliberately the universe rather than a visibility scope"),
-        };
-
-    /// <summary>
-    /// The audit's result, asserted as an exact set so a newly-misfiltered index
-    /// fails here and a fixed one must be retired rather than left excused.
-    /// </summary>
-    [Fact]
-    public void EveryIndexFilter_BelongsToEveryQuestionItsIndexAnswers()
-    {
-        var misfiltered = IndexFilters
-            .Where(e => !e.Value.FilterBelongsToAll)
-            .Select(e => e.Key)
-            .OrderBy(k => k, StringComparer.Ordinal)
-            .ToArray();
-
-        Assert.Equal(new[] { "variantDomains" }, misfiltered);
-
-        foreach (var (index, entry) in IndexFilters)
-        {
-            Assert.True(entry.Questions.Length >= 10,
-                $"'{index}' does not say what questions it answers — the column round 10's audit "
-                + "was missing is exactly this one.");
-            Assert.True(entry.Note.Length >= 40, $"'{index}' has no substantive note.");
-            if (!entry.FilterBelongsToAll)
-            {
-                Assert.True(entry.Note.Contains('#', StringComparison.Ordinal),
-                    $"'{index}' applies a filter only one of its questions needs and must name the "
-                    + "issue tracking it.");
-            }
-        }
-    }
+    // MOVED to IndexRegistryConvergenceTests (#602 review round 24). The audit
+    // lived here as a hand-written list of ten indexes, which is exactly why
+    // round 23 could add an eleventh — `directEmits` — without joining it, and
+    // round 24 then found two defects in that index, one of each column's kind.
+    // The replacement DISCOVERS the indexes from the passes that build them and
+    // states what it can and cannot see; a list that looks complete is worse
+    // than one that says where it stops.
 
     // ---- the declared-TypeRef position axis ----------------------------------
 

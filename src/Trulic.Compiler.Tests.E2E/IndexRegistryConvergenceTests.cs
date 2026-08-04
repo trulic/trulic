@@ -1,0 +1,265 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using Xunit;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// The index audit (round 10 gave it a SCOPE column, round 19 a FILTER column)
+/// was a hand-written list. Round 23 added an index — <c>directEmits</c>, the
+/// callee map <c>IntentInferrer</c> builds — and did not register it. Round 24
+/// then found two defects in that index, one of each column's kind: its scope
+/// ignored the import type list, and its key resolution ignored qualifier depth.
+/// <para>
+/// An enumerated audit cannot catch an index that never joins it, so this gate
+/// DISCOVERS them instead.
+/// </para>
+/// <para><b>What the gate can see.</b> Every field on the two passes whose type
+/// is a name-keyed collection — a dictionary, set or lookup. Field names come
+/// out of metadata, so a new field is named in the failure and must be
+/// registered with both columns filled.</para>
+/// <para><b>What the gate cannot see.</b> Indexes built into LOCALS. Local
+/// variable NAMES are not in metadata (only their types are), so locals cannot
+/// be discovered by name. The gate falls back to a COUNT for those: it reads the
+/// local variable types of each pass's entry point and asserts the number of
+/// name-keyed collection locals equals the number registered for that method. A
+/// new local index therefore fails the count even though the gate cannot name
+/// it — which is the honest limit, stated rather than papered over.</para>
+/// </summary>
+public class IndexRegistryConvergenceTests
+{
+    /// <param name="Scope">Which declarations the index is built from.</param>
+    /// <param name="Filter">The predicate applied when it is built.</param>
+    /// <param name="Questions">Every question the index is read to answer.</param>
+    /// <param name="FilterBelongsToAll">
+    /// False means one consumer's eligibility rule is imposed on another that
+    /// does not share it — one index, two questions, different correct answers.
+    /// </param>
+    private sealed record IndexEntry(
+        string Scope, string Filter, string Questions, bool FilterBelongsToAll, string Note);
+
+    private static readonly Dictionary<string, IndexEntry> Registry = new(StringComparer.Ordinal)
+    {
+        // ---- UfcsRewriter fields ------------------------------------------
+        ["_aliasBaseByName"] = new(
+            "module + imports; chains unfold in the DECLARING module",
+            "aliases visible to this module, poisoned on conflict",
+            "is this name an alias; what does it unfold to", true,
+            "both questions are about a name the CONSUMER can spell, which is what visibility means here"),
+        ["_aliasByTypeRef"] = new(
+            "keyed by declared TypeRef occurrence", "none",
+            "what does this occurrence unfold to", true,
+            "occurrence keying exists precisely so no visibility filter applies (round 13)"),
+        ["_fieldsByTypeRef"] = new(
+            "keyed by declared TypeRef occurrence", "none",
+            "what fields does this occurrence's type have", true,
+            "as _aliasByTypeRef: occurrence keying is what lets a hidden aggregate be indexed safely (round 15)"),
+        ["_exampleTypes"] = new(
+            "Owner.Example over visible aggregates", "aggregates carrying at least one example",
+            "what type does Owner.Example denote", true,
+            "the filter IS the question: an aggregate with no examples has no Owner.Example to name"),
+        ["_variantDomains"] = new(
+            "imports on codegen; module-only on analysis", "domains visible to this module",
+            "may a bare pattern name this variant; what is a payload's declared type", false,
+            "NOT FIXED — #654. Visibility belongs to the first question and not to the second: "
+            + "a payload's type is internal to the domain that declares it."),
+        ["_visibleModuleQualifiers"] = new(
+            "this module's name, its import paths, explicit aliases, and each import's IMPLICIT "
+            + "last-segment alias", "as scope",
+            "may a pattern carry this qualifier; may a construction carry it", true,
+            "round 24 made the construction position read this same set through "
+            + "UfcsRewriter.ModuleQualifiers, and added the implicit alias both were missing"),
+        ["_localFunctionNames"] = new(
+            "this module's own functions", "none — any kind",
+            "which functions emit into MY class", true,
+            "no kind filter, correctly: emission target does not depend on purity"),
+        ["_calleeEmits"] = new(
+            "built once per project (round 21); resolved in the module's own visible scope (rounds 23-24)",
+            "none",
+            "does this callee's emitted signature wrap its result", true,
+            "round 23 fixed the scope, round 24 fixed the import-filter half of it"),
+        ["_importedFunctionClasses"] = new(
+            "imported functions the emitter must qualify", "none",
+            "which C# class hosts this imported function", true,
+            "an emission-target map, not a resolution scope: it answers where a name LIVES, and "
+            + "every consumer wants the same answer"),
+        ["_aliasQualifiedFunctionClasses"] = new(
+            "(alias, function) pairs from this module's imports", "none",
+            "which C# class hosts this alias-qualified function", true,
+            "as _importedFunctionClasses, keyed by the alias the consumer wrote"),
+        ["_unionVariants"] = new(
+            "unions visible to the emitter", "none",
+            "which variants does this union name", true,
+            "a raw emission-side map; VariantOwnershipRatchetTests freezes that the EFFECTIVE-variant "
+            + "question goes to VariantDomains instead"),
+        ["_transitionFieldRefs"] = new(
+            "field names referenced by the transitions block being lowered", "none",
+            "is this bare name a transition subject field", true,
+            "a per-lowering scratch set, not a declaration index; one question only"),
+
+        // ---- RewriteModuleCore locals --------------------------------------
+        ["functionsByName"] = new(
+            "module + direct imports, type list honoured", "none — every visible function, any kind",
+            "UFCS eligibility; call return type", true,
+            "ROUND 19 FIXED THIS. The filter was Kind == Pure, which belongs to eligibility only; "
+            + "it now lives in TryRewriteUfcsCall, the consumer whose question it is."),
+        ["typeFieldsByName"] = new(
+            "module + direct imports, type list honoured", "shape / entity / trait declarations",
+            "what fields does this type have", true,
+            "the filter IS the question — a declaration kind with no fields cannot answer it"),
+        ["variantDomains"] = new(
+            "as _variantDomains, which it is assigned to", "as _variantDomains",
+            "as _variantDomains", false,
+            "the local that seeds the field — #654 tracks the same misfilter"),
+
+        // ---- InferEmits locals ---------------------------------------------
+        ["directEmits"] = new(
+            "module + direct imports, type list honoured (rounds 23-24) via "
+            + "UfcsRewriter.VisibleDeclarations",
+            "functions carrying an emit statement",
+            "does this callee emit, directly or transitively", true,
+            "ROUND 24 REGISTERED THIS. Added in round 23 without joining the audit, it then "
+            + "produced one defect of each column's kind: the scope ignored the import TYPE LIST, "
+            + "and the dotted-name resolution feeding its keys ignored QUALIFIER DEPTH."),
+        ["unionNames"] = new(
+            "as directEmits — the same visibility walk", "union declarations",
+            "is this emitted name a union the module can see", true,
+            "the filter IS the question: only a declared union can be the target of an emit, and the "
+            + "module can only emit one it can see"),
+        ["allFunctions"] = new(
+            "as directEmits — the same visibility walk", "function declarations",
+            "which functions are in scope to be emit-classified", true,
+            "the filter IS the question: a non-function declaration has no body to classify, and "
+            + "visibility is what makes the answer the same for every consumer"),
+        ["moduleQualifiers"] = new(
+            "UfcsRewriter.ModuleQualifiers(module) — the SAME set the pattern position reads", "none",
+            "may a construction carry this qualifier", true,
+            "shared with _visibleModuleQualifiers in round 24 rather than recomputed"),
+        ["result"] = new(
+            "the module's OWN functions only — the map InferEmits returns", "none",
+            "which of this module's functions emit, directly or transitively", true,
+            "deliberately narrower than directEmits: the answer is about functions the CALLER "
+            + "is emitting, while directEmits is the lookup used to compute it"),
+        ["emitTypes"] = new(
+            "the emit statements in one function body", "none",
+            "which union does this function emit", true,
+            "a per-function scratch set rather than a declaration index; one question only"),
+        ["boundNames"] = new(
+            "BoundNames.OfModule — syntactic, over-approximate", "none",
+            "is this dotted head a value rather than a qualifier", true,
+            "over-approximation errs toward 'call', the safe direction"),
+    };
+
+    /// <summary>
+    /// The passes whose indexes this audit covers, with the entry point whose
+    /// locals are counted.
+    /// </summary>
+    private static readonly (Type Owner, string Method)[] Passes =
+    [
+        (TypeIn("Trulic.Compiler.Analysis.UfcsRewriter"), "RewriteModuleCore"),
+        (typeof(Compiler.Analysis.IntentInferrer), "InferEmits"),
+    ];
+
+    private static Type TypeIn(string fullName) =>
+        typeof(Compiler.Analysis.IntentInferrer).Assembly.GetType(fullName)
+        ?? throw new InvalidOperationException($"{fullName} not found");
+
+    /// <summary>
+    /// Every name-keyed collection FIELD on the audited passes must be
+    /// registered. Discovered from metadata, so a new one is named here.
+    /// </summary>
+    [Fact]
+    public void EveryIndexField_IsRegistered()
+    {
+        var discovered = Passes
+            .SelectMany(p => p.Owner.GetFields(
+                BindingFlags.NonPublic | BindingFlags.Public
+                | BindingFlags.Static | BindingFlags.Instance))
+            .Where(f => IsNameKeyedCollection(f.FieldType))
+            .Select(f => f.Name)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.NotEmpty(discovered);
+
+        var unregistered = discovered.Where(n => !Registry.ContainsKey(n)).ToList();
+        Assert.True(unregistered.Count == 0,
+            "These indexes exist on an audited pass but are not registered with a scope and a "
+            + "filter. Round 23 added one without registering it and round 24 found two defects "
+            + "in it, one of each column's kind:\n  "
+            + string.Join("\n  ", unregistered));
+    }
+
+    /// <summary>
+    /// The locals the gate cannot name, counted instead. A new name-keyed
+    /// collection local in an audited entry point changes this count and fails,
+    /// even though metadata cannot tell us what it is called.
+    /// </summary>
+    [Theory]
+    [InlineData("RewriteModuleCore", 3)]
+    [InlineData("InferEmits", 7)]
+    public void TheLocalIndexCount_MatchesTheRegistry(string method, int registered)
+    {
+        var pass = Passes.Single(p => string.Equals(p.Method, method, StringComparison.Ordinal));
+        var body = pass.Owner
+            .GetMethod(method, BindingFlags.NonPublic | BindingFlags.Public
+                               | BindingFlags.Static | BindingFlags.Instance)!
+            .GetMethodBody()!;
+
+        var actual = body.LocalVariables.Count(v => IsNameKeyedCollection(v.LocalType));
+
+        Assert.True(actual == registered,
+            $"{method} builds {actual} name-keyed collection locals but the registry lists "
+            + $"{registered}. A local index cannot be discovered by NAME — local names are not in "
+            + "metadata — so this count is the only signal that one was added.");
+    }
+
+    /// <summary>
+    /// The audit's result. Asserted as an exact set so a newly-misfiltered index
+    /// fails here and a fixed one must be retired rather than left excused.
+    /// </summary>
+    [Fact]
+    public void EveryFilter_BelongsToEveryQuestionItsIndexAnswers()
+    {
+        var misfiltered = Registry
+            .Where(e => !e.Value.FilterBelongsToAll)
+            .Select(e => e.Key)
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(new[] { "_variantDomains", "variantDomains" }, misfiltered);
+
+        foreach (var (index, entry) in Registry)
+        {
+            Assert.True(entry.Scope.Length >= 10, $"'{index}' does not state its scope.");
+            Assert.True(entry.Questions.Length >= 10, $"'{index}' does not state its questions.");
+            Assert.True(entry.Note.Length >= 40, $"'{index}' has no substantive note.");
+            if (!entry.FilterBelongsToAll)
+                Assert.True(entry.Note.Contains('#', StringComparison.Ordinal),
+                    $"'{index}' applies a filter only one of its questions needs and must name the issue.");
+        }
+    }
+
+    private static bool IsNameKeyedCollection(Type type)
+    {
+        var t = Nullable.GetUnderlyingType(type) ?? type;
+
+        // A VariantDomainIndex is a name-keyed index that wraps its own storage
+        // rather than being a collection itself, so it is matched by name.
+        if (string.Equals(t.Name, "VariantDomainIndex", StringComparison.Ordinal)) return true;
+
+        if (!typeof(IEnumerable).IsAssignableFrom(t) || t == typeof(string)) return false;
+        if (t.IsArray || !t.IsGenericType) return false;
+
+        var definition = t.GetGenericTypeDefinition();
+        return definition == typeof(Dictionary<,>)
+               || definition == typeof(IReadOnlyDictionary<,>)
+               || definition == typeof(IDictionary<,>)
+               || definition == typeof(HashSet<>)
+               || definition == typeof(ISet<>);
+    }
+}

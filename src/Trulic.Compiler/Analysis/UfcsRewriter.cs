@@ -433,14 +433,7 @@ internal static class UfcsRewriter
         _variantDomains = variantDomains;
 
         // Qualifiers a variant pattern may legally carry (see the field docs).
-        var visibleQualifiers = new HashSet<string>(StringComparer.Ordinal) { module.Name };
-        foreach (var import in module.Imports)
-        {
-            visibleQualifiers.Add(import.ModulePath);
-            if (!string.IsNullOrEmpty(import.Alias))
-                visibleQualifiers.Add(import.Alias!);
-        }
-        _visibleModuleQualifiers = visibleQualifiers;
+        _visibleModuleQualifiers = ModuleQualifiers(module);
 
         // The emitted-shape oracle for every callable in view. Built from the
         // module set when there is one, and from this module alone when there is
@@ -1617,6 +1610,14 @@ internal static class UfcsRewriter
     /// variant exist" (#613) — the same index the pattern-qualification rewrite
     /// reads, so the two cannot drift apart.
     /// </para>
+    /// <para>
+    /// The domain is named by the segment BEFORE the variant, after any module
+    /// or alias prefix: `Lib.Status.Ready(n)` and `L.Status.Ready(n)` are legal
+    /// spellings of the same construction, and reading `Parts[0]` found the
+    /// QUALIFIER there and missed the domain (#602 review round 24). The
+    /// qualifier set is the same `_visibleModuleQualifiers` a variant pattern is
+    /// allowed to carry, so the expression and pattern positions agree.
+    /// </para>
     /// </summary>
     private static bool ConstructsAVariantPath(
         QualifiedIdentifierExpr path, IReadOnlyDictionary<string, TypeRef> scope)
@@ -1624,7 +1625,17 @@ internal static class UfcsRewriter
         if (path.Parts.Count < 2 || _variantDomains is null) return false;
         if (scope.ContainsKey(path.Parts[0])) return false;
 
-        var domain = _variantDomains.DomainOf(path.Parts[0]);
+        var ownerIndex = path.Parts.Count - 2;
+        if (ownerIndex > 0)
+        {
+            // A prefix that is not a module qualifier means some other member
+            // path; decline toward "call", the safe direction.
+            var prefix = string.Join(".", path.Parts.Take(ownerIndex));
+            if (_visibleModuleQualifiers is null
+                || !_visibleModuleQualifiers.Contains(prefix)) return false;
+        }
+
+        var domain = _variantDomains.DomainOf(path.Parts[ownerIndex]);
         return domain is not null && domain.Declares(path.Parts[^1]);
     }
 
@@ -2501,7 +2512,36 @@ internal static class UfcsRewriter
     /// apply first-wins and get local-shadows-imported for free.
     /// </para>
     /// </summary>
-    private static IEnumerable<(AstNode Decl, ModuleDecl Owner)> VisibleDeclarations(
+    /// <summary>
+    /// Every name that may qualify a type or variant reference in
+    /// <paramref name="module"/>: its own name, each import's module path, its
+    /// explicit alias, and the IMPLICIT alias every import carries — the last
+    /// segment of its path, which is what <c>SymbolTable.ImportFrom</c> binds
+    /// and what lets `import Lib.Util` spell `Util.Status.Ready(1)`.
+    /// <para>
+    /// One helper because two consumers ask this question — the pattern
+    /// position and the construction position — and round 24 found them
+    /// answering it differently, which is the shape this PR keeps finding. The
+    /// implicit alias was missing from both; it is measured legal by
+    /// `compile check`.
+    /// </para>
+    /// </summary>
+    internal static HashSet<string> ModuleQualifiers(ModuleDecl module)
+    {
+        var qualifiers = new HashSet<string>(StringComparer.Ordinal) { module.Name };
+        foreach (var import in module.Imports)
+        {
+            qualifiers.Add(import.ModulePath);
+            if (!string.IsNullOrEmpty(import.Alias))
+                qualifiers.Add(import.Alias!);
+            var lastDot = import.ModulePath.LastIndexOf('.');
+            if (lastDot >= 0 && lastDot + 1 < import.ModulePath.Length)
+                qualifiers.Add(import.ModulePath.Substring(lastDot + 1));
+        }
+        return qualifiers;
+    }
+
+    internal static IEnumerable<(AstNode Decl, ModuleDecl Owner)> VisibleDeclarations(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
