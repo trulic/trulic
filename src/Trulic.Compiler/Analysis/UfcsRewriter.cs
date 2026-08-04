@@ -77,14 +77,14 @@ internal static class UfcsRewriter
     private static VariantDomainIndex? _variantDomains;
 
     /// <summary>
-    /// The qualifiers that may legally precede <c>Union.Variant</c> in a match
-    /// pattern: this module's own name, and for each import both the module
-    /// path and its alias. A pattern qualified by anything else names a module
-    /// this one cannot see, and is left exactly as written so the emitted C#
-    /// still refuses it (see <see cref="HasVisibleQualifier"/>).
+    /// What each spellable module prefix BINDS in this module (#592 review).
+    /// A qualified pattern may be re-rooted only when its prefix binds the
+    /// module that DECLARED the subject's union; anything else names something
+    /// this module cannot legally see and is left exactly as written, so the
+    /// emitted C# still refuses it (see <see cref="QualifierNamesOwner"/>).
     /// </summary>
     [ThreadStatic]
-    private static HashSet<string>? _visibleModuleQualifiers;
+    private static ImportBindings? _importBindings;
 
     /// <summary>True while rewriting for code generation (no symbol table).</summary>
     [ThreadStatic]
@@ -111,7 +111,29 @@ internal static class UfcsRewriter
     /// to the underlying primitive — see <see cref="AliasUnwrapDepth"/>.
     /// </summary>
     [ThreadStatic]
-    private static Dictionary<string, TypeRef>? _aliasBaseByName;
+    private static Dictionary<string, AliasEntry>? _aliasBaseByName;
+
+    /// <summary>An alias's base type and the module that DECLARED it. The
+    /// declaring module is what lets a chain continue in the alias's OWN scope
+    /// rather than the consumer's — see <see cref="ResolveVariantDomain"/>.</summary>
+    private readonly record struct AliasEntry(TypeRef Base, string DeclaringModule);
+
+    /// <summary>
+    /// Variant domains visible inside a module OTHER than the one being
+    /// rewritten, built on demand and cached for the rewrite. Needed because an
+    /// alias chain that leaves the consumer's scope must keep resolving in the
+    /// scope of whoever declared the alias.
+    /// </summary>
+    [ThreadStatic]
+    private static Dictionary<string, VariantDomainIndex>? _domainsByModule;
+
+    [ThreadStatic]
+    private static IReadOnlyDictionary<string, ModuleDecl>? _moduleLookup;
+
+    /// <summary>The module being rewritten. The alias walk canonicalises a
+    /// hop that stays in this module back to its null scope spelling.</summary>
+    [ThreadStatic]
+    private static string? _consumingModuleName;
 
     /// <summary>
     /// Shape field names that an unqualified identifier inside the current
@@ -161,11 +183,14 @@ internal static class UfcsRewriter
             _aliasQualifiedFunctionClasses = null;
             _unionVariants = null;
             _variantDomains = null;
-            _visibleModuleQualifiers = null;
+            _importBindings = null;
             _codeGenPath = false;
             _csharpEmissionPath = false;
             _transitionFieldRefs = null;
             _aliasBaseByName = null;
+            _domainsByModule = null;
+            _moduleLookup = null;
+            _consumingModuleName = null;
             _localFunctionClass = null;
             _localFunctionNames = null;
             _qualifyLocalCalls = false;
@@ -271,15 +296,14 @@ internal static class UfcsRewriter
         var variantDomains = VariantDomains.BuildIndex(module, allModules, moduleLookup);
         _variantDomains = variantDomains;
 
-        // Qualifiers a variant pattern may legally carry (see the field docs).
-        var visibleQualifiers = new HashSet<string>(StringComparer.Ordinal) { module.Name };
-        foreach (var import in module.Imports)
-        {
-            visibleQualifiers.Add(import.ModulePath);
-            if (!string.IsNullOrEmpty(import.Alias))
-                visibleQualifiers.Add(import.Alias!);
-        }
-        _visibleModuleQualifiers = visibleQualifiers;
+        // What each spellable prefix.member binds (see the field docs). Built
+        // by the shared owner from exactly what SymbolTable.ImportFrom binds:
+        // the implicit alias of a plain `import Probe.Lib` (`Lib`) is a
+        // spelling, and selective type lists are honoured per MEMBER, so two
+        // disjoint selective imports under one alias stay distinct.
+        _importBindings = ImportBindings.For(
+            module,
+            moduleLookup ?? (allModules is not null ? BuildModuleLookup(allModules) : null));
 
         // The module's own functions, and the class they emit into. Read only by
         // QualifyCrossModuleCall, and only for declarations that emit outside
@@ -300,13 +324,31 @@ internal static class UfcsRewriter
         {
             // Index alias names across every visible module (aliases are
             // often declared in a shared module and used cross-module).
+            //
+            // THIS INDEX IS UNSCOPED, and that is a known defect being fixed in
+            // PR #638, not here: it ignores imports entirely and resolves a
+            // simple name first-wins across the whole compilation, so an alias
+            // in a module this one never imported can win. Since
+            // CodeGenPipeline.EmitProject orders modules by NAME, which one wins
+            // is decided by alphabetical accident — reproducibly, on every
+            // machine. `ResolveVariantDomain` below reads it, so the alias-chain
+            // half of a subject's domain inherits the flaw; the union half is
+            // properly scoped via VariantDomains.BuildIndex. Measured faces are
+            // committed as probes/620-alias-index-scope. Do NOT add a second
+            // scoped index here: #638 replaces this block with
+            // BuildVisibleAliasIndex (module + direct imports, selective filters
+            // honoured, poison-on-conflict) and this PR rebases onto it.
             var aliasSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
-            var aliasBase = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+            var aliasBase = new Dictionary<string, AliasEntry>(StringComparer.Ordinal);
             foreach (var m in aliasSource)
                 foreach (var a in m.Declarations.OfType<TypeAliasDecl>())
                     if (!aliasBase.ContainsKey(a.Name)) // first-wins on duplicate names
-                        aliasBase[a.Name] = a.BaseType;
+                        aliasBase[a.Name] = new AliasEntry(a.BaseType, m.Name);
             _aliasBaseByName = aliasBase;
+            _moduleLookup = moduleLookup
+                ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
+            _domainsByModule = new Dictionary<string, VariantDomainIndex>(StringComparer.Ordinal);
+            _consumingModuleName = module.Name;
 
             // Index every visible variant domain — the module itself plus its
             // *direct* imports only (imports are not transitive, and each
@@ -976,34 +1018,40 @@ internal static class UfcsRewriter
             case MatchExpr match:
             {
                 var subjectType = TryResolveExprType(match.Subject, scope, functionsByName, typeFieldsByName);
-                var variants = subjectType is not null && _unionVariants is not null
-                    && _unionVariants.TryGetValue(subjectType.Name, out var vs) ? vs : null;
+                // A subject typed by an ALIAS over a union denotes that union's
+                // variants (#620): the alias renames the union, so `Draft` is
+                // as much a pattern of `type SA: Status` as it is of `Status`.
+                var domain = ResolveVariantDomain(subjectType);
+                var arms = match.Arms
+                    .Select(arm =>
+                    {
+                        // The arm's own bindings shadow the host shape's
+                        // fields across BOTH the guard and the body — a
+                        // guard reads the payload the pattern bound just as
+                        // the body does.
+                        var shadowed = ShadowTransitionFields([arm.Pattern]);
+                        try
+                        {
+                            return arm with
+                            {
+                                Pattern = QualifyVariantPattern(
+                                    arm.Pattern, domain?.UnionName, domain?.Variants,
+                                    domain?.DeclaringModule),
+                                Guard = arm.Guard is null ? null : RewriteExpr(arm.Guard, scope, functionsByName, typeFieldsByName),
+                                Body = RewriteExpr(arm.Body, scope, functionsByName, typeFieldsByName),
+                            };
+                        }
+                        finally
+                        {
+                            RestoreShadowedTransitionFields(shadowed);
+                        }
+                    })
+                    .ToList();
                 return match with
                 {
-                    Subject = RewriteMatchSubject(match, subjectType, scope, functionsByName, typeFieldsByName),
-                    Arms = match.Arms
-                        .Select(arm =>
-                        {
-                            // The arm's own bindings shadow the host shape's
-                            // fields across BOTH the guard and the body — a
-                            // guard reads the payload the pattern bound just as
-                            // the body does.
-                            var shadowed = ShadowTransitionFields([arm.Pattern]);
-                            try
-                            {
-                                return arm with
-                                {
-                                    Pattern = QualifyVariantPattern(arm.Pattern, subjectType?.Name, variants),
-                                    Guard = arm.Guard is null ? null : RewriteExpr(arm.Guard, scope, functionsByName, typeFieldsByName),
-                                    Body = RewriteExpr(arm.Body, scope, functionsByName, typeFieldsByName),
-                                };
-                            }
-                            finally
-                            {
-                                RestoreShadowedTransitionFields(shadowed);
-                            }
-                        })
-                        .ToList(),
+                    Subject = RewriteMatchSubject(
+                        match, subjectType, domain, arms, scope, functionsByName, typeFieldsByName),
+                    Arms = arms,
                 };
             }
             case TableExpr table:
@@ -1012,14 +1060,13 @@ internal static class UfcsRewriter
                 // column whose input is a union) needs the same
                 // `Union.Variants.Name` qualification a match arm gets —
                 // resolved per column, since each input var has its own type.
+                // An alias-typed column resolves through its chain to the union
+                // it renames (#620), exactly as a match subject does. The
+                // column's own `.Value` unwrap is already unconditional in
+                // RewriteTableInputVar, so only the qualification was missing.
                 var columns = table.InputVars
-                    .Select(v =>
-                    {
-                        var t = TryResolveExprType(v, scope, functionsByName, typeFieldsByName);
-                        var variants = t is not null && _unionVariants is not null
-                            && _unionVariants.TryGetValue(t.Name, out var vs) ? vs : null;
-                        return (UnionName: variants is null ? null : t!.Name, Variants: variants);
-                    })
+                    .Select(v => ResolveVariantDomain(
+                        TryResolveExprType(v, scope, functionsByName, typeFieldsByName)))
                     .ToList();
                 return table with
                 {
@@ -1043,7 +1090,9 @@ internal static class UfcsRewriter
                                         .Select((p, i) =>
                                         {
                                             var qualified = i < columns.Count
-                                                ? QualifyVariantPattern(p, columns[i].UnionName, columns[i].Variants)
+                                                ? QualifyVariantPattern(
+                                                    p, columns[i]?.UnionName, columns[i]?.Variants,
+                                                    columns[i]?.DeclaringModule)
                                                 : p;
                                             return ReferenceEquals(qualified, p)
                                                 ? RewriteExpr(p, scope, functionsByName, typeFieldsByName)
@@ -1211,7 +1260,7 @@ internal static class UfcsRewriter
     /// <c>Variants</c> holder are left untouched (idempotent).
     /// </summary>
     private static AstNode QualifyVariantPattern(
-        AstNode pattern, string? unionName, HashSet<string>? variants)
+        AstNode pattern, string? unionName, HashSet<string>? variants, string? declaringModule)
     {
         if (unionName is null || variants is null)
             return pattern;
@@ -1240,7 +1289,7 @@ internal static class UfcsRewriter
         if (pattern is QualifiedIdentifierExpr { Parts.Count: >= 2 } qid
             && qid.Parts[^2] == unionName
             && variants.Contains(qid.Parts[^1])
-            && HasVisibleQualifier(qid.Parts))
+            && QualifierNamesOwner(qid, unionName, declaringModule))
             return new QualifiedIdentifierExpr([unionName, "Variants", qid.Parts[^1]], qid.Location);
         // Named-record destructuring pattern `Variant { … }` / `Union.Variant { … }`
         // (ADR-0013): qualify the construct type to the backing record
@@ -1255,7 +1304,7 @@ internal static class UfcsRewriter
             var parts = ctor.Type.Name.Split('.');
             var variant = parts[^1];
             var ownerMatches = parts.Length < 2
-                || (parts[^2] == unionName && HasVisibleQualifier(parts));
+                || (parts[^2] == unionName && QualifierNamesOwner(ctor, unionName, declaringModule));
             if (ownerMatches && variants.Contains(variant))
                 return ctor with { Type = ctor.Type with { Name = $"{unionName}.Variants.{variant}" } };
         }
@@ -1270,7 +1319,8 @@ internal static class UfcsRewriter
         // the subject's union.
         if (pattern is CallExpr call)
         {
-            var qualifiedTarget = QualifyVariantPattern(call.Target, unionName, variants);
+            var qualifiedTarget = QualifyVariantPattern(
+                call.Target, unionName, variants, declaringModule);
             if (!ReferenceEquals(qualifiedTarget, call.Target))
                 return call with { Target = qualifiedTarget };
         }
@@ -1278,23 +1328,143 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
+    /// The variant domain a subject / table-column type denotes, following
+    /// alias chains through the single owner
+    /// (<see cref="VariantDomains.ResolveThroughAliases"/>): the name itself
+    /// when it is a union or error, otherwise the domain at the end of its
+    /// alias chain (#620). <c>AliasHops</c> is how many <c>.Value</c> unwraps
+    /// the emitted subject needs to reach that domain — zero for a direct union
+    /// subject, one per alias hop otherwise.
+    /// <para>
+    /// A union name is preferred over an alias of the same name at every hop,
+    /// which keeps the walk consistent with <see cref="_unionVariants"/>'s own
+    /// first-wins order; a program declaring both is already TRULIC2003.
+    /// Returns null off the code-gen path, where
+    /// <see cref="_unionVariants"/> is not built and pattern qualification is
+    /// a no-op.
+    /// </para>
+    /// </summary>
+    private static VariantSubjectDomain? ResolveVariantDomain(TypeRef? type)
+    {
+        if (type is null || _unionVariants is null)
+            return null;
+
+        // The owner picks the lookup per hop: `stepAtHome` while still in the
+        // CONSUMING module's own visible scope, `stepInDeclaringModule` once the
+        // chain has left it. The DOMAIN half is properly scoped either way; the
+        // ALIAS half reads `_aliasBaseByName`, which is unscoped — the known
+        // #643 defect documented at its construction, and the reason the foreign
+        // step is supplied at all rather than left null.
+        var resolved = VariantDomains.ResolveThroughAliases<VariantSubjectDomain>(
+            type.Name,
+            _consumingModuleName,
+            stepAtHome: name => StepIn(null, name),
+            stepInDeclaringModule: (name, scopeModule) => StepIn(scopeModule, name),
+            out var aliasHops);
+
+        return resolved is null ? null : resolved with { AliasHops = aliasHops };
+    }
+
+    /// <summary>One hop of the subject-domain walk inside
+    /// <paramref name="scopeModule"/> — or the consuming module when null.</summary>
+    private static (VariantSubjectDomain? Domain, TypeRef? AliasBase, string? DeclaringModule) StepIn(
+        string? scopeModule, string name)
+    {
+        var domain = LookupDomain(scopeModule, name);
+        if (domain is not null)
+            return (domain, null, null);
+        if (_aliasBaseByName is null || !_aliasBaseByName.TryGetValue(name, out var alias))
+            return (null, null, null);
+        return (null, alias.Base, alias.DeclaringModule);
+    }
+
+    /// <summary>
+    /// The variant domain <paramref name="name"/> denotes inside
+    /// <paramref name="scopeModule"/> — or inside the module being rewritten
+    /// when that is null.
+    /// </summary>
+    private static VariantSubjectDomain? LookupDomain(string? scopeModule, string name)
+    {
+        if (scopeModule is null)
+        {
+            return _unionVariants!.TryGetValue(name, out var vs)
+                ? new VariantSubjectDomain(
+                    name, vs, 0, _variantDomains?.DomainOf(name)?.DeclaringModule)
+                : null;
+        }
+
+        var index = DomainsVisibleIn(scopeModule);
+        var found = index?.DomainOf(name);
+        return found is null
+            ? null
+            : new VariantSubjectDomain(
+                found.Name,
+                new HashSet<string>(found.EffectiveVariants.Select(v => v.Name), StringComparer.Ordinal),
+                0,
+                found.DeclaringModule);
+    }
+
+    /// <summary>The variant domains visible inside <paramref name="moduleName"/>,
+    /// built once per rewrite and cached.</summary>
+    private static VariantDomainIndex? DomainsVisibleIn(string moduleName)
+    {
+        if (_domainsByModule is null || _moduleLookup is null)
+            return null;
+        if (_domainsByModule.TryGetValue(moduleName, out var cached))
+            return cached;
+        if (!_moduleLookup.TryGetValue(moduleName, out var declaring))
+            return null;
+        var built = VariantDomains.BuildIndex(declaring, null, _moduleLookup);
+        _domainsByModule[moduleName] = built;
+        return built;
+    }
+
+    /// <summary>The union a match subject / table column denotes, its variant
+    /// names, and the number of alias <c>.Value</c> unwraps between the two.</summary>
+    private sealed record VariantSubjectDomain(
+        string UnionName, HashSet<string> Variants, int AliasHops, string? DeclaringModule);
+
+    /// <summary>
     /// Rewrites a match subject, unwrapping a constrained-alias subject to its
-    /// <c>.Value</c> when any arm uses a comparison or literal pattern (#289).
-    /// C# permits relational and constant patterns only over primitives, so a
-    /// predicate-dispatch match over an alias (e.g. <c>Money</c>) must switch on
-    /// the base value — the same rewrite a decision-table input receives. Union
-    /// (variant) matches resolve to non-alias subjects, so they are untouched.
+    /// <c>.Value</c> in the two cases the emitted C# needs it:
+    /// <list type="bullet">
+    ///   <item>any arm uses a comparison or literal pattern (#289) — C# permits
+    ///   relational and constant patterns only over primitives, so a
+    ///   predicate-dispatch match over an alias (e.g. <c>Money</c>) must switch
+    ///   on the base value, the same rewrite a decision-table input receives;</item>
+    ///   <item>the subject is an alias over a UNION and an arm names one of its
+    ///   variants (#620). The alias emits as a <c>readonly record struct</c>
+    ///   wrapping the union, and a C# type pattern does not see through the
+    ///   implicit conversion — so an unwrapped subject produced CS8121 for a
+    ///   positional arm, CS9135 for a qualified one, and (with the pattern left
+    ///   bare for want of a resolved union) CS0103 for a nullary one.</item>
+    /// </list>
+    /// The two are disjoint: an alias whose chain ends in a union carries no
+    /// primitive to compare against, and one ending in a primitive names no
+    /// variants. <paramref name="qualifiedArms"/> are the arms AFTER
+    /// qualification, so "an arm names a variant" is read off the rewritten
+    /// pattern rather than guessed from the source spelling.
     /// </summary>
     private static AstNode RewriteMatchSubject(
         MatchExpr match,
         TypeRef? subjectType,
+        VariantSubjectDomain? domain,
+        IReadOnlyList<MatchArm> qualifiedArms,
         Dictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
         var rewritten = RewriteExpr(match.Subject, scope, functionsByName, typeFieldsByName);
+        if (!_codeGenPath)
+            return rewritten;
 
-        if (_codeGenPath && _aliasBaseByName is not null
+        if (domain is { AliasHops: > 0 } aliased
+            && qualifiedArms.Any(a => NamesVariantOf(a.Pattern, aliased.UnionName)))
+        {
+            return UnwrapAlias(rewritten, aliased.AliasHops, match.Subject.Location);
+        }
+
+        if (_aliasBaseByName is not null
             && subjectType is not null && _aliasBaseByName.ContainsKey(subjectType.Name)
             && match.Arms.Any(a => PatternNeedsPrimitiveSubject(a.Pattern)))
         {
@@ -1303,6 +1473,24 @@ internal static class UfcsRewriter
 
         return rewritten;
     }
+
+    /// <summary>
+    /// Whether an ALREADY-QUALIFIED pattern names a variant of
+    /// <paramref name="unionName"/> — the <c>Union.Variants.Variant</c> form
+    /// <see cref="QualifyVariantPattern"/> produces, in its identifier,
+    /// named-record and positional spellings. Reading the qualified pattern
+    /// rather than the source one means a pattern the qualifier declined (a
+    /// wildcard, a literal, a foreign qualifier left verbatim) does not drag
+    /// the subject through an unwrap the emitted arm would then not match.
+    /// </summary>
+    private static bool NamesVariantOf(AstNode pattern, string unionName) => pattern switch
+    {
+        QualifiedIdentifierExpr { Parts.Count: 3 } qid =>
+            qid.Parts[0] == unionName && qid.Parts[1] == "Variants",
+        ConstructExpr ctor => ctor.Type.Name.StartsWith($"{unionName}.Variants.", StringComparison.Ordinal),
+        CallExpr call => NamesVariantOf(call.Target, unionName),
+        _ => false,
+    };
 
     /// <summary>
     /// The number of <c>.Value</c> unwraps needed to reach the underlying
@@ -1319,14 +1507,34 @@ internal static class UfcsRewriter
     {
         if (_aliasBaseByName is null)
             return 0;
-        var depth = 0;
-        var current = typeName;
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        while (visited.Add(current) && _aliasBaseByName.TryGetValue(current, out var baseType))
-        {
-            depth++;
-            current = baseType.Name;
-        }
+        // The SAME walk that resolves a variant domain, asked only for its hop
+        // count: the step never yields a domain, so it runs to the end of the
+        // chain. Keeping a second loop here meant two termination rules for one
+        // question — this one stopped on a `visited` set, the other on a depth
+        // cap — and at the boundary they disagreed, unwrapping a subject whose
+        // patterns had gone unqualified.
+        //
+        // Both lookups are the SAME unscoped index, which is not the owner's
+        // scope rule being waived but #643 showing through: `_aliasBaseByName`
+        // is name-keyed across every visible module (documented, probed, and
+        // being replaced by #638's scoped index). Supplying the foreign step
+        // keeps the hop COUNT — the number of `.Value` unwraps the emitted C#
+        // needs — identical to what `ResolveVariantDomain` above walks, and the
+        // two disagreeing is precisely the miscompile shape this walk exists to
+        // avoid. When #643's index is scoped, this becomes a genuine per-scope
+        // lookup with no change here beyond what the index answers.
+        var index = _aliasBaseByName;
+        (object? Domain, TypeRef? AliasBase, string? DeclaringModule) Step(string name) =>
+            index.TryGetValue(name, out var alias)
+                ? (null, alias.Base, alias.DeclaringModule)
+                : (null, null, null);
+
+        VariantDomains.ResolveThroughAliases<object>(
+            typeName,
+            _consumingModuleName,
+            stepAtHome: Step,
+            stepInDeclaringModule: (name, _) => Step(name),
+            out var depth);
         return depth;
     }
 
@@ -1415,34 +1623,35 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
-    /// True when the segments left of <c>Union.Variant</c> name a module this
-    /// one can see. Two segments (<c>Union.Variant</c>) carry no qualifier and
-    /// are always fine. Anything longer must join to this module's own name, an
-    /// imported module path, or an import alias.
+    /// True when a qualified pattern's module prefix BINDS the module that
+    /// DECLARED the subject's union — the one condition under which the pattern
+    /// may be re-rooted to <c>Union.Variants.Variant</c>. An unqualified
+    /// <c>Union.Variant</c> carries no prefix and is always fine.
     /// <para>
-    /// A prefix naming a module that was never imported is left verbatim, which
-    /// keeps the emitted C# — and only the emitted C# — as the thing that
-    /// refuses it: <c>Gamma.Other.Ev.Started</c> over a local <c>Ev</c> subject
-    /// passes <c>compile check</c> and fails at Roslyn (<c>CS0029 Cannot
-    /// implicitly convert type 'Gamma.Other.Ev' to 'Beta.Main.Ev'</c>).
-    /// TRULIC2098 does NOT cover this spelling: it judges a pattern against the
-    /// unions of the import closure, and an unimported module contributes none,
-    /// so the analyzer cannot claim the variant belongs to any union it knows —
-    /// it stays silent by design (that class is #592's). Rewriting the pattern
-    /// anyway would replace a Roslyn refusal with a clean compile of the wrong
-    /// branch, so this guard exists to preserve the refusal, not to hand the
-    /// case to an analyzer that would take it.
+    /// Matching the prefix against a set of visible module NAMES was not
+    /// enough, and the gap was silent rather than loud (#592 review). With
+    /// <c>import Gamma.Other { Helper }</c> the string <c>Gamma.Other</c> is a
+    /// real import, so <c>Gamma.Other.Ev.Started</c> passed — and since the
+    /// owner segment was only compared to the subject union's NAME, a local
+    /// <c>Ev</c> matched it. The pattern was re-rooted onto the local union:
+    /// clean C#, no diagnostic, and the arm FIRED on a local value the author
+    /// had spelled a foreign variant for. Measured by execution, not inference.
+    /// </para>
+    /// <para>
+    /// Comparing declaring MODULES instead makes the prefix and the owner one
+    /// question, and <see cref="ImportBindings"/> answers both halves — so the
+    /// analyzer (TRULIC2098 / TRULIC2100) and this rewrite cannot disagree
+    /// about which declaration a spelling names. A prefix that binds a
+    /// different module, or nothing at all, leaves the pattern verbatim, which
+    /// keeps the emitted C# as the thing that refuses it: <c>CS0029 Cannot
+    /// implicitly convert type 'Gamma.Other.Ev' to 'Beta.Main.Ev'</c>.
     /// </para>
     /// </summary>
-    private static bool HasVisibleQualifier(IReadOnlyList<string> parts)
-    {
-        if (parts.Count == 2)
-            return true;
-        if (_visibleModuleQualifiers is null)
-            return false;
-        var prefix = string.Join(".", parts.Take(parts.Count - 2));
-        return _visibleModuleQualifiers.Contains(prefix);
-    }
+    private static bool QualifierNamesOwner(
+        AstNode pattern, string unionName, string? declaringModule) =>
+        _importBindings is not null
+        && _importBindings.PrefixNames(
+            Binding.ExpressionTypes.PatternOwnerPrefix(pattern), unionName, declaringModule);
 
     /// <summary>
     /// The value names a <c>match</c> arm or <c>table</c> row pattern binds:

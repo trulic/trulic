@@ -261,4 +261,222 @@ public class VariantDomainsTests
         // Both stay enumerable for consumers with their own collision policy.
         Assert.Equal(2, index.Domains.Count(d => d.Name == "Shared"));
     }
+
+    // -----------------------------------------------------------------------
+    // ResolveThroughAliases — ONE termination rule, and it is cycle detection.
+    // There is no depth cap: every iteration either returns or adds a new
+    // (name, scope) pair drawn from finitely many declarations, so the walk
+    // halts on every input, and an acyclic chain resolves at any length.
+    //
+    // A cap did sit here once, and removing it (#592 rounds 19-20) is what
+    // these tests exist to hold. Stopping one hop short returned "no domain"
+    // for a chain whose length the emitter's own walk still reported, so the
+    // subject got unwrapped while its patterns went unqualified — analysis
+    // clean, emitted C# failing with CS0103.
+    // -----------------------------------------------------------------------
+
+    private static VariantDomain? WalkChain(
+        string start, Dictionary<string, string> aliases, string unionName, out int hops)
+    {
+        var domain = new VariantDomain(unionName, IsError: false, []);
+        // This fixture is single-scope on purpose: the chain lives in one
+        // module, so no hop ever leaves home and the walk's termination rules
+        // are exercised without the scope hand-off. Passing a null foreign step
+        // is the point — a single-scope consumer says so, and the walk would
+        // decline rather than re-resolve here if a hop did leave. The
+        // declaring-scope behaviour has its own tests.
+        return VariantDomains.ResolveThroughAliases<VariantDomain>(
+            start,
+            consumingModule: null,
+            stepAtHome: name => (
+                string.Equals(name, unionName, StringComparison.Ordinal) ? domain : null,
+                aliases.TryGetValue(name, out var next) ? TypeRef.Simple(next) : null,
+                null),
+            stepInDeclaringModule: null,
+            out hops);
+    }
+
+    /// <summary>A0 → A1 → … → A{length-1} → Union.</summary>
+    private static Dictionary<string, string> Chain(int length)
+    {
+        var aliases = new Dictionary<string, string>(StringComparer.Ordinal);
+        for (var i = 0; i < length; i++)
+            aliases[$"A{i}"] = i == length - 1 ? "Union" : $"A{i + 1}";
+        return aliases;
+    }
+
+    /// <summary>
+    /// There is no cap any more, so there is no boundary to derive lengths
+    /// from - the walk terminates by CYCLE DETECTION and resolves an acyclic
+    /// chain of any length. These lengths therefore sample rather than bracket:
+    /// two small ones for readability, and two well past the cap that used to
+    /// exist, because that is where the regression lived.
+    /// <para>
+    /// Round 19: unifying the emitter's previously uncapped walk onto this one
+    /// imported a 32-hop cap, and past it an acyclic chain truncated silently -
+    /// <c>compile check</c> clean, emitted C# failing with CS0103. The old
+    /// boundary tests derived their lengths from the constant and so followed it
+    /// out of relevance rather than catching that; these assert the property
+    /// that actually matters, which is that length does not change the answer.
+    /// </para>
+    /// </summary>
+    public static TheoryData<int> ResolvableChainLengths() => new() { 1, 2, 33, 64 };
+
+    [Theory]
+    [MemberData(nameof(ResolvableChainLengths))]
+    public void ResolveThroughAliases_ReachesTheDestination_AtAnyChainLength(int length)
+    {
+        var domain = WalkChain("A0", Chain(length), "Union", out var hops);
+
+        Assert.NotNull(domain);
+        Assert.Equal("Union", domain!.Name);
+        // The hop count is what the emitter unwraps with, so it must equal the
+        // chain length exactly - one `.Value` per alias. A truncating walk
+        // reports fewer and the emitted subject keeps an alias wrapper.
+        Assert.Equal(length, hops);
+    }
+
+    [Fact]
+    public void ResolveThroughAliases_TerminatesOnACycle_WithoutADepthBound()
+    {
+        // Termination is cycle detection, and this is the whole of it: every
+        // iteration either returns or adds a new (name, scope) pair to a set
+        // drawn from finitely many declarations. Removing the cap therefore
+        // cannot hang - if this test ever does, the claim in the walk's doc
+        // comment is false and the cap has to come back as a REFUSAL rather
+        // than a silent truncation.
+        var cyclic = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["A"] = "B",
+            ["B"] = "C",
+            ["C"] = "A",
+        };
+
+        Assert.Null(WalkChain("A", cyclic, "Union", out _));
+    }
+
+    [Fact]
+    public void ResolveThroughAliases_DirectHit_TakesNoHops()
+    {
+        Assert.NotNull(WalkChain("Union", new Dictionary<string, string>(), "Union", out var hops));
+        Assert.Equal(0, hops);
+    }
+
+    [Fact]
+    public void ResolveThroughAliases_CyclicChain_Terminates_AndResolvesNothing()
+    {
+        // A cyclic alias is a semantic error reported elsewhere; the walk must
+        // end rather than hang, and must not claim a domain.
+        var aliases = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["A"] = "B",
+            ["B"] = "C",
+            ["C"] = "A",
+        };
+
+        Assert.Null(WalkChain("A", aliases, "Union", out _));
+    }
+
+    [Fact]
+    public void ResolveThroughAliases_ChainEndingInANonUnion_ResolvesNothing_ButReportsItsLength()
+    {
+        // The emitter's primitive-alias unwrap (#289) rides this same walk and
+        // wants the length even though no domain resolves — which is exactly
+        // why the two walks had to become one.
+        var aliases = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["A"] = "B",
+            ["B"] = "Integer",
+        };
+
+        Assert.Null(WalkChain("A", aliases, "Union", out var hops));
+        Assert.Equal(2, hops);
+    }
+
+    /// <summary>
+    /// #592 review round 21. The scope is no longer a parameter a consumer may
+    /// discard: a hop that has LEFT the consuming module is routed to the
+    /// foreign lookup, and a consumer that has none stops there. Asserted by
+    /// giving the home lookup an answer the walk must NOT use — if the owner
+    /// ever falls back to it, the destination resolves and this fails.
+    /// </summary>
+    [Fact]
+    public void ResolveThroughAliases_WithNoForeignLookup_DeclinesAtTheModuleBoundary()
+    {
+        var domain = new VariantDomain("Union", IsError: false, []);
+        var homeCalls = new List<string>();
+
+        var resolved = VariantDomains.ResolveThroughAliases<VariantDomain>(
+            "A",
+            consumingModule: "Consumer",
+            stepAtHome: name =>
+            {
+                homeCalls.Add(name);
+                // Home would happily answer BOTH names. Only the first may be asked.
+                return name switch
+                {
+                    "A" => (null, TypeRef.Simple("B"), "Dependency"),
+                    _ => (domain, null, null),
+                };
+            },
+            stepInDeclaringModule: null,
+            out var hops);
+
+        Assert.Null(resolved);
+        Assert.Equal(["A"], homeCalls);
+        Assert.Equal(1, hops);
+    }
+
+    /// <summary>The other direction, so the test above is not satisfied by a
+    /// walk that declines on everything: with a foreign lookup supplied, the
+    /// same chain resolves — and the foreign name is asked of the DECLARING
+    /// module, not of home.</summary>
+    [Fact]
+    public void ResolveThroughAliases_WithAForeignLookup_ContinuesInTheDeclaringModule()
+    {
+        var domain = new VariantDomain("Union", IsError: false, []);
+        var foreignCalls = new List<(string Name, string Module)>();
+
+        var resolved = VariantDomains.ResolveThroughAliases<VariantDomain>(
+            "A",
+            consumingModule: "Consumer",
+            stepAtHome: name => name == "A"
+                ? (null, TypeRef.Simple("B"), "Dependency")
+                : (null, null, null),
+            stepInDeclaringModule: (name, module) =>
+            {
+                foreignCalls.Add((name, module));
+                return (domain, null, null);
+            },
+            out var hops);
+
+        Assert.Same(domain, resolved);
+        Assert.Equal([("B", "Dependency")], foreignCalls);
+        Assert.Equal(1, hops);
+    }
+
+    /// <summary>An alias declared in the CONSUMING module is not foreign: the
+    /// walk canonicalises it back to home, so a single-scope consumer keeps
+    /// working with no foreign lookup at all.</summary>
+    [Fact]
+    public void ResolveThroughAliases_AHopThatStaysHome_UsesTheHomeLookup()
+    {
+        var domain = new VariantDomain("Union", IsError: false, []);
+        var homeCalls = new List<string>();
+
+        var resolved = VariantDomains.ResolveThroughAliases<VariantDomain>(
+            "A",
+            consumingModule: "Consumer",
+            stepAtHome: name =>
+            {
+                homeCalls.Add(name);
+                return name == "A" ? (null, TypeRef.Simple("B"), "Consumer") : (domain, null, null);
+            },
+            stepInDeclaringModule: null,
+            out var hops);
+
+        Assert.Same(domain, resolved);
+        Assert.Equal(["A", "B"], homeCalls);
+        Assert.Equal(1, hops);
+    }
 }

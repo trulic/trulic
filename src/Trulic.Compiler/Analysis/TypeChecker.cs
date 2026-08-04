@@ -141,7 +141,7 @@ public sealed partial class TypeChecker
                 ShapeDecl s => s.TypeParams.Count,
                 EntityDecl en => en.TypeParams.Count,
                 UnionDecl u => u.TypeParams.Count,
-                BuiltInMarker b => BuiltInGenericArity(b.TypeName),
+                BuiltInMarker b => SymbolTable.BuiltInGenericArityOf(b.TypeName),
                 _ => 0
             };
 
@@ -158,20 +158,6 @@ public sealed partial class TypeChecker
         foreach (var arg in typeRef.TypeArgs)
             CheckTypeRef(arg);
     }
-
-    /// <summary>
-    /// Declared arity of the built-in generic containers; every other built-in
-    /// (scalars, domain primitives, built-in error types) is non-generic.
-    /// Mirrors <c>SymbolTable.BuiltInGenericNames</c>.
-    /// </summary>
-    private static int BuiltInGenericArity(string name) => name switch
-    {
-        "List" => 1,
-        "Option" => 1,
-        "Map" => 2,
-        "Result" => 2,
-        _ => 0
-    };
 
     // -----------------------------------------------------------------------
     // Shape / Entity

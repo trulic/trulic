@@ -438,6 +438,29 @@ public class TrulicProjectConfigLoaderTests
         Assert.Empty(config.Diagnostics);
     }
 
+    [Fact]
+    public void Load_NonOverridableCode_TRULIC2100_UnknownVariantPattern_EmitsWarning()
+    {
+        // #592: the pattern rule's sibling. TRULIC2100 is the FIRST code past
+        // 2099, so it is exactly the allocation that could have landed outside
+        // the band-2 range unnoticed — pinned through the dogfooded policy, per
+        // the renumber rule in CLAUDE.md. A severity knob here would ship
+        // uncompilable host code.
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC2100": "warning"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigNonOverridableDiagnosticCode, diags[0].Code);
+        Assert.Empty(config.Diagnostics);
+    }
+
     [Theory]
     [InlineData("TRULIC2093")]
     [InlineData("TRULIC2094")]

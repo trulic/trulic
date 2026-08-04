@@ -414,25 +414,38 @@ public class UfcsRewriterTests
     }
 
     /// <summary>
-    /// A variant pattern qualified by a module the current one does NOT import
-    /// must be left untouched, so the foreign-variant analyzer (TRULIC2098)
-    /// reports it. Only the segment immediately before the variant names its
-    /// owner, so a check that read that segment alone would accept
-    /// `Gamma.Other.Ev.Started` over an `Alpha.Lib.Ev` subject, silently
-    /// re-root it onto the subject's own union, and produce code that compiles
-    /// and matches the wrong thing.
+    /// A variant pattern may be re-rooted only when its module PREFIX BINDS the
+    /// module that DECLARED the subject's union. Only the segment immediately
+    /// before the variant names the owner, so a check that read that segment
+    /// alone would accept `Gamma.Other.Ev.Started` over an `Alpha.Lib.Ev`
+    /// subject, silently re-root it onto the subject's own union, and produce
+    /// code that compiles and matches the wrong thing.
+    /// <para>
+    /// Matching the prefix against the set of visible module NAMES was not
+    /// enough either (#592 review round 3). `Beta.App.Ev.Started` below names
+    /// the consuming module — a perfectly visible name — but `Ev` is declared
+    /// in `Alpha.Lib`, so the prefix and the owner disagree and the claim is
+    /// false. It is left verbatim, and the implicit import alias `Lib` (which
+    /// the earlier registry did not know at all) now qualifies.
+    /// </para>
     /// </summary>
     [Theory]
-    // Visible qualifiers: the imported module path and its alias both qualify.
+    // The prefix binds the module that declares `Ev`: path, explicit alias, and
+    // the IMPLICIT alias a plain import creates all qualify.
     [InlineData("import Alpha.Lib as L", "L.Ev.Started", "Ev.Variants.Started")]
     [InlineData("import Alpha.Lib", "Alpha.Lib.Ev.Started", "Ev.Variants.Started")]
+    [InlineData("import Alpha.Lib", "Lib.Ev.Started", "Ev.Variants.Started")]
     [InlineData("import Alpha.Lib", "Ev.Started", "Ev.Variants.Started")]
-    // Not visible: a module that was never imported is left verbatim.
+    // Not visible at all: left verbatim for the host compiler to refuse.
     [InlineData("import Alpha.Lib", "Gamma.Other.Ev.Started", "Gamma.Other.Ev.Started")]
     [InlineData("import Alpha.Lib", "Nope.Ev.Started", "Nope.Ev.Started")]
-    // The module's own name is a legitimate qualifier.
-    [InlineData("import Alpha.Lib", "Beta.App.Ev.Started", "Ev.Variants.Started")]
-    public void VariantPattern_IsQualified_OnlyThroughAVisibleModule(
+    // Visible, but NOT the declaring module: the consuming module's own name
+    // over a union it does not declare is a false claim, so it is left verbatim.
+    [InlineData("import Alpha.Lib", "Beta.App.Ev.Started", "Beta.App.Ev.Started")]
+    // An explicit alias bound to a DIFFERENT module than the one declaring the
+    // union does not qualify either — the alias is spellable, the claim is not.
+    [InlineData("import Alpha.Lib as L", "Lib.Ev.Started", "Lib.Ev.Started")]
+    public void VariantPattern_IsQualified_OnlyThroughAPrefixBindingTheOwner(
         string importLine, string pattern, string expected)
     {
         var library = TrulicParser.Parse("""
@@ -463,6 +476,38 @@ public class UfcsRewriterTests
             .Body!.Statements.Single()).Value;
 
         Assert.Equal(expected, RenderPattern(match.Arms[0].Pattern));
+    }
+
+    [Fact]
+    public void OwnModuleNamePrefix_QualifiesItsOwnUnion()
+    {
+        // The positive half of the `Beta.App.Ev.Started` case above: when the
+        // consuming module really does DECLARE the union, its own name is a
+        // legitimate prefix and the pattern is re-rooted. Without this, "never
+        // accept the own-module prefix" would pass the theory.
+        var module = TrulicParser.Parse("""
+            module Beta.App
+
+            union Ev {
+                Started
+                Stopped
+            }
+
+            pure Read(e: Ev): String {
+                return match e {
+                    Beta.App.Ev.Started => "s"
+                    _ => "x"
+                };
+            }
+            """);
+
+        var rewritten = UfcsRewriter.RewriteModule(module, allModules: [module]);
+
+        var match = (MatchExpr)((ReturnStatement)rewritten
+            .Declarations.OfType<FunctionDecl>().Single()
+            .Body!.Statements.Single()).Value;
+
+        Assert.Equal("Ev.Variants.Started", RenderPattern(match.Arms[0].Pattern));
     }
 
     /// <summary>
