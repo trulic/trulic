@@ -1576,14 +1576,41 @@ public static class TransitionAnalyzer
         // `A.Lib`, emitted a switch that falls through and throws
         // `InvalidOperationException("Non-exhaustive match")` at run time.
         // Measured by execution, not inferred.
-        if (_moduleLookup is not null && _consumingModule is not null
-            && VariantDomains.DomainThroughAliases(
-                declared, symbols, _moduleLookup, _consumingModule) is { } viaOwner)
+        if (_moduleLookup is not null && _consumingModule is not null)
         {
-            return new SubjectDomain(
-                viaOwner.EffectiveVariants.Select(v => v.Name).ToList(), IsBoolean: false);
+            var viaOwner = VariantDomains.DomainThroughAliases(
+                declared, symbols, _moduleLookup, _consumingModule, out var scopedTerminal);
+            if (viaOwner is not null)
+            {
+                return new SubjectDomain(
+                    viaOwner.EffectiveVariants.Select(v => v.Name).ToList(), IsBoolean: false);
+            }
+
+            // NEVER RESTART A WALK A STRONGER SCOPE ALREADY FINISHED. The scoped
+            // walk sees each hop in the module that DECLARED it; the consumer's
+            // table cannot. When it reports a terminal, the chain resolved and
+            // simply does not end at a union — that is an ANSWER, and re-deriving
+            // it below would ask a weaker scope the same question.
+            //
+            // Measured (#592 review round 24): `type Boolean: Integer` private to
+            // a dependency, plus `type Flag: Boolean`, with `Boolean` hidden from
+            // the consumer. The scoped walk correctly reaches `Integer`; the
+            // restart resolved `Boolean` to the BUILT-IN, round 23's shadowing
+            // check saw the dependency's own `Boolean` and declined the lot, and
+            // the subject came back untyped. TRULIC2097 was lost ON THE PIPELINE
+            // for an open guarded numeric match, so uncovered values reached the
+            // generated non-exhaustive-match throw at run time — a false negative
+            // in production, strictly worse than the false positive round 23 fixed.
+            //
+            // A terminal of null still means "could not follow", which declines.
+            return scopedTerminal is null
+                ? null
+                : new SubjectDomain(
+                    VariantNames: null,
+                    IsBoolean: string.Equals(scopedTerminal, "Boolean", StringComparison.Ordinal));
         }
 
+        // NO MODULE SET: the consumer's table is the whole scope available, and
         // DECLINE, do not guess. A chain this path cannot follow to its end —
         // because it leaves the one module scope available here, or because it
         // cycles — leaves the subject NOT POSITIVELY TYPED, and the contract of

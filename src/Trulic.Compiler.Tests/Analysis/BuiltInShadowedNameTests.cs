@@ -181,6 +181,65 @@ public class BuiltInShadowedNameTests
         Assert.Empty(noModuleSet);
     }
 
+    // ------------------------------------------------------------------
+    // Round 24 — THE AXIS ROUND 23 HELD FIXED.
+    //
+    // Every fixture above shadows with a UNION. The shadowing declaration's
+    // KIND is an axis, and at its other value — an alias to a primitive —
+    // round 23's fix produced a false negative ON THE PIPELINE, which is worse
+    // than the false positive it removed:
+    //
+    //   shadowing kind   fixture                  standalone  no-allMods  pipeline
+    //   union            legal Yes/No cover        (none)      (none)      (none)
+    //   alias->Integer   OPEN guarded numeric      (none)      (none)      (none)  <- lost
+    //
+    // The scoped walk resolved that chain to `Integer` correctly and the caller
+    // DISCARDED it, restarting in the consumer's table where `Boolean` is
+    // unbound and resolves to the built-in — which round 23's shadowing check
+    // then refused. A stronger scope had already answered; the defect was the
+    // restart, not the decline.
+    // ------------------------------------------------------------------
+
+    private const string ShadowingAliasLib = "type Boolean: Integer\ntype Flag: Boolean\n";
+    private const string OpenNumeric =
+        "import P.Lib { Flag }\n"
+        + "pure Pick(f: Flag, n: Integer): Integer {\n"
+        + "  return match f {\n    0 when n > 0 => 0\n    1 => 1\n  };\n}\n";
+
+    /// <summary>
+    /// The pipeline must still type a subject whose chain ends at a primitive
+    /// through a SHADOWING alias, and refuse the open guarded match. Silence
+    /// here lets uncovered values reach the generated non-exhaustive-match throw
+    /// — demonstrated by execution in <c>ShadowedAliasTerminalE2ETests</c>.
+    /// </summary>
+    [Fact]
+    public void ThePipeline_KeepsTheTerminal_WhenAShadowingAliasEndsAtAPrimitive()
+    {
+        var (standalone, noModuleSet, pipeline) = Measure(ShadowingAliasLib, OpenNumeric);
+
+        Assert.Equal(["TRULIC2097"], pipeline);
+        // The weaker paths cannot see P.Lib's declarations, so they still
+        // decline — the ordering is preserved, not the diagnostic.
+        Assert.Empty(standalone);
+        Assert.Empty(noModuleSet);
+    }
+
+    /// <summary>The over-fire control on the same shadowing chain: closed by an
+    /// unguarded wildcard, so every path must stay silent.</summary>
+    [Fact]
+    public void AClosedMatchThroughAShadowingAlias_StaysSilentOnEveryPath()
+    {
+        var (standalone, noModuleSet, pipeline) = Measure(
+            ShadowingAliasLib,
+            "import P.Lib { Flag }\n"
+            + "pure Pick(f: Flag, n: Integer): Integer {\n"
+            + "  return match f {\n    0 when n > 0 => 0\n    _ => 1\n  };\n}\n");
+
+        Assert.Empty(pipeline);
+        Assert.Empty(standalone);
+        Assert.Empty(noModuleSet);
+    }
+
     /// <summary>
     /// The owner-level half: <see cref="VariantDomains.BindsTypeName"/> is what
     /// separates "the declaring module means the built-in" from "it means its

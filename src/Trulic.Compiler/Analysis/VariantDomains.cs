@@ -575,21 +575,55 @@ internal static class VariantDomains
         SymbolTable symbols,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         string consumingModule)
+        => DomainThroughAliases(typeName, symbols, moduleLookup, consumingModule, out _);
+
+    /// <summary>
+    /// The same walk, additionally reporting the TERMINAL TYPE NAME when the
+    /// chain resolves but does not end at a variant domain — <c>Integer</c> for
+    /// <c>type Flag: Boolean</c> over a module-private <c>type Boolean: Integer</c>.
+    /// <para>
+    /// THE TERMINAL IS AN ANSWER, NOT AN ABSENCE, and losing that distinction
+    /// was a production defect (#592 review round 24). A caller that reads only
+    /// the domain sees null for two very different situations — "the chain ends
+    /// somewhere that is not a union" and "the chain could not be followed" —
+    /// and the caller that then restarted the walk in the CONSUMER's table
+    /// re-derived, in a scope that cannot see the declaring module's own
+    /// bindings, something this walk had already resolved correctly. Reporting
+    /// the terminal means a caller can refine or confirm what the scoped walk
+    /// found instead of computing it again somewhere weaker.
+    /// </para>
+    /// <para>
+    /// It is set only where the terminal is POSITIVELY established: the name
+    /// binds a non-alias declaration in the scope being asked, or it is a
+    /// built-in name there. A name that simply fails to resolve leaves it null,
+    /// so "could not follow" stays distinguishable from "ended here".
+    /// </para>
+    /// </summary>
+    internal static VariantDomain? DomainThroughAliases(
+        string typeName,
+        SymbolTable symbols,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        string consumingModule,
+        out string? terminalName)
     {
         var indexCache = new Dictionary<string, VariantDomainIndex>(StringComparer.Ordinal);
+        string? terminal = null;
 
-        return ResolveThroughAliases<VariantDomain>(
+        var domain = ResolveThroughAliases<VariantDomain>(
             typeName,
             consumingModule,
             stepAtHome: name =>
             {
                 var entry = symbols.ResolveType(name, includeErrorTypes: true);
-                var domain = DomainOf(entry, symbols);
-                if (domain is not null)
-                    return (domain, null, null);
-                return entry?.Declaration is TypeAliasDecl alias
-                    ? (null, alias.BaseType, entry.ModuleName)
-                    : (null, null, null);
+                var found = DomainOf(entry, symbols);
+                if (found is not null)
+                    return (found, null, null);
+                if (entry?.Declaration is TypeAliasDecl alias)
+                    return (null, alias.BaseType, entry.ModuleName);
+                // Resolvable here and not an alias: this is where the chain ends.
+                if (entry is not null)
+                    terminal = name;
+                return (null, null, null);
             },
             stepInDeclaringModule: (name, scopeModuleName) =>
             {
@@ -605,11 +639,24 @@ internal static class VariantDomains
                 if (index.DomainOf(name) is { } found)
                     return (found, null, null);
                 var nextAlias = VisibleAlias(owner, name, moduleLookup);
-                return nextAlias is null
-                    ? (null, null, null)
-                    : (null, nextAlias.Value.Base, nextAlias.Value.Declaring.Name);
+                if (nextAlias is not null)
+                    return (null, nextAlias.Value.Base, nextAlias.Value.Declaring.Name);
+                // No domain and no alias in the DECLARING module's scope. If that
+                // scope binds the name at all — its own declaration, or a
+                // built-in it does not shadow — the chain ends here, and saying
+                // so is what stops a caller re-resolving it against a table that
+                // cannot see this scope.
+                if (BindsTypeName(owner, name, moduleLookup)
+                    || SymbolTable.BuiltInTypeNames.Contains(name))
+                {
+                    terminal = name;
+                }
+                return (null, null, null);
             },
             out _);
+
+        terminalName = domain is null ? terminal : null;
+        return domain;
     }
 
     /// <summary>
