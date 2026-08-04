@@ -178,6 +178,25 @@ internal static class UfcsRewriter
     private static Dictionary<string, TypeRef>? _exampleTypes;
 
     /// <summary>
+    /// Whether each callable this module can see wraps its result in
+    /// <c>DomainOutcome&lt;T&gt;</c> — <see cref="IntentInferrer"/>'s answer,
+    /// which is the emitter's own oracle for the same question
+    /// (<c>FunctionEmitter.BuildReturnType</c>).
+    /// <para>
+    /// A MISSING key means NOT DETERMINED, and <see cref="CallResultType"/>
+    /// declines rather than reporting the declared type. That distinction is the
+    /// whole point (#602 review round 20): a decline that answers is not a
+    /// decline. Reporting the declared return type of a function whose emitted
+    /// signature is a wrapper is a WRONG POSITIVE — it sets
+    /// <c>SubjectIsBoolean</c>, closes the match on the literal pair, and drops
+    /// a live arm from both the emitted switch and TRULIC2049, which is round
+    /// 4's defect arriving by a different route.
+    /// </para>
+    /// </summary>
+    [ThreadStatic]
+    private static Dictionary<string, bool>? _calleeEmits;
+
+    /// <summary>
     /// Shape field names that an unqualified identifier inside the current
     /// transition entry should resolve to — rewritten to <c>self.&lt;field&gt;</c>
     /// so the generated transition method (which receives the shape as
@@ -233,6 +252,7 @@ internal static class UfcsRewriter
             _aliasByTypeRef = null;
             _fieldsByTypeRef = null;
             _exampleTypes = null;
+            _calleeEmits = null;
             _localFunctionClass = null;
             _localFunctionNames = null;
             _qualifyLocalCalls = false;
@@ -384,6 +404,28 @@ internal static class UfcsRewriter
                 visibleQualifiers.Add(import.Alias!);
         }
         _visibleModuleQualifiers = visibleQualifiers;
+
+        // The emitted-shape oracle for every callable in view. Built from the
+        // module set when there is one, and from this module alone when there is
+        // not (the manifest and logic-hash paths) — in which case an IMPORTED
+        // callee simply has no entry, and declines. Same-named functions in
+        // different modules OR together: "might emit" is the safe answer,
+        // because it declines rather than claiming a bare type.
+        var emitScope = allModules
+            ?? moduleLookup?.Values.ToList()
+            ?? (IReadOnlyList<ModuleDecl>)[module];
+        var calleeEmits = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var scoped in emitScope)
+        {
+            var emitting = IntentInferrer.InferEmits(scoped, emitScope);
+            foreach (var declared in scoped.Declarations.OfType<FunctionDecl>())
+            {
+                var emits = emitting.ContainsKey(declared.Name);
+                calleeEmits[declared.Name] =
+                    calleeEmits.TryGetValue(declared.Name, out var prior) ? prior || emits : emits;
+            }
+        }
+        _calleeEmits = calleeEmits;
 
         // The module's own functions, and the class they emit into. Read only by
         // QualifyCrossModuleCall, and only for declarations that emit outside
@@ -1525,11 +1567,26 @@ internal static class UfcsRewriter
     /// </summary>
     private static TypeRef? CallResultType(FunctionDecl callee)
     {
-        var declared = callee.ReturnType;
+        var location = callee.ReturnType.Location;
+        var success = ExternContracts.GetSuccessType(callee);
         var rejects = ExternContracts.GetEffectiveRejects(callee);
-        return rejects is null
-            ? declared
-            : new TypeRef("Result", [ExternContracts.GetSuccessType(callee), rejects], declared.Location);
+
+        // Does the emitted signature wrap the success type? Only IntentInferrer
+        // knows, and only over a module set. A miss is NOT DETERMINED.
+        TypeRef? inner = null;
+        if (_calleeEmits is not null && _calleeEmits.TryGetValue(callee.Name, out var emits))
+            inner = emits ? new TypeRef("DomainOutcome", [success], location) : success;
+
+        // No rejection: the decline PROPAGATES. Returning `declared` here was
+        // round 19's bug — an optimistic decline, which is a positive claim
+        // wearing a decline's name.
+        if (rejects is null)
+            return inner;
+
+        // A rejecting callee is `Result<…, E>` whatever sits inside, and any
+        // generic instantiation already declines downstream, so an undetermined
+        // inner shape costs precision and not soundness.
+        return new TypeRef("Result", [inner ?? success, rejects], location);
     }
 
     /// <summary>

@@ -1,4 +1,7 @@
+using System;
+using System.Collections.Generic;
 using System.Linq;
+using System.Reflection;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
@@ -124,5 +127,237 @@ public class CallResultShapeTests
             + "false the resolver has stopped typing calls entirely and the test above proves nothing.");
         Assert.Equal(1, MatchArmSubsumption.ClosingArmIndex(subject));
         Assert.Equal(2, MatchArmSubsumption.LiveArms(subject).Count);
+    }
+
+    // ---- the wrapper-shape sweep ---------------------------------------------
+
+    /// <param name="Emitted">The C# shape `FunctionEmitter.BuildReturnType` gives the call.</param>
+    /// <param name="Annotates">
+    /// Whether `SubjectIsBoolean` may be set. Only the unwrapped shape may:
+    /// every wrapper is a generic instantiation, which `ResolvesToBoolean`
+    /// refuses, so reporting one is safe as well as honest.
+    /// </param>
+    private sealed record WrapperShape(string Emitted, bool Annotates, string Source);
+
+    private const string ThreeArms = """
+          return match Read(n) {
+            true => 1
+            false => 2
+            _ => 3
+          };
+        """;
+
+    /// <summary>
+    /// Every wrapper `FunctionEmitter.BuildReturnType` can produce, crossed
+    /// against what `CallResultType` reports (#602 review round 20).
+    /// <para>
+    /// Round 19 handled `Result&lt;T, E&gt;` and left `DomainOutcome&lt;T&gt;`
+    /// "declined" — implemented as RETURNING THE DECLARED TYPE ANYWAY. That is
+    /// not a decline; it is a positive claim wearing a decline's name, and it is
+    /// strictly worse than the CS8510 the widening was fixing: the annotation is
+    /// set, the match closes on the literal pair, and a live wildcard is dropped
+    /// from the emitted switch AND flagged dead by TRULIC2049 — round 4's defect
+    /// arriving by a different route, on a program that compiles.
+    /// </para>
+    /// <para>
+    /// The arm COUNT is the instrument, not a diagnostic: a literal pattern
+    /// against a wrapper already fails Roslyn with CS0029 (#642), so every one of
+    /// these classifies identically at the corpus altitude whether the annotation
+    /// is right or wrong.
+    /// </para>
+    /// </summary>
+    public static TheoryData<string> WrapperShapes()
+    {
+        var data = new TheoryData<string>();
+        foreach (var name in Wrappers.Keys.OrderBy(k => k, StringComparer.Ordinal))
+            data.Add(name);
+        return data;
+    }
+
+    private static readonly IReadOnlyDictionary<string, WrapperShape> Wrappers =
+        new Dictionary<string, WrapperShape>(StringComparer.Ordinal)
+        {
+            ["plain"] = new("T", true, $$"""
+                module App
+
+                pure Read(n: Integer): Boolean
+                {
+                  return n > 0;
+                }
+
+                pure Pick(n: Integer): Integer
+                {
+                {{ThreeArms}}
+                }
+                """),
+            ["emits"] = new("DomainOutcome<T>", false, $$"""
+                module App
+
+                union Ev {
+                  Happened
+                }
+
+                pure Read(n: Integer): Boolean
+                {
+                  emit Ev.Happened;
+                  return n > 0;
+                }
+
+                pure Pick(n: Integer): Integer
+                {
+                {{ThreeArms}}
+                }
+                """),
+            ["emits transitively"] = new("DomainOutcome<T>", false, $$"""
+                module App
+
+                union Ev {
+                  Happened
+                }
+
+                pure Inner(n: Integer): Boolean
+                {
+                  emit Ev.Happened;
+                  return n > 0;
+                }
+
+                pure Read(n: Integer): Boolean
+                {
+                  return Inner(n);
+                }
+
+                pure Pick(n: Integer): Integer
+                {
+                {{ThreeArms}}
+                }
+                """),
+            ["rejects"] = new("Result<T, E>", false, $$"""
+                module App
+
+                error ReadError {
+                  Bad
+                }
+
+                pure Read(n: Integer): Boolean
+                  rejects ReadError
+                {
+                  return n > 0;
+                }
+
+                pure Pick(n: Integer): Integer
+                  rejects ReadError
+                {
+                {{ThreeArms}}
+                }
+                """),
+            ["emits and rejects"] = new("Result<DomainOutcome<T>, E>", false, $$"""
+                module App
+
+                union Ev {
+                  Happened
+                }
+
+                error ReadError {
+                  Bad
+                }
+
+                pure Read(n: Integer): Boolean
+                  rejects ReadError
+                {
+                  emit Ev.Happened;
+                  return n > 0;
+                }
+
+                pure Pick(n: Integer): Integer
+                  rejects ReadError
+                {
+                {{ThreeArms}}
+                }
+                """),
+            // The route round 19's widening opened: a contextual callee reaches
+            // the resolver at all now, so it reaches this hazard too.
+            ["contextual that emits"] = new("DomainOutcome<T>", false, $$"""
+                module App
+
+                union Ev {
+                  Happened
+                }
+
+                contextual Read(n: Integer): Boolean
+                {
+                  emit Ev.Happened;
+                  return n > 0;
+                }
+
+                pure Pick(n: Integer): Integer
+                {
+                {{ThreeArms}}
+                }
+                """),
+        };
+
+    [Theory]
+    [MemberData(nameof(WrapperShapes))]
+    public void EveryWrapperShape_AnnotatesOnlyWhenTheEmittedTypeIsUnwrapped(string shape)
+    {
+        var cell = Wrappers[shape];
+        var subject = SubjectOf(cell.Source, "Pick");
+
+        Assert.True(cell.Annotates == subject.SubjectIsBoolean,
+            $"'{shape}' emits as `{cell.Emitted}`, so SubjectIsBoolean must be "
+            + $"{cell.Annotates}. Reporting a declared type whose emitted form is a wrapper is an "
+            + "OPTIMISTIC DECLINE — a positive claim wearing a decline's name — and it drops a live "
+            + "arm rather than merely missing an annotation.");
+
+        // The consequence, asserted where it is visible. A wrongly-annotated
+        // subject closes at the `false` arm (index 1) and drops the wildcard;
+        // an honest one closes at the wildcard itself (index 2) and keeps all
+        // three.
+        Assert.Equal(cell.Annotates ? 1 : 2, MatchArmSubsumption.ClosingArmIndex(subject));
+        Assert.Equal(cell.Annotates ? 2 : 3, MatchArmSubsumption.LiveArms(subject).Count);
+    }
+
+    /// <summary>
+    /// The sweep's axis, derived from the emitter rather than recalled: the
+    /// wrappers are exactly the generic names `BuildReturnType` can wrap a
+    /// success type in. A third one added there fails here until the sweep
+    /// covers it.
+    /// </summary>
+    [Fact]
+    public void TheWrappersAreExactlyTheOnesTheEmitterCanProduce()
+    {
+        var buildReturnType = typeof(Trulic.Compiler.CodeGen.CSharpEmitter).Assembly
+            .GetType("Trulic.Compiler.CodeGen.FunctionEmitter")!
+            .GetMethod("BuildReturnType", BindingFlags.NonPublic | BindingFlags.Static)!;
+
+        var wrappers = StringLiterals(buildReturnType)
+            .Where(literal => literal.EndsWith('<'))
+            .Select(literal => literal.TrimStart('{', '0', '}'))
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(w => w, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(new[] { "DomainOutcome<", "Result<" }, wrappers);
+
+        // And the sweep covers the cross product of the two conditions that
+        // apply them — emits × rejects — not a sample of it.
+        Assert.Equal(
+            new[] { "DomainOutcome<T>", "Result<DomainOutcome<T>, E>", "Result<T, E>", "T" },
+            Wrappers.Values.Select(w => w.Emitted).Distinct(StringComparer.Ordinal)
+                .OrderBy(e => e, StringComparer.Ordinal).ToArray());
+    }
+
+    private static IEnumerable<string> StringLiterals(MethodBase method)
+    {
+        var il = method.GetMethodBody()?.GetILAsByteArray() ?? [];
+        var module = method.Module;
+        for (var i = 0; i < il.Length - 4; i++)
+        {
+            if (il[i] != 0x72) continue; // ldstr
+            string literal;
+            try { literal = module.ResolveString(BitConverter.ToInt32(il, i + 1)); }
+            catch (ArgumentException) { continue; }
+            yield return literal;
+        }
     }
 }
