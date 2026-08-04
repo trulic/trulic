@@ -296,34 +296,40 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// Follows a type-alias chain to a union declaration, or null when the
-    /// chain does not end at one HERE. Used only to enrich TRULIC2005's
-    /// message: the transitions block is refused either way, and the union this
-    /// finds decides whether the author is told "of type 'SA', which is an alias
-    /// of union 'Status'" or the plain "which is not a union" — both true of an
-    /// alias-typed field, one more useful.
+    /// Follows a type-alias chain to the union declaration it renames, or null
+    /// when the chain cannot be followed to one from here. Used only to enrich
+    /// TRULIC2065's message: the transitions block is refused either way, and
+    /// the union this finds decides whether the author reads "of type 'SA',
+    /// which is an alias of union 'Status'" or the plain "which is not a union".
     /// <para>
-    /// It is routed through the owner and passes NO foreign lookup, so it
-    /// declines the moment the chain leaves this module. That matters even
-    /// though no verdict rides on it: naming a union is an OWNERSHIP CLAIM, and
-    /// resolving the rest of the chain in the consumer's table is exactly how
-    /// rounds 11-12 came to print "'Archived' is a variant of 'Status', not of
-    /// 'Status'". A message that is accurate and less specific beats one that is
-    /// specific and possibly about a different declaration.
+    /// Naming a union is an OWNERSHIP CLAIM, so the walk shares
+    /// <see cref="ScopedStep{T}"/> rather than resolving stray hops in the
+    /// consumer's table — which is how rounds 11-12 came to print "'Archived' is
+    /// a variant of 'Status', not of 'Status'". Under the shared step a foreign
+    /// same-named union is refused and the message stays plain, while an alias
+    /// whose base IS the declaring module's own union resolves normally.
+    /// </para>
+    /// <para>
+    /// Round 21 passed <c>null</c> here instead, which declines on every
+    /// cross-module alias. Measured (round 22), that was over-conservative in a
+    /// way the reasoning missed: the collision case was checked and the ORDINARY
+    /// case — an unfiltered import where the base union is plainly visible and
+    /// nothing is ambiguous — was not. It cost the message its union name there
+    /// too, and "which is not a union" reads as a contradiction of this
+    /// compiler's own alias semantics, under which an alias of a union is
+    /// exactly what TRULIC2097/2098/2100 and the emitter treat as union-typed.
     /// </para>
     /// </summary>
-    private static UnionDecl? ResolveThroughAliases(string typeName, SymbolTable symbols) =>
-        VariantDomains.ResolveThroughAliases<UnionDecl>(
+    private static UnionDecl? ResolveThroughAliases(string typeName, SymbolTable symbols)
+    {
+        var step = ScopedStep<UnionDecl>(symbols, (entry, _) => entry.Declaration as UnionDecl);
+        return VariantDomains.ResolveThroughAliases<UnionDecl>(
             typeName,
             consumingModule: symbols.ModuleName,
-            stepAtHome: name => symbols.ResolveType(name)?.Declaration switch
-            {
-                UnionDecl union => (union, null, null),
-                TypeAliasDecl alias => (null, alias.BaseType, symbols.ResolveType(name)!.ModuleName),
-                _ => (null, null, null),
-            },
-            stepInDeclaringModule: null,
+            stepAtHome: name => step(name, null),
+            stepInDeclaringModule: (name, scopeModule) => step(name, scopeModule),
             out _);
+    }
 
     // -----------------------------------------------------------------------
     // Projection when-handler exhaustiveness
@@ -1668,15 +1674,47 @@ public static class TransitionAnalyzer
     /// </summary>
     private static string? ResolveAliasChain(string typeName, SymbolTable symbols)
     {
+        var step = ScopedStep<string>(symbols, (_, name) => name);
         return VariantDomains.ResolveThroughAliases<string>(
             typeName,
             consumingModule: symbols.ModuleName,
-            stepAtHome: name => Step(name, null),
-            stepInDeclaringModule: (name, scopeModule) => Step(name, scopeModule),
+            stepAtHome: name => step(name, null),
+            stepInDeclaringModule: (name, scopeModule) => step(name, scopeModule),
             out _);
+    }
 
-        (string? Base, TypeRef? AliasBase, string? DeclaringModule) Step(
-            string name, string? scopeModule)
+    /// <summary>
+    /// THE ONE SCOPE-VALIDATED HOP the no-module-set paths share. Both callers
+    /// hold a single symbol table, so a hop that has left the consuming module
+    /// is a question about another module's scope — and this table can answer it
+    /// in exactly one case, which is not a guess: when the entry it binds was
+    /// itself DECLARED in that module. A module's own declaration wins in its
+    /// own scope (an import colliding with it is refused, TRULIC2003), so the
+    /// two bindings provably agree. Every other case stops the walk.
+    /// <para>
+    /// Built-ins are exempt because they are not module-scoped: <c>Integer</c>
+    /// denotes the same thing everywhere, and treating <c>type Flag: Boolean</c>
+    /// in a dependency as unfollowable would lose the Boolean-domain terminal
+    /// for nothing.
+    /// </para>
+    /// <para>
+    /// It is ONE method because round 21 wrote the rule twice and the second
+    /// copy was a bare <c>null</c> — a decline. That is safe (an
+    /// under-approximation never asserts anything false) and it is not free: it
+    /// silently cost the TRULIC2065 message its union name on EVERY cross-module
+    /// alias, including the ordinary unfiltered import where nothing whatsoever
+    /// is ambiguous. Sharing the step makes the two sites agree by construction
+    /// instead of by review.
+    /// </para>
+    /// <param name="terminal">What a non-alias destination yields — the name for
+    /// the exhaustiveness fallback, the declaration for the message walk. Null
+    /// means "not a destination I want", which ends the walk with no result.</param>
+    /// </summary>
+    private static Func<string, string?, (T? Terminal, TypeRef? AliasBase, string? DeclaringModule)>
+        ScopedStep<T>(SymbolTable symbols, Func<SymbolEntry, string, T?> terminal)
+        where T : class
+    {
+        return (name, scopeModule) =>
         {
             var entry = symbols.ResolveType(name, includeErrorTypes: true);
             if (entry is null)
@@ -1689,8 +1727,8 @@ public static class TransitionAnalyzer
             }
             return entry.Declaration is TypeAliasDecl alias
                 ? (null, alias.BaseType, entry.ModuleName)
-                : (name, null, null);
-        }
+                : (terminal(entry, name), null, null);
+        };
     }
 
     /// <summary>

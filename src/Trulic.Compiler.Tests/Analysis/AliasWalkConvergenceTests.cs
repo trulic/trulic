@@ -144,10 +144,13 @@ public class AliasWalkConvergenceTests
                     + "hop that leaves the module is answered only when that table's entry was "
                     + "DECLARED there, and otherwise declines. Both faces of the discard were "
                     + "measured — a missed TRULIC2097 and a false non-overridable one — at every "
-                    + "chain length. PLUS the TRULIC2005 message walk, which the round-21 derived "
+                    + "chain length. PLUS the TRULIC2065 message walk, which the round-21 derived "
                     + "sweep found off the owner entirely: it decides no verdict, but naming a "
-                    + "union is an ownership claim, so it passes no foreign lookup and declines "
-                    + "at the module boundary"),
+                    + "union is an ownership claim. Round 21 gave it a bare `null` foreign "
+                    + "lookup; round 22 measured that this declines on EVERY cross-module alias, "
+                    + "including the unambiguous unfiltered import, so both now share the same "
+                    + "scope-VALIDATED step — the validation is what closes the same-name "
+                    + "collision, not the decline"),
         };
 
     /// <summary>
@@ -200,9 +203,13 @@ public class AliasWalkConvergenceTests
                 (2, 3, "routes through the owner; its own remaining walk reports the primitive-alias "
                     + "unwrap DEPTH and never resolves a domain"),
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
-                (3, 6, "routes the union half of ResolveSubjectDomain through the owner; its two "
-                    + "private walks answer a diagnostic-text question and the Boolean-domain "
-                    + "terminal"),
+                (2, 6, "routes the union half of ResolveSubjectDomain through the owner; its two "
+                    + "remaining walks — the no-module-set exhaustiveness fallback and the "
+                    + "TRULIC2065 message — now share ONE scope-validated hop (ScopedStep), which "
+                    + "is why the traversal count fell from 3 to 2 in round 22. Round 21 had "
+                    + "written that rule twice and the second copy was a bare `null`; sharing it "
+                    + "makes the two agree by construction, and a mutation to the shared check "
+                    + "fails BOTH consumers' tests at once"),
             ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
                 (5, 2, "two SEPARATE questions in one file, not one walk: the base-type family "
                     + "(ResolveBaseTypeName / AliasChainContains / inherited checks, all ending at a "
