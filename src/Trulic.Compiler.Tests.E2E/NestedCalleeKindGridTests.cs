@@ -75,6 +75,12 @@ public class NestedCalleeKindGridTests
         ["LambdaExpr — lambda body"] =
             new("return xs.map(x => LogB(x));", "[true]", "[false]", WrappedList)
             { Param = "xs: List<Integer>", Ret = "List<Boolean>" },
+        ["ConstructExpr — shape field value"] =
+            new("let b = Box { Size: LogI(n) };\n  return b.Size > 0;", "true", "false", Wrapped),
+        ["WithExpr — with-update value"] =
+            new("let b = Box { Size: 1 };\n  let c = b with { Size: LogI(n) };\n  return c.Size > 0;", "true", "false", Wrapped),
+        ["IndexedFieldAssignment — indexed with-update value"] =
+            new("let b = Bag { Xs: [1, 2] };\n  let c = b with { Xs[0]: LogI(n) };\n  return c.Xs[0] > 0;", "true", "false", Wrapped),
         ["no call at all (silence)"] =
             new("return n > 0;", "true", "false", Plain),
 
@@ -116,6 +122,14 @@ public class NestedCalleeKindGridTests
 
         union Ev {
           Happened
+        }
+
+        shape Box {
+          Size: Integer
+        }
+
+        shape Bag {
+          Xs: List<Integer>
         }
 
         pure LogB(n: Integer): Boolean
@@ -306,34 +320,37 @@ public class NestedCalleeKindGridTests
 
     /// <summary>
     /// Node kinds the shared traversal descends into that this grid does not
-    /// cross, each with the reason. A reason is a claim, so each one is a claim
-    /// a reader can check — not a silent omission.
+    /// cross, each with the reason.
+    /// <para>
+    /// <b>A reason is a CLAIM, and four of this list's first draft were false.</b>
+    /// `LambdaExpr` was excused with "no surface syntax reaches a lambda body" —
+    /// refuted by `Parser.ParseCallArg`. `WithExpr`, `IndexedFieldAssignment`
+    /// and `ConstructExpr` were excused as "reachable only from a transition
+    /// arrow" — refuted by writing them in a function body, where all four now
+    /// hold real cells that pass. An unmeasured claim in a gate is worse than an
+    /// absent one, because it reads as considered. Every entry left here was
+    /// measured, not reasoned.
+    /// </para>
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> NotCrossed =
         new Dictionary<string, string>(StringComparer.Ordinal)
         {
             // Structural: EVERY cell's body is a Block whose statements are
             // ExprStatement / ReturnStatement, so all three are crossed by all
-            // fourteen cells rather than by one of their own.
+            // twenty cells rather than by one of their own.
             ["Block"] = "every cell's body is one",
             ["ExprStatement"] = "every statement-shaped cell lowers through one",
             ["ReturnStatement"] = "every cell's body ends in one",
+
+            // Crossed inline: a ConstructExpr's and a WithExpr's assignment
+            // entries ARE FieldAssignments, so the three cells above reach this
+            // node on the way to the call they nest.
+            ["FieldAssignment"] = "reached inline by the ConstructExpr / WithExpr / IndexedFieldAssignment cells — their assignment entries are FieldAssignments",
 
             // A call nested in a `reject` argument cannot move the signature:
             // the rejecting shape is decided by `rejects`, so the cell would
             // pass in both states and assert nothing.
             ["RejectStatement"] = "the rejecting signature is decided by `rejects`, not by a nested edge",
-
-            // Reachability, not expressibility: this consumer roots only at
-            // FunctionDecl.Body, and these three nodes are produced only by a
-            // transition arrow's `with { … }` update list.
-            ["WithExpr"] = "reachable only from a transition arrow; this walk roots at FunctionDecl.Body",
-            ["FieldAssignment"] = "same — a `with { … }` update entry",
-            ["IndexedFieldAssignment"] = "same — a `with { Path[i]: … }` update entry",
-
-            // Crossed by the pattern pair above rather than by a grid cell,
-            // because what needs asserting is the EXCLUSION.
-            ["ConstructExpr"] = "shape construction takes no call-shaped target; its assignment values ride the FieldAssignment path above",
         };
 
     /// <summary>
