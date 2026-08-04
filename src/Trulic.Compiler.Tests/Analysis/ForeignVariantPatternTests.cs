@@ -439,9 +439,13 @@ public class ForeignVariantPatternTests
     }
 
     [Fact]
-    public void VariantThatExistsNowhere_StaysSilent_LeftTo592()
+    public void VariantThatExistsNowhere_IsNotForeign_ItIsUnknown()
     {
-        Assert.Empty(Foreign("""
+        // The two refusals PARTITION the space, so this one must not also
+        // report TRULIC2098 — "'Ghost' is a variant of 'Other'" would be false.
+        // The positive half (TRULIC2100 fires here) is
+        // UnknownVariantPatternTests.QualifiedOwnerLacksTheVariant_*.
+        const string source = """
             module Test.Foreign
             union Other {
               Nix
@@ -455,7 +459,11 @@ public class ForeignVariantPatternTests
                 _ => 0
               };
             }
-            """));
+            """;
+        Assert.Empty(Foreign(source));
+        Assert.Equal(
+            [DiagnosticCodes.UnknownVariantPattern],
+            Analyze(source).Select(d => d.Code).ToList());
     }
 
     [Fact]
@@ -480,6 +488,120 @@ public class ForeignVariantPatternTests
             pure Handle(n: Integer): Integer {
               return match Pick(n) {
                 Other.Nix => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
+    // ALIAS-typed subjects (#620). The rule declined these while an alias-typed
+    // match subject did not lower at all; it does now, so the pattern rule
+    // follows the value rule (TRULIC2099) and resolves the chain.
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void AliasTypedSubject_ResolvesToTheAliasedUnion_AndDiagnoses()
+    {
+        var diag = Assert.Single(Foreign("""
+            module Test.Foreign
+            union Other {
+              Nix
+            }
+            union Ev {
+              Reset
+            }
+            type EvA: Ev
+            pure Handle(evt: EvA): Integer {
+              return match evt {
+                Other.Nix => 1
+                _ => 0
+              };
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, diag.Code);
+        // The message names the UNION the alias renames, not the alias: that is
+        // the domain whose variants the arm had to come from.
+        Assert.Equal(
+            "Pattern 'Nix' is a variant of 'Other', not of 'Ev' — the declared union of match "
+            + "subject 'evt'. The arm can never match; name a variant of 'Ev' or remove it.",
+            diag.Message);
+        Assert.Equal(11, diag.Location.Line);
+        Assert.Equal(5, diag.Location.Column);
+    }
+
+    [Fact]
+    public void AliasChainedSubject_WalksEveryHop()
+    {
+        var diag = Assert.Single(Foreign("""
+            module Test.Foreign
+            union Other {
+              Nix
+            }
+            union Ev {
+              Reset
+            }
+            type EvA: Ev
+            type EvB: EvA
+            pure Handle(evt: EvB): Integer {
+              return match evt {
+                Other.Nix => 1
+                _ => 0
+              };
+            }
+            """));
+
+        Assert.Equal(DiagnosticCodes.ForeignUnionVariantPattern, diag.Code);
+        // The WHOLE message: a substring leaves the rest of it free to mutate,
+        // and reaching 'Ev' through BOTH hops is exactly what this test claims.
+        Assert.Equal(
+            "Pattern 'Nix' is a variant of 'Other', not of 'Ev' — the declared union of match "
+            + "subject 'evt'. The arm can never match; name a variant of 'Ev' or remove it.",
+            diag.Message);
+    }
+
+    [Fact]
+    public void AliasTypedSubject_WithItsOwnUnionsVariant_StaysSilent()
+    {
+        // The SILENCE twin of the two fires above: the alias renames the union,
+        // so its own variants are exactly the legal patterns. Without this, a
+        // rule that resolved the chain but compared against the wrong domain
+        // would pass both fire tests and refuse every legal alias match.
+        Assert.Empty(Analyze("""
+            module Test.Foreign
+            union Other {
+              Nix
+            }
+            union Ev {
+              Reset
+              Bumped(Amount: Integer)
+            }
+            type EvA: Ev
+            pure Handle(evt: EvA): Integer {
+              return match evt {
+                Reset => 1
+                Ev.Bumped(a) => a
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void AliasOverAPrimitive_IsNotAUnion_AndStaysSilent()
+    {
+        // The chain ends in `Integer`, which is no variant domain, so the walk
+        // resolves nothing and the predicate arms are judged by nobody here.
+        Assert.Empty(Analyze("""
+            module Test.Foreign
+            union Other {
+              Nix
+            }
+            type Level: Integer
+            pure Handle(n: Level): Integer {
+              return match n {
+                >= 10 => 1
                 _ => 0
               };
             }

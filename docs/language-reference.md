@@ -2343,6 +2343,23 @@ pure DiscountTier(amount: Money): String {
 }
 ```
 
+**Aliased subjects.** A subject typed by a constrained alias is matched in the domain the alias renames. Over a primitive base that means the predicate and literal patterns above compare against the base value; over a **union** base it means the union's variants are the subject's patterns, in every spelling — bare, union-qualified, positional, and named-record — and through a chain of aliases:
+
+```trulic ignore
+union Status { Draft, Active(Level: Integer) }
+type StatusAlias: Status
+
+match s {                      // s: StatusAlias
+  Draft => 0                   // Status's variants are StatusAlias's patterns
+  Active(k) => k
+  _ => -1
+}
+```
+
+The same holds for an alias over an `error` union and for an alias-typed `table` column.
+
+**One boundary, and it is not a matching one.** Matching resolves through as many alias hops as the chain has, but a **value** cannot yet be produced for a type more than one hop from its base: C# does not chain user-defined implicit conversions, so passing `Status.Draft` where a `type SB: SA` over `type SA: Status` is required fails with a raw `CS1503` from the host compiler. Measured identical for an ordinary call argument with no `match` anywhere, so the limit constrains **construction**, not matching — but it is reached by a two-hop match in practice, because the `verify` rows that would exercise one have to construct the subject. Tracked as `#630`.
+
 **Ordered first-match.** Arms evaluate strictly top-to-bottom and the **first** arm whose pattern matches — and whose guard, if any, holds — wins; no later arm is consulted. This one rule governs *every* arm, guarded or not:
 
 - An arm's **pattern is tested first, then its guard**. A guard (`when cond`) is an ordinary boolean expression over the values the pattern bound; it never re-selects the arm, it only vetoes it.
@@ -2422,13 +2439,13 @@ match n {
 
 | subject type | closed by |
 | :--- | :--- |
-| a union or error union | an unguarded **total** arm for every variant |
+| a union or error union — including an alias of one, `type Doc: DocStatus` | an unguarded **total** arm for every variant (an error union's *effective* variants, so an injected `InvalidState` must be covered too) |
 | `Boolean` (including an alias of it, `type Flag: Boolean`) | unguarded `true` **and** `false` |
 | any other resolved type — `Integer`, `String`, `Decimal`, a shape or entity, and fields thereof | an unguarded `_` only; literal arms cannot cover an open domain |
 
 There the rule is sound in both directions: a genuine gap fires, a genuine cover stays silent.
 
-Every other subject is **skipped**, not guessed at — a computed subject (`match (x > 0)`), a call result (`match StatusOf(n)`), a `let` binding, or a union reached only through an alias (`type Doc: DocStatus`), whose variants are deliberately not enumerated. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.**
+Every other subject is **skipped**, not guessed at — a computed subject (`match (x > 0)`), a call result (`match StatusOf(n)`), or a `let` binding. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.**
 
 The restriction is not an oversight. The subject's union cannot be recovered from the arm names, because two modules identical but for one type name can present the same arm names over the same visible unions while one match is total and the other is not:
 
@@ -2480,9 +2497,30 @@ match evt {                    // evt: Ev
 }
 ```
 
-The arm can never match, so the branch is dead in a way the tiers cannot see through: the verification tier types `amount` from `Other` (an `Integer`, though `Ev.Bumped` carries a `String`) and reports a green `Verified` for an obligation no execution reaches. It is refused with `TRULIC2098` (error, non-overridable), naming the variant, the union it belongs to, and the subject's union. A pattern naming a variant that exists nowhere, and a qualifier naming a shape or an alias rather than a union, are left alone.
+The arm can never match, so the branch is dead in a way the tiers cannot see through: the verification tier types `amount` from `Other` (an `Integer`, though `Ev.Bumped` carries a `String`) and reports a green `Verified` for an obligation no execution reaches. It is refused with `TRULIC2098` (error, non-overridable), naming the variant, the union it belongs to, and the subject's union. A qualifier naming a shape or an alias rather than a union is left alone.
 
-Like `TRULIC2097` it fires only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. That restriction has a stated cost here, because the rule is a *gate* rather than a repair: the verification tier still types the bindings from the pattern's own qualifier, so where the subject does not pin — a call result, an un-annotated `let`, an alias over the union — the arm stays undiagnosed and the program reaches the host compiler with the same error the code exists to replace.
+**A pattern from no union at all.** The sibling case is a pattern naming a variant *nothing* declares — a typo, or a variant that was renamed:
+
+```trulic ignore
+union Other { Nix }
+union Shape { Circle(Radius: Integer), Point }
+
+match s {                      // s: Shape
+  Bogus => 1                   // TRULIC2100 — 'Shape' has no 'Bogus'
+  Other.Ghost => 2             // TRULIC2100 — nor has 'Other' a 'Ghost'
+  _ => 0
+}
+```
+
+`Other` has to be declared for the second arm to be refused: the qualifier must resolve to a union the module can see, or there is no declaration to read the claim off and the pattern is left to the host compiler.
+
+This arm is equally dead, and codegen lowered the name verbatim, so the author saw only a raw host error over generated code they never wrote. It is refused with `TRULIC2100` (error, non-overridable), naming the pattern and the union it answers to: its own qualifier when it carries one, the subject's union when it is bare. The two codes **partition** the space of patterns the subject's union does not declare — a name some visible union declares is `TRULIC2098`, a name none declares is `TRULIC2100` — so exactly one fires per pattern and neither ever states an ownership claim that is not backed by a declaration.
+
+Both fire only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. An **alias over a union** does pin: the alias renames the union, so its subject admits exactly that union's variants, and the chain is walked to reach them (the same resolution the value rule below uses). Where the subject genuinely does not pin — a call result, an un-annotated `let` — the arm stays undiagnosed and the program reaches the host compiler with the same error the codes exist to replace; for `TRULIC2098` that gap has an extra cost, because the rule is a *gate* rather than a repair and the verification tier still types the bindings from the pattern's own qualifier.
+
+**Identity is the declaration, not the name.** A qualifier resolves in the module that writes it, while an alias-typed subject resolves in the module that declared the alias, so the two can reach *different* unions that share a simple name — a dependency's `Status` reached through an alias, and an unrelated `Status` imported from elsewhere. Both codes compare declaring module plus name, so such an arm is refused rather than mistaken for a match on the subject's own union, and both unions are then written module-qualified: re-qualifying cannot help when the spelling is already right and the declaration is wrong. This reaches a bare pattern as readily as a qualified one: a module can hold only one `Status` in its own vocabulary — a second is refused, `TRULIC2003` against a local declaration and `TRULIC2082` between two imports — but the subject need not come from that vocabulary at all, so a consumer's own `Status` and a dependency's `Status` reached through an imported alias meet in one comparison.
+
+Both are checked in every expression an emitter lowers, not only in executable code: function bodies and `check` clauses, transition arrows, projection `init` and handler bodies, and also `proof` / `conjecture` rows, `verify` inputs, and `example` values — including on a declaration that lowers no executable code at all, such as a shape with examples and no functions. A `proof` row's `forall` binding declares its type, so a pattern there is checked like one in a body; a `verify` input or an `example` value is a closed expression with nothing in scope, so its subject can only be a variant literal, which does not type today (that limitation is `#646`, and it is why patterns there stay undiagnosed).
 
 The same rule reaches a transition arrow whose target is qualified with a foreign union (`Draft => Other.Active`), reported under the arrow's own code `TRULIC2006`.
 

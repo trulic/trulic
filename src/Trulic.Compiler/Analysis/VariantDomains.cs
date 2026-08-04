@@ -102,6 +102,170 @@ internal sealed class VariantDomainIndex
 }
 
 /// <summary>
+/// The module prefixes a qualified reference may carry inside one module, each
+/// mapped to the module it BINDS. Three families, and they do NOT all
+/// correspond to a <c>SymbolTable</c> spelling:
+/// <list type="bullet">
+///   <item>An import's ALIAS — <c>import.Alias</c>, or the last path segment
+///   when none is written, so the IMPLICIT alias a plain
+///   <c>import Probe.Lib</c> creates (<c>Lib</c>) is a spelling like any other.
+///   This is the one family <c>SymbolTable.ImportFrom</c> also binds; it
+///   computes the same <c>Alias ?? last segment</c> and registers
+///   <c>{alias}.{member}</c> as a qualified TYPE name.</item>
+///   <item>An import's full MODULE PATH (<c>Gamma.Other</c>). The symbol table
+///   does not bind this at all — <c>AddImportedTypes</c> registers under the
+///   alias only, so <c>ResolveType("Gamma.Other.Ev")</c> is null.</item>
+///   <item>The module's OWN name, for its own declarations. The symbol table
+///   has no counterpart either; <c>Register</c> binds bare names.</item>
+/// </list>
+/// The last two are deliberately wider than the table, and the reason they are
+/// safe is that they are wider in SYNTAX only, never in VISIBILITY: a prefix
+/// here is a MODULE reference rather than a type spelling (the emitter has
+/// accepted a module path in that position since #624), and every family runs
+/// through the same member filter, so a name the import hides is bound by none
+/// of them. <c>ImportBindingsAgreementTests</c> pins each family against the
+/// table — agreement where it exists, and both asymmetries as decisions on the
+/// record.
+/// <para>
+/// This exists because a prefix and the owner it qualifies must be resolved as
+/// a PAIR. Validating the prefix as a STRING and then resolving the owner name
+/// independently lets the two answer about different modules: with
+/// <c>import Gamma.Other { Helper }</c> and a local <c>Ev</c>,
+/// <c>Gamma.Other.Ev.Started</c> passes a string check (the module path is
+/// real) while the bare <c>Ev</c> resolves to the LOCAL declaration — so a
+/// reference to a union the module cannot legally see was silently re-rooted
+/// onto one it can, compiling clean and selecting the wrong arm. Consulting the
+/// binding for both halves is what stops them disagreeing.
+/// </para>
+/// <para>
+/// A prefix two imports could claim is POISONED rather than resolved
+/// first-wins: nothing determines which module the author meant, and taking one
+/// would state a binding that was never established.
+/// </para>
+/// </summary>
+internal sealed class ImportBindings
+{
+    private const string Ambiguous = "\0ambiguous";
+
+    /// <summary>Keyed by the SPELLING an author writes — <c>(prefix, member)</c>
+    /// — because that is the granularity the binding actually has.</summary>
+    private readonly Dictionary<(string Prefix, string Member), string> _declaringModuleByQualifiedName;
+
+    private ImportBindings(Dictionary<(string Prefix, string Member), string> byQualifiedName)
+    {
+        _declaringModuleByQualifiedName = byQualifiedName;
+    }
+
+    internal static ImportBindings For(
+        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    {
+        var bound = new Dictionary<(string, string), string>();
+
+        void BindMembers(string prefix, ModuleDecl target, HashSet<string>? nameFilter)
+        {
+            if (string.IsNullOrEmpty(prefix))
+                return;
+            foreach (var member in DeclaredTypeNames(target))
+            {
+                if (nameFilter is not null && !nameFilter.Contains(member))
+                    continue;
+                var key = (prefix, member);
+                if (bound.TryGetValue(key, out var existing))
+                {
+                    // Only a collision on the SAME member is undetermined.
+                    if (!string.Equals(existing, target.Name, StringComparison.Ordinal))
+                        bound[key] = Ambiguous;
+                    continue;
+                }
+                bound[key] = target.Name;
+            }
+        }
+
+        BindMembers(module.Name, module, nameFilter: null);
+        if (moduleLookup is not null)
+        {
+            foreach (var import in module.Imports)
+            {
+                if (!moduleLookup.TryGetValue(import.ModulePath, out var imported)
+                    || ReferenceEquals(imported, module))
+                    continue;
+                var nameFilter = import.TypeList.Count > 0
+                    ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                    : null;
+                BindMembers(import.ModulePath, imported, nameFilter);
+                // The alias SymbolTable.ImportFrom binds: the written one, or
+                // the module path's last segment when none is written.
+                var alias = string.IsNullOrEmpty(import.Alias)
+                    ? LastSegment(import.ModulePath)
+                    : import.Alias!;
+                BindMembers(alias, imported, nameFilter);
+            }
+        }
+
+        return new ImportBindings(bound);
+    }
+
+    /// <summary>
+    /// The TYPE-namespace names a module declares — the same set
+    /// <c>SymbolTable.Register</c> puts in the type namespace. Written as a
+    /// switch over the declaration list rather than an <c>OfType</c> sweep:
+    /// this is a NAME question, and the variant-ownership ratchet reserves the
+    /// enumeration idiom for consumers that read variants.
+    /// </summary>
+    private static IEnumerable<string> DeclaredTypeNames(ModuleDecl module)
+    {
+        foreach (var decl in module.Declarations)
+        {
+            var name = decl switch
+            {
+                ShapeDecl s => s.Name,
+                EntityDecl e => e.Name,
+                UnionDecl u => u.Name,
+                ErrorDecl er => er.Name,
+                TraitDecl t => t.Name,
+                TypeAliasDecl a => a.Name,
+                TagDecl g => g.Name,
+                _ => null,
+            };
+            if (name is not null)
+                yield return name;
+        }
+    }
+
+    private static string LastSegment(string path)
+    {
+        var index = path.LastIndexOf('.');
+        return index < 0 ? path : path.Substring(index + 1);
+    }
+
+    /// <summary>The module <c>prefix.member</c> denotes, or null when the pair
+    /// names nothing this module can see — or when two imports claim it.</summary>
+    internal string? Bind(string prefix, string member) =>
+        _declaringModuleByQualifiedName.TryGetValue((prefix, member), out var target)
+        && !string.Equals(target, Ambiguous, StringComparison.Ordinal)
+            ? target
+            : null;
+
+    /// <summary>
+    /// Whether a pattern's module prefix and the module that DECLARED its owner
+    /// are the same — the one question both the analyzer and the emitter ask
+    /// before treating a qualified pattern as naming the owner it appears to.
+    /// A null <paramref name="prefix"/> (the unqualified <c>Union.Variant</c>
+    /// form) carries no claim and is always accepted; a null
+    /// <paramref name="declaringModule"/> means the owner's origin is unknown,
+    /// so a prefix cannot be confirmed against it and is refused.
+    /// </summary>
+    internal bool PrefixNames(string? prefix, string? member, string? declaringModule)
+    {
+        if (prefix is null)
+            return true;
+        if (member is null || declaringModule is null)
+            return false;
+        return string.Equals(Bind(prefix, member), declaringModule, StringComparison.Ordinal);
+    }
+}
+
+/// <summary>
 /// The single owner of "does this variant name exist / who owns it / what is
 /// its payload" (#613). Three PRs in a row fixed a consumer that answered that
 /// question from raw declarations where it needed the effective set, or from
@@ -128,6 +292,146 @@ internal static class VariantDomains
     /// symbol-keyed and a name-keyed lookup of <c>ExternFault</c> compare
     /// equal.</summary>
     internal const string BuiltInModule = "builtin";
+
+    /// <summary>
+    /// TERMINATION IS CYCLE DETECTION, not a depth cap. Every iteration either
+    /// returns or adds a new <c>(name, scope)</c> pair to <c>visited</c>, and
+    /// both components are drawn from the finite set of declarations in the
+    /// analysis set — so the walk halts on every input, including a chain that
+    /// is pathologically long but acyclic.
+    /// <para>
+    /// A hop cap used to sit here as well, and it was a defect rather than
+    /// belt-and-braces. Unifying the emitter's previously uncapped walk onto
+    /// this one imported the cap, and past it an ACYCLIC chain silently
+    /// truncated: measured, a 33-hop chain passed `compile check` and emitted
+    /// C# that failed with CS0103, because the union stopped resolving and the
+    /// arms went unqualified while the subject was still unwrapped. That is the
+    /// exact invariant this rule exists to protect, so the cap is gone rather
+    /// than documented — a depth limit is defensible, silently miscompiling
+    /// past it is not (#592 review round 19).
+    /// </para>
+    /// </summary>
+
+    /// <summary>
+    /// The variant domain a TYPE NAME denotes, following alias chains: a
+    /// refined alias RENAMES its base, so <c>type StatusAlias: Status</c>
+    /// denotes exactly <c>Status</c>'s variant domain, and a chain of aliases
+    /// denotes the domain at its end.
+    /// <para>
+    /// This owns TWO rules, not one. TERMINATION — cycle detection, with no
+    /// depth cap, the destination always inspected, and the hop count. And
+    /// SCOPE CONTINUATION — each hop after the first resolves in the module that
+    /// DECLARED the alias just followed, which the walk enforces by CHOOSING THE
+    /// LOOKUP rather than by handing the scope to one lambda and hoping.
+    /// </para>
+    /// <para>
+    /// THE SCOPE IS NOT A PARAMETER A CONSUMER MAY DISCARD. It used to be: one
+    /// <c>step(name, scopeModule)</c>, and a lambda that wrote <c>_</c> for the
+    /// second argument silently resolved every hop in the CONSUMER's table.
+    /// Measured (#592 review round 21), that is a live correctness divergence,
+    /// not a theoretical one — see the remarks on
+    /// <c>TransitionAnalyzer.ResolveAliasChain</c> for the two faces and the
+    /// module shape that reaches them. So the walk takes TWO lookups:
+    /// <paramref name="stepAtHome"/> for a hop in the consuming module's own
+    /// scope, and <paramref name="stepInDeclaringModule"/> for a hop that has
+    /// left it, which is handed a NON-NULL module name it cannot mistake for
+    /// home. A consumer with no cross-scope lookup passes null and the walk
+    /// DECLINES at the boundary. Declining is correct; silently re-resolving
+    /// somewhere else is not, and that option no longer exists.
+    /// </para>
+    /// <para>
+    /// Scope continuation lives here because it did not, and the same defect
+    /// then appeared in four consumers one at a time: an import filter answers
+    /// "what may the consumer SPELL", and each consumer independently let it
+    /// gate "how does a visible type UNFOLD". Once <c>SA</c> is visible, the
+    /// union it renames is an internal property of <c>SA</c> and the consumer's
+    /// import list has no vote on it. Threading the scope through the owner
+    /// makes that a parameter a consumer must answer rather than a rule it must
+    /// rediscover. <c>AliasWalkConvergenceTests</c> is the safety net beside it:
+    /// it freezes the owner's call sites and, per file, the number of alias
+    /// traversals and domain lookups, so a new walk fails the build whether it
+    /// lands in a new file or inside one already listed. It is a TEXTUAL gate
+    /// with a stated residual — it is not what makes the rule hold, and it
+    /// documents its own limits; read it before relying on it.
+    /// </para>
+    /// <para>
+    /// Either lookup answers with the domain the name denotes in the scope it
+    /// was asked about, or the base AND DECLARING MODULE of the alias it names.
+    /// The cycle key is the <c>(name, scope)</c> pair, so the same name in two
+    /// scopes is two distinct hops.
+    /// <paramref name="consumingModule"/> is the module doing the resolving:
+    /// the walk uses it to canonicalise a hop that stays at home back to the
+    /// null spelling, so one scope can never be keyed two ways — and so an alias
+    /// declared at home routes to <paramref name="stepAtHome"/> rather than
+    /// being treated as foreign. Pass null when the consumer has no module
+    /// identity (a synthetic fixture).
+    /// </para>
+    /// <para>
+    /// <paramref name="aliasHops"/> is the number of hops ACTUALLY WALKED — the
+    /// number of <c>.Value</c> unwraps the emitted C# needs to get from the
+    /// alias struct to whatever the chain ends at. It is reported whether or not
+    /// a domain resolved, so a consumer that only wants the chain length (the
+    /// emitter's primitive-alias unwrap) can use this same walk instead of
+    /// keeping a second one.
+    /// </para>
+    /// <typeparam name="TDomain">What the consumer's lookup yields — the shared
+    /// <see cref="VariantDomain"/> for the symbol-table consumers, or a
+    /// consumer-local record where the walk feeds code generation.</typeparam>
+    /// </summary>
+    internal static TDomain? ResolveThroughAliases<TDomain>(
+        string typeName,
+        string? consumingModule,
+        Func<string, (TDomain? Domain, TypeRef? AliasBase, string? DeclaringModule)> stepAtHome,
+        Func<string, string, (TDomain? Domain, TypeRef? AliasBase, string? DeclaringModule)>?
+            stepInDeclaringModule,
+        out int aliasHops)
+        where TDomain : class
+    {
+        if (stepAtHome is null) throw new ArgumentNullException(nameof(stepAtHome));
+
+        aliasHops = 0;
+        var name = typeName;
+        string? scopeModule = null;
+        var visited = new HashSet<(string Name, string? Scope)>();
+        while (true)
+        {
+            if (!visited.Add((name, scopeModule)))
+                return null;                                  // cycle
+            // The destination is ALWAYS inspected. WHICH lookup inspects it is
+            // the walk's decision, not the consumer's: a hop that has left the
+            // consuming module can only be answered by a lookup that was told
+            // WHERE, and a consumer that has none stops here rather than
+            // resolving the name somewhere it does not belong.
+            if (scopeModule is not null && stepInDeclaringModule is null)
+                return null;
+            var (domain, aliasBase, declaringModule) = scopeModule is null
+                ? stepAtHome(name)
+                : stepInDeclaringModule!(name, scopeModule);
+            if (domain is not null)
+                return domain;
+            if (aliasBase is null)
+                return null;                                  // chain ended at a non-domain
+            // Continue where the alias was WRITTEN, not where it was used —
+            // CANONICALLY. "The consuming module's own scope" is spelled null,
+            // and a consumer that reports its own module by name means the same
+            // thing; leaving both spellings live made the cycle key
+            // non-canonical, so `type A: B; type B: A` in one module walked
+            // (A,null) → (B,M) → (A,M) → (B,M) and reported three hops for two
+            // distinct aliases. Hop count is the emitted `.Value` unwrap depth,
+            // so that is the #620 failure class the walk exists to close.
+            //
+            // Collapsing on NAME alone would be wrong in the other direction: a
+            // chain may legitimately revisit a name in a DIFFERENT scope — a
+            // consumer alias whose base resolves, one module along, to a
+            // same-named union — and a name-keyed set would call that a cycle
+            // and decline a resolvable chain.
+            scopeModule = string.Equals(declaringModule, consumingModule, StringComparison.Ordinal)
+                ? null
+                : declaringModule;
+            name = aliasBase.Name;
+            aliasHops++;
+        }
+    }
 
     /// <summary>
     /// The union / error a resolved type entry denotes, carrying its EFFECTIVE
@@ -246,6 +550,209 @@ internal static class VariantDomains
         {
             DeclaringModule = BuiltInModule,
         };
+
+    /// <summary>
+    /// The variant domain a type NAME denotes here, following alias chains
+    /// through the single owner.
+    /// <para>
+    /// An alias chain continues in the scope of the module that DECLARED the
+    /// alias, not the consumer's. Once <c>SA</c> is legitimately visible, the
+    /// union it renames is an INTERNAL property of <c>SA</c> — the consumer's
+    /// import list decides what it may SPELL, never how a type it can already
+    /// name unfolds. Resolving every hop in the consumer's scope broke
+    /// <c>import A { SA }</c> over <c>type SA: Status</c>: the walk reached
+    /// <c>Status</c>, the consumer had not imported that name, and the whole
+    /// resolution failed on ordinary alias-based API usage.
+    /// </para>
+    /// <para>
+    /// Visibility is still enforced, one level up: a name the consumer cannot
+    /// spell never reaches here, because its declared type does not resolve at
+    /// all (TRULIC2001).
+    /// </para>
+    /// </summary>
+    internal static VariantDomain? DomainThroughAliases(
+        string typeName,
+        SymbolTable symbols,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        string consumingModule)
+        => DomainThroughAliases(typeName, symbols, moduleLookup, consumingModule, out _);
+
+    /// <summary>
+    /// The same walk, additionally reporting the TERMINAL TYPE NAME when the
+    /// chain resolves but does not end at a variant domain — <c>Integer</c> for
+    /// <c>type Flag: Boolean</c> over a module-private <c>type Boolean: Integer</c>.
+    /// <para>
+    /// THE TERMINAL IS AN ANSWER, NOT AN ABSENCE, and losing that distinction
+    /// was a production defect (#592 review round 24). A caller that reads only
+    /// the domain sees null for two very different situations — "the chain ends
+    /// somewhere that is not a union" and "the chain could not be followed" —
+    /// and the caller that then restarted the walk in the CONSUMER's table
+    /// re-derived, in a scope that cannot see the declaring module's own
+    /// bindings, something this walk had already resolved correctly. Reporting
+    /// the terminal means a caller can refine or confirm what the scoped walk
+    /// found instead of computing it again somewhere weaker.
+    /// </para>
+    /// <para>
+    /// It is set only where the terminal is POSITIVELY established: the name
+    /// binds a non-alias declaration in the scope being asked, or it is a
+    /// built-in name there. A name that simply fails to resolve leaves it null,
+    /// so "could not follow" stays distinguishable from "ended here".
+    /// </para>
+    /// </summary>
+    internal static VariantDomain? DomainThroughAliases(
+        string typeName,
+        SymbolTable symbols,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
+        string consumingModule,
+        out string? terminalName)
+    {
+        var indexCache = new Dictionary<string, VariantDomainIndex>(StringComparer.Ordinal);
+        string? terminal = null;
+
+        var domain = ResolveThroughAliases<VariantDomain>(
+            typeName,
+            consumingModule,
+            stepAtHome: name =>
+            {
+                var entry = symbols.ResolveType(name, includeErrorTypes: true);
+                var found = DomainOf(entry, symbols);
+                if (found is not null)
+                    return (found, null, null);
+                if (entry?.Declaration is TypeAliasDecl alias)
+                    return (null, alias.BaseType, entry.ModuleName);
+                // Resolvable here and not an alias: this is where the chain ends.
+                if (entry is not null)
+                    terminal = name;
+                return (null, null, null);
+            },
+            stepInDeclaringModule: (name, scopeModuleName) =>
+            {
+                // A module the lookup does not carry ends the walk rather than
+                // silently falling back to the consumer's scope.
+                if (!moduleLookup.TryGetValue(scopeModuleName, out var owner))
+                    return (null, null, null);
+                if (!indexCache.TryGetValue(owner.Name, out var index))
+                {
+                    index = BuildIndex(owner, null, moduleLookup);
+                    indexCache[owner.Name] = index;
+                }
+                if (index.DomainOf(name) is { } found)
+                    return (found, null, null);
+                var nextAlias = VisibleAlias(owner, name, moduleLookup);
+                if (nextAlias is not null)
+                    return (null, nextAlias.Value.Base, nextAlias.Value.Declaring.Name);
+                // No domain and no alias in the DECLARING module's scope. If that
+                // scope binds the name at all — its own declaration, or a
+                // built-in it does not shadow — the chain ends here, and saying
+                // so is what stops a caller re-resolving it against a table that
+                // cannot see this scope.
+                // "Is this a built-in" goes through the ONE predicate. Reading
+                // the primitive set alone answered correctly for `Integer` and
+                // wrongly for `List` / `Map` / `Option` / `Result`, which live
+                // in a sibling set — and round 24 had just removed the retry
+                // that used to mask it, so the gap became a production false
+                // negative rather than a harmless omission.
+                if (BindsTypeName(owner, name, moduleLookup)
+                    || SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
+                {
+                    terminal = name;
+                }
+                return (null, null, null);
+            },
+            out _);
+
+        terminalName = domain is null ? terminal : null;
+        return domain;
+    }
+
+    /// <summary>
+    /// The alias <paramref name="name"/> denotes inside
+    /// <paramref name="owner"/>'s own scope — its declarations, then its direct
+    /// imports with their selective lists honoured — together with the module
+    /// that declared it, so the walk knows where to continue next.
+    /// </summary>
+    private static (TypeRef Base, ModuleDecl Declaring)? VisibleAlias(
+        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        foreach (var decl in owner.Declarations)
+        {
+            if (decl is TypeAliasDecl a && string.Equals(a.Name, name, StringComparison.Ordinal))
+                return (a.BaseType, owner);
+        }
+
+        foreach (var import in owner.Imports)
+        {
+            if (!moduleLookup.TryGetValue(import.ModulePath, out var imported)
+                || ReferenceEquals(imported, owner))
+                continue;
+            if (import.TypeList.Count > 0 && !import.TypeList.Contains(name))
+                continue;
+            foreach (var decl in imported.Declarations)
+            {
+                if (decl is TypeAliasDecl a && string.Equals(a.Name, name, StringComparison.Ordinal))
+                    return (a.BaseType, imported);
+            }
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// Whether <paramref name="owner"/>'s scope binds the TYPE name
+    /// <paramref name="name"/> to a declaration — its own declarations first,
+    /// then its direct imports with their selective lists honoured, exactly the
+    /// visibility <see cref="VisibleAlias"/> walks.
+    /// <para>
+    /// This exists to answer one question: <b>may a built-in name be taken at
+    /// face value inside another module?</b> A built-in is not module-scoped, so
+    /// a consumer's symbol table happily synthesises <c>Integer</c> or
+    /// <c>Boolean</c> for any name it does not itself bind — but a module MAY
+    /// declare a type with a built-in's name (measured: <c>union Boolean
+    /// { Yes No }</c> passes <c>compile check</c>), and then that name means the
+    /// union inside the declaring module and the built-in outside it. Reading
+    /// the built-in there is not a loss of precision, it is a WRONG ANSWER.
+    /// </para>
+    /// <para>
+    /// So the built-in is accepted only where this returns false, and a caller
+    /// without the declaring module's declarations cannot ask at all and must
+    /// decline (#592 review round 23).
+    /// </para>
+    /// </summary>
+    internal static bool BindsTypeName(
+        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        if (owner.Declarations.Any(d => DeclaredTypeName(d) == name))
+            return true;
+
+        foreach (var import in owner.Imports)
+        {
+            if (!moduleLookup.TryGetValue(import.ModulePath, out var imported)
+                || ReferenceEquals(imported, owner))
+                continue;
+            if (import.TypeList.Count > 0 && !import.TypeList.Contains(name))
+                continue;
+            if (imported.Declarations.Any(d => DeclaredTypeName(d) == name))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>The type name a declaration binds, or null when it binds none
+    /// (a function, a projection). Kept beside <see cref="BindsTypeName"/>
+    /// rather than folded into it so a new type-carrying declaration kind is a
+    /// one-line addition in an obvious place.</summary>
+    private static string? DeclaredTypeName(AstNode declaration) => declaration switch
+    {
+        ShapeDecl s => s.Name,
+        EntityDecl e => e.Name,
+        UnionDecl u => u.Name,
+        ErrorDecl er => er.Name,
+        TraitDecl t => t.Name,
+        TypeAliasDecl a => a.Name,
+        TagDecl g => g.Name,
+        _ => null,
+    };
 
     /// <summary>
     /// Builds the index for <paramref name="module"/>'s visible scope: its own

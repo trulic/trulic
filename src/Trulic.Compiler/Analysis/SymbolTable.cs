@@ -39,11 +39,48 @@ public sealed class SymbolTable
         "ExternFault"
     };
 
-    // Generic container types recognised without explicit declaration.
-    private static readonly HashSet<string> BuiltInGenericNames = new()
-    {
-        "List", "Map", "Option", "Result"
-    };
+    /// <summary>
+    /// Generic container types recognised without explicit declaration, WITH
+    /// their arity — one table, because the arity is the only thing that made
+    /// them a separate set in the first place.
+    /// <para>
+    /// <c>TypeChecker</c> used to keep its own <c>name switch { "List" => 1, … }</c>
+    /// beside a comment reading "Mirrors SymbolTable.BuiltInGenericNames". A
+    /// mirror is a correspondence, and a correspondence needs either enforcement
+    /// or a test that can observe it breaking; that one had neither, and the
+    /// test round 25 added to defend it could only probe names still present in
+    /// the set — so a case left behind for a removed container was unreachable
+    /// (#592 review round 26). Deriving the names FROM the arity table removes
+    /// the correspondence instead of asserting it: there is nothing left to
+    /// drift.
+    /// </para>
+    /// </summary>
+    internal static readonly IReadOnlyDictionary<string, int> BuiltInGenericArities =
+        new Dictionary<string, int>(System.StringComparer.Ordinal)
+        {
+            ["List"] = 1,
+            ["Option"] = 1,
+            ["Map"] = 2,
+            ["Result"] = 2,
+        };
+
+    /// <summary>
+    /// The declared arity of <paramref name="name"/>, or 0 when it is not a
+    /// built-in generic container.
+    /// <para>
+    /// This lives HERE, beside the table, because <c>TypeChecker</c>'s copy
+    /// could not be defended. A mirror became a lookup in round 26, and a
+    /// lookup still left a private method that could reacquire a stale case for
+    /// a renamed container — verified: adding <c>name == "Seq" ? 1 : …</c> to it
+    /// passed every test, because a name no set holds is a name no derived sweep
+    /// can think to probe. There is no method left to hold one.
+    /// </para>
+    /// </summary>
+    internal static int BuiltInGenericArityOf(string name) =>
+        BuiltInGenericArities.TryGetValue(name, out var arity) ? arity : 0;
+
+    private static readonly HashSet<string> BuiltInGenericNames =
+        new(BuiltInGenericArities.Keys, System.StringComparer.Ordinal);
 
     private readonly Dictionary<string, SymbolEntry> _types = new();
     private readonly Dictionary<string, SymbolEntry> _functions = new();
@@ -303,14 +340,59 @@ public sealed class SymbolTable
         if (_types.TryGetValue(name, out var entry))
             return entry;
 
-        if (BuiltInTypeNames.Contains(name) || BuiltInGenericNames.Contains(name))
-            return new SymbolEntry(name, new BuiltInMarker(name), "builtin");
-
-        if (includeErrorTypes && BuiltInErrorNames.Contains(name))
+        if (IsBuiltInTypeName(name, includeErrorTypes))
             return new SymbolEntry(name, new BuiltInMarker(name), "builtin");
 
         return null;
     }
+
+    /// <summary>
+    /// THE ONE PREDICATE for "does this name denote a built-in type", over
+    /// every set that holds one. <paramref name="includeErrorTypes"/> admits the
+    /// rejects-context-only error names, matching
+    /// <see cref="ResolveType(string, bool)"/>.
+    /// <para>
+    /// The sets are split because they answer DIFFERENT questions and a
+    /// consumer sometimes needs one of them specifically: the generics carry
+    /// ARITY (<c>TypeChecker.BuiltInGenericArity</c>) where the scalars have
+    /// none, and the error names are only nameable in a <c>rejects</c> clause.
+    /// Membership is not one of those questions. Asking it against a single set
+    /// is how a predicate comes to be right about <c>Integer</c> and wrong about
+    /// <c>List</c> — measured (#592 review round 25): an alias over
+    /// <c>List&lt;Integer&gt;</c> left an alias-walk terminal unset, the subject
+    /// went untyped, and TRULIC2097 was skipped on a guarded non-total match, so
+    /// a false guard reached the generated non-exhaustive-match throw.
+    /// </para>
+    /// <para>
+    /// So new call sites ask HERE. A site that genuinely needs one set — arity,
+    /// or the completion list's curated subset — is a named asymmetry with a
+    /// reason at the site, not a default. <c>BuiltInNameSetTests</c> derives its
+    /// coverage from the sets themselves rather than listing names, so a set
+    /// gaining a member cannot leave this predicate behind.
+    /// </para>
+    /// </summary>
+    internal static bool IsBuiltInTypeName(string name, bool includeErrorTypes = false) =>
+        BuiltInTypeNames.Contains(name)
+        || BuiltInGenericNames.Contains(name)
+        || (includeErrorTypes && BuiltInErrorNames.Contains(name));
+
+    /// <summary>Every built-in type name, for consumers that need the NAMES
+    /// rather than the predicate — the "did you mean?" candidate list, and the
+    /// tests that derive their axis from the sets.
+    /// <para>
+    /// DISTINCT, because the sets overlap: <c>ExternFault</c> is both a
+    /// primitive-table name and the sole rejects-context error name, so a plain
+    /// concat offered it twice and the undefined-type diagnostic listed it twice
+    /// as a suggestion. Round 25's test could not see that — it compared this
+    /// accessor against itself through two <c>ToHashSet</c> calls, which erased
+    /// the duplicate on both sides (#592 review round 26).
+    /// </para>
+    /// </summary>
+    internal static IEnumerable<string> AllBuiltInTypeNames(bool includeErrorTypes = false) =>
+        (includeErrorTypes
+            ? BuiltInTypeNames.Concat(BuiltInGenericNames).Concat(BuiltInErrorNames)
+            : BuiltInTypeNames.Concat(BuiltInGenericNames))
+        .Distinct(System.StringComparer.Ordinal);
 
     /// <summary>Resolve a function name. Returns null when not found.</summary>
     public SymbolEntry? ResolveFunction(string name)
@@ -354,12 +436,11 @@ public sealed class SymbolTable
     /// </summary>
     public IReadOnlyList<string> TypeNameCandidates(bool includeErrorTypes = false)
     {
-        var candidates = new List<string>(_types.Count + BuiltInTypeNames.Count + BuiltInGenericNames.Count);
-        candidates.AddRange(_types.Keys);
-        candidates.AddRange(BuiltInTypeNames);
-        candidates.AddRange(BuiltInGenericNames);
-        if (includeErrorTypes)
-            candidates.AddRange(BuiltInErrorNames);
+        // A NAMED ASYMMETRY: this needs the NAMES, not the predicate, so it
+        // enumerates — but through the same accessor, so a set gaining a member
+        // reaches the suggestions and the predicate together.
+        var candidates = new List<string>(_types.Keys);
+        candidates.AddRange(AllBuiltInTypeNames(includeErrorTypes));
         return candidates;
     }
 

@@ -113,6 +113,21 @@ public class IndexRegistryConvergenceTests
             "which variants does this union name", true,
             "a raw emission-side map; VariantOwnershipRatchetTests freezes that the EFFECTIVE-variant "
             + "question goes to VariantDomains instead"),
+        ["_domainsByModule"] = new(
+            "one variant-domain index per FOREIGN module, built on demand by DomainsVisibleIn",
+            "as VariantDomains.BuildIndex for that module — ITS own declarations and direct imports",
+            "what does this name denote in the module that declared the last link of an alias chain",
+            true,
+            "a per-scope cache, not a scope of its own: the consuming module is deliberately NOT "
+            + "in it and answers from _variantDomains instead, so one module cannot have two "
+            + "differently-built indexes"),
+        ["_moduleLookup"] = new(
+            "every module in the compilation, by name — the same map the caller passes or one "
+            + "built from allModules",
+            "none, deliberately",
+            "which ModuleDecl does this module NAME refer to", true,
+            "a name resolver, not a visibility scope: filtering it would silently end a chain at a "
+            + "module the consumer cannot import, which is the whole class of defect #643 was"),
         ["_transitionFieldRefs"] = new(
             "field names referenced by the transitions block being lowered", "none",
             "is this bare name a transition subject field", true,
@@ -128,6 +143,11 @@ public class IndexRegistryConvergenceTests
             "module + direct imports, type list honoured", "shape / entity / trait declarations",
             "what fields does this type have", true,
             "the filter IS the question — a declaration kind with no fields cannot answer it"),
+        ["scopeLookup"] = new(
+            "as _moduleLookup, which it is assigned to", "as _moduleLookup",
+            "as _moduleLookup — plus the ImportBindings the pattern position reads", true,
+            "materialised once so _importBindings and _moduleLookup cannot derive the same "
+            + "fallback differently"),
         ["variantDomains"] = new(
             "as _variantDomains, which it is assigned to", "as _variantDomains",
             "as _variantDomains", false,
@@ -227,7 +247,7 @@ public class IndexRegistryConvergenceTests
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("RewriteModuleCore", 11)]
+    [InlineData("RewriteModuleCore", 13)]
     [InlineData("InferEmits", 7)]
     public void TheIndexAcquisitionCount_MatchesTheRegistry(string method, int registered)
     {

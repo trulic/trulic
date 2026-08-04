@@ -323,12 +323,54 @@ internal static class ExpressionTypes
         _ => null,
     };
 
+    /// <summary>
+    /// The MODULE PREFIX a qualified pattern carries — the segments to the left
+    /// of the owner segment <see cref="PatternUnionOwner"/> returns, joined with
+    /// <c>.</c> — or null when it carries none (<c>Union.Variant</c>,
+    /// <c>Union.Variants.Variant</c>, or an unqualified pattern).
+    /// <para>
+    /// <see cref="PatternUnionOwner"/> DISCARDS this prefix, which is safe only
+    /// for a consumer that treats an unresolvable owner as "nothing to say".
+    /// It is not safe for one that makes a CLAIM about the owner: over
+    /// <c>Gamma.Other.Ev.Missing</c> the owner reads as <c>Ev</c>, which
+    /// resolves to whatever <c>Ev</c> the consuming module happens to see — a
+    /// different declaration from the one the author spelled. A consumer that
+    /// names the owner in a diagnostic must check this prefix first and decline
+    /// when it does not name a module in scope, or it reports about a type the
+    /// source never referenced. The emitter applies the same rule when deciding
+    /// whether to re-root a pattern (<c>UfcsRewriter.HasVisibleQualifier</c>),
+    /// so the two stay in step.
+    /// </para>
+    /// </summary>
+    public static string? PatternOwnerPrefix(AstNode pattern) => pattern switch
+    {
+        CallExpr { Target: { } target } => PatternOwnerPrefix(target),
+        ConstructExpr ctor => QualifiedPrefix(ctor.Type.Name.Split('.')),
+        QualifiedIdentifierExpr q => QualifiedPrefix(q.Parts),
+        _ => null,
+    };
+
     private static string? QualifiedOwner(IReadOnlyList<string> parts)
     {
-        if (parts.Count < 2) return null;
+        var index = OwnerIndex(parts);
+        return index < 0 ? null : parts[index];
+    }
+
+    private static string? QualifiedPrefix(IReadOnlyList<string> parts)
+    {
+        var index = OwnerIndex(parts);
+        return index <= 0 ? null : string.Join(".", parts.Take(index));
+    }
+
+    /// <summary>The index of the owner segment, or -1 when the pattern names
+    /// none. Shared so the owner and its prefix can never disagree about where
+    /// the split is.</summary>
+    private static int OwnerIndex(IReadOnlyList<string> parts)
+    {
+        if (parts.Count < 2) return -1;
         if (parts[parts.Count - 2] == "Variants")
-            return parts.Count >= 3 ? parts[parts.Count - 3] : null;
-        return parts[parts.Count - 2];
+            return parts.Count >= 3 ? parts.Count - 3 : -1;
+        return parts.Count - 2;
     }
 
     /// <summary>

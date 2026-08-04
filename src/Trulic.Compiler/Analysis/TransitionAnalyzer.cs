@@ -9,6 +9,55 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 public static class TransitionAnalyzer
 {
+    /// <summary>
+    /// The module set and the module being analysed, for the alias walk's
+    /// declaring-scope hand-off. Held in thread-local state rather than threaded
+    /// through twelve signatures — but ESTABLISHED PER CALL by
+    /// <see cref="AliasContext"/>, never merely set.
+    /// <para>
+    /// Setting it in the module entry point alone left it populated afterwards,
+    /// so a standalone-declaration analysis on the same thread read the PREVIOUS
+    /// call's module set and could resolve an alias against stale ASTs — an
+    /// analysis result that depends on call ORDER. That is the CLI-vs-LSP
+    /// divergence class: the language server reuses threads and analyses
+    /// standalone declarations constantly.
+    /// </para>
+    /// </summary>
+    [ThreadStatic]
+    private static IReadOnlyDictionary<string, ModuleDecl>? _moduleLookup;
+
+    [ThreadStatic]
+    private static string? _consumingModule;
+
+    /// <summary>
+    /// Establishes the alias walk's context for one analysis and restores
+    /// whatever was there before. EVERY public entry point that can reach
+    /// <see cref="ResolveSubjectDomain"/> opens one — the module overload with
+    /// its module set, the standalone overloads with none — so an entry point's
+    /// answer never depends on what ran before it on this thread. Save/restore
+    /// rather than clear, so nesting (a module analysis that reaches a
+    /// per-declaration helper) cannot truncate the outer context.
+    /// </summary>
+    private readonly struct AliasContext : IDisposable
+    {
+        private readonly IReadOnlyDictionary<string, ModuleDecl>? _previousLookup;
+        private readonly string? _previousModule;
+
+        internal AliasContext(IReadOnlyDictionary<string, ModuleDecl>? lookup, string? consumingModule)
+        {
+            _previousLookup = _moduleLookup;
+            _previousModule = _consumingModule;
+            _moduleLookup = lookup;
+            _consumingModule = consumingModule;
+        }
+
+        public void Dispose()
+        {
+            _moduleLookup = _previousLookup;
+            _consumingModule = _previousModule;
+        }
+    }
+
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
         ShapeDecl shape, SymbolTable symbols) =>
         CheckExhaustivenessCore("shape", shape.Name, shape.Fields, shape.Transitions, symbols);
@@ -247,28 +296,39 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// Follows a type-alias chain to a union declaration, or null when the
-    /// chain does not end at one. Bounded by a visited set so a cyclic alias
-    /// (reported elsewhere) terminates.
+    /// Follows a type-alias chain to the union declaration it renames, or null
+    /// when the chain cannot be followed to one from here. Used only to enrich
+    /// TRULIC2065's message: the transitions block is refused either way, and
+    /// the union this finds decides whether the author reads "of type 'SA',
+    /// which is an alias of union 'Status'" or the plain "which is not a union".
+    /// <para>
+    /// Naming a union is an OWNERSHIP CLAIM, so the walk shares
+    /// <see cref="ScopedStep{T}"/> rather than resolving stray hops in the
+    /// consumer's table — which is how rounds 11-12 came to print "'Archived' is
+    /// a variant of 'Status', not of 'Status'". Under the shared step a foreign
+    /// same-named union is refused and the message stays plain, while an alias
+    /// whose base IS the declaring module's own union resolves normally.
+    /// </para>
+    /// <para>
+    /// Round 21 passed <c>null</c> here instead, which declines on every
+    /// cross-module alias. Measured (round 22), that was over-conservative in a
+    /// way the reasoning missed: the collision case was checked and the ORDINARY
+    /// case — an unfiltered import where the base union is plainly visible and
+    /// nothing is ambiguous — was not. It cost the message its union name there
+    /// too, and "which is not a union" reads as a contradiction of this
+    /// compiler's own alias semantics, under which an alias of a union is
+    /// exactly what TRULIC2097/2098/2100 and the emitter treat as union-typed.
+    /// </para>
     /// </summary>
     private static UnionDecl? ResolveThroughAliases(string typeName, SymbolTable symbols)
     {
-        var visited = new HashSet<string>(StringComparer.Ordinal);
-        var current = typeName;
-        while (visited.Add(current))
-        {
-            switch (symbols.ResolveType(current)?.Declaration)
-            {
-                case UnionDecl union:
-                    return union;
-                case TypeAliasDecl alias:
-                    current = alias.BaseType.Name;
-                    continue;
-                default:
-                    return null;
-            }
-        }
-        return null;
+        var step = ScopedStep<UnionDecl>(symbols, (entry, _) => entry.Declaration as UnionDecl);
+        return VariantDomains.ResolveThroughAliases<UnionDecl>(
+            typeName,
+            consumingModule: symbols.ModuleName,
+            stepAtHome: name => step(name, null),
+            stepInDeclaringModule: (name, scopeModule) => step(name, scopeModule),
+            out _);
     }
 
     // -----------------------------------------------------------------------
@@ -1139,9 +1199,16 @@ public static class TransitionAnalyzer
     /// </para>
     /// </summary>
     public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
-        ModuleDecl module, SymbolTable symbols)
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules = null)
     {
         var diagnostics = new List<Diagnostic>();
+        // The alias walk continues in the module that DECLARED each alias, so
+        // it needs the module set. Absent it (single-module tooling) the walk
+        // stops at the first hop it cannot resolve locally, which is the
+        // behaviour it had before.
+        using var context = allModules is null
+            ? new AliasContext(null, null)
+            : new AliasContext(UfcsRewriter.BuildModuleLookup(allModules), module.Name);
         // Roots are disjoint by construction (a body, a check condition, a
         // rejects payload, a transition target are distinct subtrees), so no
         // match is visited twice.
@@ -1158,6 +1225,9 @@ public static class TransitionAnalyzer
         FunctionDecl func, SymbolTable symbols)
     {
         var diagnostics = new List<Diagnostic>();
+        // No module set: this overload analyses a standalone declaration, and
+        // must answer the same whether or not a module analysis ran before it.
+        using var context = new AliasContext(null, null);
         var paramTypes = FieldScope(func.Params.Select(p => (p.Name, p.Type.Name)));
         foreach (var root in FunctionCodeRoots(func))
             CheckMatchesIn(root, paramTypes, symbols, diagnostics);
@@ -1175,6 +1245,9 @@ public static class TransitionAnalyzer
         ProjectionDecl projection, SymbolTable symbols)
     {
         var diagnostics = new List<Diagnostic>();
+        // No module set: this overload analyses a standalone declaration, and
+        // must answer the same whether or not a module analysis ran before it.
+        using var context = new AliasContext(null, null);
         CheckMatchesIn(projection.InitBlock, ProjectionScope(projection, null), symbols, diagnostics);
         foreach (var handler in projection.Handlers)
             CheckMatchesIn(handler.Body, ProjectionScope(projection, handler), symbols, diagnostics);
@@ -1191,6 +1264,9 @@ public static class TransitionAnalyzer
         IReadOnlyList<CheckClause> checks, IReadOnlyList<FieldDecl> fields, SymbolTable symbols)
     {
         var diagnostics = new List<Diagnostic>();
+        // No module set: this overload analyses a standalone declaration, and
+        // must answer the same whether or not a module analysis ran before it.
+        using var context = new AliasContext(null, null);
         var fieldTypes = FieldScope(fields.Select(f => (f.Name, f.Type.Name)));
         foreach (var root in CheckClauseRoots(checks))
             CheckMatchesIn(root, fieldTypes, symbols, diagnostics);
@@ -1459,16 +1535,17 @@ public static class TransitionAnalyzer
     /// or null when it cannot — in which case TRULIC2097 is skipped rather than
     /// approximated.
     /// <para>
-    /// One source for variants: the union <see cref="ResolveMatchSubject"/>
-    /// pinned from the subject's own declared type, which carries the EFFECTIVE
-    /// error variants. A union or error reached ONLY by walking an alias chain
-    /// (<c>type Doc: DocStatus</c>) is declined — see the comment at that branch.
+    /// Two sources for variants, both effective sets from the variant-domain
+    /// owner: the union <see cref="ResolveMatchSubject"/> pinned from the
+    /// subject's own declared type, and — since #620 made such subjects lower —
+    /// the union reached by walking an alias chain (<c>type Doc: DocStatus</c>),
+    /// which the alias renames.
     /// <para>
-    /// The alias chain is still walked, but for the domain rather than the
-    /// variants: it resolves the declared type to its base so a subject can be
-    /// recognised as Boolean (<c>type Flag: Boolean</c>, whose <c>true</c>/
-    /// <c>false</c> pair genuinely closes a match) or as some other closed/open
-    /// domain, where only an unguarded wildcard closes.
+    /// The alias chain is walked for the non-union domain too: it resolves the
+    /// declared type to its base so a subject can be recognised as Boolean
+    /// (<c>type Flag: Boolean</c>, whose <c>true</c>/<c>false</c> pair genuinely
+    /// closes a match) or as some other closed/open domain, where only an
+    /// unguarded wildcard closes.
     /// </para>
     /// <para>
     /// There is deliberately no third, inferential source. An earlier revision
@@ -1490,7 +1567,61 @@ public static class TransitionAnalyzer
         if (declared is null)
             return null;
 
+        // THE UNION HALF, through the shared resolver — which continues each
+        // hop in the module that DECLARED the alias. Resolving downstream hops
+        // in the CONSUMER's table meant `import A.Lib { SA }` over
+        // `type SA: Status` failed at the `Status` hop (intentionally absent
+        // from the consumer), so a guarded non-total match over `SA` missed
+        // TRULIC2097 — while the emitter, which resolves that same subject in
+        // `A.Lib`, emitted a switch that falls through and throws
+        // `InvalidOperationException("Non-exhaustive match")` at run time.
+        // Measured by execution, not inferred.
+        if (_moduleLookup is not null && _consumingModule is not null)
+        {
+            var viaOwner = VariantDomains.DomainThroughAliases(
+                declared, symbols, _moduleLookup, _consumingModule, out var scopedTerminal);
+            if (viaOwner is not null)
+            {
+                return new SubjectDomain(
+                    viaOwner.EffectiveVariants.Select(v => v.Name).ToList(), IsBoolean: false);
+            }
+
+            // NEVER RESTART A WALK A STRONGER SCOPE ALREADY FINISHED. The scoped
+            // walk sees each hop in the module that DECLARED it; the consumer's
+            // table cannot. When it reports a terminal, the chain resolved and
+            // simply does not end at a union — that is an ANSWER, and re-deriving
+            // it below would ask a weaker scope the same question.
+            //
+            // Measured (#592 review round 24): `type Boolean: Integer` private to
+            // a dependency, plus `type Flag: Boolean`, with `Boolean` hidden from
+            // the consumer. The scoped walk correctly reaches `Integer`; the
+            // restart resolved `Boolean` to the BUILT-IN, round 23's shadowing
+            // check saw the dependency's own `Boolean` and declined the lot, and
+            // the subject came back untyped. TRULIC2097 was lost ON THE PIPELINE
+            // for an open guarded numeric match, so uncovered values reached the
+            // generated non-exhaustive-match throw at run time — a false negative
+            // in production, strictly worse than the false positive round 23 fixed.
+            //
+            // A terminal of null still means "could not follow", which declines.
+            return scopedTerminal is null
+                ? null
+                : new SubjectDomain(
+                    VariantNames: null,
+                    IsBoolean: string.Equals(scopedTerminal, "Boolean", StringComparison.Ordinal));
+        }
+
+        // NO MODULE SET: the consumer's table is the whole scope available, and
+        // DECLINE, do not guess. A chain this path cannot follow to its end —
+        // because it leaves the one module scope available here, or because it
+        // cycles — leaves the subject NOT POSITIVELY TYPED, and the contract of
+        // this method is to answer null there. Falling back to the name as
+        // written was not the conservative direction it was documented as: an
+        // alias name resolves to a TypeAliasDecl, `DomainOf` returns null, and
+        // the terminal below reports an OPEN non-Boolean domain, which is what
+        // makes TRULIC2097 fire.
         var baseName = ResolveAliasChain(declared, symbols);
+        if (baseName is null)
+            return null;
 
         // Prefer the pinned subject when it names this same type: it carries the
         // EFFECTIVE error variants (extern faults, the injected InvalidState),
@@ -1502,25 +1633,24 @@ public static class TransitionAnalyzer
         if (entry is null)
             return null;
 
-        // A union/error reached only by walking an ALIAS chain is deliberately
-        // NOT enumerated here (#598 review). ResolveMatchSubject returns null for
-        // a TypeAliasDecl, so the effective-variant path above never engages, and
-        // reading `ErrorDecl.Variants` raw would miss the injected InvalidState
-        // and extern faults — concluding "total" for a match that is not, which
-        // is the exact failure class this round removed everywhere else.
+        // A union/error reached by walking an ALIAS chain is enumerated HERE,
+        // through the variant-domain owner (#613) so the EFFECTIVE set — extern
+        // faults, the injected InvalidState — is what closes the match. Reading
+        // `ErrorDecl.Variants` raw instead would under-report the domain and
+        // conclude "total" for a match that is not.
         //
-        // Rather than mirror ExternContracts.GetEffectiveErrorVariants here and
-        // keep it in lockstep forever, the question is declined: an alias-typed
-        // union subject does not compile at all today (`match d { Draft => … }`
-        // over `type Doc: DocStatus` emits "The name 'Draft' does not exist in
-        // the current context", at base and at head), so this source could only
-        // ever answer about code Trulic cannot emit. Skipping costs a true
-        // positive on unemittable code and removes a latent false negative.
-        // If that lowering is fixed (tracked with #602, the sibling
-        // alias/emitter gap), enumerate the union HERE via the effective-variant
-        // helper — do not reintroduce raw variants.
-        if (entry.Declaration is UnionDecl or ErrorDecl)
-            return null;
+        // This declined until #620. The recorded reason was that an alias-typed
+        // union subject did not compile at all, so the source could only ever
+        // answer about code Trulic cannot emit. #620 makes every alias-typed
+        // subject spelling lower and execute, which spends that justification
+        // and turns the decline into a live hole: measured, the alias twin of a
+        // guarded-and-open match now compiles clean and throws at run time when
+        // the guard is false, while its DIRECT union twin is refused here.
+        if (VariantDomains.DomainOf(entry, symbols) is { } aliasedDomain)
+        {
+            return new SubjectDomain(
+                aliasedDomain.EffectiveVariants.Select(v => v.Name).ToList(), IsBoolean: false);
+        }
 
         return new SubjectDomain(
             VariantNames: null,
@@ -1528,23 +1658,145 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// Walks a type name through its alias chain to the base. Mirrors
-    /// <c>ModuleAnalysis.ResolveBaseTypeName</c>, which is not reachable from
-    /// this phase (it carries a <see cref="SymbolTable"/>, not a
-    /// <c>ModuleAnalysis</c>), including its bounded-depth defence — cycles are
-    /// rejected by the semantic analyzer, so the bound is belt-and-braces.
+    /// Walks a type name through its alias chain to the base, for the paths
+    /// with no module set — the standalone overloads, and the module overload
+    /// called without <c>allModules</c>. Those paths hold exactly ONE symbol
+    /// table, so a hop that must be resolved in some OTHER module's scope is a
+    /// question they cannot answer; returns null when the chain reaches one.
+    /// <para>
+    /// It used to answer anyway. The step ignored the scope the owner threads it
+    /// and resolved every hop in the consumer's table, and a same-named union
+    /// reachable there — but not the one the chain actually renames — silently
+    /// took over. That is not a spelling <c>SymbolTable</c> refuses: an
+    /// intermediate module imports <c>Status</c> SELECTIVELY and does not
+    /// re-export it (<c>AddImportedTypes</c> takes only the source's OWN
+    /// declarations), so the consumer's unfiltered import of that module brings
+    /// the alias chain and NOT its base, leaving room for an unrelated
+    /// <c>Status</c> from a third module with no TRULIC2003/2082 collision to
+    /// report. Measured at 2, 32, 33 and 64 hops — the divergence never depended
+    /// on chain length — with both faces live:
+    /// </para>
+    /// <list type="table">
+    ///   <item><term>real union wider</term><description>standalone and
+    ///   module-without-<c>allModules</c> stayed silent while the module
+    ///   pipeline reported TRULIC2097 — a MISSED refusal</description></item>
+    ///   <item><term>consumer's union wider</term><description>both reported
+    ///   TRULIC2097 while the pipeline accepted — a FALSE, non-overridable
+    ///   refusal of legal code, from the diagnostic this PR added</description></item>
+    /// </list>
+    /// <para>
+    /// The consumer's table CAN answer a foreign hop in one case, and it is not
+    /// a guess: when the entry it binds was itself DECLARED in that module. A
+    /// module's own declaration wins in its own scope (an import colliding with
+    /// it is refused, TRULIC2003), so the two bindings provably agree.
+    /// Anything else stops the walk. Built-ins are exempt because they are not
+    /// module-scoped — <c>Integer</c> denotes the same thing in every module, and
+    /// treating <c>type Flag: Boolean</c> in a dependency as unfollowable would
+    /// lose the Boolean-domain terminal for no benefit.
+    /// </para>
+    /// <para>
+    /// Termination is the owner's cycle detection, with no depth cap on either
+    /// side; a cycle yields null and the caller declines.
+    /// </para>
     /// </summary>
-    private static string ResolveAliasChain(string typeName, SymbolTable symbols)
+    private static string? ResolveAliasChain(string typeName, SymbolTable symbols)
     {
-        var current = typeName;
-        for (var i = 0; i < 32; i++)
-        {
-            if (symbols.ResolveType(current)?.Declaration is not TypeAliasDecl alias)
-                break;
-            current = alias.BaseType.Name;
-        }
-        return current;
+        var step = ScopedStep<string>(symbols, (_, name) => name);
+        return VariantDomains.ResolveThroughAliases<string>(
+            typeName,
+            consumingModule: symbols.ModuleName,
+            stepAtHome: name => step(name, null),
+            stepInDeclaringModule: (name, scopeModule) => step(name, scopeModule),
+            out _);
     }
+
+    /// <summary>
+    /// THE ONE SCOPE-VALIDATED HOP the no-module-set paths share. Both callers
+    /// hold a single symbol table, so a hop that has left the consuming module
+    /// is a question about another module's scope — and this table can answer it
+    /// in exactly one case, which is not a guess: when the entry it binds was
+    /// itself DECLARED in that module. A module's own declaration wins in its
+    /// own scope (an import colliding with it is refused, TRULIC2003), so the
+    /// two bindings provably agree. Every other case stops the walk.
+    /// <para>
+    /// Built-ins are exempt because they are not module-scoped: <c>Integer</c>
+    /// denotes the same thing everywhere, and treating <c>type Flag: Boolean</c>
+    /// in a dependency as unfollowable would lose the Boolean-domain terminal
+    /// for nothing.
+    /// </para>
+    /// <para>
+    /// It is ONE method because round 21 wrote the rule twice and the second
+    /// copy was a bare <c>null</c> — a decline. That is safe (an
+    /// under-approximation never asserts anything false) and it is not free: it
+    /// silently cost the TRULIC2065 message its union name on EVERY cross-module
+    /// alias, including the ordinary unfiltered import where nothing whatsoever
+    /// is ambiguous. Sharing the step makes the two sites agree by construction
+    /// instead of by review.
+    /// </para>
+    /// <param name="terminal">What a non-alias destination yields — the name for
+    /// the exhaustiveness fallback, the declaration for the message walk. Null
+    /// means "not a destination I want", which ends the walk with no result.</param>
+    /// </summary>
+    private static Func<string, string?, (T? Terminal, TypeRef? AliasBase, string? DeclaringModule)>
+        ScopedStep<T>(SymbolTable symbols, Func<SymbolEntry, string, T?> terminal)
+        where T : class
+    {
+        return (name, scopeModule) =>
+        {
+            var entry = symbols.ResolveType(name, includeErrorTypes: true);
+            if (entry is null)
+                return (null, null, null);
+            if (scopeModule is not null
+                && !string.Equals(entry.ModuleName, scopeModule, StringComparison.Ordinal)
+                && !BuiltInSurvivesIn(scopeModule, name, entry))
+            {
+                return (null, null, null);
+            }
+            return entry.Declaration is TypeAliasDecl alias
+                ? (null, alias.BaseType, entry.ModuleName)
+                : (terminal(entry, name), null, null);
+        };
+    }
+
+    /// <summary>
+    /// Whether a BUILT-IN entry the consumer's table synthesised may be taken at
+    /// face value inside <paramref name="scopeModule"/> — the one exception to
+    /// the declared-there rule, and only when it is POSITIVELY established.
+    /// <para>
+    /// Round 21 wrote this as a flat exemption on the reasoning that built-ins
+    /// are not module-scoped. The names are not, but the BINDINGS are: a module
+    /// may declare a type with a built-in's name — measured, <c>union Boolean
+    /// { Yes No }</c> passes <c>compile check</c> — and <see cref="SymbolTable"/>
+    /// only falls back to the built-in for a name its own table does not hold.
+    /// So a consumer that never imported the shadowing union got the built-in,
+    /// the exemption waved it through, and a legal union-exhaustive match over
+    /// <c>type Flag: Boolean</c> took a false, non-overridable TRULIC2097 while
+    /// the module pipeline accepted it (#592 review round 23).
+    /// </para>
+    /// <para>
+    /// A blanket decline was NOT the answer, and the measurement is why: the
+    /// pipeline falls through to this walk whenever a chain ends at a primitive
+    /// (<see cref="VariantDomains.DomainThroughAliases"/> yields no domain
+    /// there), so declining would have silently dropped the Boolean and
+    /// open-primitive domain terminals for every cross-module alias IN
+    /// PRODUCTION — trading a rare false positive for a broad true-negative.
+    /// </para>
+    /// <para>
+    /// Instead the two cases are DISTINGUISHED where the evidence exists. With
+    /// the module set the declaring module's own declarations and imports settle
+    /// it outright. Without it — the standalone overloads and the module
+    /// overload called without <c>allModules</c> — nothing here can prove either
+    /// way, so it declines, and those paths lose the primitive terminal for
+    /// cross-module aliases. That is a deliberate under-approximation on paths
+    /// production does not take, and it keeps the fallback's output a SUBSET of
+    /// the pipeline's, which is the ordering round 21 established.
+    /// </para>
+    /// </summary>
+    private static bool BuiltInSurvivesIn(string scopeModule, string name, SymbolEntry entry) =>
+        string.Equals(entry.ModuleName, VariantDomains.BuiltInModule, StringComparison.Ordinal)
+        && _moduleLookup is not null
+        && _moduleLookup.TryGetValue(scopeModule, out var owner)
+        && !VariantDomains.BindsTypeName(owner, name, _moduleLookup);
 
     /// <summary>
     /// The source text of a match subject for diagnostics: a bare name
@@ -1650,10 +1902,24 @@ public static class TransitionAnalyzer
 
                 // A second distinct superset union makes the subject ambiguous —
                 // suppress rather than pick one. `AllTypes` can yield the same
-                // declaration twice (bare + alias-qualified name), so compare by
-                // union name before declaring ambiguity.
-                if (onlyCandidate is not null &&
-                    !string.Equals(onlyCandidate.Name, candidate.Name, StringComparison.Ordinal))
+                // declaration twice (bare + alias-qualified name), which must
+                // dedupe rather than read as ambiguity.
+                //
+                // `SameAs` (declaring module + name), not a name comparison:
+                // two DIFFERENT declarations sharing a simple name must count
+                // as ambiguous, so the inference declines instead of silently
+                // attributing the match to a union the author never named.
+                //
+                // Behaviour is unchanged today, and for a reason specific to
+                // this loop: BOTH compared domains come from the same
+                // `symbols.AllTypes` — one module's own name table — where a
+                // second same-named type is refused (TRULIC2003 against a local
+                // declaration, TRULIC2082 between two imports). That is NOT the
+                // pattern rule's situation, where the subject arrives from
+                // another module's scope through an alias and the pair really
+                // can straddle two declarations. So this states the intent
+                // rather than fixing a live defect.
+                if (onlyCandidate is not null && !onlyCandidate.SameAs(candidate))
                     return null;
                 onlyCandidate = candidate;
             }

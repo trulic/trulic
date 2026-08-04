@@ -9,8 +9,6 @@ alias-chain/unfiltered-import | expected=legal actual=invariant-violation [CS150
 exhaustive/boolean-literals/integer-subject | expected=rejected actual=invariant-violation [CS0029] | #642
 exhaustive/integer-literals/no-catch-all | expected=rejected actual=clean | #599
 exhaustive/option-of-boolean/some-none | expected=legal actual=invariant-violation [CS0103, CS0426, CS8505] | #637
-invalid-pattern/unknown-variant/bare | expected=rejected actual=invariant-violation [CS0103] | #592
-invalid-pattern/unknown-variant/positional | expected=rejected actual=invariant-violation [CS0103, CS0246] | #592
-pattern/alias-of-union/bare-nullary | expected=legal actual=invariant-violation [CS0103] | #620
+pattern/alias-chain-of-union/bare-nullary | expected=legal actual=invariant-violation [CS1503] | #630
 scope/shape-check-clause/bare-nullary | expected=legal actual=invariant-violation [CS0841] | #621
 value/alias-qualified-value/same-union | expected=legal actual=invariant-violation [CS0117] | #629

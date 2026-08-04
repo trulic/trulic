@@ -1,0 +1,569 @@
+using System.Text;
+using System.Text.RegularExpressions;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// Architecture ratchet for the alias walk (#620 review rounds 3-6).
+///
+/// <para>"Follow a type-alias chain to what it renames" acquired a defect four
+/// times in four consecutive review rounds, each in a DIFFERENT consumer, each
+/// the same idea: an import filter answers "what may the consumer SPELL", and
+/// each consumer independently let it gate "how does a visible type UNFOLD".
+/// The fourth was found only because a reviewer went looking; the pattern was
+/// consumers being discovered one at a time.</para>
+///
+/// <para><c>VariantDomains.ResolveThroughAliases</c> now owns BOTH termination
+/// and scope continuation, so a consumer receives the scope as a parameter
+/// rather than rediscovering the rule. This test freezes two lists: every call
+/// site of the owner, and every file that both traverses aliases and resolves a
+/// variant domain — the two things a fifth consumer would have to do.</para>
+///
+/// <para>WHAT IT CATCHES, verified by simulating each shape rather than
+/// reasoning about it: a new file that walks aliases to a domain; and a new walk
+/// added INSIDE an already-listed file, including the map-based spelling that
+/// calls neither the owner nor anything new — that one moves the domain-lookup
+/// count and fails, which a file-level membership check could not see.</para>
+///
+/// <para>WHAT IT DOES NOT CATCH, and will not be chased further: a walk that
+/// reuses an EXISTING <c>DomainOf</c> call site in an already-listed file and
+/// never names <c>BaseType</c> itself moves no count. It also cannot judge
+/// whether a listed call site uses the scope CORRECTLY. Both halves must appear
+/// in one file to trip it at all.</para>
+///
+/// <para>PROPORTION. This is a safety net, not the fix. The fix is that
+/// <c>VariantDomains.ResolveThroughAliases</c> owns scope continuation, so a
+/// consumer receives the scope as a parameter instead of rediscovering the rule,
+/// and it is pinned by tests that EXECUTE. Two successive review rounds found
+/// holes in this gate by attacking it directly — an effective technique, and
+/// also a measure of how much attack surface any textual gate has. A third hole
+/// should be answered by narrowing the claim again, not by widening the
+/// signatures until the allow-list is meaningless.</para>
+/// </summary>
+public class AliasWalkConvergenceTests
+{
+    /// <summary>
+    /// The scanned project set, DERIVED rather than enumerated: every directory
+    /// under <c>src/</c> that holds a <c>.csproj</c>, minus test projects, which
+    /// are excluded by a stated predicate and not by absence from a list.
+    /// <para>
+    /// A hand-written array was wrong TWICE for the same reason — it listed four
+    /// projects, then six, and still missed <c>Trulic.Benchmarks</c> — while
+    /// `EveryOwnerCallSite_IsOnTheFrozenList` quantified over all of them.
+    /// CLAUDE.md's rule is the general form: <em>a convergence gate must DERIVE
+    /// its axis, not enumerate it; when a gate needs manual extension to see a
+    /// new case, that gate is the next bug.</em> A project added to the repo is
+    /// now scanned without anyone remembering to add it.
+    /// </para>
+    /// <para>
+    /// Test projects are excluded because the gate freezes PRODUCTION walk
+    /// sites; fixtures legitimately mention alias and domain vocabulary, and
+    /// counting them would make the allow-list churn on every test edit. That is
+    /// a predicate with a reason, which the rule allows — unlike silence.
+    /// </para>
+    /// </summary>
+    private static IEnumerable<string> ScannedProjects()
+    {
+        var src = Path.Combine(GoldenFile.RepoRoot(), "src");
+        foreach (var dir in Directory.GetDirectories(src).OrderBy(d => d, StringComparer.Ordinal))
+        {
+            var name = Path.GetFileName(dir);
+            if (name.Contains(".Tests", StringComparison.Ordinal))
+                continue;
+            if (!Directory.EnumerateFiles(dir, "*.csproj").Any())
+                continue;
+            yield return "src/" + name;
+        }
+    }
+
+    /// <summary>The derivation is itself pinned: the scan must see the projects
+    /// a reader expects and must NOT see the test projects. Without this, a
+    /// predicate that accidentally matched everything — or nothing — would make
+    /// the gate silently vacuous rather than loudly wrong.</summary>
+    [Fact]
+    public void ScannedProjects_IsDerivedFromTheRepo_AndExcludesTestsOnly()
+    {
+        var scanned = ScannedProjects().ToList();
+
+        Assert.Contains("src/Trulic.Compiler", scanned);
+        Assert.Contains("src/Trulic.Benchmarks", scanned);
+        Assert.Contains("src/Trulic.SourceGenerator", scanned);
+        Assert.DoesNotContain(scanned, p => p.Contains(".Tests", StringComparison.Ordinal));
+
+        // Every non-test project directory under src/ that has a project file.
+        var expected = Directory.GetDirectories(Path.Combine(GoldenFile.RepoRoot(), "src"))
+            .Where(d => !Path.GetFileName(d).Contains(".Tests", StringComparison.Ordinal))
+            .Where(d => Directory.EnumerateFiles(d, "*.csproj").Any())
+            .Select(d => "src/" + Path.GetFileName(d))
+            .OrderBy(p => p, StringComparer.Ordinal)
+            .ToList();
+        Assert.Equal(expected, scanned);
+    }
+
+    /// <summary>
+    /// AN ALLOW-LIST ENTRY'S REASON IS WRITTEN AGAINST THE OWNER'S CONTRACT,
+    /// so changing that contract expires every reason at once. Round 19 removed
+    /// the owner's depth cap and re-read none of them; "this walk keeps its own
+    /// bound" was a fair judgement while the owner also bounded, and a different
+    /// judgement afterwards. `TransitionAnalyzer`'s fallback stayed capped, and
+    /// a legal program behind 33 aliases took a false, non-overridable
+    /// TRULIC2097 from the standalone entry points while the module pipeline
+    /// accepted it (round 20).
+    /// <para>
+    /// The gate cannot catch that — these entries are human judgements, which is
+    /// the point of them. So the rule is procedural: <b>when
+    /// <c>ResolveThroughAliases</c>'s termination, scoping or return contract
+    /// changes, re-read every reason below and say whether it still holds.</b>
+    /// A settled-looking list is exactly what stops people looking.
+    /// </para>
+    /// </summary>
+    private const string AllowListReasonsExpireWithTheOwnersContract = "";
+
+    /// <summary>
+    /// Every production call site of the owner, with the number each file
+    /// currently contains and why it walks. Asserted EXACTLY, so the list
+    /// ratchets in both directions.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, (int Sites, string Reason)> AllowedCallers =
+        new Dictionary<string, (int, string)>(StringComparer.Ordinal)
+        {
+            ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
+                (2, "the owner's own definition, plus DomainThroughAliases — the shared "
+                    + "symbol-table resolver both analyzers call rather than each writing a walk"),
+            ["src/Trulic.Compiler/Analysis/TypeChecker.ForeignVariantValues.cs"] =
+                (2, "TRULIC2099's target side: one walk in the current module's scope, one in a "
+                    + "dependency's, both handing off per hop"),
+            ["src/Trulic.Compiler/Analysis/UfcsRewriter.cs"] =
+                (1, "code gen: ONE walk, and it runs at index-build time. BuildVisibleAliasIndex "
+                    + "unfolds each visible chain once — per link, in the scope of the module that "
+                    + "declared that link — and records the end and the hop count on the entry, so "
+                    + "the subject's variant domain and the primitive-alias unwrap DEPTH are both "
+                    + "LOOKUPS afterwards rather than two more walks. It fell from 2 to 1 in #638: "
+                    + "the pass supplies only what is genuinely its own, an emitter-side scope "
+                    + "built from declarations with poison-on-conflict, and resolves no TDomain at "
+                    + "all — the answer is the chain's end, captured per hop"),
+            ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
+                (2, "exhaustiveness: the no-module-set fallback that walks a subject's alias "
+                    + "chain to its base name. Routed here in round 20 for TERMINATION, and in "
+                    + "round 21 it stopped discarding the scope: it holds one symbol table, so a "
+                    + "hop that leaves the module is answered only when that table's entry was "
+                    + "DECLARED there, and otherwise declines. Both faces of the discard were "
+                    + "measured — a missed TRULIC2097 and a false non-overridable one — at every "
+                    + "chain length. PLUS the TRULIC2065 message walk, which the round-21 derived "
+                    + "sweep found off the owner entirely: it decides no verdict, but naming a "
+                    + "union is an ownership claim. Round 21 gave it a bare `null` foreign "
+                    + "lookup; round 22 measured that this declines on EVERY cross-module alias, "
+                    + "including the unambiguous unfiltered import, so both now share the same "
+                    + "scope-VALIDATED step — the validation is what closes the same-name "
+                    + "collision, not the decline"),
+        };
+
+    /// <summary>
+    /// Every file that BOTH traverses alias declarations AND resolves a variant
+    /// domain — the two things a first-family walk must do — with the number of
+    /// each signature it currently contains and a reason it is not a
+    /// hand-rolled variant-domain walk.
+    /// <para>
+    /// The axis is the QUESTION, not the spelling. An earlier version keyed on
+    /// "a loop variable reassigned from <c>.BaseType</c>", which is only one way
+    /// to write the walk: <c>IntegerRangeAnalyzer.ResolveBase</c> already
+    /// follows a chain through a PREBUILT MAP, assigning nothing from
+    /// <c>.BaseType</c> in a loop, and an equivalent variant-domain walk would
+    /// have passed unnoticed. Requiring both halves in one file keys on what a
+    /// walk DOES — a base-type walk has no domain lookup, a plain domain lookup
+    /// has no alias traversal, so neither alone lands here.
+    /// </para>
+    /// <para>
+    /// COUNTS, not membership. A file-level Boolean is blind exactly where a
+    /// fifth consumer is most likely to go: <c>TransitionAnalyzer</c> is already
+    /// listed and already contains unrelated traversals and domain lookups, so a
+    /// new map-based walk there would trip nothing — it calls neither the owner
+    /// nor a new file. Counting each signature per file makes that walk move a
+    /// number and fail the build, which is the ratchet
+    /// <see cref="AllowedCallers"/> already had. Both signatures are TOKENS (a
+    /// member access, a call), so they count reliably; "a traversal" as a
+    /// concept does not, which is why the gate counts these and not that.
+    /// </para>
+    /// <para>
+    /// WHAT THIS STILL DOES NOT CATCH, and will not be chased further: a walk
+    /// that reuses an EXISTING <c>DomainOf</c> call site in an already-listed
+    /// file and never names <c>BaseType</c> itself moves no count. A textual
+    /// gate cannot close that. It is a safety net, not the fix — the fix is that
+    /// <see cref="VariantDomains.ResolveThroughAliases"/> owns scope
+    /// continuation, so a consumer receives the scope as a parameter instead of
+    /// rediscovering the rule, and that is pinned by tests which EXECUTE.
+    /// </para>
+    /// </summary>
+    private static readonly Dictionary<string, (int AliasSites, int DomainSites, string Reason)>
+        AllowedDomainWalkers =
+        new(StringComparer.Ordinal)
+        {
+            ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
+                (3, 6, "the owner itself"),
+            ["src/Trulic.Compiler/Analysis/TypeChecker.ForeignVariantValues.cs"] =
+                (3, 3, "routes both walks through the owner; its own remaining loop is "
+                    + "ResolveContainerShape, whose destination is a type carrying TYPE ARGUMENTS, "
+                    + "not a variant domain"),
+            ["src/Trulic.Compiler/Analysis/UfcsRewriter.cs"] =
+                (3, 4, "routes its ONE walk through the owner and keeps none of its own. The three "
+                    + "BaseType mentions are not traversals: two build a single scope level "
+                    + "(BuildAliasScope's visible map and its poison-on-conflict comparison) and "
+                    + "one binds `value` in an alias check clause. Of the four domain lookups, two "
+                    + "are unrelated to aliases (a variant payload's type, and the construction "
+                    + "position's owner segment) and two are the chain's ENDPOINTS — the direct "
+                    + "union hit, and the terminal name resolved in AliasEntry.UltimateOwner's "
+                    + "scope. Both counts rose in #638 because the walk they replaced left"),
+            ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
+                (2, 6, "routes the union half of ResolveSubjectDomain through the owner; its two "
+                    + "remaining walks — the no-module-set exhaustiveness fallback and the "
+                    + "TRULIC2065 message — now share ONE scope-validated hop (ScopedStep), which "
+                    + "is why the traversal count fell from 3 to 2 in round 22. Round 21 had "
+                    + "written that rule twice and the second copy was a bare `null`; sharing it "
+                    + "makes the two agree by construction, and a mutation to the shared check "
+                    + "fails BOTH consumers' tests at once"),
+            ["src/Trulic.Compiler/Analysis/ModuleAnalysis.cs"] =
+                (5, 2, "two SEPARATE questions in one file, not one walk: the base-type family "
+                    + "(ResolveBaseTypeName / AliasChainContains / inherited checks, all ending at a "
+                    + "primitive) and VisibleUnions, which enumerates domains without walking aliases"),
+            ["src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs"] =
+                (1, 1, "alias mentions are declaration-kind switch arms collecting exported names; "
+                    + "the domain lookup is a single DomainOf per declaration, with no chain"),
+            ["src/Trulic.Compiler/CodeGen/ManifestEmitter.cs"] =
+                (1, 1, "alias mentions are an emitted-name index; the domain lookup is a single "
+                    + "BuildIndex(...).DomainOf for one union name"),
+        };
+
+    private static readonly Regex OwnerCall = new(
+        @"ResolveThroughAliases\s*<", RegexOptions.Compiled);
+
+    private static readonly Regex AliasTraversal = new(@"\.BaseType\b", RegexOptions.Compiled);
+    private static readonly Regex DomainLookup = new(@"\bDomainOf\s*\(", RegexOptions.Compiled);
+
+    private static IEnumerable<string> ProductionFiles()
+    {
+        var root = GoldenFile.RepoRoot();
+        foreach (var project in ScannedProjects())
+        {
+            var dir = Path.Combine(root, project);
+            if (!Directory.Exists(dir)) continue;
+            foreach (var file in Directory.EnumerateFiles(dir, "*.cs", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(root, file).Replace('\\', '/');
+                if (rel.Contains("/obj/", StringComparison.Ordinal)
+                    || rel.Contains("/bin/", StringComparison.Ordinal))
+                    continue;
+                yield return rel;
+            }
+        }
+    }
+
+    /// <summary>
+    /// File text with every COMMENT and STRING LITERAL removed, so the counts
+    /// measure code and nothing else. Doc comments describe this rule
+    /// constantly, and an emitted-source string could contain either signature;
+    /// both would be pure false positives, and a gate that fires on prose is one
+    /// people learn to silence.
+    /// <para>
+    /// A declaration still counts as a site — deliberately. Excluding it needs
+    /// pattern-matching on modifiers and return types, which is exactly the
+    /// fragile spelling-based rule this gate moved away from; and adding a
+    /// <c>DomainOf</c> overload to the owner is a change a reviewer should
+    /// glance at anyway. So the numbers below are "declarations plus calls", and
+    /// an overload moves one by design rather than by accident.
+    /// </para>
+    /// </summary>
+    private static string CodeOf(string path)
+    {
+        var text = File.ReadAllText(path);
+        var sb = new StringBuilder(text.Length);
+        var i = 0;
+        while (i < text.Length)
+        {
+            var c = text[i];
+
+            if (c == '/' && i + 1 < text.Length && text[i + 1] == '/')
+            {
+                while (i < text.Length && text[i] != '\n') i++;
+                continue;
+            }
+
+            if (c == '/' && i + 1 < text.Length && text[i + 1] == '*')
+            {
+                i += 2;
+                while (i + 1 < text.Length && !(text[i] == '*' && text[i + 1] == '/')) i++;
+                i = Math.Min(i + 2, text.Length);
+                continue;
+            }
+
+            // Raw string literal: an opening run of three or more quotes is
+            // closed by a run of the same length.
+            if (c == '"' && i + 2 < text.Length && text[i + 1] == '"' && text[i + 2] == '"')
+            {
+                var quotes = 0;
+                while (i + quotes < text.Length && text[i + quotes] == '"') quotes++;
+                var fence = new string('"', quotes);
+                i += quotes;
+                var end = text.IndexOf(fence, i, StringComparison.Ordinal);
+                i = end < 0 ? text.Length : end + quotes;
+                continue;
+            }
+
+            if (c == '@' && i + 1 < text.Length && text[i + 1] == '"')
+            {
+                i += 2;
+                while (i < text.Length)
+                {
+                    if (text[i] != '"') { i++; continue; }
+                    if (i + 1 < text.Length && text[i + 1] == '"') { i += 2; continue; }
+                    i++;
+                    break;
+                }
+                continue;
+            }
+
+            if (c is '"' or '\'')
+            {
+                var quote = c;
+                i++;
+                while (i < text.Length)
+                {
+                    if (text[i] == '\\') { i += 2; continue; }
+                    if (text[i] == quote) { i++; break; }
+                    i++;
+                }
+                continue;
+            }
+
+            sb.Append(c);
+            i++;
+        }
+
+        return sb.ToString();
+    }
+
+    private static void AssertFrozen(
+        IReadOnlyDictionary<string, (int Sites, string Reason)> allowed,
+        Regex signature,
+        string what)
+    {
+        var root = GoldenFile.RepoRoot();
+        var found = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        foreach (var rel in ProductionFiles())
+        {
+            // ONE stripper for BOTH frozen signatures. Counting doc comments
+            // out but leaving `//` comments and emitted-source string literals
+            // in would make this half of the gate answer a different question
+            // from the other half, and the claim "the counts read code" true of
+            // neither reliably.
+            var count = signature.Count(CodeOf(Path.Combine(root, rel)));
+            if (count > 0) found[rel] = count;
+        }
+
+        var report = new StringBuilder();
+        foreach (var (file, count) in found)
+        {
+            if (!allowed.TryGetValue(file, out var entry))
+            {
+                report.AppendLine($"NEW {what} in '{file}' ({count} site(s)).");
+                report.AppendLine("  -> Route it through VariantDomains.ResolveThroughAliases, which owns");
+                report.AppendLine("     termination AND scope continuation, or add an allow-list entry here");
+                report.AppendLine("     with a reason a reviewer can check.");
+            }
+            else if (entry.Sites != count)
+            {
+                report.AppendLine(
+                    $"COUNT CHANGED for '{file}': allow-list says {entry.Sites}, found {count}.");
+                report.AppendLine($"  Reason on record: {entry.Reason}");
+            }
+        }
+
+        foreach (var (file, entry) in allowed)
+        {
+            if (!found.ContainsKey(file))
+            {
+                report.AppendLine(
+                    $"RETIRED: '{file}' no longer contains a {what} — remove its allow-list entry ({entry.Sites} expected).");
+            }
+        }
+
+        Assert.True(report.Length == 0, $"Alias-walk convergence drifted:\n{report}");
+    }
+
+    [Fact]
+    public void EveryOwnerCallSite_IsOnTheFrozenList() =>
+        AssertFrozen(AllowedCallers, OwnerCall, "call of the alias-walk owner");
+
+    [Fact]
+    public void EveryFileThatCouldHostADomainWalk_IsOnTheFrozenList_WithItsCounts()
+    {
+        var root = GoldenFile.RepoRoot();
+        var found = new SortedDictionary<string, (int Alias, int Domain)>(StringComparer.Ordinal);
+        foreach (var rel in ProductionFiles())
+        {
+            var code = CodeOf(Path.Combine(root, rel));
+            var alias = AliasTraversal.Count(code);
+            var domain = DomainLookup.Count(code);
+            if (alias > 0 && domain > 0)
+                found[rel] = (alias, domain);
+        }
+
+        var report = new StringBuilder();
+        foreach (var (file, counts) in found)
+        {
+            if (!AllowedDomainWalkers.TryGetValue(file, out var entry))
+            {
+                report.AppendLine(
+                    $"NEW file traverses aliases AND resolves a variant domain: '{file}' "
+                    + $"({counts.Alias} traversal(s), {counts.Domain} domain lookup(s)).");
+                report.AppendLine("  -> If it walks a chain to a domain, route it through");
+                report.AppendLine("     VariantDomains.ResolveThroughAliases, which owns termination AND");
+                report.AppendLine("     scope continuation. If the two are unrelated questions that merely");
+                report.AppendLine("     share a file, add an entry here saying so.");
+            }
+            else if (entry.AliasSites != counts.Alias || entry.DomainSites != counts.Domain)
+            {
+                report.AppendLine(
+                    $"COUNT CHANGED for '{file}': allow-list says {entry.AliasSites} traversal(s) / "
+                    + $"{entry.DomainSites} domain lookup(s), found {counts.Alias} / {counts.Domain}.");
+                report.AppendLine("  -> A site was added or removed. If it is a new alias-to-domain walk,");
+                report.AppendLine("     route it through the owner; otherwise update the counts and say why.");
+                report.AppendLine($"  Reason on record: {entry.Reason}");
+            }
+        }
+
+        foreach (var (file, entry) in AllowedDomainWalkers)
+        {
+            if (!found.ContainsKey(file))
+            {
+                report.AppendLine(
+                    $"RETIRED: '{file}' no longer does both — remove its entry "
+                    + $"({entry.AliasSites}/{entry.DomainSites} expected).");
+            }
+        }
+
+        Assert.True(report.Length == 0, $"Alias-walk convergence drifted:\n{report}");
+    }
+
+    [Fact]
+    public void CodeOf_StripsCommentsAndLiterals_SoProseCannotMoveACount()
+    {
+        // The counts are only meaningful if they measure CODE. Every form below
+        // mentions both signatures and must contribute nothing: a gate that
+        // fires when someone writes about the rule in a comment is one that gets
+        // silenced, and the allow-list then means nothing.
+        // Assembled from parts rather than one literal: the fixture must itself
+        // contain a raw string, and nesting those is unreadable.
+        // All THREE frozen signatures, because both gates now share this
+        // stripper: `AssertFrozen` counting `ResolveThroughAliases<` and the
+        // domain-walk gate counting `DomainOf(` / `.BaseType`.
+        const string Both = "DomainOf( and .BaseType and ResolveThroughAliases<";
+        var q = '"';
+        var triple = new string(q, 3);
+        var fixture = string.Join("\n",
+        [
+            $"// {Both} in a line comment",
+            $"/// <summary>{Both} in a doc comment</summary>",
+            $"/* {Both} in a block comment */",
+            "class Sample",
+            "{",
+            $"    const string A = {q}{Both} in a string{q};",
+            $"    const string B = @{q}{Both} verbatim{q};",
+            $"    const string C = {triple}",
+            $"        {Both} raw",
+            $"        {triple};",
+            $"    const char Q = '{q}';",
+            "}",
+        ]);
+
+        var path = Path.Combine(Path.GetTempPath(), $"alias-gate-{Guid.NewGuid():N}.cs");
+        File.WriteAllText(path, fixture);
+
+        try
+        {
+            var code = CodeOf(path);
+            Assert.Equal(0, DomainLookup.Count(code));
+            Assert.Equal(0, AliasTraversal.Count(code));
+            Assert.Equal(0, OwnerCall.Count(code));
+            // …and the stripper must not have eaten the code around them.
+            Assert.Contains("class Sample", code, StringComparison.Ordinal);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void CodeOf_KeepsRealSites()
+    {
+        // The other direction, so the test above cannot be satisfied by a
+        // stripper that deletes everything.
+        var path = Path.Combine(Path.GetTempPath(), $"alias-gate-{Guid.NewGuid():N}.cs");
+        File.WriteAllText(path, """
+            class Sample
+            {
+                object? M(object x) => VariantDomains.DomainOf(x);
+                object? N(TypeAliasDecl a) => a.BaseType;
+                object? O() => VariantDomains.ResolveThroughAliases<object>(null!, null, null!, null, out _);
+            }
+            """);
+
+        try
+        {
+            var code = CodeOf(path);
+            Assert.Equal(1, DomainLookup.Count(code));
+            Assert.Equal(1, AliasTraversal.Count(code));
+            Assert.Equal(1, OwnerCall.Count(code));
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    /// <summary>
+    /// AN OWNER THAT THREADS A VALUE TO A CALLBACK HAS NOT ENFORCED ANYTHING —
+    /// IT HAS OFFERED. This test was called
+    /// <c>TheOwnerThreadsAScope_SoAConsumerCannotIgnoreIt</c>, and the name was
+    /// false in its own body: threading <c>(name, scopeModule)</c> to one lambda
+    /// is precisely what a <c>_</c> can discard, and one consumer did, silently,
+    /// for two rounds (#592 round 21). That is the limit of the
+    /// scope-continuation refactor, and the fix is structural rather than
+    /// procedural: the owner now takes TWO lookups and picks which one a hop
+    /// gets, so a consumer that cannot resolve in another module's scope passes
+    /// null and the walk DECLINES at the boundary. The home lookup is never
+    /// invoked for a foreign hop, so "resolve it at home instead" stopped being
+    /// an available answer rather than merely a discouraged one.
+    /// <para>
+    /// What is still not enforceable in C#: a consumer may pass a foreign lookup
+    /// that ignores its module argument. Two do — both reading the unscoped
+    /// <c>_aliasBaseByName</c>, which is #643, documented at its construction
+    /// and probed. The difference is that it is now a second lambda discarding a
+    /// NON-NULL module name, which a reviewer sees, rather than an underscore in
+    /// the middle of one.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TheOwnerPicksTheLookupPerHop_SoDiscardingTheScopeIsNotOnOffer()
+    {
+        // The structural half: two lookups, the foreign one NULLABLE (that is
+        // how a consumer declines) and taking a NON-NULL module name (that is
+        // how it cannot be confused with home). If this collapses back to one
+        // step taking `string?`, scope continuation has gone back to being
+        // something each consumer may quietly opt out of.
+        var owner = File.ReadAllText(Path.Combine(
+            GoldenFile.RepoRoot(), "src/Trulic.Compiler/Analysis/VariantDomains.cs"));
+        Assert.Contains(
+            "Func<string, (TDomain? Domain, TypeRef? AliasBase, string? DeclaringModule)> stepAtHome",
+            owner, StringComparison.Ordinal);
+        Assert.Contains(
+            "Func<string, string, (TDomain? Domain, TypeRef? AliasBase, string? DeclaringModule)>?\n"
+            + "            stepInDeclaringModule",
+            owner.Replace("\r\n", "\n", StringComparison.Ordinal), StringComparison.Ordinal);
+        Assert.Contains("string? consumingModule", owner, StringComparison.Ordinal);
+        // …and the boundary rule itself, not just its signature.
+        Assert.Contains(
+            "if (scopeModule is not null && stepInDeclaringModule is null)",
+            owner, StringComparison.Ordinal);
+    }
+}
