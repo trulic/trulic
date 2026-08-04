@@ -1132,13 +1132,26 @@ internal static class UfcsRewriter
                             // guard reads the payload the pattern bound just as
                             // the body does.
                             var shadowed = ShadowTransitionFields([arm.Pattern]);
+                            // …and they are in SCOPE across both, with the
+                            // payload's declared type. Round 17 threaded this
+                            // scope into the join that infers a nested match's
+                            // result type and left the TRAVERSAL one line over
+                            // reading the enclosing scope, so a nested `match`
+                            // INSIDE an arm body could not type its own
+                            // subject: `Set(enabled) => match enabled { … }`
+                            // emitted the fallback onto an exhausted switch
+                            // (CS8510, #602 review round 18). The binder threads
+                            // an arm's scope through pattern, guard and body
+                            // together; so does this.
+                            var armScope = CopyScope(
+                                ExtendScopeWithArmBindings(arm.Pattern, subjectType, scope));
                             try
                             {
                                 return arm with
                                 {
                                     Pattern = QualifyVariantPattern(arm.Pattern, subjectType?.Name, variants),
-                                    Guard = arm.Guard is null ? null : RewriteExpr(arm.Guard, scope, functionsByName, typeFieldsByName),
-                                    Body = RewriteExpr(arm.Body, scope, functionsByName, typeFieldsByName),
+                                    Guard = arm.Guard is null ? null : RewriteExpr(arm.Guard, armScope, functionsByName, typeFieldsByName),
+                                    Body = RewriteExpr(arm.Body, armScope, functionsByName, typeFieldsByName),
                                 };
                             }
                             finally
@@ -1161,9 +1174,10 @@ internal static class UfcsRewriter
                         var t = TryResolveExprType(v, scope, functionsByName, typeFieldsByName);
                         var variants = t is not null && _unionVariants is not null
                             && _unionVariants.TryGetValue(t.Name, out var vs) ? vs : null;
-                        return (UnionName: variants is null ? null : t!.Name, Variants: variants);
+                        return (Type: t, UnionName: variants is null ? null : t!.Name, Variants: variants);
                     })
                     .ToList();
+                var columnTypes = columns.Select(c => c.Type).ToList();
                 return table with
                 {
                     InputVars = table.InputVars
@@ -1178,6 +1192,13 @@ internal static class UfcsRewriter
                             // themselves, since an unqualified pattern falls
                             // through to the expression walk below.
                             var shadowed = ShadowTransitionFields(row.Patterns);
+                            // A row is the multi-column form of an arm, and it
+                            // needs the same scope for the same reason (round
+                            // 18): every column's bindings are typed and in
+                            // scope for the row RESULT, so a nested `match` over
+                            // one of them can type its subject.
+                            var rowScope = CopyScope(
+                                ExtendScopeWithRowBindings(row, columnTypes, scope));
                             try
                             {
                                 return row with
@@ -1189,11 +1210,11 @@ internal static class UfcsRewriter
                                                 ? QualifyVariantPattern(p, columns[i].UnionName, columns[i].Variants)
                                                 : p;
                                             return ReferenceEquals(qualified, p)
-                                                ? RewriteExpr(p, scope, functionsByName, typeFieldsByName)
+                                                ? RewriteExpr(p, rowScope, functionsByName, typeFieldsByName)
                                                 : qualified;
                                         })
                                         .ToList(),
-                                    Result = RewriteExpr(row.Result, scope, functionsByName, typeFieldsByName),
+                                    Result = RewriteExpr(row.Result, rowScope, functionsByName, typeFieldsByName),
                                 };
                             }
                             finally
@@ -2034,6 +2055,34 @@ internal static class UfcsRewriter
                 var key = $"{name}.{example.Name}";
                 if (!exampleTypes.ContainsKey(key))
                     exampleTypes[key] = self;
+            }
+        }
+
+        // Variant PAYLOAD occurrences, seeded through the variant-domain owner
+        // (#613) rather than by reading declarations (#602 review round 18).
+        // `VisibleDeclarations` deliberately excludes variant-carrying kinds —
+        // `VariantOwnershipRatchetTests` refuses a second answer to "what
+        // variants exist" — so a payload's declared type had no owner-provenance
+        // entry at all: a payload typed by a library-private `Flag: Boolean`
+        // fell back to the consumer's visible names, where the name is absent by
+        // design, and the arm binding lost its alias depth (CS9135) or its
+        // variant qualification (CS0103).
+        //
+        // Reading `EffectiveVariants` is what keeps this on the owner's side of
+        // that boundary: it is the set the emitted type actually carries,
+        // including the injected `Unexpected` / `InvalidState`, so a payload the
+        // author never wrote is seeded exactly like one they did.
+        if (_variantDomains is not null)
+        {
+            foreach (var domain in _variantDomains.Domains)
+            {
+                var declaring = domain.DeclaringModule is not null && lookup is not null
+                    && lookup.TryGetValue(domain.DeclaringModule, out var domainOwner)
+                        ? domainOwner
+                        : module;
+                foreach (var variant in domain.EffectiveVariants)
+                    foreach (var payload in variant.Fields)
+                        SeedType(payload.Type, declaring);
             }
         }
 

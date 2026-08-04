@@ -1,0 +1,61 @@
+module App
+
+// #602 review round 18. `VisibleDeclarations` deliberately excludes variant
+// declarations — variant visibility is `VariantDomains`' question, and
+// `VariantOwnershipRatchetTests` refuses a second answer — so a payload typed by
+// a library-private alias had no owner-provenance entry at all. It fell back to
+// the consumer's visible names, where the name is absent BY DESIGN, and the arm
+// binding lost its `.Value` depth (CS9135).
+//
+// Seeded through the variant-domain owner rather than by reading declarations
+// raw, and through its EFFECTIVE variants, so a compiler-injected payload is
+// seeded exactly like an authored one.
+
+import Lib { Toggle, Events }
+
+pure Pick(t: Toggle): Integer
+  verify "a payload typed by a hidden alias" {
+    (Toggle.Set(true)) == 1
+    (Toggle.Set(false)) == 2
+    (Toggle.Unset) == 3
+  }
+{
+  return match t {
+    Set(enabled) => match enabled {
+      true => 1
+      false => 2
+    }
+    _ => 3
+  };
+}
+
+shape Tally {
+  Count: Integer
+}
+
+projection Tally handles Events {
+  init {
+    Count: 0,
+  }
+
+  when Toggled(evt) {
+    return state with {
+      Count: match evt.Enabled {
+        true => 1
+        false => 2
+      },
+    };
+  }
+
+  when Reset(evt) {
+    return state with {
+      Count: 0,
+    };
+  }
+
+  verify "a projection handler's payload resolves the same way" {
+    [Events.Toggled(true)] is { Count: 1 }
+    [Events.Toggled(false)] is { Count: 2 }
+    [Events.Reset] is { Count: 0 }
+  }
+}

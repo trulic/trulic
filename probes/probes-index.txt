@@ -9,12 +9,14 @@
 602-alias-chain-intermediate-collision
 602-alias-chain-selective-import
 602-alias-collision-unwrap-depth
+602-arm-binding-in-arm-body
 602-boolean-match-guarded-extra-arm
 602-boolean-match-statement-shaped
 602-boolean-match-unreachable-fallback
 602-cross-module-alias-collision
 602-hidden-aggregate-hop
 602-hidden-aggregate-hop-collision
+602-hidden-union-payload
 602-imported-field-hidden-alias
 602-indexed-element-hidden-alias
 602-indexed-element-subject
@@ -31,6 +33,7 @@
 602-ufcs-subject-in-transition
 602-ufcs-subject-plain-boolean
 602-ufcs-subject-union-variant
+602-variant-payload-provenance
 612-foreign-variant-value-position
 613-error-typed-match-subject
 637-option-subject-match

@@ -572,6 +572,125 @@ public class ExpressionKindTypingConvergenceTests
         }
     }
 
+    // ---- the declared-TypeRef position axis ----------------------------------
+
+    /// <summary>
+    /// Every AST position where a declared <c>TypeRef</c> literally occurs, and
+    /// whether the provenance seeding in <c>UfcsRewriter.BuildVisibleAliasIndex</c>
+    /// reaches it (#602 review round 18).
+    /// <para>
+    /// Round 13 replaced a node-shape discriminator with occurrence keying,
+    /// which is why provenance survives <c>let</c>, calls and UFCS. But the
+    /// SEEDING of those occurrences was enumerated by hand — fields, then
+    /// return types, then type arguments, then examples — each added when a
+    /// round needed it. Union and error variant PAYLOADS were never on the
+    /// list, so a payload typed by a library-private alias had no owner entry
+    /// and fell back to the consumer's visible names, where the name is absent
+    /// by design (CS9135). That is the enumeration problem inside the mechanism
+    /// built to solve the enumeration problem.
+    /// </para>
+    /// <para>
+    /// So the positions are DERIVED from the AST — every property typed
+    /// <c>TypeRef</c> or a collection of them — and each must be classified
+    /// <c>seeded</c> or <c>declined</c> with a reason. A new declared-type
+    /// position on any node fails here until someone says which it is.
+    /// </para>
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> TypeRefPositions =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            // ---- seeded ------------------------------------------------------
+            ["FieldDecl.Type"] = "seeded: the shape/entity/trait field walk, the transitive "
+                + "aggregate-hop drain, AND — round 18 — every variant payload reached through "
+                + "VariantDomains' EFFECTIVE variants",
+            ["FunctionDecl.ReturnType"] = "seeded: a call result carries the callee's own return-type "
+                + "occurrence, so it resolves where the callee was written (round 13)",
+            ["TypeRef.TypeArgs"] = "seeded: a type argument is written in the same module as the type "
+                + "carrying it, so an element read hands back an occurrence with provenance (round 16)",
+
+            // ---- declined, each with the reason it is safe --------------------
+            ["ConstructExpr.Type"] = "declined: the type is written by the CONSUMER, in the "
+                + "expression itself, so it resolves in the consumer's own scope by construction — "
+                + "there is no foreign module for provenance to come from",
+            ["LetStatement.TypeAnnotation"] = "declined: written by the consumer, exactly as "
+                + "ConstructExpr.Type — an annotation the author could not spell cannot be there",
+            ["ParamDecl.Type"] = "declined: this pass rewrites only its OWN module's declarations, so "
+                + "a parameter's type is always a name that module wrote; `ScopeFromParams` puts the "
+                + "occurrence in scope and the consumer-visible alias map resolves it",
+            ["ForallBinding.Type"] = "declined: a quantifier binding is written in the proof row that "
+                + "quantifies it, so it is the consumer's own name — measured clean on a hidden-alias "
+                + "fixture",
+            ["TypeAliasDecl.BaseType"] = "declined: covered by a DIFFERENT mechanism — `ResolveChain` "
+                + "walks an alias's chain in its declaring module's scope, which is what the "
+                + "occurrence index exists to reproduce for types that have no chain of their own",
+            ["TypeAliasDecl.RejectsType"] = "declined: an alias check's rejection type names an error "
+                + "domain, never a value whose declared type a match subject could carry",
+            ["FunctionDecl.Rejects"] = "declined: the rejection type is the E of Result<T, E>; a "
+                + "subject typed by it reaches the variant-domain index, not the alias index",
+            ["ProjectionDecl.Rejects"] = "declined: as FunctionDecl.Rejects — an error domain reached through the variant-domain index, never through the alias occurrence map",
+            ["ProjectionDecl.EventUnion"] = "declined: the union NAME keys the variant-domain lookup, "
+                + "and the payload field occurrences behind it are seeded through that owner — "
+                + "measured clean on a handler whose payload is typed by a hidden alias",
+            ["ShapeDecl.TraitImpls"] = "declined: names a trait CONTRACT this shape satisfies, not a "
+                + "value's declared type; a field typed BY a trait arrives through FieldDecl.Type",
+            ["EntityDecl.TraitImpls"] = "declined: as ShapeDecl.TraitImpls — a trait contract the entity satisfies, not the declared type of any value",
+        };
+
+    [Fact]
+    public void EveryDeclaredTypeRefPosition_IsSeededOrDeclinedWithAReason()
+    {
+        var derived = typeof(AstNode).Assembly.GetTypes()
+            .Where(t => !t.IsAbstract && typeof(AstNode).IsAssignableFrom(t))
+            .SelectMany(t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Where(p => p.GetIndexParameters().Length == 0 && IsTypeRefEdge(p.PropertyType))
+                .Select(p => $"{t.Name}.{p.Name}"))
+            .ToHashSet(StringComparer.Ordinal);
+
+        // Non-vacuity: the reflection must actually find the positions this
+        // round was about, or the gate passes over an empty axis.
+        Assert.Contains("FieldDecl.Type", derived);
+        Assert.Contains("FunctionDecl.ReturnType", derived);
+        Assert.Contains("TypeRef.TypeArgs", derived);
+
+        var unclassified = derived.Where(p => !TypeRefPositions.ContainsKey(p))
+            .OrderBy(p => p, StringComparer.Ordinal).ToList();
+        Assert.True(unclassified.Count == 0,
+            "AST position(s) carry a declared TypeRef with no entry here. The provenance seeding must "
+            + "either REACH them — so an occurrence resolves in the module that wrote it — or decline "
+            + "with the reason that is safe. Seeding by hand-written switch is what left variant "
+            + "payloads out for five rounds: " + string.Join(", ", unclassified));
+
+        var stale = TypeRefPositions.Keys.Where(p => !derived.Contains(p))
+            .OrderBy(p => p, StringComparer.Ordinal).ToList();
+        Assert.True(stale.Count == 0,
+            "Position(s) classified here no longer carry a declared TypeRef — a reason must not "
+            + "outlive the position it excuses: " + string.Join(", ", stale));
+
+        foreach (var (position, reason) in TypeRefPositions)
+        {
+            Assert.True(reason.StartsWith("seeded", StringComparison.Ordinal)
+                || reason.StartsWith("declined", StringComparison.Ordinal),
+                $"'{position}' must be classified `seeded` or `declined`.");
+            Assert.True(reason.Length >= 40, $"'{position}' has no substantive reason.");
+        }
+    }
+
+    private static bool IsTypeRefEdge(Type type)
+    {
+        if (type == typeof(TypeRef)) return true;
+        if (type == typeof(string)) return false;
+        foreach (var i in new[] { type }.Concat(type.GetInterfaces()))
+        {
+            if (i.IsGenericType
+                && i.GetGenericTypeDefinition() == typeof(IEnumerable<>)
+                && i.GetGenericArguments()[0] == typeof(TypeRef))
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
     // ---- deriving the axis from the emitter ---------------------------------
 
     private static IEnumerable<AstNode> Descend(AstNode node)
