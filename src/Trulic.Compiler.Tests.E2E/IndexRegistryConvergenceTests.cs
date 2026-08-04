@@ -85,10 +85,20 @@ public class IndexRegistryConvergenceTests
             "which functions emit into MY class", true,
             "no kind filter, correctly: emission target does not depend on purity"),
         ["_calleeEmits"] = new(
-            "built once per project (round 21); resolved in the module's own visible scope (rounds 23-24)",
+            "built once per project (round 21); resolved in the module's own visible scope (rounds 23-24); "
+            + "keyed by DECLARING MODULE and function name (round 26)",
             "none",
             "does this callee's emitted signature wrap its result", true,
-            "round 23 fixed the scope, round 24 fixed the import-filter half of it"),
+            "round 23 fixed the scope, round 24 the import-filter half, round 26 the KEY: a simple "
+            + "name ORed across the project marked every same-named function as emitting"),
+        ["_calleeOwners"] = new(
+            "as functionsByName, whose insertions build it — the module that DECLARED each callable "
+            + "this module can resolve",
+            "none — every visible function, any kind",
+            "which module declared the callee this call resolved to", true,
+            "the other half of _calleeEmits's key, built at the resolution site so the two cannot "
+            + "answer from different scopes; keyed by declaration IDENTITY because a record's own "
+            + "equality would collapse two same-shaped declarations from different modules"),
         ["_importedFunctionClasses"] = new(
             "imported functions the emitter must qualify", "none",
             "which C# class hosts this imported function", true,
@@ -217,7 +227,7 @@ public class IndexRegistryConvergenceTests
     /// </para>
     /// </summary>
     [Theory]
-    [InlineData("RewriteModuleCore", 10)]
+    [InlineData("RewriteModuleCore", 11)]
     [InlineData("InferEmits", 7)]
     public void TheIndexAcquisitionCount_MatchesTheRegistry(string method, int registered)
     {

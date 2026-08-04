@@ -1,2 +1,2 @@
-status: invariant-violation CS7036
+status: clean
 issue: #655

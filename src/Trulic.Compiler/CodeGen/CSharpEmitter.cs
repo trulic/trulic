@@ -269,6 +269,22 @@ public static class CSharpEmitter
                 rejectingFunctions[f.Name] = CommonEmitter.ResolveType(effectiveRejects);
         }
 
+        // Capabilities each contextual callee this module can SEE declares
+        // (ADR-0011). Through the same visibility walk the analysis-side indexes
+        // use, so "which Read does this module resolve" has one answer; the
+        // module's own functions go in first, and first-wins keeps them ahead of
+        // an imported same-named one.
+        var calleeCapabilities = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (var (decl, _) in UfcsRewriter.VisibleDeclarations(module, allModules, moduleLookup: null))
+        {
+            if (decl is FunctionDecl { Kind: FunctionKind.Contextual } contextual
+                && contextual.Capabilities.Count > 0
+                && !calleeCapabilities.ContainsKey(contextual.Name))
+            {
+                calleeCapabilities[contextual.Name] = contextual.Capabilities;
+            }
+        }
+
         // Emit functions as a static class per module
         if (functions.Count > 0)
         {
@@ -285,7 +301,8 @@ public static class CSharpEmitter
             sb.AppendLine("{");
             foreach (var decl in functions)
             {
-                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext, module.Name, sourceFile));
+                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext, module.Name, sourceFile,
+                    calleeCapabilities));
                 sb.AppendLine();
             }
             sb.AppendLine("}");

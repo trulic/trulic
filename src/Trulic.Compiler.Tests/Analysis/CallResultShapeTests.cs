@@ -44,6 +44,115 @@ public class CallResultShapeTests
         return Descend(function.Body!).OfType<MatchExpr>().First();
     }
 
+    /// <summary>
+    /// The same, over a module SET — the orchestrator's own shape: the
+    /// callee-emits map is built once for the project and passed in, exactly as
+    /// <c>SemanticAnalyzer</c> does it.
+    /// </summary>
+    private static MatchExpr SubjectOf(string[] sources, string moduleName, string functionName)
+    {
+        var modules = sources.Select(TrulicParser.Parse).ToList();
+        var rewritten = UfcsRewriter.RewriteModule(
+            modules.Single(m => m.Name == moduleName),
+            allModules: modules,
+            moduleLookup: UfcsRewriter.BuildModuleLookup(modules),
+            calleeEmits: UfcsRewriter.BuildCalleeEmits(modules));
+        var function = rewritten.Declarations
+            .OfType<FunctionDecl>()
+            .Single(f => f.Name == functionName);
+        return Descend(function.Body!).OfType<MatchExpr>().First();
+    }
+
+    private const string EmittingTwin = """
+        module Lib
+
+        union Ev {
+          Happened
+        }
+
+        pure Read(n: Integer): Boolean
+        {
+          emit Ev.Happened;
+          return n > 0;
+        }
+        """;
+
+    private const string OwnPlainTwin = """
+        module App
+
+        pure Read(n: Integer): Boolean
+        {
+          return n > 0;
+        }
+
+        pure Pick(n: Integer): Integer
+        {
+          return match Read(n) {
+            true => 1
+            false => 2
+            _ => 3
+          };
+        }
+        """;
+
+    private const string CallsTheTwin = """
+        module App
+
+        import Lib
+
+        pure Pick(n: Integer): Integer
+        {
+          return match Lib.Read(n) {
+            true => 1
+            false => 2
+            _ => 3
+          };
+        }
+        """;
+
+    /// <summary>
+    /// A same-named function in another module answers for ITSELF (#602 review
+    /// round 26). The callee-emits index was keyed by simple name and ORed
+    /// across the project, so <c>Lib.Read</c> — in a module <c>App</c> does not
+    /// import — made <c>App.Read</c> look like it wraps.
+    /// <para>
+    /// Here the consequence is the arm count, the same instrument rounds 20 and
+    /// 23 used, and it moves in the SAFE direction: the subject stops being
+    /// Boolean, so a dead arm survives rather than a live one dying. That is why
+    /// this cell alone is not the pin — <c>CalleeEmitsOwnershipTests</c> carries
+    /// the same defect on a match with NO wildcard, where the emitter appends
+    /// the fallback and Roslyn refuses it outright.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AnEmittingTwinInAnotherModule_DoesNotWrapThisModulesOwnCallee()
+    {
+        var subject = SubjectOf([EmittingTwin, OwnPlainTwin], "App", "Pick");
+
+        Assert.True(subject.SubjectIsBoolean,
+            "`App.Read` does not emit and is emitted as bare `bool`, so the subject IS Boolean. "
+            + "An emitting `Lib.Read` in a module App does not import answers for `Lib.Read`.");
+        Assert.Equal(1, MatchArmSubsumption.ClosingArmIndex(subject));
+        Assert.Equal(2, MatchArmSubsumption.LiveArms(subject).Count);
+    }
+
+    /// <summary>
+    /// The twin measured on its own terms. Without it the cell above would pass
+    /// on an index that had been narrowed into answering nothing — which on this
+    /// path is not a safe decline but the same unreachable fallback.
+    /// </summary>
+    [Fact]
+    public void TheEmittingTwinItself_StillWraps()
+    {
+        var subject = SubjectOf([EmittingTwin, CallsTheTwin], "App", "Pick");
+
+        Assert.False(subject.SubjectIsBoolean,
+            "`Lib.Read` emits, so its emitted signature is `DomainOutcome<bool>` and the subject is "
+            + "NOT Boolean.");
+        Assert.Equal(2, MatchArmSubsumption.ClosingArmIndex(subject));
+        Assert.Equal(3, MatchArmSubsumption.LiveArms(subject).Count);
+    }
+
     private static System.Collections.Generic.IEnumerable<AstNode> Descend(AstNode node)
     {
         yield return node;

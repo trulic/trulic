@@ -1,20 +1,20 @@
 module App
 
 // #652, found while measuring the receiver-resolution gate on the
-// Boolean-intrinsic classification (#602 review round 17). COMMITTED BROKEN,
-// and measured PRE-EXISTING: byte-identical classification at b8430a6 (the
-// round-16 head) and with round 17's changes applied.
+// Boolean-intrinsic classification (#602 review round 17) and FIXED in round 26.
 //
 // Inside a transition the rewrite synthesizes `self.` for every bare field
-// reference. That rewrite reaches a receiver PATH only through the
-// qualified-target UFCS branch, which fires only when `TryRewriteUfcsCall`
-// succeeds — and it deliberately REFUSES reserved intrinsic names. So the
-// receiver of `Info.Flags.contains(1)` is never rewritten and `Info` is emitted
-// verbatim into the transitions class, where no such name exists (CS0103).
+// reference. It reached a DOTTED path only through the qualified-target UFCS
+// branch, which fires only when `TryRewriteUfcsCall` succeeds — and that branch
+// deliberately refuses reserved intrinsic names. So the receiver of
+// `Info.Flags.contains(1)` was never rewritten and `Info` was emitted verbatim
+// into the transitions class, where no such name exists (CS0103).
 //
-// Same shape as round 14's `self`-seeding defect: a name the rewrite is meant to
-// replace, in a position the replacement does not reach — on the intrinsic path
-// rather than the UFCS one.
+// Measuring the class rather than this instance widened it: the walk had no case
+// for `QualifiedIdentifierExpr` at all, so a plain `Info.N` in a `with` value and
+// a depth-one `Tags.contains(1)` were broken by the same absence. The fix gives
+// the walk that case, which is the shape `SelfFieldNormalizer` — the INVERSE
+// rewrite — has always had.
 
 union State {
   Open

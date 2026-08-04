@@ -331,6 +331,8 @@ public static class ExpressionEmitter
         _variantFactories = null;
         _ambiguousBareVariantNames = null;
         _importedTypesByQualifier = null;
+        _calleeCapabilities = null;
+        _enclosingCapabilities = null;
     }
 
     /// <summary>Test hook: true when both AST-holding registries are cleared.</summary>
@@ -354,6 +356,74 @@ public static class ExpressionEmitter
     /// name (<c>Owner.Variant</c>) and its bare name (<c>Variant</c>).</summary>
     [System.ThreadStatic]
     private static IReadOnlyDictionary<string, VariantFactory>? _variantFactories;
+
+    /// <summary>
+    /// The capabilities each <c>contextual</c> callee in view declares
+    /// (ADR-0011). <c>FunctionEmitter</c> appends one required parameter per
+    /// declared capability, so a call site that emits the written arguments
+    /// alone is a C# call with too few arguments — CS7036 on a program the
+    /// analyzer accepts (#655).
+    /// <para>
+    /// Scoped to what the emitting module can SEE, not to the project: a
+    /// name-keyed index ORed across every module is what #602 review round 26
+    /// removed from the callee-emits map. Two same-named functions both visible
+    /// is rejected as ambiguous (TRULIC2003) before emit, so a first-wins map
+    /// over one module's visible scope answers for the declaration the call
+    /// actually resolves to.
+    /// </para>
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>>? _calleeCapabilities;
+
+    /// <summary>
+    /// The capabilities the ENCLOSING function declares — the only capability
+    /// names that exist as parameters at this call site. Threading one the
+    /// caller does not hold would emit an identifier nothing binds, so a callee
+    /// needing a capability the caller lacks is left alone. That program has no
+    /// diagnostic today and keeps its CS7036; see the PR body.
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyCollection<string>? _enclosingCapabilities;
+
+    /// <summary>Sets (or clears) the capability threading context for one
+    /// function body.</summary>
+    public static void SetCapabilityContext(
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities,
+        IReadOnlyCollection<string>? enclosingCapabilities)
+    {
+        _calleeCapabilities = calleeCapabilities;
+        _enclosingCapabilities = enclosingCapabilities;
+    }
+
+    /// <summary>
+    /// The capability arguments a call to <paramref name="calleeName"/> must
+    /// carry, or an empty list when it needs none — or when the enclosing
+    /// function cannot supply them all, which is a decline rather than a
+    /// partial thread.
+    /// </summary>
+    private static IReadOnlyList<string> CapabilityArgumentsFor(string calleeName)
+    {
+        if (_calleeCapabilities is null
+            || !_calleeCapabilities.TryGetValue(calleeName, out var required)
+            || required.Count == 0)
+            return System.Array.Empty<string>();
+
+        // A bare name the variant registry claims is a construction, not a
+        // call — the same "enumerate what else has that shape" test round 23
+        // applied to the emits inference, asked here of the owner rather than
+        // guessed from the spelling.
+        if (_variantFactories is not null && _variantFactories.ContainsKey(calleeName))
+            return System.Array.Empty<string>();
+
+        var available = _enclosingCapabilities;
+        if (available is null)
+            return System.Array.Empty<string>();
+        foreach (var cap in required)
+            if (!available.Contains(cap))
+                return System.Array.Empty<string>();
+
+        return required;
+    }
 
     /// <summary>Sets (or clears) the variant registry used to lower named-record
     /// variant construction to the emitted factory call.</summary>
@@ -1197,6 +1267,36 @@ public static class ExpressionEmitter
         {
             var obj = target.Substring(0, target.Length - ".split".Length);
             return $"((string)({obj})).Split({args})";
+        }
+
+        // A `contextual` callee carries one required parameter per declared
+        // capability, and the caller holds each of them as a parameter of the
+        // same name. The manifest emitter has threaded these since capabilities
+        // existed; an ordinary body call did not, so the two call paths
+        // disagreed about the same signature (#655).
+        var calleeName = call.Target switch
+        {
+            IdentifierExpr id => id.Name,
+            QualifiedIdentifierExpr { Parts.Count: >= 1 } q => q.Parts[q.Parts.Count - 1],
+            // The UFCS spelling of the same call. A contextual callee is NOT
+            // lowered — it emits as an extension method, which is why round 19
+            // moved the purity filter to the lowering site — so `s.Read()`
+            // reaches here as a member access and needs the identical threading.
+            // Every intrinsic and collection form has already returned above, so
+            // a member-access target that survives to this point is a call to a
+            // named function.
+            MemberAccessExpr member => member.MemberName,
+            _ => null,
+        };
+        if (calleeName is not null)
+        {
+            var capabilities = CapabilityArgumentsFor(calleeName);
+            if (capabilities.Count > 0)
+            {
+                var capArgs = string.Join(", ",
+                    capabilities.Select(CommonEmitter.CapabilityReference));
+                args = string.IsNullOrEmpty(args) ? capArgs : $"{args}, {capArgs}";
+            }
         }
 
         return $"{target}({args})";

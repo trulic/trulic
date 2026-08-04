@@ -194,7 +194,23 @@ internal static class UfcsRewriter
     /// </para>
     /// </summary>
     [ThreadStatic]
-    private static IReadOnlyDictionary<string, bool>? _calleeEmits;
+    private static IReadOnlyDictionary<(string Module, string Function), bool>? _calleeEmits;
+
+    /// <summary>
+    /// The module that DECLARED each callable this module can see, keyed by the
+    /// declaration's identity — the other half of <see cref="_calleeEmits"/>'s
+    /// key, recorded where the callee index is built so the two cannot resolve
+    /// by different rules.
+    /// <para>
+    /// Identity rather than name for the same reason <c>_aliasByTypeRef</c> uses
+    /// it: the question is about THIS declaration, and a name-keyed answer is
+    /// exactly what conflated a local <c>Read</c> with an unrelated module's
+    /// emitting one. A declaration absent from this map has no owner and
+    /// therefore no entry, which declines.
+    /// </para>
+    /// </summary>
+    [ThreadStatic]
+    private static Dictionary<FunctionDecl, string>? _calleeOwners;
 
     /// <summary>
     /// Shape field names that an unqualified identifier inside the current
@@ -236,22 +252,48 @@ internal static class UfcsRewriter
     /// count on a fixed per-module body size (#602 review round 21).
     /// </para>
     /// <para>
-    /// Same-named functions in different modules OR together: "might emit" is
-    /// the safe answer, because <see cref="CallResultType"/> then DECLINES
-    /// rather than claiming a bare type.
+    /// Keyed by the DECLARING MODULE and the function name, because the emitted
+    /// signature is a property of a declaration and not of a name. Keying by
+    /// simple name and ORing across the project marked every same-named function
+    /// as emitting the moment ONE of them did: a module calling its own
+    /// non-emitting <c>Read(): Boolean</c> was told the call returns
+    /// <c>DomainOutcome&lt;Boolean&gt;</c>, its exhaustive <c>true</c>/<c>false</c>
+    /// match went unannotated, the emitter appended the wildcard fallback, and
+    /// the local <c>Read</c> still emitted as bare <c>bool</c> — CS8510 on an
+    /// analysis-clean program, with the emitting twin in a module the caller
+    /// does not even import (#602 review round 26).
+    /// </para>
+    /// <para>
+    /// "Might emit" is NOT a safe decline here, which is why the OR could not
+    /// stay. Round 20's rule is that a decline must return nothing; round 25's
+    /// is that a decline is only conservative when the declining BRANCH is. On
+    /// this path neither an optimistic wrap nor an absent answer is harmless:
+    /// both leave the subject unannotated, both append the fallback, and on a
+    /// callee whose emitted type really is <c>bool</c> that fallback is the
+    /// unreachable pattern #602 exists to remove. The answer has to be right,
+    /// not merely cautious.
+    /// </para>
+    /// <para>
+    /// Duplicate module names take the FIRST declaration, matching
+    /// <see cref="BuildModuleLookup"/>; duplicate-module diagnostics elsewhere
+    /// handle the error case.
     /// </para>
     /// </summary>
-    public static IReadOnlyDictionary<string, bool> BuildCalleeEmits(IReadOnlyList<ModuleDecl> modules)
+    public static IReadOnlyDictionary<(string Module, string Function), bool> BuildCalleeEmits(
+        IReadOnlyList<ModuleDecl> modules)
     {
-        var emits = new Dictionary<string, bool>(StringComparer.Ordinal);
+        var emits = new Dictionary<(string Module, string Function), bool>();
         foreach (var scoped in modules)
         {
+            // `InferEmits` already answers only for the module's OWN
+            // declarations, so this is that answer recorded against its owner
+            // rather than folded into a project-wide name.
             var emitting = IntentInferrer.InferEmits(scoped, modules);
             foreach (var declared in scoped.Declarations.OfType<FunctionDecl>())
             {
-                var wraps = emitting.ContainsKey(declared.Name);
-                emits[declared.Name] =
-                    emits.TryGetValue(declared.Name, out var prior) ? prior || wraps : wraps;
+                var key = (scoped.Name, declared.Name);
+                if (!emits.ContainsKey(key))
+                    emits[key] = emitting.ContainsKey(declared.Name);
             }
         }
         return emits;
@@ -265,7 +307,7 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<string, string>? importedFunctionClasses = null,
         IReadOnlyDictionary<(string Alias, string Function), string>? aliasQualifiedFunctionClasses = null,
         bool csharpEmission = false,
-        IReadOnlyDictionary<string, bool>? calleeEmits = null)
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null)
     {
         _importedFunctionClasses = importedFunctionClasses;
         _aliasQualifiedFunctionClasses = aliasQualifiedFunctionClasses;
@@ -289,6 +331,7 @@ internal static class UfcsRewriter
             _fieldsByTypeRef = null;
             _exampleTypes = null;
             _calleeEmits = null;
+            _calleeOwners = null;
             _localFunctionClass = null;
             _localFunctionNames = null;
             _qualifyLocalCalls = false;
@@ -300,7 +343,7 @@ internal static class UfcsRewriter
         SymbolTable? symbols,
         IReadOnlyList<ModuleDecl>? allModules,
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
-        IReadOnlyDictionary<string, bool>? calleeEmits)
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
     {
         // Every function this module can CALL, whatever its kind — one
         // derivation, two questions (#602 review round 19).
@@ -329,6 +372,16 @@ internal static class UfcsRewriter
             .GroupBy(f => f.Name, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
+        // The declaring module of every callable this index can hand back —
+        // recorded HERE, beside the resolution that selects the declaration, so
+        // "which `Read` did we resolve" and "does that `Read` wrap its result"
+        // are answered from one place. Every insertion below registers its owner
+        // in the same statement, because an unregistered declaration declines
+        // and a decline is not free on this path (see `BuildCalleeEmits`).
+        var functionOwners = new Dictionary<FunctionDecl, string>(FunctionDeclIdentity.Instance);
+        foreach (var own in module.Declarations.OfType<FunctionDecl>())
+            functionOwners[own] = module.Name;
+
         // Supplement with imported functions from the symbol table so that UFCS
         // lowering and return-type resolution both reach across modules
         // (semantic analysis path).
@@ -336,11 +389,14 @@ internal static class UfcsRewriter
         {
             foreach (var entry in symbols.AllFunctions)
             {
-                if (entry.Declaration is FunctionDecl importedFunc &&
-                    !functionsByName.ContainsKey(entry.Name))
-                {
+                if (entry.Declaration is not FunctionDecl importedFunc)
+                    continue;
+                // The symbol table carries the declaring module name, so this
+                // path needs no instance identity with the module set.
+                if (!functionOwners.ContainsKey(importedFunc))
+                    functionOwners[importedFunc] = entry.ModuleName;
+                if (!functionsByName.ContainsKey(entry.Name))
                     functionsByName[entry.Name] = importedFunc;
-                }
             }
         }
         else if (moduleLookup is not null || allModules is not null)
@@ -362,10 +418,14 @@ internal static class UfcsRewriter
                     continue;
                 if (decl is not FunctionDecl func)
                     continue;
+                if (!functionOwners.ContainsKey(func))
+                    functionOwners[func] = owner.Name;
                 if (!functionsByName.ContainsKey(func.Name))
                     functionsByName[func.Name] = func;
             }
         }
+
+        _calleeOwners = functionOwners;
 
         // Field lookup for member-access resolution, over shapes, entities and
         // traits (a trait-typed subject resolves its fields too).
@@ -1072,6 +1132,43 @@ internal static class UfcsRewriter
                 return new MemberAccessExpr(
                     new IdentifierExpr("self", fieldId.Location), fieldId.Name, fieldId.Location);
 
+            // The same rewrite for a DOTTED path whose head is a subject field.
+            // A capitalized head parses as a `QualifiedIdentifierExpr` rather
+            // than a member-access chain — the parser branches on casing, not on
+            // meaning — and this walk had no case for that node at all, so it
+            // fell through unchanged and the head was emitted verbatim into the
+            // transitions class, which has no such name (CS0103, #652).
+            //
+            // The rewrite reached a dotted path only through the qualified-call
+            // branch below, and only when `TryRewriteUfcsCall` SUCCEEDED. That
+            // is a lowering-eligibility test standing in for a scoping question,
+            // which is round 19's defect in the shape round 14 named: the branch
+            // refuses reserved intrinsic names, and never fires at all for a
+            // path that is not a call target. Measured on analysis-clean
+            // programs, all four spellings emitted CS0103 — `Info.N` in a `with`
+            // value, `Info.N > 0` in a guard, `Info.Flags.contains(1)`, and
+            // `Tags.contains(1)` at depth one — while the bare `Count` beside
+            // them was correct. Only the last two were reported.
+            //
+            // The head decides, exactly as everywhere else in this file: a name
+            // bound in the transition's field scope makes the path a member
+            // path. `SelfFieldNormalizer`, which performs the INVERSE rewrite,
+            // has handled both node shapes since it was written; this walk is
+            // the side that was asymmetric.
+            case QualifiedIdentifierExpr fieldPath
+                when _transitionFieldRefs is not null
+                    && fieldPath.Parts.Count >= 2
+                    && _transitionFieldRefs.Contains(fieldPath.Parts[0]):
+            {
+                AstNode path = new MemberAccessExpr(
+                    new IdentifierExpr("self", fieldPath.Location),
+                    fieldPath.Parts[0],
+                    fieldPath.Location);
+                for (var i = 1; i < fieldPath.Parts.Count; i++)
+                    path = new MemberAccessExpr(path, fieldPath.Parts[i], fieldPath.Location);
+                return path;
+            }
+
             case CallExpr call:
             {
                 var target = RewriteExpr(call.Target, scope, functionsByName, typeFieldsByName);
@@ -1441,11 +1538,20 @@ internal static class UfcsRewriter
             case CallExpr call when call.Target is IdentifierExpr id && functionsByName.TryGetValue(id.Name, out var function):
                 return CallResultType(function);
             // A UFCS-spelled call the rewrite did NOT lower. Purity is the
-            // lowering rule, but a `contextual` callee is emitted as an
-            // EXTENSION METHOD (`static bool Read(this Settings s)`), so
-            // `s.Read()` is valid C# with no lowering at all — and an unlowered
-            // node is one round 14's "type the lowered subject" rule leaves
-            // untyped. Same round-19 lesson at the other consumer: what a call
+            // lowering rule, but a `contextual` callee over an extension-eligible
+            // receiver is emitted as an EXTENSION METHOD
+            // (`static bool Read(this Settings s)`), so `s.Read()` is valid C#
+            // with no lowering at all — and an unlowered node is one round 14's
+            // "type the lowered subject" rule leaves untyped.
+            //
+            // "Extension-eligible" is the correction round 26 measured: this
+            // comment used to claim it unconditionally, and
+            // `FunctionEmitter.IsEligibleForThisModifier` refuses the `this`
+            // modifier for every primitive receiver, so `n.Read()` over an
+            // Integer is neither lowered nor emitted as an extension method
+            // (CS1061, #658). Typing it is still right — what a call RETURNS
+            // does not depend on whether it can be spelled — and the typing is
+            // what keeps #658 to one error instead of two. Same round-19 lesson at the other consumer: what a call
             // RETURNS does not depend on whether it was eligible to be
             // rewritten. Positively determined — the receiver must type and
             // match the callee's first parameter, the same test the lowering
@@ -1648,7 +1754,10 @@ internal static class UfcsRewriter
         // Does the emitted signature wrap the success type? Only IntentInferrer
         // knows, and only over a module set. A miss is NOT DETERMINED.
         TypeRef? inner = null;
-        if (_calleeEmits is not null && _calleeEmits.TryGetValue(callee.Name, out var emits))
+        if (_calleeEmits is not null
+            && _calleeOwners is not null
+            && _calleeOwners.TryGetValue(callee, out var owner)
+            && _calleeEmits.TryGetValue((owner, callee.Name), out var emits))
             inner = emits ? new TypeRef("DomainOutcome", [success], location) : success;
 
         // No rejection: the decline PROPAGATES. Returning `declared` here was
@@ -2434,6 +2543,21 @@ internal static class UfcsRewriter
         public static readonly TypeRefIdentity Instance = new();
         public bool Equals(TypeRef? x, TypeRef? y) => ReferenceEquals(x, y);
         public int GetHashCode(TypeRef obj) =>
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+
+    /// <summary>
+    /// Reference equality over declarations, for the same reason
+    /// <see cref="TypeRefIdentity"/> exists: <c>FunctionDecl</c> is a record, and
+    /// its generated equality would collapse two structurally identical
+    /// declarations from different modules into one entry — which is the very
+    /// conflation <see cref="_calleeOwners"/> is there to prevent.
+    /// </summary>
+    private sealed class FunctionDeclIdentity : IEqualityComparer<FunctionDecl>
+    {
+        public static readonly FunctionDeclIdentity Instance = new();
+        public bool Equals(FunctionDecl? x, FunctionDecl? y) => ReferenceEquals(x, y);
+        public int GetHashCode(FunctionDecl obj) =>
             System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 

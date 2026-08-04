@@ -16,7 +16,8 @@ public static class FunctionEmitter
         IReadOnlyDictionary<string, string>? inferredEmits = null,
         EmitContext? context = null,
         string? moduleName = null,
-        string? sourceFile = null)
+        string? sourceFile = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null)
     {
         var sb = new StringBuilder();
         var returnType = BuildReturnType(decl, inferredEmits, context, out var emitsType);
@@ -53,6 +54,12 @@ public static class FunctionEmitter
         // (no-op unless a BranchTableCollector session is active). Keyed by
         // the same Module.Function FQN VerifyEntry.TargetFunction uses.
         BranchTableCollector.BeginFunction();
+        // Capability threading is per BODY: what a call site may pass depends on
+        // the capabilities THIS function declares, and only a contextual
+        // function has any.
+        ExpressionEmitter.SetCapabilityContext(
+            calleeCapabilities,
+            decl.Kind == FunctionKind.Contextual ? decl.Capabilities : null);
         try
         {
             EmitFunctionBody(sb, decl, "        ", rejectingFunctions, emitsType, context, sourceFile);
@@ -61,6 +68,7 @@ public static class FunctionEmitter
         {
             BranchTableCollector.EndFunction(
                 string.IsNullOrEmpty(moduleName) ? decl.Name : $"{moduleName}.{decl.Name}");
+            ExpressionEmitter.SetCapabilityContext(null, null);
         }
 
         sb.AppendLine("    }");
