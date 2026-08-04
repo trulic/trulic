@@ -98,9 +98,7 @@ public static class ManifestEmitter
         // factory call; register every visible union/error variant — via the
         // variant-domain owner (#613), so an error's effective variants (extern
         // faults, the injected InvalidState) resolve like declared ones.
-        ExpressionEmitter.SetVariantFactories(
-            ExpressionEmitter.BuildVariantFactories(
-                VariantDomains.BuildIndex([module, .. importedModules])));
+        ExpressionEmitter.SetVariantScope([module, .. importedModules]);
         // #593: the import-qualifier registry, for the same reason — a verify
         // block's `rejects L.OrderError.NotFound` reaches the emitted type test
         // through this entry point, not CSharpEmitter's.

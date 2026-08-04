@@ -1401,9 +1401,9 @@ internal static class UfcsRewriter
                     // pass that already resolved this subject records whether it
                     // is Boolean — the only domain a C# switch can exhaust.
                     SubjectIsBoolean = subjectType is not null
-                        && ResolvesToBoolean(subjectType, subjectAlias),
+                        && ResolvesToBoolean(subjectType, subjectAlias.Entry),
                     Subject = MaybeUnwrapMatchSubject(
-                        match, subject, subjectType, subjectAlias, domain, arms),
+                        match, subject, subjectType, subjectAlias.Entry, domain, arms),
                     Arms = arms,
                 };
             }
@@ -2223,17 +2223,32 @@ internal static class UfcsRewriter
     /// index this replaced, one hop further along.
     /// </para>
     /// <para>
-    /// A union name is preferred over an alias of the same name, which keeps
-    /// this consistent with <see cref="_unionVariants"/>'s own first-wins order;
-    /// a program declaring both is already TRULIC2003. Returns null off the
-    /// code-gen path, where <see cref="_unionVariants"/> is not built and
-    /// pattern qualification is a no-op.
+    /// PRECEDENCE IS THE PARAMETER'S, not this method's statement order. A
+    /// <see cref="SubjectAlias"/> carries how it was found, and
+    /// <see cref="SubjectAlias.OutranksVisibleNames"/> is the whole rule: an
+    /// entry keyed by the declared OCCURRENCE names the type the subject
+    /// actually has, so it beats every simple name the consumer happens to
+    /// bind; an entry keyed by simple NAME is itself a consumer-scope lookup
+    /// and ranks WITH the consumer's unions, where
+    /// <see cref="_unionVariants"/>'s first-wins order decides and a program
+    /// declaring both is already TRULIC2003. Reading `type.Name` first would
+    /// resolve `Lib.Settings.Current` — typed by a hidden `type Status: Remote`
+    /// — as a consumer-local `union Status`, qualifying the arms against the
+    /// wrong union with zero <c>.Value</c> hops (CS8121, on a program
+    /// <c>compile check</c> accepts).
+    /// </para>
+    /// <para>
+    /// Returns null off the code-gen path, where <see cref="_unionVariants"/>
+    /// is not built and pattern qualification is a no-op.
     /// </para>
     /// </summary>
-    private static VariantSubjectDomain? ResolveVariantDomain(TypeRef? type, AliasEntry? viaAlias)
+    private static VariantSubjectDomain? ResolveVariantDomain(TypeRef? type, SubjectAlias viaAlias)
     {
         if (type is null || _unionVariants is null)
             return null;
+
+        if (viaAlias.OutranksVisibleNames)
+            return TerminalDomain(viaAlias.Entry);
 
         if (_unionVariants.TryGetValue(type.Name, out var direct))
         {
@@ -2241,11 +2256,21 @@ internal static class UfcsRewriter
                 type.Name, direct, 0, _variantDomains?.DomainOf(type.Name)?.DeclaringModule);
         }
 
-        if (viaAlias is null || string.IsNullOrEmpty(viaAlias.UltimateBase.Name))
+        return TerminalDomain(viaAlias.Entry);
+    }
+
+    /// <summary>
+    /// The domain an already-unfolded alias entry ENDS at, resolved in the
+    /// scope of whoever declared its last link, with the chain's own
+    /// <c>.Value</c> hop count attached. One lookup, no walk.
+    /// </summary>
+    private static VariantSubjectDomain? TerminalDomain(AliasEntry? entry)
+    {
+        if (entry is null || string.IsNullOrEmpty(entry.UltimateBase.Name))
             return null;
 
-        var terminal = LookupDomain(viaAlias.UltimateOwner, viaAlias.UltimateBase.Name);
-        return terminal is null ? null : terminal with { AliasHops = viaAlias.Depth };
+        var terminal = LookupDomain(entry.UltimateOwner, entry.UltimateBase.Name);
+        return terminal is null ? null : terminal with { AliasHops = entry.Depth };
     }
 
     /// <summary>
@@ -2383,10 +2408,18 @@ internal static class UfcsRewriter
     /// walk and it runs at index-build time.
     /// </para>
     /// </summary>
-    private static int AliasUnwrapDepth(string typeName) =>
-        _aliasBaseByName is not null && _aliasBaseByName.TryGetValue(typeName, out var entry)
-            ? entry.Depth
-            : 0;
+    private static int AliasUnwrapDepth(TypeRef? type) => AliasChainOf(type)?.Depth ?? 0;
+
+    /// <summary>
+    /// The alias chain a type OCCURRENCE resolves through — the ONE reader for
+    /// "is this an alias, and how deep". It is
+    /// <see cref="SubjectAliasEntry"/>'s answer, so identity outranks the
+    /// consumer's simple names here exactly as it does for a match subject: a
+    /// field typed by a hidden <c>type Money: Integer</c> unwrapped by the
+    /// consumer's own two-link <c>Money</c> emitted <c>.Value.Value</c> over a
+    /// <c>long</c> (CS1061), on a program <c>compile check</c> accepts.
+    /// </summary>
+    private static AliasEntry? AliasChainOf(TypeRef? type) => SubjectAliasEntry(type).Entry;
 
     /// <summary>Wraps <paramref name="subject"/> in <paramref name="depth"/>
     /// nested <c>.Value</c> accesses to reach an alias chain's primitive.</summary>
@@ -2732,8 +2765,6 @@ internal static class UfcsRewriter
             // module the analyzer reaches, including ones already holding
             // errors. The guard is load-bearing on the NULL side: a name-keyed
             // dictionary throws on a null key rather than missing.
-            if (string.IsNullOrEmpty(current))
-                return (null, null, null);
             if (!scope.Visible.TryGetValue(current, out var link))
                 return (null, null, null);
             // The terminal travels with the walk: the chain's end is whatever
@@ -2969,7 +3000,7 @@ internal static class UfcsRewriter
     /// consumer cannot spell must not be able to affect one it wrote (#602
     /// review round 12).
     /// </summary>
-    private static AliasEntry? SubjectAliasEntry(TypeRef? subjectType)
+    private static SubjectAlias SubjectAliasEntry(TypeRef? subjectType)
     {
         // Identity first: when the subject's type IS a declared occurrence it
         // resolves in the module that wrote it, however the type travelled here
@@ -2978,13 +3009,35 @@ internal static class UfcsRewriter
         if (subjectType is not null && _aliasByTypeRef is not null
             && _aliasByTypeRef.TryGetValue(subjectType, out var byIdentity))
         {
-            return byIdentity;
+            return SubjectAlias.ByIdentity(byIdentity);
         }
 
         return subjectType is not null && _aliasBaseByName is not null
             && _aliasBaseByName.TryGetValue(subjectType.Name, out var entry)
-            ? entry
-            : null;
+            ? SubjectAlias.ByName(entry)
+            : SubjectAlias.None;
+    }
+
+    /// <summary>
+    /// An alias entry TOGETHER WITH how it was resolved, so no reader has to
+    /// remember which of the two lookups outranks the consumer's own visible
+    /// names. Both maps answer with the same <see cref="AliasEntry"/> type, and
+    /// flattening them into one nullable is what let
+    /// <see cref="ResolveVariantDomain"/> consult a simple-name domain ahead of
+    /// a provenance-bearing entry. The precedence now travels WITH the value:
+    /// an entry keyed by the declared occurrence
+    /// (<see cref="OutranksVisibleNames"/>) is authoritative about what type
+    /// the subject has, whatever the consumer binds that spelling to; an entry
+    /// found by simple name is itself a consumer-scope lookup and carries no
+    /// such claim.
+    /// </summary>
+    private readonly record struct SubjectAlias(AliasEntry? Entry, bool OutranksVisibleNames)
+    {
+        public static SubjectAlias None => default;
+
+        public static SubjectAlias ByIdentity(AliasEntry entry) => new(entry, true);
+
+        public static SubjectAlias ByName(AliasEntry entry) => new(entry, false);
     }
 
     private static bool ResolvesToBoolean(TypeRef type, AliasEntry? viaEntry)
@@ -2998,21 +3051,12 @@ internal static class UfcsRewriter
             && string.Equals(viaEntry.UltimateBase.Name, "Boolean", StringComparison.Ordinal);
     }
 
-    private static bool ResolvesToBoolean(TypeRef type)
-    {
-        if (type.TypeArgs.Count > 0)
-            return false;
-        if (string.Equals(type.Name, "Boolean", StringComparison.Ordinal))
-            return true;
-        // A refined alias over Boolean still emits `bool` after the `.Value`
-        // unwraps RewriteMatchSubject applies for literal patterns, so a
-        // refinement anywhere on the chain is irrelevant — only where the chain
-        // ENDS matters, which the index resolved once, in each link's own scope.
-        return _aliasBaseByName is not null
-            && _aliasBaseByName.TryGetValue(type.Name, out var entry)
-            && entry.UltimateBase.TypeArgs.Count == 0
-            && string.Equals(entry.UltimateBase.Name, "Boolean", StringComparison.Ordinal);
-    }
+    /// <summary>Two alias chains that END the same way, in the same scope,
+    /// after the same number of hops.</summary>
+    private static bool SameChain(AliasEntry a, AliasEntry b) =>
+        a.Depth == b.Depth
+        && string.Equals(a.UltimateBase.Name, b.UltimateBase.Name, StringComparison.Ordinal)
+        && string.Equals(a.UltimateOwner.Name, b.UltimateOwner.Name, StringComparison.Ordinal);
 
     /// <summary>
     /// For a comparison against a constrained alias, unwrap the alias operand to
@@ -3045,18 +3089,22 @@ internal static class UfcsRewriter
         // #371 footgun.
         var leftType = TryResolveExprType(left, scope, functionsByName, typeFieldsByName);
         var rightType = TryResolveExprType(right, scope, functionsByName, typeFieldsByName);
-        var leftAlias = leftType is not null && _aliasBaseByName.ContainsKey(leftType.Name);
-        var rightAlias = rightType is not null && _aliasBaseByName.ContainsKey(rightType.Name);
+        var leftChain = AliasChainOf(leftType);
+        var rightChain = AliasChainOf(rightType);
 
         // Same alias on both sides: compare directly (no construction involved).
-        if (leftAlias && rightAlias
-            && string.Equals(leftType!.Name, rightType!.Name, StringComparison.Ordinal))
+        // "Same" is the spelling AND the chain it resolves through — one simple
+        // name can be two declarations (a hidden alias of an imported field and
+        // the consumer's own), and those do not compare directly.
+        if (leftChain is not null && rightChain is not null
+            && string.Equals(leftType!.Name, rightType!.Name, StringComparison.Ordinal)
+            && SameChain(leftChain, rightChain))
             return (left, right);
 
-        if (leftAlias)
-            left = UnwrapAlias(left, AliasUnwrapDepth(leftType!.Name), left.Location);
-        if (rightAlias)
-            right = UnwrapAlias(right, AliasUnwrapDepth(rightType!.Name), right.Location);
+        if (leftChain is not null)
+            left = UnwrapAlias(left, leftChain.Depth, left.Location);
+        if (rightChain is not null)
+            right = UnwrapAlias(right, rightChain.Depth, right.Location);
         return (left, right);
     }
 
@@ -3081,8 +3129,8 @@ internal static class UfcsRewriter
             return inputVar;
         if (inputVar is IdentifierExpr id
             && scope.TryGetValue(id.Name, out var type)
-            && _aliasBaseByName.ContainsKey(type.Name))
-            return UnwrapAlias(id, AliasUnwrapDepth(type.Name), id.Location);
+            && AliasChainOf(type) is { } chain)
+            return UnwrapAlias(id, chain.Depth, id.Location);
         return inputVar;
     }
 

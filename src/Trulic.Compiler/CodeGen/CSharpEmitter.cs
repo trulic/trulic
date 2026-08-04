@@ -101,8 +101,7 @@ public static class CSharpEmitter
                 if (lookupForNamespaces.TryGetValue(import.ModulePath, out var imported)
                     && !ReferenceEquals(imported, module))
                     variantScopeModules.Add(imported);
-        ExpressionEmitter.SetVariantFactories(ExpressionEmitter.BuildVariantFactories(
-            VariantDomains.BuildIndex(variantScopeModules)));
+        ExpressionEmitter.SetVariantScope(variantScopeModules);
         // #593: an import qualifier (alias / module short name / full module
         // path) names a Trulic module, which has no C# counterpart — register
         // what each spelling brings into scope so a qualified reference lowers

@@ -165,16 +165,56 @@ public static class VariantConstructionAnalyzer
     // Variant index + resolution
     // -------------------------------------------------------------------------
 
-    private readonly record struct VariantRef(UnionVariant Variant, string Owner);
+    internal readonly record struct VariantRef(UnionVariant Variant, string Owner);
 
-    private sealed class VariantIndex
+    internal sealed class VariantIndex
     {
         public Dictionary<string, VariantRef> ByQualified { get; } = new(System.StringComparer.Ordinal);
         public Dictionary<string, List<VariantRef>> ByName { get; } = new(System.StringComparer.Ordinal);
     }
 
+    /// <summary>
+    /// Whether a call target is a VARIANT CONSTRUCTION rather than a real call,
+    /// answered by the same <see cref="Resolve(AstNode, VariantIndex, HashSet{string})"/>
+    /// this analyzer uses — qualified <c>Union.Variant(…)</c> resolves by owner;
+    /// a bare <c>Name(…)</c> only when a single visible variant carries the name
+    /// AND no function or type shares it, because such a name binds the
+    /// function. Codegen asks this instead of re-deriving the question from a
+    /// bare-name registry: a callee whose name merely COLLIDES with a variant is
+    /// a real call, and treating it as a construction dropped the capability
+    /// arguments a <c>contextual</c> callee requires (CS7036, #655).
+    /// </summary>
+    public sealed class VariantCallResolver
+    {
+        private readonly VariantIndex _index;
+        private readonly HashSet<string> _shadowing;
+
+        internal VariantCallResolver(VariantIndex index, HashSet<string> shadowing)
+        {
+            _index = index;
+            _shadowing = shadowing;
+        }
+
+        public bool IsVariantConstruction(AstNode? target) =>
+            target is not null && Resolve(target, _index, _shadowing) is not null;
+    }
+
+    /// <summary>The call resolver for one module's emission scope —
+    /// <paramref name="scope"/> is the module itself followed by the modules it
+    /// imports, the same list the variant-domain index is built from.</summary>
+    public static VariantCallResolver BuildCallResolver(IReadOnlyList<ModuleDecl> scope) =>
+        new(BuildVariantIndex(scope), BuildShadowingNames(scope));
+
     private static VariantIndex BuildVariantIndex(
         ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules)
+    {
+        var scope = new List<ModuleDecl>(1 + (importedModules?.Count ?? 0)) { module };
+        if (importedModules is not null)
+            scope.AddRange(importedModules);
+        return BuildVariantIndex(scope);
+    }
+
+    private static VariantIndex BuildVariantIndex(IReadOnlyList<ModuleDecl> scope)
     {
         var index = new VariantIndex();
         void Add(string owner, UnionVariant v)
@@ -192,9 +232,6 @@ public static class VariantConstructionAnalyzer
         // bare-name ambiguity guard). Domains come from the variant-domain
         // owner (#613), so an error's EFFECTIVE variants (extern faults, the
         // injected InvalidState) are validated like declared ones.
-        var scope = new List<ModuleDecl>(1 + (importedModules?.Count ?? 0)) { module };
-        if (importedModules is not null)
-            scope.AddRange(importedModules);
         foreach (var domain in VariantDomains.BuildIndex(scope).Domains)
             foreach (var v in domain.EffectiveVariants)
                 Add(domain.Name, v);
@@ -225,10 +262,14 @@ public static class VariantConstructionAnalyzer
     /// variant: every function and every declared type across the module and its
     /// imports.</summary>
     private static HashSet<string> BuildShadowingNames(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules)
+        ModuleDecl module, IReadOnlyList<ModuleDecl>? importedModules) =>
+        BuildShadowingNames(
+            new[] { module }.Concat(importedModules ?? System.Array.Empty<ModuleDecl>()).ToList());
+
+    private static HashSet<string> BuildShadowingNames(IReadOnlyList<ModuleDecl> scope)
     {
         var names = new HashSet<string>(System.StringComparer.Ordinal);
-        foreach (var m in new[] { module }.Concat(importedModules ?? System.Array.Empty<ModuleDecl>()))
+        foreach (var m in scope)
             foreach (var decl in m.Declarations)
             {
                 switch (decl)

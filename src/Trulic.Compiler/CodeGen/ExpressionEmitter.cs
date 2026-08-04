@@ -329,6 +329,7 @@ public static class ExpressionEmitter
     {
         _constructFieldTypes = null;
         _variantFactories = null;
+        _variantCalls = null;
         _ambiguousBareVariantNames = null;
         _importedTypesByQualifier = null;
         _calleeCapabilities = null;
@@ -401,18 +402,27 @@ public static class ExpressionEmitter
     /// function cannot supply them all, which is a decline rather than a
     /// partial thread.
     /// </summary>
-    private static IReadOnlyList<string> CapabilityArgumentsFor(string calleeName)
+    private static IReadOnlyList<string> CapabilityArgumentsFor(
+        Ast.AstNode target, string calleeName)
     {
         if (_calleeCapabilities is null
             || !_calleeCapabilities.TryGetValue(calleeName, out var required)
             || required.Count == 0)
             return System.Array.Empty<string>();
 
-        // A bare name the variant registry claims is a construction, not a
-        // call — the same "enumerate what else has that shape" test round 23
-        // applied to the emits inference, asked here of the owner rather than
-        // guessed from the spelling.
-        if (_variantFactories is not null && _variantFactories.ContainsKey(calleeName))
+        // A variant CONSTRUCTION is not a call and takes no capability
+        // arguments — but that question belongs to
+        // <see cref="Analysis.VariantConstructionAnalyzer"/>, which already
+        // resolves it correctly, and not to a name test over the bare-name
+        // registry. `_variantFactories.ContainsKey(calleeName)` answers "some
+        // visible variant is spelled that way", which is true of every
+        // COLLISION: a `contextual Read(…)` alongside a `union Signal { Read }`
+        // is a real call the shadowing rule binds to the function, and
+        // suppressing its capability arguments reintroduced the CS7036 #655
+        // removed. The owner separates the two by target SHAPE — qualified
+        // `Signal.Read(…)` is the construction, bare `Read(…)` under a
+        // same-named function is not.
+        if (_variantCalls is not null && _variantCalls.IsVariantConstruction(target))
             return System.Array.Empty<string>();
 
         var available = _enclosingCapabilities;
@@ -429,6 +439,28 @@ public static class ExpressionEmitter
     /// variant construction to the emitted factory call.</summary>
     public static void SetVariantFactories(IReadOnlyDictionary<string, VariantFactory>? variants) =>
         _variantFactories = variants;
+
+    /// <summary>
+    /// The owner's answer to "is this call target a variant construction?" —
+    /// see <see cref="CapabilityArgumentsFor"/>. Registered with the factory
+    /// registry by <see cref="SetVariantScope"/> so the two can never be built
+    /// from different module sets.
+    /// </summary>
+    [System.ThreadStatic]
+    private static Analysis.VariantConstructionAnalyzer.VariantCallResolver? _variantCalls;
+
+    /// <summary>
+    /// Registers one module's variant scope — <paramref name="scope"/> is the
+    /// module followed by the modules it imports. Both the factory registry
+    /// (which lowers a construction) and the call resolver (which decides
+    /// whether a target IS one) come from this single list, so an emit can
+    /// never have one without the other.
+    /// </summary>
+    internal static void SetVariantScope(IReadOnlyList<Ast.ModuleDecl> scope)
+    {
+        SetVariantFactories(BuildVariantFactories(Analysis.VariantDomains.BuildIndex(scope)));
+        _variantCalls = Analysis.VariantConstructionAnalyzer.BuildCallResolver(scope);
+    }
 
     /// <summary>
     /// Bare variant names declared by MORE than one visible union — the names
@@ -1290,7 +1322,7 @@ public static class ExpressionEmitter
         };
         if (calleeName is not null)
         {
-            var capabilities = CapabilityArgumentsFor(calleeName);
+            var capabilities = CapabilityArgumentsFor(call.Target, calleeName);
             if (capabilities.Count > 0)
             {
                 var capArgs = string.Join(", ",

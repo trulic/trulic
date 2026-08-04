@@ -25,6 +25,8 @@
 602-cross-module-alias-collision
 602-hidden-aggregate-hop
 602-hidden-aggregate-hop-collision
+602-hidden-alias-local-union-collision
+602-hidden-alias-unwrap-depth
 602-hidden-union-payload
 602-imported-field-hidden-alias
 602-indexed-element-hidden-alias
@@ -51,7 +53,11 @@
 620-guarded-match-selective-alias
 620-selective-alias-hidden-base
 637-option-subject-match
+638-builtin-name-shadowed-by-alias
+638-hidden-alias-analyzer-twin
 643-alias-chain-terminal-scope
 644-hidden-base-same-named-union
 646-variant-value-subject
 653-builtin-shadowed-union
+655-capability-qualified-variant-silence
+655-capability-variant-name-collision
