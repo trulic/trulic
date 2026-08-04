@@ -283,12 +283,16 @@ internal static class UfcsRewriter
         IReadOnlyList<ModuleDecl> modules)
     {
         var emits = new Dictionary<(string Module, string Function), bool>();
+        // Built once and handed to every per-module inference below: rebuilding
+        // it inside the loop is a whole-project build run once per module
+        // (#602 review round 28).
+        var lookup = BuildModuleLookup(modules);
         foreach (var scoped in modules)
         {
             // `InferEmits` already answers only for the module's OWN
             // declarations, so this is that answer recorded against its owner
             // rather than folded into a project-wide name.
-            var emitting = IntentInferrer.InferEmits(scoped, modules);
+            var emitting = IntentInferrer.InferEmits(scoped, modules, lookup);
             foreach (var declared in scoped.Declarations.OfType<FunctionDecl>())
             {
                 var key = (scoped.Name, declared.Name);

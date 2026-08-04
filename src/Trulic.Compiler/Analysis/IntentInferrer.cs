@@ -127,9 +127,18 @@ public static class IntentInferrer
     /// <summary>
     /// Returns a map of function name → inferred emit type name for all
     /// functions in the module that directly or transitively emit events.
+    /// <para>
+    /// <paramref name="moduleLookup"/> is the module-name lookup over
+    /// <paramref name="allModules"/> when the caller already has one. Omitting
+    /// it is correct but rebuilds the lookup on every call, which is a
+    /// whole-project build run once per module when the caller loops
+    /// (#602 review round 28).
+    /// </para>
     /// </summary>
     public static IReadOnlyDictionary<string, string> InferEmits(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules = null)
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules = null,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null)
     {
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
 
@@ -154,7 +163,7 @@ public static class IntentInferrer
         // it did not go through the owner. Now it does.
         var allFunctions = new List<FunctionDecl>();
         var unionNames = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (decl, _) in UfcsRewriter.VisibleDeclarations(module, allModules, moduleLookup: null))
+        foreach (var (decl, _) in UfcsRewriter.VisibleDeclarations(module, allModules, moduleLookup))
         {
             switch (decl)
             {
@@ -168,7 +177,7 @@ public static class IntentInferrer
         // applies the import filter itself, so it is given the raw set rather
         // than a pre-narrowed one: two filters over one question is how an index
         // ends up answering neither.
-        var domains = VariantDomains.BuildIndex(module, allModules);
+        var domains = VariantDomains.BuildIndex(module, allModules, moduleLookup);
 
         // NOT `BoundNames.OfModule`. That set is the module-wide
         // over-approximation — every binding anywhere in the module — and

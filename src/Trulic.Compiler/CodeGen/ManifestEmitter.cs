@@ -104,10 +104,13 @@ public static class ManifestEmitter
         // #593: the import-qualifier registry, for the same reason — a verify
         // block's `rejects L.OrderError.NotFound` reaches the emitted type test
         // through this entry point, not CSharpEmitter's.
+        // One lookup over the import scope, shared by the qualifier registry and
+        // the emit inference below (#602 review round 28).
+        var importLookup = importedModules.Count > 0
+            ? CSharpEmitter.BuildModuleLookup(importedModules)
+            : null;
         ExpressionEmitter.SetImportedTypesByQualifier(
-            ExpressionEmitter.BuildImportedTypesByQualifier(
-                module,
-                importedModules.Count > 0 ? CSharpEmitter.BuildModuleLookup(importedModules) : null));
+            ExpressionEmitter.BuildImportedTypesByQualifier(module, importLookup));
 
         // Which functions return DomainOutcome<T> (they emit, directly or
         // transitively). The verify Run body must unwrap that wrapper before
@@ -116,7 +119,7 @@ public static class ManifestEmitter
         // `(decimal)(__actual)` on a DomainOutcome and fails to compile (#501).
         // Computed on the (UFCS-rewritten) module + imports, matching how
         // CSharpEmitter/FunctionEmitter decide the emitted return shape.
-        var inferredEmits = IntentInferrer.InferEmits(module, importedModules);
+        var inferredEmits = IntentInferrer.InferEmits(module, importedModules, importLookup);
 
         var functions = module.Declarations.OfType<FunctionDecl>()
             .Where(f => f.VerifyBlocks.Count > 0).ToList();

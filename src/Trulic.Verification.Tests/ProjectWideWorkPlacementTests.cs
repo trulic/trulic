@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
+using System.Runtime.CompilerServices;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.Analysis;
 using Xunit;
 
@@ -26,6 +28,38 @@ namespace Trulic.Verification.Tests;
 /// closure in any orchestrator may call one. A closure body is exactly "code
 /// that runs per item", so a call to a whole-project builder inside one is the
 /// defect by construction — no judgement, and no third instance.
+/// </para>
+/// <para>
+/// Round 28 produced the N+1th instance in an ORDINARY METHOD BODY, which that
+/// rule cannot reach: <c>CSharpEmitter.Emit</c> computed the lookup, then passed
+/// <c>moduleLookup: null</c> to the visibility walk, and the walk rebuilt it —
+/// so the helper call is not in the offending method at all. Widening the type
+/// filter would not have found it either; it would have named the callee's own
+/// fallback. <see cref="NoCallSiteDeclinesTheLookupWhilePassingTheModuleSet"/>
+/// therefore asks the caller-side question — who hands over the module set and
+/// declines a lookup over it — which is the defect's cause rather than its
+/// location.
+/// </para>
+/// <para>
+/// WHAT THE PAIR CAN SEE: any method body in the two scanned assemblies —
+/// ordinary, lambda, iterator/async state machine, local function — that passes
+/// a literal null for the lookup, whether spelled <c>moduleLookup: null</c> or
+/// left to an omitted optional argument (both lower to <c>ldnull</c>), while
+/// passing a module set that is not a literal null.
+/// </para>
+/// <para>
+/// WHAT IT CANNOT SEE, and why. (1) A null that arrives in a local, field or
+/// parameter rather than as <c>ldnull</c>: the walk tracks the literal only, so
+/// such a slot reads Unknown and is never reported — determine positively, or
+/// decline. (2) An argument computed across a join: the abstract stack resets at
+/// every branch target, so a lookup chosen by an <c>if</c> reads Unknown.
+/// (3) A rebuild that does not route through the derived helpers — a method
+/// building the dictionary inline is invisible to both facts. (4) Callers
+/// outside <c>Trulic.Compiler</c> and <c>Trulic.Verification</c>. (5) Most
+/// importantly, HOW OFTEN a method runs: per-item-ness is not in the IL, so no
+/// rule here can say "this body executes once per module". The pair asserts the
+/// cause instead, which is decidable — and a rebuild in a genuinely
+/// once-per-project method would be reported the same way, with the same fix.
 /// </para>
 /// </summary>
 public class ProjectWideWorkPlacementTests
@@ -89,6 +123,258 @@ public class ProjectWideWorkPlacementTests
             + string.Join("\n  ", offenders.OrderBy(o => o, StringComparer.Ordinal)));
     }
 
+    // =========================================================================
+    // Round 28: the same rule, one indirection away from the helper call.
+    // =========================================================================
+
+    /// <summary>
+    /// The APIs that REBUILD a build-once result when handed a null lookup: a
+    /// method taking both the whole module set and a lookup over it, which can
+    /// reach a build-once helper. Derived by a fixed point over the assembly's
+    /// call graph (a method's iterator/async state machine counts as a callee),
+    /// so a new one is covered the moment it exists.
+    /// </summary>
+    private static List<MethodInfo> RebuildingApis()
+    {
+        var assembly = typeof(UfcsRewriter).Assembly;
+        var methods = assembly.GetTypes()
+            .SelectMany(t => t.GetMethods(
+                BindingFlags.Public | BindingFlags.NonPublic
+                | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+            .ToList();
+        var byToken = methods.ToDictionary(m => m.MetadataToken, m => m);
+
+        // callee sets, with a lowered state machine treated as a callee of the
+        // method that lowers to it (an iterator's body lives in MoveNext).
+        var callees = new Dictionary<int, HashSet<int>>();
+        foreach (var m in methods)
+        {
+            var set = CalleeTokens(m).Where(byToken.ContainsKey).ToHashSet();
+            var machine = m.GetCustomAttribute<StateMachineAttribute>()?.StateMachineType;
+            var moveNext = machine?.GetMethod("MoveNext",
+                BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance);
+            if (moveNext is not null) set.Add(moveNext.MetadataToken);
+            callees[m.MetadataToken] = set;
+        }
+
+        var rebuilding = BuildOnceHelpers().Select(h => h.MetadataToken).ToHashSet();
+        for (var changed = true; changed;)
+        {
+            changed = false;
+            foreach (var m in methods)
+            {
+                if (rebuilding.Contains(m.MetadataToken)) continue;
+                if (!callees[m.MetadataToken].Any(rebuilding.Contains)) continue;
+                rebuilding.Add(m.MetadataToken);
+                changed = true;
+            }
+        }
+
+        return methods
+            .Where(m => rebuilding.Contains(m.MetadataToken))
+            .Where(m => LookupParameter(m) >= 0 && ModuleSetParameter(m) >= 0)
+            .OrderBy(m => m.DeclaringType!.Name + "." + m.Name, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    private static int LookupParameter(MethodBase m) => Array.FindIndex(
+        m.GetParameters(),
+        p => p.ParameterType == typeof(IReadOnlyDictionary<string, ModuleDecl>));
+
+    private static int ModuleSetParameter(MethodBase m) => Array.FindIndex(
+        m.GetParameters(),
+        p => p.ParameterType == typeof(IReadOnlyList<ModuleDecl>));
+
+    [Fact]
+    public void TheRebuildingApis_AreTheOnesWeThinkTheyAre()
+    {
+        // Non-vacuity, and the list a reader can check: every API below rebuilds
+        // the module lookup when its own is null, so passing null at a per-item
+        // call site is the round-21 defect one indirection removed.
+        Assert.Equal(
+            new[]
+            {
+                "CSharpEmitter.BuildCrossModuleFunctionContext",
+                "CSharpEmitter.Emit",
+                "IntentInferrer.InferEmits",
+                "UfcsRewriter.BuildVisibleAliasIndex",
+                "UfcsRewriter.RewriteModule",
+                "UfcsRewriter.RewriteModuleCore",
+                "UfcsRewriter.VisibleDeclarations",
+                "VariantDomains.BuildIndex",
+            },
+            RebuildingApis().Select(m => m.DeclaringType!.Name + "." + m.Name).ToArray());
+    }
+
+    /// <summary>
+    /// Round 22's rule reached a site of a different shape: an ordinary method
+    /// body (<c>CSharpEmitter.Emit</c>) that had already computed the lookup and
+    /// then passed <c>moduleLookup: null</c> to the visibility walk, which
+    /// rebuilt it — once per module over the module set (#602 review round 28).
+    /// The closure gate above cannot see that: the helper call is not in the
+    /// caller at all, it is inside the callee's own fallback.
+    /// <para>
+    /// So this asks the caller-side question instead — who DECLINES a lookup
+    /// while handing over a module set — by abstract-interpreting each method's
+    /// IL stack and reading the two arguments at every call to a rebuilding API.
+    /// A null module set is proof no rebuild happens, so those sites pass.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void NoCallSiteDeclinesTheLookupWhilePassingTheModuleSet()
+    {
+        var apis = RebuildingApis().ToDictionary(m => m.MetadataToken, m => m);
+        Assert.NotEmpty(apis);
+
+        var offenders = new List<string>();
+        foreach (var assembly in new[] { typeof(UfcsRewriter).Assembly, typeof(TraceCoverageChecker).Assembly })
+        {
+            foreach (var type in assembly.GetTypes())
+            {
+                foreach (var method in type.GetMethods(
+                    BindingFlags.Public | BindingFlags.NonPublic
+                    | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+                {
+                    foreach (var (target, args) in CallSiteArguments(method, apis))
+                    {
+                        // Skip the API's own fallback and its recursion.
+                        if (method.MetadataToken == target.MetadataToken) continue;
+                        var lookup = LookupParameter(target);
+                        var set = ModuleSetParameter(target);
+                        if (args[lookup] != Arg.NullLiteral) continue;
+                        if (args[set] == Arg.NullLiteral) continue;
+                        var owner = type.DeclaringType is null ? "" : type.DeclaringType.Name + ".";
+                        offenders.Add(
+                            $"{owner}{type.Name}.{method.Name}"
+                            + $" -> {target.DeclaringType!.Name}.{target.Name}");
+                    }
+                }
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            "A call site passes the whole module set but declines the lookup over it, so the callee "
+            + "rebuilds one — project-wide work placed where per-item work goes. Pass the lookup the "
+            + "caller already holds, or hoist one above the loop (#602 review rounds 9, 21, 22, 28):\n  "
+            + string.Join("\n  ", offenders.OrderBy(o => o, StringComparer.Ordinal)));
+    }
+
+    /// <summary>What an argument slot is known to hold at a call site.</summary>
+    private enum Arg { Unknown, NullLiteral, NotNullLiteral }
+
+    /// <summary>
+    /// Every call in <paramref name="method"/> to one of <paramref name="targets"/>,
+    /// with what each argument slot provably is. Straight-line abstract
+    /// interpretation of the IL stack: <c>ldnull</c> is the only value tracked,
+    /// and any join point (a branch target) resets the stack, so a slot the walk
+    /// cannot follow reads <see cref="Arg.Unknown"/> and is never reported.
+    /// Determine positively, or decline.
+    /// </summary>
+    private static IEnumerable<(MethodInfo Target, Arg[] Args)> CallSiteArguments(
+        MethodBase method, Dictionary<int, MethodInfo> targets)
+    {
+        byte[] il;
+        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
+        catch (InvalidOperationException) { yield break; }
+
+        var joins = BranchTargets(il);
+        var module = method.Module;
+        var stack = new List<Arg>();
+        foreach (var (offset, op, token) in WalkIl(il))
+        {
+            if (joins.Contains(offset)) stack.Clear();
+
+            MethodBase? callee = null;
+            if (op == OpCodes.Call || op == OpCodes.Callvirt || op == OpCodes.Newobj)
+            {
+                try { callee = module.ResolveMethod(token); }
+                catch (ArgumentException) { stack.Clear(); continue; }
+            }
+
+            var pop = PopCount(op, callee);
+            var push = PushCount(op, callee);
+            if (pop < 0 || push < 0) { stack.Clear(); continue; }
+
+            var popped = new Arg[pop];
+            for (var i = pop - 1; i >= 0; i--)
+            {
+                popped[i] = stack.Count > 0 ? stack[^1] : Arg.Unknown;
+                if (stack.Count > 0) stack.RemoveAt(stack.Count - 1);
+            }
+
+            if (callee is MethodInfo hit && targets.TryGetValue(hit.MetadataToken, out var api)
+                && hit.IsStatic && op != OpCodes.Newobj)
+            {
+                yield return (api, popped);
+            }
+
+            for (var i = 0; i < push; i++)
+                stack.Add(op == OpCodes.Ldnull ? Arg.NullLiteral : Arg.NotNullLiteral);
+        }
+    }
+
+    private static int PopCount(OpCode op, MethodBase? callee) => op.StackBehaviourPop switch
+    {
+        StackBehaviour.Pop0 => 0,
+        StackBehaviour.Pop1 or StackBehaviour.Popi or StackBehaviour.Popref => 1,
+        StackBehaviour.Pop1_pop1 or StackBehaviour.Popi_pop1 or StackBehaviour.Popi_popi
+            or StackBehaviour.Popi_popi8 or StackBehaviour.Popi_popr4 or StackBehaviour.Popi_popr8
+            or StackBehaviour.Popref_pop1 or StackBehaviour.Popref_popi => 2,
+        StackBehaviour.Popi_popi_popi or StackBehaviour.Popref_popi_popi
+            or StackBehaviour.Popref_popi_popi8 or StackBehaviour.Popref_popi_popr4
+            or StackBehaviour.Popref_popi_popr8 or StackBehaviour.Popref_popi_popref => 3,
+        StackBehaviour.Varpop when callee is not null =>
+            callee.GetParameters().Length
+            + (op != OpCodes.Newobj && !callee.IsStatic ? 1 : 0),
+        _ => -1, // ret / calli / anything unmodelled: the walk declines
+    };
+
+    private static int PushCount(OpCode op, MethodBase? callee) => op.StackBehaviourPush switch
+    {
+        StackBehaviour.Push0 => 0,
+        StackBehaviour.Push1 or StackBehaviour.Pushi or StackBehaviour.Pushi8
+            or StackBehaviour.Pushr4 or StackBehaviour.Pushr8 or StackBehaviour.Pushref => 1,
+        StackBehaviour.Push1_push1 => 2,
+        StackBehaviour.Varpush when op == OpCodes.Newobj => 1,
+        StackBehaviour.Varpush when callee is MethodInfo m => m.ReturnType == typeof(void) ? 0 : 1,
+        StackBehaviour.Varpush when callee is ConstructorInfo => 0,
+        _ => -1,
+    };
+
+    /// <summary>Offsets any branch lands on — the joins the walk resets at.</summary>
+    private static HashSet<int> BranchTargets(byte[] il)
+    {
+        var targets = new HashSet<int>();
+        var pos = 0;
+        while (pos < il.Length)
+        {
+            var start = pos;
+            var first = il[pos++];
+            var op = first == 0xFE ? TwoByteOps[il[pos++]] : OneByteOps[first];
+            var size = OperandSize(op.OperandType, il, pos);
+            var next = pos + size;
+            switch (op.OperandType)
+            {
+                case OperandType.ShortInlineBrTarget:
+                    targets.Add(next + (sbyte)il[pos]);
+                    break;
+                case OperandType.InlineBrTarget:
+                    targets.Add(next + BitConverter.ToInt32(il, pos));
+                    break;
+                case OperandType.InlineSwitch:
+                    var count = BitConverter.ToInt32(il, pos);
+                    for (var i = 0; i < count; i++)
+                        targets.Add(next + BitConverter.ToInt32(il, pos + 4 + (4 * i)));
+                    break;
+                default:
+                    break;
+            }
+            _ = start;
+            pos = next;
+        }
+        return targets;
+    }
+
     private static bool Calls(MethodBase method, HashSet<int> targets)
     {
         byte[] il;
@@ -96,7 +382,7 @@ public class ProjectWideWorkPlacementTests
         catch (InvalidOperationException) { return false; }
 
         var module = method.Module;
-        foreach (var (op, token) in WalkIl(il))
+        foreach (var (_, op, token) in WalkIl(il))
         {
             if (op != OpCodes.Call && op != OpCodes.Callvirt) continue;
             MethodBase? target;
@@ -107,11 +393,30 @@ public class ProjectWideWorkPlacementTests
         return false;
     }
 
-    private static IEnumerable<(OpCode Op, int Token)> WalkIl(byte[] il)
+    private static IEnumerable<int> CalleeTokens(MethodBase method)
+    {
+        byte[] il;
+        try { il = method.GetMethodBody()?.GetILAsByteArray() ?? []; }
+        catch (InvalidOperationException) { yield break; }
+
+        var module = method.Module;
+        foreach (var (_, op, token) in WalkIl(il))
+        {
+            if (op != OpCodes.Call && op != OpCodes.Callvirt && op != OpCodes.Newobj
+                && op != OpCodes.Ldftn) continue;
+            MethodBase? target;
+            try { target = module.ResolveMethod(token); }
+            catch (ArgumentException) { continue; }
+            if (target is not null) yield return target.MetadataToken;
+        }
+    }
+
+    private static IEnumerable<(int Offset, OpCode Op, int Token)> WalkIl(byte[] il)
     {
         var pos = 0;
         while (pos < il.Length)
         {
+            var offset = pos;
             var first = il[pos++];
             var op = first == 0xFE ? TwoByteOps[il[pos++]] : OneByteOps[first];
             var token = 0;
@@ -119,7 +424,7 @@ public class ProjectWideWorkPlacementTests
             if (size == 4 && Emits4ByteToken(op.OperandType))
                 token = BitConverter.ToInt32(il, pos);
             pos += size;
-            yield return (op, token);
+            yield return (offset, op, token);
         }
     }
 

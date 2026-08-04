@@ -274,8 +274,12 @@ public static class CSharpEmitter
         // use, so "which Read does this module resolve" has one answer; the
         // module's own functions go in first, and first-wins keeps them ahead of
         // an imported same-named one.
+        // The walk is handed `lookupForNamespaces` — the lookup this method
+        // already computed and every other index here reads. Passing `null`
+        // instead made the walk rebuild it, which is a whole-project build run
+        // once per module (#602 review round 28).
         var calleeCapabilities = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
-        foreach (var (decl, _) in UfcsRewriter.VisibleDeclarations(module, allModules, moduleLookup: null))
+        foreach (var (decl, _) in UfcsRewriter.VisibleDeclarations(module, allModules, lookupForNamespaces))
         {
             if (decl is FunctionDecl { Kind: FunctionKind.Contextual } contextual
                 && contextual.Capabilities.Count > 0
@@ -289,7 +293,7 @@ public static class CSharpEmitter
         if (functions.Count > 0)
         {
             // Infer emit types from function bodies and transitive calls
-            var inferredEmits = IntentInferrer.InferEmits(module, allModules);
+            var inferredEmits = IntentInferrer.InferEmits(module, allModules, lookupForNamespaces);
 
             var sb = new StringBuilder();
             var className = EmittedTypeNames.FunctionsClass(module.Name);
