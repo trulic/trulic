@@ -129,6 +129,91 @@ public class CallResultShapeTests
         Assert.Equal(2, MatchArmSubsumption.LiveArms(subject).Count);
     }
 
+    /// <summary>
+    /// A payload variant construction is not a call, so its type is the union —
+    /// never the return type of a function that shares the final segment
+    /// (#602 review round 23).
+    /// <para>
+    /// This is the same instrument as the wrapper sweep and for the same reason:
+    /// a literal pattern against a `Status` is not type-checked (#642), so the
+    /// program classifies identically at the corpus altitude whether the
+    /// annotation is right or wrong. The ARM COUNT is what moves — a wrong
+    /// `true` closes the match on the literal pair and drops the live wildcard,
+    /// measured as 2 live arms of 3.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AVariantConstruction_IsNotTypedAsTheCallItResembles()
+    {
+        var subject = SubjectOf("""
+            module App
+
+            union Status {
+              Idle
+              Ready(N: Integer)
+            }
+
+            pure Ready(n: Integer): Boolean
+            {
+              return n > 0;
+            }
+
+            pure Pick(n: Integer): Integer
+            {
+              return match Status.Ready(n) {
+                true => 1
+                false => 2
+                _ => 3
+              };
+            }
+            """, "Pick");
+
+        Assert.False(subject.SubjectIsBoolean,
+            "`Status.Ready(n)` constructs a variant and calls nothing. Resolving the dotted "
+            + "target from its final segment reported `Ready`'s Boolean return type, set the "
+            + "annotation, and dropped a live arm from a switch whose scrutinee is a Status.");
+        Assert.Equal(2, MatchArmSubsumption.ClosingArmIndex(subject));
+        Assert.Equal(3, MatchArmSubsumption.LiveArms(subject).Count);
+    }
+
+    /// <summary>
+    /// The anti-vacuity twin: a genuine qualified call to a Boolean function
+    /// must still be typed, or the assertion above would pass on a resolver that
+    /// stopped typing dotted calls altogether.
+    /// </summary>
+    [Fact]
+    public void AQualifiedCall_IsStillTyped()
+    {
+        var subject = SubjectOf("""
+            module App
+
+            union Status {
+              Idle
+              Other(N: Integer)
+            }
+
+            pure Ready(n: Integer): Boolean
+            {
+              return n > 0;
+            }
+
+            pure Pick(n: Integer): Integer
+            {
+              return match App.Ready(n) {
+                true => 1
+                false => 2
+                _ => 3
+              };
+            }
+            """, "Pick");
+
+        Assert.True(subject.SubjectIsBoolean,
+            "`App.Ready(n)` is a qualified CALL — its head is a module, not a variant domain — "
+            + "so the Boolean return type must still be reported.");
+        Assert.Equal(1, MatchArmSubsumption.ClosingArmIndex(subject));
+        Assert.Equal(2, MatchArmSubsumption.LiveArms(subject).Count);
+    }
+
     // ---- the wrapper-shape sweep ---------------------------------------------
 
     /// <param name="Emitted">The C# shape `FunctionEmitter.BuildReturnType` gives the call.</param>

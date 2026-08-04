@@ -1475,6 +1475,21 @@ internal static class UfcsRewriter
                 var qualifiedName = string.Join(".", qid.Parts);
                 if (functionsByName.TryGetValue(qualifiedName, out var qFunction))
                     return CallResultType(qFunction);
+
+                // The bare-name fallback is the SAME over-widening the emits
+                // inference carried (#602 review round 23): `Status.Ready(n)`
+                // constructs a payload variant and calls nothing, so reporting
+                // the return type of a function that merely shares the final
+                // segment is a wrong positive — and here it is the annotation
+                // itself, which measured `SubjectIsBoolean = true` on a subject
+                // whose emitted type is `Status`, closing the match on the
+                // literal pair and dropping a LIVE arm (2 of 3). The head is the
+                // discriminator, and `scope` answers it exactly at this site: a
+                // head bound as a value is a member path, anything else naming a
+                // variant domain is a construction.
+                if (ConstructsAVariantPath(qid, scope))
+                    return null;
+
                 if (functionsByName.TryGetValue(qid.Parts[^1], out var lastPartFunction))
                     return CallResultType(lastPartFunction);
                 return null;
@@ -1591,6 +1606,28 @@ internal static class UfcsRewriter
     /// be the guess this rule exists to prevent.
     /// </para>
     /// </summary>
+    /// <summary>
+    /// True when a dotted call-shaped path constructs a union or error variant
+    /// rather than calling a function. The head decides: a name bound as a value
+    /// in <paramref name="scope"/> makes the path a member access (a UFCS
+    /// receiver), and anything else naming a visible variant domain that
+    /// declares the final segment is a construction.
+    /// <para>
+    /// Asked of <see cref="VariantDomains"/>, the single owner of "does this
+    /// variant exist" (#613) — the same index the pattern-qualification rewrite
+    /// reads, so the two cannot drift apart.
+    /// </para>
+    /// </summary>
+    private static bool ConstructsAVariantPath(
+        QualifiedIdentifierExpr path, IReadOnlyDictionary<string, TypeRef> scope)
+    {
+        if (path.Parts.Count < 2 || _variantDomains is null) return false;
+        if (scope.ContainsKey(path.Parts[0])) return false;
+
+        var domain = _variantDomains.DomainOf(path.Parts[0]);
+        return domain is not null && domain.Declares(path.Parts[^1]);
+    }
+
     private static TypeRef? CallResultType(FunctionDecl callee)
     {
         var location = callee.ReturnType.Location;
