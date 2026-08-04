@@ -19,7 +19,9 @@
 602-indexed-element-hidden-alias
 602-indexed-element-subject
 602-intrinsic-predicate-subject
+602-intrinsic-receiver-in-transition
 602-it-subject-in-verify-row
+602-nested-join-payload-binding
 602-nested-join-subject
 602-nested-ufcs-non-boolean
 602-qualified-call-depth-silence

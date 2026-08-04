@@ -223,11 +223,55 @@ internal static class ExpressionTypes
         // (shadowed) type: a consumer then refuses honestly instead of
         // reasoning over the wrong domain. Handled in source order, so a name
         // bound both nested and top-level takes its LAST occurrence.
-        void BindNested(AstNode subPattern)
+        foreach (var position in ArmBindingPositions(pattern))
         {
-            foreach (var nested in ArmBoundNames(subPattern)) Bind(nested, null);
+            Bind(position.Name,
+                position.Field is not null ? Named(position.Field)
+                : position.Positional >= 0 ? Positional(position.Positional)
+                : null);
         }
+        return armScope;
+    }
 
+    /// <summary>
+    /// One binder POSITION in a match-arm / decision-table-row pattern: the name
+    /// it binds, and where that name's type comes from — the matched variant's
+    /// <see cref="Positional"/>-th payload field, its <see cref="Field"/>-named
+    /// payload field, or NEITHER.
+    /// </summary>
+    /// <param name="Positional">
+    /// The payload index, or <c>-1</c> when the position is not positional.
+    /// </param>
+    /// <param name="Field">
+    /// The payload field name, or <see langword="null"/> when the position is
+    /// not a named destructuring. <c>Positional == -1</c> AND
+    /// <c>Field == null</c> means UNRESOLVABLE — a nested sub-pattern, whose
+    /// inner variant this reader does not resolve — and the name must then be
+    /// DROPPED from the scope rather than left carrying an outer, shadowed
+    /// type, so a consumer refuses honestly instead of reasoning over the wrong
+    /// domain.
+    /// </param>
+    public readonly record struct ArmBindingPosition(string Name, int Positional, string? Field);
+
+    /// <summary>
+    /// The binder positions a match-arm / table-row pattern establishes, in
+    /// SOURCE ORDER (so a name bound twice takes its last occurrence). The
+    /// pattern-shape half of <see cref="ExtendWithArmBindings"/>, split out so
+    /// every consumer that has to know what an arm binds reads ONE algorithm
+    /// and supplies only its own payload resolver.
+    /// <para>
+    /// <c>UfcsRewriter</c> is the second consumer: it types a nested
+    /// <c>match</c> / <c>table</c> used as an expression, and resolved every arm
+    /// body in the ENCLOSING scope — so <c>match t { Set(enabled) =&gt; enabled,
+    /// _ =&gt; false }</c> declined, the surrounding Boolean match went
+    /// unannotated, and the synthesised fallback came back on a legal program
+    /// (CS8510, #602 review round 17). It resolves payload types through
+    /// <c>VariantDomains</c> rather than <see cref="ModuleAnalysis"/>; what it
+    /// must NOT own is a second reading of what a pattern binds.
+    /// </para>
+    /// </summary>
+    public static IEnumerable<ArmBindingPosition> ArmBindingPositions(AstNode pattern)
+    {
         switch (pattern)
         {
             case CallExpr call:
@@ -235,9 +279,14 @@ internal static class ExpressionTypes
                 for (var i = 0; i < call.Arguments.Count; i++)
                 {
                     if (call.Arguments[i] is IdentifierExpr id)
-                        Bind(id.Name, Positional(i));
+                    {
+                        yield return new ArmBindingPosition(id.Name, i, null);
+                    }
                     else
-                        BindNested(call.Arguments[i]);
+                    {
+                        foreach (var nested in ArmBoundNames(call.Arguments[i]))
+                            yield return new ArmBindingPosition(nested, -1, null);
+                    }
                 }
                 break;
             case ConstructExpr ctor:
@@ -247,13 +296,17 @@ internal static class ExpressionTypes
                 foreach (var asn in ctor.Assignments)
                 {
                     if (asn is FieldAssignment { Path.Count: 1 } fa && fa.Value is IdentifierExpr id)
-                        Bind(id.Name, Named(fa.Path[0]));
+                    {
+                        yield return new ArmBindingPosition(id.Name, -1, fa.Path[0]);
+                    }
                     else if (asn is FieldAssignment nestedFa)
-                        BindNested(nestedFa.Value);
+                    {
+                        foreach (var nested in ArmBoundNames(nestedFa.Value))
+                            yield return new ArmBindingPosition(nested, -1, null);
+                    }
                 }
                 break;
         }
-        return armScope;
     }
 
     /// <summary>

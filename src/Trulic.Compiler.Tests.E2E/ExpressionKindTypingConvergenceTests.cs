@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Reflection;
 using System.Reflection.Emit;
 using Trulic.Compiler.Ast;
@@ -53,7 +54,43 @@ public class ExpressionKindTypingConvergenceTests
     /// violation with its full Roslyn code set. Codes are matched as a SET, so a
     /// cell that gains or loses a failure mode drifts visibly.
     /// </param>
-    private sealed record Coverage(string Classification, string Reason, string Probe, string Expected);
+    /// <param name="Binding">
+    /// The BINDING axis (#602 review round 17). A probe whose subject contains a
+    /// node of this kind in its <b>binding-establishing</b> form — a
+    /// <c>match</c> arm destructuring a payload, a decision-table row with a
+    /// bound column, a call carrying a lambda — or <see langword="null"/> when
+    /// the kind has no such form.
+    /// <para>
+    /// Round 16's gate proved "is this kind typed" and was SILENT on "typed in
+    /// the right scope", which is precisely the hole round 17's P1 fell through:
+    /// every arm body was resolved in the ENCLOSING scope, so
+    /// <c>match t { Set(enabled) =&gt; enabled, _ =&gt; false }</c> declined and
+    /// the surrounding Boolean match lost its annotation — while the round-16
+    /// fixture, whose arm bodies were bare literals, stayed green. A fixture
+    /// with only simple bodies proves typed-ness and says nothing about scope.
+    /// </para>
+    /// </param>
+    /// <param name="BindingNote">
+    /// Why the kind has no binding-establishing form, or what its binding probe
+    /// adds over the plain one. Required either way: "this kind cannot bind" is
+    /// a claim, and an unstated one is the allow-list-by-omission this whole
+    /// class exists to prevent.
+    /// </param>
+    /// <param name="ClassifiedBy">
+    /// <c>resolution</c> — the kind is typed by resolving something (a scope
+    /// entry, a declared type, a callee's signature). <c>name</c> — it is typed
+    /// from a NAME or a segment shape, which is the classification most likely
+    /// to be wrong and the one a passing fixture hides, so it is called out
+    /// here and its premise is pinned by a test of its own.
+    /// </param>
+    private sealed record Coverage(
+        string Classification,
+        string Reason,
+        string Probe,
+        string Expected,
+        string? Binding = null,
+        string BindingNote = "",
+        string ClassifiedBy = "resolution");
 
     private const string Prelude = """
         module App
@@ -77,6 +114,11 @@ public class ExpressionKindTypingConvergenceTests
           }
         {
           return s.Enabled;
+        }
+
+        union Toggle {
+          Set(Enabled: Boolean)
+          Unset
         }
 
 
@@ -108,69 +150,116 @@ public class ExpressionKindTypingConvergenceTests
             // ---- typed ------------------------------------------------------
             ["LiteralExpr"] = new("typed",
                 "a Boolean literal denotes Boolean by the language's own typing rules",
-                Subject("", "", "", "true"), "clean"),
+                Subject("", "", "", "true"), "clean",
+                Binding: null,
+                BindingNote: "a literal is a leaf: it establishes no binding and contains no sub-pattern"),
             ["IdentifierExpr"] = new("typed",
                 "a bound name carries its declared type in the scope the walk threads",
-                Subject("b: Boolean", "true", "false", "b"), "clean"),
+                Subject("b: Boolean", "true", "false", "b"), "clean",
+                Binding: null,
+                BindingNote: "a bare name READS a binding, it never establishes one"),
             ["QualifiedIdentifierExpr"] = new("typed",
                 "a dotted path whose head is a bound value, or an aggregate's named example; "
                 + "the parser produces this node rather than a member-access chain whenever the "
                 + "head is capitalized, so handling only MemberAccessExpr typed one spelling of "
                 + "the same path and declined the other (round 16)",
-                Subject("Cfg: Settings", "Settings.On", "Settings.Off", "Cfg.Enabled"), "clean"),
+                Subject("Cfg: Settings", "Settings.On", "Settings.Off", "Cfg.Enabled"), "clean",
+                Binding: null,
+                BindingNote: "a dotted path is a read, like the bare name it generalises"),
             ["BinaryExpr"] = new("typed",
                 "a comparison or a logical connective denotes Boolean",
-                Subject("n: Integer", "1", "0", "(n > 0)"), "clean"),
+                Subject("n: Integer", "1", "0", "(n > 0)"), "clean",
+                Binding: null,
+                BindingNote: "an operator application binds nothing; its operands are ordinary expressions"),
             ["UnaryExpr"] = new("typed",
                 "a negation denotes Boolean, in both surface spellings CommonEmitter.MapOperator "
                 + "accepts — a spelling one of them knows and the other does not is how a "
                 + "let-bound predicate would silently lose its type",
-                Subject("b: Boolean", "false", "true", "!b"), "clean"),
+                Subject("b: Boolean", "false", "true", "!b"), "clean",
+                Binding: null,
+                BindingNote: "as BinaryExpr: one operand position, which is an ordinary expression and not a binder"),
             ["CallExpr"] = new("typed",
                 "a call resolves to the callee's declared return type, and a Boolean-returning "
                 + "INTRINSIC member call to Boolean — the latter never reaches functionsByName, "
                 + "because the UFCS lowering refuses reserved intrinsic names (round 16)",
-                Subject("s: Settings", "Settings.On", "Settings.Off", "Read(s)"), "clean"),
+                Subject("s: Settings", "Settings.On", "Settings.Off", "Read(s)"), "clean",
+                Binding: Subject("ns: List<Integer>", "[1]", "[0]", "ns.any(n => n > 0)"),
+                BindingNote: "a call's ARGUMENT can be a lambda, which binds its parameter. The kind's own "
+                    + "typing does not consult that scope — a call types from the callee's signature "
+                    + "— and the probe is here so that stays a measured fact rather than an "
+                    + "assumption, and so a future change that types a lambda body has the fixture "
+                    + "waiting",
+                ClassifiedBy: "name"),
             ["MemberAccessExpr"] = new("typed",
                 "a field hop, resolved through the declared TypeRef occurrence first so a hop "
                 + "through a type the consumer cannot name still types",
-                Subject("s: Settings", "Settings.On", "Settings.Off", "s.Enabled"), "clean"),
+                Subject("s: Settings", "Settings.On", "Settings.Off", "s.Enabled"), "clean",
+                Binding: null,
+                BindingNote: "a field hop is a read; the receiver establishes nothing"),
             ["IndexExpr"] = new("typed",
                 "an element read is the collection's element type — the type ARGUMENT, which "
                 + "nothing else in this resolver descends into (round 16)",
-                Subject("flags: List<Boolean>", "[true]", "[false]", "flags[0]"), "clean"),
+                Subject("flags: List<Boolean>", "[true]", "[false]", "flags[0]"), "clean",
+                Binding: null,
+                BindingNote: "a subscript is a read of an element, with no binder position"),
             ["WithExpr"] = new("typed",
                 "an immutable update has its base's type; load-bearing one hop up, since a "
                 + "`with` result is never itself Boolean",
                 Subject("s: Settings", "Settings.On", "Settings.Off",
-                    "(s with { Enabled: true }).Enabled"), "clean"),
+                    "(s with { Enabled: true }).Enabled"), "clean",
+                Binding: null,
+                BindingNote: "an update's assignments bind no names — the field paths are writes"),
             ["ConstructExpr"] = new("typed",
                 "a construction has its written type; load-bearing one hop up for the same reason "
                 + "as WithExpr",
                 Subject("s: Settings", "Settings.On", "Settings.Off",
-                    "(Settings { Enabled: true }).Enabled"), "clean"),
+                    "(Settings { Enabled: true }).Enabled"), "clean",
+                Binding: null,
+                BindingNote: "in EXPRESSION position a construction binds nothing. The same node in PATTERN "
+                    + "position is a named destructuring and does bind — that reading belongs to the "
+                    + "MatchExpr and TableExpr cells below, whose binding probes exercise it"),
             ["IfExpr"] = new("typed",
                 "the one type both branches agree on, or nothing",
-                Subject("n: Integer", "1", "0", "(if (n > 0) { true } else { false })"), "clean"),
+                Subject("n: Integer", "1", "0", "(if (n > 0) { true } else { false })"), "clean",
+                Binding: null,
+                BindingNote: "an if/else narrows the path but binds no name; the branches share one scope"),
             ["MatchExpr"] = new("typed",
                 "the one type every ARM BODY agrees on, or nothing — the same join as IfExpr",
                 Subject("b: Boolean", "true", "false",
-                    "match b {\n    true => true\n    false => false\n  }"), "clean"),
+                    "match b {\n    true => true\n    false => false\n  }"), "clean",
+                Binding: Subject("t: Toggle", "Toggle.Set(true)", "Toggle.Unset",
+                    "match t {\n    Set(enabled) => enabled\n    _ => false\n  }"),
+                BindingNote: "an arm's pattern DESTRUCTURES a payload, and its body reads what the pattern "
+                    + "bound. Round 16's probe had bare-literal bodies, so it proved the join types "
+                    + "and said nothing about the scope it types in — which is exactly where round "
+                    + "17's P1 was"),
             ["TableExpr"] = new("typed",
                 "the one type every ROW RESULT agrees on, or nothing — the same join again",
                 Subject("b: Boolean", "true", "false",
-                    "table (b) {\n    (true) => true\n    (false) => false\n  }"), "clean"),
+                    "table (b) {\n    (true) => true\n    (false) => false\n  }"), "clean",
+                Binding: Subject("t: Toggle", "Toggle.Set(true)", "Toggle.Unset",
+                    "table (t) {\n    (Set(enabled)) => enabled\n    (_) => false\n  }"),
+                BindingNote: "a row is the multi-column form of an arm: each column's pattern binds against "
+                    + "its own input's type, and the row RESULT reads those bindings. It carried the "
+                    + "identical defect"),
             ["ListExpr"] = new("typed",
                 "List<T> for the one element type they all agree on; typed because the element "
                 + "READ is, or an indexed literal would be the one element read still undetermined",
-                Subject("b: Boolean", "true", "false", "[b][0]"), "clean"),
+                Subject("b: Boolean", "true", "false", "[b][0]"), "clean",
+                Binding: null,
+                BindingNote: "elements are ordinary expressions in the enclosing scope"),
             ["ExprStatement"] = new("typed",
                 "a transparent wrapper the match-arm parser puts around an expression body, and "
                 + "which ExpressionEmitter.Emit unwraps the same way — without it every arm body "
                 + "of a nested match types as nothing and the MatchExpr join declines for a "
                 + "wrapper's sake (the probe is that nested match)",
                 Subject("b: Boolean", "true", "false",
-                    "match b {\n    true => true\n    false => false\n  }"), "clean"),
+                    "match b {\n    true => true\n    false => false\n  }"), "clean",
+                Binding: Subject("t: Toggle", "Toggle.Set(true)", "Toggle.Unset",
+                    "match t {\n    Set(enabled) => enabled\n    _ => false\n  }"),
+                BindingNote: "the wrapper the parser puts around an arm BODY, so its binding form is a "
+                    + "nested match whose arm destructures — the same probe as MatchExpr, because it "
+                    + "is the same position"),
 
             // ---- declined ---------------------------------------------------
             ["SomeExpr"] = new("declined",
@@ -180,29 +269,41 @@ public class ExpressionKindTypingConvergenceTests
                 + "patterns are never type-checked against the subject), which typing this kind "
                 + "would not move",
                 Subject("b: Boolean", "true", "false", "Some(b)"),
-                "invariant-violation CS0029"),
+                "invariant-violation CS0029",
+                Binding: null,
+                BindingNote: "wraps exactly one expression and introduces no name: there is no binder position in the form"),
             ["NoneExpr"] = new("declined",
                 "the empty Option, for the same reason as SomeExpr — and it carries no type at "
                 + "all to determine",
                 Subject("", "", "", "None"),
-                "invariant-violation CS8716"),
+                "invariant-violation CS8716",
+                Binding: null,
+                BindingNote: "a nullary literal: no sub-expression, and therefore no binder position"),
             ["RoundedDivisionExpr"] = new("declined",
                 "a Decimal result. No pair of literal patterns exhausts a C# decimal, so an "
                 + "undetermined rounded division cannot reach the appended fallback; its probe "
                 + "fails as #642 does",
                 Subject("d: Decimal", "1.0", "0.0", "(d / 2 rounded HalfUp to 2)"),
-                "invariant-violation CS0029"),
+                "invariant-violation CS0029",
+                Binding: null,
+                BindingNote: "an operator application with two operand positions, as BinaryExpr — no binder among them"),
             ["LambdaExpr"] = new("declined",
                 "a lambda is an argument to an intrinsic, never an expression the grammar admits "
                 + "in a typed position of its own — the probe does not parse",
                 Subject("b: Boolean", "true", "false", "(x => x)"),
-                "not-spellable"),
+                "not-spellable",
+                Binding: null,
+                BindingNote: "the kind IS the binding-establishing form, so its probe already is one — and "
+                    + "it is the probe that does not parse, which is what the decline rests on"),
             ["FieldAssignment"] = new("declined",
                 "a `with`/construct child. The WithExpr and ConstructExpr cases type the whole "
                 + "expression, never an individual assignment, and the grammar admits none on "
                 + "its own — the probe does not parse",
                 Subject("b: Boolean", "true", "false", "(Enabled: b)"),
-                "not-spellable"),
+                "not-spellable",
+                Binding: null,
+                BindingNote: "a `with`/construct child in expression position writes a field; the binder "
+                    + "positions of the same node in PATTERN position belong to MatchExpr's cell"),
             ["ItExpr"] = new("declined",
                 "the verify subject keyword. UNSAFE, and filed rather than argued away: "
                 + "`match it(x)` inside a verify row IS analysis-clean and DOES emit CS8510 "
@@ -217,7 +318,9 @@ public class ExpressionKindTypingConvergenceTests
                 + "    (match it(true) { true => false\n      false => true }) == true\n"
                 + "  }\n"
                 + "{\n  return !b;\n}\n",
-                "invariant-violation CS8510"),
+                "invariant-violation CS8510",
+                Binding: null,
+                BindingNote: "the subject keyword is a leaf; applying it to arguments makes a CallExpr, not a binder"),
         };
 
     /// <summary>
@@ -347,6 +450,125 @@ public class ExpressionKindTypingConvergenceTests
             Assert.True(cell.Reason.Length >= 40,
                 $"'{kind}' has no substantive reason. A one-word reason is an allow-list entry "
                 + "wearing a justification, which is the thing this gate exists to prevent.");
+            Assert.True(cell.BindingNote.Length >= 40,
+                $"'{kind}' has no binding note. Whether a kind can establish a binding is a CLAIM, "
+                + "and an unstated one is the allow-listing-by-omission this gate exists to prevent — "
+                + "round 17's P1 lived in exactly the gap between 'typed' and 'typed in the right scope'.");
+            Assert.True(cell.ClassifiedBy is "resolution" or "name",
+                $"'{kind}' has an unknown classification basis.");
+        }
+    }
+
+    // ---- the binding axis ----------------------------------------------------
+
+    public static TheoryData<string> BindingCells()
+    {
+        var data = new TheoryData<string>();
+        foreach (var (name, cell) in Kinds.OrderBy(k => k.Key, StringComparer.Ordinal))
+            if (cell.Binding is not null)
+                data.Add(name);
+        return data;
+    }
+
+    /// <summary>
+    /// The second axis (#602 review round 17). Round 16's gate proved a kind is
+    /// TYPED; it could not see whether the kind is typed in the right SCOPE,
+    /// because every fixture's branches were simple expressions. Both of round
+    /// 17's P1s lived in that gap.
+    /// <para>
+    /// So every kind that has a binding-establishing form carries a probe in
+    /// that form, and it must emit just as cleanly. A kind with no such form
+    /// states why in its <c>BindingNote</c> — which
+    /// <see cref="EveryCell_CarriesAReasonAndAKnownClassification"/> requires,
+    /// so "this kind cannot bind" is written down rather than left to be assumed
+    /// from an absent fixture.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(BindingCells))]
+    public void BindingForm_TypesInItsOwnScope(string kind)
+    {
+        var cell = Kinds[kind];
+        var module = TrulicParser.Parse(cell.Binding!);
+
+        var match = Descend(module).OfType<MatchExpr>().FirstOrDefault();
+        Assert.True(match is not null, $"'{kind}' binding probe contains no `match`.");
+
+        // Non-vacuity: the probe must actually establish a binding inside the
+        // subject, or it is the plain fixture wearing different text and would
+        // pass without ever exercising scope. Judged STRUCTURALLY — a
+        // destructuring arm/row pattern, or a lambda — rather than by asking the
+        // binder, so this assertion cannot be satisfied by the same code it is
+        // meant to be checking.
+        static bool Destructures(AstNode pattern) => pattern is CallExpr or ConstructExpr;
+
+        var establishes =
+            Descend(match!.Subject).OfType<MatchArm>().Any(a => Destructures(a.Pattern))
+            || Descend(match.Subject).OfType<TableRow>().Any(r => r.Patterns.Any(Destructures))
+            || Descend(match.Subject).OfType<LambdaExpr>().Any();
+        Assert.True(establishes,
+            $"'{kind}' binding probe establishes no binding in the subject — it is the plain probe "
+            + "with different text, and would pass without ever exercising scope.\n" + cell.BindingNote);
+
+        var outcome = InvariantClassifier.ClassifySources([("App.trulic", cell.Binding!)]);
+        Assert.True(outcome.Status == "clean",
+            $"'{kind}' binding probe is '{outcome.Render()}' but must be clean: a branch is resolved "
+            + "in the scope its OWN pattern establishes, not the enclosing one.\n"
+            + cell.BindingNote + "\n" + outcome.Detail);
+    }
+
+    /// <summary>
+    /// Kinds typed from a NAME or a segment shape rather than by resolving
+    /// something. Called out explicitly because it is the classification most
+    /// likely to be wrong and the one a passing fixture hides — a fixture whose
+    /// name happens to be right proves nothing about a name that is not.
+    /// </summary>
+    [Fact]
+    public void KindsClassifiedByName_AreExactlyTheOnesDeclared()
+    {
+        var byName = Kinds
+            .Where(k => k.Value.ClassifiedBy == "name")
+            .Select(k => k.Key)
+            .OrderBy(k => k, StringComparer.Ordinal)
+            .ToArray();
+
+        Assert.Equal(new[] { "CallExpr" }, byName);
+    }
+
+    /// <summary>
+    /// The premise the ONE name-based classification stands on, pinned rather
+    /// than assumed: a Boolean-returning intrinsic is recognised by its member
+    /// NAME, which is only safe because no user-declared name can collide with
+    /// one. Every declared-name position in the grammar requires a
+    /// <c>TypeIdentifier</c> — a capitalized name — and every intrinsic is
+    /// lower-case, so <c>pure contains(…)</c> does not parse at all.
+    /// <para>
+    /// This is what a review round claimed was a live defect (an imported user
+    /// function named <c>contains</c> classified Boolean from its last segment).
+    /// It was measured instead: the program cannot be written. The premise is
+    /// asserted here so that if the grammar ever admits a lower-case declared
+    /// name, this fails before the classification silently becomes a guess.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("pure", "module App\n\npure {0}(n: Integer): Boolean\n{{\n  return true;\n}}\n")]
+    [InlineData("extern", "module App\n\nextern {0}(n: Integer): Boolean\n")]
+    [InlineData("field", "module App\n\nshape S {{\n  {0}: Boolean\n}}\n")]
+    [InlineData("variant", "module App\n\nunion U {{\n  {0}\n  Other\n}}\n")]
+    [InlineData("alias", "module App\n\ntype {0}: Boolean\n")]
+    public void IntrinsicNamesCannotBeUserDeclared(string position, string template)
+    {
+        var names = Trulic.Compiler.Analysis.IntrinsicMemberCalls.BooleanResultNames;
+        Assert.NotEmpty(names);
+
+        foreach (var name in names)
+        {
+            var failure = Record.Exception(
+                () => TrulicParser.Parse(string.Format(CultureInfo.InvariantCulture, template, name)));
+            Assert.True(failure is ParseException,
+                $"The grammar now admits `{name}` in {position} position. The Boolean-intrinsic "
+                + "classification reads a member NAME and is only sound because no user-declared "
+                + "name can collide with one — resolve the callee instead of trusting the name.");
         }
     }
 

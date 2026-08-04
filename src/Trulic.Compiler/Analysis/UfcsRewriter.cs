@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 
@@ -1325,7 +1326,9 @@ internal static class UfcsRewriter
             // `functionsByName` entry — `TryRewriteUfcsCall` refuses to lower a
             // reserved intrinsic name — so the two CallExpr cases below cannot
             // see them, and `ns.contains(x)` reached codegen undetermined.
-            case CallExpr intrinsicCall when IntrinsicMemberCalls.BooleanResult(IntrinsicMemberName(intrinsicCall)):
+            case CallExpr intrinsicCall
+                when IntrinsicMemberCalls.BooleanResult(
+                    IntrinsicMemberName(intrinsicCall, scope, functionsByName, typeFieldsByName)):
                 return BooleanType(intrinsicCall.Location);
             case CallExpr call when call.Target is IdentifierExpr id && functionsByName.TryGetValue(id.Name, out var function):
                 return function.ReturnType;
@@ -1347,15 +1350,36 @@ internal static class UfcsRewriter
             // agrees on, or nothing. A disagreement (or a branch this resolver
             // cannot type) declines rather than picking the first — the
             // "determine positively, or decline" rule, applied at the join.
+            //
+            // Each branch resolves in the scope ITS OWN pattern establishes, not
+            // the enclosing one: `match t { Set(enabled) => enabled, … }` binds
+            // `enabled` from the matched variant's payload, and reading the arm
+            // bodies in the enclosing scope left the join undetermined on a
+            // legal program (#602 review round 17). The pattern-shape reading is
+            // the binder's (`ExpressionTypes.ArmBindingPositions`), so this pass
+            // supplies only the payload resolver it already owns.
             case IfExpr ifExpr:
                 return CommonBranchType(
-                    [ifExpr.ThenBranch, ifExpr.ElseBranch], scope, functionsByName, typeFieldsByName);
+                    [(ifExpr.ThenBranch, scope), (ifExpr.ElseBranch, scope)],
+                    scope, functionsByName, typeFieldsByName);
             case MatchExpr nestedMatch:
+            {
+                var nestedSubjectType =
+                    TryResolveExprType(nestedMatch.Subject, scope, functionsByName, typeFieldsByName);
                 return CommonBranchType(
-                    nestedMatch.Arms.Select(a => a.Body), scope, functionsByName, typeFieldsByName);
+                    nestedMatch.Arms.Select(a =>
+                        (a.Body, ExtendScopeWithArmBindings(a.Pattern, nestedSubjectType, scope))),
+                    scope, functionsByName, typeFieldsByName);
+            }
             case TableExpr nestedTable:
+            {
+                var columnTypes = nestedTable.InputVars
+                    .Select(v => TryResolveExprType(v, scope, functionsByName, typeFieldsByName))
+                    .ToList();
                 return CommonBranchType(
-                    nestedTable.Rows.Select(r => r.Result), scope, functionsByName, typeFieldsByName);
+                    nestedTable.Rows.Select(r => (r.Result, ExtendScopeWithRowBindings(r, columnTypes, scope))),
+                    scope, functionsByName, typeFieldsByName);
+            }
             // The match-arm parser fallbacks wrap an expression body in an
             // ExprStatement, and `ExpressionEmitter.Emit` unwraps it
             // transparently. This resolver must too, or every arm body of a
@@ -1370,7 +1394,9 @@ internal static class UfcsRewriter
             // shape of every partial fix this issue has collected.
             case ListExpr list when list.Elements.Count > 0:
             {
-                var elementType = CommonBranchType(list.Elements, scope, functionsByName, typeFieldsByName);
+                var elementType = CommonBranchType(
+                    list.Elements.Select(e => (e, (IReadOnlyDictionary<string, TypeRef>)scope)),
+                    scope, functionsByName, typeFieldsByName);
                 return elementType is null
                     ? null
                     : new TypeRef("List", [elementType], list.Location);
@@ -1525,17 +1551,24 @@ internal static class UfcsRewriter
     /// when one of them cannot be typed or two disagree. Shared by <c>if</c>,
     /// nested <c>match</c> and nested <c>table</c>, which are the same question.
     /// An empty branch list declines.
+    /// <para>
+    /// Each branch carries the SCOPE it is resolved in, because a branch's own
+    /// pattern can bind names its body reads. Taking one scope for all of them
+    /// is what made a payload-binding arm body untypable (#602 review round 17)
+    /// — and a fixture with only simple bodies proves typed-ness while saying
+    /// nothing about scope, which is how it got through the round-16 gate.
+    /// </para>
     /// </summary>
     private static TypeRef? CommonBranchType(
-        IEnumerable<AstNode> branches,
+        IEnumerable<(AstNode Branch, IReadOnlyDictionary<string, TypeRef> Scope)> branches,
         IReadOnlyDictionary<string, TypeRef> scope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
         TypeRef? common = null;
-        foreach (var branch in branches)
+        foreach (var (branch, branchScope) in branches)
         {
-            var branchType = TryResolveExprType(branch, scope, functionsByName, typeFieldsByName);
+            var branchType = TryResolveExprType(branch, branchScope, functionsByName, typeFieldsByName);
             if (branchType is null)
                 return null;
             if (common is null)
@@ -1547,17 +1580,127 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
-    /// The intrinsic member name a call invokes, or <see langword="null"/> when
-    /// the target is not a member call. Both spellings: <c>ns.contains(x)</c>
-    /// parses as a member access, <c>Items.contains(x)</c> (capitalized
-    /// receiver) as a dotted path.
+    /// The enclosing scope extended with what a match arm's pattern binds. WHICH
+    /// positions a pattern binds is read from the binder
+    /// (<see cref="ExpressionTypes.ArmBindingPositions"/>) — the one algorithm
+    /// every consumer shares; only the payload TYPES come from this pass's own
+    /// owner, <see cref="VariantDomains"/> (#613), which it already consults for
+    /// projection-handler bindings and bare-pattern qualification.
+    /// <para>
+    /// A binding whose payload type does not resolve is REMOVED rather than left
+    /// carrying an outer, shadowed type — the binder's rule, for the binder's
+    /// reason: a consumer must refuse honestly instead of reasoning over the
+    /// wrong domain. Here that costs only the enclosing join's annotation, which
+    /// degrades to the conservative "not determined".
+    /// </para>
     /// </summary>
-    private static string? IntrinsicMemberName(CallExpr call) => call.Target switch
+    private static IReadOnlyDictionary<string, TypeRef> ExtendScopeWithArmBindings(
+        AstNode pattern,
+        TypeRef? subjectType,
+        IReadOnlyDictionary<string, TypeRef> scope)
     {
-        MemberAccessExpr member => member.MemberName,
-        QualifiedIdentifierExpr { Parts.Count: >= 2 } path => path.Parts[^1],
-        _ => null,
-    };
+        var variant = MatchArmSubsumption.VariantName(pattern);
+        if (variant is null)
+            return scope;
+
+        var owner = ExpressionTypes.PatternUnionOwner(pattern) ?? subjectType?.Name;
+        var payload = owner is null ? null : LookupVariantFields(owner, variant);
+
+        Dictionary<string, TypeRef>? armScope = null;
+        foreach (var position in ExpressionTypes.ArmBindingPositions(pattern))
+        {
+            if (position.Name == "_")
+                continue;
+            if (armScope is null)
+            {
+                // Copied key by key: netstandard2.0's Dictionary has no
+                // IEnumerable<KeyValuePair<,>> constructor, and `scope` is an
+                // IReadOnlyDictionary rather than an IDictionary.
+                armScope = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+                foreach (var entry in scope)
+                    armScope[entry.Key] = entry.Value;
+            }
+
+            var field = payload is null ? null
+                : position.Field is not null
+                    ? payload.FirstOrDefault(f => string.Equals(f.Name, position.Field, StringComparison.Ordinal))
+                    : position.Positional >= 0 && position.Positional < payload.Count
+                        ? payload[position.Positional]
+                        : null;
+
+            if (field is not null)
+                armScope[position.Name] = field.Type;
+            else
+                armScope.Remove(position.Name);
+        }
+        return armScope ?? scope;
+    }
+
+    /// <summary>
+    /// The same extension for a decision-table row, whose columns each bind
+    /// against their OWN input's type — one row is the multi-column form of one
+    /// arm, and it had the identical defect.
+    /// </summary>
+    private static IReadOnlyDictionary<string, TypeRef> ExtendScopeWithRowBindings(
+        TableRow row,
+        List<TypeRef?> columnTypes,
+        IReadOnlyDictionary<string, TypeRef> scope)
+    {
+        var rowScope = scope;
+        for (var i = 0; i < row.Patterns.Count; i++)
+        {
+            rowScope = ExtendScopeWithArmBindings(
+                row.Patterns[i], i < columnTypes.Count ? columnTypes[i] : null, rowScope);
+        }
+        return rowScope;
+    }
+
+    /// <summary>
+    /// The intrinsic member name a call invokes, or <see langword="null"/> when
+    /// the target is not a member call ON A VALUE. Both spellings:
+    /// <c>ns.contains(x)</c> parses as a member access, <c>Items.contains(x)</c>
+    /// (capitalized receiver) as a dotted path.
+    /// <para>
+    /// The RECEIVER is what decides, not the segments: a dotted name is a member
+    /// path exactly when its head is a value, and the segments alone never say
+    /// which. A member access is one by construction; a dotted path qualifies
+    /// only when this pass can type its receiver, so a module path
+    /// (<c>Alpha.Lib.every(n)</c>) is refused by the same test that admits
+    /// <c>Items.every(n)</c>.
+    /// </para>
+    /// <para>
+    /// The NAME is then decisive, and that rests on a grammar invariant rather
+    /// than on luck: every declared-name position — function, field, variant,
+    /// alias — requires a <c>TypeIdentifier</c>, so no user-declared name can be
+    /// lower-case, and no user function can be called <c>contains</c> or
+    /// <c>every</c> at all. <c>IntrinsicNamesCannotBeUserDeclared</c> pins that,
+    /// because it is the premise this classification stands on and it would
+    /// otherwise be invisible in a passing fixture.
+    /// </para>
+    /// </summary>
+    private static string? IntrinsicMemberName(
+        CallExpr call,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        switch (call.Target)
+        {
+            case MemberAccessExpr member:
+                return member.MemberName;
+            case QualifiedIdentifierExpr { Parts.Count: >= 2 } path:
+            {
+                var receiver = new QualifiedIdentifierExpr(
+                    [.. path.Parts.Take(path.Parts.Count - 1)], path.Location);
+                var receiverType = path.Parts.Count == 2
+                    ? (scope.TryGetValue(path.Parts[0], out var head) ? head : null)
+                    : TryResolveExprType(receiver, scope, functionsByName, typeFieldsByName);
+                return receiverType is null ? null : path.Parts[^1];
+            }
+            default:
+                return null;
+        }
+    }
 
     /// <summary>
     /// Rewrites a variant pattern that names a variant of the match subject's

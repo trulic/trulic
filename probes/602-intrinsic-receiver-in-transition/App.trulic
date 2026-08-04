@@ -1,0 +1,54 @@
+module App
+
+// #652, found while measuring the receiver-resolution gate on the
+// Boolean-intrinsic classification (#602 review round 17). COMMITTED BROKEN,
+// and measured PRE-EXISTING: byte-identical classification at b8430a6 (the
+// round-16 head) and with round 17's changes applied.
+//
+// Inside a transition the rewrite synthesizes `self.` for every bare field
+// reference. That rewrite reaches a receiver PATH only through the
+// qualified-target UFCS branch, which fires only when `TryRewriteUfcsCall`
+// succeeds — and it deliberately REFUSES reserved intrinsic names. So the
+// receiver of `Info.Flags.contains(1)` is never rewritten and `Info` is emitted
+// verbatim into the transitions class, where no such name exists (CS0103).
+//
+// Same shape as round 14's `self`-seeding defect: a name the rewrite is meant to
+// replace, in a position the replacement does not reach — on the intrinsic path
+// rather than the UFCS one.
+
+union State {
+  Open
+  Closed
+}
+
+shape Inner {
+  Flags: List<Integer>
+}
+
+shape Doc {
+  Info: Inner
+  Status: State
+  Count: Integer
+
+  example Ready {
+    Info: Inner { Flags: [1] }
+    Status: State.Open
+    Count: 0
+  }
+
+  transitions on Status {
+    verify "closing records whether the flag was present" {
+      Close(Doc.Ready) is { Count: 1 }
+    }
+
+    Close() {
+      Open => Closed
+        with {
+          Count: match Info.Flags.contains(1) {
+            true => 1
+            false => 2
+          }
+        }
+    }
+  }
+}
