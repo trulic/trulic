@@ -263,12 +263,16 @@ public class VariantDomainsTests
     }
 
     // -----------------------------------------------------------------------
-    // ResolveThroughAliases — one termination rule. Cycle detection is primary
-    // and the destination reached by the last permitted hop IS inspected; the
-    // depth cap is only a backstop. A cap that stopped one hop short returned
-    // "no domain" for a chain whose length the emitter's own walk still
-    // reported, so the subject got unwrapped while its patterns went
-    // unqualified (#620 review).
+    // ResolveThroughAliases — ONE termination rule, and it is cycle detection.
+    // There is no depth cap: every iteration either returns or adds a new
+    // (name, scope) pair drawn from finitely many declarations, so the walk
+    // halts on every input, and an acyclic chain resolves at any length.
+    //
+    // A cap did sit here once, and removing it (#592 rounds 19-20) is what
+    // these tests exist to hold. Stopping one hop short returned "no domain"
+    // for a chain whose length the emitter's own walk still reported, so the
+    // subject got unwrapped while its patterns went unqualified — analysis
+    // clean, emitted C# failing with CS0103.
     // -----------------------------------------------------------------------
 
     private static VariantDomain? WalkChain(

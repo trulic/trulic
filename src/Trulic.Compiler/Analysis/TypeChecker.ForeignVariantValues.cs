@@ -989,8 +989,10 @@ public sealed partial class TypeChecker
     /// The pattern twin (TRULIC2098) now resolves alias chains too: it
     /// declined while an alias-typed <c>match</c> subject did not lower at all
     /// (#620), and that is fixed, so the two sides agree. The walk itself is
-    /// <see cref="VariantDomains.ResolveThroughAliases"/> — one owner, one
-    /// depth cap, so a cyclic alias chain terminates instead of hanging.
+    /// <see cref="VariantDomains.ResolveThroughAliases"/> — one owner, and
+    /// termination there is CYCLE DETECTION with no depth cap, so a cyclic
+    /// alias chain terminates instead of hanging and an acyclic one of any
+    /// length still resolves.
     /// </para>
     /// </summary>
     private VariantDomain? ResolveUnionEntry(string typeName, ModuleDecl? origin)
