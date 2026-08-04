@@ -137,7 +137,8 @@ public class CallResultShapeTests
     /// every wrapper is a generic instantiation, which `ResolvesToBoolean`
     /// refuses, so reporting one is safe as well as honest.
     /// </param>
-    private sealed record WrapperShape(string Emitted, bool Annotates, string Source);
+    private sealed record WrapperShape(
+        string Emitted, bool Annotates, string Source, string Function = "Read");
 
     private const string ThreeArms = """
           return match Read(n) {
@@ -274,6 +275,106 @@ public class CallResultShapeTests
                 {{ThreeArms}}
                 }
                 """),
+            // Round 21: the transitive edge is spelled UFCS. `IntentInferrer`
+            // runs BEFORE the rewrite lowers `n.Inner()` to `Inner(n)`, so a
+            // call-graph reader that only sees bare identifiers answered
+            // "does not emit" here and "emits" when the emitter re-ran it on the
+            // lowered tree — the rewriter annotated Boolean and the emitter
+            // wrapped. Round 14's rule, in a mechanism that did not inherit it.
+            ["emits transitively through UFCS"] = new("DomainOutcome<T>", false, $$"""
+                module App
+
+                union Ev {
+                  Happened
+                }
+
+                pure Inner(n: Integer): Boolean
+                  verify "inner" {
+                    (1) == true
+                    (0) == false
+                  }
+                {
+                  emit Ev.Happened;
+                  return n > 0;
+                }
+
+                pure Read(n: Integer): Boolean
+                  verify "read" {
+                    (1) == true
+                    (0) == false
+                  }
+                {
+                  return n.Inner();
+                }
+
+                pure Pick(n: Integer): Integer
+                  verify "pick" {
+                    (1) == 1
+                    (0) == 2
+                  }
+                {
+                {{ThreeArms}}
+                }
+                """),
+
+            // The DOTTED spelling of the same edge. `Info.Inner.Read()` parses
+            // as a QualifiedIdentifierExpr target because its head is
+            // capitalized — the parser branches on casing, not on meaning — so
+            // it is a third spelling of one call and needs its own cell, exactly
+            // as the subject-shape grid needed a `ufcs` route.
+            ["emits transitively through a DOTTED call"] = new("DomainOutcome<T>", false, """
+                module App
+
+                union Ev {
+                  Happened
+                }
+
+                shape Wrap {
+                  N: Integer
+
+                  example One {
+                    N: 1
+                  }
+                }
+
+                shape Outer {
+                  Inner: Wrap
+
+                  example One {
+                    Inner: Wrap.One
+                  }
+                }
+
+                pure Read(w: Wrap): Boolean
+                  verify "read" {
+                    (Wrap.One) == true
+                  }
+                {
+                  emit Ev.Happened;
+                  return w.N > 0;
+                }
+
+                pure Caller(Info: Outer): Boolean
+                  verify "caller" {
+                    (Outer.One) == true
+                  }
+                {
+                  return Info.Inner.Read();
+                }
+
+                pure Pick(o: Outer): Integer
+                  verify "pick" {
+                    (Outer.One) == 1
+                  }
+                {
+                  return match Caller(o) {
+                    true => 1
+                    false => 2
+                    _ => 3
+                  };
+                }
+                """, Function: "Caller"),
+
             // The route round 19's widening opened: a contextual callee reaches
             // the resolver at all now, so it reaches this hazard too.
             ["contextual that emits"] = new("DomainOutcome<T>", false, $$"""
@@ -315,6 +416,33 @@ public class CallResultShapeTests
         // three.
         Assert.Equal(cell.Annotates ? 1 : 2, MatchArmSubsumption.ClosingArmIndex(subject));
         Assert.Equal(cell.Annotates ? 2 : 3, MatchArmSubsumption.LiveArms(subject).Count);
+
+        // …and the claim is checked against what the EMITTER actually produced,
+        // not just against the table. The two run the same inference on
+        // different trees — the rewriter's before lowering, the emitter's after
+        // — and round 21 was exactly that pair disagreeing. Asserting the
+        // annotation alone could not see it; asserting the emitted signature
+        // beside it makes the agreement the property under test.
+        var emittedSignature = EmittedSignatureOf(cell.Source, cell.Function);
+        var expected = cell.Emitted
+            .Replace("T", "bool", StringComparison.Ordinal)
+            .Replace("E", "ReadError", StringComparison.Ordinal);
+        Assert.True(emittedSignature.Contains(expected, StringComparison.Ordinal),
+            $"'{shape}' is annotated as if it emits `{cell.Emitted}`, but the emitter produced "
+            + $"`{emittedSignature}`. The two inferences must agree — they read the SAME question "
+            + "off different trees, and a disagreement is a wrong annotation on a program the "
+            + "emitter wraps.");
+    }
+
+    private static string EmittedSignatureOf(string source, string function)
+    {
+        var module = TrulicParser.Parse(source);
+        return Trulic.Compiler.CodeGen.CodeGenPipeline
+            .EmitProject([module], ["App.trulic"], config: null)
+            .SelectMany(e => e.SourceText.Split('\n'))
+            .First(line => line.Contains($" {function}(", StringComparison.Ordinal)
+                && line.Contains("static", StringComparison.Ordinal))
+            .Trim();
     }
 
     /// <summary>

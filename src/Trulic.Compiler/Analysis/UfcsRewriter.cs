@@ -194,7 +194,7 @@ internal static class UfcsRewriter
     /// </para>
     /// </summary>
     [ThreadStatic]
-    private static Dictionary<string, bool>? _calleeEmits;
+    private static IReadOnlyDictionary<string, bool>? _calleeEmits;
 
     /// <summary>
     /// Shape field names that an unqualified identifier inside the current
@@ -222,6 +222,41 @@ internal static class UfcsRewriter
         return lookup;
     }
 
+    /// <summary>
+    /// Whether each function in <paramref name="modules"/> wraps its result in
+    /// <c>DomainOutcome&lt;T&gt;</c> — <see cref="IntentInferrer"/>'s answer,
+    /// which is the emitter's own oracle for the same question
+    /// (<c>FunctionEmitter.BuildReturnType</c>).
+    /// <para>
+    /// Orchestrators that rewrite a whole project should call this ONCE and pass
+    /// the result to <see cref="RewriteModule"/>, exactly as they do for
+    /// <see cref="BuildModuleLookup"/>. Inferring per rewrite runs a
+    /// whole-project inference N times over N modules — measured at 0.7 / 4 / 40
+    /// / 211 ms for 4 / 8 / 16 / 32 modules, i.e. super-linear in the module
+    /// count on a fixed per-module body size (#602 review round 21).
+    /// </para>
+    /// <para>
+    /// Same-named functions in different modules OR together: "might emit" is
+    /// the safe answer, because <see cref="CallResultType"/> then DECLINES
+    /// rather than claiming a bare type.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyDictionary<string, bool> BuildCalleeEmits(IReadOnlyList<ModuleDecl> modules)
+    {
+        var emits = new Dictionary<string, bool>(StringComparer.Ordinal);
+        foreach (var scoped in modules)
+        {
+            var emitting = IntentInferrer.InferEmits(scoped, modules);
+            foreach (var declared in scoped.Declarations.OfType<FunctionDecl>())
+            {
+                var wraps = emitting.ContainsKey(declared.Name);
+                emits[declared.Name] =
+                    emits.TryGetValue(declared.Name, out var prior) ? prior || wraps : wraps;
+            }
+        }
+        return emits;
+    }
+
     public static ModuleDecl RewriteModule(
         ModuleDecl module,
         SymbolTable? symbols = null,
@@ -229,14 +264,15 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
         IReadOnlyDictionary<string, string>? importedFunctionClasses = null,
         IReadOnlyDictionary<(string Alias, string Function), string>? aliasQualifiedFunctionClasses = null,
-        bool csharpEmission = false)
+        bool csharpEmission = false,
+        IReadOnlyDictionary<string, bool>? calleeEmits = null)
     {
         _importedFunctionClasses = importedFunctionClasses;
         _aliasQualifiedFunctionClasses = aliasQualifiedFunctionClasses;
         _csharpEmissionPath = csharpEmission;
         try
         {
-            return RewriteModuleCore(module, symbols, allModules, moduleLookup);
+            return RewriteModuleCore(module, symbols, allModules, moduleLookup, calleeEmits);
         }
         finally
         {
@@ -263,7 +299,8 @@ internal static class UfcsRewriter
         ModuleDecl module,
         SymbolTable? symbols,
         IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        IReadOnlyDictionary<string, bool>? calleeEmits)
     {
         // Every function this module can CALL, whatever its kind — one
         // derivation, two questions (#602 review round 19).
@@ -411,21 +448,10 @@ internal static class UfcsRewriter
         // callee simply has no entry, and declines. Same-named functions in
         // different modules OR together: "might emit" is the safe answer,
         // because it declines rather than claiming a bare type.
-        var emitScope = allModules
-            ?? moduleLookup?.Values.ToList()
-            ?? (IReadOnlyList<ModuleDecl>)[module];
-        var calleeEmits = new Dictionary<string, bool>(StringComparer.Ordinal);
-        foreach (var scoped in emitScope)
-        {
-            var emitting = IntentInferrer.InferEmits(scoped, emitScope);
-            foreach (var declared in scoped.Declarations.OfType<FunctionDecl>())
-            {
-                var emits = emitting.ContainsKey(declared.Name);
-                calleeEmits[declared.Name] =
-                    calleeEmits.TryGetValue(declared.Name, out var prior) ? prior || emits : emits;
-            }
-        }
-        _calleeEmits = calleeEmits;
+        // Precomputed by the orchestrator when there is one; otherwise inferred
+        // here from whatever module set this call was given.
+        _calleeEmits = calleeEmits
+            ?? BuildCalleeEmits(allModules ?? moduleLookup?.Values.ToList() ?? (IReadOnlyList<ModuleDecl>)[module]);
 
         // The module's own functions, and the class they emit into. Read only by
         // QualifyCrossModuleCall, and only for declarations that emit outside

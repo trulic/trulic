@@ -222,9 +222,14 @@ public sealed class SemanticAnalyzer
         // O(n^2) over the module set (#602 review round 9, Copilot). Same
         // function over the same list, so it is the identical map.
         var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
+        // Once per project, not once per module: this is a WHOLE-PROJECT
+        // inference, and running it per rewrite is quadratic in the module
+        // count (#602 review round 21).
+        var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
         var rewrittenModules = modules
             .Select(m => UfcsRewriter.RewriteModule(
-                m, tables[m.Name], allModules: modules, moduleLookup: moduleLookup))
+                m, tables[m.Name], allModules: modules, moduleLookup: moduleLookup,
+                calleeEmits: calleeEmits))
             .ToList();
 
         // Phase 3: type checking

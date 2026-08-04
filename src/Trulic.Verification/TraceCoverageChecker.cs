@@ -139,7 +139,8 @@ public static class TraceCoverageChecker
 
         modules = canonical
             .Select(m => UfcsRewriter.RewriteModule(
-                m, allModules: canonical, moduleLookup: canonicalLookup))
+                m, allModules: canonical, moduleLookup: canonicalLookup,
+                calleeEmits: UfcsRewriter.BuildCalleeEmits(canonical)))
             .ToList();
 
         // Only Verified rows can claim to "exercise" a real trace; Failed /

@@ -369,7 +369,10 @@ public static class LogicHasher
 
         // Lower UFCS the same way ManifestEmitter / ProofConjectureDispatcher
         // do before walking, so the hash matches what those paths normalize.
-        var rewritten = modules.Select(m => UfcsRewriter.RewriteModule(m)).ToList();
+        var logicCalleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
+        var rewritten = modules
+            .Select(m => UfcsRewriter.RewriteModule(m, calleeEmits: logicCalleeEmits))
+            .ToList();
 
         // Own (non-transitive) content hash per top-level declaration, plus an
         // index from simple name to the qualified declarations that bear it.

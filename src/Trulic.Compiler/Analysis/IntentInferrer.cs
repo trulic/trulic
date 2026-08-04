@@ -342,11 +342,43 @@ public static class IntentInferrer
                         yield return target;
                 break;
             case CallExpr call:
-                if (call.Target is IdentifierExpr id)
-                    yield return id.Name;
+                // The called NAME, in every spelling the parser produces. A
+                // member-access target (`n.Inner()`) and a dotted one
+                // (`Info.Amount.Big()`) are calls to `Inner` / `Big` just as
+                // much as a bare identifier is — the UFCS lowering only changes
+                // how they are WRITTEN, not who is called.
+                //
+                // Reading only the bare spelling made this inference disagree
+                // with itself across the rewrite (#602 review round 21): run on
+                // the source tree it missed the edge, run again on the lowered
+                // tree it found it, so a caller was annotated Boolean by the
+                // rewriter and emitted as `DomainOutcome<bool>` by the emitter.
+                // That is round 14's rule — type the lowered node, not the
+                // source spelling — and the answer here is to read a call graph
+                // that does not depend on which side of the lowering it is
+                // taken from.
+                switch (call.Target)
+                {
+                    case IdentifierExpr id:
+                        yield return id.Name;
+                        break;
+                    case MemberAccessExpr member:
+                        yield return member.MemberName;
+                        break;
+                    case QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified:
+                        yield return qualified.Parts[qualified.Parts.Count - 1];
+                        break;
+                }
+                // …and any call nested inside the target's own receiver path.
+                foreach (var target in FindCallTargets(call.Target))
+                    yield return target;
                 foreach (var arg in call.Arguments)
                     foreach (var target in FindCallTargets(arg))
                         yield return target;
+                break;
+            case MemberAccessExpr standalone:
+                foreach (var target in FindCallTargets(standalone.Object))
+                    yield return target;
                 break;
             case BinaryExpr bin:
                 foreach (var target in FindCallTargets(bin.Left))
