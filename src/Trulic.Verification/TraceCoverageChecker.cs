@@ -127,20 +127,29 @@ public static class TraceCoverageChecker
         // the resolvability predicate, this list, and this lambda's argument —
         // and each was found by a different reviewer.
         //
-        // `moduleLookup` is passed rather than left to be rebuilt: without it
-        // `RewriteModule` calls `BuildModuleLookup` once per module, which is
-        // O(n^2) over the module set. Built by the same function over the same
-        // list it would have built from, so this is the identical map, computed
-        // once.
+        // `moduleLookup` and `calleeEmits` are passed rather than left to be
+        // rebuilt: without them `RewriteModule` runs a WHOLE-PROJECT computation
+        // once per module, which is quadratic over the module set. Both are
+        // built by the same functions over the same list they would have built
+        // from, so these are the identical maps, computed once.
+        //
+        // EVERY argument below is an instance bound HERE, and that is the point
+        // rather than a coincidence (#602 review round 22). This `Select` has
+        // now produced two defects of one kind — round 9's `allModules: modules`
+        // reading the pre-dedupe list, and round 21's `BuildCalleeEmits(...)`
+        // called per item — because a lambda makes per-item and per-project work
+        // look identical at the call site. With nothing project-wide left to
+        // call inside it, the third instance has nowhere to happen.
         var canonical = byName.Values
             .Where(m => resolvable.Contains(m.Name))
             .ToList();
         var canonicalLookup = UfcsRewriter.BuildModuleLookup(canonical);
+        var canonicalEmits = UfcsRewriter.BuildCalleeEmits(canonical);
 
         modules = canonical
             .Select(m => UfcsRewriter.RewriteModule(
                 m, allModules: canonical, moduleLookup: canonicalLookup,
-                calleeEmits: UfcsRewriter.BuildCalleeEmits(canonical)))
+                calleeEmits: canonicalEmits))
             .ToList();
 
         // Only Verified rows can claim to "exercise" a real trace; Failed /
