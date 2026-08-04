@@ -13,6 +13,48 @@ namespace Trulic.Compiler.Analysis;
 /// </summary>
 internal static class AstWalk
 {
+    /// <summary>
+    /// <see cref="Children"/> minus the PATTERN positions — the children a
+    /// consumer that reasons about <em>evaluated</em> code should descend into.
+    /// <para>
+    /// A pattern is syntactically an expression and semantically a binder:
+    /// `Ready(v) =&gt;` parses as a <see cref="CallExpr"/> over
+    /// <c>IdentifierExpr("Ready")</c>, identical to a call. A call-graph walk
+    /// that descends into it reports an edge to whatever function shares the
+    /// variant's name, which is the round-23 defect (an unrelated emitting
+    /// `Ready` changing an unrelated function's emitted signature) arriving
+    /// through the traversal rather than through the classifier.
+    /// </para>
+    /// <para>
+    /// Only <see cref="MatchExpr"/> and <see cref="TableExpr"/> hold pattern
+    /// edges; every other node falls through to <see cref="Children"/>, so a
+    /// new node kind is inherited here the moment it is added there. The
+    /// AST-derived half of that claim is gated by
+    /// <c>BindingWalkConvergenceTests.EveryPatternEdge_IsExcludedFromTheEvaluatedWalk</c>.
+    /// </para>
+    /// </summary>
+    public static IEnumerable<AstNode> EvaluatedChildren(AstNode node)
+    {
+        switch (node)
+        {
+            case MatchExpr match:
+                yield return match.Subject;
+                foreach (var arm in match.Arms)
+                {
+                    if (arm.Guard is not null) yield return arm.Guard;
+                    yield return arm.Body;
+                }
+                break;
+            case TableExpr table:
+                foreach (var v in table.InputVars) yield return v;
+                foreach (var row in table.Rows) yield return row.Result;
+                break;
+            default:
+                foreach (var child in Children(node)) yield return child;
+                break;
+        }
+    }
+
     public static IEnumerable<AstNode> Children(AstNode node)
     {
         switch (node)

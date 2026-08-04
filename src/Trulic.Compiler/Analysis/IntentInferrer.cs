@@ -264,34 +264,24 @@ public static class IntentInferrer
         return types;
     }
 
+    /// <summary>
+    /// Every <c>emit</c> under <paramref name="node"/>. The traversal is
+    /// <see cref="AstWalk.EvaluatedChildren"/> — this walk owns only the
+    /// question it answers (is THIS node an emit), never the child shape of a
+    /// node kind, so a construct added to the AST is descended into here
+    /// without an edit.
+    /// </summary>
     private static void CollectEmitRefs(AstNode node, List<(string?, string)> refs)
     {
-        switch (node)
+        if (node is EmitStatement emit)
         {
-            case EmitStatement emit:
-                var emitRef = ExtractEmitRef(emit.Event);
-                if (emitRef is not null)
-                    refs.Add(emitRef.Value);
-                break;
-
-            case Block block:
-                foreach (var stmt in block.Statements)
-                    CollectEmitRefs(stmt, refs);
-                if (block.TrailingExpr is not null)
-                    CollectEmitRefs(block.TrailingExpr, refs);
-                break;
-
-            case IfStatement ifs:
-                CollectEmitRefs(ifs.ThenBlock, refs);
-                if (ifs.ElseBlock is not null)
-                    CollectEmitRefs(ifs.ElseBlock, refs);
-                break;
-
-            case MatchExpr match:
-                foreach (var arm in match.Arms)
-                    CollectEmitRefs(arm.Body, refs);
-                break;
+            var emitRef = ExtractEmitRef(emit.Event);
+            if (emitRef is not null)
+                refs.Add(emitRef.Value);
         }
+
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+            CollectEmitRefs(child, refs);
     }
 
     /// <summary>
@@ -344,11 +334,6 @@ public static class IntentInferrer
         return (qualifier, shortName);
     }
 
-    /// <summary>
-    /// Comprehensive call target finder — traverses the full AST to find all
-    /// function call sites, including nested calls in arguments, binary
-    /// expressions, with-expressions, constructors, match arms, etc.
-    /// </summary>
     /// <summary>
     /// The names bound inside one function: its parameters plus every binder the
     /// binder's own walk finds under its body (lets, lambda parameters, match-arm
@@ -422,145 +407,72 @@ public static class IntentInferrer
         return domain is not null && domain.Declares(path.Parts[path.Parts.Count - 1]);
     }
 
+    /// <summary>
+    /// Every call target under <paramref name="node"/>, as the called NAME.
+    /// <para>
+    /// The traversal is <see cref="AstWalk.EvaluatedChildren"/>, the shared
+    /// child enumeration. It used to be a switch of its own, which reached its
+    /// end without descending for seven node kinds — `if`/`table`/index/list/
+    /// `Some`/unary/rounded-division expressions — so an emitting callee nested
+    /// in any of them left the enclosing function's signature and its
+    /// advertised intent UNWRAPPED (#602 review round 27). Every one of the
+    /// seven was measured live: the control wraps to
+    /// <c>DomainOutcome&lt;bool&gt;</c> and each nested spelling did not.
+    /// </para>
+    /// <para>
+    /// This walk owns only the classification — which spellings of a call
+    /// target name a callee — never the child shape of a node kind. A construct
+    /// added to <see cref="AstWalk.Children"/> is inherited here rather than
+    /// predicted; <c>IntentInferrer_OwnsNoTraversalOfItsOwn</c> is the gate.
+    /// </para>
+    /// </summary>
     private static IEnumerable<string> FindCallTargets(
         AstNode node,
         VariantDomainIndex domains,
         ISet<string> boundNames,
         ISet<string> moduleQualifiers)
     {
-        switch (node)
+        // The called NAME, in every spelling the parser produces. A
+        // member-access target (`n.Inner()`) and a dotted one
+        // (`Info.Amount.Big()`) are calls to `Inner` / `Big` just as much as a
+        // bare identifier is — the UFCS lowering only changes how they are
+        // WRITTEN, not who is called.
+        //
+        // Reading only the bare spelling made this inference disagree with
+        // itself across the rewrite (#602 review round 21): run on the source
+        // tree it missed the edge, run again on the lowered tree it found it,
+        // so a caller was annotated Boolean by the rewriter and emitted as
+        // `DomainOutcome<bool>` by the emitter. That is round 14's rule — type
+        // the lowered node, not the source spelling — and the answer here is to
+        // read a call graph that does not depend on which side of the lowering
+        // it is taken from.
+        if (node is CallExpr call)
         {
-            case Block block:
-                foreach (var stmt in block.Statements)
-                    foreach (var target in FindCallTargets(stmt, domains, boundNames, moduleQualifiers))
-                        yield return target;
-                if (block.TrailingExpr is not null)
-                    foreach (var target in FindCallTargets(block.TrailingExpr, domains, boundNames, moduleQualifiers))
-                        yield return target;
-                break;
-            case ExprStatement expr:
-                foreach (var target in FindCallTargets(expr.Expression, domains, boundNames, moduleQualifiers))
-                    yield return target;
-                break;
-            case ReturnStatement ret:
-                foreach (var target in FindCallTargets(ret.Value, domains, boundNames, moduleQualifiers))
-                    yield return target;
-                break;
-            case LetStatement let:
-                foreach (var target in FindCallTargets(let.Value, domains, boundNames, moduleQualifiers))
-                    yield return target;
-                break;
-            case IfStatement ifs:
-                foreach (var target in FindCallTargets(ifs.Condition, domains, boundNames, moduleQualifiers))
-                    yield return target;
-                foreach (var target in FindCallTargets(ifs.ThenBlock, domains, boundNames, moduleQualifiers))
-                    yield return target;
-                if (ifs.ElseBlock is not null)
-                    foreach (var target in FindCallTargets(ifs.ElseBlock, domains, boundNames, moduleQualifiers))
-                        yield return target;
-                break;
-            case CallExpr call:
-                // The called NAME, in every spelling the parser produces. A
-                // member-access target (`n.Inner()`) and a dotted one
-                // (`Info.Amount.Big()`) are calls to `Inner` / `Big` just as
-                // much as a bare identifier is — the UFCS lowering only changes
-                // how they are WRITTEN, not who is called.
-                //
-                // Reading only the bare spelling made this inference disagree
-                // with itself across the rewrite (#602 review round 21): run on
-                // the source tree it missed the edge, run again on the lowered
-                // tree it found it, so a caller was annotated Boolean by the
-                // rewriter and emitted as `DomainOutcome<bool>` by the emitter.
-                // That is round 14's rule — type the lowered node, not the
-                // source spelling — and the answer here is to read a call graph
-                // that does not depend on which side of the lowering it is
-                // taken from.
-                switch (call.Target)
-                {
-                    case IdentifierExpr id:
-                        yield return id.Name;
-                        break;
-                    case MemberAccessExpr member:
-                        yield return member.MemberName;
-                        break;
-                    // A dotted target is a call only when it is not a variant
-                    // construction. `Status.Ready(1)` and `Shared.Ready(1)` are
-                    // the same syntax and different constructs; classifying from
-                    // the final segment made an unrelated emitting `Ready`
-                    // anywhere in scope wrap the CONSTRUCTOR's containing
-                    // function in `DomainOutcome<T>` and advertise an intent it
-                    // does not have (#602 review round 23). The segments never
-                    // say which — the head does.
-                    case QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified
-                        when !ConstructsAVariant(qualified, domains, boundNames, moduleQualifiers):
-                        yield return qualified.Parts[qualified.Parts.Count - 1];
-                        break;
-                }
-                // …and any call nested inside the target's own receiver path.
-                foreach (var target in FindCallTargets(call.Target, domains, boundNames, moduleQualifiers))
-                    yield return target;
-                foreach (var arg in call.Arguments)
-                    foreach (var target in FindCallTargets(arg, domains, boundNames, moduleQualifiers))
-                        yield return target;
-                break;
-            case MemberAccessExpr standalone:
-                foreach (var target in FindCallTargets(standalone.Object, domains, boundNames, moduleQualifiers))
-                    yield return target;
-                break;
-            case BinaryExpr bin:
-                foreach (var target in FindCallTargets(bin.Left, domains, boundNames, moduleQualifiers))
-                    yield return target;
-                foreach (var target in FindCallTargets(bin.Right, domains, boundNames, moduleQualifiers))
-                    yield return target;
-                break;
-            case WithExpr with:
-                foreach (var target in FindCallTargets(with.Base, domains, boundNames, moduleQualifiers))
-                    yield return target;
-                foreach (var assignment in with.Assignments)
-                    foreach (var target in FindCallTargets(assignment, domains, boundNames, moduleQualifiers))
-                        yield return target;
-                break;
-            case FieldAssignment field:
-                foreach (var target in FindCallTargets(field.Value, domains, boundNames, moduleQualifiers))
-                    yield return target;
-                break;
-            case IndexedFieldAssignment indexed:
-                foreach (var seg in indexed.Segments)
-                    if (seg.Index is not null)
-                        foreach (var target in FindCallTargets(seg.Index, domains, boundNames, moduleQualifiers))
-                            yield return target;
-                foreach (var target in FindCallTargets(indexed.Value, domains, boundNames, moduleQualifiers))
-                    yield return target;
-                break;
-            case ConstructExpr ctor:
-                foreach (var assignment in ctor.Assignments)
-                    foreach (var target in FindCallTargets(assignment.Value, domains, boundNames, moduleQualifiers))
-                        yield return target;
-                break;
-            case EmitStatement emit:
-                foreach (var target in FindCallTargets(emit.Event, domains, boundNames, moduleQualifiers))
-                    yield return target;
-                break;
-            case RejectStatement rej:
-                foreach (var target in FindCallTargets(rej.Error, domains, boundNames, moduleQualifiers))
-                    yield return target;
-                break;
-            case MatchExpr match:
-                foreach (var target in FindCallTargets(match.Subject, domains, boundNames, moduleQualifiers))
-                    yield return target;
-                foreach (var arm in match.Arms)
-                {
-                    foreach (var target in FindCallTargets(arm.Body, domains, boundNames, moduleQualifiers))
-                        yield return target;
-                    if (arm.Guard is not null)
-                        foreach (var target in FindCallTargets(arm.Guard, domains, boundNames, moduleQualifiers))
-                            yield return target;
-                }
-                break;
-            case LambdaExpr lambda:
-                foreach (var target in FindCallTargets(lambda.Body, domains, boundNames, moduleQualifiers))
-                    yield return target;
-                break;
+            switch (call.Target)
+            {
+                case IdentifierExpr id:
+                    yield return id.Name;
+                    break;
+                case MemberAccessExpr member:
+                    yield return member.MemberName;
+                    break;
+                // A dotted target is a call only when it is not a variant
+                // construction. `Status.Ready(1)` and `Shared.Ready(1)` are the
+                // same syntax and different constructs; classifying from the
+                // final segment made an unrelated emitting `Ready` anywhere in
+                // scope wrap the CONSTRUCTOR's containing function in
+                // `DomainOutcome<T>` and advertise an intent it does not have
+                // (#602 review round 23). The segments never say which — the
+                // head does.
+                case QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified
+                    when !ConstructsAVariant(qualified, domains, boundNames, moduleQualifiers):
+                    yield return qualified.Parts[qualified.Parts.Count - 1];
+                    break;
+            }
         }
+
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+            foreach (var target in FindCallTargets(child, domains, boundNames, moduleQualifiers))
+                yield return target;
     }
 }

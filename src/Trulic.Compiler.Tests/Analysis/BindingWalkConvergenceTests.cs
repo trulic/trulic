@@ -476,6 +476,141 @@ public class BindingWalkConvergenceTests
             + string.Join(", ", stale));
     }
 
+    /// <summary>
+    /// The emits inference decides a function's emitted SIGNATURE and the intent
+    /// its manifest advertises, and it answered that from a hand-maintained
+    /// switch of its own — which fell off its end for seven node kinds, so an
+    /// emitting callee nested in an `if` expression, a `table`, an index, a
+    /// list, a `Some`, a unary or a rounded division left the caller unwrapped
+    /// (#602 review round 27). Both of its walks now ride
+    /// <see cref="AstWalk"/>, so the only AST kinds either may type-test are the
+    /// ones it CLASSIFIES — a call site, an emit site, and the braced form of an
+    /// emit's event.
+    /// <para>
+    /// <b>What this can see</b>: every <c>isinst</c>/<c>castclass</c> against a
+    /// child-bearing AST type anywhere in the class, including inside iterator
+    /// state machines and lambda display classes. Reintroducing a
+    /// <c>case TableExpr</c> fails it by name.
+    /// <b>What it cannot see</b>: a re-derived walk written WITHOUT type tests —
+    /// reading `.Arms` off an already-typed local, say. The behavioural grid
+    /// (<c>NestedCalleeKindGridTests</c>) is the check for that direction; this
+    /// one is the check that the shape cannot come back.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void IntentInferrer_OwnsNoTraversalOfItsOwn()
+    {
+        // The kinds it CLASSIFIES rather than traverses.
+        var classified = new HashSet<Type>
+        {
+            typeof(CallExpr),          // is this node a call
+            typeof(MemberAccessExpr),  // …and the UFCS spelling of its target
+            typeof(EmitStatement),     // is this node an emit
+            typeof(ConstructExpr),     // `emit T.Variant { … }` — the braced event
+        };
+
+        // The universe is AstWalk.Children's own dispatched set — the
+        // expression/statement kinds a traversal would have to enumerate.
+        // Declaration kinds are excluded by construction: selecting
+        // `Declarations.OfType<FunctionDecl>()` is a different question, and it
+        // has its own owner in UfcsRewriter.VisibleDeclarations.
+        var expressionUniverse = DispatchedTypes(WalkerMethod("AstWalk.Children"));
+        Assert.Contains(typeof(TableExpr), expressionUniverse);
+
+        var dispatched = new HashSet<Type>();
+        foreach (var method in DeclaredMethodsDeep(typeof(IntentInferrer)))
+        {
+            if (method is not MethodInfo info) continue;
+            foreach (var type in DispatchedTypes(info)) dispatched.Add(type);
+        }
+
+        // Non-vacuity: the classification tests ARE present, so an IL read that
+        // sees nothing at all is a broken assertion rather than a pass.
+        Assert.Contains(typeof(CallExpr), dispatched);
+        Assert.Contains(typeof(EmitStatement), dispatched);
+
+        var traversed = dispatched
+            .Where(t => expressionUniverse.Contains(t) && HasAstNodeChild(t) && !classified.Contains(t))
+            .Select(t => t.Name)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+        Assert.True(traversed.Count == 0,
+            "IntentInferrer type-tests child-bearing AST node kind(s) it should be inheriting "
+            + "from AstWalk: " + string.Join(", ", traversed)
+            + ". A walk of its own falls off its end for whatever kind is added next — ride "
+            + "AstWalk.EvaluatedChildren and keep only the classification here.");
+    }
+
+    /// <summary>
+    /// <see cref="AstWalk"/>.<c>EvaluatedChildren</c> is <c>Children</c> minus
+    /// the PATTERN positions, for consumers that reason about evaluated code: a
+    /// pattern is syntactically an expression (`Ready(v)` is a
+    /// <see cref="CallExpr"/>) and semantically a binder, so a call-graph walk
+    /// that descends into one reports an edge to whatever function shares the
+    /// variant's name.
+    /// <para>
+    /// The pattern edges are DERIVED from the AST — every <see cref="AstNode"/>
+    /// property whose name is <c>Pattern</c>/<c>Patterns</c> — so a new
+    /// pattern-bearing node fails this gate rather than joining a list. The exclusion itself is asserted by CONSTRUCTION against
+    /// real nodes rather than by reading the switch, which is why an identical
+    /// literal in a pattern and in a body cannot be confused: the check is
+    /// reference identity.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void EveryPatternEdge_IsExcludedFromTheEvaluatedWalk()
+    {
+        var owners = ConcreteAstNodeTypes()
+            .Where(t => t.GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                .Any(p => p.GetIndexParameters().Length == 0
+                          && (p.Name == "Pattern" || p.Name == "Patterns")
+                          && IsAstNodeEdge(p.PropertyType)))
+            .Select(t => t.Name)
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+
+        // Exactly two carry a pattern edge, and both are excluded below.
+        // `VerifyPatternItem` is deliberately NOT one: it names its parts
+        // `Field` / `Predicate`, and a verify row is lifted by
+        // ExpressionRootEnumerator rather than reached by this walk at all.
+        Assert.Equal(new[] { "MatchArm", "TableRow" }, owners);
+
+        var loc = new SourceLocation(1, 1);
+        var literal = new LiteralExpr(LiteralKind.Integer, "1", loc);
+        var pattern = new LiteralExpr(LiteralKind.Integer, "1", loc);
+        var guard = new IdentifierExpr("g", loc);
+        var subject = new IdentifierExpr("s", loc);
+
+        var match = new MatchExpr(subject, [new MatchArm(pattern, guard, literal, loc)], loc);
+        var matchChildren = AstWalk.Children(match).ToList();
+        var matchEvaluated = AstWalk.EvaluatedChildren(match).ToList();
+
+        Assert.Contains(matchChildren, c => ReferenceEquals(c, pattern));
+        Assert.DoesNotContain(matchEvaluated, c => ReferenceEquals(c, pattern));
+        // The identical literal in the BODY survives — the exclusion is by
+        // identity, not by structural equality.
+        Assert.Contains(matchEvaluated, c => ReferenceEquals(c, literal));
+        Assert.Contains(matchEvaluated, c => ReferenceEquals(c, guard));
+        Assert.Contains(matchEvaluated, c => ReferenceEquals(c, subject));
+
+        var rowPattern = new LiteralExpr(LiteralKind.Integer, "1", loc);
+        var rowResult = new LiteralExpr(LiteralKind.Integer, "1", loc);
+        var input = new IdentifierExpr("n", loc);
+        var table = new TableExpr([input], [new TableRow([rowPattern], rowResult, loc)], loc);
+        var tableEvaluated = AstWalk.EvaluatedChildren(table).ToList();
+
+        Assert.Contains(AstWalk.Children(table), c => ReferenceEquals(c, rowPattern));
+        Assert.DoesNotContain(tableEvaluated, c => ReferenceEquals(c, rowPattern));
+        Assert.Contains(tableEvaluated, c => ReferenceEquals(c, rowResult));
+        Assert.Contains(tableEvaluated, c => ReferenceEquals(c, input));
+
+        // Everything else falls through to Children unchanged, so a node kind
+        // added there is inherited here rather than predicted.
+        var binary = new BinaryExpr(literal, "+", guard, loc);
+        Assert.Equal(AstWalk.Children(binary).ToList(), AstWalk.EvaluatedChildren(binary).ToList());
+    }
+
     // ---- Walker method lookup ------------------------------------------------
 
     private static MethodInfo WalkerMethod(string walker) => walker switch
