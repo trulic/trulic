@@ -1721,7 +1721,7 @@ public static class TransitionAnalyzer
                 return (null, null, null);
             if (scopeModule is not null
                 && !string.Equals(entry.ModuleName, scopeModule, StringComparison.Ordinal)
-                && !string.Equals(entry.ModuleName, VariantDomains.BuiltInModule, StringComparison.Ordinal))
+                && !BuiltInSurvivesIn(scopeModule, name, entry))
             {
                 return (null, null, null);
             }
@@ -1730,6 +1730,46 @@ public static class TransitionAnalyzer
                 : (terminal(entry, name), null, null);
         };
     }
+
+    /// <summary>
+    /// Whether a BUILT-IN entry the consumer's table synthesised may be taken at
+    /// face value inside <paramref name="scopeModule"/> — the one exception to
+    /// the declared-there rule, and only when it is POSITIVELY established.
+    /// <para>
+    /// Round 21 wrote this as a flat exemption on the reasoning that built-ins
+    /// are not module-scoped. The names are not, but the BINDINGS are: a module
+    /// may declare a type with a built-in's name — measured, <c>union Boolean
+    /// { Yes No }</c> passes <c>compile check</c> — and <see cref="SymbolTable"/>
+    /// only falls back to the built-in for a name its own table does not hold.
+    /// So a consumer that never imported the shadowing union got the built-in,
+    /// the exemption waved it through, and a legal union-exhaustive match over
+    /// <c>type Flag: Boolean</c> took a false, non-overridable TRULIC2097 while
+    /// the module pipeline accepted it (#592 review round 23).
+    /// </para>
+    /// <para>
+    /// A blanket decline was NOT the answer, and the measurement is why: the
+    /// pipeline falls through to this walk whenever a chain ends at a primitive
+    /// (<see cref="VariantDomains.DomainThroughAliases"/> yields no domain
+    /// there), so declining would have silently dropped the Boolean and
+    /// open-primitive domain terminals for every cross-module alias IN
+    /// PRODUCTION — trading a rare false positive for a broad true-negative.
+    /// </para>
+    /// <para>
+    /// Instead the two cases are DISTINGUISHED where the evidence exists. With
+    /// the module set the declaring module's own declarations and imports settle
+    /// it outright. Without it — the standalone overloads and the module
+    /// overload called without <c>allModules</c> — nothing here can prove either
+    /// way, so it declines, and those paths lose the primitive terminal for
+    /// cross-module aliases. That is a deliberate under-approximation on paths
+    /// production does not take, and it keeps the fallback's output a SUBSET of
+    /// the pipeline's, which is the ordering round 21 established.
+    /// </para>
+    /// </summary>
+    private static bool BuiltInSurvivesIn(string scopeModule, string name, SymbolEntry entry) =>
+        string.Equals(entry.ModuleName, VariantDomains.BuiltInModule, StringComparison.Ordinal)
+        && _moduleLookup is not null
+        && _moduleLookup.TryGetValue(scopeModule, out var owner)
+        && !VariantDomains.BindsTypeName(owner, name, _moduleLookup);
 
     /// <summary>
     /// The source text of a match subject for diagnostics: a bare name

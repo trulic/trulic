@@ -645,6 +645,63 @@ internal static class VariantDomains
     }
 
     /// <summary>
+    /// Whether <paramref name="owner"/>'s scope binds the TYPE name
+    /// <paramref name="name"/> to a declaration — its own declarations first,
+    /// then its direct imports with their selective lists honoured, exactly the
+    /// visibility <see cref="VisibleAlias"/> walks.
+    /// <para>
+    /// This exists to answer one question: <b>may a built-in name be taken at
+    /// face value inside another module?</b> A built-in is not module-scoped, so
+    /// a consumer's symbol table happily synthesises <c>Integer</c> or
+    /// <c>Boolean</c> for any name it does not itself bind — but a module MAY
+    /// declare a type with a built-in's name (measured: <c>union Boolean
+    /// { Yes No }</c> passes <c>compile check</c>), and then that name means the
+    /// union inside the declaring module and the built-in outside it. Reading
+    /// the built-in there is not a loss of precision, it is a WRONG ANSWER.
+    /// </para>
+    /// <para>
+    /// So the built-in is accepted only where this returns false, and a caller
+    /// without the declaring module's declarations cannot ask at all and must
+    /// decline (#592 review round 23).
+    /// </para>
+    /// </summary>
+    internal static bool BindsTypeName(
+        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        if (owner.Declarations.Any(d => DeclaredTypeName(d) == name))
+            return true;
+
+        foreach (var import in owner.Imports)
+        {
+            if (!moduleLookup.TryGetValue(import.ModulePath, out var imported)
+                || ReferenceEquals(imported, owner))
+                continue;
+            if (import.TypeList.Count > 0 && !import.TypeList.Contains(name))
+                continue;
+            if (imported.Declarations.Any(d => DeclaredTypeName(d) == name))
+                return true;
+        }
+
+        return false;
+    }
+
+    /// <summary>The type name a declaration binds, or null when it binds none
+    /// (a function, a projection). Kept beside <see cref="BindsTypeName"/>
+    /// rather than folded into it so a new type-carrying declaration kind is a
+    /// one-line addition in an obvious place.</summary>
+    private static string? DeclaredTypeName(AstNode declaration) => declaration switch
+    {
+        ShapeDecl s => s.Name,
+        EntityDecl e => e.Name,
+        UnionDecl u => u.Name,
+        ErrorDecl er => er.Name,
+        TraitDecl t => t.Name,
+        TypeAliasDecl a => a.Name,
+        TagDecl g => g.Name,
+        _ => null,
+    };
+
+    /// <summary>
     /// Builds the index for <paramref name="module"/>'s visible scope: its own
     /// declarations, then each DIRECT import's (imports are not transitive —
     /// a module does not re-export what it imports). When
