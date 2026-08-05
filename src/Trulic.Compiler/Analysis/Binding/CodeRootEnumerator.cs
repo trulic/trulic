@@ -4,6 +4,32 @@ using Trulic.Compiler.Ast;
 namespace Trulic.Compiler.Analysis.Binding;
 
 /// <summary>
+/// The lowered POSITION a <see cref="CodeRoot"/> occupies in its declaration.
+/// Most consumers are position-agnostic (a VC is a VC wherever its root sits);
+/// the kind exists for the ones whose semantics are position-dependent — the
+/// mutation generator substitutes rejection kinds only at a
+/// <see cref="RejectionPayload"/> root — so they read the position from the
+/// owner instead of re-deriving it from declaration shape.
+/// </summary>
+internal enum CodeRootKind
+{
+    /// <summary>A function's body block.</summary>
+    FunctionBody,
+    /// <summary>A <c>check</c> clause's condition, on any check surface.</summary>
+    CheckCondition,
+    /// <summary>A <c>check</c> clause's <c>rejects</c> error expression.</summary>
+    RejectionPayload,
+    /// <summary>A transition arrow's target new-state expression.</summary>
+    TransitionTarget,
+    /// <summary>A transition arrow's <c>with</c>-update value.</summary>
+    TransitionWithUpdate,
+    /// <summary>A projection's <c>init</c> block.</summary>
+    ProjectionInit,
+    /// <summary>A projection <c>when</c> handler's body.</summary>
+    ProjectionHandler,
+}
+
+/// <summary>
 /// A lowered code position that can host executable expressions, paired with
 /// the value scope visible there (binding name → declared type), the short
 /// context name used in messages, the target FQN, and the ENTRY PRECONDITIONS
@@ -13,6 +39,7 @@ namespace Trulic.Compiler.Analysis.Binding;
 /// <c>TransitionAnalyzer.CheckTableExhaustiveness</c>) already runs boolean
 /// exhaustiveness on this root; it does for function / projection / shape /
 /// entity roots, but NOT for alias-check or transition roots.
+/// <see cref="Kind"/> records the root's POSITION in its declaration.
 /// </summary>
 internal readonly record struct CodeRoot(
     AstNode Node,
@@ -20,7 +47,8 @@ internal readonly record struct CodeRoot(
     string ContextName,
     string TargetFqn,
     bool SyntacticExhaustiveness,
-    IReadOnlyList<PathGuard> InitialGuards);
+    IReadOnlyList<PathGuard> InitialGuards,
+    CodeRootKind Kind);
 
 /// <summary>
 /// Enumerates every code root a module's declarations lower — function bodies
@@ -66,7 +94,7 @@ internal static class CodeRootEnumerator
                 // checks aren't a false result over the excluded domain.
                 if (fn.Body is not null)
                     yield return new CodeRoot(fn.Body, scope, fn.Name, target, SyntacticExhaustiveness: true,
-                        InitialGuards: AllChecksPassed(fn.Checks));
+                        InitialGuards: AllChecksPassed(fn.Checks), CodeRootKind.FunctionBody);
                 // A function's emitted validator short-circuits on the first
                 // failing check, so its checks sequence.
                 foreach (var root in CheckRoots(fn.Checks, scope, fn.Name, target, syntactic: true, sequenced: true))
@@ -110,7 +138,7 @@ internal static class CodeRootEnumerator
                 // precondition, carried in scope), init runs unconditionally — so
                 // no entry guards to carry.
                 yield return new CodeRoot(proj.InitBlock, initScope, proj.Name, target, SyntacticExhaustiveness: true,
-                    InitialGuards: EmptyGuards);
+                    InitialGuards: EmptyGuards, CodeRootKind.ProjectionInit);
                 foreach (var handler in proj.Handlers)
                 {
                     // Type the event binding OWNER-QUALIFIED (`Union.Variants.Variant`)
@@ -123,7 +151,7 @@ internal static class CodeRootEnumerator
                         [handler.BindingName] = $"{proj.EventUnion.Name}.Variants.{handler.EventVariantName}",
                     };
                     yield return new CodeRoot(handler.Body, scope, proj.Name, target, SyntacticExhaustiveness: true,
-                        InitialGuards: EmptyGuards);
+                        InitialGuards: EmptyGuards, CodeRootKind.ProjectionHandler);
                 }
                 break;
             }
@@ -163,10 +191,10 @@ internal static class CodeRootEnumerator
                 foreach (var check in arrow.Checks)
                 {
                     yield return new CodeRoot(check.Condition, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(arrowPassed));
+                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.CheckCondition);
                     var rej = new List<PathGuard>(arrowPassed) { new PathGuard(check.Condition, Negated: true) };
                     yield return new CodeRoot(check.RejectsExpr, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: rej);
+                        InitialGuards: rej, CodeRootKind.RejectionPayload);
                     arrowPassed.Add(new PathGuard(check.Condition, Negated: false));
                 }
                 // The target new-state is a postfix expression (ParseTransitionTarget),
@@ -174,10 +202,10 @@ internal static class CodeRootEnumerator
                 // lowers executable code in the payload — root it so it is analyzed,
                 // not silently shipped.
                 yield return new CodeRoot(arrow.TargetVariant, scope, name, target, SyntacticExhaustiveness: false,
-                    InitialGuards: new List<PathGuard>(arrowPassed));
+                    InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionTarget);
                 foreach (var update in arrow.WithUpdates)
                     yield return new CodeRoot(update.Value, scope, name, target, SyntacticExhaustiveness: false,
-                        InitialGuards: new List<PathGuard>(arrowPassed));
+                        InitialGuards: new List<PathGuard>(arrowPassed), CodeRootKind.TransitionWithUpdate);
             }
         }
     }
@@ -195,10 +223,11 @@ internal static class CodeRootEnumerator
         {
             var condGuards = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
             yield return new CodeRoot(check.Condition, scope, contextName, target, syntactic,
-                InitialGuards: condGuards);
+                InitialGuards: condGuards, CodeRootKind.CheckCondition);
             var rej = sequenced ? new List<PathGuard>(passed) : new List<PathGuard>();
             rej.Add(new PathGuard(check.Condition, Negated: true));
-            yield return new CodeRoot(check.RejectsExpr, scope, contextName, target, syntactic, InitialGuards: rej);
+            yield return new CodeRoot(check.RejectsExpr, scope, contextName, target, syntactic, InitialGuards: rej,
+                CodeRootKind.RejectionPayload);
             if (sequenced) passed.Add(new PathGuard(check.Condition, Negated: false));
         }
     }
