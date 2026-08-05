@@ -133,7 +133,7 @@ Paste the final `gh pr checks` table and the mergeability output into your respo
 Once CI is green and the PR is mergeable:
 
 - Post a short message linking the PR, listing the issues it closes, and noting anything the reviewer should pay extra attention to.
-- If the work uncovered follow-up issues that were genuinely out of scope, mention them — but per project convention, prefer finishing the job cleanly in this PR over leaving TODO stubs.
+- Defects the work uncovered are fixed in this PR — fix what you find; filing is the last resort (see `.claude/CLAUDE.md`). If something genuinely had to be filed instead — it was its own feature-sized effort, or blocked on a decision only a human can make — link the issue, say which case applied, and confirm it carries committed evidence and an issue type.
 
 ## 12. Self-review with inline comments
 
@@ -143,7 +143,7 @@ Walk the final diff (`gh pr diff <N>`) and collect three kinds of note:
 
 - **Findings** — anything a reviewer should scrutinise: a risky change, a non-obvious edge case, a known-but-acceptable limitation, a spot you're unsure about, a place that needed a workaround.
 - **High-level decisions taken automatically** — every design choice you made on the user's behalf without explicit instruction: an architectural split, a chosen algorithm or data structure, a public API shape, a naming convention, a trade-off (perf vs. clarity, scope cut), an assumption about intended behaviour. If you decided it rather than the issue, it belongs here.
-- **Other findings during development** — discoveries that don't fit above: pre-existing bugs you noticed, dead code, surprising behaviour in adjacent modules, drift between the issue and the codebase.
+- **Other findings during development** — discoveries that don't fit above: pre-existing bugs you noticed (fixed in this PR per fix-what-you-find, or in the rare filed case, which extreme justified it), dead code, surprising behaviour in adjacent modules, drift between the issue and the codebase.
 
 Post everything as **one review** — not a stream of separate reviews, and not a single summary blob. Build it as a pending review, attach every note as its own inline comment anchored to the file and line it refers to, then submit once. Each comment is then an individually resolvable thread, so the reviewer can tick them off one at a time:
 
