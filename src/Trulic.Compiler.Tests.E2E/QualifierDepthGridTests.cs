@@ -165,16 +165,12 @@ public class QualifierDepthGridTests
 
     /// <summary>
     /// Cells that do not emit-compile, each against the issue that explains it.
-    /// Pre-existing and unrelated to this round's fix: the differential above
-    /// passes for every cell here.
+    /// Empty: every spelling in the grid emits and compiles, at every qualifier
+    /// depth and in both the construction and the call sense. The dictionary
+    /// stays, because a cell that regresses must be recorded here against an
+    /// issue rather than have its expectation edited in place.
     /// </summary>
-    private static readonly Dictionary<string, string> KnownBroken = new(StringComparer.Ordinal)
-    {
-        // #650 — a dotted module-path-qualified CALL emits an unresolvable C#
-        // name. The construction at the same depth is clean, which is what
-        // separates this from anything round 24 touched.
-        ["call depth 3 — Lib.Util.Ready(n)"] = "invariant-violation [CS0234]",
-    };
+    private static readonly Dictionary<string, string> KnownBroken = new(StringComparer.Ordinal);
 
     /// <summary>
     /// The anti-vacuity twin for the whole grid: the CONSTRUCTION cells must not

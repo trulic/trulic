@@ -25,30 +25,26 @@ public class AliasVisibilityGridTests
     /// Cells that are NOT clean, each with the issue that accounts for it. Two
     /// families, neither about this PR's fix:
     /// <list type="bullet">
-    ///   <item><c>CS1503</c> — a value never converts into a two-hop alias chain
-    ///   (#645). Present in the LOCAL row too, so it is orthogonal to
-    ///   visibility; that row is what proves it.</item>
+    ///   <item><c>CS1503</c> — a value never converts into an IMPORTED two-hop
+    ///   alias chain (#630). #645 writes the chain's hops out for a chain the
+    ///   emitting module declares, so the LOCAL row is clean; what separates
+    ///   the two is exactly whether the hops are the emitter's to name.</item>
     ///   <item><c>TRULIC2003</c> — the consumer declares an alias whose simple
     ///   name its import also exposes. A genuine collision, correctly refused
     ///   before codegen, and the reason the poison branch in the alias index is
     ///   defensive rather than load-bearing.</item>
     /// </list>
     /// <para>
-    /// The <c>index</c> route's 18 baselined cells reproduce the <c>member</c>
+    /// The <c>index</c> route's baselined cells reproduce the <c>member</c>
     /// row's exactly — same two families, same crossings — which is what says
-    /// the element read fails where the member path fails and nowhere else. It
-    /// does NOT pick up the <c>call</c>/<c>ufcs</c> rows' extra <c>CS0030</c>:
-    /// those come from the helper those routes add, and the index route has
-    /// none.
+    /// the element read fails where the member path fails and nowhere else.
     /// </para>
     /// </summary>
     private static readonly Dictionary<string, string> Exceptions = new(StringComparer.Ordinal)
     {
-        // #645 — two-hop chain, no collision. The local row proves it is not a
-        // visibility effect.
-        ["local|chain|n/a|none|member"] = "invariant-violation CS1503",
-        ["local|chain|n/a|none|let"] = "invariant-violation CS1503",
-        ["local|chain|n/a|none|index"] = "invariant-violation CS1503",
+        // #630 — an IMPORTED two-hop chain, no collision. The local row is
+        // clean (#645), which is what makes this a visibility effect rather
+        // than a chain-depth one.
         ["imported|chain|unfiltered|none|member"] = "invariant-violation CS1503",
         ["imported|chain|unfiltered|none|let"] = "invariant-violation CS1503",
         ["imported|chain|unfiltered|none|index"] = "invariant-violation CS1503",
@@ -58,7 +54,7 @@ public class AliasVisibilityGridTests
         ["imported|chain|hides-alias|none|member"] = "invariant-violation CS1503",
         ["imported|chain|hides-alias|none|let"] = "invariant-violation CS1503",
         ["imported|chain|hides-alias|none|index"] = "invariant-violation CS1503",
-        // #645 again: the alias is HIDDEN, so the consumer's same-named alias is
+        // #630 again: the alias is HIDDEN, so the consumer's same-named alias is
         // not a collision at all and analysis has no objection — only the
         // two-hop conversion fails.
         ["imported|chain|hides-alias|diff|member"] = "invariant-violation CS1503",
@@ -67,24 +63,22 @@ public class AliasVisibilityGridTests
         ["imported|chain|hides-alias|same|member"] = "invariant-violation CS1503",
         ["imported|chain|hides-alias|same|let"] = "invariant-violation CS1503",
         ["imported|chain|hides-alias|same|index"] = "invariant-violation CS1503",
-        // #645 on the CALL routes. Same defect, one code wider: the helper the
-        // call routes add returns the chain alias, so its own verify rows fail
-        // the same two-hop conversion in the RETURN position (CS0030) as well as
-        // the argument position (CS1503). Both codes are listed so a cell that
-        // loses one drifts — the chain rows must stay pinned to #645's failure
-        // mode, not merely to "some violation".
-        ["local|chain|n/a|none|call"] = "invariant-violation CS1503 CS0030",
-        ["local|chain|n/a|none|ufcs"] = "invariant-violation CS1503 CS0030",
-        ["imported|chain|unfiltered|none|call"] = "invariant-violation CS1503 CS0030",
-        ["imported|chain|unfiltered|none|ufcs"] = "invariant-violation CS1503 CS0030",
-        ["imported|chain|names-alias|none|call"] = "invariant-violation CS1503 CS0030",
-        ["imported|chain|names-alias|none|ufcs"] = "invariant-violation CS1503 CS0030",
-        ["imported|chain|hides-alias|none|call"] = "invariant-violation CS1503 CS0030",
-        ["imported|chain|hides-alias|none|ufcs"] = "invariant-violation CS1503 CS0030",
-        ["imported|chain|hides-alias|diff|call"] = "invariant-violation CS1503 CS0030",
-        ["imported|chain|hides-alias|diff|ufcs"] = "invariant-violation CS1503 CS0030",
-        ["imported|chain|hides-alias|same|call"] = "invariant-violation CS1503 CS0030",
-        ["imported|chain|hides-alias|same|ufcs"] = "invariant-violation CS1503 CS0030",
+        // The call routes add a helper returning the chain alias. Its verify
+        // rows compare THROUGH the chain, which the hop-walking cast handles
+        // (#645) because that helper is declared beside the chain it returns;
+        // what is left is the consumer's own argument position, still #630.
+        // The code is pinned exactly, so a cell that gains or loses a failure
+        // mode drifts rather than staying green under "some violation".
+        ["imported|chain|unfiltered|none|call"] = "invariant-violation CS1503",
+        ["imported|chain|unfiltered|none|ufcs"] = "invariant-violation CS1503",
+        ["imported|chain|names-alias|none|call"] = "invariant-violation CS1503",
+        ["imported|chain|names-alias|none|ufcs"] = "invariant-violation CS1503",
+        ["imported|chain|hides-alias|none|call"] = "invariant-violation CS1503",
+        ["imported|chain|hides-alias|none|ufcs"] = "invariant-violation CS1503",
+        ["imported|chain|hides-alias|diff|call"] = "invariant-violation CS1503",
+        ["imported|chain|hides-alias|diff|ufcs"] = "invariant-violation CS1503",
+        ["imported|chain|hides-alias|same|call"] = "invariant-violation CS1503",
+        ["imported|chain|hides-alias|same|ufcs"] = "invariant-violation CS1503",
         // TRULIC2003 — the name is BOTH imported and locally declared.
         ["imported|alias|unfiltered|diff|member"] = "rejected TRULIC2003",
         ["imported|alias|unfiltered|diff|let"] = "rejected TRULIC2003",

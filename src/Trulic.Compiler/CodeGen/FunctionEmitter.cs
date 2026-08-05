@@ -371,6 +371,26 @@ public static class FunctionEmitter
     }
 
     /// <summary>
+    /// Whether the signature emitted for <paramref name="decl"/> carries
+    /// <c>this</c> on its first parameter — i.e. whether <c>x.F()</c> is
+    /// already a valid C# call and needs no lowering. THE single answer to
+    /// that question: <c>UfcsRewriter</c> asks it rather than deciding
+    /// separately, because the two rules disagreeing is what left a
+    /// <c>contextual</c> callee over a primitive receiver neither lowered nor
+    /// emitted as an extension method — CS1061 on an analysis-clean program
+    /// (#658).
+    /// <para>Resolved without an <see cref="EmitContext"/>, which the caller
+    /// does not have. The context only qualifies USER type names; every type
+    /// the eligibility test names is a C# built-in, whose spelling the context
+    /// cannot change, so the two resolutions agree exactly where this answer
+    /// depends on them.</para>
+    /// </summary>
+    public static bool EmitsAsExtensionMethod(FunctionDecl decl) =>
+        decl.Kind != FunctionKind.Extern
+        && decl.Params.Count > 0
+        && IsEligibleForThisModifier(CommonEmitter.ResolveType(decl.Params[0].Type));
+
+    /// <summary>
     /// Returns <see langword="true"/> when <paramref name="resolvedCSharpType"/> is eligible
     /// as an extension-method receiver (i.e. not a C# primitive or built-in type).
     /// </summary>

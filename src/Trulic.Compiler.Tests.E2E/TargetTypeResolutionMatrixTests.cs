@@ -313,17 +313,31 @@ public class TargetTypeResolutionMatrixTests
         var (foreign, legal) = BuildSources(position, shape, visibility);
 
         // #630: a TWO-hop alias chain over a union does not accept that
-        // union's variants in the emitted C# — uniformly, in every position,
-        // while the one-hop chain compiles everywhere. TRULIC2099's own
-        // resolution is correct here (it follows the chain to full depth and
-        // refuses only genuinely foreign variants); the legal twin is broken
-        // by alias-chain LOWERING, so the cell is baselined against that issue
-        // rather than dropped or re-recorded as a decline.
-        if (shape.Name == AliasChain.Name || shape.Name == AliasChainToContainer.Name)
+        // union's variants in the emitted C#, while the one-hop chain compiles
+        // everywhere. TRULIC2099's own resolution is correct here (it follows
+        // the chain to full depth and refuses only genuinely foreign
+        // variants); the legal twin is broken by alias-chain LOWERING, so the
+        // cell is baselined against that issue rather than dropped or
+        // re-recorded as a decline.
+        // <para>#645 writes the chain's hops out inside `EmitCoerced`, which
+        // closes the cells satisfying BOTH of its preconditions: the position
+        // coerces its value to a declared target type, and the chain is
+        // declared in the emitting module, the only scope where writing a hop's
+        // simple name is guaranteed to denote that hop. Two axes, and the cell
+        // is broken when either fails — the positions that never route through
+        // `EmitCoerced` (the same set #631 names) and every IMPORTED chain,
+        // whose intermediate hops need the identity-keyed index's per-hop
+        // owners.</para>
+        var coercesToTarget = position is not ("call-argument" or "payload-field" or "with-update"
+            or "indexed-with-update" or "transition-arrow-with-update"
+            or "projection-verify-event" or "nested-with-update");
+        if ((shape.Name == AliasChain.Name || shape.Name == AliasChainToContainer.Name)
+            && !(coercesToTarget && visibility == "same-module"))
         {
             return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,
-                "#630 — a two-hop alias chain's legal twin emits CS0029 / CS1503; resolution "
-                + "itself is correct and the foreign variant is still refused",
+                "#630 — a two-hop alias chain's legal twin emits CS0029 / CS1503 / CS1061 where "
+                + "the position does not coerce to the declared target type, or the chain is "
+                + "imported; resolution itself is correct and the foreign variant is still refused",
                 foreign, legal);
         }
 

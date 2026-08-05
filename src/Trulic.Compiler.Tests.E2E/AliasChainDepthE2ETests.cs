@@ -24,10 +24,12 @@ namespace Trulic.Compiler.Tests.E2E;
 ///   <c>CS0103</c> AND <c>CS1503</c></description></item>
 /// </list>
 /// <para>
-/// The <c>CS1503</c> is the pre-existing two-hop construction limit (#630): C#
-/// does not chain user-defined implicit conversions, so the verify manifest
-/// cannot build the subject. It is uniform in length and not what this suite is
-/// about. The <c>CS0103</c> is the regression — a program that passed
+/// The <c>CS1503</c> was the two-hop construction limit (#630): C# does not
+/// chain user-defined implicit conversions, so the verify manifest could not
+/// build the subject. <c>EmitCoerced</c> now writes the chain's hops out
+/// (#645), which reaches this fixture too — an alias chain over a UNION is the
+/// same relation as one over a primitive — so every length is clean. The
+/// <c>CS0103</c> is the regression — a program that passed
 /// <c>compile check</c> and emitted C# that does not compile, which is the exact
 /// invariant this PR exists to protect. A depth limit is defensible; silently
 /// miscompiling past it is not, so the cap is gone and termination rests on
@@ -100,6 +102,6 @@ public class AliasChainDepthE2ETests
         // The WHOLE id set, not "does not contain CS0103": an extra code at one
         // length and not another is the length-dependent behaviour this pins
         // against, whatever form it takes.
-        Assert.Equal(["CS1503"], RoslynErrorIds(hops));
+        Assert.Equal([], RoslynErrorIds(hops));
     }
 }

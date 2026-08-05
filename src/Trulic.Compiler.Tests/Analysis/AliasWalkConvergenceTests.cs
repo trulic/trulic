@@ -228,10 +228,13 @@ public class AliasWalkConvergenceTests
             ["src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs"] =
                 (1, 1, "alias mentions are declaration-kind switch arms collecting exported names; "
                     + "the domain lookup is a single DomainOf per declaration, with no chain"),
-            ["src/Trulic.Compiler/CodeGen/ManifestEmitter.cs"] =
-                (1, 1, "alias mentions are an emitted-name index; the domain lookup is a single "
-                    + "BuildIndex(...).DomainOf for one union name"),
         };
+
+    // `ManifestEmitter.cs` was listed here for one `.BaseType` mention beside
+    // one domain lookup. The mention is gone: the emitter-side alias walk is
+    // now `ExpressionEmitter.AliasChain` alone (#645), which the manifest asks
+    // rather than rebuilding — so the file no longer does both, and the gate
+    // retires its own entry rather than keeping a stale exception.
 
     private static readonly Regex OwnerCall = new(
         @"ResolveThroughAliases\s*<", RegexOptions.Compiled);

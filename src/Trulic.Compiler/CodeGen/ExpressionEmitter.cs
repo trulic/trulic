@@ -319,6 +319,96 @@ public static class ExpressionEmitter
         _constructFieldTypes = fieldsByTypeName;
 
     /// <summary>
+    /// The type aliases the emitting module DECLARES ITSELF, keyed by simple
+    /// name, holding the base type as WRITTEN — one hop, not the terminal. The
+    /// chain walk below is the only consumer, and it needs the intermediate
+    /// hops: an alias emits an implicit conversion from its IMMEDIATE base
+    /// only, and C# never chains user-defined conversions, so a value entering
+    /// a two-hop chain needs the hops spelled out (#645).
+    /// <para>Module-LOCAL, not visible-scope, and that is the whole safety
+    /// argument. Writing a hop out is a claim that the spelling denotes that
+    /// declaration at the emission site; for a local declaration it does, by
+    /// construction. A name-keyed index over imports (or the project) answers
+    /// for whichever module won the key — which is how a consumer's own
+    /// unrelated <c>Bit</c> got spliced into an imported chain, and how an
+    /// UNIMPORTED module's deeper <c>Amount</c> made the emitter name a type
+    /// nothing brings into scope. An imported chain therefore declines here and
+    /// keeps #630's CS1503; it needs the identity-keyed index and its per-hop
+    /// owners, which is owner-level work.</para>
+    /// <para>Set per emit by <see cref="CSharpEmitter"/> and
+    /// <see cref="ManifestEmitter"/>; <c>null</c> (isolated emitter tests)
+    /// leaves every target a non-alias.</para>
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<string, TypeRef>? _aliasBases;
+
+    /// <summary>Sets (or clears) the visible type-alias registry.</summary>
+    public static void SetAliasBases(IReadOnlyDictionary<string, TypeRef>? aliasBases) =>
+        _aliasBases = aliasBases;
+
+    /// <summary>Indexes every type alias declared by <paramref name="modules"/>
+    /// by simple name, first declaration winning on a collision.</summary>
+    public static IReadOnlyDictionary<string, TypeRef> BuildAliasBases(IEnumerable<ModuleDecl> modules)
+    {
+        var bases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        foreach (var m in modules)
+            foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
+                if (!bases.ContainsKey(alias.Name))
+                    bases[alias.Name] = alias.BaseType;
+        return bases;
+    }
+
+    /// <summary>
+    /// The alias hops <paramref name="target"/> stands on, starting with
+    /// <paramref name="target"/> itself and ending at the first type
+    /// <paramref name="aliasBases"/> does not rename. A non-alias yields a
+    /// single element, a one-hop alias two, a two-hop chain three.
+    /// <para>The walk owns termination: it stops on a name it has already
+    /// visited, so a malformed <c>type A: B; type B: A</c> ends rather than
+    /// spinning, and on an empty name, which names nothing to continue
+    /// into.</para>
+    /// </summary>
+    public static IReadOnlyList<TypeRef> AliasChain(
+        TypeRef target, IReadOnlyDictionary<string, TypeRef> aliasBases)
+    {
+        var chain = new List<TypeRef> { target };
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var current = target;
+        while (!string.IsNullOrEmpty(current.Name)
+               && seen.Add(current.Name)
+               && aliasBases.TryGetValue(current.Name, out var next))
+        {
+            chain.Add(next);
+            current = next;
+        }
+        return chain;
+    }
+
+    /// <summary>The alias hops above <paramref name="target"/> against the
+    /// registry set for this emit; a single element when no registry is
+    /// set.</summary>
+    private static IReadOnlyList<TypeRef> AliasChain(TypeRef target) =>
+        _aliasBases is null ? [target] : AliasChain(target, _aliasBases);
+
+    /// <summary>
+    /// Wraps <paramref name="expr"/> in the INTERMEDIATE hops of
+    /// <paramref name="declaredType"/>'s alias chain, so an explicit cast to
+    /// the chain's terminal primitive compiles: <c>(bool)((Bit)(x))</c> where
+    /// <c>x</c> is a <c>Flag</c>. The mirror of the coercion in
+    /// <see cref="EmitCoerced"/> — one relation, the other direction — and a
+    /// no-op for a non-alias or a one-hop alias, which convert in one step
+    /// (#645).
+    /// </summary>
+    public static string EmitAliasHopsDown(string expr, TypeRef? declaredType)
+    {
+        if (declaredType is null) return expr;
+        var chain = AliasChain(declaredType);
+        for (var i = 1; i < chain.Count - 1; i++)
+            expr = $"({CommonEmitter.ResolveType(chain[i])})({expr})";
+        return expr;
+    }
+
+    /// <summary>
     /// Clears the ThreadStatic construct-field and variant registries, releasing
     /// the module AST they hold. Called by <see cref="CodeGenPipeline.EmitProject"/>
     /// once a whole-project emit finishes — the registries are a cross-<c>Emit</c>
@@ -334,6 +424,7 @@ public static class ExpressionEmitter
         _importedTypesByQualifier = null;
         _calleeCapabilities = null;
         _enclosingCapabilities = null;
+        _aliasBases = null;
     }
 
     /// <summary>Test hook: true when both AST-holding registries are cleared.</summary>
@@ -697,12 +788,35 @@ public static class ExpressionEmitter
     /// so an empty literal compiles and integer elements land at the declared
     /// width — #502). Date/time parses pass <c>InvariantCulture</c> so the
     /// same source produces the same instant on every machine locale (#471).
-    /// Constrained aliases need no coercion here — they carry an implicit
-    /// conversion from their base type.
+    /// <para>A ONE-hop alias needs no coercion — it carries an implicit
+    /// conversion from its base type. A CHAIN does: <c>type Bit: Boolean; type
+    /// Flag: Bit</c> emits a conversion from <c>Bit</c> on <c>Flag</c> and one
+    /// from <c>bool</c> on <c>Bit</c>, and C# never chains user-defined
+    /// conversions — so a <c>bool</c> literal reaching a <c>Flag</c> target is
+    /// CS1503 (#645). The hops are spelled out as explicit casts around the
+    /// value coerced to the chain's terminal type.</para>
     /// </summary>
     public static string EmitCoerced(AstNode value, TypeRef? targetType, bool typeUntypedNone = false)
     {
         const string Invariant = "System.Globalization.CultureInfo.InvariantCulture";
+        // Applied without typing the VALUE, which this method cannot do — and
+        // it does not need to. Every hop's conversion is emitted in both
+        // directions (`Flag`→`Bit` and `Bit`→`Flag`), so writing the hops out
+        // is conversion-preserving whatever the value already is: a terminal
+        // value converts up, a value already at some hop converts down to the
+        // next and back. The claim the cast list makes is about the TARGET's
+        // chain, not about the value.
+        if (targetType is not null && AliasChain(targetType) is { Count: > 2 } chain)
+        {
+            // Outermost-first: `(Flag)((Bit)(<terminal>))`. The outermost cast
+            // is redundant in a target-typed position and required in an
+            // inferred one (a manifest's `var __expected = …`), so it is
+            // always written.
+            var coerced = EmitCoerced(value, chain[chain.Count - 1], typeUntypedNone);
+            for (var i = chain.Count - 2; i >= 0; i--)
+                coerced = $"({CommonEmitter.ResolveType(chain[i])})({coerced})";
+            return coerced;
+        }
         if (targetType is not null && value is LiteralExpr { Kind: LiteralKind.String } strLit)
         {
             switch (targetType.Name)

@@ -274,13 +274,12 @@ public class AliasSubjectPatternE2ETests
     }
 
     // -----------------------------------------------------------------------
-    // An alias CHAIN of two hops needs its own fixture: the pattern half is
-    // fixed here, but a two-hop alias in any VALUE position still leaks
-    // CS1503 — C# does not chain user-defined implicit conversions, so
-    // `Status.Draft` cannot reach a `StatusAlias2` parameter. That is #630,
-    // measured identical for an ordinary call argument, and it lands in the
-    // verify manifest of any module with a two-hop parameter. The matrix cell
-    // pattern/alias-chain-of-union/bare-nullary is baselined against it.
+    // An alias CHAIN of two hops needs its own fixture: it exercises the
+    // pattern half AND the value half at once. C# does not chain user-defined
+    // implicit conversions, so `Status.Draft` reaches a `StatusAlias2`
+    // parameter only because `EmitCoerced` writes the chain's hops out (#645);
+    // the chain is declared in this module, which is the precondition that
+    // makes writing a hop's simple name sound.
     // -----------------------------------------------------------------------
 
     private const string ChainSource = """
@@ -308,7 +307,7 @@ public class AliasSubjectPatternE2ETests
         """;
 
     [Fact]
-    public void AliasChain_UnwrapsOncePerHop_AndLeavesOnly630sManifestError()
+    public void AliasChain_UnwrapsOncePerHop_AndCompilesWhole()
     {
         var module = TrulicParser.Parse(ChainSource);
         Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics
@@ -318,9 +317,9 @@ public class AliasSubjectPatternE2ETests
         var emitted = CodeGenPipeline.EmitProject(
             [module], ["AliasChain.trulic"], config: null).ToList();
 
-        // The residual is EXACTLY #630, and EXACTLY in the manifest: pinning
-        // the id set and the file keeps this test from quietly absorbing a
-        // regression in the domain lowering this PR fixed.
+        // The WHOLE emit — domain and manifest — compiles. The id set is
+        // pinned as a set rather than asserted absent, so a regression that
+        // trades one failure for another cannot hide here.
         var whole = CSharpCompilation.Create(
             "AliasChainWhole_" + Guid.NewGuid().ToString("N"),
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
@@ -330,10 +329,8 @@ public class AliasSubjectPatternE2ETests
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .ToList();
         Assert.Equal(
-            ["CS1503"],
+            [],
             wholeErrors.Select(d => d.Id).Distinct().OrderBy(id => id, StringComparer.Ordinal).ToList());
-        Assert.All(wholeErrors, d =>
-            Assert.Contains("Manifest", d.Location.SourceTree!.FilePath, StringComparison.Ordinal));
 
         // The DOMAIN half — the code this PR lowers — compiles and executes.
         // Two hops means `s.Value.Value`: one unwrap too few is CS8121, one too

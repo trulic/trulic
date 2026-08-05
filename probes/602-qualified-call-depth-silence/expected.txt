@@ -1,2 +1,2 @@
-status: invariant-violation CS0234
+status: clean
 issue: #650

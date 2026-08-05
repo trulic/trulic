@@ -139,22 +139,24 @@ public class ContextualCapabilityThreadingTests
                 "Read(n)"),
             ["CS7036"], "#657 — no diagnostic exists for a capability the caller cannot supply"),
 
-        // BROKEN, deliberately, and NOT about capabilities: a primitive receiver
-        // is not eligible for the `this` modifier, so a contextual callee over
-        // one is emitted as a plain static method while the UFCS spelling is
-        // refused by the lowering. The same cell with no capabilities at all
-        // fails identically, which is how the two were separated.
+        // A primitive receiver is not eligible for the `this` modifier, so a
+        // contextual callee over one emits as a plain static method — and the
+        // lowering now asks the emitter that question instead of approximating
+        // it with purity, so the UFCS spelling lowers here and stays a member
+        // access over a shape receiver (#658). Both capability settings are
+        // kept: they are what separated #658 from #655, and threading still has
+        // to happen through the lowered call.
         ["the UFCS spelling, primitive receiver"] = new(
             Prog("using [Moment]", "using [Moment]",
                 $"    (1, moment: \"{Moment}\") == 1\n    (0, moment: \"{Moment}\") == 2",
                 "n.Read()"),
-            ["CS1061"], "#658 — neither lowered nor emitted as an extension method"),
+            [], "lowered to a plain static call, with the caller's capability threaded"),
 
         ["the UFCS spelling, primitive receiver, no capabilities"] = new(
             Prog("", "using [Moment]",
                 $"    (1, moment: \"{Moment}\") == 1\n    (0, moment: \"{Moment}\") == 2",
                 "n.Read()"),
-            ["CS1061"], "#658 without capabilities — which is what shows #658 is not #655"),
+            [], "lowered to a plain static call; nothing to thread"),
     };
 
     public static TheoryData<string> CellNames()
@@ -199,5 +201,47 @@ public class ContextualCapabilityThreadingTests
             .ToArray();
 
         Assert.Equal(cell.Roslyn.OrderBy(c => c, StringComparer.Ordinal).ToArray(), codes);
+    }
+
+    /// <summary>
+    /// Compiling is not the claim for a LOWERED call. `n.Read()` becomes
+    /// `Read(n, moment)`, which puts the receiver into an argument list beside
+    /// the threaded capability — an order or a drop that Roslyn cannot see,
+    /// because every parameter after the receiver is a capability of a
+    /// different type only by luck. So the primitive-receiver cell executes and
+    /// checks both answers (#658).
+    /// </summary>
+    [Fact]
+    public void TheLoweredPrimitiveReceiverCall_KeepsItsReceiverAndAnswersBothWays()
+    {
+        var modules = new List<ModuleDecl>
+        {
+            TrulicParser.Parse(Prog("using [Moment]", "using [Moment]",
+                $"    (1, moment: \"{Moment}\") == 1\n    (0, moment: \"{Moment}\") == 2",
+                "n.Read()")),
+        };
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze(modules).Diagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var emitted = CodeGenPipeline.EmitProject(modules, ["App.trulic"], config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "CapabilityThreadingExec_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var pe = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, pe, emitted, "lowered primitive-receiver UFCS call");
+        var assembly = System.Reflection.Assembly.Load(pe.ToArray());
+
+        var pick = assembly.GetType("App.AppFunctions")!.GetMethod(
+            "Pick",
+            System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static);
+        Assert.NotNull(pick);
+
+        var moment = DateTimeOffset.Parse(Moment, System.Globalization.CultureInfo.InvariantCulture);
+        Assert.Equal(1L, pick!.Invoke(null, [1L, moment]));
+        Assert.Equal(2L, pick.Invoke(null, [0L, moment]));
     }
 }

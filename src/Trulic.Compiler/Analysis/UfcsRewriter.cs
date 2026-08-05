@@ -1243,7 +1243,7 @@ internal static class UfcsRewriter
                 if (target is MemberAccessExpr memberAccess &&
                     TryRewriteUfcsCall(memberAccess, arguments, scope, functionsByName, typeFieldsByName, out var rewrittenCall))
                 {
-                    return rewrittenCall is CallExpr ufcsCall ? QualifyCrossModuleCall(ufcsCall) : rewrittenCall;
+                    return rewrittenCall is CallExpr ufcsCall ? QualifyCrossModuleCall(ufcsCall, scope) : rewrittenCall;
                 }
 
                 // A bare-identifier receiver parses as a qualified call target
@@ -1283,11 +1283,11 @@ internal static class UfcsRewriter
                             return qualifiedUfcs;
                         var loweredArguments = new List<AstNode>(qufcsCall.Arguments);
                         loweredArguments[0] = RewriteExpr(receiver, scope, functionsByName, typeFieldsByName);
-                        return QualifyCrossModuleCall(qufcsCall with { Arguments = loweredArguments });
+                        return QualifyCrossModuleCall(qufcsCall with { Arguments = loweredArguments }, scope);
                     }
                 }
 
-                return QualifyCrossModuleCall(call with { Target = target, Arguments = arguments });
+                return QualifyCrossModuleCall(call with { Target = target, Arguments = arguments }, scope);
             }
             case MemberAccessExpr member:
                 return member with { Object = RewriteExpr(member.Object, scope, functionsByName, typeFieldsByName) };
@@ -1546,14 +1546,37 @@ internal static class UfcsRewriter
             return false;
         }
 
-        // PURITY IS THE ELIGIBILITY RULE, and it lives here rather than in the
-        // index (round 19). A `contextual` function takes capability parameters
-        // the UFCS spelling has nowhere to put, and an `extern` one is a host
-        // primitive; neither may be lowered from `x.F()` to `F(x)`. The index
-        // that answers "what can this module call" must still SEE them, because
-        // the other consumer of that index asks what such a call returns.
-        if (function.Kind != FunctionKind.Pure)
+        // A non-pure callee is left alone ONLY when the emitted C# accepts
+        // `x.F()` as written — that is, when its signature carries `this`. A
+        // `contextual` callee over a SHAPE emits as an extension method, so the
+        // member access is already valid and lowering it would only move where
+        // the capability arguments are threaded. Over a PRIMITIVE receiver it
+        // does not: C# refuses `this int`, the callee emits as a plain static
+        // method, and the member access names an extension that was never
+        // emitted — CS1061 on a program analysis accepted (#658). The two rules
+        // are now one: `FunctionEmitter.EmitsAsExtensionMethod` owns "does the
+        // emitted form accept the UFCS spelling", and this asks it instead of
+        // approximating it with purity.
+        //
+        // `FunctionKind` has exactly three members, so the widening is
+        // enumerable rather than open-ended: `Pure` lowers as before,
+        // `Contextual` is what moves, and `Extern` stays refused. An extern
+        // never emits `this` either, so the predicate alone would lower it —
+        // measured, and it trades one broken program for another: the UFCS
+        // spelling goes from CS1061 to CS0029, because an extern's result is
+        // `Result<T, ExternFault>` and the lowered call site does not unwrap
+        // it. That is a different defect on an unpinned path, so this declines
+        // rather than annexing it.
+        //
+        // The index that answers "what can this module call" must still SEE
+        // every callee, because its other consumer asks what such a call
+        // returns.
+        if (function.Kind != FunctionKind.Pure
+            && (function.Kind == FunctionKind.Extern
+                || CodeGen.FunctionEmitter.EmitsAsExtensionMethod(function)))
+        {
             return false;
+        }
 
         var receiverType = TryResolveExprType(memberAccess.Object, scope, functionsByName, typeFieldsByName);
         if (receiverType is null || !TypeMatches(receiverType, function.Params[0].Type))
@@ -3272,7 +3295,15 @@ internal static class UfcsRewriter
     /// SMT VC generation, logic hashing, test emitter), so neither name
     /// resolution nor the verification encoding sees the qualifier.
     /// </summary>
-    private static CallExpr QualifyCrossModuleCall(CallExpr call)
+    /// <param name="scope">
+    /// The bindings in view, so a dotted target's head can be checked for
+    /// being a VALUE. A dotted name is a member path exactly when its head is
+    /// a value, and the qualifier map alone cannot tell the two apart: a
+    /// binding spelled like an import's short name over a member spelled like
+    /// an imported function has the same segments as a module-qualified call.
+    /// </param>
+    private static CallExpr QualifyCrossModuleCall(
+        CallExpr call, Dictionary<string, TypeRef> scope)
     {
         switch (call.Target)
         {
@@ -3295,14 +3326,34 @@ internal static class UfcsRewriter
                         [_localFunctionClass, localId.Name], localId.Location),
                 };
 
+            // Any qualifier DEPTH, not just one segment: `Alpha.Lib.Double(n)`
+            // spells the same call as `Lib.Double(n)` with the module's full
+            // path, and pinning the branch to two parts left it spliced out
+            // verbatim — a namespace-qualified name for a member that lives on
+            // the generated functions class, so Roslyn reported CS0234 on a
+            // program `compile check` had passed (#650).
+            // The widening is bounded by two things, not by segment shape: the
+            // joined prefix must be a key the import scan registered (an alias,
+            // a short name, or a full module path — nothing else is in the
+            // map), and the head must not be a value, which is what separates
+            // a module path from a member path.
+            // The head check is DEFENSIVE, not load-bearing, and measured as
+            // such: no program was found that reaches it, because a
+            // value-headed path is rewritten to a member access by the walk
+            // above before this switch sees it. It is kept because the bound it
+            // states is the one the widening actually needs — see
+            // `ModulePathQualifiedCallE2ETests`, which pins the shape it
+            // defends and records that removing it moves no test.
             case QualifiedIdentifierExpr qid
-                when qid.Parts.Count == 2
+                when qid.Parts.Count >= 2
+                    && !scope.ContainsKey(qid.Parts[0])
                     && _aliasQualifiedFunctionClasses is not null
                     && _aliasQualifiedFunctionClasses.TryGetValue(
-                        (qid.Parts[0], qid.Parts[1]), out var aliasedClass):
+                        (string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)), qid.Parts[^1]),
+                        out var aliasedClass):
                 return call with
                 {
-                    Target = new QualifiedIdentifierExpr([aliasedClass, qid.Parts[1]], qid.Location),
+                    Target = new QualifiedIdentifierExpr([aliasedClass, qid.Parts[^1]], qid.Location),
                 };
 
             default:

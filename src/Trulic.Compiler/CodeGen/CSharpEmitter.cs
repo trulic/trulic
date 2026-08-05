@@ -89,6 +89,12 @@ public static class CSharpEmitter
             }
         }
         ExpressionEmitter.SetConstructFieldTypes(constructFieldTypes);
+        // #645: register the module's OWN type aliases, so a value entering a
+        // multi-hop chain gets each hop's conversion spelled out. Local only —
+        // an intermediate hop is written into this module's file, and only a
+        // local declaration is guaranteed to be what that spelling denotes
+        // there.
+        ExpressionEmitter.SetAliasBases(ExpressionEmitter.BuildAliasBases([module]));
         // ADR-0013: register every union/error variant VISIBLE to this module —
         // itself plus its imports, not the whole project. Two modules can
         // legitimately declare a same-named union with a different payload order;
@@ -489,7 +495,11 @@ public static class CSharpEmitter
 
                 // The alias-qualified form names the module explicitly, so it
                 // is registered even when a local function shadows the name.
+                // Both spellings the author may write: the short name (or the
+                // explicit alias) and the FULL module path, which is a legal
+                // qualifier and previously reached emit unqualified (#650).
                 aliasQualifiedFunctionClasses[(alias, fn.Name)] = functionsClass;
+                aliasQualifiedFunctionClasses[(import.ModulePath, fn.Name)] = functionsClass;
 
                 if (!localFunctions.Contains(fn.Name))
                     importedFunctionClasses[fn.Name] = functionsClass;

@@ -94,6 +94,11 @@ public static class ManifestEmitter
             }
         }
         ExpressionEmitter.SetConstructFieldTypes(fieldRegistry);
+        // #645: the module's own type aliases, for the same reason a verify row
+        // needs the field registry — a row's input is coerced to the
+        // parameter's declared type through the same EmitCoerced. Local only;
+        // see the registry's own remarks.
+        ExpressionEmitter.SetAliasBases(ExpressionEmitter.BuildAliasBases([module]));
         // ADR-0013: named-record variant construction lowers to the emitted
         // factory call; register every visible union/error variant — via the
         // variant-domain owner (#613), so an error's effective variants (extern
@@ -459,8 +464,12 @@ public static class ManifestEmitter
         {
             var expectedCode = CoerceExpectation(expected.EqualityValue, func.ReturnType);
             var castType = LiteralCastType(expected.EqualityValue, func.ReturnType);
-            var actualCast = castType is not null ? $"({castType})(__actual)" : "(object?)__actual";
-            var expectedCast = castType is not null ? $"({castType})(__expected)" : "(object?)__expected";
+            var actualCast = castType is not null
+                ? $"({castType})({ExpressionEmitter.EmitAliasHopsDown("__actual", func.ReturnType)})"
+                : "(object?)__actual";
+            var expectedCast = castType is not null
+                ? $"({castType})({ExpressionEmitter.EmitAliasHopsDown("__expected", func.ReturnType)})"
+                : "(object?)__expected";
 
             sb.AppendLine($"                    var __expected = {expectedCode};");
             sb.AppendLine($"                    if (!System.Collections.Generic.EqualityComparer<{castType ?? "object?"}>.Default.Equals({actualCast}, {expectedCast}))");
@@ -524,8 +533,8 @@ public static class ManifestEmitter
                     string actualCast, expectedCast;
                     if (castType is not null)
                     {
-                        actualCast = $"({castType})({fieldAccess})";
-                        expectedCast = $"({castType})({expectedFieldCode})";
+                        actualCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(fieldAccess, fieldType)})";
+                        expectedCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedFieldCode, fieldType)})";
                     }
                     else
                     {
@@ -809,7 +818,7 @@ public static class ManifestEmitter
         // constrained-alias equality (e.g. Money over Decimal) where boxed
         // equality on object fails even when underlying values match.
         var castType = LiteralCastType(expectedValue, successType);
-        EmitComparisonOrEqualityCheck(sb, comparisonOp, castType, "__actual", "__expected");
+        EmitComparisonOrEqualityCheck(sb, comparisonOp, castType, "__actual", "__expected", successType);
     }
 
     /// <summary>Structural <c>byte[]</c> comparison for a verify row, rendering
@@ -842,27 +851,21 @@ public static class ManifestEmitter
     }
 
     /// <summary>Resolves every type-alias name visible from the module (its
-    /// own declarations plus its imports') to the underlying base type name,
-    /// following alias-of-alias chains with a cycle guard. Used to detect
-    /// alias-over-Bytes success types so verify equality compares
-    /// structurally.</summary>
+    /// own declarations plus its imports') to the underlying base type name.
+    /// Used to detect alias-over-Bytes success types so verify equality
+    /// compares structurally.
+    /// <para>The chain walk and its cycle guard belong to
+    /// <see cref="ExpressionEmitter.AliasChain(TypeRef, IReadOnlyDictionary{string, TypeRef})"/>
+    /// — the coercion in <c>EmitCoerced</c> needs the intermediate hops and
+    /// this needs only the terminal, and two walks over one relation is how
+    /// they come to disagree.</para></summary>
     private static Dictionary<string, string> BuildAliasBaseMap(
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
-        var direct = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var m in importedModules.Append(module))
-            foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
-                direct[alias.Name] = alias.BaseType.Name;
-
+        var direct = ExpressionEmitter.BuildAliasBases(importedModules.Prepend(module));
         var bases = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var name in direct.Keys)
-        {
-            var current = name;
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            while (direct.TryGetValue(current, out var next) && seen.Add(current))
-                current = next;
-            bases[name] = current;
-        }
+        foreach (var entry in direct)
+            bases[entry.Key] = ExpressionEmitter.AliasChain(entry.Value, direct)[^1].Name;
         return bases;
     }
 
@@ -877,10 +880,16 @@ public static class ManifestEmitter
     /// for the numeric / temporal types Trulic exposes today).
     /// </summary>
     private static void EmitComparisonOrEqualityCheck(
-        StringBuilder sb, string comparisonOp, string? castType, string actualVar, string expectedVar)
+        StringBuilder sb, string comparisonOp, string? castType, string actualVar, string expectedVar,
+        TypeRef? declaredType = null)
     {
-        var actualCast = castType is not null ? $"({castType})({actualVar})" : $"(object?){actualVar}";
-        var expectedCast = castType is not null ? $"({castType})({expectedVar})" : $"(object?){expectedVar}";
+        // Both sides carry the DECLARED type, so both take the same hops down
+        // an alias chain before the cast to the primitive (#645) — one hop
+        // converts implicitly, a chain does not.
+        var actualHops = ExpressionEmitter.EmitAliasHopsDown(actualVar, declaredType);
+        var expectedHops = ExpressionEmitter.EmitAliasHopsDown(expectedVar, declaredType);
+        var actualCast = castType is not null ? $"({castType})({actualHops})" : $"(object?){actualVar}";
+        var expectedCast = castType is not null ? $"({castType})({expectedHops})" : $"(object?){expectedVar}";
         var cmpType = castType ?? "object?";
 
         string condition = comparisonOp switch
@@ -1010,8 +1019,8 @@ public static class ManifestEmitter
                 string actualCast, expectedCast;
                 if (castType is not null)
                 {
-                    actualCast = $"({castType})({access})";
-                    expectedCast = $"({castType})({expectedCode})";
+                    actualCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(access, fieldType)})";
+                    expectedCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedCode, fieldType)})";
                 }
                 else
                 {
