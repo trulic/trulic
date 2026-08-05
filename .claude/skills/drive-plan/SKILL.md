@@ -238,12 +238,15 @@ When a PR opens:
   scope — which is exactly why it becomes the default and the tracker grows
   faster than the fix rate. **Default to fixing it in the PR that found it.**
   File instead only when the fix is genuinely a different piece of work — it
-  moves an owner's public contract, needs its own differential test surface, or
-  changes behaviour the plan didn't sanction — and then say *which* of those it
-  is. "Pre-existing" is not a reason on its own: a defect you can reproduce and
-  fix in the file you are already editing is cheaper to fix now than to describe.
-  A filed issue also has to earn its keep — it carries a reproducer and a
-  committed-broken probe, not an intention.
+  moves an owner's public contract, needs its own differential test surface,
+  changes behaviour the plan didn't sanction, or is unrelated to the slice under
+  review (the cohesive-slice rule above still holds) — and then say *which* of
+  those it is. "Pre-existing" is not a reason on its own: a defect you can
+  reproduce and fix in the file you are already editing is cheaper to fix now
+  than to describe. A filed issue also has to earn its keep — it carries a
+  reproducer committed as CI-green evidence (a probe-corpus entry where the repo
+  has a mechanism for that defect class, a skipped test naming the issue
+  otherwise), not an intention.
 - **Your thinking time is cheap; a wrong merge is expensive.** Take the time to
   triage properly rather than rubber-stamping green.
 
