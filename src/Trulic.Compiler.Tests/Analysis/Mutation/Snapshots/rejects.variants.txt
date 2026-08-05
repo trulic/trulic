@@ -1,0 +1,5 @@
+variants: 4
+Probe.MutationRejects.Take @18:7-18:20 RelationalSwap `<=` -> `<`
+Probe.MutationRejects.Take @19:12-19:26 RejectionKindSwap `PayError.Empty` -> `PayError.Late`
+Probe.MutationRejects.Take @21:7-21:21 RelationalSwap `>` -> `>=`
+Probe.MutationRejects.Take @22:12-22:32 RejectionKindSwap `PayError.Bad(amount)` -> `PayError.Wrong(amount)`
