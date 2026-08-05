@@ -430,6 +430,29 @@ internal static class VariantDomains
                 : declaringModule;
             name = aliasBase.Name;
             aliasHops++;
+            // A malformed declaration can carry a base whose name is null or
+            // empty — the parser recovers rather than dropping the declaration,
+            // and this walk runs over every module the analyzer reaches,
+            // including ones already holding errors. It names nothing to
+            // continue into, so the walk ends here, one hop in: the hop was
+            // written and its `.Value` unwrap depth still counts, but there is
+            // no name to ask anyone about.
+            //
+            // It ends HERE and not in a step function because this loop is the
+            // one place that decides what the next hop is CALLED — the step
+            // functions only answer about a name they are handed. Keeping the
+            // rule in a consumer made it a rule one edit from gone: it was
+            // added to `UfcsRewriter`'s step in round 29 and dropped from that
+            // same method in round 30, both times reported by one test.
+            //
+            // Measured, not assumed: with this line removed the walk hands the
+            // null on and `UfcsRewriter`'s scope lookup throws
+            // `ArgumentNullException`. The other four consumers resolve through
+            // `SymbolTable.ResolveType`, which declines an empty name on its own
+            // account, so this is the second of two guards rather than the only
+            // one — but it is the one that belongs to the walk.
+            if (string.IsNullOrEmpty(name))
+                return null;
         }
     }
 

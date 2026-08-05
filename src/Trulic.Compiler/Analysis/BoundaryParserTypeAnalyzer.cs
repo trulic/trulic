@@ -96,6 +96,13 @@ public static class BoundaryParserTypeAnalyzer
     /// </summary>
     private static TypeRef? FindUnsupported(TypeRef type, HashSet<string> typeParams, Dictionary<string, int> arity)
     {
+        // A malformed declaration can carry a type whose name is null or empty —
+        // the parser recovers rather than dropping it, and this analyzer runs
+        // over every module, including ones already holding parse errors. It
+        // names no type, so it cannot name an UNSUPPORTED one. The guard is
+        // load-bearing on the NULL side: `arity` below is a Dictionary, which
+        // THROWS on a null key rather than missing (#638 round 31).
+        if (string.IsNullOrEmpty(type.Name)) return null;
         if (typeParams.Contains(type.Name)) return null; // threaded element parser
         switch (type.Name)
         {
@@ -125,6 +132,9 @@ public static class BoundaryParserTypeAnalyzer
     /// </summary>
     private static bool IsComposableArg(TypeRef arg, HashSet<string> typeParams, Dictionary<string, int> arity)
     {
+        // Same as above, and separately: a type ARGUMENT carries its own name,
+        // so the caller's guard says nothing about it.
+        if (string.IsNullOrEmpty(arg.Name)) return false;
         if (Scalars.Contains(arg.Name)) return true;
         if (typeParams.Contains(arg.Name)) return false; // no element-parser delegate for a type param
         if (arity.TryGetValue(arg.Name, out var n))

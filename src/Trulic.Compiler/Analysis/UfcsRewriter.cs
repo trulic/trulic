@@ -2758,13 +2758,12 @@ internal static class UfcsRewriter
                 poisoned = true;
                 return (null, null, null);
             }
-            // A malformed declaration can carry a base whose name is null or
-            // empty (the parser recovers rather than dropping the declaration).
-            // It names nothing to continue into, so the chain ends here — a
-            // partial answer, not a throw, because this index is built for every
-            // module the analyzer reaches, including ones already holding
-            // errors. The guard is load-bearing on the NULL side: a name-keyed
-            // dictionary throws on a null key rather than missing.
+            // `current` is never null or empty: a malformed base name ends the
+            // walk at its OWNER (`VariantDomains.ResolveThroughAliases`), which
+            // is the one place that decides what the next hop is called. This
+            // step guarded it locally for one round and the guard was dropped in
+            // the next — a rule kept in a consumer is a rule one edit from
+            // gone, and it covered one of the owner's five consumers.
             if (!scope.Visible.TryGetValue(current, out var link))
                 return (null, null, null);
             // The terminal travels with the walk: the chain's end is whatever

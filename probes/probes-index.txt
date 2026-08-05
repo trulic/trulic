@@ -53,6 +53,7 @@
 620-guarded-match-selective-alias
 620-selective-alias-hidden-base
 637-option-subject-match
+638-bare-ambiguous-variant-construction
 638-builtin-name-shadowed-by-alias
 638-hidden-alias-analyzer-twin
 643-alias-chain-terminal-scope

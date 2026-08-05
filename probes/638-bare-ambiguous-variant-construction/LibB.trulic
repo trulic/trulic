@@ -1,0 +1,6 @@
+module Probe.LibB
+
+union ShapeB {
+  Rect(Label: Text)
+  Dot
+}
