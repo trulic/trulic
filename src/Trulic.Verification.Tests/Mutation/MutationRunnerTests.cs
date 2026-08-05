@@ -226,9 +226,9 @@ public sealed class MutationRunnerTests : IDisposable
         });
     }
 
-    [Fact(Skip = "ManifestEmitter emits a bare sibling-function call in a verify row's input/expected " +
-        "expression, which does not compile in the manifest class (TRULIC0001 at verify time): " +
-        "`(3) == Bump(4)` analyses clean but its manifest references `Bump` outside the emitted " +
+    [Fact(Skip = "Requires #663: ManifestEmitter emits a bare sibling-function call in a verify row's " +
+        "input/expected expression, which does not compile in the manifest class (TRULIC0001 at verify " +
+        "time): `(3) == Bump(4)` analyses clean but its manifest references `Bump` outside the emitted " +
         "functions class. Needs a qualification rewrite (BoundNames-guarded, per the #593 " +
         "import-qualifier precedent) before helper-call entanglement can be pinned end-to-end.")]
     public void OracleClosure_RowWhoseExpectedSideCallsTheMutatedHelper_IsDisqualifiedAndCounted()
