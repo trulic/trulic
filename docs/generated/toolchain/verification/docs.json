@@ -2,6 +2,878 @@
   "version": "0.13",
   "modules": [
     {
+      "name": "Trulic.Verification.MutationPolicy",
+      "isExtern": false,
+      "rationale": "Single source of truth for how a mutation variant's run is classified\n(ADR-0019): fold the (state, reason) evidence of the variant's executed\noracle rows into a native outcome — distinguished (by row failure, by\ndefect, by analysis, by proof), indistinguishable, no independent\noracle, unassessed, or proved equivalent. The mutation runner calls the\nfunctions generated from this module instead of re-implementing the\nfold; the C# adapter translates vocabulary only.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "RowState",
+          "docs": "The four-state verification outcome model (ADR-0002) as observed on a\nvariant run's executed oracle rows.",
+          "variants": [
+            {
+              "name": "Verified"
+            },
+            {
+              "name": "Failed"
+            },
+            {
+              "name": "Unverified"
+            },
+            {
+              "name": "Refused"
+            }
+          ]
+        },
+        {
+          "name": "RowReason",
+          "docs": "Why a non-Verified row outcome occurred, folded to the categories the\nclassification distinguishes. Defect is a runtime defect the variant\nintroduced (overflow, division by zero, an unhandled rejection);\nInfrastructure is a loss in the harness (host-compile failure, a Run\ndelegate that reported nothing) — evidence of nothing. NotApplicable\ncovers Verified, Failed, and Refused rows, whose reason plays no part.",
+          "variants": [
+            {
+              "name": "NotApplicable"
+            },
+            {
+              "name": "Defect"
+            },
+            {
+              "name": "Infrastructure"
+            }
+          ]
+        },
+        {
+          "name": "DistinguishedBy",
+          "docs": "Which channel separated a variant from the original.",
+          "variants": [
+            {
+              "name": "ByRowFailure",
+              "docs": "A valid oracle row failed on the variant."
+            },
+            {
+              "name": "ByDefect",
+              "docs": "The variant introduced a runtime defect an oracle row surfaced."
+            },
+            {
+              "name": "ByAnalysis",
+              "docs": "Semantic analysis rejected the mutated module — evidence about the\ntype system, excluded from the distinguishing-power denominator."
+            },
+            {
+              "name": "ByProof",
+              "docs": "A baseline-Verified proof on the mutated declaration flipped under\nre-discharge (the opt-in proof tier)."
+            }
+          ]
+        },
+        {
+          "name": "EquivalenceEvidence",
+          "docs": "How a variant was proved equivalent to the original.",
+          "variants": [
+            {
+              "name": "Proved",
+              "docs": "The SMT tier proved variant and original compute the same function\nover the declared input domain, defect-freedom side-conditions\nincluded (ADR-0019)."
+            }
+          ]
+        },
+        {
+          "name": "MutationOutcome",
+          "docs": "The native mutation outcome vocabulary (ADR-0019, CONTEXT.md).",
+          "variants": [
+            {
+              "name": "Distinguished",
+              "fields": [
+                {
+                  "name": "By",
+                  "type": "DistinguishedBy"
+                }
+              ]
+            },
+            {
+              "name": "Indistinguishable"
+            },
+            {
+              "name": "NoIndependentOracle"
+            },
+            {
+              "name": "Unassessed"
+            },
+            {
+              "name": "Equivalent",
+              "fields": [
+                {
+                  "name": "Evidence",
+                  "type": "EquivalenceEvidence"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "RowSignal",
+          "docs": "The evidence one executed oracle row contributes to a variant's\nclassification.",
+          "variants": [
+            {
+              "name": "Distinguishes",
+              "docs": "The row separated the variant from the original.",
+              "fields": [
+                {
+                  "name": "By",
+                  "type": "DistinguishedBy"
+                }
+              ]
+            },
+            {
+              "name": "NoEvidence",
+              "docs": "The row was lost to the harness; its verdict is unknown."
+            },
+            {
+              "name": "Agrees",
+              "docs": "The row held on the variant exactly as on the baseline."
+            }
+          ]
+        },
+        {
+          "name": "EquivalenceVerdict",
+          "docs": "What the lazy equivalence check concluded about an indistinguishable\ncandidate.",
+          "variants": [
+            {
+              "name": "Proved",
+              "docs": "Variant ≡ original over the declared domain, defect-freedom deltas\nincluded."
+            },
+            {
+              "name": "Disproved",
+              "docs": "The prover found a separating input — the variant is distinguishable\nin principle, just not by the current rows."
+            },
+            {
+              "name": "RefusedCheck",
+              "docs": "The encoder declined (unencodable types, defect-freedom unprovable,\nout-of-fragment construct). The variant stays indistinguishable and\nis marked equivalence-unassessed — never silently equivalent."
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "SignalOf",
+          "docs": "Classify one executed row's evidence. A Failed row is the oracle doing\nits job; an Unverified row with a defect reason is the variant crashing\nwhere the original did not; an Unverified row lost to the harness — and\na Refused row, which declined rather than judged — is evidence of\nnothing.",
+          "kind": "pure",
+          "returns": "RowSignal",
+          "params": [
+            {
+              "name": "state",
+              "type": "RowState"
+            },
+            {
+              "name": "reason",
+              "type": "RowReason"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Row signal per state and reason",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "RowState.Verified",
+                    "RowReason.NotApplicable"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.Agrees"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowState.Verified",
+                    "RowReason.Defect"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.Agrees"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowState.Verified",
+                    "RowReason.Infrastructure"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.Agrees"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowState.Failed",
+                    "RowReason.NotApplicable"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowState.Failed",
+                    "RowReason.Defect"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowState.Failed",
+                    "RowReason.Infrastructure"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowState.Unverified",
+                    "RowReason.Defect"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.Distinguishes(DistinguishedBy.ByDefect)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowState.Unverified",
+                    "RowReason.Infrastructure"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.NoEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowState.Unverified",
+                    "RowReason.NotApplicable"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.NoEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowState.Refused",
+                    "RowReason.NotApplicable"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.NoEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowState.Refused",
+                    "RowReason.Defect"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.NoEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowState.Refused",
+                    "RowReason.Infrastructure"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.NoEvidence"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "CombineSignals",
+          "docs": "Fold two row signals. Distinguishing evidence dominates — one failing\nrow separates the variant no matter what the others did — and an\nevidence loss dominates agreement, because the lost row might have\ndistinguished. The fold's identity is Agrees.",
+          "kind": "pure",
+          "returns": "RowSignal",
+          "params": [
+            {
+              "name": "acc",
+              "type": "RowSignal"
+            },
+            {
+              "name": "next",
+              "type": "RowSignal"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Signal fold precedence",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)",
+                    "RowSignal.Agrees"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)",
+                    "RowSignal.NoEvidence"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowSignal.Distinguishes(DistinguishedBy.ByDefect)",
+                    "RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.Distinguishes(DistinguishedBy.ByDefect)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowSignal.NoEvidence",
+                    "RowSignal.Distinguishes(DistinguishedBy.ByDefect)"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.Distinguishes(DistinguishedBy.ByDefect)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowSignal.NoEvidence",
+                    "RowSignal.NoEvidence"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.NoEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowSignal.NoEvidence",
+                    "RowSignal.Agrees"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.NoEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowSignal.Agrees",
+                    "RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowSignal.Agrees",
+                    "RowSignal.NoEvidence"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.NoEvidence"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowSignal.Agrees",
+                    "RowSignal.Agrees"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "RowSignal.Agrees"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Classify",
+          "docs": "Classify a variant run. Analysis rejection is decided before any\ncompile or execution; an entitled oracle emptied by entanglement is a\nfinding of its own (the mirroring tautology made visible); otherwise\nthe folded row evidence decides. A variant whose site no oracle row\nreaches executes nothing, folds the identity (Agrees), and is honestly\nIndistinguishable.",
+          "kind": "pure",
+          "returns": "MutationOutcome",
+          "params": [
+            {
+              "name": "analysisRejected",
+              "type": "Boolean"
+            },
+            {
+              "name": "oracleEmpty",
+              "type": "Boolean"
+            },
+            {
+              "name": "folded",
+              "type": "RowSignal"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Variant classification",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "true",
+                    "false",
+                    "RowSignal.Agrees"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "true",
+                    "RowSignal.Agrees"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "true",
+                    "RowSignal.Agrees"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationOutcome.NoIndependentOracle"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "RowSignal.Distinguishes(DistinguishedBy.ByDefect)"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationOutcome.Distinguished(DistinguishedBy.ByDefect)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "RowSignal.NoEvidence"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationOutcome.Unassessed"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "false",
+                    "RowSignal.Agrees"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationOutcome.Indistinguishable"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ProofFlipDistinguishes",
+          "docs": "Whether a re-discharged proof outcome, against its baseline-Verified\nself, distinguishes the variant: a flip to Failed or Refused is\nevidence (the proof no longer holds, or no longer even encodes); a\nflip to Unverified is solver loss, evidence of nothing; Verified is no\nflip at all.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "variantOutcome",
+              "type": "RowState"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Proof flip per variant outcome",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "RowState.Verified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowState.Failed"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowState.Refused"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "RowState.Unverified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ApplyProofTier",
+          "docs": "Fold the opt-in proof tier into a row-based outcome. Proof evidence\ncan only upgrade an Indistinguishable variant — every other outcome is\nalready decided by a stronger channel, or by the absence of any\nentitled channel.",
+          "kind": "pure",
+          "returns": "MutationOutcome",
+          "params": [
+            {
+              "name": "rowOutcome",
+              "type": "MutationOutcome"
+            },
+            {
+              "name": "proofDistinguishes",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Proof tier application",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "MutationOutcome.Indistinguishable",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationOutcome.Distinguished(DistinguishedBy.ByProof)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.Indistinguishable",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationOutcome.Indistinguishable"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.NoIndependentOracle",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationOutcome.NoIndependentOracle"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.Unassessed",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationOutcome.Unassessed"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ApplyEquivalence",
+          "docs": "Fold the equivalence verdict into an outcome. Only a proved\nequivalence reclassifies, and only an Indistinguishable candidate is\never submitted; a disproof or refusal leaves the finding standing.",
+          "kind": "pure",
+          "returns": "MutationOutcome",
+          "params": [
+            {
+              "name": "rowOutcome",
+              "type": "MutationOutcome"
+            },
+            {
+              "name": "verdict",
+              "type": "EquivalenceVerdict"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Equivalence application",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "MutationOutcome.Indistinguishable",
+                    "EquivalenceVerdict.Proved"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationOutcome.Equivalent(EquivalenceEvidence.Proved)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.Indistinguishable",
+                    "EquivalenceVerdict.Disproved"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationOutcome.Indistinguishable"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.Indistinguishable",
+                    "EquivalenceVerdict.RefusedCheck"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationOutcome.Indistinguishable"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)",
+                    "EquivalenceVerdict.Proved"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.NoIndependentOracle",
+                    "EquivalenceVerdict.Proved"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "MutationOutcome.NoIndependentOracle"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ChannelCountsInDenominator",
+          "docs": "Whether a distinguishing channel enters the distinguishing-power\ndenominator: analysis rejection is evidence about the type system, not\nthe rows, so it is reported separately and excluded (ADR-0019).",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "channel",
+              "type": "DistinguishedBy"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Channel denominator membership",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "DistinguishedBy.ByRowFailure"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "DistinguishedBy.ByDefect"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "DistinguishedBy.ByProof"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "DistinguishedBy.ByAnalysis"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "CountsInDenominator",
+          "docs": "Whether an outcome enters the distinguishing-power denominator.\nAnalysis-rejected variants are evidence about the type system, not the\nrows; proved-equivalent variants compute the same function; a variant\nwith no independent oracle, or one lost to infrastructure, asserts\nnothing either way.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "outcome",
+              "type": "MutationOutcome"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Denominator membership",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.Distinguished(DistinguishedBy.ByDefect)"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.Distinguished(DistinguishedBy.ByProof)"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.Indistinguishable"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.NoIndependentOracle"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.Unassessed"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.Equivalent(EquivalenceEvidence.Proved)"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    },
+    {
       "name": "Trulic.Verification.SmtEncodingPolicy",
       "isExtern": false,
       "rationale": "The #268 proof-encoding contract: which SMT sort family each Trulic\ntype name is discharged under. Integer widths share the unbounded Int\nsort; Decimal and Money encode as Real (Money's currency tag rides on\nthe Trulic type system, so the day-one encoder reasons about the\namount only); everything else — strings, shapes, traits, lists — is a\nper-name uninterpreted sort. Alongside it, the #367 equality contract:\nwhich declared equality (§3.7.5) the encoder expands at an `==` site,\nso an entity compares by its identity projection and a position the\nencoder cannot express refuses instead of discharging.\nThe encoder calls the functions generated from this module; widening\nthe mapping (datatype encodings for unions, sequence theory for\nlists) means changing this file.",

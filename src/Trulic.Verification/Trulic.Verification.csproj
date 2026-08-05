@@ -21,6 +21,7 @@
   <ItemGroup>
     <AdditionalFiles Include="VerificationPolicy.trulic" />
     <AdditionalFiles Include="SmtEncodingPolicy.trulic" />
+    <AdditionalFiles Include="MutationPolicy.trulic" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" />

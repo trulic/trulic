@@ -1,0 +1,113 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using Trulic.Compiler.Analysis.Mutation;
+
+namespace Trulic.Verification.Mutation;
+
+/// <summary>
+/// Options for one mutation run.
+/// </summary>
+internal sealed record MutationRunOptions
+{
+    /// <summary>Upper bound on concurrently-executing variants. Result
+    /// ordering is deterministic regardless of the value.</summary>
+    public int MaxDegreeOfParallelism { get; init; } = Environment.ProcessorCount;
+
+    /// <summary>
+    /// Opt-in proof tier (ADR-0019, off by default): per otherwise-
+    /// indistinguishable variant, re-discharge the baseline-Verified proofs
+    /// whose target is the mutated declaration (full SMT cost, no proof
+    /// cache). A Verified→Failed/Refused flip is Distinguished(ByProof).
+    /// Conjectures never participate.
+    /// </summary>
+    public bool IncludeProofTier { get; init; }
+
+    /// <summary>
+    /// Lazy equivalence slot (ADR-0019, off by default): submit
+    /// indistinguishable candidates to the SMT equivalence check. A refusal
+    /// leaves the variant Indistinguishable, marked equivalence-unassessed —
+    /// never silently Equivalent.
+    /// </summary>
+    public bool CheckEquivalence { get; init; }
+}
+
+/// <summary>
+/// One variant's assessed result: the variant itself plus its native
+/// outcome and the honesty counters the report renders.
+/// </summary>
+/// <param name="Variant">The assessed variant.</param>
+/// <param name="Outcome">The policy-classified outcome.</param>
+/// <param name="OracleRowCount">Rows entitled to judge this variant after
+/// closure filtering (its oracle).</param>
+/// <param name="DisqualifiedRowCount">Relevant rows disqualified by
+/// entanglement with the mutated declaration.</param>
+/// <param name="ExecutedRowCount">Oracle rows actually executed against the
+/// variant (after the coverage pre-filter selection).</param>
+/// <param name="SiteReached">Whether the coverage pre-filter found at least
+/// one oracle row whose baseline execution reaches the edited site. False
+/// classifies without compiling the variant.</param>
+/// <param name="CountsInDenominator">Whether this outcome enters the
+/// distinguishing-power denominator (policy-decided: analysis-rejected,
+/// no-oracle, unassessed, and proved-equivalent variants do not).</param>
+/// <param name="EquivalenceUnassessed">True when the variant was submitted
+/// to the equivalence check and the check refused — the variant stays
+/// Indistinguishable but the refusal is recorded, never silently absorbed.</param>
+internal sealed record MutationVariantResult(
+    MutationVariant Variant,
+    MutationVariantOutcome Outcome,
+    int OracleRowCount,
+    int DisqualifiedRowCount,
+    int ExecutedRowCount,
+    bool SiteReached,
+    bool CountsInDenominator,
+    bool EquivalenceUnassessed);
+
+/// <summary>
+/// Aggregate result of one mutation run, in deterministic order (module
+/// order, then site location, then generation order). The effective-oracle
+/// size and refused-row count travel with the results: a claim against a
+/// partial oracle is a different claim and must say so (ADR-0019).
+/// </summary>
+internal sealed record MutationRunReport(
+    IReadOnlyList<MutationVariantResult> Variants,
+    int EffectiveOracleSize,
+    int RefusedVerifyRowCount)
+{
+    /// <summary>Variants in the distinguishing-power denominator.</summary>
+    public int DenominatorSize => Variants.Count(v => v.CountsInDenominator);
+
+    /// <summary>Distinguished variants inside the denominator (ByAnalysis is
+    /// excluded by the policy — it is evidence about the type system).</summary>
+    public int DistinguishedCount => Variants.Count(v => v.CountsInDenominator
+        && v.Outcome is MutationVariantOutcome.DistinguishedByRowFailure
+            or MutationVariantOutcome.DistinguishedByDefect
+            or MutationVariantOutcome.DistinguishedByProof);
+
+    /// <summary>Indistinguishable variants — the finding the diagnostic
+    /// surface (item 5) renders per declaration.</summary>
+    public int IndistinguishableCount =>
+        Variants.Count(v => v.Outcome == MutationVariantOutcome.Indistinguishable);
+}
+
+/// <summary>
+/// The mutation orchestration seam (ADR-0019 §Layout): assess every variant
+/// of a green baseline and classify each with the dogfooded
+/// <c>MutationPolicy.trulic</c> outcomes. An interface per the concurrency
+/// test-seam rule — the lifecycle contract (cancel-mid-run propagates,
+/// dispose drains in-flight variants, no stall) is pinned against a gated
+/// fake stage, not discovered in review.
+/// </summary>
+internal interface IMutationRunner : IDisposable
+{
+    /// <summary>
+    /// Generate, execute, and classify every variant of the baseline's
+    /// modules. Throws <see cref="OperationCanceledException"/> when
+    /// cancelled mid-run — a partial run is discarded, never reported.
+    /// </summary>
+    MutationRunReport Run(
+        MutationBaseline baseline,
+        MutationRunOptions? options = null,
+        CancellationToken cancellationToken = default);
+}
