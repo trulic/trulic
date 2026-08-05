@@ -230,23 +230,23 @@ When a PR opens:
 - **One cohesive slice per PR, through the full gate.** Keep each PR focused and
   reviewable — but *finish the job*: land the adjacent tests, docs, and small
   refactors the change genuinely needs rather than splitting them into follow-up
-  stubs. What stays out is *unrelated* work, not the work that completes this
-  one. The gate itself runs on every PR without exception — that consistency is
-  how a regression is kept out of a release.
-- **Fix what you find; filing is the exception.** Review rounds surface defects
-  the plan never listed. Filing one is cheap, always defensible, and always in
-  scope — which is exactly why it becomes the default and the tracker grows
-  faster than the fix rate. **Default to fixing it in the PR that found it.**
-  File instead only when the fix is genuinely a different piece of work — it
-  moves an owner's public contract, needs its own differential test surface,
-  changes behaviour the plan didn't sanction, or is unrelated to the slice under
-  review (the cohesive-slice rule above still holds) — and then say *which* of
-  those it is. "Pre-existing" is not a reason on its own: a defect you can
-  reproduce and fix in the file you are already editing is cheaper to fix now
-  than to describe. A filed issue also has to earn its keep — it carries a
-  reproducer committed as CI-green evidence (a probe-corpus entry where the repo
-  has a mechanism for that defect class, a skipped test naming the issue
-  otherwise), not an intention.
+  stubs. What stays out is unrelated *planned* work, not the work that completes
+  this one — and defects the review itself surfaces are absorbed regardless
+  (next bullet). The gate itself runs on every PR without exception — that
+  consistency is how a regression is kept out of a release.
+- **Fix what you find; filing is the last resort.** Review rounds surface
+  defects the plan never listed. Filing one is cheap, always defensible, and
+  always in scope — which is exactly why it becomes the default and the tracker
+  grows faster than the fix rate. **Fix it in the PR that found it** — grow the
+  PR's scope rather than the tracker, even when the defect is pre-existing or
+  sits outside the slice under review. File only in extreme cases: the fix is
+  its own feature-sized effort (owner-level contract rework needing its own
+  differential test surface), or it hinges on a decision only the user can make
+  (product or design direction the code cannot settle) — and then say *which*.
+  A filed issue also has to earn its keep — it carries a reproducer committed
+  as CI-green evidence (a probe-corpus entry where the repo has a mechanism for
+  that defect class, a skipped test naming the issue otherwise), not an
+  intention.
 - **Your thinking time is cheap; a wrong merge is expensive.** Take the time to
   triage properly rather than rubber-stamping green.
 
