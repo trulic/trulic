@@ -207,6 +207,29 @@ public static class UndefinedReferenceAnalyzer
                     heads.Add(field.Name);
             }
 
+            // A visible alias's base chain is spellable even when the import
+            // filter never named it. `import A.Lib { SA }` over `type SA: Status`
+            // makes `SA` visible, and `Status` is then an INTERNAL property of
+            // `SA` that the consumer's import list has no vote on (#639) — the
+            // emitted file resolves it through the `using` for the declaring
+            // module, so `Status.Draft` compiles. Without this the rule refused
+            // the `620-selective-alias-hidden-base` probe, which is `clean`.
+            //
+            // Deliberately NOT a chain walk, so this file hosts no second alias
+            // traversal (`AliasWalkConvergenceTests`). One hop off each VISIBLE
+            // alias is already the whole answer: a base that is itself a visible
+            // alias is its own entry in `AllTypes` and contributes its own base
+            // through this same loop, and a base that is NOT visible ends the
+            // chain here anyway — nothing further about it can be resolved from
+            // this table, which is exactly the hop `VariantDomains` would decline.
+            //
+            // Widening this set only ever DECLINES the diagnostic, so an
+            // over-approximation costs a missed refusal while an
+            // under-approximation is a false, non-overridable error on legal code.
+            foreach (var entry in symbols.AllTypes)
+                if (entry.Declaration is TypeAliasDecl alias)
+                    heads.Add(alias.BaseType.Name);
+
             foreach (var import in module.Imports)
             {
                 if (import.Alias is not null)

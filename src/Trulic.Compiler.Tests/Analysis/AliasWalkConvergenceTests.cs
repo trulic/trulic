@@ -220,6 +220,15 @@ public class AliasWalkConvergenceTests
             ["src/Trulic.Compiler/CodeGen/ManifestEmitter.cs"] =
                 (1, 1, "alias mentions are an emitted-name index; the domain lookup is a single "
                     + "BuildIndex(...).DomainOf for one union name"),
+            ["src/Trulic.Compiler/Analysis/UndefinedReferenceAnalyzer.cs"] =
+                (1, 1, "two SEPARATE questions in one file, and neither walks a chain: the alias "
+                    + "mention is ONE hop off each VISIBLE alias, collecting spellable HEAD NAMES "
+                    + "for TRULIC2002 (a base that is itself visible is its own AllTypes entry and "
+                    + "contributes through the same loop; a base that is not visible ends the chain "
+                    + "there, which is the hop VariantDomains would decline). The domain lookup is a "
+                    + "single DomainOf per entry building the known-variant-name set. If this file "
+                    + "ever needs to know WHAT A CHAIN DENOTES rather than which names are "
+                    + "spellable, this entry expires — route it through ResolveThroughAliases"),
         };
 
     private static readonly Regex OwnerCall = new(
