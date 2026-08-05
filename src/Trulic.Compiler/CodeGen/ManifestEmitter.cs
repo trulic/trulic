@@ -911,6 +911,12 @@ public static class ManifestEmitter
     /// </summary>
     private static string? LiteralCastType(AstNode expectedNode, TypeRef? targetType)
     {
+        // A negated numeric literal (`== -2`) is still a numeric literal for
+        // width purposes: without the cast the expected side boxes as `int`
+        // while the actual is `long`, and the object-boxed equality fails a
+        // row whose rendered actual and expected are identical.
+        if (expectedNode is UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } negated })
+            return LiteralCastType(negated, targetType);
         if (expectedNode is not LiteralExpr lit) return null;
         return lit.Kind switch
         {

@@ -65,6 +65,41 @@ public class VerifyRunnerTests : IDisposable
     }
 
     [Fact]
+    public void Negative_Expected_Literal_Yields_Verified_Result()
+    {
+        // Regression: a negated numeric literal on the expected side parses
+        // as UnaryExpr("-", literal), which used to fall outside the
+        // LiteralCastType width coercion — the boxed `long` actual never
+        // equalled the boxed `int` expected, failing a row whose rendered
+        // actual and expected were identical ("-3" vs "-3").
+        WriteSource("test.trulic", """
+            module Test.Neg
+
+            pure Negate(n: Integer): Integer
+              verify "negated" {
+                (3) == -3
+              }
+            {
+              return 0 - n;
+            }
+
+            pure Halve(d: Decimal): Decimal
+              verify "halved" {
+                (-5.0) == -2.5
+              }
+            {
+              return d / 2.0;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures);
+        Assert.Equal(2, run.Results.Count);
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    [Fact]
     public void Comparison_Verify_Yields_Verified_When_Ordering_Holds()
     {
         // A verify row with `<=` must dispatch through Comparer<T>, not
