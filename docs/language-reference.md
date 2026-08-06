@@ -1691,7 +1691,7 @@ verify "Process Order" {
 let orders: List<Order> = [Order.Draft, Order.Confirmed]
 let emails = orders.map(o => o.CustomerEmail)
 let draftOrders = orders.filter(o => o.Status == OrderStatus.Draft)
-let totalItems = orders.map(o => o.Items.length).fold(0, (acc, n) => acc + n)
+let totalItems = orders.map(o => o.Items.length).fold(0, acc => n => acc + n)
 
 // Accessing elements
 let first = orders.head()   // Returns Option<Order>
