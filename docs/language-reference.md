@@ -39,6 +39,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 - [6. Verification & Attached Verification Blocks](#6-verification--attached-verification-blocks)
   - [6.9 The `proof` Block](#69-the-proof-block-universal-claims)
   - [6.10 The `conjecture` Block](#610-the-conjecture-block-sampled-claims)
+  - [6.12 Mutation Analysis](#612-mutation-analysis-compile-mutate)
 - [7. Domain Events](#7-domain-events-first-class-event-emission)
 - [8. Attached Examples](#8-attached-examples)
 - [9. Typed Tags & Governance Metadata](#9-typed-tags--governance-metadata)
@@ -1690,7 +1691,7 @@ verify "Process Order" {
 let orders: List<Order> = [Order.Draft, Order.Confirmed]
 let emails = orders.map(o => o.CustomerEmail)
 let draftOrders = orders.filter(o => o.Status == OrderStatus.Draft)
-let totalItems = orders.map(o => o.Items.length).fold(0, (acc, n) => acc + n)
+let totalItems = orders.map(o => o.Items.length).fold(0, acc => n => acc + n)
 
 // Accessing elements
 let first = orders.head()   // Returns Option<Order>
@@ -3645,6 +3646,48 @@ Verify inputs are authored, synthetic data, so values are shown in clear. A bind
 **Source mapping.** Emitted code carries `#line` directives back to `.trulic`, so a runtime fault from an `extern` (or a compiler diagnostic on generated code) resolves to the originating `.trulic` line, never to the generated `.g.cs`. (Mapping is line-level — the value trace and verification diagnostics carry the precise line **and** column.)
 
 **No breakpoints.** Trulic does not provide step-debugging, breakpoints, or a debug-attach surface — verify/proof/conjecture blocks exist so you reason about *what is true*, not step through *how it runs*. A `proof` is explained by its counter-example witness and a `conjecture` by its reproducible seed (§6.9, §6.10), not by stepping.
+
+## 6.12 Mutation Analysis (`compile mutate`)
+
+Verification has three instruments: the TCC obligation counts rows (quantity), TRULIC3005 checks trace distinctness (path coverage), and **mutation analysis** measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. `compile mutate` derives **variants** of every executable declaration (one deliberate, type-valid edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rejection-kind substitution, decision-table cell flips) and judges each against its **oracle**: the verify rows entitled to judge it. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
+
+The claim is deliberately modest: a machine-checked, **empirical lower bound on specification strength**. Mutation analysis detects *under-constraint* — rows that fail to pin behavior — never *wrong-constraint*: a row transcribed from flawed output distinguishes variants perfectly. Only `fulfills` traceability and human review catch that.
+
+**Green baseline rule.** A run against a red baseline measures nothing, so `compile mutate` refuses (exit 2) unless `compile verify` would be green: zero `Failed`/`Unverified` verify rows and zero error diagnostics. `Refused` rows are permitted but excluded from every oracle; the reported **effective oracle** counts only `Verified` verify rows — honesty applies to the denominator too.
+
+**Oracle closure.** A row whose input construction or expected side references the edited declaration is disqualified from that variant's oracle (it would judge the edit with the edit); rows whose *subject* is the edited declaration remain — they are the test, not entanglement. A variant whose every candidate row is disqualified reports **no independent oracle**: the mirroring tautology made visible.
+
+**Outcomes.** Each variant classifies to one native outcome (`MutationPolicy.trulic` owns the fold):
+
+| Outcome | Meaning | In denominator |
+|---|---|---|
+| Distinguished (by row failure) | A valid oracle row failed on the variant | yes |
+| Distinguished (by defect) | The variant introduced a runtime defect a row surfaced | yes |
+| Distinguished (by proof) | A baseline-verified proof flipped under re-discharge (`--with-proofs`) | yes |
+| Distinguished (by analysis) | The type system rejected the variant — evidence about the types, not the rows | no |
+| Indistinguishable | No valid oracle row separated the variant — the under-constraint finding | yes |
+| No independent oracle | Every candidate row was entangled with the edited declaration | no |
+| Unassessed | The run was lost to infrastructure (compile failure, wall-clock expiry) | no |
+| Equivalent | SMT proved variant ≡ original over the declared domain (defect-freedom deltas included), excluded with a certificate. A **refused** equivalence check does not soften anything: the variant stays indistinguishable — in the denominator and gateable — with only its equivalence marked unassessed | no |
+
+The **denominator** column is the distinguishing-power population; a ratio over it may print as context, but it is never a gate. An **indistinguishable variant on a public declaration** additionally surfaces as `TRULIC3017` (warning band, overridable in `trulic.json`), rendered as a source-level diff with its span, the edit (before → after), and the count of oracle rows that ran and passed.
+
+**Tiers.** By default only verify rows run per variant; proofs, conjectures, and module VCs do not, and the report names the excluded tiers — a result against a partial oracle is a different claim. `--with-proofs` opts into re-discharging the mutated declaration's baseline-verified proofs (full SMT cost) against otherwise-indistinguishable variants.
+
+**Usage.**
+
+```bash
+trulic compile mutate --input ./domain                 # informational run
+trulic compile mutate --input ./domain --target Billing.Invoice.TotalDue
+trulic compile mutate --input ./domain --format json   # schema-pinned artifact (docs/spec/mutation-run.schema.json)
+trulic compile mutate --input ./domain --fail-on indistinguishable   # strict gate: any indistinguishable variant fails (exit 3)
+trulic compile mutate --input ./domain --write-baseline mutation-baseline.json
+trulic compile mutate --input ./domain --fail-on-new mutation-baseline.json   # the intended CI gate
+```
+
+`--fail-on-new` is the **Logic-Hash ratchet** and the intended CI mode: it fails only on indistinguishable variants whose target declaration's Logic Hash changed against the committed baseline file — edited logic must arrive with a verify surface that pins it, while pre-existing debt stays visible without failing every build. Regenerate the baseline with `--write-baseline` when accepting current findings.
+
+**Worked example.** `examples/MutationUnderConstrained.trulic` passes `compile verify` yet under-constrains: its rows never pin the boundary at 20, so the variant `>` → `>=` in `ParcelFee` is indistinguishable. `examples/MutationStrengthened.trulic` adds the boundary row `(20) == 5` and the same variant is distinguished by row failure.
 
 ## 7. Domain Events (First-Class Event Emission)
 

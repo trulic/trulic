@@ -15,6 +15,15 @@ namespace Trulic.Verification.Internal;
 /// </summary>
 internal sealed class CapturingRunContext : IVerificationRunContext
 {
+    /// <summary>
+    /// Message stamped on an Unverified result whose Run delegate neither
+    /// reported an outcome nor threw — a harness/generator gap, not a runtime
+    /// defect. Named so consumers that split "defect surfaced" from
+    /// "infrastructure loss" (the mutation runner's row categoriser) key on
+    /// the same sentinel this class writes.
+    /// </summary>
+    internal const string NoOutcomeMessage = "Run delegate did not report an outcome.";
+
     private readonly XxHash64 _traceHash = new();
     private VerificationState? _state;
     private string? _message;
@@ -112,7 +121,7 @@ internal sealed class CapturingRunContext : IVerificationRunContext
         }
         else if (!_state.HasValue)
         {
-            message = "Run delegate did not report an outcome.";
+            message = NoOutcomeMessage;
         }
 
         IReadOnlyList<ulong>? hashes = _branchRecorded

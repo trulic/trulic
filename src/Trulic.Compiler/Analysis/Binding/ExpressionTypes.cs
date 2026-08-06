@@ -45,7 +45,18 @@ internal static class ExpressionTypes
             }
             case QualifiedIdentifierExpr q when q.Parts.Count >= 1:
             {
-                if (!scope.TryGetValue(q.Parts[0], out var cur)) return null;
+                // A head that is a value roots a member path; a head that is
+                // NOT in scope may instead name a visible union/error whose
+                // variant the next segment spells — a nullary variant VALUE
+                // (`Channel.RowFailure`), which denotes a value of the UNION.
+                // NOTE: the scope is this resolver's binding authority, and a
+                // caller whose scope under-reports binders (BoundSite.Scope
+                // drops lambda params and unresolvable arm bindings — see the
+                // binder notes) inherits that gap here: a dropped binder named
+                // like a union reads as "not a value" and resolves as the
+                // union. Callers owning such scopes must decline upstream.
+                if (!scope.TryGetValue(q.Parts[0], out var cur))
+                    return VariantValueUnion(q.Parts, analysis);
                 for (var i = 1; i < q.Parts.Count; i++)
                 {
                     var next = ResolveMember(cur, q.Parts[i], analysis);
@@ -54,6 +65,13 @@ internal static class ExpressionTypes
                 }
                 return cur;
             }
+            case CallExpr { Target: QualifiedIdentifierExpr ct } when !scope.ContainsKey(ct.Parts[0]):
+                // A payload variant CONSTRUCTION (`Status.Ready(1)`) denotes a
+                // value of the UNION, exactly as the nullary VALUE spelling
+                // does — same positive determination, same declines. Any other
+                // call shape (an alias-qualified function call, a head that is
+                // a value) stays untyped exactly as before.
+                return VariantValueUnion(ct.Parts, analysis);
             case BinaryExpr { Operator: "+" or "-" or "*" } b:
             {
                 var leftBase = BaseTypeOf(b.Left, scope, analysis);
@@ -91,6 +109,35 @@ internal static class ExpressionTypes
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// The union/error type a two-segment variant VALUE
+    /// (<c>Channel.RowFailure</c>) or variant CONSTRUCTION target
+    /// (<c>Status.Ready(…)</c>) denotes, or null. Positive determination only:
+    /// the head must name a visible union/error that declares the second
+    /// segment as a variant (owner-keyed, poison-on-conflict — a
+    /// <c>(union, variant)</c> key two same-named unions declare differently is
+    /// removed), and the head must carry no competing claim: not a visible
+    /// shape/entity (whose dotted members are example references), not an
+    /// ambiguity-poisoned aggregate name, not an alias, not a function. The
+    /// caller has already established the head is not a value in scope. Any
+    /// other shape — extra segments, unknown names — declines to null exactly
+    /// as before.
+    /// </summary>
+    private static string? VariantValueUnion(IReadOnlyList<string> parts, ModuleAnalysis analysis)
+    {
+        if (parts.Count != 2) return null;
+        var union = parts[0];
+        if (!analysis.VisibleUnionDeclaresVariant(union, parts[1])) return null;
+        if (analysis.AggregateEqualityFor(union) is not null
+            || analysis.IsAmbiguousAggregate(union)
+            || analysis.IsAliasName(union)
+            || analysis.FunctionsByName.ContainsKey(union))
+        {
+            return null;
+        }
+        return union;
     }
 
     /// <summary>The primitive base of <paramref name="node"/>'s declared type

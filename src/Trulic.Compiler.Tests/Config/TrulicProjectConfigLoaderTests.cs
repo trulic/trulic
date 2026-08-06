@@ -549,6 +549,29 @@ public class TrulicProjectConfigLoaderTests
         Assert.Equal(ConfigSeverityOverride.Error, config.Diagnostics["TRULIC2030"]);
     }
 
+    [Fact]
+    public void Load_OverridableCode_TRULIC3017_IndistinguishableMutationVariant_IsAccepted()
+    {
+        // #82 / ADR-0019: the indistinguishable-variant contract diagnostic is
+        // a warning-band code inside the otherwise-overridable band 3 — an
+        // under-constraint finding, not a soundness floor (unlike the
+        // TRULIC3011 purity carve-out). Pinned through the dogfooded policy
+        // per the band-range rule: an allocation is exactly the edit that
+        // could land a code outside its intended band unnoticed.
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC3017": "none"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal(ConfigSeverityOverride.None, config.Diagnostics["TRULIC3017"]);
+    }
+
     [Theory]
     [InlineData("none")]
     [InlineData("info")]

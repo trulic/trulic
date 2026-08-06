@@ -205,14 +205,16 @@ public class AliasWalkConvergenceTests
                     + "ResolveContainerShape, whose destination is a type carrying TYPE ARGUMENTS, "
                     + "not a variant domain"),
             ["src/Trulic.Compiler/Analysis/UfcsRewriter.cs"] =
-                (3, 4, "routes its ONE walk through the owner and keeps none of its own. The three "
+                (3, 5, "routes its ONE walk through the owner and keeps none of its own. The three "
                     + "BaseType mentions are not traversals: two build a single scope level "
                     + "(BuildAliasScope's visible map and its poison-on-conflict comparison) and "
-                    + "one binds `value` in an alias check clause. Of the four domain lookups, two "
-                    + "are unrelated to aliases (a variant payload's type, and the construction "
-                    + "position's owner segment) and two are the chain's ENDPOINTS — the direct "
-                    + "union hit, and the terminal name resolved in AliasEntry.UltimateOwner's "
-                    + "scope. Both counts rose in #638 because the walk they replaced left"),
+                    + "one binds `value` in an alias check clause. Of the five domain lookups, "
+                    + "three are unrelated to aliases (a variant payload's type, the construction "
+                    + "position's owner segment, and VariantValueUnionType's single-hop DomainOf — "
+                    + "a variant-VALUE head like `Channel.RowFailure` is checked against the "
+                    + "visible domain index directly and never walks a chain; an alias-named head "
+                    + "declines) and two are the chain's ENDPOINTS — the direct union hit, and the "
+                    + "terminal name resolved in AliasEntry.UltimateOwner's scope"),
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
                 (2, 6, "routes the union half of ResolveSubjectDomain through the owner; its two "
                     + "remaining walks — the no-module-set exhaustiveness fallback and the "

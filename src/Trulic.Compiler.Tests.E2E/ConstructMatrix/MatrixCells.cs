@@ -300,6 +300,54 @@ internal static class MatrixCells
             }
             """, expectLegal: true);
 
+        // Match SUBJECT = a match-arm payload binding (#664): the inner match's
+        // union comes from the OUTER arm's payload typing, not from any
+        // declared name in scope. Bare and qualified inner spellings failed
+        // differently before the fix — bare CS0103 (patterns left unqualified),
+        // qualified CS9135 (the factory value is not a constant pattern) — and
+        // the positional inner payload adds the destructuring axis. The outer
+        // binding is spelled positionally and as a named record, since each
+        // reaches the payload typing through a different reader branch.
+        var payloadSubjectCells = new (string Spelling, string Outer, string InnerArms)[]
+        {
+            ("bare-nullary", "Distinguished(channel)", "RowFailure => 1\n      _ => 2"),
+            ("qualified-nullary", "Distinguished(channel)", "Channel.RowFailure => 1\n      _ => 2"),
+            ("positional-payload", "Distinguished(channel)", "Defect(k) => k\n      _ => 0"),
+            ("named-record-outer", "Distinguished { Via: channel }", "RowFailure => 1\n      _ => 2"),
+        };
+        foreach (var (spelling, outer, innerArms) in payloadSubjectCells)
+        {
+            var smoke = spelling == "positional-payload"
+                ? "(Outcome.Distinguished { Via: Channel.Defect(3) }) == 3"
+                : "(Outcome.Distinguished { Via: Channel.RowFailure }) == 1";
+            yield return new MatrixCell($"pattern/arm-payload-subject/{spelling}", $$"""
+                module Matrix.Cell
+
+                union Channel {
+                  RowFailure
+                  Defect(Code: Integer)
+                }
+
+                union Outcome {
+                  Distinguished(Via: Channel)
+                  Missed
+                }
+
+                pure F(o: Outcome): Integer
+                  verify "smoke" {
+                    {{smoke}}
+                  }
+                {
+                  return match o {
+                    {{outer}} => match channel {
+                      {{innerArms}}
+                    }
+                    _ => 0
+                  };
+                }
+                """, expectLegal: true);
+        }
+
         yield return new MatrixCell("pattern/imported-union/bare-nullary",
             [
                 ("Statuses.trulic", """

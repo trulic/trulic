@@ -9,6 +9,17 @@ internal static class UfcsRewriter
     private static readonly TypeRef UnknownLambdaParameterType = TypeRef.Simple("UnknownLambdaParam");
 
     /// <summary>
+    /// The opaque type an arm/row binding gets when its payload type cannot be
+    /// positively resolved. Binding a sentinel rather than REMOVING the name
+    /// keeps both halves of the decline honest: nothing resolves through the
+    /// unknown type (same as absence), yet the name still reads as a VALUE —
+    /// so <see cref="VariantValueUnionType"/> declines a head the pattern
+    /// bound instead of mistaking it for a visible union of the same name.
+    /// Same exposure model as <see cref="UnknownLambdaParameterType"/>.
+    /// </summary>
+    private static readonly TypeRef UnresolvedArmBindingType = TypeRef.Simple("UnresolvedArmBinding");
+
+    /// <summary>
     /// Cross-module call qualification context, active only on the code-gen
     /// path. <see cref="_importedFunctionClasses"/> maps an imported function
     /// name to the C# static class it is emitted into (e.g. <c>Clamp</c> →
@@ -1365,19 +1376,16 @@ internal static class UfcsRewriter
                         // guard reads the payload the pattern bound just as
                         // the body does.
                         var shadowed = ShadowTransitionFields([arm.Pattern]);
-                        // …and they are in SCOPE across both, with the
-                        // payload's declared type. Round 17 threaded this
-                        // scope into the join that infers a nested match's
-                        // result type and left the TRAVERSAL one line over
-                        // reading the enclosing scope, so a nested `match`
-                        // INSIDE an arm body could not type its own
-                        // subject: `Set(enabled) => match enabled { … }`
-                        // emitted the fallback onto an exhausted switch
-                        // (CS8510, #602 review round 18). The binder threads
-                        // an arm's scope through pattern, guard and body
-                        // together; so does this.
-                        var armScope = CopyScope(
-                            ExtendScopeWithArmBindings(arm.Pattern, subjectType, scope));
+                        // The pattern's payload bindings enter the guard/body
+                        // scope, typed from the subject's variant domain (#664)
+                        // — this is what lets a NESTED match over a payload
+                        // binding resolve its own union and qualify its arms,
+                        // and what lets a nested `match` INSIDE an arm body
+                        // type its own subject (`Set(enabled) => match enabled
+                        // { … }`, #602 review round 18). An unresolvable
+                        // binding is bound to the opaque sentinel, never left
+                        // bound to an outer (shadowed) type.
+                        var armScope = ArmScope(scope, arm.Pattern, domain);
                         try
                         {
                             return arm with
@@ -1421,10 +1429,9 @@ internal static class UfcsRewriter
                     .Select(v =>
                     {
                         var t = TryResolveExprType(v, scope, functionsByName, typeFieldsByName);
-                        return (Type: t, Domain: ResolveVariantDomain(t, SubjectAliasEntry(t)));
+                        return ResolveVariantDomain(t, SubjectAliasEntry(t));
                     })
                     .ToList();
-                var columnTypes = columns.Select(c => c.Type).ToList();
                 return table with
                 {
                     InputVars = table.InputVars
@@ -1439,13 +1446,15 @@ internal static class UfcsRewriter
                             // themselves, since an unqualified pattern falls
                             // through to the expression walk below.
                             var shadowed = ShadowTransitionFields(row.Patterns);
-                            // A row is the multi-column form of an arm, and it
-                            // needs the same scope for the same reason (round
-                            // 18): every column's bindings are typed and in
-                            // scope for the row RESULT, so a nested `match` over
-                            // one of them can type its subject.
-                            var rowScope = CopyScope(
-                                ExtendScopeWithRowBindings(row, columnTypes, scope));
+                            // Each column pattern's payload bindings enter the
+                            // row RESULT's scope, typed from that column's own
+                            // domain (#664) — folded left-to-right so a name
+                            // repeated across columns takes its LAST column's
+                            // type, matching the emitted single-tuple pattern.
+                            var rowScope = scope;
+                            for (var i = 0; i < row.Patterns.Count; i++)
+                                rowScope = ArmScope(
+                                    rowScope, row.Patterns[i], i < columns.Count ? columns[i] : null);
                             try
                             {
                                 return row with
@@ -1455,9 +1464,9 @@ internal static class UfcsRewriter
                                         {
                                             var qualified = i < columns.Count
                                                 ? QualifyVariantPattern(
-                                                    p, columns[i].Domain?.UnionName,
-                                                    columns[i].Domain?.Variants,
-                                                    columns[i].Domain?.DeclaringModule)
+                                                    p, columns[i]?.UnionName,
+                                                    columns[i]?.Variants,
+                                                    columns[i]?.DeclaringModule)
                                                 : p;
                                             return ReferenceEquals(qualified, p)
                                                 ? RewriteExpr(p, rowScope, functionsByName, typeFieldsByName)
@@ -1614,9 +1623,16 @@ internal static class UfcsRewriter
             // member-access chain — the parser branches on the head's casing,
             // not on what it denotes — so a resolver that handles only
             // `MemberAccessExpr` types one spelling of the same path and
-            // declines the other.
+            // declines the other. A path that is NEITHER may still be a nullary
+            // variant VALUE (`Channel.RowFailure`), which denotes a value of
+            // the UNION, so an un-annotated `let` bound from one types — and a
+            // `match` over that binding resolves its variant domain. Mirrors
+            // the binder (ExpressionTypes.VariantValueUnion) with the same
+            // positive-or-decline rule; the helper declines whenever the head
+            // carries any competing claim.
             case QualifiedIdentifierExpr qualifiedPath:
-                return TryResolveQualifiedPath(qualifiedPath, scope, typeFieldsByName);
+                return TryResolveQualifiedPath(qualifiedPath, scope, typeFieldsByName)
+                    ?? VariantValueUnionType(qualifiedPath.Parts, scope, functionsByName, typeFieldsByName);
             // An element read is the collection's element type. Nothing else in
             // this resolver descends into a type ARGUMENT, which is why the
             // indexed subject was the one route that stayed undetermined long
@@ -1672,7 +1688,14 @@ internal static class UfcsRewriter
                 var qualifiedName = string.Join(".", qid.Parts);
                 if (functionsByName.TryGetValue(qualifiedName, out var qFunction))
                     return CallResultType(qFunction);
-
+                // A payload variant CONSTRUCTION (`Status.Ready(1)`) types as
+                // its UNION, exactly like the nullary value spelling. Checked
+                // BEFORE the bare-name fallback: the fallback is a heuristic
+                // over the last segment alone, and a sibling function that
+                // happens to share the variant's name must not re-type a
+                // construction the union positively owns.
+                if (VariantValueUnionType(qid.Parts, scope, functionsByName, typeFieldsByName) is { } constructedUnion)
+                    return constructedUnion;
                 // The bare-name fallback is the SAME over-widening the emits
                 // inference carried (#602 review round 23): `Status.Ready(n)`
                 // constructs a payload variant and calls nothing, so reporting
@@ -1683,9 +1706,14 @@ internal static class UfcsRewriter
                 // literal pair and dropping a LIVE arm (2 of 3). The head is the
                 // discriminator, and `scope` answers it exactly at this site: a
                 // head bound as a value is a member path, anything else naming a
-                // variant domain is a construction.
+                // variant domain is a construction. `VariantValueUnionType`
+                // above is the positive half; this is the decline residual for
+                // a construction it could not positively type (a competing
+                // claim on the head), which must still not fall through to the
+                // last-segment heuristic.
                 if (ConstructsAVariantPath(qid, scope))
                     return null;
+
 
                 if (functionsByName.TryGetValue(qid.Parts[^1], out var lastPartFunction))
                     return CallResultType(lastPartFunction);
@@ -2142,6 +2170,47 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
+    /// The union/error type a two-segment variant VALUE
+    /// (<c>Channel.RowFailure</c>) or variant CONSTRUCTION target
+    /// (<c>Status.Ready(…)</c>) denotes, or null — the rewriter's mirror of
+    /// <c>Binding.ExpressionTypes.VariantValueUnion</c>, read from the
+    /// variant-domain owner (#613) so both paths agree. Positive determination
+    /// only; every competing claim on the head declines:
+    /// <list type="bullet">
+    ///   <item>the head is a VALUE in scope (a param, let, lambda param, or an
+    ///   arm binding — including one whose payload type did not resolve, which
+    ///   the arm scope binds to an opaque sentinel precisely so it still reads
+    ///   as a value here);</item>
+    ///   <item>the pair spells a module-qualified TYPE reference
+    ///   (<see cref="_importBindings"/> binds it);</item>
+    ///   <item>the head names a visible shape/entity/trait (whose dotted
+    ///   members are example references), a declared function, or (on the
+    ///   code-gen path) a constrained alias.</item>
+    /// </list>
+    /// Anything longer than two segments declines exactly as before.
+    /// </summary>
+    private static TypeRef? VariantValueUnionType(
+        IReadOnlyList<string> parts,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        if (parts.Count != 2) return null;
+        var union = parts[0];
+        if (scope.ContainsKey(union)) return null;
+        var domain = _variantDomains?.DomainOf(union);
+        if (domain is null || !domain.Declares(parts[1])) return null;
+        if (_importBindings?.Bind(union, parts[1]) is not null) return null;
+        if (typeFieldsByName.ContainsKey(union)
+            || functionsByName.ContainsKey(union)
+            || (_aliasBaseByName is not null && _aliasBaseByName.ContainsKey(union)))
+        {
+            return null;
+        }
+        return TypeRef.Simple(union);
+    }
+
+    /// <summary>
     /// Rewrites a variant pattern that names a variant of the match subject's
     /// union into the qualified C# type pattern that reaches the variant's
     /// backing record inside its nested <c>Variants</c> holder (#402):
@@ -2275,8 +2344,12 @@ internal static class UfcsRewriter
 
         if (_unionVariants.TryGetValue(type.Name, out var direct))
         {
+            // The resolved owner rides along as the payload source for typing
+            // arm bindings (#664) — a null owner makes ArmScope bind the
+            // sentinel, so every consumer declines rather than guesses.
+            var owner = _variantDomains?.DomainOf(type.Name);
             return new VariantSubjectDomain(
-                type.Name, direct, 0, _variantDomains?.DomainOf(type.Name)?.DeclaringModule);
+                type.Name, direct, 0, owner?.DeclaringModule, owner);
         }
 
         return TerminalDomain(viaAlias.Entry);
@@ -2315,7 +2388,8 @@ internal static class UfcsRewriter
                 found.Name,
                 new HashSet<string>(found.EffectiveVariants.Select(v => v.Name), StringComparer.Ordinal),
                 0,
-                found.DeclaringModule);
+                found.DeclaringModule,
+                found);
     }
 
     /// <summary>The variant domains visible inside <paramref name="moduleName"/>,
@@ -2334,9 +2408,86 @@ internal static class UfcsRewriter
     }
 
     /// <summary>The union a match subject / table column denotes, its variant
-    /// names, and the number of alias <c>.Value</c> unwraps between the two.</summary>
+    /// names, the number of alias <c>.Value</c> unwraps between the two, and
+    /// the resolved <see cref="VariantDomain"/> (#613's owner) — the payload
+    /// source for typing arm bindings (#664). <see cref="Owner"/> is null only
+    /// when the owner index is unavailable; every consumer must decline
+    /// (bind nothing) rather than guess.</summary>
     private sealed record VariantSubjectDomain(
-        string UnionName, HashSet<string> Variants, int AliasHops, string? DeclaringModule);
+        string UnionName, HashSet<string> Variants, int AliasHops, string? DeclaringModule,
+        VariantDomain? Owner = null);
+
+    /// <summary>
+    /// The scope a match arm's guard/body (or a table row's result) see: the
+    /// outer scope with the pattern's payload bindings threaded in (#664),
+    /// mirroring the binder's <see cref="Binding.ExpressionTypes.ExtendWithArmBindings"/>.
+    /// A positional binding takes the matched variant's i-th declared payload
+    /// field type, a named binding that field's declared type — both read from
+    /// the subject's variant domain (#613's owner), never guessed. A binding
+    /// whose type cannot be positively resolved (unknown subject domain, a
+    /// NESTED binder position, a wrong-arity extra) is bound to the opaque
+    /// <see cref="UnresolvedArmBindingType"/> sentinel rather than left bound
+    /// to an outer shadowed type: downstream resolution declines honestly
+    /// (nothing resolves through the sentinel) while the name still reads as
+    /// a value, so a binding named like a visible union cannot be re-bound to
+    /// the union by <see cref="VariantValueUnionType"/>. Returns
+    /// <paramref name="scope"/> itself when the pattern binds nothing.
+    /// </summary>
+    private static Dictionary<string, TypeRef> ArmScope(
+        Dictionary<string, TypeRef> scope, AstNode pattern, VariantSubjectDomain? domain)
+    {
+        var bindsAnything = false;
+        foreach (var _ in Binding.ExpressionTypes.ArmBoundNames(pattern))
+        {
+            bindsAnything = true;
+            break;
+        }
+        if (!bindsAnything)
+            return scope;
+
+        var armScope = CopyScope(scope);
+        var variantName = MatchArmSubsumption.VariantName(pattern);
+        var payload = variantName is null ? null : domain?.Owner?.PayloadOf(variantName);
+
+        void Bind(string name, TypeRef? type)
+        {
+            if (name == "_") return;
+            armScope[name] = type ?? UnresolvedArmBindingType;
+        }
+
+        // A nested binder (`Holds(Box(r))`) rebinds its name like a top-level
+        // one, but typing it needs the INNER variant's payload, which this
+        // reader does not resolve — bind the sentinel (the honest-refuse
+        // residual: nothing resolves through it, but the name stays a value).
+        void BindNested(AstNode subPattern)
+        {
+            foreach (var nested in Binding.ExpressionTypes.ArmBoundNames(subPattern))
+                Bind(nested, null);
+        }
+
+        switch (pattern)
+        {
+            case CallExpr call:
+                for (var i = 0; i < call.Arguments.Count; i++)
+                {
+                    if (call.Arguments[i] is IdentifierExpr id)
+                        Bind(id.Name, payload is not null && i < payload.Count ? payload[i].Type : null);
+                    else
+                        BindNested(call.Arguments[i]);
+                }
+                break;
+            case ConstructExpr ctor:
+                foreach (var assignment in ctor.Assignments)
+                {
+                    if (assignment is FieldAssignment { Path.Count: 1 } fa && fa.Value is IdentifierExpr id)
+                        Bind(id.Name, payload?.FirstOrDefault(f => f.Name == fa.Path[0])?.Type);
+                    else if (assignment is FieldAssignment nested)
+                        BindNested(nested.Value);
+                }
+                break;
+        }
+        return armScope;
+    }
 
     /// <summary>
     /// Adds the alias <c>.Value</c> unwraps an already-lowered match subject

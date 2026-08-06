@@ -1,0 +1,269 @@
+using System;
+using System.Collections.Generic;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Analysis.Mutation;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+
+namespace Trulic.Verification.Mutation;
+
+/// <summary>
+/// The per-run indexes that decide, for each variant, which baseline verify
+/// rows are entitled to judge it (oracle closure, ADR-0019) and which of
+/// those actually reach the edited site (coverage pre-filter). Built once
+/// per run, eagerly, so every query is a read over immutable state — the
+/// variant loop is parallel.
+/// <para>
+/// All reachability is CONSUMED from the binder's owners, never re-derived:
+/// row expressions come from <see cref="ExpressionRootEnumerator.RootsOf"/>,
+/// referenced names from <see cref="FreeIdentifiers"/>, and the
+/// declaration-reference edges from <see cref="LogicHasher.BuildReferenceGraph"/>
+/// — the same name-reference closure the proof cache keys on. The closure is
+/// over-approximate by construction (a coincidental simple-name match adds an
+/// edge), which errs in the safe direction on both axes: entanglement
+/// disqualifies MORE rows (an honest smaller oracle, never a tautological
+/// judge) and subject-reach marks MORE rows covering (extra execution cost,
+/// never a missed judge).
+/// </para>
+/// </summary>
+internal sealed class MutationOracleIndex
+{
+    private readonly Dictionary<string, HashSet<string>> _refs;
+    private readonly Dictionary<string, HashSet<string>> _subjectClosure = new(StringComparer.Ordinal);
+    private readonly Dictionary<RowKey, HashSet<string>?> _rowClosure = new();
+    private readonly IReadOnlyDictionary<string, IReadOnlyList<EmittedBranchSite>> _branchTables;
+
+    private readonly record struct RowKey(string Target, int Line, int Column);
+
+    public MutationOracleIndex(MutationBaseline baseline)
+    {
+        ArgumentNullException.ThrowIfNull(baseline);
+        _branchTables = baseline.BranchTables;
+        (_, _refs) = LogicHasher.BuildReferenceGraph(baseline.Modules);
+
+        // Precompute every declaration's closure now: the variant loop is
+        // parallel, so all queries must be reads over immutable state.
+        foreach (var qualified in _refs.Keys)
+            _subjectClosure[qualified] = ComputeDeclarationClosure(qualified);
+
+        var assertions = IndexAssertions(baseline.Modules);
+        foreach (var row in baseline.OracleRows)
+        {
+            var key = new RowKey(row.TargetFunction, row.Line, row.Column);
+            if (_rowClosure.ContainsKey(key)) continue;
+            // A row whose assertion cannot be located cannot have its
+            // independence positively determined — record the decline (null)
+            // so the runner disqualifies it rather than letting it judge.
+            _rowClosure[key] = assertions.TryGetValue(key, out var assertion)
+                ? ClosureOf(TokensOf(assertion))
+                : null;
+        }
+    }
+
+    /// <summary>
+    /// Whether executing <paramref name="subjectFqn"/> can reach
+    /// <paramref name="targetFqn"/> — the subject IS the target, or the
+    /// target sits in the subject's transitive name-reference closure.
+    /// Over-approximate: a false positive only selects an extra row.
+    /// </summary>
+    public bool SubjectReaches(string subjectFqn, string targetFqn)
+    {
+        if (string.Equals(subjectFqn, targetFqn, StringComparison.Ordinal)) return true;
+        return _subjectClosure.TryGetValue(subjectFqn, out var closure) && closure.Contains(targetFqn);
+    }
+
+    /// <summary>
+    /// Whether the row is DISQUALIFIED from a variant's oracle: the mutated
+    /// declaration is in the row's expression closure (input construction or
+    /// expected side) while the row's subject is not the mutated declaration
+    /// itself — or the row's expressions could not be located at all (a
+    /// decline must return nothing, so an unlocatable row never judges).
+    /// </summary>
+    public bool RowEntangled(VerificationResult row, string targetFqn)
+    {
+        if (string.Equals(row.TargetFunction, targetFqn, StringComparison.Ordinal)) return false;
+        var closure = _rowClosure.TryGetValue(new RowKey(row.TargetFunction, row.Line, row.Column), out var c)
+            ? c
+            : null;
+        return closure is null || closure.Contains(targetFqn);
+    }
+
+    /// <summary>
+    /// The (branchId, outcomeId) steps every execution reaching the
+    /// variant's edited site must have recorded: for each instrumented
+    /// decision of the mutated declaration whose outcome span contains the
+    /// site, the containing outcome. Sites outside every recorded outcome
+    /// span (straight-line positions, check clauses, spans the parser left
+    /// open) contribute nothing — the documented over-approximation: such a
+    /// site is treated as reached by every row that reaches the declaration,
+    /// same direction as the short-circuit blind spot inside if-conditions
+    /// (docs/coverage.md), which records only the enclosing decision.
+    /// </summary>
+    public IReadOnlyList<(int BranchId, int OutcomeId)> RequiredSteps(MutationVariant variant)
+    {
+        if (!_branchTables.TryGetValue(variant.TargetFqn, out var sites))
+            return Array.Empty<(int, int)>();
+
+        var required = new List<(int, int)>();
+        foreach (var site in sites)
+        {
+            foreach (var outcome in site.Outcomes)
+            {
+                if (outcome.End is not { } end) continue;
+                if (Compare(outcome.Location, variant.Location) <= 0 && Compare(variant.Location, end) < 0)
+                {
+                    required.Add((site.BranchId, outcome.OutcomeId));
+                    break;
+                }
+            }
+        }
+        return required;
+    }
+
+    /// <summary>
+    /// Whether the baseline row's recorded execution reaches the variant's
+    /// site: every required step is on its branch path (branch ids are unique
+    /// across the whole compiled project, so a callee's steps in a caller's
+    /// row cannot alias). With no required steps the site is anywhere in the
+    /// declaration, and reach degrades to <see cref="SubjectReaches"/> —
+    /// over-approximate, never under. Baseline determinism makes the
+    /// pre-filter sound: a variant differs from the original only AT the
+    /// site, so a row whose baseline execution never reaches the site runs
+    /// identically against the variant.
+    /// </summary>
+    public bool RowCoversSite(
+        VerificationResult row,
+        IReadOnlyList<(int BranchId, int OutcomeId)> requiredSteps,
+        string targetFqn)
+    {
+        if (requiredSteps.Count == 0)
+            return SubjectReaches(row.TargetFunction, targetFqn);
+
+        if (row.BranchPath is not { Count: > 0 } path) return false;
+        foreach (var (branchId, outcomeId) in requiredSteps)
+        {
+            var found = false;
+            foreach (var step in path)
+            {
+                if (step.BranchId == branchId && step.OutcomeId == outcomeId)
+                {
+                    found = true;
+                    break;
+                }
+            }
+            if (!found) return false;
+        }
+        return true;
+    }
+
+    private static int Compare(SourceLocation a, SourceLocation b)
+    {
+        var byLine = a.Line.CompareTo(b.Line);
+        return byLine != 0 ? byLine : a.Column.CompareTo(b.Column);
+    }
+
+    private HashSet<string> ComputeDeclarationClosure(string qualified)
+    {
+        var closure = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<string>();
+        pending.Push(qualified);
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            if (!_refs.TryGetValue(current, out var edges)) continue;
+            foreach (var edge in edges)
+                if (closure.Add(edge))
+                    pending.Push(edge);
+        }
+        return closure;
+    }
+
+    private HashSet<string> ClosureOf(HashSet<string> tokens)
+    {
+        // Seed with every declaration whose simple name a token references,
+        // then close over the reference edges. Simple-name matching is the
+        // same over-approximation the reference graph itself uses.
+        var closure = new HashSet<string>(StringComparer.Ordinal);
+        var pending = new Stack<string>();
+        foreach (var qualified in _refs.Keys)
+        {
+            if (tokens.Contains(SimpleName(qualified)) && closure.Add(qualified))
+                pending.Push(qualified);
+        }
+        while (pending.Count > 0)
+        {
+            var current = pending.Pop();
+            if (!_refs.TryGetValue(current, out var edges)) continue;
+            foreach (var edge in edges)
+                if (closure.Add(edge))
+                    pending.Push(edge);
+        }
+        return closure;
+    }
+
+    private static string SimpleName(string qualified)
+    {
+        var idx = qualified.LastIndexOf('.');
+        return idx >= 0 ? qualified.Substring(idx + 1) : qualified;
+    }
+
+    /// <summary>
+    /// The name tokens of a row's input construction and expected side. The
+    /// roots come from the binder's owner
+    /// (<see cref="ExpressionRootEnumerator.RootsOf"/>); the tokens from the
+    /// same reflective walk the reference graph's edges use
+    /// (<see cref="LogicHasher.CollectNameTokens"/>), so a construction type
+    /// name (<c>Wallet { … }</c>) or a member-path segment counts exactly as
+    /// it does in the graph — <see cref="FreeIdentifiers"/>'s head-only walk
+    /// would miss the construction form and let a mirroring row judge.
+    /// </summary>
+    private static HashSet<string> TokensOf(VerifyAssertion assertion)
+    {
+        var tokens = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var root in ExpressionRootEnumerator.RootsOf(assertion))
+            LogicHasher.CollectNameTokens(root.Node, tokens);
+        return tokens;
+    }
+
+    /// <summary>
+    /// Locate every verify assertion by the (target FQN, line, column) key
+    /// the manifest stamps on its entry — the same positions
+    /// <c>ManifestEmitter</c> emits rows for: function blocks, shape/entity
+    /// transition blocks, and projection blocks.
+    /// </summary>
+    private static Dictionary<RowKey, VerifyAssertion> IndexAssertions(IReadOnlyList<ModuleDecl> modules)
+    {
+        var index = new Dictionary<RowKey, VerifyAssertion>();
+        foreach (var module in modules)
+        {
+            foreach (var decl in module.Declarations)
+            {
+                switch (decl)
+                {
+                    case FunctionDecl fn:
+                        Add(index, $"{module.Name}.{fn.Name}", fn.VerifyBlocks);
+                        break;
+                    case ShapeDecl shape when shape.Transitions is not null:
+                        Add(index, $"{module.Name}.{shape.Name}", shape.Transitions.VerifyBlocks);
+                        break;
+                    case EntityDecl entity when entity.Transitions is not null:
+                        Add(index, $"{module.Name}.{entity.Name}", entity.Transitions.VerifyBlocks);
+                        break;
+                    case ProjectionDecl projection:
+                        Add(index, $"{module.Name}.{projection.Name}", projection.VerifyBlocks);
+                        break;
+                }
+            }
+        }
+        return index;
+    }
+
+    private static void Add(
+        Dictionary<RowKey, VerifyAssertion> index, string target, IReadOnlyList<VerifyBlock> blocks)
+    {
+        foreach (var block in blocks)
+            foreach (var assertion in block.Assertions)
+                index[new RowKey(target, assertion.Location.Line, assertion.Location.Column)] = assertion;
+    }
+}

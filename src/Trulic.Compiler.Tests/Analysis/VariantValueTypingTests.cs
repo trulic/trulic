@@ -1,0 +1,198 @@
+using System.Collections.Generic;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Syntax;
+using Xunit;
+
+namespace Trulic.Compiler.Tests.Analysis;
+
+/// <summary>
+/// The binder's variant-VALUE typing (<c>ExpressionTypes.ResolveDeclaredType</c>
+/// over <c>Union.Variant</c> and <c>Union.Variant(…)</c>): a two-segment head
+/// that positively names a visible union/error whose next segment is one of
+/// its variants denotes a value of that union — this is what lets an
+/// un-annotated <c>let c = Channel.RowFailure</c> type. Every decline rule is
+/// pinned alongside the positive cases: a head that is a value in scope keeps
+/// its member-path meaning, and any competing claim on the head (aggregate,
+/// alias, function, poisoned owner key, extra segments) returns null exactly
+/// as before the widening.
+/// </summary>
+public class VariantValueTypingTests
+{
+    private const string Source = """
+        module Test.VariantValue
+
+        union Channel {
+          RowFailure
+          Defect(Code: Integer)
+        }
+
+        union Status {
+          Idle
+          Ready(Amount: Integer)
+        }
+
+        error OrderError {
+          NotFound(Id: Integer)
+        }
+
+        shape Probe {
+          RowFailure: Integer
+        }
+        """;
+
+    private static readonly Dictionary<string, string> EmptyScope = new(System.StringComparer.Ordinal);
+
+    private static string? Resolve(string expression, IReadOnlyDictionary<string, string>? scope = null)
+    {
+        var module = TrulicParser.Parse(Source);
+        var analysis = ModuleAnalysis.Build(module);
+        return ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression(expression), scope ?? EmptyScope, analysis);
+    }
+
+    [Fact]
+    public void NullaryVariantValue_TypesAsItsUnion()
+    {
+        Assert.Equal("Channel", Resolve("Channel.RowFailure"));
+    }
+
+    [Fact]
+    public void PayloadVariantConstruction_TypesAsItsUnion()
+    {
+        Assert.Equal("Status", Resolve("Status.Ready(1)"));
+    }
+
+    [Fact]
+    public void ErrorVariantConstruction_TypesAsItsError()
+    {
+        Assert.Equal("OrderError", Resolve("OrderError.NotFound(4)"));
+    }
+
+    [Fact]
+    public void HeadThatIsAValueInScope_KeepsItsMemberPathMeaning()
+    {
+        // The negative twin of the positive case above: the same spelling with
+        // the head bound to a Probe resolves the FIELD's declared type, never
+        // the union — a binding named like a union shadows it.
+        var scope = new Dictionary<string, string>(System.StringComparer.Ordinal)
+        {
+            ["Channel"] = "Probe",
+        };
+        Assert.Equal("Integer", Resolve("Channel.RowFailure", scope));
+    }
+
+    [Fact]
+    public void UnknownVariantSegment_Declines()
+    {
+        Assert.Null(Resolve("Channel.Missing"));
+        Assert.Null(Resolve("Channel.Missing(1)"));
+    }
+
+    [Fact]
+    public void ExtraSegments_Decline()
+    {
+        // The rewriter's post-qualification spelling and a module-prefixed
+        // path both carry more than two segments; neither is the value form.
+        Assert.Null(Resolve("Channel.Variants.RowFailure"));
+        Assert.Null(Resolve("Lib.Channel.RowFailure"));
+    }
+
+    [Fact]
+    public void HeadClaimedByAVisibleAggregate_Declines()
+    {
+        // A shape sharing the union's name makes `LineItem.Standard`-style
+        // dotted members example references, not variant values.
+        var module = TrulicParser.Parse("""
+            module Test.Claimed
+
+            union LineItem {
+              Standard
+            }
+
+            shape LineItem {
+              Standard: Integer
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(module);
+        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression("LineItem.Standard"), EmptyScope, analysis));
+    }
+
+    [Fact]
+    public void HeadClaimedByAnAlias_Declines()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Aliased
+
+            union Status {
+              Idle
+            }
+
+            type Status: Integer
+            """);
+        var analysis = ModuleAnalysis.Build(module);
+        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression("Status.Idle"), EmptyScope, analysis));
+    }
+
+    [Fact]
+    public void HeadClaimedByAFunction_Declines()
+    {
+        var module = TrulicParser.Parse("""
+            module Test.Fn
+
+            union Channel {
+              RowFailure
+            }
+
+            pure Channel(n: Integer): Integer {
+              return n;
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(module);
+        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression("Channel.RowFailure"), EmptyScope, analysis));
+    }
+
+    [Fact]
+    public void PoisonedOwnerKey_Declines()
+    {
+        // The widening artificially narrowed: two visible unions named
+        // `Channel` declare `RowFailure` with DIFFERING payload shapes, so the
+        // owner-keyed index poisons the (union, variant) key and the value
+        // stays untyped — the differential twin of the positive case.
+        var consumer = TrulicParser.Parse("""
+            module Test.Consumer
+
+            import Test.A
+            import Test.B
+            """);
+        var a = TrulicParser.Parse("""
+            module Test.A
+
+            union Channel {
+              RowFailure
+            }
+            """);
+        var b = TrulicParser.Parse("""
+            module Test.B
+
+            union Channel {
+              RowFailure(Code: Integer)
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(consumer, [consumer, a, b]);
+        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression("Channel.RowFailure"), EmptyScope, analysis));
+    }
+
+    [Fact]
+    public void InferLetType_TypesAnUnannotatedLetFromAVariantValue()
+    {
+        var module = TrulicParser.Parse(Source);
+        var analysis = ModuleAnalysis.Build(module);
+        var let = (Compiler.Ast.LetStatement)TrulicParser.ParseStatement("let c = Channel.RowFailure;");
+        Assert.Equal("Channel", ExpressionTypes.InferLetType(let, EmptyScope, analysis));
+    }
+}

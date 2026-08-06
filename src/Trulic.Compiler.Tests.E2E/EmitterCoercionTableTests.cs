@@ -63,6 +63,8 @@ public class EmitterCoercionTableTests
             "a string literal is not a variant reference; the target is not a union"),
         new("any T", "untyped None", "declined",
             "`None` lowers to `default(T)` and places no variant"),
+        new("Integer / Int64 / Int32 / Decimal", "call (fold seed width pin)", "declined",
+            "the target pins a seeded fold's integer-literal seed to the scalar's C# width; a built-in numeric scalar is never a union"),
         new("Bytes", "list literal", "declined",
             "elements lower to `byte`; a Bytes element type is never a union",
             Module: """
@@ -166,8 +168,13 @@ public class EmitterCoercionTableTests
         var body = ExtractEmitCoercedBody(source);
 
         var names = new SortedSet<string>(StringComparer.Ordinal);
-        foreach (Match m in Regex.Matches(body, @"targetType is \{\s*Name:\s*""(?<n>\w+)"""))
-            names.Add(m.Groups["n"].Value);
+        // An `or`-pattern (`Name: "Integer" or "Int64" …`) keys one coercion
+        // on several names — every alternative counts, not just the first.
+        foreach (Match m in Regex.Matches(body, @"targetType is \{\s*Name:\s*""(?<n>\w+)""(?:\s+or\s+""(?<n>\w+)"")*"))
+        {
+            foreach (Capture c in m.Groups["n"].Captures)
+                names.Add(c.Value);
+        }
         // The string-literal row keys on `targetType.Name` in a switch rather
         // than a property pattern; count it by its case labels.
         foreach (Match m in Regex.Matches(body, @"case ""(?<n>Uuid|DateTime|Date|Time)"":"))
@@ -179,8 +186,8 @@ public class EmitterCoercionTableTests
             names.Add("AliasChain");
 
         var enumerated = new SortedSet<string>(
-            ["Uuid", "DateTime", "Date", "Time", "Bytes", "List", "Option", "AliasChain"],
-            StringComparer.Ordinal);
+            ["Uuid", "DateTime", "Date", "Time", "Bytes", "List", "Option",
+             "Integer", "Int64", "Int32", "Decimal", "AliasChain"], StringComparer.Ordinal);
 
         Assert.True(names.SetEquals(enumerated),
             "ExpressionEmitter.EmitCoerced coerces target shapes {" + string.Join(", ", names) +

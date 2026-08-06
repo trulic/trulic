@@ -1,0 +1,327 @@
+using System.Reflection;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+using Trulic.Runtime.Verification;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// Round-trip proof for #663: a verify row that calls a SIBLING function of
+/// the same module in its input or expected expression must compile in the
+/// emitted manifest and execute. The manifest lowers rows into a static class
+/// of its own, so a bare sibling call (<c>Bump(4)</c>) named nothing there —
+/// the row analysed clean and then failed the host compile (TRULIC0001 at
+/// verify time). The fix qualifies the call into the emitted functions class,
+/// guarded the #593 way: only when the head positively names a module-level
+/// function and no binding in scope at that position shares the name.
+/// <para>
+/// Every fixture here is executed, not merely compiled: each row must report
+/// the outcome its values demand, so a mis-qualification that silently
+/// re-bound a reference (#616's failure mode) would flip a result, not just
+/// build.
+/// </para>
+/// </summary>
+public class SiblingCallManifestE2ETests
+{
+    [Fact]
+    public void Row_CallingASiblingOnTheExpectedSide_CompilesRunsAndPasses()
+    {
+        // The #663 repro shape: Twice(3) = Bump(Bump(3)) = 5, and the expected
+        // side computes Bump(4) = 5 through the same sibling.
+        var entries = CompileManifest("""
+            module Probe.SiblingExpected
+
+            pure Bump(n: Integer): Integer
+              verify "bumped" {
+                (3) == 4
+              }
+            {
+              return n + 1;
+            }
+
+            pure Twice(n: Integer): Integer
+              verify "twice" {
+                (3) == Bump(4)
+              }
+            {
+              return Bump(Bump(n));
+            }
+            """);
+
+        Assert.Equal(2, entries.Count);
+        AssertAllPass(entries);
+    }
+
+    [Fact]
+    public void Row_CallingASiblingInTheInput_CompilesRunsAndPasses()
+    {
+        // Input side: Bump(2) = 3 feeds Twice, so Twice(Bump(2)) = 5.
+        var entries = CompileManifest("""
+            module Probe.SiblingInput
+
+            pure Bump(n: Integer): Integer
+              verify "bumped" {
+                (3) == 4
+              }
+            {
+              return n + 1;
+            }
+
+            pure Twice(n: Integer): Integer
+              verify "twice" {
+                (Bump(2)) == 5
+              }
+            {
+              return Bump(Bump(n));
+            }
+            """);
+
+        Assert.Equal(2, entries.Count);
+        AssertAllPass(entries);
+    }
+
+    [Fact]
+    public void SiblingCall_NestedInArithmeticAndConstructFields_QualifiesEverywhere()
+    {
+        // The call sits under a BinaryExpr on the expected side and under a
+        // construct field on the input side — the rewrite must reach nested
+        // positions, not only a top-level call.
+        var entries = CompileManifest("""
+            module Probe.SiblingNested
+
+            shape Box {
+              Level: Integer
+            }
+
+            pure Bump(n: Integer): Integer
+              verify "bumped" {
+                (3) == 4
+              }
+            {
+              return n + 1;
+            }
+
+            pure Level(b: Box): Integer
+              verify "levels" {
+                (Box { Level: Bump(1) }) == Bump(0) + 1
+              }
+            {
+              return b.Level;
+            }
+            """);
+
+        Assert.Equal(2, entries.Count);
+        AssertAllPass(entries);
+    }
+
+    [Fact]
+    public void SiblingCall_InATransitionVerifyRowArgument_CompilesRunsAndPasses()
+    {
+        // Transition rows lower through a different emit path
+        // (EmitTransitionRunBody); the argument positions get the same rewrite.
+        var entries = CompileManifest("""
+            module Probe.SiblingTransition
+
+            union Gate {
+              Closed
+              Open
+            }
+
+            pure Wide(n: Integer): Integer
+              verify "widens" {
+                (1) == 2
+              }
+            {
+              return n + 1;
+            }
+
+            shape Door {
+              State: Gate
+              Width: Integer
+
+              example Shut {
+                State: Gate.Closed
+                Width: 0
+              }
+
+              transitions on State {
+                OpenUp(width: Integer) {
+                  Closed => Open
+                    with { Width: width }
+                }
+
+                verify "opens" {
+                  OpenUp(Door.Shut, Wide(2)) is { State: Gate.Open, Width: 3 }
+                }
+              }
+            }
+            """);
+
+        Assert.Equal(2, entries.Count);
+        AssertAllPass(entries);
+    }
+
+    [Fact]
+    public void SiblingCall_InAPatternExpectationFieldValue_CompilesRunsAndPasses()
+    {
+        // `is { Field: Sibling(...) }` — the pattern-item FIELD value goes
+        // through expectation coercion, not the predicate rewrite that already
+        // qualified bare calls, so it needs the same treatment.
+        var entries = CompileManifest("""
+            module Probe.SiblingPatternField
+
+            shape Box {
+              Level: Integer
+            }
+
+            pure Bump(n: Integer): Integer
+              verify "bumped" {
+                (3) == 4
+              }
+            {
+              return n + 1;
+            }
+
+            pure Wrap(n: Integer): Box
+              verify "wraps" {
+                (4) is { Level: Bump(3) }
+              }
+            {
+              return Box { Level: n };
+            }
+            """);
+
+        Assert.Equal(2, entries.Count);
+        AssertAllPass(entries);
+    }
+
+    // -----------------------------------------------------------------------
+    // Silence corpus: heads that SHADOW a sibling name must decline the
+    // rewrite — the reference belongs to the binding, and qualifying it would
+    // silently re-bind it (#616's failure mode). Each fixture runs and its
+    // rows report the outcome the BINDING's value demands.
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void MatchArmBinding_NamedLikeASibling_IsNotReboundByTheRewrite()
+    {
+        // The arm binding `Bump` shadows the sibling inside the arm body; the
+        // row's input evaluates to the PAYLOAD (7), where the function of the
+        // same name applied to anything here would not produce 7.
+        var entries = CompileManifest("""
+            module Probe.SiblingArmShadow
+
+            union Cell {
+              Holds(Value: Integer)
+              Empty
+            }
+
+            pure Bump(n: Integer): Integer
+              verify "bumped" {
+                (3) == 4
+              }
+            {
+              return n + 1;
+            }
+
+            pure Same(n: Integer): Integer
+              verify "same" {
+                (match Cell.Holds(7) {
+                  Holds(Bump) => Bump
+                  _ => 0
+                }) == 7
+              }
+            {
+              return n;
+            }
+            """);
+
+        Assert.Equal(2, entries.Count);
+        AssertAllPass(entries);
+    }
+
+    // -----------------------------------------------------------------------
+
+    private static void AssertAllPass(IReadOnlyList<VerifyEntry> entries)
+    {
+        var failures = new List<string>();
+        foreach (var entry in entries)
+        {
+            var ctx = new RecordingRunContext();
+            entry.Run(ctx);
+            if (ctx.Outcome != Outcome.Pass)
+                failures.Add($"{entry.Name}: {ctx.Outcome} (actual={ctx.Actual}, expected={ctx.Expected}, message={ctx.Message})");
+        }
+        Assert.True(failures.Count == 0,
+            "Verify rows did not all pass:\n" + string.Join("\n", failures));
+    }
+
+    private static IReadOnlyList<VerifyEntry> CompileManifest(string source)
+    {
+        var module = TrulicParser.Parse(source);
+
+        var analysisErrors = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(analysisErrors.Count == 0,
+            "Semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = CSharpEmitter.Emit(module)
+            .Concat(ManifestEmitter.Emit(module))
+            .ToList();
+
+        var compilation = CSharpCompilation.Create(
+            "SiblingCall_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var peStream = new MemoryStream();
+        RoslynCompilationAssert.EmitOrFail(compilation, peStream, emitted,
+            "Sibling-call verify row emitted C# that does not compile");
+        peStream.Seek(0, SeekOrigin.Begin);
+        var assembly = Assembly.Load(peStream.ToArray());
+
+        var manifestType = assembly.GetTypes()
+            .Single(t => t.Name == "__TrulicVerificationManifest");
+        var field = manifestType.GetField("VerifyEntries", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(field);
+        return (IReadOnlyList<VerifyEntry>)field!.GetValue(null)!;
+    }
+
+    private enum Outcome { None, Pass, Fail, Unverified, Refused }
+
+    private sealed class RecordingRunContext : IVerificationRunContext
+    {
+        public Outcome Outcome { get; private set; } = Outcome.None;
+        public string? Actual { get; private set; }
+        public string? Expected { get; private set; }
+        public string? Message { get; private set; }
+
+        public DateTimeOffset Now => DateTimeOffset.UnixEpoch;
+        public Guid CauseId => Guid.Empty;
+        public ulong Seed => 0;
+        public CancellationToken CancellationToken => default;
+        public bool CapturesBindings => false;
+
+        public void Pass() => Outcome = Outcome.Pass;
+
+        public void Fail(string actual, string expected, string? message = null)
+        {
+            Outcome = Outcome.Fail;
+            Actual = actual;
+            Expected = expected;
+            Message = message;
+        }
+
+        public void Unverified(string reason) { Outcome = Outcome.Unverified; Message = reason; }
+        public void Refused(string reason) { Outcome = Outcome.Refused; Message = reason; }
+        public void RecordBranch(int branchId, int outcomeId) { }
+        public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) { }
+    }
+}
