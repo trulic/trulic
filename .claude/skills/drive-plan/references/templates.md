@@ -22,8 +22,9 @@ are sometimes cut from the wrong tip.]
 <files/dirs> — do not touch those.]
 
 ## The problem
-<one-paragraph statement, or the sub-bugs enumerated; tell them to confirm each
-against the code — some may already be fixed.>
+<NUMBER every requirement and sub-bug (P1, P2, …) — the report-back contract
+below is keyed to these numbers, not to the Method steps; tell them to confirm
+each against the code — some may already be fixed.>
 
 ## Method (strict)
 1. TEST-FIRST: write a failing test that reproduces each behavior BEFORE fixing.
@@ -48,10 +49,11 @@ against the code — some may already be fixed.>
 - Report honestly: real→fixed+test, false-positive→justification, already-fixed
   →evidence + a regression lock.
 
-Report back: PR #, head SHA, and a disposition PER NUMBERED REQUIREMENT above —
-"shipped" or an honest residual with the reason (degradations named, never
-buried) — plus any decision you had to make. If a genuine design fork appears,
-message me instead of guessing.
+Report back: PR #, head SHA, and a disposition PER NUMBERED PROBLEM REQUIREMENT
+(P1, P2, … above — every grouped issue and sub-bug, not the generic Method
+steps): "shipped" or an honest residual with the reason (degradations named,
+never buried) — plus any decision you had to make. If a genuine design fork
+appears, message me instead of guessing.
 
 git push -u origin <branch> (retry with backoff on network errors). Do not push
 elsewhere.
