@@ -105,21 +105,22 @@ squash-merge. Flake <SIG> = re-trigger. Queue (beyond cap): #<...>.
 
 ## Reconcile message
 
-What a self-wakeup carries so the next fire knows what to do without re-deriving:
+What a self-wakeup carries so the next fire knows what to do without
+re-deriving. Pointer + invariant process ONLY — never a state snapshot (base
+SHA, PR states, agent lists, holds): state lives in the tracking file alone, so
+a fire after the plan advanced can't act on two conflicting versions of it.
 
 ```
-Reconcile <plan/phase>, per <tracking-file path> — READ IT FIRST and act on
-current reality; treat everything below as a pointer that may be stale.
-main @ <SHA>. Open PRs: #<P1>(<state>), #<P2>(<state>).
-Agents: <id>(<item>). Held: #<X> until #<Y> merges.
+Reconcile <plan/phase>, per <tracking-file path> — READ IT FIRST; it is the
+only source of state (open PRs, agents, holds, base).
 Process: (1) poll each open PR's CI; if all checks green + findings addressed +
 mergeable-clean → squash-merge + unsubscribe. (2) new bot finding or real CI failure
 → triage (real→delegate owning agent test-first→push→**re-request bots on the new
 head**→re-pull; noise/flake→reply+resolve or re-trigger; **new owner-level
 decision** — semantics fork / scope or breaking-change jump / unforeseen blocker →
 grill the owner, don't decide it yourself). Keep the fix→push→re-review loop going
-until a full round is clean or only-minor. (3) when #<Y> merges → launch #<X>.
-(4) flake <SIG> → re-trigger. (5) when ALL merged →
-surface the hand-off tail to the USER for go-ahead (do NOT act without it).
-(6) nothing changed → re-arm ~<delay> silently.
+until a full round is clean or only-minor. (3) a merge frees a hold or a slot →
+launch the next queued item per the tracking file. (4) flake <SIG> → re-trigger.
+(5) when ALL merged → surface the hand-off tail to the USER for go-ahead (do NOT
+act without it). (6) nothing changed → re-arm ~<delay> silently.
 ```
