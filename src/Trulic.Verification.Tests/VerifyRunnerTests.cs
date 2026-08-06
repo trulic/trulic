@@ -65,6 +65,48 @@ public class VerifyRunnerTests : IDisposable
     }
 
     [Fact]
+    public void CollectionIntrinsicChain_InARowValue_CompilesAndVerifies()
+    {
+        // A verify-row value built from collection intrinsics over a numeric
+        // list literal — `([1, 2].map(x => x * 2)) == 6`-style — failed HOST
+        // compile twice over: the manifest lowers `.map` to
+        // `.Select(...).ToImmutableList()` but its header carried no
+        // `using System.Linq` / `System.Collections.Immutable` (CS1061), and
+        // the un-coerced list literal emitted `TrulicList.Of(1, 2)` at `int`
+        // width against the parameter's `TrulicList<long>` element
+        // expectation (CS1503). The hole row is the differential: Verified
+        // must mean the row RAN and agreed, so a wrong expected value on the
+        // identical shape must report Failed.
+        WriteSource("test.trulic", """
+            module Test.Rows
+
+            pure Total(xs: List<Integer>): Integer
+              verify "doubled then totalled" {
+                ([1, 2].map(x => x * 2)) == 6
+              }
+            {
+              return xs.reduce(acc => x => acc + x);
+            }
+
+            pure MissedTotal(xs: List<Integer>): Integer
+              verify "hole" {
+                ([1, 2].map(x => x * 2)) == 7
+              }
+            {
+              return xs.reduce(acc => x => acc + x);
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.Equal(2, run.Results.Count);
+        var verified = Assert.Single(run.Results, r => r.State == VerificationState.Verified);
+        Assert.Contains("Total", verified.EntryName, StringComparison.Ordinal);
+        var failed = Assert.Single(run.Results, r => r.State == VerificationState.Failed);
+        Assert.Contains("MissedTotal", failed.EntryName, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void UnannotatedLet_FromVariantValue_Verifies_And_Still_Distinguishes_A_Hole()
     {
         // Owner-level differential for the variant-value typing widening

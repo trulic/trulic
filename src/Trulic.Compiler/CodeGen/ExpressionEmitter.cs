@@ -1714,11 +1714,36 @@ public static class ExpressionEmitter
         return $"new {typeName}({string.Join(", ", assignments)})";
     }
 
+    /// <summary>
+    /// Emits an UNTARGETED list literal (a targeted one goes through
+    /// <see cref="EmitCoerced"/>, which pins the declared element type). A
+    /// literal whose elements are all integer literals must carry Trulic's
+    /// <c>Integer</c> width explicitly: <c>TrulicList.Of(1, 2)</c> infers
+    /// <c>TrulicList&lt;int&gt;</c>, while every element position Trulic
+    /// declares for it is <c>long</c> — a verify-row value like
+    /// <c>[1, 2].map(x =&gt; x * 2)</c> then lands an
+    /// <c>ImmutableList&lt;int&gt;</c> against a <c>TrulicList&lt;long&gt;</c>
+    /// parameter (CS1503). The element classification reuses the shapes
+    /// <c>ManifestEmitter.LiteralCastType</c> coerces for scalars — an integer
+    /// literal, negated or not; decimal literals already carry the <c>m</c>
+    /// suffix, and any other element mix keeps today's inference.
+    /// </summary>
     private static string EmitList(ListExpr list)
     {
         var elements = string.Join(", ", list.Elements.Select(Emit));
+        if (list.Elements.Count > 0 && list.Elements.All(IsIntegerLiteralShaped))
+            return $"TrulicList.Of<long>({elements})";
         return $"TrulicList.Of({elements})";
     }
+
+    // An integer literal, seen through numeric negation — the same shapes
+    // ManifestEmitter.LiteralCastType classifies (322cbf0's precedent).
+    private static bool IsIntegerLiteralShaped(AstNode element) => element switch
+    {
+        LiteralExpr { Kind: LiteralKind.Integer } => true,
+        UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer } } => true,
+        _ => false,
+    };
 
     /// <summary>
     /// Maps a Trulic rounding-mode keyword to its <c>TrulicRounding</c> enum

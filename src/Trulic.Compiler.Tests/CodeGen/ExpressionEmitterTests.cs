@@ -956,6 +956,34 @@ public class ExpressionEmitterTests
         new IfStatement(new IdentifierExpr("c", Loc), new Block(Array.Empty<AstNode>(), null, Loc), null, Loc),
     };
 
+    // -----------------------------------------------------------------------
+    // Untargeted list literals: an all-integer-literal list pins Trulic's
+    // Integer width (`TrulicList.Of<long>(…)`) — `TrulicList.Of(1, 2)` infers
+    // int and a chained row value then mismatches every long element position
+    // (CS1503). The classification sees through numeric negation (the same
+    // shapes ManifestEmitter.LiteralCastType coerces for scalars); any other
+    // element mix declines and keeps today's inference.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("[1, 2]", "TrulicList.Of<long>(1, 2)")]
+    [InlineData("[-1, 2]", "TrulicList.Of<long>(checked(-(1)), 2)")]
+    public void IntegerListLiteral_PinsLongElementWidth(string literal, string expected)
+    {
+        Assert.Equal(expected, ExpressionEmitter.Emit(TrulicParser.ParseExpression(literal)));
+    }
+
+    [Theory]
+    [InlineData("[1.5, 2.5]", "TrulicList.Of(1.5m, 2.5m)")]
+    [InlineData("[1, 2.5]", "TrulicList.Of(1, 2.5m)")]
+    [InlineData("[\"a\"]", "TrulicList.Of(\"a\")")]
+    [InlineData("[x, 2]", "TrulicList.Of(x, 2)")]
+    [InlineData("[]", "TrulicList.Of()")]
+    public void NonIntegerListLiteral_KeepsTodaysInference(string literal, string expected)
+    {
+        Assert.Equal(expected, ExpressionEmitter.Emit(TrulicParser.ParseExpression(literal)));
+    }
+
     [Fact]
     public void CanEmit_False_ForExprStatementWrappingNonExpression()
     {
