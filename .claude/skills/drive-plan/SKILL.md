@@ -141,8 +141,8 @@ only when a fix is needed.
   *how*; capable agents do better with a sharp goal and guardrails than a script.
 - **Pin the worktree base in every brief.** A worktree may be cut from the
   default branch's tip, not the base you intend — so every brief's first step is
-  "verify HEAD is `<sha>`; else `git fetch origin <base-branch> && git reset
-  --hard <sha>`". Never assume isolation implies correct parentage.
+  "verify HEAD is `<SHA>`; else `git fetch origin <base-branch> && git reset
+  --hard <SHA>`". Never assume isolation implies correct parentage.
 - **Deliberate parallel overlap uses file-ownership contracts.** When two items
   must run concurrently near each other, give each brief an explicit "you own
   these files; the parallel agent owns those — do not touch them" list, and
@@ -208,8 +208,8 @@ When a PR opens:
   until it is — one red round is not the terminal state. A failure reported for
   a **superseded head** is checked against the current head's run before any
   diagnosis — pull logs only if it reproduces there.
-- **Assemble worktree commits from the integration checkout, never the agent's
-  worktree.** This applies only to plans that build one shared FEATURE branch
+- **Assemble worktree commits from the main (non-worktree) checkout, never the
+  agent's worktree.** This applies only to plans that build one shared FEATURE branch
   from several agents' worktrees before its single PR — the PR-to-base merge
   itself always goes through the squash gate above, never a direct push to the
   base. Running `merge`/`push` inside a worktree reports "Everything

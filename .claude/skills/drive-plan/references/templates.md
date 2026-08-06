@@ -16,8 +16,9 @@ disposition, and close each one, not just the first.
 
 Branch off origin/main (currently <SHA>) as `claude/issue<N>-<slug>`.
 [Worktree-isolated agents: FIRST verify `git log --oneline -1` shows <SHA>;
-if not, `git fetch origin <base-branch> && git reset --hard <SHA>` — worktrees
-are sometimes cut from the wrong tip.]
+if not, `git fetch origin main && git reset --hard <SHA>` — worktrees are
+sometimes cut from the wrong tip. (Swap `main` for the plan's base branch when
+briefs base elsewhere.)]
 [Parallel overlap only: you OWN <files/dirs>; the parallel agent owns
 <files/dirs> — do not touch those.]
 
