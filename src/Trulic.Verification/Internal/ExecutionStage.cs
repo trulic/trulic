@@ -151,11 +151,12 @@ internal sealed class ExecutionStage : IDisposable
                 load.Diagnostics, Array.Empty<VerificationResult>(), load.BranchTables, Executed: false);
         }
 
-        loadContextObserver?.Invoke(load.Stage.LoadContext);
-
         IReadOnlyList<VerificationResult> results;
         try
         {
+            // Inside the try: a throwing observer must not skip disposal, or
+            // a faulting test hook pins the collectible ALC forever.
+            loadContextObserver?.Invoke(load.Stage.LoadContext);
             results = load.Stage.ExecuteSelected(entryFilter, cancellationToken);
         }
         finally

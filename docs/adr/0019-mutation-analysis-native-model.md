@@ -85,7 +85,11 @@ are lazily submitted to the encoder to prove variant ≡ original over the
 declared input domain *including defect-freedom side-condition deltas* —
 ℤ-equivalence alone is unsound under bounded runtime integers (ADR-0008/0009).
 Proved-equivalent variants are excluded with a certificate; encoder refusal
-classifies unassessed, never indistinguishable. Constrained aliases make this
+leaves the variant **indistinguishable** with its equivalence marked
+unassessed — never silently `Equivalent`, and never softened to the
+unassessed outcome: most equivalence checks refuse (the fragment is narrow),
+so reclassifying refusals would let every indistinguishable variant escape
+the gate through the encoder's boundary. Constrained aliases make this
 matter: tight `check` bounds manufacture equivalent variants precisely on
 well-typed code.
 

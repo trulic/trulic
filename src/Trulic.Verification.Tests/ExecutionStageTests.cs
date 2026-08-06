@@ -263,6 +263,39 @@ public sealed class ExecutionStageTests : IDisposable
             "run (and every future mutation variant) leaks an assembly.");
     }
 
+    [Fact]
+    public void Run_DisposesTheStage_WhenTheObserverThrows()
+    {
+        // A throwing observer must not skip disposal. GC reclamation cannot
+        // pin this (an unreachable collectible ALC is collected without an
+        // explicit Unload), so assert the deterministic half: Dispose must
+        // INITIATE unload — observable via the Unloading event — even when
+        // the observer throws. That is exactly the case that matters, because
+        // a real observer that faults may also be one that captured the ALC,
+        // and a captured, never-unloaded ALC is pinned forever
+        // (PR #665 review finding).
+        var (modules, paths) = Analyze(("stage.trulic", TwoTargetSource));
+
+        AssemblyLoadContext? captured = null;
+        var unloadInitiated = false;
+        var thrown = Assert.Throws<InvalidOperationException>(() => ExecutionStage.Run(
+            modules, paths, config: null, VerificationPipeline.BuildReferences(),
+            entryFilter: null, CancellationToken.None,
+            loadContextObserver: alc =>
+            {
+                captured = alc;
+                alc.Unloading += _ => unloadInitiated = true;
+                throw new InvalidOperationException("observer failure");
+            }));
+
+        Assert.Equal("observer failure", thrown.Message);
+        Assert.NotNull(captured);
+        Assert.True(unloadInitiated,
+            "ExecutionStage.Run must dispose the stage (initiating ALC " +
+            "unload) even when the loadContextObserver throws — otherwise a " +
+            "faulting observer that captured the ALC leaks it forever.");
+    }
+
     [MethodImpl(MethodImplOptions.NoInlining)]
     private static WeakReference RunStageAndGetLoadContextWeakRef()
     {

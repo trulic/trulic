@@ -81,6 +81,18 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
             }
         }
 
+        // In json mode stdout belongs to the artifact alone (the --format
+        // contract): every human-facing line — config diagnostics, refusals,
+        // errors — routes to standard error as plain text instead, so a
+        // warning-producing but valid configuration still yields parseable
+        // stdout. Plain Console.Error rather than a Spectre console: a
+        // Spectre console over a redirected stderr silently drops output.
+        void Status(string markup)
+        {
+            if (jsonFormat) Console.Error.WriteLine(Markup.Remove(markup));
+            else AnsiConsole.MarkupLine(markup);
+        }
+
         var failOnIndistinguishable = false;
         if (!string.IsNullOrWhiteSpace(settings.FailOn))
         {
@@ -91,7 +103,7 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
                     failOnIndistinguishable = true;
                     continue;
                 }
-                AnsiConsole.MarkupLine(
+                Status(
                     $"[red]Error:[/] Unknown --fail-on outcome '{Markup.Escape(token)}'. Valid: indistinguishable.");
                 return 1;
             }
@@ -105,14 +117,14 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
         {
             if (!File.Exists(settings.RatchetBaselinePath))
             {
-                AnsiConsole.MarkupLine(
+                Status(
                     $"[red]Error:[/] --fail-on-new baseline file not found: [yellow]{Markup.Escape(settings.RatchetBaselinePath)}[/]. Generate one with --write-baseline.");
                 return 1;
             }
             storedBaseline = MutationRatchet.ReadBaseline(File.ReadAllText(settings.RatchetBaselinePath));
             if (storedBaseline is null)
             {
-                AnsiConsole.MarkupLine(
+                Status(
                     $"[red]Error:[/] --fail-on-new baseline file is not a readable mutation baseline: [yellow]{Markup.Escape(settings.RatchetBaselinePath)}[/].");
                 return 1;
             }
@@ -128,13 +140,16 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
         var configHasError = false;
         foreach (var diag in configDiagnostics)
         {
-            DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
+            if (jsonFormat)
+                DiagnosticOutput.WriteDiagnosticLinePlain(diag, sourceFile: null, Console.Error);
+            else
+                DiagnosticOutput.WriteDiagnosticLine(diag, sourceFile: null);
             if (diag.Severity == DiagnosticSeverity.Error)
                 configHasError = true;
         }
         if (configHasError)
         {
-            AnsiConsole.MarkupLine("[red]Error:[/] invalid trulic.json; aborting mutation analysis.");
+            Status("[red]Error:[/] invalid trulic.json; aborting mutation analysis.");
             return 1;
         }
         var configPath = settings.ConfigPath ?? TrulicProjectConfigLoader.FindConfigFile(settings.InputDir);
@@ -153,11 +168,11 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
         if (baselineResult.IsError)
         {
             var rejection = baselineResult.Error;
-            AnsiConsole.MarkupLine(
+            Status(
                 $"[yellow]Mutation analysis refused — {Markup.Escape(rejection.Reason)}.[/]");
             foreach (var offender in rejection.Offenders)
-                AnsiConsole.MarkupLine($"  [yellow]{Markup.Escape(offender)}[/]");
-            AnsiConsole.MarkupLine("[yellow]Make `compile verify` green, then re-run mutation analysis.[/]");
+                Status($"  [yellow]{Markup.Escape(offender)}[/]");
+            Status("[yellow]Make `compile verify` green, then re-run mutation analysis.[/]");
             return MutationPolicyAdapter.MutateExitCode(baselineRefused: true, gateFindings: 0);
         }
 
@@ -166,7 +181,7 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
 
         if (settings.Target is not null && !currentHashes.ContainsKey(settings.Target))
         {
-            AnsiConsole.MarkupLine(
+            Status(
                 $"[red]Error:[/] --target '{Markup.Escape(settings.Target)}' names no declaration in the compiled modules.");
             return 1;
         }
@@ -213,8 +228,8 @@ public sealed class CompileMutateCommand : Command<CompileMutateCommand.Settings
             indistinguishable.Count, newIndistinguishable,
             failOnIndistinguishable, storedBaseline is not null);
         var exitCode = MutationPolicyAdapter.MutateExitCode(baselineRefused: false, findings);
-        if (exitCode != 0 && !jsonFormat)
-            AnsiConsole.MarkupLine($"[red]Mutation gate failed: {findings} gated finding(s).[/]");
+        if (exitCode != 0)
+            Status($"[red]Mutation gate failed: {findings} gated finding(s).[/]");
         return exitCode;
     }
 

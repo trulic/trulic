@@ -142,7 +142,7 @@ The verify rows entitled to judge a variant — those whose expression closure e
 _Avoid_: test suite, killing tests.
 
 **Equivalent variant**:
-A variant proved — over the declared input domain, including defect-freedom side-conditions — to compute the same function as the original, and excluded from distinguishing-power measurement with a certificate. Encoder refusal leaves a variant **unassessed**, never indistinguishable.
+A variant proved — over the declared input domain, including defect-freedom side-conditions — to compute the same function as the original, and excluded from distinguishing-power measurement with a certificate. Encoder refusal of the equivalence check leaves the variant **indistinguishable** (its equivalence merely unassessed), never silently equivalent.
 _Avoid_: equivalent mutant.
 
 **Logic Hash**:

@@ -85,6 +85,15 @@ public sealed class MutationRatchetTests
     [InlineData("{}")]
     [InlineData("""{ "SchemaVersion": "9.9", "Declarations": {} }""")]
     [InlineData("""{ "Declarations": { "A.B": "0000000000000000" } }""")]
+    // A malformed stored HASH is a decline too — flowing it into IsNew's
+    // string compare would misreport the declaration as changed (a gate
+    // failure, exit 3) instead of the malformed-baseline rejection (exit 1)
+    // the --fail-on-new contract promises (PR #665 review finding).
+    [InlineData("""{ "SchemaVersion": "0.1", "Declarations": { "A.B": "not-a-hash" } }""")]
+    [InlineData("""{ "SchemaVersion": "0.1", "Declarations": { "A.B": "00000000DEADBEEF" } }""")]
+    [InlineData("""{ "SchemaVersion": "0.1", "Declarations": { "A.B": "0000" } }""")]
+    [InlineData("""{ "SchemaVersion": "0.1", "Declarations": { "A.B": "00000000000000000" } }""")]
+    [InlineData("""{ "SchemaVersion": "0.1", "Declarations": { "Ok": "0000000000000000", "Bad": "" } }""")]
     public void ReadBaseline_DeclinesOnAnythingItCannotPositivelyRead(string text)
     {
         Assert.Null(MutationRatchet.ReadBaseline(text));

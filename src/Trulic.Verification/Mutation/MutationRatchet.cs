@@ -46,8 +46,12 @@ internal static class MutationRatchet
 
     /// <summary>Parse a stored baseline file. Returns null — a decline, the
     /// caller must reject the run rather than gate against garbage — when the
-    /// text is not valid JSON, has no declarations map, or declares a schema
-    /// version this reader does not understand.</summary>
+    /// text is not valid JSON, has no declarations map, declares a schema
+    /// version this reader does not understand, or stores any value that is
+    /// not exactly a 16-lowercase-hex-digit Logic Hash. Without the value
+    /// check a malformed hash would flow into <see cref="IsNew"/>'s string
+    /// compare and misreport as a CHANGED declaration — a gate failure —
+    /// instead of the malformed-baseline rejection the contract promises.</summary>
     public static IReadOnlyDictionary<string, string>? ReadBaseline(string json)
     {
         ArgumentNullException.ThrowIfNull(json);
@@ -56,12 +60,28 @@ internal static class MutationRatchet
             var file = JsonSerializer.Deserialize<BaselineFile>(json);
             if (file?.Declarations is null) return null;
             if (!string.Equals(file.SchemaVersion, SchemaVersion, StringComparison.Ordinal)) return null;
+            foreach (var stored in file.Declarations.Values)
+            {
+                if (!IsLogicHash(stored)) return null;
+            }
             return file.Declarations;
         }
         catch (JsonException)
         {
             return null;
         }
+    }
+
+    /// <summary>Exactly 16 lowercase hex digits — the shape
+    /// <c>MutationRunExporter.FormatLogicHash</c> writes.</summary>
+    private static bool IsLogicHash(string value)
+    {
+        if (value is null || value.Length != 16) return false;
+        foreach (var c in value)
+        {
+            if (c is (< '0' or > '9') and (< 'a' or > 'f')) return false;
+        }
+        return true;
     }
 
     /// <summary>

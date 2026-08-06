@@ -272,6 +272,51 @@ public sealed class CompileMutateCommandTests : IDisposable
         Assert.Contains("not a readable mutation baseline", output, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Mutate_FailOnNew_BaselineWithMalformedHash_IsMalformedBaseline_NotAGateFailure()
+    {
+        // Valid JSON, right schema version, but a value that is not a
+        // 16-lowercase-hex Logic Hash: the ratchet must reject the file
+        // (exit 1) rather than treat the declaration as changed and fail the
+        // gate (exit 3) — gating against garbage misattributes the failure
+        // (PR #665 review finding).
+        WriteFixture("MutationUnderConstrained.trulic", WeakSource);
+        var baselinePath = WriteFixture("bad-hash.json", """
+            { "SchemaVersion": "0.1", "Declarations": { "Examples.MutationUnderConstrained.ParcelFee": "not-a-hash" } }
+            """);
+
+        var (exit, output) = CliCommandHarness.Run<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--fail-on-new", baselinePath);
+
+        Assert.Equal(1, exit);
+        Assert.Contains("not a readable mutation baseline", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Mutation gate failed", output, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Mutate_JsonFormat_ConfigWarning_KeepsStdoutArtifactOnly()
+    {
+        // A valid trulic.json that produces a WARNING (unknown diagnostic
+        // code in an override) must not break the --format json contract:
+        // stdout carries exactly the parseable artifact, the warning goes to
+        // stderr (PR #665 review finding).
+        WriteFixture("MutationUnderConstrained.trulic", WeakSource);
+        WriteFixture("trulic.json", """
+            { "diagnostics": { "TRULIC9999": "error" } }
+            """);
+
+        var (exit, stdout, stderr) = CliCommandHarness.RunCapturingStreams<CompileMutateCommand>(
+            "mutate", "--input", _dir, "--format", "json");
+
+        Assert.Equal(0, exit);
+        using var doc = JsonDocument.Parse(stdout);
+        Assert.True(doc.RootElement.TryGetProperty("Declarations", out _),
+            "stdout must be exactly the schema-pinned artifact");
+        Assert.Contains("WRN", stderr, StringComparison.Ordinal);
+        Assert.Contains("TRULIC9999", stderr, StringComparison.Ordinal);
+        Assert.DoesNotContain("WRN", stdout, StringComparison.Ordinal);
+    }
+
     // ---- option validation -----------------------------------------------------
 
     [Fact]
