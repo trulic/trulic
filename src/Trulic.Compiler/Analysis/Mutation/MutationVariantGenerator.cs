@@ -1,0 +1,567 @@
+using System;
+using System.Collections.Generic;
+using Trulic.Compiler.Analysis.Binding;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+
+namespace Trulic.Compiler.Analysis.Mutation;
+
+/// <summary>
+/// The pure variant-generation core of mutation analysis (ADR-0019): derive
+/// every <see cref="MutationVariant"/> of a module's EXECUTABLE logic. Sites
+/// enumerate ONLY under <see cref="CodeRootEnumerator"/> roots, walked through
+/// the binder's own <see cref="BoundSites"/> traversal — specification
+/// expressions (verify / proof / conjecture rows, <c>example</c> values,
+/// <c>@Tag(…)</c> arguments) are never mutated, because
+/// <see cref="ExpressionRootEnumerator"/>'s extra roots are deliberately not
+/// consulted: mutating the oracle would test the test.
+/// <para>
+/// Applicability is TYPE-AWARE through <see cref="ExpressionTypes"/> and the
+/// binder's other facts (<see cref="VariantDomains"/>,
+/// <see cref="BoundNames"/>): an edit whose validity cannot be positively
+/// determined is DECLINED — the site generates nothing — never guessed at.
+/// Generation is a pure, deterministic function of the analyzed modules: no
+/// I/O, no randomness, no time, and a stable output order (declaration order,
+/// then traversal order, then catalog order).
+/// </para>
+/// </summary>
+internal static class MutationVariantGenerator
+{
+    /// <summary>Generate the variants of a single self-contained module.</summary>
+    public static IReadOnlyList<MutationVariant> Generate(ModuleDecl module) =>
+        Generate(module, new[] { module });
+
+    /// <summary>Generate the variants of <paramref name="module"/> resolved
+    /// against its import closure <paramref name="allModules"/>.</summary>
+    public static IReadOnlyList<MutationVariant> Generate(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+    {
+        if (module is null) throw new ArgumentNullException(nameof(module));
+        if (allModules is null) throw new ArgumentNullException(nameof(allModules));
+
+        var ctx = new Context(
+            module,
+            allModules,
+            ModuleAnalysis.Build(module, allModules),
+            VariantDomains.BuildIndex(module, allModules),
+            BoundNames.OfModule(module),
+            VisibleFunctionNames(module, allModules));
+
+        foreach (var root in CodeRootEnumerator.Enumerate(module))
+        {
+            // A rejection payload's TOP node is the rejection-kind position;
+            // its interior (payload arguments) is ordinary executable code and
+            // falls through to the site walk below.
+            if (root.Kind == CodeRootKind.RejectionPayload)
+                AddRejectionSwaps(ctx, root.Node, root.Scope, root.TargetFqn);
+
+            var sites = BoundSites.Collect(root, ctx.Analysis, IsCandidate);
+            if (sites.Count == 0) continue;
+            // BoundSites RECONSTRUCTS the tree for a root that mentions `self`
+            // (SelfFieldNormalizer) — its sites then live in a parallel graph
+            // that identity-based module rewriting can never find. Decline the
+            // whole root rather than mutate a stale copy.
+            if (!ReferenceEquals(sites[0].Root, root.Node)) continue;
+
+            foreach (var site in sites)
+                AddSiteVariants(ctx, site, root.TargetFqn);
+        }
+
+        return ctx.Results;
+    }
+
+    private static bool IsCandidate(AstNode node) =>
+        node is BinaryExpr or UnaryExpr or RoundedDivisionExpr or TableExpr or RejectStatement;
+
+    /// <summary>
+    /// Dispatch one selected site to the edit operators that claim its node
+    /// kind. This switch is the "claimed by an edit operator" side of the
+    /// mutation convergence gate: a new operator-bearing node kind must gain a
+    /// case here (or an allow-list reason there) before it can ship.
+    /// </summary>
+    private static void AddSiteVariants(Context ctx, BoundSite site, string targetFqn)
+    {
+        switch (site.Node)
+        {
+            case BinaryExpr bin:
+                AddBinaryOperatorSwap(ctx, bin, site.Scope, targetFqn);
+                break;
+            case UnaryExpr una:
+                if (MutationOperatorSeam.IsNegation(una.Operator))
+                {
+                    Emit(ctx, una, una.Operand, MutationOp.NegationRemoval, targetFqn,
+                        TrulicExpressionFormatter.Format(una),
+                        TrulicExpressionFormatter.Format(una.Operand));
+                }
+                break;
+            case RoundedDivisionExpr rounded:
+                if (MutationOperatorSeam.Rewrite(MutationOp.RoundingModeFlip, rounded.RoundingMode)
+                    is { } flippedMode)
+                {
+                    Emit(ctx, rounded, rounded with { RoundingMode = flippedMode },
+                        MutationOp.RoundingModeFlip, targetFqn, rounded.RoundingMode, flippedMode);
+                }
+                break;
+            case TableExpr table:
+                AddTableCellFlips(ctx, table, site.Scope, targetFqn);
+                break;
+            case RejectStatement reject:
+                AddRejectionSwaps(ctx, reject.Error, site.Scope, targetFqn);
+                break;
+        }
+    }
+
+    // ---- Operator swaps -------------------------------------------------------
+
+    private static void AddBinaryOperatorSwap(
+        Context ctx, BinaryExpr bin, IReadOnlyDictionary<string, string> scope, string targetFqn)
+    {
+        var op = ClassifyBinaryOperator(bin.Operator);
+        if (op is null) return;
+
+        // An arithmetic swap must keep the expression's TYPE as well as its
+        // operand domain, positively determined per operand:
+        //  - `+` ↔ `-` type identically over the scalar numerics, so both
+        //    operand bases must be scalar numeric — `+` over Strings
+        //    (concatenation) or an unresolvable operand declines;
+        //  - `*` ↔ `/` is type-invariant only over Decimal operands: Trulic's
+        //    `/` always produces a Decimal (TRULIC2076 makes the narrowing
+        //    explicit), so swapping an Integer `*` in would CHANGE the
+        //    expression's type, and Money's unit rules are not claimable from
+        //    the base type alone. Anything but Decimal-by-Decimal declines.
+        // Relational and boolean swaps keep both operand domain and result
+        // type, so their validity is inherited from the original expression.
+        if (op == MutationOp.ArithmeticSwap)
+        {
+            var leftBase = ExpressionTypes.BaseTypeOf(bin.Left, scope, ctx.Analysis);
+            var rightBase = ExpressionTypes.BaseTypeOf(bin.Right, scope, ctx.Analysis);
+            var valid = bin.Operator is "*" or "/"
+                ? leftBase == "Decimal" && rightBase == "Decimal"
+                : IsScalarNumeric(leftBase) && IsScalarNumeric(rightBase);
+            if (!valid) return;
+        }
+
+        if (MutationOperatorSeam.Rewrite(op.Value, bin.Operator) is not { } replacement) return;
+        Emit(ctx, bin, bin with { Operator = replacement }, op.Value, targetFqn,
+            bin.Operator, replacement);
+    }
+
+    private static MutationOp? ClassifyBinaryOperator(string op) => op switch
+    {
+        "<" or "<=" or ">" or ">=" or "==" or "!=" => MutationOp.RelationalSwap,
+        "+" or "-" or "*" or "/" => MutationOp.ArithmeticSwap,
+        "&&" or "||" or "and" or "or" => MutationOp.BooleanConnectiveSwap,
+        _ => null,
+    };
+
+    // The base types arithmetic swaps accept: the scalar numerics whose `+ - * /`
+    // all type identically. Quantity-flavored built-ins (Weight, Duration, …)
+    // are deliberately OUT — their arithmetic is unit-ruled, so a swap's
+    // validity cannot be claimed from the base type alone. Declining them costs
+    // variants, never soundness.
+    private static bool IsScalarNumeric(string? baseType) => baseType
+        is "Integer" or "Int32" or "Int64" or "Byte" or "Decimal" or "Money";
+
+    // ---- Decision-table cell flips --------------------------------------------
+
+    /// <summary>
+    /// Flip each output cell to the ADJACENT value within the cell's resolved
+    /// type, where that type is enumerable: a Boolean literal flips, a
+    /// zero-payload union variant steps to the next declared zero-payload
+    /// variant (cyclically, in declared order). Any cell whose type cannot be
+    /// positively determined — a computed result, a payload-carrying variant,
+    /// a plain numeric — is declined.
+    /// </summary>
+    private static void AddTableCellFlips(
+        Context ctx, TableExpr table, IReadOnlyDictionary<string, string> scope, string targetFqn)
+    {
+        foreach (var row in table.Rows)
+        {
+            switch (row.Result)
+            {
+                case LiteralExpr { Kind: LiteralKind.Boolean } lit:
+                {
+                    var flipped = lit.RawValue switch
+                    {
+                        "true" => "false",
+                        "false" => "true",
+                        _ => null,
+                    };
+                    if (flipped is null) break;
+                    Emit(ctx, lit, lit with { RawValue = flipped }, MutationOp.TableCellFlip,
+                        targetFqn, lit.RawValue, flipped);
+                    break;
+                }
+                case QualifiedIdentifierExpr or IdentifierExpr:
+                    AddVariantCellStep(ctx, row.Result, scope, targetFqn);
+                    break;
+            }
+        }
+    }
+
+    private static void AddVariantCellStep(
+        Context ctx, AstNode cell, IReadOnlyDictionary<string, string> scope, string targetFqn)
+    {
+        var reference = ResolveVariantReference(ctx, cell, scope);
+        if (reference is not { } r) return;
+        if (r.Payload.Count != 0) return; // only a zero-payload cell is enumerable
+
+        // The enumerable value order is the DECLARED zero-payload variants of
+        // the owning union; adjacent = the next one, cyclically.
+        var order = new List<string>();
+        foreach (var v in r.Domain.EffectiveVariants)
+            if (v.Fields.Count == 0 && r.DeclaredNames.Contains(v.Name))
+                order.Add(v.Name);
+        var index = order.IndexOf(r.VariantName);
+        if (index < 0 || order.Count < 2) return;
+        var next = order[(index + 1) % order.Count];
+
+        var replacement = RenameVariant(cell, next);
+        if (replacement is null) return;
+        Emit(ctx, cell, replacement, MutationOp.TableCellFlip, targetFqn,
+            TrulicExpressionFormatter.Format(cell), TrulicExpressionFormatter.Format(replacement));
+    }
+
+    // ---- Rejection-kind substitution ------------------------------------------
+
+    /// <summary>
+    /// Substitute the rejection kind written at a rejection position
+    /// (<c>rejects &lt;error&gt;</c> payload of a check, or a body
+    /// <c>reject</c> statement) with each SIBLING variant of the same declared
+    /// error union that carries an identical payload signature — so the edit
+    /// is type-valid with the original arguments kept, and stays inside the
+    /// declared closed set. Everything is resolved through binder facts
+    /// (<see cref="VariantDomains"/>, the site scope, <see cref="BoundNames"/>):
+    /// a spelling that could equally be a member path or a call to a visible
+    /// function declines, never guesses from segment shape.
+    /// </summary>
+    private static void AddRejectionSwaps(
+        Context ctx, AstNode error, IReadOnlyDictionary<string, string> scope, string targetFqn)
+    {
+        var reference = ResolveVariantReference(ctx, error, scope);
+        if (reference is not { } r) return;
+
+        foreach (var candidate in r.Domain.EffectiveVariants)
+        {
+            if (string.Equals(candidate.Name, r.VariantName, StringComparison.Ordinal)) continue;
+            // Only an author-DECLARED variant is substitutable: the effective
+            // set also carries compiler-injected variants (`Unexpected`,
+            // `InvalidState`) that no author-written rejection may name, so an
+            // edit to one could not have been written in source.
+            if (!r.DeclaredNames.Contains(candidate.Name)) continue;
+            if (!PayloadSignaturesMatch(r.Payload, candidate.Fields, r.Shape)) continue;
+
+            var replacement = RenameVariant(error, candidate.Name);
+            if (replacement is null) continue;
+            Emit(ctx, error, replacement, MutationOp.RejectionKindSwap, targetFqn,
+                TrulicExpressionFormatter.Format(error), TrulicExpressionFormatter.Format(replacement));
+        }
+    }
+
+    /// <summary>How a variant reference spells its payload, which decides what
+    /// "identical signature" means for a substitution candidate.</summary>
+    private enum ReferenceShape
+    {
+        /// <summary>Bare or qualified name, no payload: candidates must be
+        /// zero-payload.</summary>
+        ValueOnly,
+        /// <summary>Positional construction <c>Variant(a, b)</c>: candidates
+        /// must declare the same ordered payload types.</summary>
+        Positional,
+        /// <summary>Named-record construction <c>Union.Variant { F: v }</c>:
+        /// candidates must declare the same (name, type) field set.</summary>
+        Named,
+    }
+
+    private readonly struct VariantReference
+    {
+        public VariantReference(
+            VariantDomain domain, string variantName, IReadOnlyList<FieldDecl> payload,
+            ReferenceShape shape, HashSet<string> declaredNames)
+        {
+            Domain = domain;
+            VariantName = variantName;
+            Payload = payload;
+            Shape = shape;
+            DeclaredNames = declaredNames;
+        }
+
+        public VariantDomain Domain { get; }
+        public string VariantName { get; }
+        public IReadOnlyList<FieldDecl> Payload { get; }
+        public ReferenceShape Shape { get; }
+        public HashSet<string> DeclaredNames { get; }
+    }
+
+    /// <summary>
+    /// Positively resolve a written expression as a reference to a union /
+    /// error variant, or decline (null). The dangerous shapes are all handled
+    /// by declining: a dotted name whose head is a value (a member path), a
+    /// module-prefixed spelling (whose owner segment would re-resolve in the
+    /// wrong scope), an ambiguous owner or bare variant name, and a bare call
+    /// that could name a visible function.
+    /// </summary>
+    private static VariantReference? ResolveVariantReference(
+        Context ctx, AstNode node, IReadOnlyDictionary<string, string> scope)
+    {
+        string? head;
+        string? ownerName;
+        string variantName;
+        ReferenceShape shape;
+
+        switch (node)
+        {
+            case QualifiedIdentifierExpr q when q.Parts.Count >= 2:
+                head = q.Parts[0];
+                ownerName = ExpressionTypes.PatternUnionOwner(q);
+                variantName = q.Parts[q.Parts.Count - 1];
+                shape = ReferenceShape.ValueOnly;
+                break;
+            case IdentifierExpr id when !ExpressionTypes.IsWildcard(id):
+                head = id.Name;
+                ownerName = null;
+                variantName = id.Name;
+                shape = ReferenceShape.ValueOnly;
+                break;
+            case CallExpr { Target: IdentifierExpr id }:
+                head = id.Name;
+                ownerName = null;
+                variantName = id.Name;
+                shape = ReferenceShape.Positional;
+                break;
+            case CallExpr { Target: QualifiedIdentifierExpr qt } call when qt.Parts.Count >= 2:
+                head = qt.Parts[0];
+                ownerName = ExpressionTypes.PatternUnionOwner(call);
+                variantName = qt.Parts[qt.Parts.Count - 1];
+                shape = ReferenceShape.Positional;
+                break;
+            case ConstructExpr ctor:
+            {
+                var parts = ctor.Type.Name.Split('.');
+                if (parts.Length < 2) return null; // a bare construction names a shape, not a variant
+                head = parts[0];
+                ownerName = ExpressionTypes.PatternUnionOwner(ctor);
+                variantName = parts[parts.Length - 1];
+                shape = ReferenceShape.Named;
+                break;
+            }
+            default:
+                return null;
+        }
+
+        // A module-prefixed spelling (`Lib.Errors.E.Kind`) re-resolves its
+        // owner segment in THIS module's scope, which may be a different
+        // declaration from the one the author spelled — decline.
+        if (ExpressionTypes.PatternOwnerPrefix(node) is not null) return null;
+
+        // A dotted name is a member path exactly when its head is a value, and
+        // a bare name may BE a value or a visible function call — decline on
+        // any collision rather than re-bind the reference.
+        if (scope.ContainsKey(head)) return null;
+        if (ctx.BoundNames.Contains(head)) return null;
+        if (ownerName is null && ctx.VisibleFunctionNames.Contains(variantName)) return null;
+
+        VariantDomain? domain;
+        if (ownerName is not null)
+        {
+            // First-wins would silently pick between same-named owners from
+            // different modules; require the owner name to be unambiguous.
+            domain = SingleDomainNamed(ctx, ownerName);
+            if (domain is null || !domain.Declares(variantName)) return null;
+        }
+        else
+        {
+            // A bare variant name resolves only when exactly one visible
+            // domain declares it (the same poison-on-conflict rule the
+            // payload indices apply).
+            domain = SingleDomainDeclaring(ctx, variantName);
+            if (domain is null) return null;
+        }
+
+        var payload = domain.PayloadOf(variantName);
+        if (payload is null) return null;
+        if (shape == ReferenceShape.ValueOnly && payload.Count != 0) return null;
+
+        var declared = DeclaredVariantNames(ctx, domain);
+        if (declared is null || !declared.Contains(variantName)) return null;
+
+        return new VariantReference(domain, variantName, payload, shape, declared);
+    }
+
+    private static VariantDomain? SingleDomainNamed(Context ctx, string ownerName)
+    {
+        VariantDomain? found = null;
+        foreach (var domain in ctx.Domains.Domains)
+        {
+            if (!string.Equals(domain.Name, ownerName, StringComparison.Ordinal)) continue;
+            if (found is not null) return null; // ambiguous — decline
+            found = domain;
+        }
+        return found;
+    }
+
+    private static VariantDomain? SingleDomainDeclaring(Context ctx, string variantName)
+    {
+        VariantDomain? found = null;
+        foreach (var domain in ctx.Domains.Domains)
+        {
+            if (!domain.Declares(variantName)) continue;
+            if (found is not null) return null; // ambiguous — decline
+            found = domain;
+        }
+        return found;
+    }
+
+    /// <summary>
+    /// The variant names the owning union / error DECLARES in source, read
+    /// from the declaring module's raw AST. Mutation writes author-level
+    /// edits, so the author-facing population is the right one here (the
+    /// same carve-out the doc emitters use): the EFFECTIVE set additionally
+    /// carries compiler-injected variants no source rejection may name.
+    /// Null (decline) when the declaring module cannot be identified.
+    /// </summary>
+    private static HashSet<string>? DeclaredVariantNames(Context ctx, VariantDomain domain)
+    {
+        if (domain.DeclaringModule is null) return null;
+        foreach (var m in ctx.AllModules)
+        {
+            if (!string.Equals(m.Name, domain.DeclaringModule, StringComparison.Ordinal)) continue;
+            foreach (var decl in m.Declarations)
+            {
+                var variants = decl switch
+                {
+                    UnionDecl u when string.Equals(u.Name, domain.Name, StringComparison.Ordinal)
+                        => u.Variants,
+                    ErrorDecl e when string.Equals(e.Name, domain.Name, StringComparison.Ordinal)
+                        => e.Variants,
+                    _ => null,
+                };
+                if (variants is null) continue;
+                var names = new HashSet<string>(StringComparer.Ordinal);
+                foreach (var v in variants) names.Add(v.Name);
+                return names;
+            }
+            return null;
+        }
+        return null;
+    }
+
+    private static bool PayloadSignaturesMatch(
+        IReadOnlyList<FieldDecl> original, IReadOnlyList<FieldDecl> candidate, ReferenceShape shape)
+    {
+        if (original.Count != candidate.Count) return false;
+        switch (shape)
+        {
+            case ReferenceShape.ValueOnly:
+                return original.Count == 0;
+            case ReferenceShape.Positional:
+                for (var i = 0; i < original.Count; i++)
+                    if (!TypeRef.StructurallyEquals(original[i].Type, candidate[i].Type))
+                        return false;
+                return true;
+            case ReferenceShape.Named:
+                foreach (var field in original)
+                {
+                    FieldDecl? match = null;
+                    foreach (var c in candidate)
+                    {
+                        if (!string.Equals(c.Name, field.Name, StringComparison.Ordinal)) continue;
+                        match = c;
+                        break;
+                    }
+                    if (match is null || !TypeRef.StructurallyEquals(field.Type, match.Type))
+                        return false;
+                }
+                return true;
+            default:
+                return false;
+        }
+    }
+
+    /// <summary>The reference with only its variant NAME segment renamed, or
+    /// null for a shape the resolver never produces.</summary>
+    private static AstNode? RenameVariant(AstNode node, string newName)
+    {
+        switch (node)
+        {
+            case QualifiedIdentifierExpr q:
+            {
+                var parts = new List<string>(q.Parts);
+                parts[parts.Count - 1] = newName;
+                return q with { Parts = parts };
+            }
+            case IdentifierExpr id:
+                return id with { Name = newName };
+            case CallExpr { Target: IdentifierExpr id } call:
+                return call with { Target = id with { Name = newName } };
+            case CallExpr { Target: QualifiedIdentifierExpr qt } call:
+            {
+                var parts = new List<string>(qt.Parts);
+                parts[parts.Count - 1] = newName;
+                return call with { Target = qt with { Parts = parts } };
+            }
+            case ConstructExpr ctor:
+            {
+                var parts = ctor.Type.Name.Split('.');
+                parts[parts.Length - 1] = newName;
+                return ctor with { Type = ctor.Type with { Name = string.Join(".", parts) } };
+            }
+            default:
+                return null;
+        }
+    }
+
+    // ---- Emission -------------------------------------------------------------
+
+    private static void Emit(
+        Context ctx, AstNode target, AstNode replacement, MutationOp op, string targetFqn,
+        string original, string replacementText)
+    {
+        var rewritten = MutationRewriter.ReplaceInModule(ctx.Module, target, replacement);
+        if (rewritten is null) return; // not in an executable position — decline
+        ctx.Results.Add(new MutationVariant(
+            rewritten, targetFqn, op, target.Location, target.End, original, replacementText));
+    }
+
+    private static HashSet<string> VisibleFunctionNames(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+    {
+        var names = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var decl in module.Declarations)
+            if (decl is FunctionDecl fn) names.Add(fn.Name);
+        foreach (var import in module.Imports)
+        {
+            foreach (var m in allModules)
+            {
+                if (!string.Equals(m.Name, import.ModulePath, StringComparison.Ordinal)) continue;
+                foreach (var decl in m.Declarations)
+                    if (decl is FunctionDecl fn) names.Add(fn.Name);
+                break;
+            }
+        }
+        return names;
+    }
+
+    private sealed class Context
+    {
+        public Context(
+            ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, ModuleAnalysis analysis,
+            VariantDomainIndex domains, ISet<string> boundNames, HashSet<string> visibleFunctionNames)
+        {
+            Module = module;
+            AllModules = allModules;
+            Analysis = analysis;
+            Domains = domains;
+            BoundNames = boundNames;
+            VisibleFunctionNames = visibleFunctionNames;
+        }
+
+        public ModuleDecl Module { get; }
+        public IReadOnlyList<ModuleDecl> AllModules { get; }
+        public ModuleAnalysis Analysis { get; }
+        public VariantDomainIndex Domains { get; }
+        public ISet<string> BoundNames { get; }
+        public HashSet<string> VisibleFunctionNames { get; }
+        public List<MutationVariant> Results { get; } = new();
+    }
+}

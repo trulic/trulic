@@ -98,9 +98,9 @@ public static class ManifestEmitter
         // factory call; register every visible union/error variant — via the
         // variant-domain owner (#613), so an error's effective variants (extern
         // faults, the injected InvalidState) resolve like declared ones.
+        var variantIndex = VariantDomains.BuildIndex([module, .. importedModules]);
         ExpressionEmitter.SetVariantFactories(
-            ExpressionEmitter.BuildVariantFactories(
-                VariantDomains.BuildIndex([module, .. importedModules])));
+            ExpressionEmitter.BuildVariantFactories(variantIndex));
         // #593: the import-qualifier registry, for the same reason — a verify
         // block's `rejects L.OrderError.NotFound` reaches the emitted type test
         // through this entry point, not CSharpEmitter's.
@@ -139,6 +139,13 @@ public static class ManifestEmitter
 
         var functionsClass = EmittedTypeNames.FunctionsClass(module.Name);
 
+        // #663: a verify row's input/expected expression can call a SIBLING
+        // function, which only resolves in the emitted functions class — the
+        // manifest is a separate static class. The qualifier rewrites such
+        // calls, declining on any name a binding or a visible variant could
+        // own (see SiblingCallQualifier).
+        var siblingCalls = SiblingCallQualifier.Context.For(module, variantIndex, functionsClass);
+
         // The Logic Hash (#207) stamped on each entry: the transitive content
         // hash of the verified target, keyed module-qualified. Computed across
         // the full module set so cross-module callees fold in. When no module
@@ -155,17 +162,17 @@ public static class ManifestEmitter
 
         foreach (var func in functions)
         {
-            EmitFunctionEntries(sb, func, module, importedModules, functionsClass, sourceFile, targetHashes, aliasBases, inferredEmits);
+            EmitFunctionEntries(sb, func, module, importedModules, functionsClass, sourceFile, targetHashes, aliasBases, inferredEmits, siblingCalls);
         }
 
         foreach (var (declName, transitions) in transitionsWithVerify)
         {
-            EmitTransitionEntries(sb, declName, transitions, module, importedModules, sourceFile, targetHashes);
+            EmitTransitionEntries(sb, declName, transitions, module, importedModules, sourceFile, targetHashes, siblingCalls);
         }
 
         foreach (var projection in projectionsWithVerify)
         {
-            EmitProjectionEntries(sb, projection, module, importedModules, sourceFile, targetHashes);
+            EmitProjectionEntries(sb, projection, module, importedModules, sourceFile, targetHashes, siblingCalls);
         }
 
         sb.AppendLine("    };");
@@ -217,6 +224,14 @@ public static class ManifestEmitter
         sb.AppendLine("#nullable enable");
         sb.AppendLine("using System;");
         sb.AppendLine("using System.Collections.Generic;");
+        // Matches the domain emitters' standard block (CommonEmitter.EmitUsings):
+        // a verify-row value lowers through the same ExpressionEmitter as a
+        // function body, so a collection intrinsic in a row
+        // (`[1, 2].map(x => x * 2)`) emits `.Select(...).ToImmutableList()` and
+        // needs the same System.Linq / System.Collections.Immutable the domain
+        // code already imports.
+        sb.AppendLine("using System.Collections.Immutable;");
+        sb.AppendLine("using System.Linq;");
         sb.AppendLine("using Trulic.Runtime;");
         sb.AppendLine("using Trulic.Runtime.Verification;");
         sb.AppendLine($"using {emitNamespace};");
@@ -245,7 +260,8 @@ public static class ManifestEmitter
         IReadOnlyList<ModuleDecl> importedModules, string functionsClass,
         string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
         IReadOnlyDictionary<string, string> aliasBases,
-        IReadOnlyDictionary<string, string> inferredEmits)
+        IReadOnlyDictionary<string, string> inferredEmits,
+        SiblingCallQualifier.Context siblingCalls)
     {
         var targetFunction = $"{module.Name}.{func.Name}";
         var logicHash = HashFor(targetHashes, targetFunction);
@@ -260,7 +276,8 @@ public static class ManifestEmitter
         {
             for (int i = 0; i < block.Assertions.Count; i++)
             {
-                var assertion = SubjectApplicationLowerer.Lower(block.Assertions[i], SubjectTarget);
+                var assertion = SiblingCallQualifier.RewriteRow(
+                    SubjectApplicationLowerer.Lower(block.Assertions[i], SubjectTarget), siblingCalls);
                 var entryName = VerifyEntryNaming.EntryName(func.Name, block.Name, i, block.Assertions.Count);
 
                 EmitVerifyEntry(
@@ -286,7 +303,8 @@ public static class ManifestEmitter
     private static void EmitTransitionEntries(
         StringBuilder sb, string declName, TransitionsBlock transitions, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules,
-        string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes)
+        string sourceFile, IReadOnlyDictionary<string, ulong> targetHashes,
+        SiblingCallQualifier.Context siblingCalls)
     {
         var targetFunction = $"{module.Name}.{declName}";
         var logicHash = HashFor(targetHashes, targetFunction);
@@ -294,7 +312,7 @@ public static class ManifestEmitter
         {
             for (int i = 0; i < block.Assertions.Count; i++)
             {
-                var assertion = block.Assertions[i];
+                var assertion = SiblingCallQualifier.RewriteTransitionRow(block.Assertions[i], siblingCalls);
                 var entryName = VerifyEntryNaming.EntryName(declName, block.Name, i, block.Assertions.Count);
 
                 EmitVerifyEntry(
@@ -911,6 +929,12 @@ public static class ManifestEmitter
     /// </summary>
     private static string? LiteralCastType(AstNode expectedNode, TypeRef? targetType)
     {
+        // A negated numeric literal (`== -2`) is still a numeric literal for
+        // width purposes: without the cast the expected side boxes as `int`
+        // while the actual is `long`, and the object-boxed equality fails a
+        // row whose rendered actual and expected are identical.
+        if (expectedNode is UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer or LiteralKind.Decimal } negated })
+            return LiteralCastType(negated, targetType);
         if (expectedNode is not LiteralExpr lit) return null;
         return lit.Kind switch
         {
@@ -1071,11 +1095,7 @@ public static class ManifestEmitter
         ISet<string> SubjectFields,
         string SubjectVar,
         ISet<string> LocalFunctions,
-        string FunctionsClass)
-    {
-        internal PredicateRewrite WithSubjectFields(ISet<string> fields) =>
-            this with { SubjectFields = fields };
-    }
+        string FunctionsClass);
 
     /// <summary>
     /// Rewrites a verify predicate so that references rooted at a subject
@@ -1182,15 +1202,19 @@ public static class ManifestEmitter
                 // Arm patterns bind/destructure and may reference variants or
                 // examples (not subject fields), so only the subject, guards,
                 // and bodies are rooted. A destructuring pattern (`Cancelled(Reason)`)
-                // binds names that shadow a same-named subject field for that arm's
-                // guard and body, so they are dropped from the rooting set there
-                // (mirroring the lambda-parameter case).
+                // binds names that shadow a same-named subject field — or a
+                // same-named local function — for that arm's guard and body, so
+                // they are dropped from the rewrite sets there (mirroring the
+                // lambda-parameter case). Bound names are read through the
+                // binder's own reader (ExpressionTypes.ArmBoundNames), which
+                // also reports NESTED binder positions.
                 return match with
                 {
                     Subject = RootSubjectMembers(match.Subject, ctx),
                     Arms = match.Arms.Select(arm =>
                     {
-                        var armCtx = ShadowBindings(ctx, PatternBindings(arm.Pattern));
+                        var armCtx = ShadowBindings(
+                            ctx, Analysis.Binding.ExpressionTypes.ArmBoundNames(arm.Pattern));
                         return arm with
                         {
                             Guard = arm.Guard is null ? null : RootSubjectMembers(arm.Guard, armCtx),
@@ -1202,12 +1226,17 @@ public static class ManifestEmitter
             case TableExpr table:
                 // Row patterns match against the input variables; only the input
                 // expressions and row results carry subject-field references.
+                // A row pattern's payload bindings shadow same-named subject
+                // fields / local functions for that row's RESULT, exactly as a
+                // match arm's do for its body.
                 return table with
                 {
                     InputVars = table.InputVars.Select(v => RootSubjectMembers(v, ctx)).ToList(),
-                    Rows = table.Rows.Select(row => row with
+                    Rows = table.Rows.Select(row =>
                     {
-                        Result = RootSubjectMembers(row.Result, ctx),
+                        var rowCtx = ShadowBindings(ctx, row.Patterns
+                            .SelectMany(Analysis.Binding.ExpressionTypes.ArmBoundNames));
+                        return row with { Result = RootSubjectMembers(row.Result, rowCtx) };
                     }).ToList(),
                 };
 
@@ -1269,35 +1298,33 @@ public static class ManifestEmitter
     }
 
     /// <summary>
-    /// Variable names a match-arm pattern binds — the identifier arguments of a
-    /// destructuring variant pattern like <c>Cancelled(Reason)</c>. Bare variant,
-    /// literal, comparison, and wildcard patterns bind nothing.
-    /// </summary>
-    private static IEnumerable<string> PatternBindings(AstNode pattern) =>
-        pattern switch
-        {
-            CallExpr call => call.Arguments.OfType<IdentifierExpr>().Select(a => a.Name).Where(n => n != "_"),
-            // Named-record destructuring pattern `Variant { Field: binding }`
-            // (ADR-0013): the assignment values are the bound names.
-            ConstructExpr ctor => ctor.Assignments.Select(a => a.Value).OfType<IdentifierExpr>()
-                .Select(a => a.Name).Where(n => n != "_"),
-            _ => [],
-        };
-
-    /// <summary>
-    /// Drops any bound names that shadow a subject field from the rewrite's
-    /// field set, so a lambda parameter or match-arm binding referenced in the
-    /// body resolves to the local rather than being rooted at the subject.
-    /// Returns the context unchanged when nothing collides.
+    /// Drops any bound names from the rewrite's subject-field AND
+    /// local-function sets, so a lambda parameter or match-arm/table-row
+    /// binding referenced in the body resolves to the local rather than being
+    /// rooted at the subject — or, for a binding named like a sibling
+    /// function, silently re-bound to the emitted functions class (#663
+    /// review; the #616 failure mode). Returns the context unchanged when
+    /// nothing collides.
     /// </summary>
     private static PredicateRewrite ShadowBindings(PredicateRewrite ctx, IEnumerable<string> boundNames)
     {
-        var shadowed = new HashSet<string>(
-            boundNames.Where(ctx.SubjectFields.Contains), StringComparer.Ordinal);
-        if (shadowed.Count == 0)
+        var bound = boundNames as ICollection<string> ?? boundNames.ToList();
+        var fields = ShadowSet(ctx.SubjectFields, bound);
+        var functions = ShadowSet(ctx.LocalFunctions, bound);
+        if (ReferenceEquals(fields, ctx.SubjectFields) && ReferenceEquals(functions, ctx.LocalFunctions))
             return ctx;
-        return ctx.WithSubjectFields(new HashSet<string>(
-            ctx.SubjectFields.Where(f => !shadowed.Contains(f)), StringComparer.Ordinal));
+        return ctx with { SubjectFields = fields, LocalFunctions = functions };
+    }
+
+    /// <summary>Removes <paramref name="boundNames"/> from <paramref name="set"/>,
+    /// returning the original set (reference-equal) when nothing collides.</summary>
+    private static ISet<string> ShadowSet(ISet<string> set, ICollection<string> boundNames)
+    {
+        var shadowed = new HashSet<string>(
+            boundNames.Where(set.Contains), StringComparer.Ordinal);
+        if (shadowed.Count == 0)
+            return set;
+        return new HashSet<string>(set.Where(n => !shadowed.Contains(n)), StringComparer.Ordinal);
     }
 
     private static string? ExtractVariantTypeName(AstNode node)
@@ -1416,7 +1443,8 @@ public static class ManifestEmitter
     private static void EmitProjectionEntries(
         StringBuilder sb, ProjectionDecl projection, ModuleDecl module,
         IReadOnlyList<ModuleDecl> importedModules, string sourceFile,
-        IReadOnlyDictionary<string, ulong> targetHashes)
+        IReadOnlyDictionary<string, ulong> targetHashes,
+        SiblingCallQualifier.Context siblingCalls)
     {
         var targetFunction = $"{module.Name}.{projection.Name}";
         var logicHash = HashFor(targetHashes, targetFunction);
@@ -1424,7 +1452,7 @@ public static class ManifestEmitter
         {
             for (int i = 0; i < block.Assertions.Count; i++)
             {
-                var assertion = block.Assertions[i];
+                var assertion = SiblingCallQualifier.RewriteRow(block.Assertions[i], siblingCalls);
                 var entryName = VerifyEntryNaming.EntryName(projection.Name, block.Name, i, block.Assertions.Count);
 
                 EmitVerifyEntry(

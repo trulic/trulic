@@ -1,0 +1,284 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using Trulic.Verification.Internal;
+using Trulic.Verification.Mutation;
+using Xunit;
+using Policy = Trulic.Verification.MutationPolicy;
+
+namespace Trulic.Verification.Tests.Mutation;
+
+/// <summary>
+/// Full-mapping pins for the <c>MutationPolicy.trulic</c> fold and its C#
+/// adapter (<see cref="MutationOutcomePolicy"/>), per the N→M mapping rule:
+/// every input state × reason to its outcome, with exact counts, so no state
+/// can silently mis-bucket on the way into or out of the policy module. The
+/// policy module itself additionally verifies through the runtime it governs
+/// (<c>VerificationPolicyCorpusTests</c> sweeps every dogfooded module at
+/// 100% source coverage).
+/// </summary>
+public class MutationPolicyAdapterTests
+{
+    private static readonly Policy.RowState[] AllStates =
+    {
+        Policy.RowState.Verified, Policy.RowState.Failed,
+        Policy.RowState.Unverified, Policy.RowState.Refused,
+    };
+
+    private static readonly Policy.RowReason[] AllReasons =
+    {
+        Policy.RowReason.NotApplicable, Policy.RowReason.Defect, Policy.RowReason.Infrastructure,
+    };
+
+    [Fact]
+    public void SignalOf_MapsEveryStateReasonPair_WithExactCounts()
+    {
+        var expected = new Dictionary<(Policy.RowState, Policy.RowReason), Policy.RowSignal>
+        {
+            [(Policy.RowState.Verified, Policy.RowReason.NotApplicable)] = Policy.RowSignal.Agrees,
+            [(Policy.RowState.Verified, Policy.RowReason.Defect)] = Policy.RowSignal.Agrees,
+            [(Policy.RowState.Verified, Policy.RowReason.Infrastructure)] = Policy.RowSignal.Agrees,
+            [(Policy.RowState.Failed, Policy.RowReason.NotApplicable)] = Policy.RowSignal.Distinguishes(Policy.DistinguishedBy.ByRowFailure),
+            [(Policy.RowState.Failed, Policy.RowReason.Defect)] = Policy.RowSignal.Distinguishes(Policy.DistinguishedBy.ByRowFailure),
+            [(Policy.RowState.Failed, Policy.RowReason.Infrastructure)] = Policy.RowSignal.Distinguishes(Policy.DistinguishedBy.ByRowFailure),
+            [(Policy.RowState.Unverified, Policy.RowReason.NotApplicable)] = Policy.RowSignal.NoEvidence,
+            [(Policy.RowState.Unverified, Policy.RowReason.Defect)] = Policy.RowSignal.Distinguishes(Policy.DistinguishedBy.ByDefect),
+            [(Policy.RowState.Unverified, Policy.RowReason.Infrastructure)] = Policy.RowSignal.NoEvidence,
+            [(Policy.RowState.Refused, Policy.RowReason.NotApplicable)] = Policy.RowSignal.NoEvidence,
+            [(Policy.RowState.Refused, Policy.RowReason.Defect)] = Policy.RowSignal.NoEvidence,
+            [(Policy.RowState.Refused, Policy.RowReason.Infrastructure)] = Policy.RowSignal.NoEvidence,
+        };
+
+        Assert.Equal(AllStates.Length * AllReasons.Length, expected.Count);
+        var byOutcome = new Dictionary<string, int>();
+        foreach (var state in AllStates)
+        {
+            foreach (var reason in AllReasons)
+            {
+                var actual = Policy.MutationPolicyFunctions.SignalOf(state, reason);
+                Assert.Equal(expected[(state, reason)], actual);
+                var kind = actual.GetType().Name
+                    + (actual is Policy.RowSignal.Variants.Distinguishes d ? ":" + d.By.GetType().Name : "");
+                byOutcome[kind] = byOutcome.GetValueOrDefault(kind) + 1;
+            }
+        }
+        Assert.Equal(3, byOutcome["Agrees"]);
+        Assert.Equal(3, byOutcome["Distinguishes:ByRowFailure"]);
+        Assert.Equal(1, byOutcome["Distinguishes:ByDefect"]);
+        Assert.Equal(5, byOutcome["NoEvidence"]);
+    }
+
+    [Fact]
+    public void CombineSignals_FullThreeByThreePrecedence()
+    {
+        var distinguishes = Policy.RowSignal.Distinguishes(Policy.DistinguishedBy.ByRowFailure);
+        var byDefect = Policy.RowSignal.Distinguishes(Policy.DistinguishedBy.ByDefect);
+        var noEvidence = Policy.RowSignal.NoEvidence;
+        var agrees = Policy.RowSignal.Agrees;
+
+        // Distinguishing evidence dominates and keeps ITS channel.
+        Assert.Equal(distinguishes, Policy.MutationPolicyFunctions.CombineSignals(distinguishes, agrees));
+        Assert.Equal(distinguishes, Policy.MutationPolicyFunctions.CombineSignals(distinguishes, noEvidence));
+        Assert.Equal(byDefect, Policy.MutationPolicyFunctions.CombineSignals(byDefect, distinguishes));
+        // Evidence loss dominates agreement, upgrades on late evidence.
+        Assert.Equal(byDefect, Policy.MutationPolicyFunctions.CombineSignals(noEvidence, byDefect));
+        Assert.Equal(noEvidence, Policy.MutationPolicyFunctions.CombineSignals(noEvidence, noEvidence));
+        Assert.Equal(noEvidence, Policy.MutationPolicyFunctions.CombineSignals(noEvidence, agrees));
+        // Agreement is the identity.
+        Assert.Equal(distinguishes, Policy.MutationPolicyFunctions.CombineSignals(agrees, distinguishes));
+        Assert.Equal(noEvidence, Policy.MutationPolicyFunctions.CombineSignals(agrees, noEvidence));
+        Assert.Equal(agrees, Policy.MutationPolicyFunctions.CombineSignals(agrees, agrees));
+    }
+
+    [Fact]
+    public void Classify_MapsEveryGateAndSignal()
+    {
+        var byAnalysis = Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByAnalysis);
+        // Analysis rejection dominates every other input.
+        Assert.Equal(byAnalysis, Policy.MutationPolicyFunctions.Classify(true, false, Policy.RowSignal.Agrees));
+        Assert.Equal(byAnalysis, Policy.MutationPolicyFunctions.Classify(true, true, Policy.RowSignal.NoEvidence));
+        // Emptied oracle is next.
+        Assert.Equal(
+            Policy.MutationOutcome.NoIndependentOracle,
+            Policy.MutationPolicyFunctions.Classify(false, true, Policy.RowSignal.Agrees));
+        // Otherwise the folded evidence decides, channel preserved.
+        Assert.Equal(
+            Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByRowFailure),
+            Policy.MutationPolicyFunctions.Classify(
+                false, false, Policy.RowSignal.Distinguishes(Policy.DistinguishedBy.ByRowFailure)));
+        Assert.Equal(
+            Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByDefect),
+            Policy.MutationPolicyFunctions.Classify(
+                false, false, Policy.RowSignal.Distinguishes(Policy.DistinguishedBy.ByDefect)));
+        Assert.Equal(
+            Policy.MutationOutcome.Unassessed,
+            Policy.MutationPolicyFunctions.Classify(false, false, Policy.RowSignal.NoEvidence));
+        Assert.Equal(
+            Policy.MutationOutcome.Indistinguishable,
+            Policy.MutationPolicyFunctions.Classify(false, false, Policy.RowSignal.Agrees));
+    }
+
+    [Fact]
+    public void ProofFlipDistinguishes_MapsAllFourStates()
+    {
+        var flips = new Dictionary<VerificationState, bool>
+        {
+            [VerificationState.Verified] = false,
+            [VerificationState.Failed] = true,
+            [VerificationState.Refused] = true,
+            [VerificationState.Unverified] = false,
+        };
+        Assert.Equal(Enum.GetValues<VerificationState>().Length, flips.Count);
+        foreach (var (state, expected) in flips)
+            Assert.Equal(expected, MutationOutcomePolicy.ProofFlipDistinguishes(state));
+        Assert.Equal(2, flips.Values.Count(v => v));
+    }
+
+    [Fact]
+    public void ApplyProofTier_UpgradesOnlyIndistinguishable()
+    {
+        var indistinguishable = Policy.MutationOutcome.Indistinguishable;
+        Assert.Equal(
+            Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByProof),
+            MutationOutcomePolicy.ApplyProofTier(indistinguishable, proofDistinguishes: true));
+        Assert.Equal(
+            indistinguishable,
+            MutationOutcomePolicy.ApplyProofTier(indistinguishable, proofDistinguishes: false));
+        var rowFailure = Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByRowFailure);
+        Assert.Equal(rowFailure, MutationOutcomePolicy.ApplyProofTier(rowFailure, proofDistinguishes: true));
+        Assert.Equal(
+            Policy.MutationOutcome.NoIndependentOracle,
+            MutationOutcomePolicy.ApplyProofTier(Policy.MutationOutcome.NoIndependentOracle, true));
+        Assert.Equal(
+            Policy.MutationOutcome.Unassessed,
+            MutationOutcomePolicy.ApplyProofTier(Policy.MutationOutcome.Unassessed, true));
+    }
+
+    [Fact]
+    public void ApplyEquivalence_ReclassifiesOnlyProvedIndistinguishable()
+    {
+        var indistinguishable = Policy.MutationOutcome.Indistinguishable;
+        Assert.Equal(
+            Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Proved),
+            MutationOutcomePolicy.ApplyEquivalence(indistinguishable, EquivalenceVerdict.Proved));
+        Assert.Equal(
+            indistinguishable,
+            MutationOutcomePolicy.ApplyEquivalence(indistinguishable, EquivalenceVerdict.Disproved));
+        Assert.Equal(
+            indistinguishable,
+            MutationOutcomePolicy.ApplyEquivalence(indistinguishable, EquivalenceVerdict.Refused));
+        var rowFailure = Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByRowFailure);
+        Assert.Equal(rowFailure, MutationOutcomePolicy.ApplyEquivalence(rowFailure, EquivalenceVerdict.Proved));
+    }
+
+    [Fact]
+    public void CountsInDenominator_MapsEveryOutcome_WithExactCounts()
+    {
+        var expected = new Dictionary<Policy.MutationOutcome, bool>
+        {
+            [Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByRowFailure)] = true,
+            [Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByDefect)] = true,
+            [Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByProof)] = true,
+            [Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByAnalysis)] = false,
+            [Policy.MutationOutcome.Indistinguishable] = true,
+            [Policy.MutationOutcome.NoIndependentOracle] = false,
+            [Policy.MutationOutcome.Unassessed] = false,
+            [Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Proved)] = false,
+        };
+        foreach (var (outcome, inDenominator) in expected)
+            Assert.Equal(inDenominator, MutationOutcomePolicy.CountsInDenominator(outcome));
+        Assert.Equal(4, expected.Values.Count(v => v));
+    }
+
+    [Fact]
+    public void FromPolicy_CoversEveryPolicyOutcome_AndEveryEnumValue()
+    {
+        var mapping = new Dictionary<Policy.MutationOutcome, MutationVariantOutcome>
+        {
+            [Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByRowFailure)] = MutationVariantOutcome.DistinguishedByRowFailure,
+            [Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByDefect)] = MutationVariantOutcome.DistinguishedByDefect,
+            [Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByAnalysis)] = MutationVariantOutcome.DistinguishedByAnalysis,
+            [Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByProof)] = MutationVariantOutcome.DistinguishedByProof,
+            [Policy.MutationOutcome.Indistinguishable] = MutationVariantOutcome.Indistinguishable,
+            [Policy.MutationOutcome.NoIndependentOracle] = MutationVariantOutcome.NoIndependentOracle,
+            [Policy.MutationOutcome.Unassessed] = MutationVariantOutcome.Unassessed,
+            [Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Proved)] = MutationVariantOutcome.EquivalentProved,
+        };
+        foreach (var (policy, expected) in mapping)
+            Assert.Equal(expected, MutationOutcomePolicy.FromPolicy(policy));
+
+        // One side derived from the subject: the C# enum's values, all of
+        // which must be reachable from a policy outcome — an enum value the
+        // policy cannot produce is dead vocabulary.
+        Assert.Equal(
+            Enum.GetValues<MutationVariantOutcome>().OrderBy(v => v),
+            mapping.Values.Distinct().OrderBy(v => v));
+    }
+
+    [Fact]
+    public void CategorizeRow_SplitsDefectFromInfrastructure_AcrossAllStates()
+    {
+        static VerificationResult Row(VerificationState state, string? message) =>
+            new("e", "f.trulic", 1, 1, state, message);
+
+        // Unverified splits on the executor's no-outcome sentinel — the one
+        // Unverified source on a variant run that is a harness gap, not a
+        // defect the variant introduced.
+        Assert.Equal(
+            Policy.RowReason.Infrastructure,
+            MutationOutcomePolicy.CategorizeRow(
+                Row(VerificationState.Unverified, CapturingRunContext.NoOutcomeMessage)));
+        Assert.Equal(
+            Policy.RowReason.Defect,
+            MutationOutcomePolicy.CategorizeRow(
+                Row(VerificationState.Unverified, "System.DivideByZeroException: ...")));
+        // Every other state carries no reason.
+        Assert.Equal(
+            Policy.RowReason.NotApplicable,
+            MutationOutcomePolicy.CategorizeRow(Row(VerificationState.Verified, null)));
+        Assert.Equal(
+            Policy.RowReason.NotApplicable,
+            MutationOutcomePolicy.CategorizeRow(Row(VerificationState.Failed, "boom")));
+        Assert.Equal(
+            Policy.RowReason.NotApplicable,
+            MutationOutcomePolicy.CategorizeRow(Row(VerificationState.Refused, "declined")));
+    }
+
+    [Fact]
+    public void FoldRows_SeedsWithAgrees_AndFoldsInOrder()
+    {
+        static VerificationResult Row(VerificationState state, string? message = null) =>
+            new("e", "f.trulic", 1, 1, state, message);
+
+        Assert.Equal(Policy.RowSignal.Agrees, MutationOutcomePolicy.FoldRows(Array.Empty<VerificationResult>()));
+        Assert.Equal(
+            Policy.RowSignal.Distinguishes(Policy.DistinguishedBy.ByRowFailure),
+            MutationOutcomePolicy.FoldRows(new[]
+            {
+                Row(VerificationState.Verified),
+                Row(VerificationState.Failed, "off by one"),
+                Row(VerificationState.Verified),
+            }));
+        Assert.Equal(
+            Policy.RowSignal.Distinguishes(Policy.DistinguishedBy.ByDefect),
+            MutationOutcomePolicy.FoldRows(new[]
+            {
+                Row(VerificationState.Verified),
+                Row(VerificationState.Unverified, "System.OverflowException: ..."),
+            }));
+        Assert.Equal(
+            Policy.RowSignal.NoEvidence,
+            MutationOutcomePolicy.FoldRows(new[]
+            {
+                Row(VerificationState.Verified),
+                Row(VerificationState.Unverified, CapturingRunContext.NoOutcomeMessage),
+            }));
+        Assert.Equal(
+            Policy.RowSignal.Agrees,
+            MutationOutcomePolicy.FoldRows(new[]
+            {
+                Row(VerificationState.Verified),
+                Row(VerificationState.Verified),
+            }));
+    }
+}

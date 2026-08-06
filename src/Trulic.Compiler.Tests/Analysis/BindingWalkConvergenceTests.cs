@@ -103,6 +103,9 @@ public class BindingWalkConvergenceTests
         yield return new object[] { "AstWalk.Children" };
         yield return new object[] { "SelfFieldNormalizer.Normalize" };
         yield return new object[] { "MatchBindingShadowRenamer.Rewrite" };
+        // The mutation core's identity-replacement rewriter (a missed node
+        // would silently drop a variant whose site sits inside it).
+        yield return new object[] { "MutationRewriter.Replace" };
     }
 
     [Theory]
@@ -492,6 +495,9 @@ public class BindingWalkConvergenceTests
         "MatchBindingShadowRenamer.Rewrite" => typeof(MatchBindingShadowRenamer)
             .GetMethod("Rewrite", BindingFlags.NonPublic | BindingFlags.Static)
             ?? throw new InvalidOperationException("MatchBindingShadowRenamer.Rewrite not found."),
+        "MutationRewriter.Replace" => typeof(Trulic.Compiler.Analysis.Mutation.MutationRewriter)
+            .GetMethod("Replace", BindingFlags.Public | BindingFlags.Static)
+            ?? throw new InvalidOperationException("MutationRewriter.Replace not found."),
         _ => throw new ArgumentOutOfRangeException(nameof(walker)),
     };
 

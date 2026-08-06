@@ -132,6 +132,12 @@ public class VariantOwnershipRatchetTests
             ["src/Trulic.Compiler/Analysis/ContractValidator.cs"] =
                 (1, "raw is right: feeds the DECLARED variants into ExternContracts.GetEffectiveErrorVariantNames "
                     + "— the owner helper's sanctioned input, not a re-derivation"),
+            ["src/Trulic.Compiler/Analysis/Mutation/MutationVariantGenerator.cs"] =
+                (2, "raw is right: mutation writes AUTHOR-level source edits, so a rejection-kind/cell-flip "
+                    + "candidate must be a variant the author could have written — the declared set filters "
+                    + "the owner's effective domain (name resolution itself routes through VariantDomains); "
+                    + "substituting an injected variant (Unexpected / InvalidState) would derive a program "
+                    + "no source spelling produces"),
 
             // Outside the compiler pipeline — classified with #613's index landed.
             ["src/Trulic.Lsp/Handlers/DocumentSymbolHandler.cs"] =

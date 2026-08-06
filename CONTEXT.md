@@ -125,6 +125,26 @@ _Avoid_: example, sample, evidence.
 **Refused** vs **unverified**:
 Distinct states. **Refused** means the toolchain reached a documented boundary and explicitly declined to discharge the claim (yellow signal in LSP). **Unverified** means the claim has not yet been attempted. Silent fallback between them is not allowed — see the "Refuse Rather Than Pretend" principle.
 
+**Mutation analysis**:
+The adversarial instrument that measures a declaration's **distinguishing power**: derive **variants** of its executable logic and observe whether the verification surface tells them apart. Detects under-constraint (verifications that fail to pin behavior), never wrong-constraint — an assertion transcribed from flawed output distinguishes variants perfectly. See [ADR-0019](docs/adr/0019-mutation-analysis-native-model.md).
+_Avoid_: mutation testing, anti-tautology engine (verify rows are not tests; the claim is a lower bound, not a proof).
+
+**Variant**:
+A program derived from the source by one deliberate semantic edit at an executable code root — an operator swap, a rounding-mode flip, a rejection-kind substitution. Carries a new Logic Hash by construction. Generated only from executable logic, never from specification expressions (verify/proof/conjecture rows, `example` values, tag arguments).
+_Avoid_: mutant (reserve Stryker vocabulary for export seams).
+
+**Distinguished** / **indistinguishable** (variant):
+A variant is **distinguished** when the toolchain separates it from the original — a valid oracle row fails, a defect surfaces, or semantic analysis rejects it (the last reported as its own kind). An **indistinguishable variant** is one no valid oracle row separates from the original: concrete evidence that a declaration's verification surface under-constrains its logic.
+_Avoid_: killed, survived, surviving mutant.
+
+**Oracle** (of a variant):
+The verify rows entitled to judge a variant — those whose expression closure excludes the edited symbol. Entangled rows are disqualified per variant and counted; a subject whose rows are all disqualified has **no independent oracle**, itself a reported finding.
+_Avoid_: test suite, killing tests.
+
+**Equivalent variant**:
+A variant proved — over the declared input domain, including defect-freedom side-conditions — to compute the same function as the original, and excluded from distinguishing-power measurement with a certificate. Encoder refusal of the equivalence check leaves the variant **indistinguishable** (its equivalence merely unassessed), never silently equivalent.
+_Avoid_: equivalent mutant.
+
 **Logic Hash**:
 The semantic identity of a named top-level declaration (function, shape, entity, projection, union, …) — a content hash over its normalized AST (locations, comments, and doc-comments stripped), folded across its transitive call-closure. Two declarations with the same Logic Hash have identical executable logic. Computed per declaration (`LogicHasher.ComputeTargetHashes` keys every named declaration as `Module.Decl`), so the targeting key covers transition and projection verifies — which group under their owning shape / entity / projection — not just function verifies. Reused for Replay Tokens (language-reference §6.7), as the proof-cache currency key, and as the LSP affected-verify targeting key (#276) — a verify re-runs iff its target declaration's transitive Logic Hash changed.
 _Avoid_: checksum, fingerprint (reserve "trace fingerprint" for the distinct runtime-execution hash).

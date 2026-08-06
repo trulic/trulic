@@ -200,8 +200,11 @@ public class AliasWalkConvergenceTests
                     + "ResolveContainerShape, whose destination is a type carrying TYPE ARGUMENTS, "
                     + "not a variant domain"),
             ["src/Trulic.Compiler/Analysis/UfcsRewriter.cs"] =
-                (2, 3, "routes through the owner; its own remaining walk reports the primitive-alias "
-                    + "unwrap DEPTH and never resolves a domain"),
+                (2, 4, "routes through the owner; its own remaining walk reports the primitive-alias "
+                    + "unwrap DEPTH and never resolves a domain. The fourth domain lookup is "
+                    + "VariantValueUnionType's single-hop DomainOf — a variant-VALUE head "
+                    + "(`Channel.RowFailure`) is checked against the visible domain index "
+                    + "directly and never walks an alias chain (an alias-named head declines)"),
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
                 (2, 6, "routes the union half of ResolveSubjectDomain through the owner; its two "
                     + "remaining walks — the no-module-set exhaustiveness fallback and the "

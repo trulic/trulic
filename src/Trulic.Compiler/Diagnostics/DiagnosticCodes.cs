@@ -215,6 +215,19 @@ public static class DiagnosticCodes
     /// </summary>
     public const string ProofRefusedDefectReachable = "TRULIC3016";
 
+    /// <summary>
+    /// Mutation analysis (`compile mutate`, ADR-0019) derived a variant of a
+    /// public declaration's logic that no valid oracle row separated from the
+    /// original — an <em>indistinguishable variant</em>, concrete evidence
+    /// that the declaration's verification surface under-constrains its
+    /// logic. The message renders the edit as a source-level diff (before →
+    /// after, with its span) plus the oracle rows that ran and passed.
+    /// Default severity <c>warning</c>; overridable per the band-3 rules in
+    /// <c>ConfigSeverityPolicy.trulic</c> — an under-constraint finding is an
+    /// obligation signal, not a soundness floor.
+    /// </summary>
+    public const string IndistinguishableMutationVariant = "TRULIC3017";
+
     // Transition warnings (TRULIC2xxx)
     public const string TransitionNotExhaustive = "TRULIC2011";
 

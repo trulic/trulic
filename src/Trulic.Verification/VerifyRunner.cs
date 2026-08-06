@@ -2,8 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
-using System.Runtime.CompilerServices;
 using System.Runtime.Loader;
 using System.Threading;
 using Trulic.Compiler.Analysis;
@@ -163,42 +161,26 @@ public static class VerifyRunner
         }
         if (HasErrors(diagnostics)) return MakeRun(Array.Empty<VerificationResult>());
 
-        // Phase 3: Emit C# (domain + manifests), then ingest the host C#
-        // implementations bound to any extern module (ADR-0005) so the bodies
-        // compile alongside the emitted partial declarations.
-        var sources = VerificationPipeline.EmitAll(parsedModules, modulePaths, config, out branchTables);
-        var implSources = VerificationPipeline.CollectExternImplSources(
-            parsedModules, modulePaths, out var implDiagnostics, out var implHintNames);
-        sources.AddRange(implSources);
-        AddDiagnostics(null, implDiagnostics);
-        if (HasErrors(diagnostics)) return MakeRun(Array.Empty<VerificationResult>());
-
-        // Phase 4: Compile in-memory and load the resulting assembly into a
-        // collectible AssemblyLoadContext so repeated runs (LSP, watch mode,
-        // long-lived hosts) don't accumulate in the default ALC. The purity
-        // gate (TRULIC3011) runs over the extern impl trees before execution.
+        // Phases 3–6 are the promoted ExecutionStage (ADR-0019 §Layout):
+        // emit C# (domain + manifests + extern impl ingest, ADR-0005),
+        // compile in-memory into a collectible AssemblyLoadContext (purity
+        // gate TRULIC3011 over the impl trees), discover the manifest, and
+        // execute — the cold runner selects every entry (no filter). The
+        // stage owns the ALC lifecycle: unload always, and discovery +
+        // execution stay off this stack frame (NoInlining) so the JIT can't
+        // keep loaded-ALC references alive past Unload.
         var references = VerificationPipeline.BuildReferences();
-        var (assembly, loadContext, compileDiagnostics) = VerificationPipeline.CompileInMemory(
-            sources, references, cancellationToken, implHintNames);
-        AddDiagnostics(null, compileDiagnostics);
-        if (assembly is null || loadContext is null || HasErrors(diagnostics))
+        var fragment = ExecutionStage.Run(
+            parsedModules, modulePaths, config, references,
+            entryFilter: null,
+            cancellationToken,
+            loadContextObserver: alc => __LoadContextCreatedForTests?.Invoke(alc));
+        branchTables = fragment.BranchTables;
+        AddDiagnostics(null, fragment.Diagnostics);
+        if (!fragment.Executed || HasErrors(diagnostics))
             return MakeRun(Array.Empty<VerificationResult>());
 
-        __LoadContextCreatedForTests?.Invoke(loadContext);
-
-        IReadOnlyList<VerificationResult> results;
-        try
-        {
-            // Phase 5 + 6: Discover manifest entries and execute. Kept in a
-            // NoInlining helper so the JIT doesn't keep loaded-ALC references
-            // alive on the RunFiles stack frame past Unload (otherwise the
-            // collectible ALC can't actually be reclaimed by GC).
-            results = DiscoverAndExecute(assembly, cancellationToken);
-        }
-        finally
-        {
-            loadContext.Unload();
-        }
+        IReadOnlyList<VerificationResult> results = fragment.Results;
 
         // Phase 7: TRULIC3005 runtime check. The analyzer guarantees there
         // are at least RequiredDistinctTraces verify rows per function; the
@@ -292,15 +274,6 @@ public static class VerifyRunner
             map[key] = r;
         }
         return map;
-    }
-
-
-    [MethodImpl(MethodImplOptions.NoInlining)]
-    private static IReadOnlyList<VerificationResult> DiscoverAndExecute(
-        Assembly assembly, CancellationToken cancellationToken)
-    {
-        var entries = ManifestLoader.DiscoverEntries(assembly);
-        return VerificationExecutor.Run(entries, cancellationToken);
     }
 
     private static bool HasErrors(IEnumerable<CompilerDiagnostic> diagnostics) =>
