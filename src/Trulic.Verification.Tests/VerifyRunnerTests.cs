@@ -107,6 +107,58 @@ public class VerifyRunnerTests : IDisposable
     }
 
     [Fact]
+    public void FoldSeedWidth_InARowValue_CompilesAndVerifies()
+    {
+        // Fold-seed width in a verify-row value: `([1, 2, 3].fold(0, …)) == 6`
+        // failed HOST compile — the list literal pins `TrulicList.Of<long>`
+        // (55775a9) but the bare integer seed fixed TAccumulate=int against
+        // the `long` elements (CS0266/CS1662). The row input is targeted at
+        // the parameter's declared scalar, so EmitCoerced pins the seed width:
+        // `long` for the Integer rows (negated seed included, 322cbf0's
+        // shape family), `decimal` for the Decimal row. The hole row is the
+        // differential: Verified must mean the row RAN and agreed, so the
+        // identical shape with a wrong expected value must report Failed.
+        WriteSource("test.trulic", """
+            module Test.FoldSeed
+
+            pure Identity(n: Integer): Integer
+              verify "folded seeds" {
+                ([1, 2, 3].fold(0, acc => x => acc + x)) == 6
+                ([5, 10].fold(-3, acc => x => acc + x)) == 12
+              }
+            {
+              return n;
+            }
+
+            pure MissedIdentity(n: Integer): Integer
+              verify "hole" {
+                ([1, 2, 3].fold(0, acc => x => acc + x)) == 7
+              }
+            {
+              return n;
+            }
+
+            pure PassThrough(d: Decimal): Decimal
+              verify "decimal folded seed" {
+                ([1.5, 2.5].fold(0, acc => x => acc + x)) == 4.0
+              }
+            {
+              return d;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.Equal(4, run.Results.Count);
+        var byState = run.Results.GroupBy(r => r.State).ToDictionary(g => g.Key, g => g.Count());
+        Assert.Equal(3, byState[VerificationState.Verified]);
+        Assert.Equal(1, byState[VerificationState.Failed]);
+        Assert.Equal(2, byState.Count);
+        var failed = Assert.Single(run.Results, r => r.State == VerificationState.Failed);
+        Assert.Contains("MissedIdentity", failed.EntryName, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void UnannotatedLet_FromVariantValue_Verifies_And_Still_Distinguishes_A_Hole()
     {
         // Owner-level differential for the variant-value typing widening
