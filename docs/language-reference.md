@@ -3667,8 +3667,8 @@ The claim is deliberately modest: a machine-checked, **empirical lower bound on 
 | Distinguished (by analysis) | The type system rejected the variant — evidence about the types, not the rows | no |
 | Indistinguishable | No valid oracle row separated the variant — the under-constraint finding | yes |
 | No independent oracle | Every candidate row was entangled with the edited declaration | no |
-| Unassessed | The run was lost to infrastructure, or the equivalence encoder refused | no |
-| Equivalent | SMT proved variant ≡ original over the declared domain (defect-freedom deltas included), excluded with a certificate | no |
+| Unassessed | The run was lost to infrastructure (compile failure, wall-clock expiry) | no |
+| Equivalent | SMT proved variant ≡ original over the declared domain (defect-freedom deltas included), excluded with a certificate. A **refused** equivalence check does not soften anything: the variant stays indistinguishable — in the denominator and gateable — with only its equivalence marked unassessed | no |
 
 The **denominator** column is the distinguishing-power population; a ratio over it may print as context, but it is never a gate. An **indistinguishable variant on a public declaration** additionally surfaces as `TRULIC3017` (warning band, overridable in `trulic.json`), rendered as a source-level diff with its span, the edit (before → after), and the count of oracle rows that ran and passed.
 
