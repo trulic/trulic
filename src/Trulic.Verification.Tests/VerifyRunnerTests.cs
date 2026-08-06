@@ -65,6 +65,60 @@ public class VerifyRunnerTests : IDisposable
     }
 
     [Fact]
+    public void UnannotatedLet_FromVariantValue_Verifies_And_Still_Distinguishes_A_Hole()
+    {
+        // Owner-level differential for the variant-value typing widening
+        // (ExpressionTypes / UfcsRewriter): `let c = Channel.RowFailure` now
+        // types, so the match over it qualifies and the rows EXECUTE — and
+        // `Verified` must mean proved, not merely typed, so the same fixture
+        // narrowed to leave a real hole (a row asserting the wrong value)
+        // must report Failed through the identical pipeline.
+        WriteSource("test.trulic", """
+            module Test.LetVariant
+
+            union Channel {
+              RowFailure
+              Defect(Code: Integer)
+            }
+
+            pure Classify(flag: Boolean): Integer
+              verify "classified" {
+                (true) == 1
+                (false) == 7
+              }
+            {
+              let c = if (flag) { Channel.RowFailure } else { Channel.Defect(7) };
+              return match c {
+                RowFailure => 1
+                Defect(code) => code
+              };
+            }
+
+            pure Misclassify(flag: Boolean): Integer
+              verify "hole" {
+                (true) == 2
+              }
+            {
+              let c = if (flag) { Channel.RowFailure } else { Channel.Defect(7) };
+              return match c {
+                RowFailure => 1
+                Defect(code) => code
+              };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.Equal(3, run.Results.Count);
+        var byState = run.Results.GroupBy(r => r.State).ToDictionary(g => g.Key, g => g.Count());
+        Assert.Equal(2, byState[VerificationState.Verified]);
+        Assert.Equal(1, byState[VerificationState.Failed]);
+        Assert.Equal(2, byState.Count);
+        var failed = Assert.Single(run.Results, r => r.State == VerificationState.Failed);
+        Assert.Contains("Misclassify", failed.EntryName, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Negative_Expected_Literal_Yields_Verified_Result()
     {
         // Regression: a negated numeric literal on the expected side parses
