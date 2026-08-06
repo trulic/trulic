@@ -48,10 +48,12 @@ namespace Trulic.Compiler.Analysis;
 /// (<see cref="ExpressionTypes.ResolveDeclaredType"/>) over the scope
 /// <see cref="BoundSites"/> threads, so a <c>let</c> rebinding, a lambda
 /// parameter, or an arm payload binding is honoured rather than shadowed by the
-/// root's parameter of the same name. Where the subject does not type — a call
-/// result (<c>match Id(evt)</c>), an un-annotated <c>let</c> — the analyzer
-/// stays SILENT, and such a module still passes <c>compile check</c> and emits
-/// the CS8121 this code exists to replace. An ALIAS-typed subject
+/// root's parameter of the same name — and a call result types by the callee's
+/// declared return type (#603). Where the subject does not type — a
+/// generic-returning or ambiguous callee, a <c>let</c> whose initializer is
+/// itself untypeable — the analyzer stays SILENT, and such a module still
+/// passes <c>compile check</c> and emits the CS8121 this code exists to
+/// replace. An ALIAS-typed subject
 /// (<c>type EvA: Ev</c>) is no longer in that set: it resolves through its
 /// chain to the union it renames, matching the value rule (TRULIC2099) now that
 /// #620 makes alias-typed subjects lower. It never infers the subject's union

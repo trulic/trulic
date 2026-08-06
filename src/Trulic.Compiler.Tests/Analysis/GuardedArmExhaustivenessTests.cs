@@ -1482,13 +1482,16 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
-    public void VariantConstructionSubject_IsNotMistakenForACall()
+    public void VariantConstructionSubject_TypesAsItsUnion_NotAsACall()
     {
         // `Status.Draft(1)` is a CallExpr whose target is a qualified path, but
         // it constructs a VARIANT — there is no function to read a return type
-        // from, so the subject declines rather than resolving to something
-        // arbitrary. Silence here is the honest answer, not a certification.
-        Assert.Empty(GuardedArmErrors("""
+        // from. The variant-value widening types it as the UNION it belongs to,
+        // so the guarded, non-total match over it (Cancelled uncovered, Active
+        // guarded) is DIAGNOSED. Were the subject mistaken for a call it would
+        // stay untyped — `Status.Draft` names no function — and this fixture
+        // would go silent, so the fire also pins the disambiguation.
+        var errors = GuardedArmErrors("""
             module Test.Guarded
             union Status {
               Draft(N: Integer)
@@ -1501,7 +1504,9 @@ public class GuardedArmExhaustivenessTests
                 Active when p => "a"
               };
             }
-            """));
+            """);
+        var error = Assert.Single(errors);
+        Assert.Contains("Status.Draft(1)", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

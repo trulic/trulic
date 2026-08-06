@@ -195,4 +195,86 @@ public class VariantValueTypingTests
         var let = (Compiler.Ast.LetStatement)TrulicParser.ParseStatement("let c = Channel.RowFailure;");
         Assert.Equal("Channel", ExpressionTypes.InferLetType(let, EmptyScope, analysis));
     }
+
+    // -----------------------------------------------------------------------
+    // COMPOSITION with call-return typing (#603). `Union.Variant(…)` and
+    // `Qualifier.Function(…)` are the same syntactic shape, so the two
+    // widenings share one CallExpr entry and must agree on who answers:
+    // exactly one index may claim a spelling, the head being a value in scope
+    // re-binds the whole reference, and a double claim declines.
+    // -----------------------------------------------------------------------
+
+    private const string LibSource = """
+        module Test.Lib
+
+        union Status {
+          Idle
+          Busy
+        }
+
+        pure StatusOf(n: Integer): Status {
+          return Status.Idle;
+        }
+        """;
+
+    private static string? ResolveWithLib(
+        string consumerSource, string expression, IReadOnlyDictionary<string, string>? scope = null)
+    {
+        var consumer = TrulicParser.Parse(consumerSource);
+        var lib = TrulicParser.Parse(LibSource);
+        var analysis = ModuleAnalysis.Build(consumer, [consumer, lib]);
+        return ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression(expression), scope ?? EmptyScope, analysis);
+    }
+
+    [Fact]
+    public void QualifiedImportedFunctionCall_TypesAsTheCalleesDeclaredReturn()
+    {
+        // The head is neither a value in scope nor a union claiming the next
+        // segment, so the spelling is a function's — under the import's last
+        // segment and under the full module path alike (#603).
+        const string consumer = """
+            module Test.Consumer
+
+            import Test.Lib
+            """;
+        Assert.Equal("Status", ResolveWithLib(consumer, "Lib.StatusOf(1)"));
+        Assert.Equal("Status", ResolveWithLib(consumer, "Test.Lib.StatusOf(1)"));
+    }
+
+    [Fact]
+    public void SpellingClaimedByBothAVariantAndAnImportedFunction_Declines()
+    {
+        // A visible union `Lib` declares `StatusOf` AND the import qualifier
+        // `Lib` indexes a function `StatusOf`: two live readings with
+        // different types. The resolver declines rather than pick one.
+        const string consumer = """
+            module Test.Consumer
+
+            import Test.Lib
+
+            union Lib {
+              StatusOf(N: Integer)
+            }
+            """;
+        Assert.Null(ResolveWithLib(consumer, "Lib.StatusOf(1)"));
+    }
+
+    [Fact]
+    public void QualifiedCallWithHeadInScope_KeepsItsMemberPathMeaning()
+    {
+        // `Lib.StatusOf(1)` with `Lib` bound to a VALUE is a member-path
+        // (UFCS) spelling — the head re-binds the whole reference, so the
+        // imported `Test.Lib.StatusOf`'s return type must not answer for it.
+        const string consumer = """
+            module Test.Consumer
+
+            import Test.Lib
+            """;
+        var scope = new Dictionary<string, string>(System.StringComparer.Ordinal)
+        {
+            ["Lib"] = "Integer",
+        };
+        Assert.Null(ResolveWithLib(consumer, "Lib.StatusOf(1)", scope));
+    }
 }

@@ -81,12 +81,21 @@ internal static class ExpressionTypes
                 return cur;
             }
             case CallExpr { Target: QualifiedIdentifierExpr ct } when !scope.ContainsKey(ct.Parts[0]):
-                // A payload variant CONSTRUCTION (`Status.Ready(1)`) denotes a
-                // value of the UNION, exactly as the nullary VALUE spelling
-                // does — same positive determination, same declines. Any other
-                // call shape (an alias-qualified function call, a head that is
-                // a value) stays untyped exactly as before.
-                return VariantValueUnion(ct.Parts, analysis);
+            {
+                // One syntactic shape, two readings: a payload variant
+                // CONSTRUCTION (`Status.Ready(1)`) denotes a value of the
+                // UNION, exactly as the nullary VALUE spelling does — same
+                // positive determination, same declines — while a QUALIFIED
+                // FUNCTION CALL (`Lib.StatusOf(n)`) denotes the callee's
+                // declared return type (#603). Exactly one index may claim
+                // the spelling; when both do (a visible union `Lib` declaring
+                // `StatusOf` beside an import qualifier `Lib` carrying a
+                // function `StatusOf`) the reference is ambiguous and the
+                // resolver declines rather than pick a reading.
+                var union = VariantValueUnion(ct.Parts, analysis);
+                var callee = analysis.CallReturnTypeName(ct);
+                return union is null ? callee : callee is null ? union : null;
+            }
             case BinaryExpr { Operator: "+" or "-" or "*" } b:
             {
                 var leftBase = BaseTypeOf(b.Left, scope, analysis);
@@ -108,10 +117,16 @@ internal static class ExpressionTypes
             case CallExpr call:
                 // The callee's DECLARED return type. Null for anything that is
                 // not a resolvable, non-generic, unambiguous function spelling —
-                // including a variant construction (`Status.Draft(1)`), whose
-                // value type is the union rather than the written path, and an
-                // intrinsic.
-                return analysis.CallReturnTypeName(call.Target);
+                // an intrinsic, a computed callee. A QUALIFIED target reaching
+                // here has its head bound as a VALUE in scope (the case above
+                // took every other one), so the path is a member path — a UFCS
+                // spelling — and the head re-binds the whole reference: the
+                // qualified function index must NOT answer for it (the binder
+                // rule: a dotted name is a member path exactly when its head is
+                // a value).
+                return call.Target is QualifiedIdentifierExpr
+                    ? null
+                    : analysis.CallReturnTypeName(call.Target);
             case ConstructExpr ctor:
                 // A construction's declared type is the one the author WROTE —
                 // `Doc { … }` denotes a `Doc`. Typed only when the name

@@ -456,10 +456,36 @@ public class UnknownVariantPatternTests
     [Fact]
     public void UnpinnableSubject_StaysSilent_NeverGuessesTheUnion()
     {
-        // The subject is a call result, so no declared type pins its union.
-        // Per the #598 rule the analyzer must not infer it from the arm names —
-        // which is the ONLY thing that could make a claim here.
+        // The subject is a GENERIC-returning call, which the binder declines
+        // to type (#603 indexes only non-generic returns), so no declared type
+        // pins its union. Per the #598 rule the analyzer must not infer it
+        // from the arm names — which is the ONLY thing that could make a
+        // claim here.
         Assert.Empty(Analyze("""
+            module Q
+            union Shape {
+              Point
+            }
+            pure Pick(n: Integer): Option<Shape> {
+              return Some(Shape.Point);
+            }
+            pure A(n: Integer): Integer {
+              return match Pick(n) {
+                Bogus => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void CallResultSubject_PinsByTheCalleesDeclaredReturn_AndRefusesAnUnknownPattern()
+    {
+        // The positive twin: a NON-generic callee's declared return type pins
+        // the subject's union (#603) — the type is READ, never inferred from
+        // the arm names — so a pattern no union declares is refused instead of
+        // reaching codegen as a raw host error.
+        var diag = Assert.Single(Analyze("""
             module Q
             union Shape {
               Point
@@ -474,6 +500,10 @@ public class UnknownVariantPatternTests
               };
             }
             """));
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diag.Code);
+        Assert.Contains("Bogus", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("'Shape'", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("Pick(n)", diag.Message, StringComparison.Ordinal);
     }
 
     // -----------------------------------------------------------------------

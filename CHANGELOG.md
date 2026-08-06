@@ -113,7 +113,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   unresolvable callee, a name two visible modules claim with different return
   types, a generic return type (`Option<T>`, `Result<T, E>`), a division, a
   lambda parameter and an untypeable `let` initializer all stay untyped and the
-  rule declines — over-firing a non-overridable error is the worse failure. The
+  rule declines — over-firing a non-overridable error is the worse failure.
+  Composes with the variant-value widening on the shared syntactic shape:
+  `Union.Variant(…)` and `Qualifier.Function(…)` are the same CallExpr
+  spelling, so exactly one index may claim it — a spelling both a visible
+  union's variant and an imported function answer to declines, and a qualified
+  head bound as a value in scope keeps its member-path meaning. The
   twin fixtures (`Sm` vs `Bg`, identical but for one type name) are pinned in
   both directions as the regression guard against reintroducing inference.
   Three adjacent analyzers inherit the same evidence and now judge what they
