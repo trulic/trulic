@@ -111,8 +111,8 @@ SHA, PR states, agent lists, holds): state lives in the tracking file alone, so
 a fire after the plan advanced can't act on two conflicting versions of it.
 
 ```
-Reconcile <plan/phase>, per <tracking-file path> — READ IT FIRST; it is the
-only source of state (open PRs, agents, holds, base).
+Reconcile <plan name>, per <tracking-file path> — READ IT FIRST; it is the
+only source of state (phase, open PRs, agents, holds, base).
 Process: (1) poll each open PR's CI; if all checks green + findings addressed +
 mergeable-clean → squash-merge + unsubscribe. (2) new bot finding or real CI failure
 → triage (real→delegate owning agent test-first→push→**re-request bots on the new
