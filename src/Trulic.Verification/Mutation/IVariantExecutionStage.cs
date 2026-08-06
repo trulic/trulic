@@ -1,0 +1,73 @@
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+using Trulic.Compiler.Ast;
+using Trulic.Runtime.Verification;
+using Trulic.Verification.Internal;
+
+namespace Trulic.Verification.Mutation;
+
+/// <summary>
+/// The per-variant execution seam of <see cref="MutationRunner"/> — one
+/// substituted module set in, one <see cref="ExecutionStage.RunFragment"/>
+/// out. Extracted as an interface per the concurrency test-seam rule
+/// (<see cref="IIncrementalDriver"/> precedent): a gated fake can hold a
+/// variant run mid-flight, so cancel-mid-run, dispose-drains, and no-stall
+/// are assertable deterministically without Roslyn in the loop — and an
+/// invocation counter can pin that an analysis-rejected or unreached
+/// variant is never compiled.
+/// </summary>
+internal interface IVariantExecutionStage
+{
+    /// <summary>One-shot emit → compile → load → execute over the variant's
+    /// substituted module set, running only the entries the filter selects.</summary>
+    ExecutionStage.RunFragment Run(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        Trulic.Compiler.Config.TrulicProjectConfig? config,
+        MetadataReference[] references,
+        Func<VerifyEntry, bool>? entryFilter,
+        CancellationToken cancellationToken);
+}
+
+/// <summary>
+/// Production stage: delegates to <see cref="ExecutionStage.Run"/>, the
+/// shared emit/compile/load/execute orchestration (ADR-0019 §Layout — the
+/// mutation runner is its third caller, not a third hand-rolled pipeline).
+/// The stage never touches the proof cache by construction
+/// (<c>cacheRoot: null</c> is structural: the stage has no cache parameter).
+/// </summary>
+internal sealed class ExecutionStageAdapter : IVariantExecutionStage
+{
+    public ExecutionStage.RunFragment Run(
+        IReadOnlyList<ModuleDecl> modules,
+        IReadOnlyList<string> modulePaths,
+        Trulic.Compiler.Config.TrulicProjectConfig? config,
+        MetadataReference[] references,
+        Func<VerifyEntry, bool>? entryFilter,
+        CancellationToken cancellationToken) =>
+        ExecutionStage.Run(modules, modulePaths, config, references, entryFilter, cancellationToken);
+}
+
+/// <summary>
+/// The variant-enumeration seam: which <see cref="Trulic.Compiler.Analysis.Mutation.MutationVariant"/>s
+/// a module yields. Production is the pure generator; tests substitute a
+/// source to pin runner behaviour on hand-built variants (an
+/// analysis-rejected module, a controlled variant count for the
+/// concurrency contract) that the type-aware generator declines to produce
+/// on legal code.
+/// </summary>
+internal interface IMutationVariantSource
+{
+    IReadOnlyList<Trulic.Compiler.Analysis.Mutation.MutationVariant> VariantsOf(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules);
+}
+
+/// <summary>Production variant source: <see cref="Trulic.Compiler.Analysis.Mutation.MutationVariantGenerator"/>.</summary>
+internal sealed class GeneratorVariantSource : IMutationVariantSource
+{
+    public IReadOnlyList<Trulic.Compiler.Analysis.Mutation.MutationVariant> VariantsOf(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules) =>
+        Trulic.Compiler.Analysis.Mutation.MutationVariantGenerator.Generate(module, allModules);
+}

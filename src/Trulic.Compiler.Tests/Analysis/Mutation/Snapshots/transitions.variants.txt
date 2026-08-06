@@ -1,0 +1,4 @@
+variants: 3
+Probe.MutationTransitions.Door @26:15-26:23 RelationalSwap `<=` -> `<`
+Probe.MutationTransitions.Door @26:32-26:54 RejectionKindSwap `DoorError.TooHeavy(kg)` -> `DoorError.TooWide(kg)`
+Probe.MutationTransitions.Door @27:24-27:30 ArithmeticSwap `+` -> `-`

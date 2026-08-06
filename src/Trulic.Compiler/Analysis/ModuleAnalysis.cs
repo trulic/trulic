@@ -777,6 +777,21 @@ internal sealed class ModuleAnalysis
             : null;
 
     /// <summary>
+    /// Whether a VISIBLE union or error named <paramref name="unionName"/>
+    /// declares a variant named <paramref name="variantName"/> — the positive
+    /// evidence that a two-segment value (<c>Channel.RowFailure</c>) or
+    /// construction target (<c>Status.Ready(…)</c>) denotes a variant of that
+    /// union. Reads the owner-keyed payload index, so it covers nullary
+    /// variants (their entry is an empty payload list) and inherits its
+    /// visibility (own + direct imports, selective lists honored) and
+    /// poison-on-conflict rule: a <c>(union, variant)</c> key two same-named
+    /// unions declare with differing payload shapes is removed, so this
+    /// refuses rather than pin either declaration.
+    /// </summary>
+    public bool VisibleUnionDeclaresVariant(string unionName, string variantName) =>
+        _ownerPositionalFieldTypes.ContainsKey((unionName, variantName));
+
+    /// <summary>
     /// Walk the alias chain to the underlying primitive (Integer, Decimal,
     /// Boolean, String, …) so type-mapping and sort-gate decisions don't
     /// silently degrade refined-type aliases to uninterpreted sorts.

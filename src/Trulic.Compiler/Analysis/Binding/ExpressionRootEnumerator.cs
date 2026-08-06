@@ -113,6 +113,21 @@ internal static class ExpressionRootEnumerator
     }
 
     /// <summary>
+    /// The expression roots of ONE verify-shaped row: its subject inputs and
+    /// every form its expectation can take. This is the same enumeration
+    /// <see cref="Enumerate"/> folds into the module-wide set — exposed
+    /// per-assertion so a consumer that needs a single row's expression
+    /// closure (the mutation runner's oracle-entanglement filter) reads it
+    /// from the owner instead of re-deriving the expectation's shape.
+    /// Entanglement is about EVERY expression the row evaluates — a
+    /// <c>rejects</c> payload argument can reference the edited symbol just as
+    /// an input can — so the value-reference restriction
+    /// (<see cref="NonExecutableValueRoots"/>) does not apply here.
+    /// </summary>
+    public static IEnumerable<ExpressionRoot> RootsOf(VerifyAssertion assertion) =>
+        AssertionRoots(new[] { assertion }, EmptyScope, valueReferencesOnly: false);
+
+    /// <summary>
     /// The specification blocks a declaration carries. Every declaration kind
     /// that can hold one has a case; the set is pinned by
     /// <c>BindingWalkConvergenceTests</c>, so a new specification-block owner

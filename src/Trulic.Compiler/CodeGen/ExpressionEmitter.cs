@@ -643,6 +643,21 @@ public static class ExpressionEmitter
                 typedList.Elements.Select(e => EmitCoerced(e, elementType)));
             return $"TrulicList.Of<{elementCs}>({elements})";
         }
+        // Fold seed width — the scalar sibling of the list-literal pin in
+        // EmitList. A seeded fold whose seed is a bare integer literal emits
+        // `Aggregate(0, …)`, whose `int` seed fixes TAccumulate=int against
+        // the receiver's `long`/`decimal` elements (CS0266/CS1662). The
+        // declared scalar this position targets IS the fold's accumulator
+        // type, so pin the seed to its C# width. Only the built-in numeric
+        // scalars determine a width — a constrained alias cannot be resolved
+        // at this altitude and declines; the pin itself fires only on the
+        // integer-literal seed shapes the classifier recognizes (see
+        // EmitAggregateArgs), everything else keeps today's emit.
+        if (value is CallExpr call
+            && targetType is { Name: "Integer" or "Int64" or "Int32" or "Decimal", TypeArgs.Count: 0 })
+        {
+            return EmitCall(call, foldSeedWidth: CommonEmitter.MapType(targetType.Name));
+        }
         return Emit(value);
     }
 
@@ -1097,7 +1112,7 @@ public static class ExpressionEmitter
         ".head", ".firstOrNone"
     };
 
-    private static string EmitCall(CallExpr call)
+    private static string EmitCall(CallExpr call, string? foldSeedWidth = null)
     {
         // `List` compile-time constructors — total, bounded companions to the
         // `[...]` literal (`List.Repeat(item, count)` builds a count-sized list).
@@ -1170,7 +1185,7 @@ public static class ExpressionEmitter
             {
                 var obj = target.Substring(0, target.Length - kvp.Key.Length);
                 var scalarArgs = kvp.Value == ".Aggregate"
-                    ? EmitAggregateArgs(call.Arguments)
+                    ? EmitAggregateArgs(call.Arguments, foldSeedWidth)
                     : args;
                 return string.IsNullOrEmpty(scalarArgs)
                     ? $"{obj}{kvp.Value}()"
@@ -1202,7 +1217,20 @@ public static class ExpressionEmitter
         return $"{target}({args})";
     }
 
-    private static string EmitAggregateArgs(IReadOnlyList<AstNode> arguments)
+    /// <summary>
+    /// Emits <c>Aggregate</c> arguments, uncurrying the trailing lambda.
+    /// When a targeted position determined the accumulator width
+    /// (<paramref name="seedWidth"/>, set by <see cref="EmitCoerced"/> for the
+    /// built-in numeric scalars), a seeded fold's integer-literal seed —
+    /// negation included, the same shapes
+    /// <c>ManifestEmitter.LiteralCastType</c> coerces (322cbf0) and
+    /// <see cref="EmitList"/> pins for list elements — is cast to that width,
+    /// so the bare-<c>int</c> seed cannot fix TAccumulate against
+    /// <c>long</c>/<c>decimal</c> elements. Any other seed declines: a
+    /// decimal literal already carries the <c>m</c> suffix, and a non-literal
+    /// seed carries its own declared type.
+    /// </summary>
+    private static string EmitAggregateArgs(IReadOnlyList<AstNode> arguments, string? seedWidth)
     {
         var parts = new string[arguments.Count];
         for (var i = 0; i < arguments.Count; i++)
@@ -1211,6 +1239,8 @@ public static class ExpressionEmitter
                 ? EmitUncurriedBinaryLambda(lam)
                 : Emit(arguments[i]);
         }
+        if (seedWidth is not null && arguments.Count == 2 && IsIntegerLiteralShaped(arguments[0]))
+            parts[0] = $"({seedWidth})({parts[0]})";
         return string.Join(", ", parts);
     }
 
@@ -1714,11 +1744,36 @@ public static class ExpressionEmitter
         return $"new {typeName}({string.Join(", ", assignments)})";
     }
 
+    /// <summary>
+    /// Emits an UNTARGETED list literal (a targeted one goes through
+    /// <see cref="EmitCoerced"/>, which pins the declared element type). A
+    /// literal whose elements are all integer literals must carry Trulic's
+    /// <c>Integer</c> width explicitly: <c>TrulicList.Of(1, 2)</c> infers
+    /// <c>TrulicList&lt;int&gt;</c>, while every element position Trulic
+    /// declares for it is <c>long</c> — a verify-row value like
+    /// <c>[1, 2].map(x =&gt; x * 2)</c> then lands an
+    /// <c>ImmutableList&lt;int&gt;</c> against a <c>TrulicList&lt;long&gt;</c>
+    /// parameter (CS1503). The element classification reuses the shapes
+    /// <c>ManifestEmitter.LiteralCastType</c> coerces for scalars — an integer
+    /// literal, negated or not; decimal literals already carry the <c>m</c>
+    /// suffix, and any other element mix keeps today's inference.
+    /// </summary>
     private static string EmitList(ListExpr list)
     {
         var elements = string.Join(", ", list.Elements.Select(Emit));
+        if (list.Elements.Count > 0 && list.Elements.All(IsIntegerLiteralShaped))
+            return $"TrulicList.Of<long>({elements})";
         return $"TrulicList.Of({elements})";
     }
+
+    // An integer literal, seen through numeric negation — the same shapes
+    // ManifestEmitter.LiteralCastType classifies (322cbf0's precedent).
+    private static bool IsIntegerLiteralShaped(AstNode element) => element switch
+    {
+        LiteralExpr { Kind: LiteralKind.Integer } => true,
+        UnaryExpr { Operator: "-", Operand: LiteralExpr { Kind: LiteralKind.Integer } } => true,
+        _ => false,
+    };
 
     /// <summary>
     /// Maps a Trulic rounding-mode keyword to its <c>TrulicRounding</c> enum

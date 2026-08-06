@@ -287,6 +287,73 @@ public class CollectionMapIntrinsicsE2ETests
         Assert.Equal(10, result);
     }
 
+    [Fact]
+    public void Fold_IntegerLiteralSeed_OverIntegerList_CompilesAndExecutes()
+    {
+        // Fold-seed width: `xs.fold(0, …)` over List<Integer> emitted
+        // `Aggregate(0, …)` — the bare `int` seed fixed TAccumulate=int
+        // against `long` elements, failing HOST compile (CS0266/CS1662).
+        // The declared Integer return targets the seed at `long` through
+        // EmitCoerced, the scalar sibling of the untargeted list-literal
+        // width pin (55775a9).
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Sum(items: List<Integer>): Integer
+            {
+              return items.fold(0, acc => x => acc + x);
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "Sum");
+        var input = TrulicList.Of(1L, 2L, 3L);
+        var result = (long)method.Invoke(null, [input])!;
+
+        Assert.Equal(6L, result);
+    }
+
+    [Fact]
+    public void Fold_NegatedLiteralSeed_OverIntegerList_CompilesAndExecutes()
+    {
+        // A negated seed parses as UnaryExpr("-", literal) — the same shape
+        // ManifestEmitter.LiteralCastType sees through (322cbf0); the width
+        // pin must see through it too.
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Sum(items: List<Integer>): Integer
+            {
+              return items.fold(-5, acc => x => acc + x);
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "Sum");
+        var input = TrulicList.Of(1L, 2L, 3L);
+        var result = (long)method.Invoke(null, [input])!;
+
+        Assert.Equal(1L, result);
+    }
+
+    [Fact]
+    public void Fold_IntegerLiteralSeed_OverDecimalList_CompilesAndExecutes()
+    {
+        // The Decimal variant: an integer-literal seed in a Decimal fold
+        // fixed TAccumulate=int against `decimal` elements. The declared
+        // Decimal return targets the seed at `decimal`; a decimal-literal
+        // seed needs no pin (it already carries the `m` suffix).
+        var asm = CompileToAssembly("""
+            module Test.Coll
+            pure Total(xs: List<Decimal>): Decimal
+            {
+              return xs.fold(0, acc => x => acc + x);
+            }
+            """);
+
+        var method = GetFunction(asm, "Test.Coll", "Total");
+        var input = TrulicList.Of(1.5m, 2.5m);
+        var result = (decimal)method.Invoke(null, [input])!;
+
+        Assert.Equal(4.0m, result);
+    }
+
     [Theory]
     [InlineData("any")]
     [InlineData("exists")]

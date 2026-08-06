@@ -1,8 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Reflection;
-using System.Runtime.Loader;
 using System.Threading;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
@@ -19,7 +17,8 @@ namespace Trulic.Verification;
 /// Long-lived in-process verification session that powers the LSP live
 /// feedback path (ADR-0004). Owns a warm-state mirror of the workspace's
 /// parsed modules, the transitive Logic-Hash map, and the most recently
-/// loaded assembly + collectible <see cref="AssemblyLoadContext"/>.
+/// loaded <see cref="Internal.ExecutionStage"/> (assembly + collectible
+/// AssemblyLoadContext).
 /// Accepts pre-parsed <see cref="ModuleDecl"/> edit deltas from the LSP
 /// workspace (no double-parsing), recomputes target hashes on every edit,
 /// publishes per-entry <see cref="EntryDescriptor"/> metadata for the
@@ -44,8 +43,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
     private readonly Microsoft.CodeAnalysis.MetadataReference[] _references;
     private readonly string? _cacheRoot;
 
-    private Assembly? _assembly;
-    private AssemblyLoadContext? _loadContext;
+    private ExecutionStage? _stage;
     private bool _stale = true;
 
     // Last-write-time of each bound extern impl `.cs` at the time of the last
@@ -264,40 +262,32 @@ public sealed class IncrementalDriver : IIncrementalDriver
         if (!_stale && ImplFilesChanged())
             _stale = true;
 
-        // Phase B: Emit + Roslyn compile + ALC load when the warm state is
-        // stale. Re-using the assembly across calls is what makes the
-        // steady-state typing case cheap.
+        // Phase B: the ExecutionStage's load half (emit + Roslyn compile +
+        // ALC load) when the warm state is stale. Re-using the loaded stage
+        // across calls is what makes the steady-state typing case cheap.
         if (_stale)
         {
             DisposeLoadContext();
-            var sources = VerificationPipeline.EmitAll(moduleList, pathList);
-            var implSources = VerificationPipeline.CollectExternImplSources(
-                moduleList, pathList, out var implDiagnostics, out var implHintNames);
-            sources.AddRange(implSources);
-            diagnostics.AddRange(implDiagnostics);
-            if (VerificationPipeline.HasErrors(diagnostics))
+            var load = ExecutionStage.Load(
+                moduleList, pathList, config: null, _references, cancellationToken);
+            diagnostics.AddRange(load.Diagnostics);
+            if (load.Stage is null || VerificationPipeline.HasErrors(diagnostics))
                 return new DriverRun(diagnostics, results);
-            var (asm, alc, compileDiagnostics) = VerificationPipeline.CompileInMemory(
-                sources, _references, cancellationToken, implHintNames);
-            diagnostics.AddRange(compileDiagnostics);
-            if (asm is null || alc is null || VerificationPipeline.HasErrors(diagnostics))
-                return new DriverRun(diagnostics, results);
-            _assembly = asm;
-            _loadContext = alc;
+            _stage = load.Stage;
             _stale = false;
             // Snapshot the compiled impl files' mtimes for the next staleness check.
-            _implStamps = implHintNames.ToDictionary(p => p, ImplStamp, StringComparer.Ordinal);
+            _implStamps = load.ImplFiles.ToDictionary(p => p, ImplStamp, StringComparer.Ordinal);
         }
 
         // Phase C: Filter verify entries and execute. Cache short-circuit
         // for verify rows is "the assembly hasn't changed since the last
         // successful run" — covered by the stale flag above.
-        var manifestEntries = ManifestLoader.DiscoverEntries(_assembly!);
+        var manifestEntries = _stage!.DiscoverManifestEntries();
         var filteredVerify = manifestEntries
             .Where(e => requestedKeys.Contains((e.Name, e.TargetFunction)))
             .ToList();
         if (filteredVerify.Count > 0)
-            results.AddRange(VerificationExecutor.Run(filteredVerify, cancellationToken));
+            results.AddRange(_stage.Execute(filteredVerify, cancellationToken));
 
         // TRULIC3005: the cold VerifyRunner enforces distinct happy-path
         // trace coverage after executing verifies; mirror it here so the
@@ -387,7 +377,7 @@ public sealed class IncrementalDriver : IIncrementalDriver
                 if (witnessEntries.Count > 0)
                 {
                     witnessResults = new List<VerificationResult>(results);
-                    witnessResults.AddRange(VerificationExecutor.Run(witnessEntries, cancellationToken));
+                    witnessResults.AddRange(_stage.Execute(witnessEntries, cancellationToken));
                 }
                 var witnessedVariants = RejectionWitnessIndex.Build(moduleList, witnessResults);
                 DischargeRequestedModuleVcs(verifiedProofs, witnessedVariants);
@@ -680,11 +670,10 @@ public sealed class IncrementalDriver : IIncrementalDriver
 
     private void DisposeLoadContext()
     {
-        if (_loadContext is not null)
+        if (_stage is not null)
         {
-            _loadContext.Unload();
-            _loadContext = null;
-            _assembly = null;
+            _stage.Dispose();
+            _stage = null;
         }
     }
 

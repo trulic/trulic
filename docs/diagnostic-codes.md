@@ -144,6 +144,7 @@
 | TRULIC3014 | ExternMissingTestVectors |
 | TRULIC3015 | ProofDischargeTimedOut |
 | TRULIC3016 | ProofRefusedDefectReachable |
+| TRULIC3017 | IndistinguishableMutationVariant |
 
 ## 4xxx — Configuration (trulic.json)
 

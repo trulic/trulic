@@ -833,9 +833,9 @@ public class UnknownVariantPatternTests
     //
     // The widening is OBSERVABLE, not bookkeeping: a `proof` row's `forall`
     // binding carries a declared type, so a pattern there types positively and
-    // both refusals reach it. Verify inputs and example values are reached too
-    // but stay silent for a separate, filed reason (#646) — asserted below with
-    // the diagnosis, so the two causes are not conflated.
+    // both refusals reach it. Verify inputs and example values are reached too,
+    // and since #646 landed (a variant VALUE subject types as its union) the
+    // refusal fires on those surfaces as well — asserted below.
     // -----------------------------------------------------------------------
 
     private static string ProofModule(string armSet) => $$"""
@@ -887,13 +887,14 @@ public class UnknownVariantPatternTests
     }
 
     [Fact]
-    public void VerifyInputAndExampleValue_AreWalked_ButTheirSubjectsDoNotType()
+    public void VerifyInputAndExampleValue_TypeAVariantValueSubject_AndRefuseAnUnknownVariant()
     {
-        // Reached by the walk now, yet silent — because a verify input and an
-        // example value are CLOSED expressions with an empty scope, so the only
-        // way to name a union value in them is a variant literal, and a
-        // variant-literal subject types nowhere (#646).
-        Assert.Empty(Analyze("""
+        // A verify input and an example value are CLOSED expressions with an
+        // empty scope, so the only way to name a union value in them is a
+        // variant literal — which now TYPES as its union (#646:
+        // ExpressionTypes resolves `Status.Draft` to `Status`), so the rule
+        // reaches these surfaces with a typed subject and refuses.
+        var verifyDiag = Assert.Single(Analyze("""
             module Q
             union Status {
               Draft
@@ -907,10 +908,14 @@ public class UnknownVariantPatternTests
               return n;
             }
             """));
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, verifyDiag.Code);
+        Assert.Contains("'Bogus'", verifyDiag.Message, StringComparison.Ordinal);
+        Assert.Contains("'Status'", verifyDiag.Message, StringComparison.Ordinal);
 
         // A ROOTLESS declaration — a shape with examples and no functions —
-        // which CodeRootEnumerator skipped entirely.
-        Assert.Empty(Analyze("""
+        // which CodeRootEnumerator skipped entirely; ExpressionRootEnumerator
+        // reaches it, and the subject now types there too.
+        var exampleDiag = Assert.Single(Analyze("""
             module Q
             union Status {
               Draft
@@ -924,16 +929,18 @@ public class UnknownVariantPatternTests
               }
             }
             """));
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, exampleDiag.Code);
+        Assert.Contains("'Bogus'", exampleDiag.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void VariantValueSubject_IsUntyped_EvenInAWalkedFunctionBody()
+    public void VariantValueSubject_TypesInAWalkedFunctionBody_AndRefusesAnUnknownVariant()
     {
-        // The diagnosis that separates "the walk misses it" from "the subject
-        // cannot be typed": this match IS in a function body the walk has
-        // always visited, and the rule still declines. Same cause as the two
-        // silences above, so extending the walk was never what unblocked them.
-        Assert.Empty(Analyze("""
+        // Retired gap pin (#646): a match whose subject is a variant VALUE
+        // (`match Status.Draft { … }`) now types its subject as the union, so
+        // the unknown-variant refusal fires here exactly as it does over a
+        // parameter-typed subject.
+        var diag = Assert.Single(Analyze("""
             module Q
             union Status {
               Draft
@@ -942,6 +949,31 @@ public class UnknownVariantPatternTests
             pure F(n: Integer): Integer {
               return match Status.Draft {
                 Bogus => 1
+                _ => 0
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diag.Code);
+        Assert.Equal(
+            "Pattern 'Bogus' is not a variant of 'Status' — the declared union of match subject "
+            + "'Status.Draft'. The arm can never match; check the spelling or name a variant of 'Status'.",
+            diag.Message);
+    }
+
+    [Fact]
+    public void VariantValueSubject_WithOnlyDeclaredVariants_StaysSilent()
+    {
+        // The silence twin of the retired gap pins: typing the variant-value
+        // subject must not make a CORRECT match over it diagnose.
+        Assert.Empty(Analyze("""
+            module Q
+            union Status {
+              Draft
+              Active
+            }
+            pure F(n: Integer): Integer {
+              return match Status.Draft {
+                Draft => 1
                 _ => 0
               };
             }

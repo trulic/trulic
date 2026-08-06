@@ -1,0 +1,4 @@
+variants: 3
+Probe.MutationRounding.Split @17:10-17:43 RoundingModeFlip `HalfUp` -> `HalfDown`
+Probe.MutationRounding.Split @11:9-11:18 RelationalSwap `>` -> `>=`
+Probe.MutationRounding.Split @11:27-11:72 RejectionKindSwap `RoundError.BadParts("parts must be positive")` -> `RoundError.TooManyParts("parts must be positive")`

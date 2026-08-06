@@ -701,7 +701,9 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains(".Aggregate(100, (acc, x) => checked(acc + x))", code);
+        // The return position targets the integer-literal seed at the declared
+        // Integer width (see the fold-seed-width section below).
+        Assert.Contains(".Aggregate((long)(100), (acc, x) => checked(acc + x))", code);
         Assert.DoesNotContain("acc => x =>", code);
     }
 
@@ -721,8 +723,8 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.DoesNotContain(".Aggregate(0, (x, x)", code);
-        Assert.Contains(".Aggregate(0, (@__trulic_unused, x) => checked(x * 2))", code);
+        Assert.DoesNotContain("(x, x)", code);
+        Assert.Contains(".Aggregate((long)(0), (@__trulic_unused, x) => checked(x * 2))", code);
     }
 
     [Fact]
@@ -955,6 +957,125 @@ public class ExpressionEmitterTests
         new EmitStatement(new IdentifierExpr("e", Loc), Loc),
         new IfStatement(new IdentifierExpr("c", Loc), new Block(Array.Empty<AstNode>(), null, Loc), null, Loc),
     };
+
+    // -----------------------------------------------------------------------
+    // Untargeted list literals: an all-integer-literal list pins Trulic's
+    // Integer width (`TrulicList.Of<long>(…)`) — `TrulicList.Of(1, 2)` infers
+    // int and a chained row value then mismatches every long element position
+    // (CS1503). The classification sees through numeric negation (the same
+    // shapes ManifestEmitter.LiteralCastType coerces for scalars); any other
+    // element mix declines and keeps today's inference.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("[1, 2]", "TrulicList.Of<long>(1, 2)")]
+    [InlineData("[-1, 2]", "TrulicList.Of<long>(checked(-(1)), 2)")]
+    public void IntegerListLiteral_PinsLongElementWidth(string literal, string expected)
+    {
+        Assert.Equal(expected, ExpressionEmitter.Emit(TrulicParser.ParseExpression(literal)));
+    }
+
+    [Theory]
+    [InlineData("[1.5, 2.5]", "TrulicList.Of(1.5m, 2.5m)")]
+    [InlineData("[1, 2.5]", "TrulicList.Of(1, 2.5m)")]
+    [InlineData("[\"a\"]", "TrulicList.Of(\"a\")")]
+    [InlineData("[x, 2]", "TrulicList.Of(x, 2)")]
+    [InlineData("[]", "TrulicList.Of()")]
+    public void NonIntegerListLiteral_KeepsTodaysInference(string literal, string expected)
+    {
+        Assert.Equal(expected, ExpressionEmitter.Emit(TrulicParser.ParseExpression(literal)));
+    }
+
+    // -----------------------------------------------------------------------
+    // Fold seed width: the scalar sibling of the list-literal pin above. A
+    // bare integer-literal seed emits as `int` and fixes Aggregate's
+    // TAccumulate=int against the receiver's `long`/`decimal` elements
+    // (CS0266/CS1662). In targeted positions EmitCoerced pins the seed to the
+    // declared scalar's C# width; the classification sees through numeric
+    // negation (322cbf0's shapes). Anything else — a non-literal seed, a
+    // decimal literal (already width-correct via its `m` suffix), an
+    // unresolvable target, an untargeted position (the accumulator width is
+    // not determined by the seed alone: `List<Int32>` folds legally
+    // accumulate at `int`) — declines and keeps today's emit.
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    [InlineData("Integer", "(long)(0)")]
+    [InlineData("Int64", "(long)(0)")]
+    [InlineData("Int32", "(int)(0)")]
+    [InlineData("Decimal", "(decimal)(0)")]
+    public void FoldIntegerLiteralSeed_TargetedReturn_PinsDeclaredScalarWidth(string declared, string seed)
+    {
+        var source = $$"""
+            module Test.Expr
+            pure Fn(items: List<{{declared}}>): {{declared}}
+            {
+              return items.fold(0, acc => x => acc + x);
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains($".Aggregate({seed}, (acc, x) => checked(acc + x))", code);
+    }
+
+    [Fact]
+    public void FoldNegatedLiteralSeed_TargetedReturn_PinsDeclaredScalarWidth()
+    {
+        var source = """
+            module Test.Expr
+            pure Fn(items: List<Integer>): Integer
+            {
+              return items.fold(-5, acc => x => acc + x);
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains(".Aggregate((long)(checked(-(5))), (acc, x) => checked(acc + x))", code);
+    }
+
+    [Theory]
+    [InlineData("items.fold(seed, acc => x => acc + x)", "Integer", ".Aggregate(seed, (acc, x) => checked(acc + x))")]
+    [InlineData("items.fold(0.5, acc => x => acc + x)", "Decimal", ".Aggregate(0.5m, (acc, x) => checked(acc + x))")]
+    public void FoldNonPinnableSeed_TargetedReturn_KeepsTodaysEmit(string call, string declared, string expected)
+    {
+        var source = $$"""
+            module Test.Expr
+            pure Fn(items: List<{{declared}}>, seed: {{declared}}): {{declared}}
+            {
+              return {{call}};
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains(expected, code);
+    }
+
+    [Fact]
+    public void FoldIntegerLiteralSeed_UntargetedPosition_Declines()
+    {
+        // Plain Emit has no declared accumulator width to pin to — and the
+        // seed alone does not determine one (`List<Int32>` folds legally
+        // accumulate at `int`), so an untargeted seed keeps today's emit.
+        var emitted = ExpressionEmitter.Emit(
+            TrulicParser.ParseExpression("items.fold(0, acc => x => acc + x)"));
+
+        Assert.Equal("items.Aggregate(0, (acc, x) => checked(acc + x))", emitted);
+    }
+
+    [Fact]
+    public void FoldIntegerLiteralSeed_UnresolvableTargetName_Declines()
+    {
+        // EmitCoerced cannot resolve a constrained alias to its base scalar
+        // (no alias chains at this altitude) — decline, keep today's emit.
+        var emitted = ExpressionEmitter.EmitCoerced(
+            TrulicParser.ParseExpression("items.fold(0, acc => x => acc + x)"),
+            TypeRef.Simple("Money"));
+
+        Assert.Equal("items.Aggregate(0, (acc, x) => checked(acc + x))", emitted);
+    }
 
     [Fact]
     public void CanEmit_False_ForExprStatementWrappingNonExpression()

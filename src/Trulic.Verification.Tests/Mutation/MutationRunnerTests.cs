@@ -1,0 +1,620 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using Microsoft.CodeAnalysis;
+using Trulic.Compiler.Analysis.Mutation;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
+using Trulic.Runtime.Verification;
+using Trulic.Verification.Internal;
+using Trulic.Verification.Mutation;
+using Xunit;
+
+namespace Trulic.Verification.Tests.Mutation;
+
+/// <summary>
+/// End-to-end contract of <see cref="MutationRunner"/> over real baselines:
+/// the differential pair (a weak verify surface leaves a variant
+/// indistinguishable; one added row distinguishes it), oracle-closure
+/// disqualification and the no-independent-oracle finding, the
+/// analysis-rejection gate (never compiled, pinned through the stage-seam
+/// counter), defect classification, the coverage pre-filter's exact
+/// selection, and run determinism.
+/// </summary>
+public sealed class MutationRunnerTests : IDisposable
+{
+    private readonly string _tempDir;
+
+    public MutationRunnerTests()
+    {
+        _tempDir = Path.Combine(Path.GetTempPath(), "trulic-mutrun-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(_tempDir);
+    }
+
+    public void Dispose()
+    {
+        try { Directory.Delete(_tempDir, recursive: true); }
+        catch (IOException) { /* best-effort */ }
+        catch (UnauthorizedAccessException) { /* best-effort */ }
+    }
+
+    /// <summary>Write sources, run the full baseline pipeline, and assert the
+    /// baseline gate accepts it (which subsumes analysis-clean: the gate
+    /// refuses on any error diagnostic).</summary>
+    private MutationBaseline Baseline(params string[] sources)
+    {
+        var paths = new List<string>();
+        foreach (var source in sources)
+        {
+            var path = Path.Combine(_tempDir, Guid.NewGuid().ToString("N") + ".trulic");
+            File.WriteAllText(path, source);
+            paths.Add(path);
+        }
+        var result = MutationBaseline.Run(paths);
+        Assert.True(result.IsOk, result.IsError ? result.Error.ToString() : "");
+        return result.Value;
+    }
+
+    /// <summary>Production stage wrapped with an invocation counter, so a
+    /// test can pin that a classified-without-compiling variant never reached
+    /// emit/compile/execute.</summary>
+    private sealed class CountingStage : IVariantExecutionStage
+    {
+        private readonly ExecutionStageAdapter _inner = new();
+        private int _invocations;
+
+        public int Invocations => Volatile.Read(ref _invocations);
+
+        public ExecutionStage.RunFragment Run(
+            IReadOnlyList<ModuleDecl> modules,
+            IReadOnlyList<string> modulePaths,
+            Trulic.Compiler.Config.TrulicProjectConfig? config,
+            MetadataReference[] references,
+            Func<VerifyEntry, bool>? entryFilter,
+            CancellationToken cancellationToken)
+        {
+            Interlocked.Increment(ref _invocations);
+            return _inner.Run(modules, modulePaths, config, references, entryFilter, cancellationToken);
+        }
+    }
+
+    // ---- (a) the differential pair -------------------------------------------
+
+    private const string WeakGrade = """
+        module Probe.MutationWeak
+
+        pure Grade(n: Integer): Integer
+          verify "graded" {
+            (5) == 0
+            (20) == 1
+          }
+        {
+          if (n < 10) {
+            return 0;
+          }
+          return 1;
+        }
+        """;
+
+    private const string StrongGrade = """
+        module Probe.MutationWeak
+
+        pure Grade(n: Integer): Integer
+          verify "graded" {
+            (5) == 0
+            (20) == 1
+            (10) == 1
+          }
+        {
+          if (n < 10) {
+            return 0;
+          }
+          return 1;
+        }
+        """;
+
+    [Fact]
+    public void DifferentialPair_OneAddedRow_FlipsTheSameVariantFromIndistinguishableToDistinguished()
+    {
+        using var runner = new MutationRunner();
+
+        var weak = runner.Run(Baseline(WeakGrade));
+        var weakVariant = Assert.Single(weak.Variants);
+        Assert.Equal(MutationOp.RelationalSwap, weakVariant.Variant.Op);
+        Assert.Equal("<", weakVariant.Variant.Original);
+        Assert.Equal("<=", weakVariant.Variant.Replacement);
+        Assert.Equal(MutationVariantOutcome.Indistinguishable, weakVariant.Outcome);
+        Assert.True(weakVariant.SiteReached);
+        Assert.Equal(2, weakVariant.ExecutedRowCount);
+        Assert.True(weakVariant.CountsInDenominator);
+        Assert.Equal(2, weak.EffectiveOracleSize);
+        Assert.Equal(1, weak.IndistinguishableCount);
+        Assert.Equal(0, weak.DistinguishedCount);
+
+        var strong = runner.Run(Baseline(StrongGrade));
+        var strongVariant = Assert.Single(strong.Variants);
+        // The SAME edit — operator, spelling, site — now separated by the
+        // boundary row: the feature's own verification-outcome-flip differential.
+        Assert.Equal(weakVariant.Variant.Op, strongVariant.Variant.Op);
+        Assert.Equal(weakVariant.Variant.Original, strongVariant.Variant.Original);
+        Assert.Equal(weakVariant.Variant.Replacement, strongVariant.Variant.Replacement);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, strongVariant.Outcome);
+        Assert.Equal(3, strongVariant.ExecutedRowCount);
+        Assert.Equal(1, strong.DistinguishedCount);
+        Assert.Equal(0, strong.IndistinguishableCount);
+    }
+
+    // ---- (b) oracle closure ---------------------------------------------------
+
+    [Fact]
+    public void OracleClosure_RowsReferencingTheMutatedShape_AreDisqualifiedAndCounted()
+    {
+        // Lamp's executable logic (its check, its rejection kind) is mutated
+        // while two function rows reference Lamp — one in its input
+        // construction, one on its expected side. Both are disqualified; the
+        // shape's own transition row is the test, not entanglement, and stays.
+        const string source = """
+            module Probe.MutationClosure
+
+            union LampState {
+              On
+              Off
+            }
+
+            error LampError {
+              TooBright(Level: Integer)
+              TooDim(Level: Integer)
+            }
+
+            shape Lamp {
+              State: LampState
+              Level: Integer
+              check Level <= 100 rejects LampError.TooBright(Level)
+
+              example Dim {
+                State: LampState.Off
+                Level: 10
+              }
+
+              transitions on State {
+                TurnOn() {
+                  Off => On
+                }
+
+                verify "turns on" {
+                  TurnOn(Lamp.Dim) is { State: LampState.On }
+                }
+              }
+            }
+
+            pure Brightness(lamp: Lamp): Integer
+              verify "brightness" {
+                (Lamp { State: LampState.Off, Level: 10 }) == 10
+              }
+            {
+              return lamp.Level;
+            }
+
+            pure MakeLamp(level: Integer): Lamp
+              verify "made" {
+                (10) == Lamp { State: LampState.Off, Level: 10 }
+              }
+            {
+              return Lamp { State: LampState.Off, Level: level };
+            }
+            """;
+        using var runner = new MutationRunner();
+        var report = runner.Run(Baseline(source));
+
+        // Lamp's two variants: the check's relational swap and the
+        // rejection-kind swap (TooBright → TooDim, identical payloads).
+        Assert.Equal(2, report.Variants.Count);
+        Assert.All(report.Variants, v =>
+        {
+            Assert.Equal("Probe.MutationClosure.Lamp", v.Variant.TargetFqn);
+            // Brightness' input construction and MakeLamp's expected side
+            // both reference Lamp: disqualified and counted. The transition
+            // row (subject == mutated declaration) remains the oracle.
+            Assert.Equal(2, v.DisqualifiedRowCount);
+            Assert.Equal(1, v.OracleRowCount);
+            Assert.Equal(1, v.ExecutedRowCount);
+            // Dim's level (10) sits on neither edited boundary, so the kept
+            // row agrees — honest under-constraint evidence.
+            Assert.Equal(MutationVariantOutcome.Indistinguishable, v.Outcome);
+        });
+    }
+
+    [Fact]
+    public void OracleClosure_RowWhoseExpectedSideCallsTheMutatedHelper_IsDisqualifiedAndCounted()
+    {
+        const string source = """
+            module Probe.MutationHelperCall
+
+            pure Bump(n: Integer): Integer
+              verify "bumped" {
+                (3) == 4
+              }
+            {
+              return n + 1;
+            }
+
+            pure Twice(n: Integer): Integer
+              verify "twice" {
+                (3) == Bump(4)
+              }
+            {
+              return Bump(Bump(n));
+            }
+            """;
+        using var runner = new MutationRunner();
+        var report = runner.Run(Baseline(source));
+
+        // The only mutable site is Bump's `+`. Twice's row is entangled (its
+        // expected side calls Bump) and is disqualified; Bump's own row is
+        // the test, not entanglement — it stays, judges, and fails.
+        var variant = Assert.Single(report.Variants);
+        Assert.Equal("Probe.MutationHelperCall.Bump", variant.Variant.TargetFqn);
+        Assert.Equal(1, variant.DisqualifiedRowCount);
+        Assert.Equal(1, variant.OracleRowCount);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, variant.Outcome);
+    }
+
+    [Fact]
+    public void OracleClosure_RowWhoseRejectsSideNamesTheMutatedHelper_IsDisqualifiedAndCounted()
+    {
+        // Entanglement is judged over EVERY expression a row carries — the
+        // `rejects` payload included. The undefined-reference analyzer's
+        // value-reference restriction (#636 withholds a row's rejects form
+        // from `NonExecutableValueRoots`, because there a dotted name is an
+        // error NAME) must not leak into `ExpressionRootEnumerator.RootsOf`:
+        // for the oracle closure a rejects payload naming the mutated helper
+        // is a mirroring judge like any other, and the row is disqualified.
+        // Route's BODY calls Bump so its rows are candidate judges for Bump's
+        // variant (subject reach walks executable logic only — verify blocks
+        // are skipped by the Logic Hash surface); the rejects row's ONLY
+        // row-expression reference to Bump is its rejects payload.
+        const string source = """
+            module Probe.MutationRejectsEntangled
+
+            error RouteError {
+              Bad(Code: Integer)
+            }
+
+            pure Bump(n: Integer): Integer
+              verify "bumped" {
+                (3) == 4
+              }
+            {
+              return n + 1;
+            }
+
+            pure Route(n: Integer): Integer
+              rejects RouteError
+              check n >= 0 rejects RouteError.Bad(n)
+              verify "route" {
+                (0) == 0
+                (-1) rejects RouteError.Bad(Bump(-2))
+              }
+            {
+              return Bump(n) - 1;
+            }
+            """;
+        var baseline = Baseline(source);
+        Assert.Equal(0, baseline.RefusedVerifyRowCount);
+        Assert.Equal(3, baseline.EffectiveOracleSize);
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+
+        // Bump's `+` variant: Bump's own row is the test and stays (and
+        // fails: 3 - 1 != 4); Route's `(0) == 0` row carries no Bump
+        // reference and stays; Route's rejects row names Bump ONLY inside
+        // its rejects payload and is disqualified.
+        var bumpVariant = Assert.Single(
+            report.Variants,
+            v => v.Variant.TargetFqn == "Probe.MutationRejectsEntangled.Bump");
+        Assert.Equal(1, bumpVariant.DisqualifiedRowCount);
+        Assert.Equal(2, bumpVariant.OracleRowCount);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, bumpVariant.Outcome);
+    }
+
+    [Fact]
+    public void OracleClosure_EveryEntitledRowEntangled_ClassifiesNoIndependentOracle()
+    {
+        // Wallet has no rows of its own (no transitions), and the only row
+        // reaching it constructs a Wallet in its input — the mirroring
+        // tautology: mutate the check and the would-be judge is disqualified.
+        const string source = """
+            module Probe.MutationEntangled
+
+            error WalletError {
+              Negative(Amount: Integer)
+              Excessive(Amount: Integer)
+            }
+
+            shape Wallet {
+              Balance: Integer
+              check Balance >= 0 rejects WalletError.Negative(Balance)
+              check Balance <= 1000 rejects WalletError.Excessive(Balance)
+            }
+
+            pure Spend(w: Wallet, amount: Integer): Integer
+              verify "spend" {
+                (Wallet { Balance: 10 }, 3) == 7
+              }
+            {
+              return w.Balance - amount;
+            }
+            """;
+        using var runner = new MutationRunner();
+        var report = runner.Run(Baseline(source));
+
+        var byOutcome = report.Variants
+            .GroupBy(v => v.Outcome)
+            .ToDictionary(g => g.Key, g => g.ToList());
+
+        // Wallet variants: two relational swaps + two rejection-kind swaps,
+        // all with the one reaching row disqualified.
+        var noOracle = byOutcome[MutationVariantOutcome.NoIndependentOracle];
+        Assert.Equal(4, noOracle.Count);
+        Assert.All(noOracle, v =>
+        {
+            Assert.Equal("Probe.MutationEntangled.Wallet", v.Variant.TargetFqn);
+            Assert.Equal(1, v.DisqualifiedRowCount);
+            Assert.Equal(0, v.OracleRowCount);
+            Assert.Equal(0, v.ExecutedRowCount);
+            Assert.False(v.CountsInDenominator);
+        });
+
+        // Spend's own arithmetic variant is judged by Spend's own row.
+        var distinguished = Assert.Single(byOutcome[MutationVariantOutcome.DistinguishedByRowFailure]);
+        Assert.Equal("Probe.MutationEntangled.Spend", distinguished.Variant.TargetFqn);
+        Assert.Equal(5, report.Variants.Count);
+    }
+
+    // ---- (c) analysis rejection ----------------------------------------------
+
+    private sealed class FixedVariantSource : IMutationVariantSource
+    {
+        private readonly IReadOnlyList<MutationVariant> _variants;
+
+        public FixedVariantSource(params MutationVariant[] variants) => _variants = variants;
+
+        public IReadOnlyList<MutationVariant> VariantsOf(
+            ModuleDecl module, IReadOnlyList<ModuleDecl> allModules) => _variants;
+    }
+
+    [Fact]
+    public void AnalysisRejectedVariant_IsDistinguishedByAnalysis_AndNeverCompiled()
+    {
+        var baseline = Baseline(WeakGrade);
+
+        // A hand-built variant whose module the analyzer rejects (undefined
+        // identifier). The type-aware generator declines such edits on legal
+        // code, so the gate is pinned through the variant-source seam.
+        var (broken, parseDiagnostics) = TrulicParser.TryParse("""
+            module Probe.MutationWeak
+
+            pure Grade(n: Integer): Integer
+              verify "graded" {
+                (5) == 0
+                (20) == 1
+              }
+            {
+              if (n < ghost) {
+                return 0;
+              }
+              return 1;
+            }
+            """);
+        Assert.NotNull(broken);
+        Assert.DoesNotContain(parseDiagnostics,
+            d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
+
+        var injected = new MutationVariant(
+            broken!, "Probe.MutationWeak.Grade", MutationOp.RelationalSwap,
+            new SourceLocation(9, 7), null, "10", "ghost");
+        var stage = new CountingStage();
+        using var runner = new MutationRunner(stage, new FixedVariantSource(injected));
+
+        var report = runner.Run(baseline);
+
+        var variant = Assert.Single(report.Variants);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, variant.Outcome);
+        Assert.Equal(0, variant.ExecutedRowCount);
+        Assert.False(variant.SiteReached);
+        // Excluded from the distinguishing-power denominator, and the stage
+        // seam proves the variant was never emitted, compiled, or executed.
+        Assert.False(variant.CountsInDenominator);
+        Assert.Equal(0, report.DenominatorSize);
+        Assert.Equal(0, report.DistinguishedCount);
+        Assert.Equal(0, stage.Invocations);
+    }
+
+    // ---- (d) defect introduction ---------------------------------------------
+
+    [Fact]
+    public void DefectIntroducingVariant_IsDistinguishedByDefect()
+    {
+        // `-` → `+` at Int64.MaxValue overflows the checked runtime integer:
+        // a defect the original never had, surfaced by the row as Unverified
+        // with the exception — the ByDefect channel.
+        const string source = """
+            module Probe.MutationDefect
+
+            pure Nudge(n: Integer): Integer
+              verify "nudged" {
+                (9223372036854775807) == 9223372036854775806
+              }
+            {
+              return n - 1;
+            }
+            """;
+        using var runner = new MutationRunner();
+        var report = runner.Run(Baseline(source));
+
+        var variant = Assert.Single(report.Variants);
+        Assert.Equal(MutationOp.ArithmeticSwap, variant.Variant.Op);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByDefect, variant.Outcome);
+        Assert.Equal(1, variant.ExecutedRowCount);
+        Assert.True(variant.CountsInDenominator);
+        Assert.Equal(1, report.DistinguishedCount);
+    }
+
+    [Fact]
+    public void GeneratedVariantTheAnalyzerRejects_IsDistinguishedByAnalysis_AndNeverCompiled()
+    {
+        // The `>` → `>=` swap on the division guard breaks the TRULIC2053
+        // division-safety guarantee: a REAL generated variant the type system
+        // itself distinguishes, statically, before any compile. The `/` → `*`
+        // swap in the then-arm stays a plain row failure — and only the (4.0)
+        // row reaches the division, so exactly one stage run happens.
+        const string source = """
+            module Probe.MutationGuard
+
+            pure Share(n: Decimal): Decimal
+              verify "share" {
+                (0.0) == 0.0
+                (4.0) == 25.0
+              }
+            {
+              if (n > 0.0) {
+                return 100.0 / n;
+              }
+              return 0.0;
+            }
+            """;
+        var stage = new CountingStage();
+        using var runner = new MutationRunner(stage);
+        var report = runner.Run(Baseline(source));
+
+        Assert.Equal(2, report.Variants.Count);
+        var byOp = report.Variants.ToDictionary(v => v.Variant.Op);
+
+        var relational = byOp[MutationOp.RelationalSwap];
+        Assert.Equal(MutationVariantOutcome.DistinguishedByAnalysis, relational.Outcome);
+        Assert.Equal(0, relational.ExecutedRowCount);
+        Assert.False(relational.CountsInDenominator);
+
+        var arithmetic = byOp[MutationOp.ArithmeticSwap];
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, arithmetic.Outcome);
+        Assert.Equal(1, arithmetic.ExecutedRowCount);
+
+        // Only the arithmetic variant was ever compiled and executed.
+        Assert.Equal(1, stage.Invocations);
+        Assert.Equal(1, report.DenominatorSize);
+        Assert.Equal(1, report.DistinguishedCount);
+    }
+
+    // ---- (i) coverage pre-filter ---------------------------------------------
+
+    [Fact]
+    public void CoveragePreFilter_ClassifiesUnreachedSitesWithoutCompiling_AndSelectsCoveringRows()
+    {
+        // One row, taking the then-arm only. Variants: the condition swap
+        // (outside any outcome span → both, i.e. the one, row selected), the
+        // then-arm swap (reached by the row), and the else-arm swap (reached
+        // by nothing — classified Indistinguishable with zero executions).
+        const string source = """
+            module Probe.MutationCoverage
+
+            pure Step(n: Integer): Integer
+              verify "step" {
+                (1) == 2
+              }
+            {
+              if (n > 0) {
+                return n + 1;
+              } else {
+                return n - 1;
+              }
+            }
+            """;
+        var stage = new CountingStage();
+        using var runner = new MutationRunner(stage);
+        var report = runner.Run(Baseline(source));
+
+        Assert.Equal(3, report.Variants.Count);
+        var byOriginal = report.Variants.ToDictionary(v => v.Variant.Original, StringComparer.Ordinal);
+
+        var condition = byOriginal[">"];
+        Assert.Equal(MutationVariantOutcome.Indistinguishable, condition.Outcome);
+        Assert.True(condition.SiteReached);
+        Assert.Equal(1, condition.ExecutedRowCount);
+
+        var thenArm = byOriginal["+"];
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, thenArm.Outcome);
+        Assert.True(thenArm.SiteReached);
+        Assert.Equal(1, thenArm.ExecutedRowCount);
+
+        var elseArm = byOriginal["-"];
+        Assert.Equal(MutationVariantOutcome.Indistinguishable, elseArm.Outcome);
+        Assert.False(elseArm.SiteReached);
+        Assert.Equal(0, elseArm.ExecutedRowCount);
+        Assert.Equal(1, elseArm.OracleRowCount);
+
+        // Exactly the two reached variants were compiled and executed.
+        Assert.Equal(2, stage.Invocations);
+    }
+
+    // ---- (h) determinism ------------------------------------------------------
+
+    [Fact]
+    public void TwoRuns_ProduceIdenticalOrderingAndOutcomes()
+    {
+        var baseline = Baseline(
+            """
+            module Probe.MutationDetA
+
+            pure Share(n: Decimal): Decimal
+              verify "share" {
+                (0.0) == 0.0
+                (4.0) == 25.0
+              }
+            {
+              if (n > 0.0) {
+                return 100.0 / n;
+              }
+              return 0.0;
+            }
+            """,
+            """
+            module Probe.MutationDetB
+
+            pure Step(n: Integer): Integer
+              verify "step" {
+                (1) == 2
+              }
+            {
+              if (n > 0) {
+                return n + 1;
+              } else {
+                return n - 1;
+              }
+            }
+            """);
+
+        static List<string> Render(MutationRunReport report) => report.Variants
+            .Select(v => string.Join("|",
+                v.Variant.TargetFqn,
+                v.Variant.Location.Line, v.Variant.Location.Column,
+                v.Variant.Op, v.Variant.Original, v.Variant.Replacement,
+                v.Outcome, v.OracleRowCount, v.DisqualifiedRowCount,
+                v.ExecutedRowCount, v.SiteReached))
+            .ToList();
+
+        using var first = new MutationRunner();
+        using var second = new MutationRunner();
+        var a = Render(first.Run(baseline, new MutationRunOptions { MaxDegreeOfParallelism = 4 }));
+        var b = Render(second.Run(baseline, new MutationRunOptions { MaxDegreeOfParallelism = 1 }));
+
+        Assert.Equal(5, a.Count);
+        Assert.Equal(a, b);
+
+        // Ordering is module order, then site location.
+        var moduleOrder = a.Select(line => line.Split('|')[0]).ToList();
+        Assert.Equal(moduleOrder.OrderBy(
+            m => m == "Probe.MutationDetA.Share" ? 0 : 1).ToList(), moduleOrder);
+    }
+}

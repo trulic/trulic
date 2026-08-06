@@ -1,0 +1,282 @@
+using System.Text;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Analysis.Mutation;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+using Trulic.Compiler.Tests.Syntax;
+
+namespace Trulic.Compiler.Tests.Analysis.Mutation;
+
+/// <summary>
+/// Golden structural pinning of the mutation generator, per operator class:
+/// every variant a fixture yields is dumped — subject FQN, source span, edit
+/// operator, and the before/after fragment — and compared against a committed
+/// golden, so a variant that appears, disappears, moves, or changes shape is a
+/// visible diff, never a silent drift. Regenerate intentionally with
+/// <c>UPDATE_GOLDENS=1</c>.
+/// <para>
+/// Each fixture is asserted ANALYSIS-CLEAN first: mutation runs on programs
+/// the pipeline would verify, so a fixture the analyzer rejects would pin
+/// behavior over an input production never reaches.
+/// </para>
+/// </summary>
+public class MutationVariantGoldenTests
+{
+    private static readonly string SnapshotsDir = Path.Combine(
+        GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "Analysis", "Mutation", "Snapshots");
+
+    // ---- Fixtures, one per operator-class emphasis ----------------------------
+
+    private const string OperatorsFixture = """
+        module Probe.MutationOperators
+
+        pure Classify(a: Integer, b: Integer): Boolean
+          verify "classified" {
+            (20, 3) == true
+            (7, 7) == false
+          }
+        {
+          return a + b > 10 && a * b < 100 || a - b == 0;
+        }
+
+        pure Cap(flag: Boolean, n: Decimal): Decimal
+          verify "capped" {
+            (false, 4.0) == 0.0
+            (true, 4.0) == 6.0
+          }
+        {
+          if (!flag) {
+            return 0.0;
+          }
+          return n * 3.0 / 2.0;
+        }
+        """;
+
+    private const string RoundingFixture = """
+        module Probe.MutationRounding
+
+        error RoundError {
+          BadParts(Reason: String)
+          TooManyParts(Reason: String)
+          Weird
+        }
+
+        pure Split(total: Decimal, parts: Integer): Decimal
+          rejects RoundError
+          check parts > 0 rejects RoundError.BadParts("parts must be positive")
+          verify "splits" {
+            (10.00, 4) == 2.50
+            (10.00, 0) rejects RoundError.BadParts
+          }
+        {
+          return total / parts rounded HalfUp to 2;
+        }
+        """;
+
+    private const string RejectsFixture = """
+        module Probe.MutationRejects
+
+        error PayError {
+          Empty
+          Late
+          Bad(Amount: Decimal)
+          Wrong(Amount: Decimal)
+        }
+
+        pure Take(amount: Decimal): Decimal
+          rejects PayError
+          verify "taken" {
+            (50.0) == 50.0
+            (0.0) rejects PayError.Empty
+            (200.0) rejects PayError.Bad
+          }
+        {
+          if (amount <= 0.0) {
+            reject PayError.Empty;
+          }
+          if (amount > 100.0) {
+            reject PayError.Bad(amount);
+          }
+          return amount;
+        }
+        """;
+
+    private const string TableFixture = """
+        module Probe.MutationTable
+
+        union Tier {
+          Basic
+          Silver
+          Gold
+          Custom(Label: String)
+        }
+
+        pure PickTier(n: Integer): Tier
+          verify "tiers" {
+            (150) == Tier.Gold
+            (50) == Tier.Silver
+            (5) == Tier.Basic
+          }
+        {
+          return table (n) {
+            (>= 100) => Tier.Gold
+            (>= 10) => Tier.Silver
+            (_) => Tier.Basic
+          };
+        }
+
+        pure IsBig(n: Integer): Boolean
+          verify "sized" {
+            (20) == true
+            (5) == false
+          }
+        {
+          return table (n) {
+            (> 10) => true
+            (_) => false
+          };
+        }
+        """;
+
+    private const string TransitionsFixture = """
+        module Probe.MutationTransitions
+
+        union DoorState {
+          Open
+          Closed
+          Locked
+        }
+
+        error DoorError {
+          TooHeavy(Kg: Integer)
+          TooWide(Kg: Integer)
+        }
+
+        shape Door {
+          State: DoorState
+          Weight: Integer
+
+          example Openish {
+            State: DoorState.Open
+            Weight: 1
+          }
+
+          transitions on State {
+            Close(kg: Integer) {
+              Open => Closed
+                check kg <= 50 rejects DoorError.TooHeavy(kg)
+                with { Weight: kg + 1 }
+            }
+
+            verify "closes" {
+              Close(Door.Openish, 10) is { State: DoorState.Closed }
+              Close(Door.Openish, 60) rejects DoorError.TooHeavy
+            }
+          }
+        }
+        """;
+
+    [Theory]
+    [InlineData("operators", OperatorsFixture)]
+    [InlineData("rounding", RoundingFixture)]
+    [InlineData("rejects", RejectsFixture)]
+    [InlineData("table", TableFixture)]
+    [InlineData("transitions", TransitionsFixture)]
+    public void Variants_MatchGolden(string fixture, string source)
+    {
+        var module = ParseAnalysisClean(source);
+        var variants = MutationVariantGenerator.Generate(module);
+
+        GoldenFile.AssertMatches(
+            Path.Combine(SnapshotsDir, fixture + ".variants.txt"),
+            Render(variants),
+            $"Mutation variant drift for fixture '{fixture}'.");
+    }
+
+    /// <summary>
+    /// Every variant's module must actually DIFFER from the original — an
+    /// identity "variant" (the <c>_ =&gt; op</c> fall-through failure class) is
+    /// a program no oracle could ever distinguish, reported as a finding about
+    /// the user's rows when the defect is ours.
+    /// </summary>
+    [Theory]
+    [InlineData(OperatorsFixture)]
+    [InlineData(RoundingFixture)]
+    [InlineData(RejectsFixture)]
+    [InlineData(TableFixture)]
+    [InlineData(TransitionsFixture)]
+    public void EveryVariantModule_DiffersFromTheOriginal(string source)
+    {
+        var module = ParseAnalysisClean(source);
+        var originalDump = AstDump.Render(module);
+
+        var variants = MutationVariantGenerator.Generate(module);
+        Assert.NotEmpty(variants);
+        foreach (var variant in variants)
+        {
+            Assert.NotSame(module, variant.Module);
+            Assert.NotEqual(originalDump, AstDump.Render(variant.Module));
+        }
+        // And generation itself never mutated the input: the original module
+        // still dumps identically.
+        Assert.Equal(originalDump, AstDump.Render(module));
+    }
+
+    [Theory]
+    [InlineData(OperatorsFixture)]
+    [InlineData(RoundingFixture)]
+    [InlineData(RejectsFixture)]
+    [InlineData(TableFixture)]
+    [InlineData(TransitionsFixture)]
+    public void Generation_IsDeterministic(string source)
+    {
+        var module = ParseAnalysisClean(source);
+        var first = Render(MutationVariantGenerator.Generate(module));
+        var second = Render(MutationVariantGenerator.Generate(module));
+        Assert.Equal(first, second);
+    }
+
+    [Fact]
+    public void EveryVariant_CarriesAPopulatedSourceLocation()
+    {
+        var module = ParseAnalysisClean(OperatorsFixture);
+        var variants = MutationVariantGenerator.Generate(module);
+        Assert.NotEmpty(variants);
+        foreach (var variant in variants)
+        {
+            Assert.True(variant.Location.Line >= 1, $"unpopulated line for {variant.Op}");
+            Assert.True(variant.Location.Column >= 1, $"unpopulated column for {variant.Op}");
+            Assert.StartsWith("Probe.MutationOperators.", variant.TargetFqn, StringComparison.Ordinal);
+        }
+    }
+
+    // ---- Harness --------------------------------------------------------------
+
+    internal static ModuleDecl ParseAnalysisClean(string source)
+    {
+        var module = TrulicParser.Parse(source);
+        var result = SemanticAnalyzer.Analyze([module]);
+        var errors = result.Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code}: {d.Message}")
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Mutation fixture must be analysis-clean; got:\n" + string.Join("\n", errors));
+        return module;
+    }
+
+    internal static string Render(IReadOnlyList<MutationVariant> variants)
+    {
+        var sb = new StringBuilder();
+        sb.AppendLine($"variants: {variants.Count}");
+        foreach (var v in variants)
+        {
+            var span = v.End is { } end
+                ? $"{v.Location.Line}:{v.Location.Column}-{end.Line}:{end.Column}"
+                : $"{v.Location.Line}:{v.Location.Column}-?";
+            sb.AppendLine($"{v.TargetFqn} @{span} {v.Op} `{v.Original}` -> `{v.Replacement}`");
+        }
+        return sb.ToString();
+    }
+}
