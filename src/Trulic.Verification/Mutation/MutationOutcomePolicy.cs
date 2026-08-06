@@ -124,6 +124,48 @@ internal static class MutationOutcomePolicy
     public static bool CountsInDenominator(Policy.MutationOutcome outcome) =>
         Policy.MutationPolicyFunctions.CountsInDenominator(outcome);
 
+    /// <summary>The `compile mutate` gate-findings count for the selected
+    /// gates (all-indistinguishable and/or the Logic-Hash ratchet).</summary>
+    public static int MutateGateFindings(
+        int indistinguishable, int newIndistinguishable,
+        bool failOnIndistinguishable, bool failOnNew) =>
+        (int)Policy.MutationPolicyFunctions.MutateGateFindings(
+            indistinguishable, newIndistinguishable, failOnIndistinguishable, failOnNew);
+
+    /// <summary>The `compile mutate` process exit code: 2 for a refused
+    /// baseline, 3 for gate findings, 0 otherwise.</summary>
+    public static int MutateExitCode(bool baselineRefused, int gateFindings) =>
+        (int)Policy.MutationPolicyFunctions.MutateExitCode(baselineRefused, gateFindings);
+
+    /// <summary>Whether a variant result surfaces the per-declaration
+    /// contract diagnostic (an indistinguishable variant on a public
+    /// declaration).</summary>
+    public static bool SurfacesContractDiagnostic(
+        MutationVariantOutcome outcome, bool isPublicDeclaration) =>
+        Policy.MutationPolicyFunctions.SurfacesContractDiagnostic(
+            ToPolicy(outcome), isPublicDeclaration);
+
+    /// <summary>The C#-vocabulary outcome translated back onto its policy
+    /// value — the inverse of <see cref="FromPolicy(Policy.MutationOutcome)"/>,
+    /// used where a rendered result re-enters a policy decision.</summary>
+    public static Policy.MutationOutcome ToPolicy(MutationVariantOutcome outcome) => outcome switch
+    {
+        MutationVariantOutcome.DistinguishedByRowFailure =>
+            Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByRowFailure),
+        MutationVariantOutcome.DistinguishedByDefect =>
+            Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByDefect),
+        MutationVariantOutcome.DistinguishedByAnalysis =>
+            Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByAnalysis),
+        MutationVariantOutcome.DistinguishedByProof =>
+            Policy.MutationOutcome.Distinguished(Policy.DistinguishedBy.ByProof),
+        MutationVariantOutcome.Indistinguishable => Policy.MutationOutcome.Indistinguishable,
+        MutationVariantOutcome.NoIndependentOracle => Policy.MutationOutcome.NoIndependentOracle,
+        MutationVariantOutcome.Unassessed => Policy.MutationOutcome.Unassessed,
+        MutationVariantOutcome.EquivalentProved =>
+            Policy.MutationOutcome.Equivalent(Policy.EquivalenceEvidence.Proved),
+        _ => throw new ArgumentOutOfRangeException(nameof(outcome), outcome, "unmapped variant outcome"),
+    };
+
     public static Policy.EquivalenceVerdict ToPolicy(EquivalenceVerdict verdict) => verdict switch
     {
         EquivalenceVerdict.Proved => Policy.EquivalenceVerdict.Proved,

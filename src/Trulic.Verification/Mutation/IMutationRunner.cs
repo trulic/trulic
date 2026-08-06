@@ -31,6 +31,14 @@ internal sealed record MutationRunOptions
     /// never silently Equivalent.
     /// </summary>
     public bool CheckEquivalence { get; init; }
+
+    /// <summary>
+    /// Scope the run to one declaration: only variants whose
+    /// <see cref="Trulic.Compiler.Analysis.Mutation.MutationVariant.TargetFqn"/>
+    /// equals this module-qualified name are assessed. Null (the default)
+    /// assesses every declaration.
+    /// </summary>
+    public string? TargetFqn { get; init; }
 }
 
 /// <summary>

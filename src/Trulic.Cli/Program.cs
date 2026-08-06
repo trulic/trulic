@@ -35,6 +35,11 @@ app.Configure(config =>
             .WithDescription("Run the unified verification runtime over the .trulic source tree (ADR-0002)")
             .WithExample("compile", "verify", "--input", "./domain");
 
+        compile.AddCommand<CompileMutateCommand>("mutate")
+            .WithDescription("Measure the verify surface's distinguishing power: derive variants of the executable logic and report which ones no oracle row separates from the original (ADR-0019)")
+            .WithExample("compile", "mutate", "--input", "./domain")
+            .WithExample("compile", "mutate", "--input", "./domain", "--fail-on-new", "mutation-baseline.json");
+
         compile.AddCommand<CompileCheckCommand>("check")
             .WithDescription("Parse and analyze without executing verifications")
             .WithExample("compile", "check", "--input", "./domain");

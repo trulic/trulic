@@ -779,6 +779,244 @@
           ]
         },
         {
+          "name": "MutateGateFindings",
+          "docs": "How many findings the `compile mutate` gate counts, given the gates the\ncaller selected: `--fail-on indistinguishable` counts every\nindistinguishable variant, the Logic-Hash ratchet (`--fail-on-new`)\ncounts only the indistinguishable variants whose target declaration's\nLogic Hash changed against the stored baseline. Every ratchet finding\nis an indistinguishable variant, so the full gate subsumes the ratchet\nwhen both are selected — a finding is never counted twice. With\nneither selected the run is informational and nothing gates.",
+          "kind": "pure",
+          "returns": "Integer",
+          "params": [
+            {
+              "name": "indistinguishable",
+              "type": "Integer"
+            },
+            {
+              "name": "newIndistinguishable",
+              "type": "Integer"
+            },
+            {
+              "name": "failOnIndistinguishable",
+              "type": "Boolean"
+            },
+            {
+              "name": "failOnNew",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Gate selection",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "3",
+                    "1",
+                    "true",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "3"
+                  }
+                },
+                {
+                  "inputs": [
+                    "3",
+                    "1",
+                    "false",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "1"
+                  }
+                },
+                {
+                  "inputs": [
+                    "3",
+                    "1",
+                    "true",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "3"
+                  }
+                },
+                {
+                  "inputs": [
+                    "3",
+                    "1",
+                    "false",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "MutateExitCode",
+          "docs": "The `compile mutate` process exit code. A refused (non-green) baseline\nis its own failure mode with its own code — the run never measured\nanything, which must not read like a gate failure; gate findings exit\nwith a third code so CI can tell the two apart. Option and input errors\nexit 1 before this decision is ever consulted.",
+          "kind": "pure",
+          "returns": "Integer",
+          "params": [
+            {
+              "name": "baselineRefused",
+              "type": "Boolean"
+            },
+            {
+              "name": "gateFindings",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Mutate exit decision",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "true",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "2"
+                  }
+                },
+                {
+                  "inputs": [
+                    "true",
+                    "3"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "2"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "0"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "0"
+                  }
+                },
+                {
+                  "inputs": [
+                    "false",
+                    "2"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "3"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "SurfacesContractDiagnostic",
+          "docs": "Whether an assessed variant surfaces the per-declaration contract\ndiagnostic (TRULIC3017): only an indistinguishable variant on a public\ndeclaration — the under-constraint finding on an exported surface.\nDistinguished variants are the oracle working; no-oracle, unassessed,\nand proved-equivalent variants carry no under-constraint claim.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "outcome",
+              "type": "MutationOutcome"
+            },
+            {
+              "name": "isPublicDeclaration",
+              "type": "Boolean"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Contract diagnostic surface",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "MutationOutcome.Indistinguishable",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.Indistinguishable",
+                    "false"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.NoIndependentOracle",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.Unassessed",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "MutationOutcome.Equivalent(EquivalenceEvidence.Proved)",
+                    "true"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
           "name": "CountsInDenominator",
           "docs": "Whether an outcome enters the distinguishing-power denominator.\nAnalysis-rejected variants are evidence about the type system, not the\nrows; proved-equivalent variants compute the same function; a variant\nwith no independent oracle, or one lost to infrastructure, asserts\nnothing either way.",
           "kind": "pure",

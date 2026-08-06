@@ -2075,6 +2075,123 @@
       "projections": []
     },
     {
+      "name": "Examples.MutationStrengthened",
+      "isExtern": false,
+      "rationale": "The strengthened half of the mutation-analysis worked pair\n(ADR-0019): the boundary row `(20) == 5` distinguishes the\nrelational variant `>` -> `>=` that\nExamples.MutationUnderConstrained cannot separate — under the\nvariant a 20 kg parcel takes the bulk rate, so the row fails and\nthe oracle has done its job.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "ParcelFee",
+          "docs": "Flat shipping fee: parcels over 20 kg pay the bulk rate.",
+          "kind": "pure",
+          "returns": "Integer",
+          "params": [
+            {
+              "name": "weightKg",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Bulk and standard rates",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "30"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "12"
+                  }
+                },
+                {
+                  "inputs": [
+                    "20"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "5"
+                  }
+                },
+                {
+                  "inputs": [
+                    "10"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "5"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    },
+    {
+      "name": "Examples.MutationUnderConstrained",
+      "isExtern": false,
+      "rationale": "The under-constrained half of the mutation-analysis worked pair\n(ADR-0019). Both verify rows pass — the corpus stays green — but\nneither pins the boundary at exactly 20 kg, so `compile mutate`\nreports the relational variant `>` -> `>=` as indistinguishable:\nevery oracle row computes the same fee under either operator.\nExamples.MutationStrengthened is the same declaration with the\nboundary pinned and that variant distinguished.",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "ParcelFee",
+          "docs": "Flat shipping fee: parcels over 20 kg pay the bulk rate.",
+          "kind": "pure",
+          "returns": "Integer",
+          "params": [
+            {
+              "name": "weightKg",
+              "type": "Integer"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Bulk and standard rates",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "30"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "12"
+                  }
+                },
+                {
+                  "inputs": [
+                    "10"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "5"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    },
+    {
       "name": "Examples.PropertyVerification",
       "isExtern": false,
       "rationale": "`proof` and `conjecture` are Trulic's two property-based\nverification surfaces. Both let you state a forall claim over a\nfunction's inputs; they differ in how the claim is discharged.\n\n- `proof` is dispatched to the SMT solver under the encoding\n  `Decimal` -> `Real`, `Integer` -> `Int`. A claim is either\n  verified, failed (with a counter-example model), or refused\n  when the body contains a non-exact operation (rounded\n  division, division over Decimal, opaque external call).\n- `conjecture` is dispatched to a randomised sampler with a\n  deterministic seed. A verified conjecture means \"no\n  counter-example in N seeded cases\", never \"proven\".\n\nTogether they extend `verify`'s by-row enumeration to whole\ninput domains without leaving the language.",

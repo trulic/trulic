@@ -111,9 +111,10 @@ internal sealed class MutationRunner : IMutationRunner
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var ordered = OrderedVariants(baseline);
+        var ordered = OrderedVariants(baseline, options);
         var oracle = new MutationOracleIndex(baseline);
         var references = VerificationPipeline.BuildReferences();
+        var variantConfig = VariantAnalysisConfig(baseline.Config);
 
         var results = new MutationVariantResult[ordered.Count];
         var parallelOptions = new ParallelOptions
@@ -125,23 +126,33 @@ internal sealed class MutationRunner : IMutationRunner
         {
             var (moduleIndex, variant) = ordered[index];
             results[index] = AssessVariant(
-                baseline, options, oracle, references, moduleIndex, variant, cancellationToken);
+                baseline, options, oracle, references, variantConfig, moduleIndex, variant, cancellationToken);
         });
 
         cancellationToken.ThrowIfCancellationRequested();
         return new MutationRunReport(results, baseline.EffectiveOracleSize, baseline.RefusedVerifyRowCount);
     }
 
-    /// <summary>Every variant of every module, pre-ordered deterministically:
-    /// module order, then edited-site location, then generation order.</summary>
-    private List<(int ModuleIndex, MutationVariant Variant)> OrderedVariants(MutationBaseline baseline)
+    /// <summary>Every variant of every module — scoped to
+    /// <see cref="MutationRunOptions.TargetFqn"/> when set — pre-ordered
+    /// deterministically: module order, then edited-site location, then
+    /// generation order.</summary>
+    private List<(int ModuleIndex, MutationVariant Variant)> OrderedVariants(
+        MutationBaseline baseline, MutationRunOptions options)
     {
         var all = new List<(int ModuleIndex, int GeneratedIndex, MutationVariant Variant)>();
         for (var m = 0; m < baseline.Modules.Count; m++)
         {
             var variants = _variantSource.VariantsOf(baseline.Modules[m], baseline.Modules);
             for (var i = 0; i < variants.Count; i++)
+            {
+                if (options.TargetFqn is not null
+                    && !string.Equals(variants[i].TargetFqn, options.TargetFqn, StringComparison.Ordinal))
+                {
+                    continue;
+                }
                 all.Add((m, i, variants[i]));
+            }
         }
         return all
             .OrderBy(v => v.ModuleIndex)
@@ -157,6 +168,7 @@ internal sealed class MutationRunner : IMutationRunner
         MutationRunOptions options,
         MutationOracleIndex oracle,
         MetadataReference[] references,
+        Trulic.Compiler.Config.TrulicProjectConfig? variantConfig,
         int moduleIndex,
         MutationVariant variant,
         CancellationToken cancellationToken)
@@ -184,7 +196,7 @@ internal sealed class MutationRunner : IMutationRunner
         // evidence about the type system and leaves the denominator.
         var substituted = Substitute(baseline.Modules, moduleIndex, variant.Module);
         var analysis = SemanticAnalyzer.Analyze(
-            substituted, baseline.Config, baseline.AbsolutePaths, configDirectory: null);
+            substituted, variantConfig, baseline.AbsolutePaths, baseline.ConfigDirectory);
         var analysisRejected = analysis.Diagnostics.Any(
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);
         if (analysisRejected)
@@ -227,7 +239,7 @@ internal sealed class MutationRunner : IMutationRunner
         var selected = new HashSet<(string, string)>(
             covering.Select(r => (r.TargetFunction, r.EntryName)));
         var fragment = _stage.Run(
-            analysis.Modules.ToList(), baseline.ModulePaths, baseline.Config, references,
+            analysis.Modules.ToList(), baseline.ModulePaths, variantConfig, references,
             e => selected.Contains((e.TargetFunction, e.Name)),
             cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
@@ -357,6 +369,28 @@ internal sealed class MutationRunner : IMutationRunner
             siteReached,
             MutationOutcomePolicy.CountsInDenominator(outcome),
             equivalenceUnassessed);
+
+    /// <summary>
+    /// The config variant re-analysis runs under: identical to the baseline's,
+    /// except <c>module_names</c> coerced to declared mode. The baseline's
+    /// modules already CARRY their folder-derived identities (ADR-0014 —
+    /// <c>VerifyRunner</c> analyzes the raw parse and keeps the resolved
+    /// modules), and derivation is not idempotent: re-deriving would prefix
+    /// the resolved name's segments again, silently renaming every module so
+    /// no baseline oracle row's manifest key matches — the covering filter
+    /// would select nothing and every variant would fold the identity. The
+    /// config directory stays threaded for any other analysis concern.
+    /// </summary>
+    private static Trulic.Compiler.Config.TrulicProjectConfig? VariantAnalysisConfig(
+        Trulic.Compiler.Config.TrulicProjectConfig? config)
+    {
+        if (config?.ModuleNames is null
+            || config.ModuleNames.Mode == Trulic.Compiler.Config.ModuleNamesMode.Declared)
+        {
+            return config;
+        }
+        return config with { ModuleNames = null };
+    }
 
     private static List<ModuleDecl> Substitute(
         IReadOnlyList<ModuleDecl> modules, int index, ModuleDecl replacement)

@@ -38,5 +38,9 @@
     <!-- Phase-isolation benchmarks (emit / Roslyn compile / execute) measure
          VerificationPipeline stages directly. -->
     <InternalsVisibleTo Include="Trulic.Benchmarks" />
+    <!-- `compile mutate` renders the mutation orchestration layer's reports;
+         the layer stays internal (ADR-0019 §Layout) — the CLI renders, it
+         decides nothing. -->
+    <InternalsVisibleTo Include="trulic" />
   </ItemGroup>
 </Project>

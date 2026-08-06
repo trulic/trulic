@@ -42,6 +42,7 @@ internal sealed class MutationBaseline
         IReadOnlyList<string> modulePaths,
         IReadOnlyList<string> absolutePaths,
         Trulic.Compiler.Config.TrulicProjectConfig? config,
+        string? configDirectory,
         IReadOnlyList<VerificationResult> results,
         IReadOnlyList<VerificationResult> oracleRows,
         int refusedVerifyRowCount,
@@ -51,6 +52,7 @@ internal sealed class MutationBaseline
         ModulePaths = modulePaths;
         AbsolutePaths = absolutePaths;
         Config = config;
+        ConfigDirectory = configDirectory;
         Results = results;
         OracleRows = oracleRows;
         RefusedVerifyRowCount = refusedVerifyRowCount;
@@ -68,6 +70,11 @@ internal sealed class MutationBaseline
 
     /// <summary>The project config the baseline ran under; variant runs reuse it.</summary>
     public Trulic.Compiler.Config.TrulicProjectConfig? Config { get; }
+
+    /// <summary>The directory anchoring folder-derived module identity
+    /// (ADR-0014), threaded into every variant re-analysis so a substituted
+    /// module set resolves the same identities the baseline did.</summary>
+    public string? ConfigDirectory { get; }
 
     /// <summary>Every baseline result row — verify, proof, conjecture, and
     /// module-VC. The proof tier reads its baseline-Verified proofs here.</summary>
@@ -97,10 +104,11 @@ internal sealed class MutationBaseline
     public static Result<MutationBaseline, MutationBaselineRejection> Run(
         IReadOnlyList<string> filePaths,
         Trulic.Compiler.Config.TrulicProjectConfig? config = null,
+        string? configDirectory = null,
         System.Threading.CancellationToken cancellationToken = default)
     {
-        var run = VerifyRunner.RunFiles(filePaths, cacheRoot: null, config, configDirectory: null, cancellationToken);
-        return From(run, config);
+        var run = VerifyRunner.RunFiles(filePaths, cacheRoot: null, config, configDirectory, cancellationToken);
+        return From(run, config, configDirectory);
     }
 
     /// <summary>
@@ -111,7 +119,9 @@ internal sealed class MutationBaseline
     /// carry error severity.
     /// </summary>
     public static Result<MutationBaseline, MutationBaselineRejection> From(
-        VerifyRun run, Trulic.Compiler.Config.TrulicProjectConfig? config = null)
+        VerifyRun run,
+        Trulic.Compiler.Config.TrulicProjectConfig? config = null,
+        string? configDirectory = null)
     {
         ArgumentNullException.ThrowIfNull(run);
 
@@ -149,7 +159,7 @@ internal sealed class MutationBaseline
         var absolute = run.ModulePaths.Select(Path.GetFullPath).ToList();
 
         return Result.Ok<MutationBaseline, MutationBaselineRejection>(new MutationBaseline(
-            run.Modules, run.ModulePaths, absolute, config,
+            run.Modules, run.ModulePaths, absolute, config, configDirectory,
             run.Results, oracle, refused, run.BranchTables));
     }
 

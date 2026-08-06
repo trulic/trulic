@@ -205,6 +205,60 @@ the rows, so it is reported separately and excluded (ADR-0019).
   - `DistinguishedBy.ByProof` == true
   - `DistinguishedBy.ByAnalysis` == false
 
+### `pure MutateGateFindings(indistinguishable: Integer, newIndistinguishable: Integer, failOnIndistinguishable: Boolean, failOnNew: Boolean): Integer`
+
+How many findings the `compile mutate` gate counts, given the gates the
+caller selected: `--fail-on indistinguishable` counts every
+indistinguishable variant, the Logic-Hash ratchet (`--fail-on-new`)
+counts only the indistinguishable variants whose target declaration's
+Logic Hash changed against the stored baseline. Every ratchet finding
+is an indistinguishable variant, so the full gate subsumes the ratchet
+when both are selected — a finding is never counted twice. With
+neither selected the run is informational and nothing gates.
+
+**Verified behaviors:**
+
+- **Gate selection** _[verified]_
+  - `(3, 1, true, false)` == 3
+  - `(3, 1, false, true)` == 1
+  - `(3, 1, true, true)` == 3
+  - `(3, 1, false, false)` == 0
+
+### `pure MutateExitCode(baselineRefused: Boolean, gateFindings: Integer): Integer`
+
+The `compile mutate` process exit code. A refused (non-green) baseline
+is its own failure mode with its own code — the run never measured
+anything, which must not read like a gate failure; gate findings exit
+with a third code so CI can tell the two apart. Option and input errors
+exit 1 before this decision is ever consulted.
+
+**Verified behaviors:**
+
+- **Mutate exit decision** _[verified]_
+  - `(true, 0)` == 2
+  - `(true, 3)` == 2
+  - `(false, 0)` == 0
+  - `(false, 2)` == 3
+
+### `pure SurfacesContractDiagnostic(outcome: MutationOutcome, isPublicDeclaration: Boolean): Boolean`
+
+Whether an assessed variant surfaces the per-declaration contract
+diagnostic (TRULIC3017): only an indistinguishable variant on a public
+declaration — the under-constraint finding on an exported surface.
+Distinguished variants are the oracle working; no-oracle, unassessed,
+and proved-equivalent variants carry no under-constraint claim.
+
+**Verified behaviors:**
+
+- **Contract diagnostic surface** _[verified]_
+  - `(MutationOutcome.Indistinguishable, true)` == true
+  - `(MutationOutcome.Indistinguishable, false)` == false
+  - `(MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), true)` == false
+  - `(MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis), true)` == false
+  - `(MutationOutcome.NoIndependentOracle, true)` == false
+  - `(MutationOutcome.Unassessed, true)` == false
+  - `(MutationOutcome.Equivalent(EquivalenceEvidence.Proved), true)` == false
+
 ### `pure CountsInDenominator(outcome: MutationOutcome): Boolean`
 
 Whether an outcome enters the distinguishing-power denominator.

@@ -158,6 +158,11 @@ trulic compile verify --input ./domain --coverage ./coverage/trulic.xml
 # Parse and analyze without executing verifications
 trulic compile check --input ./domain
 
+# Measure the verify surface's distinguishing power (mutation analysis,
+# see language-reference §6.12; ratchet mode is the intended CI gate)
+trulic compile mutate --input ./domain
+trulic compile mutate --input ./domain --fail-on-new mutation-baseline.json
+
 # Write the generated C# to a directory (source-based alternative to the
 # build-time source generator; byte-identical output)
 trulic compile emit --input ./domain --output ./Generated
