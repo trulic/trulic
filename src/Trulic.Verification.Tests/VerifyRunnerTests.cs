@@ -65,6 +65,189 @@ public class VerifyRunnerTests : IDisposable
     }
 
     [Fact]
+    public void CollectionIntrinsicChain_InARowValue_CompilesAndVerifies()
+    {
+        // A verify-row value built from collection intrinsics over a numeric
+        // list literal — `([1, 2].map(x => x * 2)) == 6`-style — failed HOST
+        // compile twice over: the manifest lowers `.map` to
+        // `.Select(...).ToImmutableList()` but its header carried no
+        // `using System.Linq` / `System.Collections.Immutable` (CS1061), and
+        // the un-coerced list literal emitted `TrulicList.Of(1, 2)` at `int`
+        // width against the parameter's `TrulicList<long>` element
+        // expectation (CS1503). The hole row is the differential: Verified
+        // must mean the row RAN and agreed, so a wrong expected value on the
+        // identical shape must report Failed.
+        WriteSource("test.trulic", """
+            module Test.Rows
+
+            pure Total(xs: List<Integer>): Integer
+              verify "doubled then totalled" {
+                ([1, 2].map(x => x * 2)) == 6
+              }
+            {
+              return xs.reduce(acc => x => acc + x);
+            }
+
+            pure MissedTotal(xs: List<Integer>): Integer
+              verify "hole" {
+                ([1, 2].map(x => x * 2)) == 7
+              }
+            {
+              return xs.reduce(acc => x => acc + x);
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.Equal(2, run.Results.Count);
+        var verified = Assert.Single(run.Results, r => r.State == VerificationState.Verified);
+        Assert.Contains("Total", verified.EntryName, StringComparison.Ordinal);
+        var failed = Assert.Single(run.Results, r => r.State == VerificationState.Failed);
+        Assert.Contains("MissedTotal", failed.EntryName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void FoldSeedWidth_InARowValue_CompilesAndVerifies()
+    {
+        // Fold-seed width in a verify-row value: `([1, 2, 3].fold(0, …)) == 6`
+        // failed HOST compile — the list literal pins `TrulicList.Of<long>`
+        // (55775a9) but the bare integer seed fixed TAccumulate=int against
+        // the `long` elements (CS0266/CS1662). The row input is targeted at
+        // the parameter's declared scalar, so EmitCoerced pins the seed width:
+        // `long` for the Integer rows (negated seed included, 322cbf0's
+        // shape family), `decimal` for the Decimal row. The hole row is the
+        // differential: Verified must mean the row RAN and agreed, so the
+        // identical shape with a wrong expected value must report Failed.
+        WriteSource("test.trulic", """
+            module Test.FoldSeed
+
+            pure Identity(n: Integer): Integer
+              verify "folded seeds" {
+                ([1, 2, 3].fold(0, acc => x => acc + x)) == 6
+                ([5, 10].fold(-3, acc => x => acc + x)) == 12
+              }
+            {
+              return n;
+            }
+
+            pure MissedIdentity(n: Integer): Integer
+              verify "hole" {
+                ([1, 2, 3].fold(0, acc => x => acc + x)) == 7
+              }
+            {
+              return n;
+            }
+
+            pure PassThrough(d: Decimal): Decimal
+              verify "decimal folded seed" {
+                ([1.5, 2.5].fold(0, acc => x => acc + x)) == 4.0
+              }
+            {
+              return d;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.Equal(4, run.Results.Count);
+        var byState = run.Results.GroupBy(r => r.State).ToDictionary(g => g.Key, g => g.Count());
+        Assert.Equal(3, byState[VerificationState.Verified]);
+        Assert.Equal(1, byState[VerificationState.Failed]);
+        Assert.Equal(2, byState.Count);
+        var failed = Assert.Single(run.Results, r => r.State == VerificationState.Failed);
+        Assert.Contains("MissedIdentity", failed.EntryName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void UnannotatedLet_FromVariantValue_Verifies_And_Still_Distinguishes_A_Hole()
+    {
+        // Owner-level differential for the variant-value typing widening
+        // (ExpressionTypes / UfcsRewriter): `let c = Channel.RowFailure` now
+        // types, so the match over it qualifies and the rows EXECUTE — and
+        // `Verified` must mean proved, not merely typed, so the same fixture
+        // narrowed to leave a real hole (a row asserting the wrong value)
+        // must report Failed through the identical pipeline.
+        WriteSource("test.trulic", """
+            module Test.LetVariant
+
+            union Channel {
+              RowFailure
+              Defect(Code: Integer)
+            }
+
+            pure Classify(flag: Boolean): Integer
+              verify "classified" {
+                (true) == 1
+                (false) == 7
+              }
+            {
+              let c = if (flag) { Channel.RowFailure } else { Channel.Defect(7) };
+              return match c {
+                RowFailure => 1
+                Defect(code) => code
+              };
+            }
+
+            pure Misclassify(flag: Boolean): Integer
+              verify "hole" {
+                (true) == 2
+              }
+            {
+              let c = if (flag) { Channel.RowFailure } else { Channel.Defect(7) };
+              return match c {
+                RowFailure => 1
+                Defect(code) => code
+              };
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.Equal(3, run.Results.Count);
+        var byState = run.Results.GroupBy(r => r.State).ToDictionary(g => g.Key, g => g.Count());
+        Assert.Equal(2, byState[VerificationState.Verified]);
+        Assert.Equal(1, byState[VerificationState.Failed]);
+        Assert.Equal(2, byState.Count);
+        var failed = Assert.Single(run.Results, r => r.State == VerificationState.Failed);
+        Assert.Contains("Misclassify", failed.EntryName, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Negative_Expected_Literal_Yields_Verified_Result()
+    {
+        // Regression: a negated numeric literal on the expected side parses
+        // as UnaryExpr("-", literal), which used to fall outside the
+        // LiteralCastType width coercion — the boxed `long` actual never
+        // equalled the boxed `int` expected, failing a row whose rendered
+        // actual and expected were identical ("-3" vs "-3").
+        WriteSource("test.trulic", """
+            module Test.Neg
+
+            pure Negate(n: Integer): Integer
+              verify "negated" {
+                (3) == -3
+              }
+            {
+              return 0 - n;
+            }
+
+            pure Halve(d: Decimal): Decimal
+              verify "halved" {
+                (-5.0) == -2.5
+              }
+            {
+              return d / 2.0;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        Assert.False(run.HasFailures);
+        Assert.Equal(2, run.Results.Count);
+        Assert.All(run.Results, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    [Fact]
     public void Comparison_Verify_Yields_Verified_When_Ordering_Holds()
     {
         // A verify row with `<=` must dispatch through Comparer<T>, not

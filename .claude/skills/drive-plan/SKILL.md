@@ -139,6 +139,25 @@ only when a fix is needed.
 - Agents **notify you when they finish** — that's your primary signal. Don't
   poll for them. Keep the brief pointed at *what* and *why*, not step-by-step
   *how*; capable agents do better with a sharp goal and guardrails than a script.
+- **Pin the worktree base in every brief.** A worktree may be cut from the
+  default branch's tip, not the base you intend — so every brief's first step is
+  "verify HEAD is `<SHA>`; else `git fetch origin <base-branch> && git reset
+  --hard <SHA>`". Never assume isolation implies correct parentage.
+- **Deliberate parallel overlap uses file-ownership contracts.** When two items
+  must run concurrently near each other, give each brief an explicit "you own
+  these files; the parallel agent owns those — do not touch them" list, and
+  rescope a running agent over SendMessage when ownership shifts mid-flight.
+  This is a stronger tool than holding the second item, and it composes with
+  the collision-sequencing rule rather than replacing it.
+- **Report-backs are per-numbered-point dispositions.** Number the brief's
+  requirements and demand "shipped vs honest residual" per number. Agents
+  report degradations they'd otherwise bury, and each residual list becomes the
+  next item's brief.
+- **An agent killed by a usage/session limit is resumed, never relaunched.**
+  Its worktree and transcript survive with all in-progress work; resume it (at
+  the stated reset time via a scheduled message — and if the scheduler rejects
+  that time as already past, resume immediately). A fresh relaunch discards
+  hours of context for nothing.
 
 ### 3 — Gate each PR
 
@@ -186,7 +205,18 @@ When a PR opens:
 - **Merge** (squash) only when the three invariants converge. Then unsubscribe.
 - **Flakes:** a known-flaky check (host crash, `Failed: 0`, infra segfault) is a
   re-trigger, not a real failure. But if the task is "get it green," re-kick
-  until it is — one red round is not the terminal state.
+  until it is — one red round is not the terminal state. A failure reported for
+  a **superseded head** is checked against the current head's run before any
+  diagnosis — pull logs only if it reproduces there.
+- **Assemble worktree commits from the main (non-worktree) checkout, never the
+  agent's worktree.** This applies only to plans that build one shared FEATURE branch
+  from several agents' worktrees before its single PR — the PR-to-base merge
+  itself always goes through the squash gate above, never a direct push to the
+  base. Running `merge`/`push` inside a worktree reports "Everything
+  up-to-date" while the feature branch never moves (the worktree has its own
+  checked-out branch). Do the rebase in the worktree if needed, then ff-merge
+  and push the feature branch from the main checkout — and verify every push by
+  re-reading the branch log.
 
 ### 4 — Reconcile (staying on top of async work)
 
@@ -204,6 +234,10 @@ When a PR opens:
 - When a reconcile's framing has gone **stale** (the work moved past what it
   describes), act on current reality, not the stale script. You share context
   across fires, so you always know the true state.
+- **Write reconcile prompts as pointers, not snapshots.** In practice every
+  backstop fires after the state it describes has moved. Carry the process and
+  a pointer to the tracking file ("read it, act on current reality, ignore this
+  framing if stale"); keep the state itself in the tracking file only.
 
 ### 5 — Complete & hand off
 
@@ -230,9 +264,23 @@ When a PR opens:
 - **One cohesive slice per PR, through the full gate.** Keep each PR focused and
   reviewable — but *finish the job*: land the adjacent tests, docs, and small
   refactors the change genuinely needs rather than splitting them into follow-up
-  stubs. What stays out is *unrelated* work, not the work that completes this
-  one. The gate itself runs on every PR without exception — that consistency is
-  how a regression is kept out of a release.
+  stubs. What stays out is unrelated *planned* work, not the work that completes
+  this one — and defects the review itself surfaces are absorbed regardless
+  (next bullet). The gate itself runs on every PR without exception — that
+  consistency is how a regression is kept out of a release.
+- **Fix what you find; filing is the last resort.** Review rounds surface
+  defects the plan never listed. Filing one is cheap, always defensible, and
+  always in scope — which is exactly why it becomes the default and the tracker
+  grows faster than the fix rate. **Fix it in the PR that found it** — grow the
+  PR's scope rather than the tracker, even when the defect is pre-existing or
+  sits outside the slice under review. File only in extreme cases: the fix is
+  its own feature-sized effort (owner-level contract rework needing its own
+  differential test surface), or it hinges on a decision only the user can make
+  (product or design direction the code cannot settle) — and then say *which*.
+  A filed issue also has to earn its keep — it carries a reproducer committed
+  as CI-green evidence (a probe-corpus entry where the repo has a mechanism for
+  that defect class, a skipped test naming the issue otherwise), not an
+  intention.
 - **Your thinking time is cheap; a wrong merge is expensive.** Take the time to
   triage properly rather than rubber-stamping green.
 

@@ -60,7 +60,18 @@ internal static class ExpressionTypes
             }
             case QualifiedIdentifierExpr q when q.Parts.Count >= 1:
             {
-                if (!scope.TryGetValue(q.Parts[0], out var cur)) return null;
+                // A head that is a value roots a member path; a head that is
+                // NOT in scope may instead name a visible union/error whose
+                // variant the next segment spells — a nullary variant VALUE
+                // (`Channel.RowFailure`), which denotes a value of the UNION.
+                // NOTE: the scope is this resolver's binding authority, and a
+                // caller whose scope under-reports binders (BoundSite.Scope
+                // drops lambda params and unresolvable arm bindings — see the
+                // binder notes) inherits that gap here: a dropped binder named
+                // like a union reads as "not a value" and resolves as the
+                // union. Callers owning such scopes must decline upstream.
+                if (!scope.TryGetValue(q.Parts[0], out var cur))
+                    return VariantValueUnion(q.Parts, analysis);
                 for (var i = 1; i < q.Parts.Count; i++)
                 {
                     var next = ResolveMember(cur, q.Parts[i], analysis);
@@ -69,6 +80,13 @@ internal static class ExpressionTypes
                 }
                 return cur;
             }
+            case CallExpr { Target: QualifiedIdentifierExpr ct } when !scope.ContainsKey(ct.Parts[0]):
+                // A payload variant CONSTRUCTION (`Status.Ready(1)`) denotes a
+                // value of the UNION, exactly as the nullary VALUE spelling
+                // does — same positive determination, same declines. Any other
+                // call shape (an alias-qualified function call, a head that is
+                // a value) stays untyped exactly as before.
+                return VariantValueUnion(ct.Parts, analysis);
             case BinaryExpr { Operator: "+" or "-" or "*" } b:
             {
                 var leftBase = BaseTypeOf(b.Left, scope, analysis);
@@ -121,6 +139,35 @@ internal static class ExpressionTypes
             default:
                 return null;
         }
+    }
+
+    /// <summary>
+    /// The union/error type a two-segment variant VALUE
+    /// (<c>Channel.RowFailure</c>) or variant CONSTRUCTION target
+    /// (<c>Status.Ready(…)</c>) denotes, or null. Positive determination only:
+    /// the head must name a visible union/error that declares the second
+    /// segment as a variant (owner-keyed, poison-on-conflict — a
+    /// <c>(union, variant)</c> key two same-named unions declare differently is
+    /// removed), and the head must carry no competing claim: not a visible
+    /// shape/entity (whose dotted members are example references), not an
+    /// ambiguity-poisoned aggregate name, not an alias, not a function. The
+    /// caller has already established the head is not a value in scope. Any
+    /// other shape — extra segments, unknown names — declines to null exactly
+    /// as before.
+    /// </summary>
+    private static string? VariantValueUnion(IReadOnlyList<string> parts, ModuleAnalysis analysis)
+    {
+        if (parts.Count != 2) return null;
+        var union = parts[0];
+        if (!analysis.VisibleUnionDeclaresVariant(union, parts[1])) return null;
+        if (analysis.AggregateEqualityFor(union) is not null
+            || analysis.IsAmbiguousAggregate(union)
+            || analysis.IsAliasName(union)
+            || analysis.FunctionsByName.ContainsKey(union))
+        {
+            return null;
+        }
+        return union;
     }
 
     /// <summary>The primitive base of <paramref name="node"/>'s declared type
@@ -300,12 +347,54 @@ internal static class ExpressionTypes
         _ => null,
     };
 
+    /// <summary>
+    /// The MODULE PREFIX a qualified pattern carries — the segments to the left
+    /// of the owner segment <see cref="PatternUnionOwner"/> returns, joined with
+    /// <c>.</c> — or null when it carries none (<c>Union.Variant</c>,
+    /// <c>Union.Variants.Variant</c>, or an unqualified pattern).
+    /// <para>
+    /// <see cref="PatternUnionOwner"/> DISCARDS this prefix, which is safe only
+    /// for a consumer that treats an unresolvable owner as "nothing to say".
+    /// It is not safe for one that makes a CLAIM about the owner: over
+    /// <c>Gamma.Other.Ev.Missing</c> the owner reads as <c>Ev</c>, which
+    /// resolves to whatever <c>Ev</c> the consuming module happens to see — a
+    /// different declaration from the one the author spelled. A consumer that
+    /// names the owner in a diagnostic must check this prefix first and decline
+    /// when it does not name a module in scope, or it reports about a type the
+    /// source never referenced. The emitter applies the same rule when deciding
+    /// whether to re-root a pattern (<c>UfcsRewriter.HasVisibleQualifier</c>),
+    /// so the two stay in step.
+    /// </para>
+    /// </summary>
+    public static string? PatternOwnerPrefix(AstNode pattern) => pattern switch
+    {
+        CallExpr { Target: { } target } => PatternOwnerPrefix(target),
+        ConstructExpr ctor => QualifiedPrefix(ctor.Type.Name.Split('.')),
+        QualifiedIdentifierExpr q => QualifiedPrefix(q.Parts),
+        _ => null,
+    };
+
     private static string? QualifiedOwner(IReadOnlyList<string> parts)
     {
-        if (parts.Count < 2) return null;
+        var index = OwnerIndex(parts);
+        return index < 0 ? null : parts[index];
+    }
+
+    private static string? QualifiedPrefix(IReadOnlyList<string> parts)
+    {
+        var index = OwnerIndex(parts);
+        return index <= 0 ? null : string.Join(".", parts.Take(index));
+    }
+
+    /// <summary>The index of the owner segment, or -1 when the pattern names
+    /// none. Shared so the owner and its prefix can never disagree about where
+    /// the split is.</summary>
+    private static int OwnerIndex(IReadOnlyList<string> parts)
+    {
+        if (parts.Count < 2) return -1;
         if (parts[parts.Count - 2] == "Variants")
-            return parts.Count >= 3 ? parts[parts.Count - 3] : null;
-        return parts[parts.Count - 2];
+            return parts.Count >= 3 ? parts.Count - 3 : -1;
+        return parts.Count - 2;
     }
 
     /// <summary>

@@ -175,17 +175,6 @@ internal static class VerificationPipeline
     }
 
     /// <summary>
-    /// True if <paramref name="fullPath"/> is <paramref name="baseDir"/> itself
-    /// or a descendant of it. Both are already absolute+normalized; the trailing
-    /// separator prevents a sibling like <c>/a/bc</c> from matching base
-    /// <c>/a/b</c>. Comparison case-sensitivity follows the host OS: ordinal on
-    /// case-sensitive filesystems (Linux) so a case-variant sibling
-    /// (<c>/repo/library</c> vs <c>/repo/Library</c>) is correctly a different
-    /// directory; case-insensitive on Windows/macOS where it is the same
-    /// directory (and an ordinal compare would falsely reject legitimate impls,
-    /// e.g. a <c>C:</c> vs <c>c:</c> drive-letter mismatch).
-    /// </summary>
-    /// <summary>
     /// Resolve a file path through any symbolic links to its final physical
     /// target (absolute, normalized). Returns <paramref name="fullPath"/>
     /// unchanged when it is not a link or cannot be resolved.
@@ -204,6 +193,17 @@ internal static class VerificationPipeline
         }
     }
 
+    /// <summary>
+    /// True if <paramref name="fullPath"/> is <paramref name="baseDir"/> itself
+    /// or a descendant of it. Both are already absolute+normalized; the trailing
+    /// separator prevents a sibling like <c>/a/bc</c> from matching base
+    /// <c>/a/b</c>. Comparison case-sensitivity follows the host OS: ordinal on
+    /// case-sensitive filesystems (Linux) so a case-variant sibling
+    /// (<c>/repo/library</c> vs <c>/repo/Library</c>) is correctly a different
+    /// directory; case-insensitive on Windows/macOS where it is the same
+    /// directory (and an ordinal compare would falsely reject legitimate impls,
+    /// e.g. a <c>C:</c> vs <c>c:</c> drive-letter mismatch).
+    /// </summary>
     private static bool IsUnder(string baseDir, string fullPath)
     {
         var root = baseDir.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar)

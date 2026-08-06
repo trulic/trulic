@@ -314,7 +314,10 @@ public sealed class SemanticAnalyzer
             // arm shipped undiagnosed and threw at runtime.
             // #603: the analysis set is passed so a subject typed across the
             // import boundary (a call to an imported function, a field of an
-            // imported shape) resolves rather than declining.
+            // imported shape) resolves rather than declining — and so the alias
+            // walk (#592) can continue each hop in the module that declared it.
+            // The REWRITTEN set, so the module being walked and its entry in the
+            // lookup are the same tree.
             AddModuleDiagnostics(
                 module.Name,
                 TransitionAnalyzer.CheckMatchExhaustiveness(module, table, rewrittenModules));

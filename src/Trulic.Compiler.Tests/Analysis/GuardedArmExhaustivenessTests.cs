@@ -637,27 +637,88 @@ public class GuardedArmExhaustivenessTests
             """));
     }
 
-    [Theory]
-    // Total: every variant covered by an unguarded arm.
-    [InlineData("""
-                Draft when urgent => "urgent draft"
-                Draft => "draft"
-                Active => "active"
-        """)]
-    // NOT total: `Active` is reachable only through the guard.
-    [InlineData("""
-                Draft => "draft"
-                Active when urgent => "urgent"
-        """)]
-    public void GuardedArm_AliasOfUnionSubject_IsSkipped_WhetherTotalOrNot(string arms)
+    /// <summary>
+    /// An ALIAS over a union renames it, so the union's effective variants are
+    /// the alias subject's domain. This was declined while an alias-typed match
+    /// subject did not lower at all (#620) — the source could only answer about
+    /// code Trulic could not emit. #620 lowers every spelling, which turned the
+    /// decline into a live hole: the alias twin of a guarded-and-open match
+    /// compiled clean and threw at run time where its direct twin was refused.
+    /// Both directions are asserted, so a resolution that fires on everything
+    /// fails just as loudly as one that fires on nothing.
+    /// </summary>
+    // -----------------------------------------------------------------------
+    // The alias walk continues in the ALIAS DECLARATION's scope (#620 review
+    // round 6). Resolving downstream hops in the CONSUMER's table meant a base
+    // union the consumer never imported ended the walk, the subject did not
+    // pin, and TRULIC2097 was skipped — on a match the emitter (as of round 5)
+    // lowers to a real switch that falls through and throws.
+    // -----------------------------------------------------------------------
+
+    private const string AliasLib = """
+        module A.Lib
+        union Status {
+          Draft
+          Active(Level: Integer)
+        }
+        type SA: Status
+        """;
+
+    private static List<Diagnostic> GuardedArmErrorsTwoModules(string consumer, string other)
     {
-        // The union behind an alias is deliberately not enumerated (#598 review).
-        // ResolveMatchSubject returns null for a TypeAliasDecl, so the
-        // effective-variant path never engages and raw variants would miss an
-        // error union's injected InvalidState — concluding "total" for a match
-        // that is not. Declining is sound; the cost is the second case here,
-        // a true positive given up on code that does not compile anyway.
-        Assert.Empty(GuardedArmErrors($$"""
+        var consumerModule = TrulicParser.Parse(consumer);
+        var otherModule = TrulicParser.Parse(other);
+        return SemanticAnalyzer.Analyze([consumerModule, otherModule]).Diagnostics
+            .Where(d => string.Equals(
+                d.Code, DiagnosticCodes.GuardedArmCannotCloseMatch, StringComparison.Ordinal))
+            .ToList();
+    }
+
+    [Theory]
+    // The base union hidden by a selective import — the finding.
+    [InlineData("import A.Lib { SA }")]
+    // The silence twins for the OTHER direction: the same match must be refused
+    // however the alias's base happens to be imported, so the import filter is
+    // shown to be the variable rather than the match's shape.
+    [InlineData("import A.Lib { SA, Status }")]
+    [InlineData("import A.Lib")]
+    public void GuardedArm_AliasSubject_IsRefused_WhateverTheImportFilterHides(string importLine)
+    {
+        var diag = Assert.Single(GuardedArmErrorsTwoModules($$"""
+            module Z.Consumer
+            {{importLine}}
+            pure Weigh(s: SA, n: Integer): Integer {
+              return match s {
+                Draft when n > 0 => 0
+                Active(k) => k
+              };
+            }
+            """, AliasLib));
+        Assert.Equal(DiagnosticCodes.GuardedArmCannotCloseMatch, diag.Code);
+    }
+
+    [Fact]
+    public void GuardedArm_AliasSubject_HiddenBase_TotalCover_StaysSilent()
+    {
+        // The must-not-over-fire twin: reaching the union through the hidden
+        // base must not make a TOTAL match diagnose.
+        Assert.Empty(GuardedArmErrorsTwoModules("""
+            module Z.Consumer
+            import A.Lib { SA }
+            pure Weigh(s: SA, n: Integer): Integer {
+              return match s {
+                Draft when n > 0 => 0
+                Draft => 5
+                Active(k) => k
+              };
+            }
+            """, AliasLib));
+    }
+
+    [Fact]
+    public void GuardedArm_AliasOfUnionSubject_TotalCover_StaysSilent()
+    {
+        Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
             union DocStatus {
               Draft
@@ -666,20 +727,83 @@ public class GuardedArmExhaustivenessTests
             type Doc: DocStatus
             pure Describe(d: Doc, urgent: Boolean): String {
               return match d {
-            {{arms}}
+                Draft when urgent => "urgent draft"
+                Draft => "draft"
+                Active => "active"
               };
             }
             """));
     }
 
     [Fact]
-    public void GuardedArm_AliasOfErrorUnionSubject_IsSkipped_NotMisReportedAsClosed()
+    public void GuardedArm_AliasOfUnionSubject_VariantReachableOnlyThroughAGuard_Fires()
     {
-        // The shape that made declining necessary. `RejE` is a
-        // transition-rejection union, so `InvalidState` is injected into its
-        // EFFECTIVE variants; the raw declaration lists only `Bad`. Reading raw
-        // variants here found `Bad` covered and returned "closed" — a false
-        // negative on a positively-typed subject. Skipped now.
+        // `Active` is reachable only through the guard, so the match closes on
+        // nothing — the same verdict its direct-union twin already got.
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            union DocStatus {
+              Draft
+              Active
+            }
+            type Doc: DocStatus
+            pure Describe(d: Doc, urgent: Boolean): String {
+              return match d {
+                Draft => "draft"
+                Active when urgent => "urgent"
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.GuardedArmCannotCloseMatch, diag.Code);
+        Assert.Contains("'d'", diag.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void GuardedArm_AliasOfErrorUnionSubject_UsesTheEFFECTIVEVariants_AndFires()
+    {
+        // The shape that made the raw-variant reading unsafe, now answered
+        // correctly rather than declined. `RejE` is a transition-rejection
+        // union, so `InvalidState` is injected into its EFFECTIVE variants while
+        // the raw declaration lists only `Bad`. Routing through the
+        // variant-domain owner sees the injected variant, finds it uncovered,
+        // and fires — where a raw read would have called the match closed.
+        var diag = Assert.Single(GuardedArmErrors("""
+            module Test.Guarded
+            error RejE {
+              Bad
+            }
+            union St {
+              Open
+              Shut
+            }
+            type AliasE: RejE
+            entity Door {
+              Id: String
+              State: St
+
+              transitions on State {
+                Close() {
+                  Open => Shut
+                    check Id.length > 0 rejects RejE.Bad
+                }
+              }
+            }
+            pure Describe(e: AliasE, p: Boolean): String {
+              return match e {
+                Bad => "bad"
+                _ when p => "u"
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticCodes.GuardedArmCannotCloseMatch, diag.Code);
+    }
+
+    [Fact]
+    public void GuardedArm_AliasOfErrorUnionSubject_CoveringTheInjectedVariant_StaysSilent()
+    {
+        // The silence twin of the fire above, and the proof that the effective
+        // set is what is consulted: adding an unguarded `InvalidState` arm — a
+        // variant the DECLARATION does not list — closes the match.
         Assert.Empty(GuardedArmErrors("""
             module Test.Guarded
             error RejE {
@@ -704,6 +828,7 @@ public class GuardedArmExhaustivenessTests
             pure Describe(e: AliasE, p: Boolean): String {
               return match e {
                 Bad => "bad"
+                InvalidState => "invalid"
                 _ when p => "u"
               };
             }

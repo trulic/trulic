@@ -39,6 +39,7 @@ A pure, contract-driven specification language designed for narrative readabilit
 - [6. Verification & Attached Verification Blocks](#6-verification--attached-verification-blocks)
   - [6.9 The `proof` Block](#69-the-proof-block-universal-claims)
   - [6.10 The `conjecture` Block](#610-the-conjecture-block-sampled-claims)
+  - [6.12 Mutation Analysis](#612-mutation-analysis-compile-mutate)
 - [7. Domain Events](#7-domain-events-first-class-event-emission)
 - [8. Attached Examples](#8-attached-examples)
 - [9. Typed Tags & Governance Metadata](#9-typed-tags--governance-metadata)
@@ -1690,7 +1691,7 @@ verify "Process Order" {
 let orders: List<Order> = [Order.Draft, Order.Confirmed]
 let emails = orders.map(o => o.CustomerEmail)
 let draftOrders = orders.filter(o => o.Status == OrderStatus.Draft)
-let totalItems = orders.map(o => o.Items.length).fold(0, (acc, n) => acc + n)
+let totalItems = orders.map(o => o.Items.length).fold(0, acc => n => acc + n)
 
 // Accessing elements
 let first = orders.head()   // Returns Option<Order>
@@ -2343,6 +2344,23 @@ pure DiscountTier(amount: Money): String {
 }
 ```
 
+**Aliased subjects.** A subject typed by a constrained alias is matched in the domain the alias renames. Over a primitive base that means the predicate and literal patterns above compare against the base value; over a **union** base it means the union's variants are the subject's patterns, in every spelling — bare, union-qualified, positional, and named-record — and through a chain of aliases:
+
+```trulic ignore
+union Status { Draft, Active(Level: Integer) }
+type StatusAlias: Status
+
+match s {                      // s: StatusAlias
+  Draft => 0                   // Status's variants are StatusAlias's patterns
+  Active(k) => k
+  _ => -1
+}
+```
+
+The same holds for an alias over an `error` union and for an alias-typed `table` column.
+
+**One boundary, and it is not a matching one.** Matching resolves through as many alias hops as the chain has, but a **value** cannot yet be produced for a type more than one hop from its base: C# does not chain user-defined implicit conversions, so passing `Status.Draft` where a `type SB: SA` over `type SA: Status` is required fails with a raw `CS1503` from the host compiler. Measured identical for an ordinary call argument with no `match` anywhere, so the limit constrains **construction**, not matching — but it is reached by a two-hop match in practice, because the `verify` rows that would exercise one have to construct the subject. Tracked as `#630`.
+
 **Ordered first-match.** Arms evaluate strictly top-to-bottom and the **first** arm whose pattern matches — and whose guard, if any, holds — wins; no later arm is consulted. This one rule governs *every* arm, guarded or not:
 
 - An arm's **pattern is tested first, then its guard**. A guard (`when cond`) is an ordinary boolean expression over the values the pattern bound; it never re-selects the arm, it only vetoes it.
@@ -2422,7 +2440,7 @@ match n {
 
 | subject type | closed by |
 | :--- | :--- |
-| a union or error union | an unguarded **total** arm for every variant |
+| a union or error union — including an alias of one, `type Doc: DocStatus` | an unguarded **total** arm for every variant (an error union's *effective* variants, so an injected `InvalidState` must be covered too) |
 | `Boolean` (including an alias of it, `type Flag: Boolean`) | unguarded `true` **and** `false` |
 | any other resolved type — `Integer`, `String`, `Decimal`, a shape or entity, and fields thereof | an unguarded `_` only; literal arms cannot cover an open domain |
 
@@ -2434,8 +2452,9 @@ A subject's declared type propagates through the constructs that carry one, so a
 | a call result (`StatusOf(n)`) | the callee's declared return type, local or imported |
 | a comparison or connective (`x > 0`, `a && b`, `!a`) | `Boolean`, whatever the operands are |
 | a `let` binding (`let t = s;`) | its annotation, else its initializer's type — through as many hops as it takes |
+| a variant value or construction (`Status.Draft(1)`) | its union, when the head names exactly one visible union declaring that variant |
 
-A subject that has **no declared type to read** is skipped, not guessed at: an unresolvable callee, a callee whose name two visible modules claim with different return types, a generic return type (`Option<T>`, `Result<T, E>`), a division, a lambda parameter, a `let` whose initializer is itself untypeable, or a union reached only through an alias (`type Doc: DocStatus`), whose variants are deliberately not enumerated. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.** Over-firing a non-overridable error is the worse failure, so the rule declines.
+A subject that has **no declared type to read** is skipped, not guessed at: an unresolvable callee, a callee whose name two visible modules claim with different return types, a spelling claimed by both a union's variant and an imported function, a qualified callee whose head a local binding shadows (the head is then a value, and the path a member path), a generic return type (`Option<T>`, `Result<T, E>`), a division, a lambda parameter, or a `let` whose initializer is itself untypeable. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.** Over-firing a non-overridable error is the worse failure, so the rule declines.
 
 Reading the type is load-bearing, and *inferring* it is not an option. The subject's union cannot be recovered from the arm names, because two modules identical but for one type name can present the same arm names over the same visible unions while one match is total and the other is not:
 
@@ -2487,9 +2506,30 @@ match evt {                    // evt: Ev
 }
 ```
 
-The arm can never match, so the branch is dead in a way the tiers cannot see through: the verification tier types `amount` from `Other` (an `Integer`, though `Ev.Bumped` carries a `String`) and reports a green `Verified` for an obligation no execution reaches. It is refused with `TRULIC2098` (error, non-overridable), naming the variant, the union it belongs to, and the subject's union. A pattern naming a variant that exists nowhere, and a qualifier naming a shape or an alias rather than a union, are left alone.
+The arm can never match, so the branch is dead in a way the tiers cannot see through: the verification tier types `amount` from `Other` (an `Integer`, though `Ev.Bumped` carries a `String`) and reports a green `Verified` for an obligation no execution reaches. It is refused with `TRULIC2098` (error, non-overridable), naming the variant, the union it belongs to, and the subject's union. A qualifier naming a shape or an alias rather than a union is left alone.
 
-Like `TRULIC2097` it fires only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. That restriction has a stated cost here, because the rule is a *gate* rather than a repair: the verification tier still types the bindings from the pattern's own qualifier, so where the subject does not pin — a call result, an un-annotated `let`, an alias over the union — the arm stays undiagnosed and the program reaches the host compiler with the same error the code exists to replace.
+**A pattern from no union at all.** The sibling case is a pattern naming a variant *nothing* declares — a typo, or a variant that was renamed:
+
+```trulic ignore
+union Other { Nix }
+union Shape { Circle(Radius: Integer), Point }
+
+match s {                      // s: Shape
+  Bogus => 1                   // TRULIC2100 — 'Shape' has no 'Bogus'
+  Other.Ghost => 2             // TRULIC2100 — nor has 'Other' a 'Ghost'
+  _ => 0
+}
+```
+
+`Other` has to be declared for the second arm to be refused: the qualifier must resolve to a union the module can see, or there is no declaration to read the claim off and the pattern is left to the host compiler.
+
+This arm is equally dead, and codegen lowered the name verbatim, so the author saw only a raw host error over generated code they never wrote. It is refused with `TRULIC2100` (error, non-overridable), naming the pattern and the union it answers to: its own qualifier when it carries one, the subject's union when it is bare. The two codes **partition** the space of patterns the subject's union does not declare — a name some visible union declares is `TRULIC2098`, a name none declares is `TRULIC2100` — so exactly one fires per pattern and neither ever states an ownership claim that is not backed by a declaration.
+
+Both fire only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. An **alias over a union** does pin: the alias renames the union, so its subject admits exactly that union's variants, and the chain is walked to reach them (the same resolution the value rule below uses). Where the subject genuinely does not pin — a call result, an un-annotated `let` — the arm stays undiagnosed and the program reaches the host compiler with the same error the codes exist to replace; for `TRULIC2098` that gap has an extra cost, because the rule is a *gate* rather than a repair and the verification tier still types the bindings from the pattern's own qualifier.
+
+**Identity is the declaration, not the name.** A qualifier resolves in the module that writes it, while an alias-typed subject resolves in the module that declared the alias, so the two can reach *different* unions that share a simple name — a dependency's `Status` reached through an alias, and an unrelated `Status` imported from elsewhere. Both codes compare declaring module plus name, so such an arm is refused rather than mistaken for a match on the subject's own union, and both unions are then written module-qualified: re-qualifying cannot help when the spelling is already right and the declaration is wrong. This reaches a bare pattern as readily as a qualified one: a module can hold only one `Status` in its own vocabulary — a second is refused, `TRULIC2003` against a local declaration and `TRULIC2082` between two imports — but the subject need not come from that vocabulary at all, so a consumer's own `Status` and a dependency's `Status` reached through an imported alias meet in one comparison.
+
+Both are checked in every expression an emitter lowers, not only in executable code: function bodies and `check` clauses, transition arrows, projection `init` and handler bodies, and also `proof` / `conjecture` rows, `verify` inputs, and `example` values — including on a declaration that lowers no executable code at all, such as a shape with examples and no functions. A `proof` row's `forall` binding declares its type, so a pattern there is checked like one in a body; a `verify` input or an `example` value is a closed expression with nothing in scope, so its subject can only be a variant literal, which does not type today (that limitation is `#646`, and it is why patterns there stay undiagnosed).
 
 The same rule reaches a transition arrow whose target is qualified with a foreign union (`Draft => Other.Active`), reported under the arrow's own code `TRULIC2006`.
 
@@ -3614,6 +3654,48 @@ Verify inputs are authored, synthetic data, so values are shown in clear. A bind
 **Source mapping.** Emitted code carries `#line` directives back to `.trulic`, so a runtime fault from an `extern` (or a compiler diagnostic on generated code) resolves to the originating `.trulic` line, never to the generated `.g.cs`. (Mapping is line-level — the value trace and verification diagnostics carry the precise line **and** column.)
 
 **No breakpoints.** Trulic does not provide step-debugging, breakpoints, or a debug-attach surface — verify/proof/conjecture blocks exist so you reason about *what is true*, not step through *how it runs*. A `proof` is explained by its counter-example witness and a `conjecture` by its reproducible seed (§6.9, §6.10), not by stepping.
+
+## 6.12 Mutation Analysis (`compile mutate`)
+
+Verification has three instruments: the TCC obligation counts rows (quantity), TRULIC3005 checks trace distinctness (path coverage), and **mutation analysis** measures semantic *sensitivity* — whether the verify surface would notice if the logic changed. `compile mutate` derives **variants** of every executable declaration (one deliberate, type-valid edit each: relational/arithmetic/boolean operator swaps, negation removal, rounding-mode flips, rejection-kind substitution, decision-table cell flips) and judges each against its **oracle**: the verify rows entitled to judge it. See [ADR-0019](adr/0019-mutation-analysis-native-model.md).
+
+The claim is deliberately modest: a machine-checked, **empirical lower bound on specification strength**. Mutation analysis detects *under-constraint* — rows that fail to pin behavior — never *wrong-constraint*: a row transcribed from flawed output distinguishes variants perfectly. Only `fulfills` traceability and human review catch that.
+
+**Green baseline rule.** A run against a red baseline measures nothing, so `compile mutate` refuses (exit 2) unless `compile verify` would be green: zero `Failed`/`Unverified` verify rows and zero error diagnostics. `Refused` rows are permitted but excluded from every oracle; the reported **effective oracle** counts only `Verified` verify rows — honesty applies to the denominator too.
+
+**Oracle closure.** A row whose input construction or expected side references the edited declaration is disqualified from that variant's oracle (it would judge the edit with the edit); rows whose *subject* is the edited declaration remain — they are the test, not entanglement. A variant whose every candidate row is disqualified reports **no independent oracle**: the mirroring tautology made visible.
+
+**Outcomes.** Each variant classifies to one native outcome (`MutationPolicy.trulic` owns the fold):
+
+| Outcome | Meaning | In denominator |
+|---|---|---|
+| Distinguished (by row failure) | A valid oracle row failed on the variant | yes |
+| Distinguished (by defect) | The variant introduced a runtime defect a row surfaced | yes |
+| Distinguished (by proof) | A baseline-verified proof flipped under re-discharge (`--with-proofs`) | yes |
+| Distinguished (by analysis) | The type system rejected the variant — evidence about the types, not the rows | no |
+| Indistinguishable | No valid oracle row separated the variant — the under-constraint finding | yes |
+| No independent oracle | Every candidate row was entangled with the edited declaration | no |
+| Unassessed | The run was lost to infrastructure (compile failure, wall-clock expiry) | no |
+| Equivalent | SMT proved variant ≡ original over the declared domain (defect-freedom deltas included), excluded with a certificate. A **refused** equivalence check does not soften anything: the variant stays indistinguishable — in the denominator and gateable — with only its equivalence marked unassessed | no |
+
+The **denominator** column is the distinguishing-power population; a ratio over it may print as context, but it is never a gate. An **indistinguishable variant on a public declaration** additionally surfaces as `TRULIC3017` (warning band, overridable in `trulic.json`), rendered as a source-level diff with its span, the edit (before → after), and the count of oracle rows that ran and passed.
+
+**Tiers.** By default only verify rows run per variant; proofs, conjectures, and module VCs do not, and the report names the excluded tiers — a result against a partial oracle is a different claim. `--with-proofs` opts into re-discharging the mutated declaration's baseline-verified proofs (full SMT cost) against otherwise-indistinguishable variants.
+
+**Usage.**
+
+```bash
+trulic compile mutate --input ./domain                 # informational run
+trulic compile mutate --input ./domain --target Billing.Invoice.TotalDue
+trulic compile mutate --input ./domain --format json   # schema-pinned artifact (docs/spec/mutation-run.schema.json)
+trulic compile mutate --input ./domain --fail-on indistinguishable   # strict gate: any indistinguishable variant fails (exit 3)
+trulic compile mutate --input ./domain --write-baseline mutation-baseline.json
+trulic compile mutate --input ./domain --fail-on-new mutation-baseline.json   # the intended CI gate
+```
+
+`--fail-on-new` is the **Logic-Hash ratchet** and the intended CI mode: it fails only on indistinguishable variants whose target declaration's Logic Hash changed against the committed baseline file — edited logic must arrive with a verify surface that pins it, while pre-existing debt stays visible without failing every build. Regenerate the baseline with `--write-baseline` when accepting current findings.
+
+**Worked example.** `examples/MutationUnderConstrained.trulic` passes `compile verify` yet under-constrains: its rows never pin the boundary at 20, so the variant `>` → `>=` in `ParcelFee` is indistinguishable. `examples/MutationStrengthened.trulic` adds the boundary row `(20) == 5` and the same variant is distinguished by row failure.
 
 ## 7. Domain Events (First-Class Event Emission)
 

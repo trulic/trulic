@@ -25,6 +25,8 @@
     <!-- The canonical VerificationResult schema, read from the test bin via
          AppContext.BaseDirectory by VerificationResultSchemaTests. -->
     <Content Include="..\..\docs\spec\verification-result.schema.json" LinkBase="spec" CopyToOutputDirectory="PreserveNewest" />
+    <!-- The `compile mutate` run-artifact schema, pinned by MutationRunArtifactSchemaTests. -->
+    <Content Include="..\..\docs\spec\mutation-run.schema.json" LinkBase="spec" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\examples\**\*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
     <!-- The dogfooded policy modules: their verify blocks are executed (and
          held at 100% source coverage) by VerificationPolicyCorpusTests. -->

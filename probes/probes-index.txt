@@ -1,4 +1,11 @@
+592-bare-pattern-hidden-base-collision
+592-foreign-module-qualifier
+592-implicit-import-alias
+592-prefix-owner-pair
+592-same-named-union-identity
+592-shared-alias-disjoint-members
 592-unknown-variant-arm
+592-unknown-variant-qualified
 593-alias-qualified-reject
 593-example-block-arm-binder
 593-example-block-instance-member
@@ -12,3 +19,11 @@
 603-total-call-result-match
 612-foreign-variant-value-position
 613-error-typed-match-subject
+620-alias-index-scope
+620-alias-of-error-table-column
+620-alias-of-union-match-subject
+620-guarded-match-selective-alias
+620-selective-alias-hidden-base
+644-hidden-base-same-named-union
+646-variant-value-subject
+653-builtin-shadowed-union

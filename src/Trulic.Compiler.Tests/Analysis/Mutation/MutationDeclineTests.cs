@@ -1,0 +1,280 @@
+using Trulic.Compiler.Analysis.Mutation;
+
+namespace Trulic.Compiler.Tests.Analysis.Mutation;
+
+/// <summary>
+/// The decline paths of the mutation generator: where an edit's validity
+/// cannot be positively determined, the site generates NOTHING — asserted as
+/// exact counts, because "contains no arithmetic swap" would pass even if a
+/// stray variant were mis-bucketed under another op. The silence corpus for
+/// the specification surface lives here too: a module whose only operators
+/// sit in verify rows, example values, and tag arguments yields zero variants,
+/// pinning that generation never leaves <c>CodeRootEnumerator</c>'s roots.
+/// </summary>
+public class MutationDeclineTests
+{
+    private static IReadOnlyList<MutationVariant> Generate(string source) =>
+        MutationVariantGenerator.Generate(MutationVariantGoldenTests.ParseAnalysisClean(source));
+
+    // ---- Type-aware arithmetic declines ---------------------------------------
+
+    [Fact]
+    public void StringConcatenation_GeneratesNoArithmeticVariant()
+    {
+        // `+` over Strings is concatenation; `-` over Strings is type-invalid,
+        // so the swap must not exist. The fixture contains no other operator,
+        // so the whole output is empty — asserted exactly.
+        var variants = Generate("""
+            module Probe.StringConcat
+
+            pure Join(a: String, b: String): String
+              verify "joined" {
+                ("a", "b") == "ab"
+              }
+            {
+              return a + b;
+            }
+            """);
+        Assert.Empty(variants);
+    }
+
+    [Fact]
+    public void UnresolvableOperandType_GeneratesNoArithmeticVariant()
+    {
+        // A lambda parameter is deliberately un-typed by the binder (the
+        // honest-refuse rule), so `x + 1` cannot be positively typed and the
+        // arithmetic swap declines. Nothing else in the fixture is a site.
+        var variants = Generate("""
+            module Probe.LambdaOperand
+
+            pure Bump(xs: List<Integer>): List<Integer>
+              verify "bumped" {
+                ([1, 2]) == [2, 3]
+              }
+            {
+              return xs.map(x => x + 1);
+            }
+            """);
+        Assert.Empty(variants);
+    }
+
+    [Fact]
+    public void TypedOperands_StillGenerateTheArithmeticVariant()
+    {
+        // The positive control for the two declines above: the same shape of
+        // expression over declared Integers yields exactly the swap.
+        var variants = Generate("""
+            module Probe.TypedOperand
+
+            pure Bump(a: Integer): Integer
+              verify "bumped" {
+                (1) == 2
+              }
+            {
+              return a + 1;
+            }
+            """);
+        var variant = Assert.Single(variants);
+        Assert.Equal(MutationOp.ArithmeticSwap, variant.Op);
+        Assert.Equal("+", variant.Original);
+        Assert.Equal("-", variant.Replacement);
+        Assert.Equal("Probe.TypedOperand.Bump", variant.TargetFqn);
+    }
+
+    [Fact]
+    public void IntegerMultiplication_DeclinesTheDivisionSwap()
+    {
+        // Trulic's `/` always produces a Decimal (TRULIC2076), so `*` -> `/`
+        // over Integer operands would change the expression's TYPE — a
+        // type-invalid edit that must not be generated. `+` over the same
+        // operands is type-invariant and still swaps. Exact counts.
+        var variants = Generate("""
+            module Probe.IntegerProduct
+
+            pure Area(w: Integer, h: Integer): Integer
+              verify "sized" {
+                (2, 3) == 7
+              }
+            {
+              return w * h + 1;
+            }
+            """);
+        var variant = Assert.Single(variants);
+        Assert.Equal(MutationOp.ArithmeticSwap, variant.Op);
+        Assert.Equal("+", variant.Original);
+    }
+
+    // ---- Specification roots are never mutated --------------------------------
+
+    [Fact]
+    public void SpecificationRoots_GenerateZeroVariants()
+    {
+        // Operators appear ONLY in specification positions: a verify row's
+        // expectation, an example value, and a tag argument. None is a code
+        // root, so the output is exactly empty — a variant here would be
+        // mutating the oracle.
+        var variants = Generate("""
+            module Probe.SpecOnly
+
+            tag Owner {
+              Team: Integer
+            }
+
+            pure Add(a: Integer, b: Integer): Integer
+              verify "adds" {
+                (1, 2) == 1 + 2
+              }
+            {
+              return a;
+            }
+
+            shape Holder {
+              @Owner(Team: 1 + 2)
+              Field: Integer
+
+              example Sample {
+                Field: 2 + 3
+              }
+            }
+            """);
+        Assert.Empty(variants);
+    }
+
+    // ---- Rejection-kind declines ----------------------------------------------
+
+    [Fact]
+    public void RejectionWithoutSameSignatureSibling_GeneratesNoSwap()
+    {
+        // `Only` has no sibling with an identical payload signature, so the
+        // rejection kind cannot be substituted inside the declared closed set.
+        // The `>` comparison still swaps — asserted exactly, so the rejection
+        // decline cannot hide behind the relational variant.
+        var variants = Generate("""
+            module Probe.LoneRejection
+
+            error LoneError {
+              Only(Reason: String)
+              Different(Count: Integer)
+            }
+
+            pure Guarded(n: Integer): Integer
+              rejects LoneError
+              check n > 0 rejects LoneError.Only("must be positive")
+              verify "guarded" {
+                (5) == 5
+                (0) rejects LoneError.Only
+              }
+            {
+              return n;
+            }
+            """);
+        var variant = Assert.Single(variants);
+        Assert.Equal(MutationOp.RelationalSwap, variant.Op);
+        Assert.Equal(0, variants.Count(v => v.Op == MutationOp.RejectionKindSwap));
+    }
+
+    [Fact]
+    public void DottedNameWhoseHeadIsAValue_IsNeverTreatedAsAVariantReference()
+    {
+        // `carrier.Fallback` is a MEMBER PATH — its head is a parameter — yet
+        // it parses to the same QualifiedIdentifierExpr as a `Union.Variant`
+        // reference, and the union `Fallback` sits in even declares a variant
+        // spelled like the FIELD's value. The resolver must read the binder
+        // (the head is a value) and decline the cell flip, never step to a
+        // "sibling" of a union the path never referenced.
+        var variants = Generate("""
+            module Probe.MemberPathCell
+
+            union Fallbacks {
+              Primary
+              Backup
+            }
+
+            shape Carrier {
+              Fallback: Fallbacks
+            }
+
+            pure Choose(carrier: Carrier, n: Integer): Fallbacks
+              verify "chosen" {
+                (Carrier { Fallback: Fallbacks.Primary }, -1) == Fallbacks.Primary
+                (Carrier { Fallback: Fallbacks.Primary }, 1) == Fallbacks.Backup
+              }
+            {
+              return table (n) {
+                (< 0) => carrier.Fallback
+                (_) => Fallbacks.Backup
+              };
+            }
+            """);
+        // The member-path cell declines; the literal `Fallbacks.Backup` cell
+        // flips to its declared sibling, and the `<` pattern swaps. Exact.
+        Assert.Equal(2, variants.Count);
+        Assert.Equal(1, variants.Count(v => v.Op == MutationOp.RelationalSwap));
+        var flip = Assert.Single(variants, v => v.Op == MutationOp.TableCellFlip);
+        Assert.Equal("Fallbacks.Backup", flip.Original);
+        Assert.Equal("Fallbacks.Primary", flip.Replacement);
+    }
+
+    // ---- Table-cell declines --------------------------------------------------
+
+    [Fact]
+    public void NonEnumerableTableCells_GenerateNoFlip()
+    {
+        // Numeric output cells are not enumerable, so no cell flips; the two
+        // pattern comparisons still swap. Exact counts pin both directions.
+        var variants = Generate("""
+            module Probe.NumericTable
+
+            pure Fee(n: Integer): Integer
+              verify "fees" {
+                (20) == 5
+                (5) == 9
+              }
+            {
+              return table (n) {
+                (>= 10) => 5
+                (_) => 9
+              };
+            }
+            """);
+        Assert.Equal(0, variants.Count(v => v.Op == MutationOp.TableCellFlip));
+        var variant = Assert.Single(variants);
+        Assert.Equal(MutationOp.RelationalSwap, variant.Op);
+    }
+
+    [Fact]
+    public void PayloadCarryingVariantCell_DeclinesTheFlip()
+    {
+        // A payload-carrying result is not an enumerable value; only the two
+        // zero-payload cells flip (to each other).
+        var variants = Generate("""
+            module Probe.PayloadCell
+
+            union Outcome {
+              Won
+              Lost
+              Scored(Points: Integer)
+            }
+
+            pure Judge(n: Integer): Outcome
+              verify "judged" {
+                (20) == Outcome.Won
+                (5) == Outcome.Scored(5)
+                (0) == Outcome.Lost
+              }
+            {
+              return table (n) {
+                (>= 10) => Outcome.Won
+                (>= 1) => Outcome.Scored(n)
+                (_) => Outcome.Lost
+              };
+            }
+            """);
+        var flips = variants.Where(v => v.Op == MutationOp.TableCellFlip).ToList();
+        Assert.Equal(2, flips.Count);
+        Assert.Equal("Outcome.Won -> Outcome.Lost",
+            $"{flips[0].Original} -> {flips[0].Replacement}");
+        Assert.Equal("Outcome.Lost -> Outcome.Won",
+            $"{flips[1].Original} -> {flips[1].Replacement}");
+    }
+}

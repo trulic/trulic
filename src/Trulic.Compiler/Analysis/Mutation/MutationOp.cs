@@ -1,0 +1,47 @@
+namespace Trulic.Compiler.Analysis.Mutation;
+
+/// <summary>
+/// The CLOSED edit-operator model of mutation analysis (ADR-0019): every
+/// variant the generator can derive applies exactly one of these deliberate
+/// semantic edits at an executable code root. The union is closed on purpose —
+/// a new edit kind is a new member here, a seam entry in
+/// <see cref="MutationOperatorSeam"/> where it rewrites an operator string,
+/// and a claimed node kind in the convergence gate — never an ad-hoc rewrite
+/// inside the generator.
+/// </summary>
+internal enum MutationOp
+{
+    /// <summary>Swap a relational operator with its boundary/negation
+    /// counterpart: <c>&lt;</c> ↔ <c>&lt;=</c>, <c>&gt;</c> ↔ <c>&gt;=</c>,
+    /// <c>==</c> ↔ <c>!=</c>.</summary>
+    RelationalSwap,
+
+    /// <summary>Swap an arithmetic operator: <c>+</c> ↔ <c>-</c>,
+    /// <c>*</c> ↔ <c>/</c>. Generated only when both operands positively
+    /// resolve to a scalar numeric base type.</summary>
+    ArithmeticSwap,
+
+    /// <summary>Swap a boolean connective, preserving the source spelling
+    /// family: <c>&amp;&amp;</c> ↔ <c>||</c> and <c>and</c> ↔ <c>or</c>.</summary>
+    BooleanConnectiveSwap,
+
+    /// <summary>Remove a boolean negation: <c>!expr</c> becomes <c>expr</c>.</summary>
+    NegationRemoval,
+
+    /// <summary>Flip a rounded division's rounding mode to its natural
+    /// confusion counterpart (<c>Ceiling</c> ↔ <c>Floor</c>,
+    /// <c>HalfUp</c> ↔ <c>HalfDown</c>, <c>HalfEven</c> → <c>HalfUp</c>,
+    /// <c>Truncate</c> ↔ <c>Away</c>).</summary>
+    RoundingModeFlip,
+
+    /// <summary>Substitute the rejection kind at a rejection position with a
+    /// sibling variant of the same declared error union carrying an identical
+    /// payload signature.</summary>
+    RejectionKindSwap,
+
+    /// <summary>Flip a decision-table output cell to the adjacent value within
+    /// the cell's resolved type, where that type is enumerable: a Boolean
+    /// literal flips, a zero-payload union variant steps to the next declared
+    /// zero-payload variant.</summary>
+    TableCellFlip,
+}

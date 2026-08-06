@@ -3,22 +3,22 @@
 <img src="logo.svg" alt="Trulic logo" width="96" align="left" />
 
 <!-- mutation-score:start -->
-[![Mutation score](https://img.shields.io/badge/mutation-66%25-yellow)](https://github.com/trulic/trulic/actions/workflows/mutation.yml)
+[![Mutation score](https://img.shields.io/badge/mutation-69.7%25-yellow)](https://github.com/trulic/trulic/actions/workflows/mutation.yml)
 <!-- mutation-score:end -->
 
 <sub>Weekly mutation-test coverage — targets are aspirational (🟢 at/above target); see [CONTRIBUTING](CONTRIBUTING.md#mutation-testing).</sub>
 
 <!-- mutation-shards:start -->
-**All shards: 66%** · **Semantic core (analysis + syntax + codegen-core): 65%**
+**All shards: 70%** · **Semantic core (analysis + syntax + codegen-core): 70%**
 
 | Shard | Score | Target | |
 |---|---|---:|:--:|
-| `analysis` | 57% | 90% | 🔴 |
-| `syntax` | 75% | 90% | 🔴 |
-| `codegen-core` | 71% | 85% | 🔴 |
+| `analysis` | 63% | 90% | 🔴 |
+| `syntax` | 76% | 90% | 🔴 |
+| `codegen-core` | 79% | 85% | 🔴 |
 | `codegen-docs` | 76% | 70% | 🟢 |
-| `formatting` | 46% | 70% | 🔴 |
-| `misc` | 77% | 80% | 🔴 |
+| `formatting` | 49% | 70% | 🔴 |
+| `misc` | 75% | 80% | 🔴 |
 <!-- mutation-shards:end -->
 
 > [!IMPORTANT]

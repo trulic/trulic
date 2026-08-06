@@ -122,6 +122,7 @@
 | TRULIC2097 | GuardedArmCannotCloseMatch |
 | TRULIC2098 | ForeignUnionVariantPattern |
 | TRULIC2099 | ForeignUnionVariantValue |
+| TRULIC2100 | UnknownVariantPattern |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 
@@ -143,6 +144,7 @@
 | TRULIC3014 | ExternMissingTestVectors |
 | TRULIC3015 | ProofDischargeTimedOut |
 | TRULIC3016 | ProofRefusedDefectReachable |
+| TRULIC3017 | IndistinguishableMutationVariant |
 
 ## 4xxx — Configuration (trulic.json)
 

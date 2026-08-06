@@ -105,6 +105,46 @@ jobs:
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Compiler --coverage coverage/trulic-compiler.xml
           dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile verify --input src/Trulic.Lsp --coverage coverage/trulic-lsp.xml
 
+      - name: Trulic mutation gate (dogfooded modules)
+        # Native Trulic mutation ANALYSIS (`compile mutate`, ADR-0019, #82)
+        # over the toolchain's own dogfooded .trulic policy modules — the
+        # feature validating the very policy modules that implement it. NOT
+        # Stryker: mutation.yml is Stryker.NET over the C# compiler source
+        # (#337); this gate perturbs the .trulic logic and asks whether its
+        # verify rows notice.
+        #
+        # Gate mode per directory:
+        # - Trulic.Cli and Trulic.Lsp: strict (--fail-on indistinguishable) —
+        #   every variant is distinguished today, and any new
+        #   indistinguishable variant fails the build.
+        # - Trulic.Verification and Trulic.Compiler: Logic-Hash ratchet
+        #   (--fail-on-new) against the committed mutation-baseline.json,
+        #   because each carries exactly one genuinely equivalent variant no
+        #   verify row can ever distinguish, and the SMT equivalence check
+        #   refuses both (out-of-fragment: a union-typed helper call, a
+        #   rounded division):
+        #   - VerificationPolicy.trulic WorstOf (196,14-196,48), `>=` -> `>`:
+        #     differs only when SeverityRank(a) == SeverityRank(b); ranks are
+        #     injective over the four states, so a == b and both branches
+        #     return the same value.
+        #   - Analysis/ObligationPolicy.trulic RequiredTraces (57,9-57,33),
+        #     `>` -> `>=`: the max() tie case — both sides equal.
+        #   The ratchet still fails on any indistinguishable variant of a
+        #   declaration whose Logic Hash changed; regenerate the baseline
+        #   with --write-baseline only when accepting a new proven-or-argued
+        #   equivalent variant, never to silence an under-constraint finding.
+        #
+        # --with-proofs is included: proofs re-discharge only against
+        # otherwise-indistinguishable variants, so it costs ~nothing here
+        # (measured: 18s with vs 18s without on Trulic.Verification; the full
+        # four-directory sweep is ~35s). A non-green verify baseline refuses
+        # with exit 2 — a real failure, never a skip.
+        run: |
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Verification --with-proofs --fail-on-new src/Trulic.Verification/mutation-baseline.json
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Compiler --with-proofs --fail-on-new src/Trulic.Compiler/mutation-baseline.json
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Cli --with-proofs --fail-on indistinguishable
+          dotnet run --project src/Trulic.Cli/Trulic.Cli.csproj --no-build -c Release -- compile mutate --input src/Trulic.Lsp --with-proofs --fail-on indistinguishable
+
       - name: CLI Tests
         # Not coverage-collected: instrumenting the CLI would pull every
         # command body (most untested) into the merged denominator and sink

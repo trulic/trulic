@@ -1,0 +1,333 @@
+module Trulic.Verification.MutationPolicy
+
+rationale {
+  Single source of truth for how a mutation variant's run is classified
+  (ADR-0019): fold the (state, reason) evidence of the variant's executed
+  oracle rows into a native outcome — distinguished (by row failure, by
+  defect, by analysis, by proof), indistinguishable, no independent
+  oracle, unassessed, or proved equivalent. The mutation runner calls the
+  functions generated from this module instead of re-implementing the
+  fold; the C# adapter translates vocabulary only.
+}
+
+/// The four-state verification outcome model (ADR-0002) as observed on a
+/// variant run's executed oracle rows.
+union RowState {
+  Verified
+  Failed
+  Unverified
+  Refused
+}
+
+/// Why a non-Verified row outcome occurred, folded to the categories the
+/// classification distinguishes. Defect is a runtime defect the variant
+/// introduced (overflow, division by zero, an unhandled rejection);
+/// Infrastructure is a loss in the harness (host-compile failure, a Run
+/// delegate that reported nothing) — evidence of nothing. NotApplicable
+/// covers Verified, Failed, and Refused rows, whose reason plays no part.
+union RowReason {
+  NotApplicable
+  Defect
+  Infrastructure
+}
+
+/// Which channel separated a variant from the original.
+union DistinguishedBy {
+  /// A valid oracle row failed on the variant.
+  ByRowFailure
+  /// The variant introduced a runtime defect an oracle row surfaced.
+  ByDefect
+  /// Semantic analysis rejected the mutated module — evidence about the
+  /// type system, excluded from the distinguishing-power denominator.
+  ByAnalysis
+  /// A baseline-Verified proof on the mutated declaration flipped under
+  /// re-discharge (the opt-in proof tier).
+  ByProof
+}
+
+/// How a variant was proved equivalent to the original.
+union EquivalenceEvidence {
+  /// The SMT tier proved variant and original compute the same function
+  /// over the declared input domain, defect-freedom side-conditions
+  /// included (ADR-0019).
+  Proved
+}
+
+/// The native mutation outcome vocabulary (ADR-0019, CONTEXT.md).
+union MutationOutcome {
+  Distinguished(By: DistinguishedBy)
+  Indistinguishable
+  NoIndependentOracle
+  Unassessed
+  Equivalent(Evidence: EquivalenceEvidence)
+}
+
+/// The evidence one executed oracle row contributes to a variant's
+/// classification.
+union RowSignal {
+  /// The row separated the variant from the original.
+  Distinguishes(By: DistinguishedBy)
+  /// The row was lost to the harness; its verdict is unknown.
+  NoEvidence
+  /// The row held on the variant exactly as on the baseline.
+  Agrees
+}
+
+/// Classify one executed row's evidence. A Failed row is the oracle doing
+/// its job; an Unverified row with a defect reason is the variant crashing
+/// where the original did not; an Unverified row lost to the harness — and
+/// a Refused row, which declined rather than judged — is evidence of
+/// nothing.
+pure SignalOf(state: RowState, reason: RowReason): RowSignal
+  verify "Row signal per state and reason" {
+    (RowState.Verified, RowReason.NotApplicable) == RowSignal.Agrees
+    (RowState.Verified, RowReason.Defect) == RowSignal.Agrees
+    (RowState.Verified, RowReason.Infrastructure) == RowSignal.Agrees
+    (RowState.Failed, RowReason.NotApplicable) == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+    (RowState.Failed, RowReason.Defect) == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+    (RowState.Failed, RowReason.Infrastructure) == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+    (RowState.Unverified, RowReason.Defect) == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
+    (RowState.Unverified, RowReason.Infrastructure) == RowSignal.NoEvidence
+    (RowState.Unverified, RowReason.NotApplicable) == RowSignal.NoEvidence
+    (RowState.Refused, RowReason.NotApplicable) == RowSignal.NoEvidence
+    (RowState.Refused, RowReason.Defect) == RowSignal.NoEvidence
+    (RowState.Refused, RowReason.Infrastructure) == RowSignal.NoEvidence
+  }
+{
+  return table (state, reason) {
+    (Failed, _) => RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+    (Unverified, Defect) => RowSignal.Distinguishes(DistinguishedBy.ByDefect)
+    (Unverified, _) => RowSignal.NoEvidence
+    (Refused, _) => RowSignal.NoEvidence
+    (_, _) => RowSignal.Agrees
+  };
+}
+
+/// Fold two row signals. Distinguishing evidence dominates — one failing
+/// row separates the variant no matter what the others did — and an
+/// evidence loss dominates agreement, because the lost row might have
+/// distinguished. The fold's identity is Agrees.
+pure CombineSignals(acc: RowSignal, next: RowSignal): RowSignal
+  verify "Signal fold precedence" {
+    (RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), RowSignal.Agrees) == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+    (RowSignal.Distinguishes(DistinguishedBy.ByRowFailure), RowSignal.NoEvidence) == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+    (RowSignal.Distinguishes(DistinguishedBy.ByDefect), RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)) == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
+    (RowSignal.NoEvidence, RowSignal.Distinguishes(DistinguishedBy.ByDefect)) == RowSignal.Distinguishes(DistinguishedBy.ByDefect)
+    (RowSignal.NoEvidence, RowSignal.NoEvidence) == RowSignal.NoEvidence
+    (RowSignal.NoEvidence, RowSignal.Agrees) == RowSignal.NoEvidence
+    (RowSignal.Agrees, RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)) == RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)
+    (RowSignal.Agrees, RowSignal.NoEvidence) == RowSignal.NoEvidence
+    (RowSignal.Agrees, RowSignal.Agrees) == RowSignal.Agrees
+  }
+{
+  return match acc {
+    Distinguishes(channel) => acc
+    NoEvidence => match next {
+      Distinguishes(channel) => next
+      _ => RowSignal.NoEvidence
+    }
+    Agrees => next
+  };
+}
+
+/// Classify a variant run. Analysis rejection is decided before any
+/// compile or execution; an entitled oracle emptied by entanglement is a
+/// finding of its own (the mirroring tautology made visible); otherwise
+/// the folded row evidence decides. A variant whose site no oracle row
+/// reaches executes nothing, folds the identity (Agrees), and is honestly
+/// Indistinguishable.
+pure Classify(analysisRejected: Boolean, oracleEmpty: Boolean, folded: RowSignal): MutationOutcome
+  verify "Variant classification" {
+    (true, false, RowSignal.Agrees) == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
+    (true, true, RowSignal.Agrees) == MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)
+    (false, true, RowSignal.Agrees) == MutationOutcome.NoIndependentOracle
+    (false, false, RowSignal.Distinguishes(DistinguishedBy.ByRowFailure)) == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
+    (false, false, RowSignal.Distinguishes(DistinguishedBy.ByDefect)) == MutationOutcome.Distinguished(DistinguishedBy.ByDefect)
+    (false, false, RowSignal.NoEvidence) == MutationOutcome.Unassessed
+    (false, false, RowSignal.Agrees) == MutationOutcome.Indistinguishable
+  }
+{
+  return if (analysisRejected) { MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis) } else { if (oracleEmpty) { MutationOutcome.NoIndependentOracle } else { match folded {
+    Distinguishes(channel) => MutationOutcome.Distinguished(channel)
+    NoEvidence => MutationOutcome.Unassessed
+    Agrees => MutationOutcome.Indistinguishable
+  } } };
+}
+
+/// Whether a re-discharged proof outcome, against its baseline-Verified
+/// self, distinguishes the variant: a flip to Failed or Refused is
+/// evidence (the proof no longer holds, or no longer even encodes); a
+/// flip to Unverified is solver loss, evidence of nothing; Verified is no
+/// flip at all.
+pure ProofFlipDistinguishes(variantOutcome: RowState): Boolean
+  verify "Proof flip per variant outcome" {
+    (RowState.Verified) == false
+    (RowState.Failed) == true
+    (RowState.Refused) == true
+    (RowState.Unverified) == false
+  }
+{
+  return match variantOutcome {
+    Failed => true
+    Refused => true
+    _ => false
+  };
+}
+
+/// Fold the opt-in proof tier into a row-based outcome. Proof evidence
+/// can only upgrade an Indistinguishable variant — every other outcome is
+/// already decided by a stronger channel, or by the absence of any
+/// entitled channel.
+pure ApplyProofTier(rowOutcome: MutationOutcome, proofDistinguishes: Boolean): MutationOutcome
+  verify "Proof tier application" {
+    (MutationOutcome.Indistinguishable, true) == MutationOutcome.Distinguished(DistinguishedBy.ByProof)
+    (MutationOutcome.Indistinguishable, false) == MutationOutcome.Indistinguishable
+    (MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), true) == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
+    (MutationOutcome.NoIndependentOracle, true) == MutationOutcome.NoIndependentOracle
+    (MutationOutcome.Unassessed, true) == MutationOutcome.Unassessed
+  }
+{
+  return match rowOutcome {
+    Indistinguishable => if (proofDistinguishes) { MutationOutcome.Distinguished(DistinguishedBy.ByProof) } else { MutationOutcome.Indistinguishable }
+    _ => rowOutcome
+  };
+}
+
+/// What the lazy equivalence check concluded about an indistinguishable
+/// candidate.
+union EquivalenceVerdict {
+  /// Variant ≡ original over the declared domain, defect-freedom deltas
+  /// included.
+  Proved
+  /// The prover found a separating input — the variant is distinguishable
+  /// in principle, just not by the current rows.
+  Disproved
+  /// The encoder declined (unencodable types, defect-freedom unprovable,
+  /// out-of-fragment construct). The variant stays indistinguishable and
+  /// is marked equivalence-unassessed — never silently equivalent.
+  RefusedCheck
+}
+
+/// Fold the equivalence verdict into an outcome. Only a proved
+/// equivalence reclassifies, and only an Indistinguishable candidate is
+/// ever submitted; a disproof or refusal leaves the finding standing.
+pure ApplyEquivalence(rowOutcome: MutationOutcome, verdict: EquivalenceVerdict): MutationOutcome
+  verify "Equivalence application" {
+    (MutationOutcome.Indistinguishable, EquivalenceVerdict.Proved) == MutationOutcome.Equivalent(EquivalenceEvidence.Proved)
+    (MutationOutcome.Indistinguishable, EquivalenceVerdict.Disproved) == MutationOutcome.Indistinguishable
+    (MutationOutcome.Indistinguishable, EquivalenceVerdict.RefusedCheck) == MutationOutcome.Indistinguishable
+    (MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), EquivalenceVerdict.Proved) == MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)
+    (MutationOutcome.NoIndependentOracle, EquivalenceVerdict.Proved) == MutationOutcome.NoIndependentOracle
+  }
+{
+  return match rowOutcome {
+    Indistinguishable => match verdict {
+      Proved => MutationOutcome.Equivalent(EquivalenceEvidence.Proved)
+      _ => MutationOutcome.Indistinguishable
+    }
+    _ => rowOutcome
+  };
+}
+
+/// Whether a distinguishing channel enters the distinguishing-power
+/// denominator: analysis rejection is evidence about the type system, not
+/// the rows, so it is reported separately and excluded (ADR-0019).
+pure ChannelCountsInDenominator(channel: DistinguishedBy): Boolean
+  verify "Channel denominator membership" {
+    (DistinguishedBy.ByRowFailure) == true
+    (DistinguishedBy.ByDefect) == true
+    (DistinguishedBy.ByProof) == true
+    (DistinguishedBy.ByAnalysis) == false
+  }
+{
+  return match channel {
+    ByAnalysis => false
+    _ => true
+  };
+}
+
+/// How many findings the `compile mutate` gate counts, given the gates the
+/// caller selected: `--fail-on indistinguishable` counts every
+/// indistinguishable variant, the Logic-Hash ratchet (`--fail-on-new`)
+/// counts only the indistinguishable variants whose target declaration's
+/// Logic Hash changed against the stored baseline. Every ratchet finding
+/// is an indistinguishable variant, so the full gate subsumes the ratchet
+/// when both are selected — a finding is never counted twice. With
+/// neither selected the run is informational and nothing gates.
+pure MutateGateFindings(
+  indistinguishable: Integer,
+  newIndistinguishable: Integer,
+  failOnIndistinguishable: Boolean,
+  failOnNew: Boolean
+): Integer
+  verify "Gate selection" {
+    (3, 1, true, false) == 3
+    (3, 1, false, true) == 1
+    (3, 1, true, true) == 3
+    (3, 1, false, false) == 0
+  }
+{
+  return if (failOnIndistinguishable) { indistinguishable } else { if (failOnNew) { newIndistinguishable } else { 0 } };
+}
+
+/// The `compile mutate` process exit code. A refused (non-green) baseline
+/// is its own failure mode with its own code — the run never measured
+/// anything, which must not read like a gate failure; gate findings exit
+/// with a third code so CI can tell the two apart. Option and input errors
+/// exit 1 before this decision is ever consulted.
+pure MutateExitCode(baselineRefused: Boolean, gateFindings: Integer): Integer
+  verify "Mutate exit decision" {
+    (true, 0) == 2
+    (true, 3) == 2
+    (false, 0) == 0
+    (false, 2) == 3
+  }
+{
+  return if (baselineRefused) { 2 } else { if (gateFindings > 0) { 3 } else { 0 } };
+}
+
+/// Whether an assessed variant surfaces the per-declaration contract
+/// diagnostic (TRULIC3017): only an indistinguishable variant on a public
+/// declaration — the under-constraint finding on an exported surface.
+/// Distinguished variants are the oracle working; no-oracle, unassessed,
+/// and proved-equivalent variants carry no under-constraint claim.
+pure SurfacesContractDiagnostic(outcome: MutationOutcome, isPublicDeclaration: Boolean): Boolean
+  verify "Contract diagnostic surface" {
+    (MutationOutcome.Indistinguishable, true) == true
+    (MutationOutcome.Indistinguishable, false) == false
+    (MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure), true) == false
+    (MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis), true) == false
+    (MutationOutcome.NoIndependentOracle, true) == false
+    (MutationOutcome.Unassessed, true) == false
+    (MutationOutcome.Equivalent(EquivalenceEvidence.Proved), true) == false
+  }
+{
+  return match outcome {
+    Indistinguishable => isPublicDeclaration
+    _ => false
+  };
+}
+
+/// Whether an outcome enters the distinguishing-power denominator.
+/// Analysis-rejected variants are evidence about the type system, not the
+/// rows; proved-equivalent variants compute the same function; a variant
+/// with no independent oracle, or one lost to infrastructure, asserts
+/// nothing either way.
+pure CountsInDenominator(outcome: MutationOutcome): Boolean
+  verify "Denominator membership" {
+    (MutationOutcome.Distinguished(DistinguishedBy.ByRowFailure)) == true
+    (MutationOutcome.Distinguished(DistinguishedBy.ByDefect)) == true
+    (MutationOutcome.Distinguished(DistinguishedBy.ByProof)) == true
+    (MutationOutcome.Distinguished(DistinguishedBy.ByAnalysis)) == false
+    (MutationOutcome.Indistinguishable) == true
+    (MutationOutcome.NoIndependentOracle) == false
+    (MutationOutcome.Unassessed) == false
+    (MutationOutcome.Equivalent(EquivalenceEvidence.Proved)) == false
+  }
+{
+  return match outcome {
+    Distinguished(channel) => ChannelCountsInDenominator(channel)
+    Indistinguishable => true
+    _ => false
+  };
+}

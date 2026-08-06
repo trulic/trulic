@@ -665,7 +665,14 @@ public static class LogicHasher
         _ => null,
     };
 
-    private static void CollectNameTokens(object? value, HashSet<string> tokens)
+    /// <summary>
+    /// Every string token a node carries, reflectively — identifiers, member
+    /// path segments, construction type names, literals. This is the walk the
+    /// reference graph's edges are built from; exposed internal so a consumer
+    /// resolving names against those edges (the mutation oracle's row-closure
+    /// filter) collects tokens with identical, over-approximate semantics.
+    /// </summary>
+    internal static void CollectNameTokens(object? value, HashSet<string> tokens)
     {
         switch (value)
         {

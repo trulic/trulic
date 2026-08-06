@@ -438,6 +438,29 @@ public class TrulicProjectConfigLoaderTests
         Assert.Empty(config.Diagnostics);
     }
 
+    [Fact]
+    public void Load_NonOverridableCode_TRULIC2100_UnknownVariantPattern_EmitsWarning()
+    {
+        // #592: the pattern rule's sibling. TRULIC2100 is the FIRST code past
+        // 2099, so it is exactly the allocation that could have landed outside
+        // the band-2 range unnoticed — pinned through the dogfooded policy, per
+        // the renumber rule in CLAUDE.md. A severity knob here would ship
+        // uncompilable host code.
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC2100": "warning"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Single(diags);
+        Assert.Equal(DiagnosticCodes.ConfigNonOverridableDiagnosticCode, diags[0].Code);
+        Assert.Empty(config.Diagnostics);
+    }
+
     [Theory]
     [InlineData("TRULIC2093")]
     [InlineData("TRULIC2094")]
@@ -524,6 +547,29 @@ public class TrulicProjectConfigLoaderTests
 
         Assert.Empty(diags);
         Assert.Equal(ConfigSeverityOverride.Error, config.Diagnostics["TRULIC2030"]);
+    }
+
+    [Fact]
+    public void Load_OverridableCode_TRULIC3017_IndistinguishableMutationVariant_IsAccepted()
+    {
+        // #82 / ADR-0019: the indistinguishable-variant contract diagnostic is
+        // a warning-band code inside the otherwise-overridable band 3 — an
+        // under-constraint finding, not a soundness floor (unlike the
+        // TRULIC3011 purity carve-out). Pinned through the dogfooded policy
+        // per the band-range rule: an allocation is exactly the edit that
+        // could land a code outside its intended band unnoticed.
+        using var tmp = TempJson("""
+            {
+              "diagnostics": {
+                "TRULIC3017": "none"
+              }
+            }
+            """);
+
+        var (config, diags) = TrulicProjectConfigLoader.Load(tmp.Path);
+
+        Assert.Empty(diags);
+        Assert.Equal(ConfigSeverityOverride.None, config.Diagnostics["TRULIC3017"]);
     }
 
     [Theory]
