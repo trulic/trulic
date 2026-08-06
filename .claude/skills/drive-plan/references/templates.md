@@ -15,6 +15,11 @@ this is a grouped PR, read EVERY issue in the group (#<N>, #<M>, …): confirm,
 disposition, and close each one, not just the first.
 
 Branch off origin/main (currently <SHA>) as `claude/issue<N>-<slug>`.
+[Worktree-isolated agents: FIRST verify `git log --oneline -1` shows <SHA>;
+if not, `git fetch origin <base-branch> && git reset --hard <SHA>` — worktrees
+are sometimes cut from the wrong tip.]
+[Parallel overlap only: you OWN <files/dirs>; the parallel agent owns
+<files/dirs> — do not touch those.]
 
 ## The problem
 <one-paragraph statement, or the sub-bugs enumerated; tell them to confirm each
@@ -43,8 +48,10 @@ against the code — some may already be fixed.>
 - Report honestly: real→fixed+test, false-positive→justification, already-fixed
   →evidence + a regression lock.
 
-Report back: PR #, head SHA, per-finding disposition, and any decision you had
-to make. If a genuine design fork appears, message me instead of guessing.
+Report back: PR #, head SHA, and a disposition PER NUMBERED REQUIREMENT above —
+"shipped" or an honest residual with the reason (degradations named, never
+buried) — plus any decision you had to make. If a genuine design fork appears,
+message me instead of guessing.
 
 git push -u origin <branch> (retry with backoff on network errors). Do not push
 elsewhere.
@@ -98,7 +105,9 @@ squash-merge. Flake <SIG> = re-trigger. Queue (beyond cap): #<...>.
 What a self-wakeup carries so the next fire knows what to do without re-deriving:
 
 ```
-Reconcile <plan/phase>. main @ <SHA>. Open PRs: #<P1>(<state>), #<P2>(<state>).
+Reconcile <plan/phase>, per <tracking-file path> — READ IT FIRST and act on
+current reality; treat everything below as a pointer that may be stale.
+main @ <SHA>. Open PRs: #<P1>(<state>), #<P2>(<state>).
 Agents: <id>(<item>). Held: #<X> until #<Y> merges.
 Process: (1) poll each open PR's CI; if all checks green + findings addressed +
 mergeable-clean → squash-merge + unsubscribe. (2) new bot finding or real CI failure

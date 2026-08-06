@@ -139,6 +139,25 @@ only when a fix is needed.
 - Agents **notify you when they finish** — that's your primary signal. Don't
   poll for them. Keep the brief pointed at *what* and *why*, not step-by-step
   *how*; capable agents do better with a sharp goal and guardrails than a script.
+- **Pin the worktree base in every brief.** A worktree may be cut from the
+  default branch's tip, not the base you intend — so every brief's first step is
+  "verify HEAD is `<sha>`; else `git fetch <base-branch> && git reset --hard
+  <sha>`". Never assume isolation implies correct parentage.
+- **Deliberate parallel overlap uses file-ownership contracts.** When two items
+  must run concurrently near each other, give each brief an explicit "you own
+  these files; the parallel agent owns those — do not touch them" list, and
+  rescope a running agent over SendMessage when ownership shifts mid-flight.
+  This is a stronger tool than holding the second item, and it composes with
+  the collision-sequencing rule rather than replacing it.
+- **Report-backs are per-numbered-point dispositions.** Number the brief's
+  requirements and demand "shipped vs honest residual" per number. Agents
+  report degradations they'd otherwise bury, and each residual list becomes the
+  next item's brief.
+- **An agent killed by a usage/session limit is resumed, never relaunched.**
+  Its worktree and transcript survive with all in-progress work; resume it (at
+  the stated reset time via a scheduled message — and if the scheduler rejects
+  that time as already past, resume immediately). A fresh relaunch discards
+  hours of context for nothing.
 
 ### 3 — Gate each PR
 
@@ -186,7 +205,14 @@ When a PR opens:
 - **Merge** (squash) only when the three invariants converge. Then unsubscribe.
 - **Flakes:** a known-flaky check (host crash, `Failed: 0`, infra segfault) is a
   re-trigger, not a real failure. But if the task is "get it green," re-kick
-  until it is — one red round is not the terminal state.
+  until it is — one red round is not the terminal state. A failure reported for
+  a **superseded head** is checked against the current head's run before any
+  diagnosis — pull logs only if it reproduces there.
+- **Merge from the integration checkout, never the agent's worktree.** Running
+  `merge`/`push` inside the worktree reports "Everything up-to-date" while the
+  real branch never moves (the worktree has its own checked-out branch). Do the
+  rebase in the worktree if needed, then ff-merge and push from the main
+  checkout — and verify every push by re-reading the branch log.
 
 ### 4 — Reconcile (staying on top of async work)
 
@@ -204,6 +230,10 @@ When a PR opens:
 - When a reconcile's framing has gone **stale** (the work moved past what it
   describes), act on current reality, not the stale script. You share context
   across fires, so you always know the true state.
+- **Write reconcile prompts as pointers, not snapshots.** In practice every
+  backstop fires after the state it describes has moved. Carry the process and
+  a pointer to the tracking file ("read it, act on current reality, ignore this
+  framing if stale"); keep the state itself in the tracking file only.
 
 ### 5 — Complete & hand off
 
