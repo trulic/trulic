@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.CodeAnalysis;
@@ -86,7 +87,9 @@ internal sealed class MutationRunner : IMutationRunner
     }
 
     /// <summary>Cancel in-flight runs and block until they drain. Idempotent;
-    /// a variant mid-stage cannot be aborted, so the drain waits it out.</summary>
+    /// a variant mid-stage cannot be aborted, so the drain waits it out —
+    /// bounded by <see cref="MutationRunOptions.VariantWallClock"/>, so a
+    /// non-returning stage call is abandoned rather than hanging Dispose.</summary>
     public void Dispose()
     {
         lock (_gate)
@@ -238,11 +241,59 @@ internal sealed class MutationRunner : IMutationRunner
         // entry keys (target FQN + entry name) are stable across the runs.
         var selected = new HashSet<(string, string)>(
             covering.Select(r => (r.TargetFunction, r.EntryName)));
-        var fragment = _stage.Run(
+        // The stage call is bounded by the defensive wall clock (ADR-0019):
+        // an extern host implementation is purity-gated but not
+        // termination-checked, so a variant can drive a covering row into a
+        // body that never returns. On expiry the call is abandoned (the
+        // leaked thread is the documented cost of the pathological path) and
+        // the variant classifies as infrastructure loss below — the run, and
+        // the CI gate on it, always complete.
+        var stageCall = Task.Run(() => _stage.Run(
             analysis.Modules.ToList(), baseline.ModulePaths, variantConfig, references,
             e => selected.Contains((e.TargetFunction, e.Name)),
-            cancellationToken);
+            cancellationToken));
+        ExecutionStage.RunFragment? timedFragment = null;
+        try
+        {
+            if (stageCall.Wait(options.VariantWallClock, cancellationToken))
+                timedFragment = stageCall.Result;
+        }
+        catch (OperationCanceledException)
+        {
+            // Cancelled while waiting: preserve the drain contract — the
+            // in-flight stage call is waited out (it observes cancellation
+            // between entries), still bounded by the wall clock so a stuck
+            // call cannot hang Dispose either. Its result is discarded.
+            try
+            {
+                var drainMs = (int)Math.Min(options.VariantWallClock.TotalMilliseconds, int.MaxValue);
+                stageCall.Wait(drainMs, CancellationToken.None);
+            }
+            catch (AggregateException)
+            {
+                // The drained call's own failure is irrelevant to the
+                // cancellation being propagated.
+            }
+            throw;
+        }
+        catch (AggregateException aggregate) when (aggregate.InnerExceptions.Count == 1)
+        {
+            // Preserve the unwrapped exception contract the synchronous call
+            // had (cancellation from the stage propagates raw).
+            ExceptionDispatchInfo.Capture(aggregate.InnerExceptions[0]).Throw();
+        }
         cancellationToken.ThrowIfCancellationRequested();
+
+        if (timedFragment is null)
+        {
+            return Finish(
+                variant,
+                MutationOutcomePolicy.Classify(
+                    false, oracleEmpty: false, MutationOutcomePolicy.InfrastructureLossSignal),
+                qualified.Count, disqualifiedCount, executedRowCount: 0, siteReached: true,
+                equivalenceUnassessed: false);
+        }
+        var fragment = timedFragment;
 
         var infrastructureLoss = !fragment.Executed || fragment.Diagnostics.Any(
             d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error);

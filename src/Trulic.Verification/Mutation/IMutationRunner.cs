@@ -33,6 +33,19 @@ internal sealed record MutationRunOptions
     public bool CheckEquivalence { get; init; }
 
     /// <summary>
+    /// The defensive wall clock per variant execution (ADR-0019). Trulic
+    /// functions are total by the recursion ban, but a verify row can enter
+    /// an extern HOST implementation, which the purity gate constrains and
+    /// does not termination-check — a variant driving such a row into a
+    /// non-returning body must cost that variant its assessment
+    /// (infrastructure loss → Unassessed), never hang the run. On expiry the
+    /// stage call is abandoned; the leaked thread is the documented cost of
+    /// the pathological path. The default is orders of magnitude above the
+    /// measured warm per-variant cost (~0.6 s).
+    /// </summary>
+    public TimeSpan VariantWallClock { get; init; } = TimeSpan.FromSeconds(60);
+
+    /// <summary>
     /// Scope the run to one declaration: only variants whose
     /// <see cref="Trulic.Compiler.Analysis.Mutation.MutationVariant.TargetFqn"/>
     /// equals this module-qualified name are assessed. Null (the default)

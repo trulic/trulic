@@ -136,6 +136,42 @@ public sealed class MutationRunnerLifecycleTests : IDisposable
     }
 
     [Fact]
+    public async Task NonReturningStage_CostsTheVariantItsAssessment_NotTheRun()
+    {
+        // Trulic functions are total (recursion ban), but a verify row can
+        // enter an extern HOST implementation, which the purity gate
+        // constrains and does not termination-check — so a variant can drive
+        // a stage call that never returns. ADR-0019's defensive wall clock:
+        // the variant classifies Unassessed (infrastructure loss) and the
+        // run completes; it must never hang the CI gate (PR #665 P1).
+        var baseline = Baseline();
+        var stage = new GatedStage();
+        using var runner = new MutationRunner(stage);
+
+        var run = Task.Run(() => runner.Run(
+            baseline,
+            new MutationRunOptions { VariantWallClock = TimeSpan.FromMilliseconds(200) }));
+        Assert.True(stage.Entered.Wait(WaitBudget), "stage was never entered");
+        try
+        {
+            var winner = await Task.WhenAny(run, Task.Delay(WaitBudget));
+            Assert.True(ReferenceEquals(winner, run),
+                "runner hung on a non-returning stage call instead of enforcing the wall clock");
+
+            var report = await run;
+            var variant = Assert.Single(report.Variants);
+            Assert.Equal(MutationVariantOutcome.Unassessed, variant.Outcome);
+        }
+        finally
+        {
+            // Release the abandoned stage call so the test leaks nothing;
+            // in production the abandoned thread is the documented cost of
+            // the pathological path.
+            stage.Release.Set();
+        }
+    }
+
+    [Fact]
     public void DisposedRunner_RefusesNewRuns_InsteadOfStalling()
     {
         var baseline = Baseline();
