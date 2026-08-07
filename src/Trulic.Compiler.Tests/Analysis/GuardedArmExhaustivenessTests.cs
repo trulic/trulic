@@ -1442,6 +1442,49 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
+    public void UnselectedImportedCallee_DoesNotPoisonLocalCalleeType()
+    {
+        var lib = TrulicParser.Parse("""
+            module Other.Lib
+            shape Marker {}
+            union Small {
+              Draft
+              Active
+            }
+            pure StatusOf(n: Integer): Small {
+              return Small.Draft;
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Test.Guarded
+            import Other.Lib { Marker }
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            pure StatusOf(n: Integer): Status {
+              return Status.Draft;
+            }
+            pure Describe(n: Integer, p: Boolean): String {
+              return match StatusOf(n) {
+                Draft => "d"
+                Active when p => "a"
+              };
+            }
+            """);
+        var symbols = new SymbolTable(consumer.Name);
+        symbols.Register(consumer);
+        symbols.Register(lib);
+
+        var diag = Assert.Single(
+            TransitionAnalyzer.CheckMatchExhaustiveness(consumer, symbols, [consumer, lib]),
+            d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.Equal("TRULIC2097", diag.Code);
+        Assert.Contains("match on 'StatusOf(n)'", diag.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ImportedCallee_IsResolved_ThroughEveryQualifierSpelling()
     {
         // A call across the import boundary types from the DECLARING module —
