@@ -703,8 +703,13 @@ internal sealed class ModuleAnalysis
                 continue;
             }
             var lastSegment = import.ModulePath.Split('.').Last();
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
+                if (selected is not null && !selected.Contains(fn.Name))
+                    continue;
                 Offer(fn.Name, fn);
                 Offer(import.ModulePath + "." + fn.Name, fn);
                 Offer(lastSegment + "." + fn.Name, fn);
@@ -730,13 +735,6 @@ internal sealed class ModuleAnalysis
         string.Equals(RenderTypeRef(a), RenderTypeRef(b), StringComparison.Ordinal);
 
     /// <summary>
-    /// The §3.7.5 declared-equality model of a visible shape or entity: which
-    /// declared fields decide equality for a value of that type. Returns
-    /// <see langword="null"/> when no visible aggregate owns the name, or the
-    /// name is ambiguity-poisoned (<see cref="IsAmbiguousAggregate"/>), so the
-    /// caller refuses instead of expanding the wrong structure.
-    /// </summary>
-    /// <summary>
     /// The declared return type name of the function a call target names, or
     /// <see langword="null"/> when the target is not a function spelling this
     /// module can resolve to exactly one declared return type — an unknown or
@@ -761,6 +759,13 @@ internal sealed class ModuleAnalysis
         _ => null,
     };
 
+    /// <summary>
+    /// The §3.7.5 declared-equality model of a visible shape or entity: which
+    /// declared fields decide equality for a value of that type. Returns
+    /// <see langword="null"/> when no visible aggregate owns the name, or the
+    /// name is ambiguity-poisoned (<see cref="IsAmbiguousAggregate"/>), so the
+    /// caller refuses instead of expanding the wrong structure.
+    /// </summary>
     public AggregateEquality? AggregateEqualityFor(string typeName) =>
         _equalityModels.TryGetValue(typeName, out var model) ? model : null;
 
