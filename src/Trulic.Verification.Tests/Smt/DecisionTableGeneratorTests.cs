@@ -156,8 +156,8 @@ pure OpenLow(x: Integer): String {
   };
 }
 ");
-        var cov = Assert.Single(Coverage(results));
-        Assert.Equal(VerificationState.Refused, cov.State);
+                var cov = Assert.Single(Coverage(results));
+                Assert.Equal(VerificationState.Refused, cov.State);
         Assert.Equal(VerificationFailureReason.TableDomainOpen, cov.Reason);
         Assert.Contains("open", cov.Message);
 
