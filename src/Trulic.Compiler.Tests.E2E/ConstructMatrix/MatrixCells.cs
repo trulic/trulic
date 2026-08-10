@@ -53,8 +53,170 @@ internal static class MatrixCells
         .. ValuePositions(),
         .. InvalidByIntent(),
         .. ExhaustivenessAndGuards(),
+        .. SubjectTyping(),
         .. BindingEnvironments(),
+        .. QualifiedNameHeads(),
     ];
+
+    // ---------------------------------------------------------------------
+    // Family 5b: MATCH SUBJECT KIND (#603) — the axis that decides whether the
+    // totality rule can run at all. Each kind appears twice over the same
+    // union: once with `Cancelled` left to a guard (invalid — TRULIC2097), once
+    // fully covered (legal). Both directions are required: a widened
+    // non-overridable diagnostic gets no evidence from a corpus written before
+    // it existed, so the silence half is written out rather than assumed.
+    //
+    // Excluded, with reasons: an ALIAS-typed union subject is deliberately
+    // declined (see `TransitionAnalyzer.ResolveSubjectDomain`) and already
+    // pinned by `GuardedArm_AliasOfUnionSubject_IsSkipped_WhetherTotalOrNot`;
+    // a lambda-parameter subject is un-typed out of the binder scope by design
+    // and covered by `GuardedArm_LambdaParameterSubject_StaysSilent`. Neither
+    // adds a lowering path this family would exercise.
+    // ---------------------------------------------------------------------
+    private static IEnumerable<MatrixCell> SubjectTyping()
+    {
+        const string preamble = """
+            module Matrix.Cell
+
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+
+            shape Holder {
+              S: Status
+            }
+
+            pure StatusOf(n: Integer): Status
+              verify "smoke" {
+                (1) == Status.Active
+                (0) == Status.Draft
+              }
+            {
+              return if (n > 0) { Status.Active } else { Status.Draft };
+            }
+            """;
+
+        const string nonTotalArms = """
+                    Draft => 0
+                    Active => 1
+                    _ when p => 2
+            """;
+
+        const string totalArms = """
+                    Draft => 0
+                    Active => 1
+                    Cancelled => 2
+                    _ when p => 3
+            """;
+
+        var kinds = new (string Axis, string Params, string Prelude, string Subject, string Row1, string Row2)[]
+        {
+            ("parameter", "s: Status, p: Boolean", "", "s",
+                "Status.Draft, true", "Status.Active, true"),
+            ("shape-field", "h: Holder, p: Boolean", "", "h.S",
+                "Holder { S: Status.Draft }, true", "Holder { S: Status.Active }, true"),
+            ("call-result", "n: Integer, p: Boolean", "", "StatusOf(n)",
+                "0, true", "1, true"),
+            ("let-of-parameter", "s: Status, p: Boolean", "let t = s;", "t",
+                "Status.Draft, true", "Status.Active, true"),
+            ("let-of-call", "n: Integer, p: Boolean", "let t = StatusOf(n);", "t",
+                "0, true", "1, true"),
+        };
+
+        foreach (var (axis, parameters, prelude, subject, row1, row2) in kinds)
+        {
+            yield return new MatrixCell($"subject-kind/{axis}/guard-only-closure", $$"""
+                {{preamble}}
+
+                pure F({{parameters}}): Integer
+                  verify "smoke" {
+                    ({{row1}}) == 0
+                    ({{row2}}) == 1
+                  }
+                {
+                  {{prelude}}
+                  return match {{subject}} {
+                {{nonTotalArms}}
+                  };
+                }
+                """, expectLegal: false, requiredCode: "TRULIC2097");
+
+            yield return new MatrixCell($"subject-kind/{axis}/fully-covered", $$"""
+                {{preamble}}
+
+                pure F({{parameters}}): Integer
+                  verify "smoke" {
+                    ({{row1}}) == 0
+                    ({{row2}}) == 1
+                  }
+                {
+                  {{prelude}}
+                  return match {{subject}} {
+                {{totalArms}}
+                  };
+                }
+                """, expectLegal: true);
+        }
+
+        // A COMPUTED (comparison) subject has no union: its domain is the
+        // Boolean pair, which only `true` + `false` — or an unguarded `_` —
+        // closes.
+        yield return new MatrixCell("subject-kind/comparison/guard-only-closure", """
+            module Matrix.Cell
+
+            pure F(x: Integer, p: Boolean): Integer
+              verify "smoke" {
+                (1, true) == 0
+              }
+            {
+              return match (x > 0) {
+                true => 0
+                _ when p => 1
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2097");
+
+        yield return new MatrixCell("subject-kind/comparison/fully-covered", """
+            module Matrix.Cell
+
+            pure F(x: Integer, p: Boolean): Integer
+              verify "smoke" {
+                (1, true) == 0
+                (0, true) == 2
+              }
+            {
+              return match (x > 0) {
+                true => 0
+                _ when p => 1
+                _ => 2
+              };
+            }
+            """, expectLegal: true);
+
+        // A `let` over a DIVISION — the one arithmetic form `ExpressionTypes`
+        // deliberately refuses to type — is the untypeable subject that still
+        // makes a legal module. It must analyse clean and lower: declining to
+        // type a subject may never break code the rule cannot judge.
+        yield return new MatrixCell("subject-kind/untypeable-division/fully-covered", """
+            module Matrix.Cell
+
+            pure F(n: Integer, p: Boolean): Integer
+              verify "smoke" {
+                (2, true) == 0
+                (4, true) == 1
+              }
+            {
+              let m = n / 2;
+              return match m {
+                1 => 0
+                _ when p => 1
+                _ => 2
+              };
+            }
+            """, expectLegal: true);
+    }
 
     // ---------------------------------------------------------------------
     // Family 1: pattern spelling × subject kind, in a function body.
@@ -1727,5 +1889,241 @@ internal static class MatrixCells
                     }
                     """),
             ], ExpectLegal: true);
+    }
+
+    // ---------------------------------------------------------------------
+    // Family 7: the HEAD of a qualified name (#636) — head kind × depth ×
+    // position. A dotted name lowers to whatever its head denotes, so a head
+    // that denotes nothing reaches the host compiler verbatim; a head that
+    // denotes ANY of several kinds is legal, which is why the legal half of
+    // this family is the larger one.
+    //
+    // Excluded, with reasons: a `let` name and a lambda parameter are lowercase
+    // by the grammar and so can only root a member-access chain, never a
+    // qualified name — QualifiedHeadResolutionTests asserts their silence at
+    // the analyzer, where the distinction is visible. `self.<field>` is the
+    // UfcsRewriter's code-gen vocabulary, not surface syntax.
+    // ---------------------------------------------------------------------
+    private static IEnumerable<MatrixCell> QualifiedNameHeads()
+    {
+        const string lib = """
+            module Ext.Lib.Ev
+
+            union Tick {
+              Beat
+              Rest
+            }
+            """;
+
+        // The three spellings that name one import. Only the full dotted path
+        // is a head no symbol table registers.
+        var importSpellings = new (string Axis, string Reference)[]
+        {
+            ("alias", "L.Tick.Beat"),
+            ("short-name", "Ev.Tick.Beat"),
+            ("full-path", "Ext.Lib.Ev.Tick.Beat"),
+        };
+        foreach (var (axis, reference) in importSpellings)
+        {
+            yield return new MatrixCell($"qualified-head/import-{axis}/variant",
+                [
+                    ("Lib.trulic", lib),
+                    ("Consumer.trulic", $$"""
+                        module Matrix.Cell
+
+                        import Ext.Lib.Ev as L
+
+                        pure F(n: Integer): Tick
+                          verify "smoke" {
+                            (0) == Tick.Beat
+                          }
+                        {
+                          return {{reference}};
+                        }
+                        """),
+                ], ExpectLegal: true);
+        }
+
+        // A field head, at the depth a segment-count heuristic gets wrong, and
+        // the same name doubling as an import's short name.
+        yield return new MatrixCell("qualified-head/field/deep-path", """
+            module Matrix.Cell
+
+            shape Address {
+              City: String
+            }
+
+            error DeepError {
+              NoCity
+            }
+
+            shape Person {
+              Home: Address
+
+              example Ann {
+                Home: Address { City: "Oslo" }
+              }
+
+              check Home.City.length > 0 rejects DeepError.NoCity
+            }
+
+            pure F(p: Person): String
+              verify "smoke" {
+                (Person.Ann) == "Oslo"
+              }
+            {
+              return p.Home.City;
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("qualified-head/field-shadowing-import/member-path",
+            [
+                ("Lib.trulic", """
+                    module Matrix.Contact
+
+                    shape Email {
+                      Address: String
+                    }
+                    """),
+                ("Consumer.trulic", """
+                    module Matrix.Cell
+
+                    import Matrix.Contact
+
+                    error HolderError {
+                      Blank
+                    }
+
+                    shape Holder {
+                      Contact: String
+
+                      example Low {
+                        Contact: "a@b.c"
+                      }
+
+                      check Contact.length > 0 rejects HolderError.Blank
+                    }
+
+                    pure F(e: Email): String
+                      verify "smoke" {
+                        (Email { Address: "here" }) == "here"
+                      }
+                    {
+                      return e.Address;
+                    }
+                    """),
+            ], ExpectLegal: true);
+
+        yield return new MatrixCell("qualified-head/arm-binding/member-path", """
+            module Matrix.Cell
+
+            shape Address {
+              City: String
+            }
+
+            shape Person {
+              Home: Address
+
+              example Ann {
+                Home: Address { City: "Oslo" }
+              }
+            }
+
+            union Boxed {
+              Full(Inner: Person)
+              Empty
+            }
+
+            pure F(b: Boxed): String
+              verify "smoke" {
+                (Boxed.Full(Person.Ann)) == "Oslo"
+              }
+            {
+              return match b {
+                Full(Held) => Held.Home.City
+                Empty => ""
+              };
+            }
+            """, expectLegal: true);
+
+        // A `check`'s `rejects` names an ERROR FORM, which Trulic allows
+        // undeclared; its qualified spelling lowers to a NAME, not to a C#
+        // expression, so the head resolver must not reach it.
+        yield return new MatrixCell("qualified-head/undeclared-rejection-form/shape-check", """
+            module Matrix.Cell
+
+            shape Holder {
+              Level: Integer
+
+              example Low {
+                Level: 1
+              }
+
+              check Level > 0 rejects AdHoc.Bad("must be positive")
+            }
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """, expectLegal: true);
+
+        // The refusal, at every depth and in each position an emitter lowers a
+        // dotted name from.
+        var undefinedDepths = new (string Axis, string Reference)[]
+        {
+            ("two-segments", "Nonsense.Level"),
+            ("three-segments", "Nonsense.Marker.Level"),
+            ("five-segments", "Nonsense.Marker.Level.Deep.Deeper"),
+        };
+        foreach (var (axis, reference) in undefinedDepths)
+        {
+            yield return new MatrixCell($"qualified-head/undefined/{axis}", $$"""
+                module Matrix.Cell
+
+                pure F(n: Integer): Integer
+                  verify "smoke" {
+                    (1) == 1
+                  }
+                {
+                  return {{reference}};
+                }
+                """, expectLegal: false, requiredCode: "TRULIC2002");
+        }
+
+        yield return new MatrixCell("qualified-head/undefined/example-value", """
+            module Matrix.Cell
+
+            shape Holder {
+              Level: Integer
+
+              example Low {
+                Level: Nonsense.Depth.Value
+              }
+            }
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+              }
+            {
+              return n;
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2002");
+
+        yield return new MatrixCell("qualified-head/undefined/verify-row", """
+            module Matrix.Cell
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (Nonsense.Input.Value) == 1
+              }
+            {
+              return n;
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2002");
     }
 }

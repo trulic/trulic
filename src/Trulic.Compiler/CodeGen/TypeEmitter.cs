@@ -17,7 +17,20 @@ public static class TypeEmitter
     /// read like the source (and match the Markdown/JSON doc artifacts, rendered
     /// from the un-rewritten AST). Defaults to the declaration's own checks.
     /// </param>
-    public static string Emit(TypeAliasDecl decl, ParserEmitter.Registry? parserRegistry = null, IReadOnlyList<CheckClause>? docChecks = null)
+    /// <param name="chainConversionTypes">
+    /// Emitted C# type names of the alias's base CHAIN beyond the direct base
+    /// (namespace-qualified where the declaring module has no using for them),
+    /// deepest last. C# never chains two user-defined conversions, so
+    /// <c>type Public: Mid</c> over <c>type Mid: Status</c> gets
+    /// <c>Status → Mid</c> and <c>Mid → Public</c> for free but not
+    /// <c>Status → Public</c> (#641); each entry here becomes one conversion
+    /// routed through the direct base, so every hop's validation still runs.
+    /// </param>
+    public static string Emit(
+        TypeAliasDecl decl,
+        ParserEmitter.Registry? parserRegistry = null,
+        IReadOnlyList<CheckClause>? docChecks = null,
+        IReadOnlyList<string>? chainConversionTypes = null)
     {
         var sb = new StringBuilder();
         var baseType = CommonEmitter.ResolveType(decl.BaseType);
@@ -58,6 +71,26 @@ public static class TypeEmitter
             sb.AppendLine($"                $\"Value '{{value}}' is not a valid {name}\", nameof(value));");
             sb.AppendLine($"        return new {name}(value);");
             sb.AppendLine("    }");
+        }
+
+        // One conversion per DEEPER chain type (#641): C# applies at most one
+        // user-defined conversion, so an alias-of-alias is not implicitly
+        // constructible from its chain's end without these. Each body routes
+        // through the direct base — a cast pair is two SEPARATE user-defined
+        // conversions, each already emitted on its own struct — so every hop's
+        // validation runs in declaration order and "valid by construction"
+        // holds through the whole chain.
+        if (chainConversionTypes is not null)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal) { baseType, name };
+            foreach (var chainType in chainConversionTypes)
+            {
+                if (!seen.Add(chainType))
+                    continue;
+                sb.AppendLine(
+                    $"    public static implicit operator {name}({chainType} value) => "
+                    + $"({name})({baseType})value;");
+            }
         }
         sb.AppendLine();
 

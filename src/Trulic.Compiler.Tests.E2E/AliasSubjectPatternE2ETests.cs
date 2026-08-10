@@ -275,12 +275,12 @@ public class AliasSubjectPatternE2ETests
 
     // -----------------------------------------------------------------------
     // An alias CHAIN of two hops needs its own fixture: the pattern half is
-    // fixed here, but a two-hop alias in any VALUE position still leaks
-    // CS1503 — C# does not chain user-defined implicit conversions, so
-    // `Status.Draft` cannot reach a `StatusAlias2` parameter. That is #630,
-    // measured identical for an ordinary call argument, and it lands in the
-    // verify manifest of any module with a two-hop parameter. The matrix cell
-    // pattern/alias-chain-of-union/bare-nullary is baselined against it.
+    // fixed here, and the VALUE-position half — `Status.Draft` reaching a
+    // `StatusAlias2` parameter, which C#'s no-chained-user-conversions rule
+    // used to refuse with CS1503 (#630) — is closed by the chain conversions
+    // each alias struct now emits (#641 round: one implicit conversion per
+    // deeper chain type, routed through the direct base so every hop's
+    // validation still runs).
     // -----------------------------------------------------------------------
 
     private const string ChainSource = """
@@ -308,7 +308,7 @@ public class AliasSubjectPatternE2ETests
         """;
 
     [Fact]
-    public void AliasChain_UnwrapsOncePerHop_AndLeavesOnly630sManifestError()
+    public void AliasChain_UnwrapsOncePerHop_AndTheManifestCompiles()
     {
         var module = TrulicParser.Parse(ChainSource);
         Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics
@@ -318,9 +318,11 @@ public class AliasSubjectPatternE2ETests
         var emitted = CodeGenPipeline.EmitProject(
             [module], ["AliasChain.trulic"], config: null).ToList();
 
-        // The residual is EXACTLY #630, and EXACTLY in the manifest: pinning
-        // the id set and the file keeps this test from quietly absorbing a
-        // regression in the domain lowering this PR fixed.
+        // #630's residual lived EXACTLY here — the manifest's `(Status.Draft)`
+        // input could not reach the `StatusAlias2` parameter through two
+        // user-defined conversions. The chain conversions close it, so the
+        // WHOLE emitted set (manifest included) now compiles with zero errors,
+        // asserted as the whole id set so a new residual cannot hide.
         var whole = CSharpCompilation.Create(
             "AliasChainWhole_" + Guid.NewGuid().ToString("N"),
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
@@ -330,10 +332,8 @@ public class AliasSubjectPatternE2ETests
             .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
             .ToList();
         Assert.Equal(
-            ["CS1503"],
+            [],
             wholeErrors.Select(d => d.Id).Distinct().OrderBy(id => id, StringComparer.Ordinal).ToList());
-        Assert.All(wholeErrors, d =>
-            Assert.Contains("Manifest", d.Location.SourceTree!.FilePath, StringComparison.Ordinal));
 
         // The DOMAIN half — the code this PR lowers — compiles and executes.
         // Two hops means `s.Value.Value`: one unwrap too few is CS8121, one too

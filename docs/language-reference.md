@@ -125,6 +125,30 @@ Moving a file across folders therefore renames the module. An import that no
 longer resolves but matches an existing module on leaf and declaration shape is
 reported with a "did it move to `…`?" hint.
 
+### Qualified names
+
+A dotted name is resolved on its **head** — the first segment. The head may be a
+binding or field in scope, a declared or imported type, a function, a variant, or
+any of the three spellings that name an import: its `as` alias, the module path's
+last segment, or the full dotted path. A module may also name its own
+declarations fully qualified.
+
+```trulic ignore
+import Finance.Common.Rates as R
+
+R.Bracket.Low            // as-alias
+Rates.Bracket.Low        // module path's last segment
+Finance.Common.Rates.Bracket.Low   // full module path
+```
+
+The segments after the head are a type, a variant, or a member, each resolved by
+its own rules; a head that resolves to nothing at all is `TRULIC2002`. The head is
+what tells a **member path** from a module-qualified reference — `Contact.Email.length`
+reads identically whether `Contact` is a field or an imported module. When a name
+is both, the compiler does not pick a reading: it declines to reinterpret the
+path and emits it as written. Avoid the ambiguity rather than relying on it —
+give the import an `as` alias that collides with nothing.
+
 ### Emit namespace
 
 The Trulic module name doubles as the C# namespace generated code lands in. To
@@ -2436,7 +2460,7 @@ match n {
 
 `TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
 
-`TRULIC2097` is checked only where the compiler can **positively type the subject** — a parameter or field whose declared type resolves. What closes the match then depends on that type:
+`TRULIC2097` is checked only where the compiler can **positively type the subject**. What closes the match then depends on that type:
 
 | subject type | closed by |
 | :--- | :--- |
@@ -2444,11 +2468,19 @@ match n {
 | `Boolean` (including an alias of it, `type Flag: Boolean`) | unguarded `true` **and** `false` |
 | any other resolved type — `Integer`, `String`, `Decimal`, a shape or entity, and fields thereof | an unguarded `_` only; literal arms cannot cover an open domain |
 
-There the rule is sound in both directions: a genuine gap fires, a genuine cover stays silent.
+A subject's declared type propagates through the constructs that carry one, so all of these are typed and checked:
 
-Every other subject is **skipped**, not guessed at — a computed subject (`match (x > 0)`), a call result (`match StatusOf(n)`), or a `let` binding. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.**
+| subject | typed by |
+| :--- | :--- |
+| a parameter or a field path (`s`, `h.S`) | its declaration |
+| a call result (`StatusOf(n)`) | the callee's declared return type, local or imported |
+| a comparison or connective (`x > 0`, `a && b`, `!a`) | `Boolean`, whatever the operands are |
+| a `let` binding (`let t = s;`) | its annotation, else its initializer's type — through as many hops as it takes |
+| a variant value or construction (`Status.Draft(1)`) | its union, when the head names exactly one visible union declaring that variant |
 
-The restriction is not an oversight. The subject's union cannot be recovered from the arm names, because two modules identical but for one type name can present the same arm names over the same visible unions while one match is total and the other is not:
+A subject that has **no declared type to read** is skipped, not guessed at: an unresolvable callee, a callee whose name two visible modules claim with different return types, a spelling claimed by both a union's variant and an imported function, a qualified callee whose head a local binding shadows (the head is then a value, and the path a member path), a generic return type (`Option<T>`, `Result<T, E>`), a callee that `rejects` or is `extern` — matching such a call is the handling form, where its value is the `Result`, not the declared success type — a callee that directly or transitively `emit`s (its call carries a `DomainOutcome`, not the declared type), an imported callee whose return type's *name* means a different declaration here than where the function was written (a shadowed built-in, or two same-named unions), any computed value whose type the compiler *synthesises* as a built-in name — a comparison, a connective, `!`, arithmetic, a literal — in a module that rebinds that built-in's name to a declaration of its own (`union Boolean { Yes No }` is legal, and the synthesised name carries no declaration to pin it), a division, a lambda parameter, or a `let` whose initializer is itself untypeable. This is a real residual gap, and worth stating plainly: **a non-total match over a skipped subject is not diagnosed and still throws at run time.** Over-firing a non-overridable error is the worse failure, so the rule declines.
+
+Reading the type is load-bearing, and *inferring* it is not an option. The subject's union cannot be recovered from the arm names, because two modules identical but for one type name can present the same arm names over the same visible unions while one match is total and the other is not:
 
 ```trulic ignore
 union Sm { Draft, Active }
@@ -2463,7 +2495,7 @@ match StatusOf(n) {
 }
 ```
 
-No rule over inferred candidates can accept the first and reject the second. Since the code is non-overridable, an inferential rule would either refuse a total match with no way to silence it, or certify a non-total one — and which it did could be flipped by an unrelated declaration elsewhere in the module. Skipping is the only sound option until subjects are typed through calls and bindings.
+No rule over inferred candidates can accept the first and reject the second, and which one it accepted could be flipped by an unrelated declaration elsewhere in the module. Reading `StatusOf`'s declared return type separates them for the only reason that can: the type is determined, never chosen.
 
 **TRULIC2077 vs TRULIC2030: two codes, one escalatable.** Both of *these* are warnings by default (unlike `TRULIC2097` above), and they sit on opposite sides of a **decidability boundary**, which is why they are separate codes:
 
@@ -2517,7 +2549,7 @@ match s {                      // s: Shape
 
 This arm is equally dead, and codegen lowered the name verbatim, so the author saw only a raw host error over generated code they never wrote. It is refused with `TRULIC2100` (error, non-overridable), naming the pattern and the union it answers to: its own qualifier when it carries one, the subject's union when it is bare. The two codes **partition** the space of patterns the subject's union does not declare — a name some visible union declares is `TRULIC2098`, a name none declares is `TRULIC2100` — so exactly one fires per pattern and neither ever states an ownership claim that is not backed by a declaration.
 
-Both fire only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. An **alias over a union** does pin: the alias renames the union, so its subject admits exactly that union's variants, and the chain is walked to reach them (the same resolution the value rule below uses). Where the subject genuinely does not pin — a call result, an un-annotated `let` — the arm stays undiagnosed and the program reaches the host compiler with the same error the codes exist to replace; for `TRULIC2098` that gap has an extra cost, because the rule is a *gate* rather than a repair and the verification tier still types the bindings from the pattern's own qualifier.
+Both fire only where the subject's union is **positively typed** — the analyzer never infers the subject's union from the arm names. An **alias over a union** does pin: the alias renames the union, so its subject admits exactly that union's variants, and the chain is walked to reach them (the same resolution the value rule below uses). The subject pins through the same propagation the totality rule above uses — a call result by the callee's declared return type, a `let` by its annotation or its initializer's type. Where it genuinely does not pin — a generic-returning or ambiguous callee, a `let` whose initializer is itself untypeable — the arm stays undiagnosed and the program reaches the host compiler with the same error the codes exist to replace; for `TRULIC2098` that gap has an extra cost, because the rule is a *gate* rather than a repair and the verification tier still types the bindings from the pattern's own qualifier.
 
 **Identity is the declaration, not the name.** A qualifier resolves in the module that writes it, while an alias-typed subject resolves in the module that declared the alias, so the two can reach *different* unions that share a simple name — a dependency's `Status` reached through an alias, and an unrelated `Status` imported from elsewhere. Both codes compare declaring module plus name, so such an arm is refused rather than mistaken for a match on the subject's own union, and both unions are then written module-qualified: re-qualifying cannot help when the spelling is already right and the declaration is wrong. This reaches a bare pattern as readily as a qualified one: a module can hold only one `Status` in its own vocabulary — a second is refused, `TRULIC2003` against a local declaration and `TRULIC2082` between two imports — but the subject need not come from that vocabulary at all, so a consumer's own `Status` and a dependency's `Status` reached through an imported alias meet in one comparison.
 
@@ -4183,7 +4215,7 @@ Functions are organized conceptually but accessed directly under Security:
 
 **Types**: `HashAlgorithm` union (SHA256, SHA512)
 
-```trulic
+```trulic ignore
 pure CheckIntegrity(data: Bytes, expected: Bytes): Boolean {
     return Security.Sha256(data) == expected;
 }

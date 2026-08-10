@@ -382,12 +382,13 @@ public class AliasMixingAnalyzerTests
     }
 
     [Fact]
-    public void UntypedLetFromCall_ComparisonStaysSilent()
+    public void LetFromCall_ComparisonMixesTheCalleesDeclaredAlias()
     {
-        // A call result is deliberately untyped by the binder (refuse
-        // honestly), so the shadowing `let` drops the name and the comparison
-        // stays silent rather than reasoning over a stale type.
-        var diags = Analyze("""
+        // #603: a call result carries the callee's DECLARED return type, so the
+        // `let` binds `OrderId` and comparing it to a `UserId` is the very mix
+        // TRULIC2093 exists to refuse. It used to pass only because the binder
+        // could not type a call.
+        var diag = Assert.Single(Analyze("""
             module Test.Alias
 
             type UserId: Integer
@@ -401,15 +402,17 @@ public class AliasMixingAnalyzerTests
               let x = Get(o);
               return x == u;
             }
-            """);
+            """));
 
-        Assert.Empty(diags);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diag.Code);
+        Assert.Contains("OrderId", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("UserId", diag.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void CallResultComparison_NoDiagnostic()
+    public void CallResultComparison_MixesDistinctAliases()
     {
-        var diags = Analyze("""
+        var diag = Assert.Single(Analyze("""
             module Test.Alias
 
             type UserId: Integer
@@ -420,9 +423,47 @@ public class AliasMixingAnalyzerTests
 
             pure Cmp(u: UserId, o: OrderId): Boolean
             { return Get(o) == u; }
-            """);
+            """));
 
-        Assert.Empty(diags);
+        Assert.Equal(DiagnosticCodes.DistinctAliasMixing, diag.Code);
+    }
+
+    [Fact]
+    public void CallResultComparison_SameAlias_StaysSilent()
+    {
+        // The differential companion: typing the call did not turn the rule into
+        // "any call comparison is a mix" — the same alias on both sides is legal.
+        Assert.Empty(Analyze("""
+            module Test.Alias
+
+            type OrderId: Integer
+
+            pure Get(o: OrderId): OrderId
+            { return o; }
+
+            pure Cmp(a: OrderId, o: OrderId): Boolean
+            { return Get(o) == a; }
+            """));
+    }
+
+    [Fact]
+    public void UntypeableCallResult_ComparisonStaysSilent()
+    {
+        // The residual: an unresolvable callee leaves the result untyped, so the
+        // shadowing `let` drops the name and the comparison stays silent rather
+        // than reasoning over a stale type.
+        Assert.Empty(Analyze("""
+            module Test.Alias
+
+            type UserId: Integer
+            type OrderId: Integer
+
+            pure Cmp(u: UserId, o: OrderId): Boolean
+            {
+              let x = Nowhere(o);
+              return x == u;
+            }
+            """));
     }
 
     // --- Ambiguity poison: cross-module alias-name clashes refuse ------------

@@ -225,7 +225,8 @@ public sealed class SemanticAnalyzer
         // diagnostics off the names the author actually wrote.
         foreach (var module in modules)
         {
-            AddModuleDiagnostics(module.Name, UndefinedReferenceAnalyzer.Analyze(module, tables[module.Name]));
+            AddModuleDiagnostics(
+                module.Name, UndefinedReferenceAnalyzer.Analyze(module, tables[module.Name], modules));
         }
 
         // Phase 4: contract validation
@@ -312,8 +313,15 @@ public sealed class SemanticAnalyzer
             // transition-arrow checks / payloads / with-updates are walked too —
             // positions the per-declaration walk missed, where a guarded closing
             // arm shipped undiagnosed and threw at runtime.
+            // #603: the analysis set is passed so a subject typed across the
+            // import boundary (a call to an imported function, a field of an
+            // imported shape) resolves rather than declining — and so the alias
+            // walk (#592) can continue each hop in the module that declared it.
+            // The REWRITTEN set, so the module being walked and its entry in the
+            // lookup are the same tree.
             AddModuleDiagnostics(
-                module.Name, TransitionAnalyzer.CheckMatchExhaustiveness(module, table, modules));
+                module.Name,
+                TransitionAnalyzer.CheckMatchExhaustiveness(module, table, rewrittenModules));
             // #597: a match arm / table row pattern naming a variant of some
             // OTHER union than the subject's. Same roots, same positively-typed
             // subject discipline — but a hard error, because the branch is dead

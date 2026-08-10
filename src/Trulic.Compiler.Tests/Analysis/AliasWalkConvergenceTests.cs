@@ -128,8 +128,12 @@ public class AliasWalkConvergenceTests
         new Dictionary<string, (int, string)>(StringComparer.Ordinal)
         {
             ["src/Trulic.Compiler/Analysis/VariantDomains.cs"] =
-                (2, "the owner's own definition, plus DomainThroughAliases — the shared "
-                    + "symbol-table resolver both analyzers call rather than each writing a walk"),
+                (3, "the owner's own definition, plus DomainThroughAliases — the shared "
+                    + "symbol-table resolver both analyzers call rather than each writing a walk — "
+                    + "plus AliasBaseChain, the emitter-facing chain enumeration (#641): the "
+                    + "alias-struct emitter needs every hop's TYPE to close C#'s "
+                    + "no-chained-user-conversions gap, and the hops must come from the owner's "
+                    + "walk, not a re-derived one"),
             ["src/Trulic.Compiler/Analysis/TypeChecker.ForeignVariantValues.cs"] =
                 (2, "TRULIC2099's target side: one walk in the current module's scope, one in a "
                     + "dependency's, both handing off per hop"),
@@ -223,6 +227,15 @@ public class AliasWalkConvergenceTests
             ["src/Trulic.Compiler/CodeGen/ManifestEmitter.cs"] =
                 (1, 1, "alias mentions are an emitted-name index; the domain lookup is a single "
                     + "BuildIndex(...).DomainOf for one union name"),
+            ["src/Trulic.Compiler/Analysis/UndefinedReferenceAnalyzer.cs"] =
+                (1, 1, "two SEPARATE questions in one file, and neither walks a chain: the alias "
+                    + "mention is ONE hop off each VISIBLE alias (the first base is spellable "
+                    + "regardless of what lies past it), and the chain's END is CONSUMED from the "
+                    + "owner — DomainThroughAliases per visible alias — after the one-hop-only "
+                    + "version fired TRULIC2002 on the terminal union of a chain whose middle hop "
+                    + "the import filter hid (#641 review; probe 636-hidden-alias-chain-head). "
+                    + "The domain lookup is a single DomainOf per entry building the "
+                    + "known-variant-name set"),
         };
 
     private static readonly Regex OwnerCall = new(

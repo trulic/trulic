@@ -98,6 +98,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **Declared types propagate through calls, comparisons and `let` bindings, so
+  a non-total `match` over one is diagnosed instead of throwing at run time**
+  (#603). `ExpressionTypes.ResolveDeclaredType` — the binder's single owner of
+  "what type does this expression denote here" — handled identifiers, member
+  paths, literals and `+ - *`. It now also reads a **call**'s declared return
+  type (local or imported, under every qualifier spelling the import admits),
+  types a **comparison / connective / `!`** as `Boolean`, and inherits a
+  **`let`** binding's type from the scope `BoundSites` threads. TRULIC2097
+  consequently reaches the three subjects #603 listed — `match StatusOf(n)`,
+  `match (x > 0)`, `let t = s; match t` — each of which previously passed
+  `compile check` and threw `InvalidOperationException("Non-exhaustive
+  match")`. It is DECLARED-type propagation, never inference from context: an
+  unresolvable callee, a name two visible modules claim with different return
+  types, a generic return type (`Option<T>`, `Result<T, E>`), a
+  `rejects`-bearing or `extern` callee (a handling `match` over its call sees
+  the `Result`, not the declared success type), a directly or transitively
+  emitting callee (its call carries a `DomainOutcome`), an imported callee
+  whose return type *name* this module rebinds to a different declaration
+  (a shadowed built-in, or two same-named unions), a computed value whose type
+  is *synthesised* as a built-in name (a comparison, a connective, `!`,
+  arithmetic, a literal) inside a module that rebinds that name — `union
+  Boolean { Yes No }` is legal, and the synthesised name carries no declaration
+  to pin it — a division, a
+  lambda parameter and an untypeable `let` initializer all stay untyped and the
+  rule declines — over-firing a non-overridable error is the worse failure.
+  Composes with the variant-value widening on the shared syntactic shape:
+  `Union.Variant(…)` and `Qualifier.Function(…)` are the same CallExpr
+  spelling, so exactly one index may claim it — a spelling both a visible
+  union's variant and an imported function answer to declines, and a qualified
+  head bound as a value in scope keeps its member-path meaning. The
+  twin fixtures (`Sm` vs `Bg`, identical but for one type name) are pinned in
+  both directions as the regression guard against reintroducing inference.
+  Three adjacent analyzers inherit the same evidence and now judge what they
+  previously declined: TRULIC2093 (distinct-alias mixing) over a call result,
+  TRULIC2098 (foreign-union variant pattern) over a call subject, and the
+  verification tier's decision-table columns bound by a `let` over a comparison
+  — which move from `Refused` to a real proof, with the holed twin reporting
+  `Failed` and its witness. Base-vs-head `compile emit` and `compile verify`
+  over `examples`, `stdlib`, `patterns` and the four dogfooded toolchain
+  modules are byte-identical: the corpus contains none of the newly-typed
+  shapes, so the movement is demonstrated by dedicated differential fixtures
+  rather than by the sweep.
 - **A `match` on an error-typed subject now emits compilable C# in both
   spellings, and variant resolution has a single owner** (#613).
   `UfcsRewriter` built its pattern-qualification index from `UnionDecl` only,

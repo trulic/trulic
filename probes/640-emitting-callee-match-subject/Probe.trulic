@@ -1,0 +1,55 @@
+module Probe.Emitting
+
+// Round-3 adjudication evidence (PR #640): a function that emits an intent
+// gets host type `DomainOutcome<T>` from `FunctionEmitter`, and a call site
+// lowers verbatim — so a `match` over the call is a switch over
+// `DomainOutcome<Status>`, not over `Status`. Analysis must therefore decline
+// to type such a call rather than reason over the declared success type.
+// `Relay` pins that the TRANSITIVE case (no `emit` in its own body) wraps
+// identically, which is why the poison reads the inferred-emits map codegen
+// consumes rather than looking for `emit` statements.
+
+union Ping {
+  Pinged(N: Integer)
+}
+
+union Status {
+  Draft
+  Active
+}
+
+pure Send(n: Integer): Status
+  verify "emits and returns" {
+    (1) == Status.Draft emits [Ping.Pinged { N: 1 }]
+  }
+{
+  emit Ping.Pinged { N: n };
+  return Status.Draft;
+}
+
+pure Relay(n: Integer): Status
+  verify "relays" {
+    (1) == Status.Draft emits [Ping.Pinged { N: 1 }]
+  }
+{
+  return Send(n);
+}
+
+pure PickDirect(n: Integer): Integer
+  verify "direct" { (1) == 1 }
+{
+  return match Send(n) {
+    Draft => 1
+    Active => 2
+  };
+}
+
+pure PickTransitive(n: Integer): Integer
+  verify "transitive" { (1) == 1 }
+{
+  let s = Relay(n);
+  return match s {
+    Draft => 1
+    Active => 2
+  };
+}
