@@ -32,6 +32,13 @@ public static class TraceCoverageChecker
     /// It is a hint, not a verdict: that counter models the recorded decision
     /// points and can undercount what the body really records.
     /// </para>
+    /// <para>
+    /// <paramref name="modules"/> need not close over every import. A function
+    /// whose requirement an absent module leaves undetermined is skipped
+    /// (<see cref="ComplexityAnalyzer.RequiredTracesAreDetermined"/>); one it
+    /// has no bearing on is still reported, so a partial set costs exactly the
+    /// checks it actually prevents and no others.
+    /// </para>
     /// </summary>
     public static IReadOnlyList<(string File, CompilerDiagnostic Diagnostic)> Check(
         IReadOnlyList<ModuleDecl> modules,
@@ -40,118 +47,6 @@ public static class TraceCoverageChecker
         var extra = new List<(string, CompilerDiagnostic)>();
         if (results.Count == 0) return extra;
 
-        // Compute the requirement over the SAME AST the emitter lowered (#602
-        // review rounds 2 and 4). Callers hand this checker the parsed modules;
-        // the emitter holds the UfcsRewriter-rewritten ones, which carry the
-        // resolved match-subject types. Reading the parsed tree made the
-        // requirement count arms the emitted switch had dropped, and TRULIC3005
-        // demanded more distinct traces than the emitted code could produce — on
-        // a legal program. Rewriting HERE rather than asking every caller to
-        // means no call site can forget; `ModuleVcGenerator` does its own
-        // rewrite for the same reason. Measured inert on the existing corpus:
-        // across examples, stdlib, patterns and the four dogfooded directories,
-        // 80 functions and 22 matches produce identical required-trace counts
-        // and identical live-arm sets either way, so this moves only the shapes
-        // whose subject type the parsed tree could not answer for.
-        // Declining, rather than answering from a partial set (#602 review
-        // round 5). Rewriting HERE stops a caller forgetting the transformation;
-        // it does NOT stop one supplying an input the transformation cannot work
-        // with. The LSP handed this checker a single open document, so a match
-        // subject typed by an IMPORTED alias stayed unresolved, the requirement
-        // counted arms the emitter drops, and the editor showed an unsatisfiable
-        // TRULIC3005 on a file the CLI verifies clean. CLI and editor must agree
-        // about a given file; a checker that quietly downgrades on partial input
-        // is how they stopped agreeing. So the requirement is now visible in the
-        // checker's behaviour: a module whose imports are not all present is
-        // skipped, and reports nothing rather than a number it cannot stand
-        // behind.
-        // TRANSITIVELY, to a fixed point (#602 review round 6). A one-level
-        // predicate — "are this module's direct imports present" — answers
-        // "resolvable" for a module whose present import is itself missing one,
-        // so the rewrite stops mid-chain and the requirement is again computed
-        // over arms codegen drops. That is the partial-input problem this guard
-        // exists to refuse, one level further down; a predicate that cannot tell
-        // when it is unable to stand behind an answer is not a guard.
-        // FIRST-wins on a duplicate module name, matching `ImportGraphAnalyzer`
-        // and `UfcsRewriter.BuildModuleLookup` (#602 review round 8). This map
-        // was last-wins, which made two components answer "which duplicate is
-        // the real module?" differently — the two-models-of-one-question shape
-        // this PR has now removed four times, and there is no reason to leave a
-        // fifth behind in the code it just added.
-        var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
-        foreach (var m in modules)
-            if (!byName.ContainsKey(m.Name))
-                byName[m.Name] = m;
-
-        var resolvable = new HashSet<string>(byName.Keys, StringComparer.Ordinal);
-        bool changed;
-        do
-        {
-            changed = false;
-            // The DEDUPED modules, not the input list (#602 review round 9).
-            // Reading the raw list let a discarded duplicate's imports decide
-            // the shared name's fate: a missing import on a copy `byName` threw
-            // away removed the name from `resolvable`, so the canonical first
-            // copy — with a real shortfall — was skipped entirely. Round 8
-            // applied first-wins to the index and the rewrite and left this
-            // predicate on the raw list, which is the same defect one line
-            // further down the method it was fixing.
-            foreach (var m in byName.Values)
-            {
-                if (!resolvable.Contains(m.Name))
-                    continue;
-                // Unresolvable as soon as ANY import is absent, or is itself
-                // unresolvable. Shrinking a set monotonically terminates: each
-                // pass either removes a name or stops.
-                if (m.Imports.Any(i => !resolvable.Contains(i.ModulePath)))
-                {
-                    resolvable.Remove(m.Name);
-                    changed = true;
-                }
-            }
-        }
-        while (changed);
-
-        // Iterate the DEDUPED modules, not the input list. Two `ModuleDecl`s
-        // sharing a name were each rewritten and walked, so one function
-        // produced two identical TRULIC3005 diagnostics for one FQN — reachable
-        // from the LSP, which passes every tracked document and can hold two
-        // files declaring the same module mid-edit.
-        // Materialise the canonical set BEFORE rewriting, and feed that to the
-        // rewrite as well (#602 review round 9, Copilot). `allModules: modules`
-        // inside the `Select` lambda read the ORIGINAL list: `modules` is only
-        // reassigned once `ToList()` completes, so every rewrite resolved its
-        // imports against the un-deduped, unfiltered input while the modules
-        // being rewritten were the deduped ones. First-wins therefore needed
-        // applying at FOUR sites in this method, not one — the index (round 8),
-        // the resolvability predicate, this list, and this lambda's argument —
-        // and each was found by a different reviewer.
-        //
-        // `moduleLookup` and `calleeEmits` are passed rather than left to be
-        // rebuilt: without them `RewriteModule` runs a WHOLE-PROJECT computation
-        // once per module, which is quadratic over the module set. Both are
-        // built by the same functions over the same list they would have built
-        // from, so these are the identical maps, computed once.
-        //
-        // EVERY argument below is an instance bound HERE, and that is the point
-        // rather than a coincidence (#602 review round 22). This `Select` has
-        // now produced two defects of one kind — round 9's `allModules: modules`
-        // reading the pre-dedupe list, and round 21's `BuildCalleeEmits(...)`
-        // called per item — because a lambda makes per-item and per-project work
-        // look identical at the call site. With nothing project-wide left to
-        // call inside it, the third instance has nowhere to happen.
-        var canonical = byName.Values
-            .Where(m => resolvable.Contains(m.Name))
-            .ToList();
-        var canonicalLookup = UfcsRewriter.BuildModuleLookup(canonical);
-        var canonicalEmits = UfcsRewriter.BuildCalleeEmits(canonical);
-
-        modules = canonical
-            .Select(m => UfcsRewriter.RewriteModule(
-                m, allModules: canonical, moduleLookup: canonicalLookup,
-                calleeEmits: canonicalEmits))
-            .ToList();
-
         // Only Verified rows can claim to "exercise" a real trace; Failed /
         // Unverified rows don't count toward coverage.
         var byTarget = results
@@ -159,6 +54,59 @@ public static class TraceCoverageChecker
             .Where(r => !string.IsNullOrEmpty(r.TargetFunction))
             .GroupBy(r => r.TargetFunction)
             .ToDictionary(g => g.Key, g => g.ToList());
+        if (byTarget.Count == 0) return extra;
+
+        // FIRST-wins on a duplicate module name, matching `ImportGraphAnalyzer`
+        // and `UfcsRewriter.BuildModuleLookup`, and applied at every site in
+        // this method that asks "which duplicate is the real module?" — the
+        // index, the rewrite's `allModules`, and the list walked below. Two
+        // `ModuleDecl`s sharing a name were each rewritten and walked, so one
+        // function produced two identical TRULIC3005 diagnostics for one FQN;
+        // that is reachable from the LSP, which passes every tracked document
+        // and can hold two files declaring the same module mid-edit.
+        var byName = new Dictionary<string, ModuleDecl>(StringComparer.Ordinal);
+        foreach (var m in modules)
+            if (!byName.ContainsKey(m.Name))
+                byName[m.Name] = m;
+        var canonical = byName.Values.ToList();
+
+        // Compute the requirement over the SAME AST the emitter lowered:
+        // callers hand this checker the parsed modules, while the emitter holds
+        // the UfcsRewriter-rewritten ones, which carry the resolved
+        // match-subject types. Reading the parsed tree made the requirement
+        // count arms the emitted switch had dropped, so TRULIC3005 demanded
+        // more distinct traces than the emitted code could produce, on a legal
+        // program. Rewriting HERE means no call site can forget;
+        // `ModuleVcGenerator` does its own rewrite for the same reason.
+        //
+        // Only the modules that can OWE a diagnostic are rewritten. A module
+        // with no executed row is skipped by the walk below whatever its arms
+        // say, so rewriting it buys nothing — and this runs on the LSP's
+        // per-publish path, where the whole workspace was being lowered to
+        // report on one file. The rewrite of a kept module is unchanged: it
+        // still resolves against the full `canonical` set.
+        var targetedModules = canonical
+            .Where(m => m.Declarations.OfType<FunctionDecl>()
+                .Any(f => byTarget.ContainsKey($"{m.Name}.{f.Name}")))
+            .ToList();
+        if (targetedModules.Count == 0) return extra;
+
+        // `moduleLookup` and `calleeEmits` are passed rather than left to be
+        // rebuilt: without them `RewriteModule` runs a WHOLE-PROJECT
+        // computation once per module, which is quadratic over the module set.
+        // Both are built by the same functions over the same list they would
+        // have built from, so these are the identical maps, computed once.
+        // EVERY argument below is an instance bound HERE, so no project-wide
+        // call can hide inside a lambda that makes per-item and per-project
+        // work look alike at the call site.
+        var canonicalLookup = UfcsRewriter.BuildModuleLookup(canonical);
+        var canonicalEmits = UfcsRewriter.BuildCalleeEmits(canonical);
+
+        modules = targetedModules
+            .Select(m => UfcsRewriter.RewriteModule(
+                m, allModules: canonical, moduleLookup: canonicalLookup,
+                calleeEmits: canonicalEmits))
+            .ToList();
 
         foreach (var module in modules)
         {
@@ -166,6 +114,27 @@ public static class TraceCoverageChecker
             {
                 if (decl is not FunctionDecl func) continue;
                 if (func.VerifyBlocks.Count == 0) continue;
+
+                // Declining, rather than answering from a partial set. Rewriting
+                // here stops a caller forgetting the transformation; it does NOT
+                // stop one supplying an input the transformation cannot work
+                // with. The LSP hands this checker its parsed documents, which
+                // need not close over every import — a match subject typed
+                // through an absent module then stays unresolved, the
+                // requirement counts arms the emitter drops, and the editor
+                // shows an unsatisfiable TRULIC3005 on a file the CLI verifies
+                // clean. CLI and editor must agree about a given file.
+                //
+                // The question is asked of the ANSWER, not of the input set:
+                // `RequiredTracesAreDetermined` reports whether this function's
+                // arm-derived count turned on a Boolean typing the rewrite did
+                // not record. A membership predicate over the import closure
+                // cannot express that — it skips every module behind an absent
+                // import, including the functions whose count the absent module
+                // has no bearing on, and reports nothing for them with no
+                // marker separating "no shortfall" from "not evaluated".
+                if (!ComplexityAnalyzer.RequiredTracesAreDetermined(func)) continue;
+
                 var required = ComplexityAnalyzer.RequiredDistinctTraces(func);
                 if (required <= 1) continue;
 

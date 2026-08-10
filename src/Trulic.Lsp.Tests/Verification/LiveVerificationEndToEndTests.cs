@@ -229,6 +229,65 @@ public class LiveVerificationEndToEndTests
             d => d.Code == "TRULIC3005");
     }
 
+    [Fact]
+    public async Task ImportTheWorkspaceCannotSee_SaysSoOnTheWire_RatherThanGoingQuiet()
+    {
+        // An import the workspace does not hold — stdlib resolved from an
+        // installed path, a vendored library outside the root, a sibling still
+        // being written — must never leave the editor merely SILENT about a
+        // file's verification. Here A imports B and B imports a module that is
+        // absent, so nothing about A can be discharged.
+        //
+        // What the user gets is loud: the run aborts on the unresolved import
+        // and every dispatched entry resolves to Unverified carrying the
+        // reason, which reaches the Problems panel through the same merged
+        // publish as any other diagnostic. This is the pin for that — it is
+        // also why the trace-coverage checker's own decline is never the thing
+        // a reader observes here: with no Verified row for A, the checker has
+        // nothing to count and returns before it can form an opinion.
+        const string appUri = "wire-absent-app.trulic";
+        const string libUri = "wire-absent-lib.trulic";
+        const string libSource =
+            "module Wire.AbsentLib\n\nimport Wire.NotInThisWorkspace\n\ntype Flag: Boolean\n";
+        const string appSource =
+            "module Wire.AbsentApp\n\nimport Wire.AbsentLib { Flag }\n\n"
+            + "pure Classify(n: Flag, k: Integer): Integer\n"
+            + "  verify \"row 1\" {\n    (true, 10) == 1\n  }\n"
+            + "  verify \"row 2\" {\n    (true, 10) == 1\n  }\n"
+            + "{\n"
+            + "  if (k > 100) { return 4; }\n"
+            + "  if (k > 50)  { return 3; }\n"
+            + "  if (k > 25)  { return 2; }\n"
+            + "  return match n {\n"
+            + "    true => 1\n"
+            + "    false => 0\n"
+            + "  };\n"
+            + "}\n";
+
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(libUri, libSource);
+        workspace.OpenDocument(appUri, appSource);
+
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+        await coordinator.OnDocumentChangedAsync(libUri, workspace.GetDocumentModule(libUri)!);
+        await coordinator.OnDocumentChangedAsync(appUri, workspace.GetDocumentModule(appUri)!);
+
+        var appDiagnostics = TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, appUri);
+
+        // One entry per verify row, each naming the module that could not be
+        // resolved — not an empty publish.
+        Assert.Equal(2, appDiagnostics.Count);
+        Assert.All(appDiagnostics, d => Assert.Contains(
+            "verification could not run: Module 'Wire.NotInThisWorkspace' not found",
+            d.Message, StringComparison.Ordinal));
+
+        // And the store agrees: Unverified, never a silent Verified.
+        Assert.All(
+            coordinator.States.SnapshotForFile(appUri),
+            r => Assert.Equal(VerificationState.Unverified, r.State));
+    }
+
     private static ModuleDecl Parse(string source)
     {
         var (module, _) = TrulicParser.TryParse(source);

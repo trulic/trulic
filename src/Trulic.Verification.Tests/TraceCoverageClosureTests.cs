@@ -175,6 +175,36 @@ public class TraceCoverageClosureTests
         """;
 
     [Fact]
+    public void AbsentImportIrrelevantToTheRequirement_StillReports()
+    {
+        // The other half of the decline, and the one a membership predicate
+        // cannot express. `Probe.Isolated` sits behind the SAME broken chain as
+        // `IncompleteClosureTwoLevelsDown_ReportsNothing` — `Probe.Mid` is
+        // missing `Probe.Deep` — but its requirement does not depend on the
+        // chain: the subject is an Integer and the match is closed by an
+        // unguarded `_`, so the arm set is the same whatever `Flag` resolves to.
+        //
+        // A predicate that asks "is every module in this one's import closure
+        // present" answers "no" and skips the function, reporting nothing about
+        // a shortfall it could have computed exactly. Asking instead whether the
+        // arm-derived count is DETERMINED separates the two: the sibling test
+        // above still declines (its subject's Boolean typing is genuinely
+        // unanswerable), and this one reports.
+        var isolated = TrulicParser.Parse(
+            "module Probe.Isolated\n\nimport Probe.Mid { Flag }\n\n"
+            + "pure Pick(n: Integer, p: Boolean): Integer\n"
+            + "  verify \"row 1\" {\n    (1, false) == 1\n  }\n"
+            + "  verify \"row 2\" {\n    (2, false) == 2\n  }\n"
+            + "{\n" + IntegerNineArmMatch + "}\n");
+
+        var diagnostics = TraceCoverageChecker.Check(
+            [Mid(), isolated],
+            TwoDistinctRows("Probe.Isolated.Pick"));
+
+        Assert.Contains(diagnostics, d => d.Diagnostic.Code == "TRULIC3005");
+    }
+
+    [Fact]
     public void ResolvableModuleWithARealShortfall_StillReports()
     {
         // The anti-vacuity control. Same nine-arm shape, no imports at all, and
