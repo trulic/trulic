@@ -125,6 +125,30 @@ Moving a file across folders therefore renames the module. An import that no
 longer resolves but matches an existing module on leaf and declaration shape is
 reported with a "did it move to `…`?" hint.
 
+### Qualified names
+
+A dotted name is resolved on its **head** — the first segment. The head may be a
+binding or field in scope, a declared or imported type, a function, a variant, or
+any of the three spellings that name an import: its `as` alias, the module path's
+last segment, or the full dotted path. A module may also name its own
+declarations fully qualified.
+
+```trulic ignore
+import Finance.Common.Rates as R
+
+R.Bracket.Low            // as-alias
+Rates.Bracket.Low        // module path's last segment
+Finance.Common.Rates.Bracket.Low   // full module path
+```
+
+The segments after the head are a type, a variant, or a member, each resolved by
+its own rules; a head that resolves to nothing at all is `TRULIC2002`. The head is
+what tells a **member path** from a module-qualified reference — `Contact.Email.length`
+reads identically whether `Contact` is a field or an imported module. When a name
+is both, the compiler does not pick a reading: it declines to reinterpret the
+path and emits it as written. Avoid the ambiguity rather than relying on it —
+give the import an `as` alias that collides with nothing.
+
 ### Emit namespace
 
 The Trulic module name doubles as the C# namespace generated code lands in. To
@@ -4191,7 +4215,7 @@ Functions are organized conceptually but accessed directly under Security:
 
 **Types**: `HashAlgorithm` union (SHA256, SHA512)
 
-```trulic
+```trulic ignore
 pure CheckIntegrity(data: Bytes, expected: Bytes): Boolean {
     return Security.Sha256(data) == expected;
 }

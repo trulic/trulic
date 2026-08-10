@@ -28,6 +28,12 @@
                       ReferenceOutputAssembly="true" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Emitted-C# goldens, not project source: they are read as text by
+         AliasChainForeignHopE2ETests and must never be compiled into this
+         assembly (they carry their own namespaces and usings). -->
+    <Compile Remove="AliasChainGoldens\**\*.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <Content Include="..\..\examples\**\*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\stdlib\**\*.trulic" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\..\stdlib\**\*.impl.cs" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />

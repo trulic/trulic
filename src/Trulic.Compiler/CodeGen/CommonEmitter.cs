@@ -71,27 +71,49 @@ public static class CommonEmitter
     /// <paramref name="context"/> is supplied, a reference to a trait name
     /// resolves to its emitted interface (<c>Billable</c> → <c>IBillable</c>).
     /// </summary>
-    public static string ResolveType(TypeRef typeRef, EmitContext? context = null)
+    public static string ResolveType(TypeRef typeRef, EmitContext? context = null) =>
+        ResolveType(typeRef, context, qualifyUserHead: null);
+
+    /// <summary>
+    /// <see cref="ResolveType(TypeRef, EmitContext?)"/> with a spelling hook
+    /// for USER-typed heads: <paramref name="qualifyUserHead"/> is consulted
+    /// for every component of the TypeRef — the head and each nested type
+    /// argument alike — and a non-null answer replaces the bare name (e.g. a
+    /// <c>global::</c>-qualified spelling for a type the emitting file has no
+    /// <c>using</c> for). A null answer keeps the standard mapping, so a
+    /// caller with no opinion produces byte-identical output to the plain
+    /// overload. Built-in heads (<c>Option</c>/<c>Result</c>/<c>List</c>/
+    /// <c>Map</c>, primitives) are offered too; a scope-driven qualifier
+    /// naturally declines them because no module declares the name. The one
+    /// case list lives here so a qualified spelling can never disagree with
+    /// the unqualified one about what a TypeRef means (#641 round 2).
+    /// </summary>
+    public static string ResolveType(
+        TypeRef typeRef, EmitContext? context, Func<string, string?>? qualifyUserHead)
     {
+        string Recurse(TypeRef t) => ResolveType(t, context, qualifyUserHead);
+
+        if (typeRef.Name == "Option" && typeRef.TypeArgs.Count == 1)
+            return $"Option<{Recurse(typeRef.TypeArgs[0])}>";
+
+        if (typeRef.Name == "Result" && typeRef.TypeArgs.Count == 2)
+            return $"Result<{Recurse(typeRef.TypeArgs[0])}, {Recurse(typeRef.TypeArgs[1])}>";
+
+        if (typeRef.Name == "List" && typeRef.TypeArgs.Count == 1)
+            return $"TrulicList<{Recurse(typeRef.TypeArgs[0])}>";
+
+        if (typeRef.Name == "Map" && typeRef.TypeArgs.Count == 2)
+            return $"TrulicMap<{Recurse(typeRef.TypeArgs[0])}, {Recurse(typeRef.TypeArgs[1])}>";
+
         var baseName = MapType(typeRef.Name);
         if (context is not null && context.TraitNames.Contains(typeRef.Name))
             baseName = EmittedTypeNames.ForTrait(typeRef.Name);
-
-        if (typeRef.Name == "Option" && typeRef.TypeArgs.Count == 1)
-            return $"Option<{ResolveType(typeRef.TypeArgs[0], context)}>";
-
-        if (typeRef.Name == "Result" && typeRef.TypeArgs.Count == 2)
-            return $"Result<{ResolveType(typeRef.TypeArgs[0], context)}, {ResolveType(typeRef.TypeArgs[1], context)}>";
-
-        if (typeRef.Name == "List" && typeRef.TypeArgs.Count == 1)
-            return $"TrulicList<{ResolveType(typeRef.TypeArgs[0], context)}>";
-
-        if (typeRef.Name == "Map" && typeRef.TypeArgs.Count == 2)
-            return $"TrulicMap<{ResolveType(typeRef.TypeArgs[0], context)}, {ResolveType(typeRef.TypeArgs[1], context)}>";
+        if (qualifyUserHead?.Invoke(typeRef.Name) is { } qualified)
+            baseName = qualified;
 
         if (typeRef.TypeArgs.Count > 0)
         {
-            var args = string.Join(", ", typeRef.TypeArgs.Select(a => ResolveType(a, context)));
+            var args = string.Join(", ", typeRef.TypeArgs.Select(Recurse));
             return $"{baseName}<{args}>";
         }
 
