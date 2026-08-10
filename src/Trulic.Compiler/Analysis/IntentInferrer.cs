@@ -178,7 +178,24 @@ public static class IntentInferrer
         // `App.Status.Ready(n)` in an unrelated function emit
         // `DomainOutcome<Status>` (#602). Same rule, same mechanism, opposite
         // safety.
-        var analysis = ModuleAnalysis.Build(module);
+        // The DECLARATION/SCOPE tier, not the whole analysis. Indexing a call's
+        // return type asks this very method for the emitted-shape oracle, so
+        // building the full analysis here closes an unbounded recursion —
+        // measured as a stack overflow inside the source generator, on any
+        // module, when #640's call-return index met this call. It is a
+        // LAYERING, not an information cycle: the only thing read below is
+        // `BoundSites.BindersUnder`, which is type-independent (a `let`'s name
+        // is bound before its type is inferred; an arm's binders are
+        // syntactic), so the tier that omits call return types answers this
+        // question identically. Pinned by `BinderTierIndependenceTests` in both
+        // directions rather than asserted here.
+        //
+        // The FULL module set, not `[module]`. The single-module overload
+        // reports a legally-imported sibling's `entity`/`shape` as undeclared —
+        // its own doc names that hazard — and `allModules` is already in hand
+        // eight lines above.
+        var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(
+            module, allModules ?? new[] { module });
 
         // Qualifiers a variant construction may legally carry. The SAME helper
         // the pattern position reads, so the two cannot answer differently.
