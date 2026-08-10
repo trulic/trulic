@@ -93,7 +93,19 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// Recomputed on every diagnostics publish, so it clears automatically
     /// once the user adds a distinguishing row.
     /// </summary>
-    public IReadOnlyList<CompilerDiagnostic> ExtraDiagnosticsForFile(string filePath)
+    /// <param name="resolutionClosure">
+    /// The parsed modules the checker resolves imports through — the
+    /// WORKSPACE's parsed file set when the caller has one
+    /// (<c>TrulicLanguageServer.BuildMergedDiagnostics</c> passes it), because
+    /// the coordinator's own mirror tracks open documents and drops a file on
+    /// <c>didClose</c>: with the mirror as the closure, closing the tab of an
+    /// imported file made this file's import stop resolving, the transitive
+    /// resolvability gate decline, and its TRULIC3005 silently vanish while
+    /// <c>compile verify</c> still reported it. Null falls back to the mirror
+    /// (callers with no workspace, e.g. coordinator-level tests).
+    /// </param>
+    public IReadOnlyList<CompilerDiagnostic> ExtraDiagnosticsForFile(
+        string filePath, IReadOnlyList<ModuleDecl>? resolutionClosure = null)
     {
         ArgumentNullException.ThrowIfNull(filePath);
         List<ModuleDecl> closure;
@@ -110,7 +122,9 @@ public sealed class LiveVerificationCoordinator : IDisposable
             // unsatisfiable TRULIC3005 in the editor on a file the CLI verifies
             // clean. Only this file has stored results, so only its functions
             // are reported on either way; the rest are the resolution closure.
-            closure = _modules.Values.ToList();
+            closure = resolutionClosure is not null
+                ? resolutionClosure.ToList()
+                : _modules.Values.ToList();
         }
         var results = _store.SnapshotForFile(filePath);
         if (results.Count == 0) return Array.Empty<CompilerDiagnostic>();

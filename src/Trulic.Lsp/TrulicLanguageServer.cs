@@ -385,9 +385,17 @@ public static class TrulicLanguageServer
                 coordinator.States.SnapshotForFile(uri));
             lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(verifyDiags));
             // Post-execution diagnostics (TRULIC3005 distinct-trace coverage)
-            // that the workspace's static analysis doesn't produce.
+            // that the workspace's static analysis doesn't produce. The
+            // resolution closure is the WORKSPACE's parsed file set, not the
+            // coordinator's open-document mirror: the mirror drops a file on
+            // didClose, so closing the tab of an imported file would silently
+            // clear this file's TRULIC3005 while `compile verify` still
+            // reports it — the workspace keeps the disk-backed parse and is
+            // the truth about what the import closure contains.
             lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
-                coordinator.ExtraDiagnosticsForFile(uri)));
+                coordinator.ExtraDiagnosticsForFile(
+                    uri,
+                    CollectWorkspaceModules(workspace).Select(m => m.Module).ToList())));
             // Tool-internal diagnostics from the discharge (generated-C#
             // compile failures TRULIC0001, encoder failures TRULIC8xxx) that
             // no other channel publishes.

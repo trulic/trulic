@@ -171,6 +171,64 @@ public class LiveVerificationEndToEndTests
         Assert.DoesNotContain(merged, d => d.Code?.ToString()?.StartsWith("TRULIC3", StringComparison.Ordinal) == true);
     }
 
+    [Fact]
+    public async Task Trulic3005_SurvivesClosingTheImportedFilesTab()
+    {
+        // The TRULIC3005 resolution closure must come from the WORKSPACE's
+        // parsed file set, not from which tabs happen to be open. Here A
+        // imports B and genuinely shares a trace between two rows, so the
+        // checker must report TRULIC3005 — and `compile verify` does so
+        // regardless of any editor state. Closing B's tab removes B from the
+        // coordinator's open-document mirror; if that mirror is also the
+        // resolution closure, A's import stops resolving, the transitive
+        // resolvability gate declines, and the diagnostic silently vanishes
+        // while the CLI still reports it.
+        const string appUri = "wire-close-app.trulic";
+        const string libUri = "wire-close-lib.trulic";
+        const string libSource = "module Wire.CloseLib\n\ntype Flag: Boolean\n";
+        const string appSource =
+            "module Wire.CloseApp\n\nimport Wire.CloseLib { Flag }\n\n"
+            + "pure Classify(n: Flag, k: Integer): Integer\n"
+            + "  verify \"row 1\" {\n    (true, 10) == 1\n  }\n"
+            + "  verify \"row 2\" {\n    (true, 10) == 1\n  }\n"
+            + "{\n"
+            + "  if (k > 100) { return 4; }\n"
+            + "  if (k > 50)  { return 3; }\n"
+            + "  if (k > 25)  { return 2; }\n"
+            + "  return match n {\n"
+            + "    true => 1\n"
+            + "    false => 0\n"
+            + "  };\n"
+            + "}\n";
+
+        var workspace = new TrulicWorkspace();
+        workspace.OpenDocument(libUri, libSource);
+        workspace.MarkDocumentSaved(libUri); // disk-backed: survives the close
+        workspace.OpenDocument(appUri, appSource);
+
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+        await coordinator.OnDocumentChangedAsync(libUri, workspace.GetDocumentModule(libUri)!);
+        await coordinator.OnDocumentChangedAsync(appUri, workspace.GetDocumentModule(appUri)!);
+
+        // Premise: with both documents open, the shortfall is on the wire.
+        Assert.Contains(
+            TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, appUri),
+            d => d.Code == "TRULIC3005");
+
+        // Close B's tab exactly as the DidClose handler does: the workspace
+        // reverts to the disk-backed parse (B stays in the parsed set), the
+        // coordinator drops it from the open-document mirror.
+        workspace.CloseDocument(libUri);
+        await coordinator.OnDocumentClosedAsync(libUri);
+
+        // The diagnostic must STILL be present: nothing about A changed, and
+        // the workspace can still resolve A's import.
+        Assert.Contains(
+            TrulicLanguageServer.BuildMergedDiagnostics(workspace, coordinator, appUri),
+            d => d.Code == "TRULIC3005");
+    }
+
     private static ModuleDecl Parse(string source)
     {
         var (module, _) = TrulicParser.TryParse(source);
