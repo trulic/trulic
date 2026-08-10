@@ -693,6 +693,104 @@ public class QualifiedHeadResolutionTests
     }
 
     /// <summary>
+    /// #641 round 3: an EXTERN module's exemption covers host-implemented
+    /// BODIES — which do not exist in the AST at all — never the Trulic
+    /// expressions the module still carries. An extern's <c>verify</c> rows are
+    /// not merely legal but expected (a vector-less <c>public extern</c> warns,
+    /// TRULIC3014) and <c>ManifestEmitter</c> lowers them through the same
+    /// emitter as any other row, so an unresolvable head there reaches Roslyn
+    /// exactly as it does from a function body.
+    /// </summary>
+    [Fact]
+    public void UndefinedHead_InAnExternVerifyRow_ProducesTRULIC2002()
+    {
+        var error = Assert.Single(Undefined(Analyze("""
+            extern module Probe.Ext impl "Probe.impl.cs"
+
+            public extern Sha(data: Bytes): Bytes
+              verify "vector" {
+                (Bytes.Empty) == Nonsense.Value
+              }
+            """)));
+
+        Assert.Contains("'Nonsense.Value'", error.Message);
+        Assert.Contains("'Nonsense'", error.Message);
+        Assert.Equal(5, error.Location.Line);
+    }
+
+    /// <summary>
+    /// The silence twin, covering what the extern exemption was actually
+    /// protecting: a bodyless extern contributes nothing, its <c>check</c>
+    /// clauses resolve against its parameters, and a legal row's heads all
+    /// resolve. Removing the blanket exemption must not cost any of that.
+    /// </summary>
+    [Fact]
+    public void LegalExternRowsAndChecks_AreSilent()
+    {
+        var diags = Analyze("""
+            extern module Probe.ExtOk impl "Probe.impl.cs"
+
+            error CryptoError {
+              Empty
+            }
+
+            union Mode {
+              Fast
+              Safe
+            }
+
+            public extern Hash(data: Bytes, mode: Mode): Result<Bytes, CryptoError>
+              check data.length > 0 rejects CryptoError.Empty
+              verify "vector" {
+                (Bytes.Empty, Mode.Fast) == Bytes.Empty
+              }
+            """);
+
+        Assert.Empty(Undefined(diags));
+    }
+
+    /// <summary>
+    /// #641 round 3: the admission set must reach every COMPONENT of a
+    /// reachable alias base, not only its head. <c>type Mid: List&lt;Foo&gt;</c>
+    /// imported alone leaves <c>Foo</c> out of the consumer's table and the
+    /// chain's head is the built-in <c>List</c> — but the emitted file's
+    /// <c>using</c> for the declaring module is namespace-wide, so
+    /// <c>Foo.Low</c> lowers and compiles exactly as it does when <c>Foo</c> is
+    /// also named in the import list. Measured both ways before the fix.
+    /// </summary>
+    [Fact]
+    public void HeadNamedOnlyInsideAReachableAliasArgument_IsSilent()
+    {
+        var diags = AnalyzeAll("""
+            module A.Gen
+
+            shape Foo {
+              N: Integer
+
+              example Low {
+                N: 1
+              }
+            }
+
+            type Mid: List<Foo>
+            """, """
+            module Z.GenConsumer
+
+            import A.Gen { Mid }
+
+            pure First(m: Mid): Integer
+              verify "reads the element type's example" {
+                ([Foo.Low]) == 1
+              }
+            {
+              return Foo.Low.N;
+            }
+            """);
+
+        Assert.Empty(Undefined(diags));
+    }
+
+    /// <summary>
     /// The other half of the same row: a colon-bound item's VALUE is an
     /// ordinary value expression and IS resolved, so skipping the item whole to
     /// spare its path would lose a lowered position.

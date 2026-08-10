@@ -67,11 +67,17 @@ public static class UndefinedReferenceAnalyzer
     {
         var diagnostics = new List<Diagnostic>();
 
-        // Extern module bodies are host-implemented; their declarations carry
-        // no Trulic expressions to resolve.
-        if (module.IsExtern)
-            return diagnostics;
-
+        // NO blanket extern exemption. What an extern module delegates to the
+        // host is the BODY, which is absent from the AST entirely — so a
+        // bodyless, checkless declaration already contributes nothing
+        // (`AnalyzeFunction` returns immediately). Everything else an extern
+        // module carries is ordinary Trulic that an emitter lowers: its
+        // `verify` rows are expected rather than merely legal (a vector-less
+        // `public extern` warns, TRULIC3014) and `ManifestEmitter` lowers them
+        // through the same emitter as any other row, and a `check` clause
+        // guards the emitted wrapper. Exempting the module wholesale let an
+        // unresolvable head in either position reach Roslyn as a raw CS0103
+        // (#641 round 3).
         var context = new Context(
             module, symbols, UfcsRewriter.BuildModuleLookup(allModules), diagnostics);
 
@@ -243,9 +249,19 @@ public static class UndefinedReferenceAnalyzer
             // no `AllTypes` entry here, so a table-local hop never reaches the
             // terminal `Status` — while the emitted `using` resolves
             // `Status.Draft` exactly as in the one-hop probe
-            // (`636-hidden-alias-chain-head` pins the shape). The single-hop
-            // add below stays because the FIRST base is spellable whether or
-            // not the owner's walk resolves anything past it.
+            // (`636-hidden-alias-chain-head` pins the shape).
+            //
+            // A hop's spellable names are EVERY COMPONENT of its TypeRef, not
+            // its head: `type Mid: List<Foo>` imported alone puts no `Foo` in
+            // this table and its head is the built-in `List`, yet the emitted
+            // `using` is namespace-wide, so `Foo.Low` lowers and compiles
+            // (#641 round 3). The components come from the ONE recursion the
+            // emitter already walks for the same chain — `ResolveType`'s
+            // structural descent through type arguments — driven here as a
+            // pure traversal: the visitor collects each user-typed component
+            // and returns null, which leaves the spelling untouched, so the
+            // admission set and the emitted conversions can never disagree
+            // about which names a hop mentions.
             //
             // Widening this set only ever DECLINES the diagnostic, so an
             // over-approximation costs a missed refusal while an
@@ -254,7 +270,9 @@ public static class UndefinedReferenceAnalyzer
             {
                 if (entry.Declaration is not TypeAliasDecl alias)
                     continue;
-                heads.Add(alias.BaseType.Name);
+                Collect(alias.BaseType);
+                foreach (var hop in VariantDomains.AliasBaseChain(entry.Name, module, moduleLookup))
+                    Collect(hop.Base);
                 var domain = VariantDomains.DomainThroughAliases(
                     entry.Name, symbols, moduleLookup, module.Name, out var terminal);
                 if (domain is not null)
@@ -262,6 +280,13 @@ public static class UndefinedReferenceAnalyzer
                 else if (terminal is not null)
                     heads.Add(terminal);
             }
+
+            void Collect(TypeRef type) =>
+                CodeGen.CommonEmitter.ResolveType(type, context: null, head =>
+                {
+                    heads.Add(head);
+                    return null;
+                });
 
             foreach (var import in module.Imports)
             {
