@@ -85,23 +85,20 @@ internal static class MatchArmSubsumption
     /// </para>
     /// <para>
     /// The Boolean closer requires the subject to be POSITIVELY typed
-    /// (<see cref="MatchExpr.SubjectIsBoolean"/>). An earlier revision read the
-    /// arms alone, so that every consumer of this answer agreed whether or not
-    /// it had run the rewrite that types the subject — but two unguarded
-    /// literal arms do not close a match whose subject is not Boolean, and the
-    /// boundary then reported an arm dead that a user can plainly see is
-    /// reachable. TRULIC2049 said so out loud, in the editor, on a program whose
-    /// real error is elsewhere (#602 review round 4). "It fails to compile
-    /// anyway" does not make the claim true; the test is whether the answer is
-    /// determined.
+    /// (<see cref="MatchExpr.SubjectIsBoolean"/>). Two unguarded literal arms
+    /// do not close a match whose subject is not Boolean, and reading the arms
+    /// alone therefore reports an arm dead that a user can plainly see is
+    /// reachable — TRULIC2049 saying so out loud, in the editor, on a program
+    /// whose real error is elsewhere (#602). "It fails to compile anyway" does
+    /// not make the claim true; the test is whether the answer is determined.
     /// </para>
     /// <para>
     /// Consumers agree because they are all handed the same typed AST, not
     /// because the question was made type-free: <c>TraceCoverageChecker</c>
     /// rewrites the modules it is given before asking, so the emitter's arm set
     /// and the trace requirement come from one tree. That is what makes the type
-    /// gate affordable here — restoring it without that would walk back into the
-    /// unsatisfiable-coverage defect of round 2.
+    /// gate affordable here; asking it of a tree that has not been rewritten
+    /// counts arms codegen drops.
     /// </para>
     /// </summary>
     public static int ClosingArmIndex(MatchExpr match) =>

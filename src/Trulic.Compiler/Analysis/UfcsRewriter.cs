@@ -141,36 +141,32 @@ internal static class UfcsRewriter
 
     /// <summary>
     /// Alias resolutions keyed by the IDENTITY of the declared <c>TypeRef</c>
-    /// the name was written on, resolved in the module that wrote it (#602
-    /// review rounds 12-13).
+    /// the name was written on, resolved in the module that wrote it (#602).
     /// <para>
     /// Reference identity, not the name: a <c>TypeRef</c> on a field or a
     /// function signature IS that occurrence in its module's source, and
     /// <c>TryResolveExprType</c> hands the same instance back — through a member
     /// access, a <c>let</c> that binds it, a call result, a <c>with</c>. So the
     /// resolution follows the type wherever it travels instead of being
-    /// re-looked-up by name in whatever scope it lands in. Round 12 keyed this
-    /// by owning type + field and consulted it only for a member-access
-    /// SUBJECT, which fixed <c>match s.Enabled</c> and left
-    /// <c>let e = s.Enabled; match e</c> broken — the same defect mirrored,
-    /// because the owner was dropped the moment the type was stored under a
-    /// name.
+    /// re-looked-up by name in whatever scope it lands in, and
+    /// <c>match s.Enabled</c> and <c>let e = s.Enabled; match e</c> resolve
+    /// identically. Keying by owner + field instead drops the owner the moment
+    /// the type is stored under a name.
     /// </para>
     /// <para>
     /// Deliberately NOT merged into <see cref="_aliasBaseByName"/>. A field's
-    /// type may be a name the consumer cannot spell, and putting it in the map
-    /// of "names this module can see" made an unrelated consumer alias of the
-    /// same name collide with it — poisoning a chain internal to a foreign type,
-    /// which is round 3's defect re-created one construct over. Visibility
-    /// governs the consumer's own namespace; this map is reachable only when
-    /// resolution ARRIVES from the field that carries the type.
+    /// type may be a name the consumer cannot spell; putting it in the map of
+    /// "names this module can see" lets an unrelated consumer alias of the same
+    /// name collide with it, poisoning a chain internal to a foreign type.
+    /// Visibility governs the consumer's own namespace; this map is reachable
+    /// only when resolution ARRIVES from the field that carries the type.
     /// </para>
     /// </summary>
     [ThreadStatic]
     private static Dictionary<TypeRef, AliasEntry>? _aliasByTypeRef;
 
     /// <summary>
-    /// The AGGREGATE half of the same rule (#602 round 15). Keyed by the
+    /// The AGGREGATE half of the same rule (#602). Keyed by the
     /// declared <see cref="TypeRef"/> occurrence a field was written with, it
     /// answers "what fields does the type this field is declared as have" — so
     /// a member path can take a hop through a type the CONSUMER cannot name.
@@ -210,7 +206,7 @@ internal static class UfcsRewriter
     /// <para>
     /// A MISSING key means NOT DETERMINED, and <see cref="CallResultType"/>
     /// declines rather than reporting the declared type. That distinction is the
-    /// whole point (#602 review round 20): a decline that answers is not a
+    /// whole point (#602): a decline that answers is not a
     /// decline. Reporting the declared return type of a function whose emitted
     /// signature is a wrapper is a WRONG POSITIVE — it sets
     /// <c>SubjectIsBoolean</c>, closes the match on the literal pair, and drops
@@ -293,7 +289,7 @@ internal static class UfcsRewriter
     /// <see cref="BuildModuleLookup"/>. Inferring per rewrite runs a
     /// whole-project inference N times over N modules — measured at 0.7 / 4 / 40
     /// / 211 ms for 4 / 8 / 16 / 32 modules, i.e. super-linear in the module
-    /// count on a fixed per-module body size (#602 review round 21).
+    /// count on a fixed per-module body size (#602).
     /// </para>
     /// <para>
     /// Keyed by the DECLARING MODULE and the function name, because the emitted
@@ -305,12 +301,11 @@ internal static class UfcsRewriter
     /// match went unannotated, the emitter appended the wildcard fallback, and
     /// the local <c>Read</c> still emitted as bare <c>bool</c> — CS8510 on an
     /// analysis-clean program, with the emitting twin in a module the caller
-    /// does not even import (#602 review round 26).
+    /// does not even import (#602).
     /// </para>
     /// <para>
-    /// "Might emit" is NOT a safe decline here, which is why the OR could not
-    /// stay. Round 20's rule is that a decline must return nothing; round 25's
-    /// is that a decline is only conservative when the declining BRANCH is. On
+    /// "Might emit" is NOT a safe decline here. A decline must return nothing,
+    /// and a decline is only conservative when the declining BRANCH is. On
     /// this path neither an optimistic wrap nor an absent answer is harmless:
     /// both leave the subject unannotated, both append the fallback, and on a
     /// callee whose emitted type really is <c>bool</c> that fallback is the
@@ -329,7 +324,7 @@ internal static class UfcsRewriter
         var emits = new Dictionary<(string Module, string Function), bool>();
         // Built once and handed to every per-module inference below: rebuilding
         // it inside the loop is a whole-project build run once per module
-        // (#602 review round 28).
+        // (#602).
         var lookup = BuildModuleLookup(modules);
         foreach (var scoped in modules)
         {
@@ -398,17 +393,16 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
     {
         // Every function this module can CALL, whatever its kind — one
-        // derivation, two questions (#602 review round 19).
+        // derivation, two questions (#602).
         //
         // This map used to admit `FunctionKind.Pure` only. That is exactly right
         // for one of its two consumers — purity IS the UFCS eligibility rule,
         // and `TryRewriteUfcsCall` re-applies it below — and simply wrong for
         // the other: "what does this call RETURN" does not care whether the
-        // callee is pure. A `contextual` callee therefore typed as null, and the
-        // subject starved all three consumers at once, exactly as round 14's
-        // UFCS spelling and round 16's element read did: the Boolean annotation
-        // (CS8510), the alias `.Value` depth (CS9135) and the variant
-        // qualification (CS0103).
+        // callee is pure. A `contextual` callee then types as null, and an
+        // unannotated subject starves all three consumers at once: the Boolean
+        // annotation (CS8510), the alias `.Value` depth (CS9135) and the
+        // variant qualification (CS0103).
         //
         // One index answering two questions is the defect this PR was opened to
         // fix; six earlier instances were separated by SCOPE, and this is the
@@ -461,7 +455,7 @@ internal static class UfcsRewriter
             // duplicate-module diagnostics elsewhere handle the error case.
             // Through the same visibility walk as the field and alias indexes,
             // so this method has ONE answer to "what can this module see" rather
-            // than one per index (#602 review round 10). The module's own
+            // than one per index (#602). The module's own
             // functions are already in the map above, and first-wins keeps them
             // ahead of an imported same-named one.
             foreach (var (decl, owner) in VisibleDeclarations(module, allModules, moduleLookup))
@@ -491,8 +485,8 @@ internal static class UfcsRewriter
         // could not be typed, so the Boolean pair did not close the match and
         // the synthesised fallback made Roslyn refuse the emitted switch
         // (CS8510). Measured on the shape, entity and unfiltered-import
-        // spellings; the same program with the shape declared locally was
-        // always clean, which is why round 1's table missed it.
+        // spellings; the same program with the shape declared locally is always
+        // clean, so the locality of the declaration is its own axis.
         //
         // First-wins, so a local declaration shadows an imported one of the same
         // name — `ImportGraphAnalyzer`'s and `BuildModuleLookup`'s rule. A
@@ -534,7 +528,7 @@ internal static class UfcsRewriter
         // separately — do not "fix" it by assuming this index is complete on
         // the analysis path.
         //
-        // SemanticAnalyzer now DOES pass the module set (#602 review round 6),
+        // SemanticAnalyzer now DOES pass the module set (#602),
         // because the alias scope needs it, so the narrowing that used to fall
         // out of an absent `allModules` is made explicit here instead. Widening
         // this index is a separate change with its own measurement burden; it
@@ -588,13 +582,13 @@ internal static class UfcsRewriter
 
         _codeGenPath = symbols is null;
 
-        // Built on both paths, from the SAME module set on each (#602 review
-        // rounds 4 and 6). The Boolean-subject annotation gates
+        // Built on both paths, from the SAME module set on each (#602). The
+        // Boolean-subject annotation gates
         // `MatchArmSubsumption.ClosingArmIndex`, and the analysis-path consumers
         // — TRULIC2049 and `ContractValidator`'s required-trace count — read it
-        // too. Round 4 left the analysis path with this module's own aliases
-        // only, on the reasoning that an unresolved import was conservative.
-        // It was not: `RequiredDistinctTraces` was then computed over arms
+        // too. Leaving the analysis path with this module's own aliases only is
+        // NOT the conservative choice an unresolved import looks like:
+        // `RequiredDistinctTraces` is then computed over arms
         // codegen removes, and the same function that passes with a LOCAL
         // `type Flag: Boolean` failed with an imported one — TRULIC3005
         // demanding 4 traces for a body the emitted switch runs in 2. A
@@ -996,7 +990,7 @@ internal static class UfcsRewriter
             // nothing. Seeded after the field-ref set is built, so `self` is
             // never itself treated as a field to rewrite (`self.self`).
             //
-            // #602 round 14: this is the transition-shaped dual of the UFCS
+            // #602: this is the transition-shaped dual of the UFCS
             // subject. Both are a name the rewrite REPLACES with a form the
             // scope had no entry for, and in both the symptom was a match
             // subject that silently stopped resolving — there, a dropped
@@ -1216,10 +1210,10 @@ internal static class UfcsRewriter
             //
             // The rewrite reached a dotted path only through the qualified-call
             // branch below, and only when `TryRewriteUfcsCall` SUCCEEDED. That
-            // is a lowering-eligibility test standing in for a scoping question,
-            // which is round 19's defect in the shape round 14 named: the branch
-            // refuses reserved intrinsic names, and never fires at all for a
-            // path that is not a call target. Measured on analysis-clean
+            // is a lowering-eligibility test standing in for a scoping
+            // question: the branch refuses reserved intrinsic names, and never
+            // fires at all for a path that is not a call target. Measured on
+            // analysis-clean
             // programs, all four spellings emitted CS0103 — `Info.N` in a `with`
             // value, `Info.N > 0` in a guard, `Info.Flags.contains(1)`, and
             // `Tags.contains(1)` at depth one — while the bare `Count` beside
@@ -1350,7 +1344,7 @@ internal static class UfcsRewriter
             case MatchExpr match:
             {
                 // Lower FIRST, then type the lowered subject — never
-                // `match.Subject` (#602 round 14). A UFCS call (`s.Read()`)
+                // `match.Subject` (#602). A UFCS call (`s.Read()`)
                 // parses as a CallExpr with a MemberAccessExpr target, which
                 // TryResolveExprType cannot type; its lowered form (`Read(s)`)
                 // resolves to the function's return type. Typing pre-lowering
@@ -1382,7 +1376,7 @@ internal static class UfcsRewriter
                         // binding resolve its own union and qualify its arms,
                         // and what lets a nested `match` INSIDE an arm body
                         // type its own subject (`Set(enabled) => match enabled
-                        // { … }`, #602 review round 18). An unresolvable
+                        // { … }`, #602). An unresolvable
                         // binding is bound to the opaque sentinel, never left
                         // bound to an outer (shadowed) type.
                         var armScope = ArmScope(scope, arm.Pattern, domain);
@@ -1637,7 +1631,7 @@ internal static class UfcsRewriter
             // this resolver descends into a type ARGUMENT, which is why the
             // indexed subject was the one route that stayed undetermined long
             // after the member, `let`, call and nested-aggregate routes were
-            // fixed (#602 round 16).
+            // fixed (#602).
             case IndexExpr index:
                 return CollectionElementType(
                     TryResolveExprType(index.Collection, scope, functionsByName, typeFieldsByName));
@@ -1655,11 +1649,10 @@ internal static class UfcsRewriter
             // lowering rule, but a `contextual` callee over an extension-eligible
             // receiver is emitted as an EXTENSION METHOD
             // (`static bool Read(this Settings s)`), so `s.Read()` is valid C#
-            // with no lowering at all — and an unlowered node is one round 14's
-            // "type the lowered subject" rule leaves untyped.
+            // with no lowering at all — and "type the lowered subject" leaves
+            // an unlowered node untyped.
             //
-            // "Extension-eligible" is the correction round 26 measured: this
-            // comment used to claim it unconditionally, and
+            // "Extension-eligible" is load-bearing rather than universal:
             // `FunctionEmitter.IsEligibleForThisModifier` refuses the `this`
             // modifier for every primitive receiver, so `n.Read()` over an
             // Integer is neither lowered nor emitted as an extension method
@@ -1697,7 +1690,7 @@ internal static class UfcsRewriter
                 if (VariantValueUnionType(qid.Parts, scope, functionsByName, typeFieldsByName) is { } constructedUnion)
                     return constructedUnion;
                 // The bare-name fallback is the SAME over-widening the emits
-                // inference carried (#602 review round 23): `Status.Ready(n)`
+                // inference carried (#602): `Status.Ready(n)`
                 // constructs a payload variant and calls nothing, so reporting
                 // the return type of a function that merely shares the final
                 // segment is a wrong positive — and here it is the annotation
@@ -1728,7 +1721,7 @@ internal static class UfcsRewriter
             // the enclosing one: `match t { Set(enabled) => enabled, … }` binds
             // `enabled` from the matched variant's payload, and reading the arm
             // bodies in the enclosing scope left the join undetermined on a
-            // legal program (#602 review round 17). The pattern-shape reading is
+            // legal program (#602). The pattern-shape reading is
             // the binder's (`ExpressionTypes.ArmBindingPositions`), so this pass
             // supplies only the payload resolver it already owns.
             case IfExpr ifExpr:
@@ -1885,9 +1878,9 @@ internal static class UfcsRewriter
             && _calleeEmits.TryGetValue((owner, callee.Name), out var emits))
             inner = emits ? new TypeRef("DomainOutcome", [success], location) : success;
 
-        // No rejection: the decline PROPAGATES. Returning `declared` here was
-        // round 19's bug — an optimistic decline, which is a positive claim
-        // wearing a decline's name.
+        // No rejection: the decline PROPAGATES. Returning `declared` here would
+        // be an optimistic decline, which is a positive claim wearing a
+        // decline's name.
         if (rejects is null)
             return inner;
 
@@ -1901,7 +1894,7 @@ internal static class UfcsRewriter
     /// One field hop, identity first — exactly as the alias half does: when the
     /// receiver's type IS a declared occurrence it unfolds in the module that
     /// wrote it, so a hop through a type the consumer cannot name still types
-    /// (#602 round 15). Only then the consumer's own visible names. Shared by
+    /// (#602). Only then the consumer's own visible names. Shared by
     /// the member-access and dotted-path cases so the two spellings of one path
     /// cannot resolve by different rules.
     /// </summary>
@@ -1944,13 +1937,13 @@ internal static class UfcsRewriter
     /// A head that is BOTH a bound value and a visible module qualifier resolves
     /// as the VALUE, and that is a match rather than a choice: the emitter's
     /// import-qualifier strip already leaves such a path as a member access, so
-    /// its emitted scrutinee is the field. Declining on the collision was
-    /// written first and MEASURED wrong — a parameter named after an imported
-    /// module (or its alias) is a legal, analysis-clean program whose emitted
-    /// switch then got the fallback back (CS8510). The rule that a qualified
-    /// name must decline on a collision governs a consumer that REWRITES the
-    /// path, where a guess changes what the code means; this one only annotates
-    /// a type, where declining against the emitter is itself the defect.
+    /// its emitted scrutinee is the field. A parameter named after an imported
+    /// module (or its alias) is a legal, analysis-clean program, and declining
+    /// on that collision hands its emitted switch the fallback back (CS8510).
+    /// The rule that a qualified name must decline on a collision governs a
+    /// consumer that REWRITES the path, where a guess changes what the code
+    /// means; this one only annotates a type, where declining against the
+    /// emitter is itself the defect.
     /// </para>
     /// </summary>
     private static TypeRef? TryResolveQualifiedPath(
@@ -2020,7 +2013,7 @@ internal static class UfcsRewriter
     /// <para>
     /// Each branch carries the SCOPE it is resolved in, because a branch's own
     /// pattern can bind names its body reads. Taking one scope for all of them
-    /// is what made a payload-binding arm body untypable (#602 review round 17)
+    /// is what made a payload-binding arm body untypable (#602)
     /// — and a fixture with only simple bodies proves typed-ness while saying
     /// nothing about scope, which is how it got through the round-16 gate.
     /// </para>
@@ -2511,7 +2504,7 @@ internal static class UfcsRewriter
     /// pattern rather than guessed from the source spelling.
     /// <para>
     /// Takes the LOWERED subject rather than lowering it: the caller must lower
-    /// before typing (#602 round 14), so this step never sees the pre-lowering
+    /// before typing (#602), so this step never sees the pre-lowering
     /// node and cannot disagree with the type the caller resolved.
     /// </para>
     /// </summary>
@@ -2534,8 +2527,7 @@ internal static class UfcsRewriter
 
         // The DEPTH comes from the entry the subject actually resolved through —
         // the field-keyed one when the subject is a member access, so a field
-        // typed by an alias the consumer cannot name still unwraps (#602 rounds
-        // 11-12).
+        // typed by an alias the consumer cannot name still unwraps (#602).
         if (subjectType is not null && subjectAlias is not null
             && match.Arms.Any(a => PatternNeedsPrimitiveSubject(a.Pattern)))
         {
@@ -2612,7 +2604,7 @@ internal static class UfcsRewriter
     /// reach it. Resolved once at index-build time so every reader — the
     /// <c>.Value</c> unwraps, <see cref="AliasUnwrapDepth"/> and
     /// <see cref="ResolvesToBoolean"/> — reads one answer instead of walking
-    /// separately and disagreeing (#602 review rounds 2 and 3).
+    /// separately and disagreeing (#602).
     /// </summary>
     /// <param name="Owner">
     /// The module that DECLARED this alias — not the one that can name it. The
@@ -2621,7 +2613,7 @@ internal static class UfcsRewriter
     /// the entry so any other index that has to continue resolution from a
     /// visible name has the scope to continue it IN. Without it the hand-off
     /// has nothing to hand off to and a filtered-out intermediate silently ends
-    /// the resolution — the shape of #602 round 3 and of #639's union-index
+    /// the resolution — the shape of #602 and of #639's union-index
     /// mirror.
     /// </param>
     /// <param name="UltimateOwner">
@@ -2660,7 +2652,7 @@ internal static class UfcsRewriter
     /// scoped version did — broke exactly that case: the walk stopped at the
     /// filtered-out intermediate, so the subject was unwrapped once instead of
     /// twice and Boolean literal patterns landed on the wrapper (CS9135), on a
-    /// legal import (#602 review round 3). Indexing the intermediates into the
+    /// legal import (#602). Indexing the intermediates into the
     /// consumer's flat map would have been the wrong repair: it would subject
     /// <c>Bit</c> to poison-on-conflict against names the consumer can spell,
     /// letting an unrelated alias break a chain that is entirely internal to
@@ -2673,8 +2665,8 @@ internal static class UfcsRewriter
     /// Scoping the VISIBILITY half is what fixed that: a project-wide index
     /// keyed by the simple name resolved the wrong declaration whenever two
     /// modules declare an alias of the same name, with the winner chosen by the
-    /// module ORDER <c>CodeGenPipeline.EmitProject</c> sorts into. Measured
-    /// (round 2): an unimported <c>type Flag: Integer</c> made an imported
+    /// module ORDER <c>CodeGenPipeline.EmitProject</c> sorts into. Measured:
+    /// an unimported <c>type Flag: Integer</c> made an imported
     /// <c>type Flag: Boolean</c> read as non-Boolean while still unwrapping to
     /// <c>bool</c> (CS8510), and an unimported alias-over-alias made the unwrap
     /// depth answer 2 for a depth-1 subject (CS1061), with no Boolean involved.
@@ -2689,7 +2681,7 @@ internal static class UfcsRewriter
     /// </para>
     /// <para>
     /// That branch is DEFENSIVE, not load-bearing for accepted code: measured
-    /// (#602 review round 5), a program where two same-named aliases are both
+    /// (#602), a program where two same-named aliases are both
     /// visible is already refused before codegen — TRULIC2003 when a local
     /// declaration collides with an import, TRULIC2082 when two imports
     /// collide — so no analysis-clean program reaches it. It stays because this
@@ -2725,9 +2717,9 @@ internal static class UfcsRewriter
         // module declaring the field, so the consumer's import filter gets no
         // vote on it — `shape Settings { Enabled: Flag }` exported through
         // `import B { Settings }` still unfolds `Flag`. Kept in its OWN map,
-        // keyed by owning type + field, because the name may be one the consumer
-        // cannot spell: merging it into the visible-names map let an unrelated
-        // consumer alias of the same name poison it (round 12).
+        // keyed by the declared `TypeRef`'s IDENTITY, because the name may be
+        // one the consumer cannot spell: merging it into the visible-names map
+        // lets an unrelated consumer alias of the same name poison it.
         var byTypeRef = new Dictionary<TypeRef, AliasEntry>(TypeRefIdentity.Instance);
         var fieldsByTypeRef = new Dictionary<TypeRef, IReadOnlyList<FieldDecl>>(TypeRefIdentity.Instance);
 
@@ -2776,7 +2768,7 @@ internal static class UfcsRewriter
                 pending.Enqueue((type, owner));
             // A type ARGUMENT is written in the same module as the type that
             // carries it, so `List<Flag>` seeds `Flag` with the same owner. An
-            // element read hands that occurrence back (#602 round 16), and
+            // element read hands that occurrence back (#602), and
             // without this seeding it would arrive with no provenance and fall
             // back to the consumer's names — the round-11 defect one construct
             // over.
@@ -2805,14 +2797,14 @@ internal static class UfcsRewriter
         }
 
         // Variant PAYLOAD occurrences, seeded through the variant-domain owner
-        // (#613) rather than by reading declarations (#602 review round 18).
-        // `VisibleDeclarations` deliberately excludes variant-carrying kinds —
+        // (#613) rather than by reading declarations. `VisibleDeclarations`
+        // deliberately excludes variant-carrying kinds —
         // `VariantOwnershipRatchetTests` refuses a second answer to "what
-        // variants exist" — so a payload's declared type had no owner-provenance
-        // entry at all: a payload typed by a library-private `Flag: Boolean`
-        // fell back to the consumer's visible names, where the name is absent by
-        // design, and the arm binding lost its alias depth (CS9135) or its
-        // variant qualification (CS0103).
+        // variants exist" — so reading them here would leave a payload's
+        // declared type with no owner-provenance entry: a payload typed by a
+        // library-private `Flag: Boolean` falls back to the consumer's visible
+        // names, where the name is absent by design, and the arm binding loses
+        // its alias depth (CS9135) or its variant qualification (CS0103).
         //
         // Reading `EffectiveVariants` is what keeps this on the owner's side of
         // that boundary: it is the set the emitted type actually carries,
@@ -2875,11 +2867,10 @@ internal static class UfcsRewriter
         foreach (var pair in consumerScope.Visible)
         {
             // The SAME walk the field-occurrence half runs, started in the
-            // consumer's scope instead of a field owner's. It was a second copy
-            // of the loop until the #639 merge: two walks over one chain is the
-            // shape that lets a hop count and a terminal name disagree, and
-            // there is nothing about "the consumer wrote this name" that changes
-            // how the chain unfolds.
+            // consumer's scope instead of a field owner's. Two walks over one
+            // chain is the shape that lets a hop count and a terminal name
+            // disagree, and there is nothing about "the consumer wrote this
+            // name" that changes how the chain unfolds.
             if (ResolveChain(module, pair.Key, ScopeOf, lookup) is { } resolved)
                 index[pair.Key] = resolved;
         }
@@ -3035,7 +3026,7 @@ internal static class UfcsRewriter
             // compares `TypeArgs` with the default comparer, which is REFERENCE
             // equality for a list. Both make two identical bases compare unequal
             // and poison a name that nothing is actually ambiguous about
-            // (Copilot, #602 review round 5). The structural helper exists for
+            // (Copilot, #602). The structural helper exists for
             // exactly this, and the alias-comparison lowering further down this
             // file already uses it.
             if (!TypeRef.StructurallyEquals(existing.Base, alias.BaseType))
