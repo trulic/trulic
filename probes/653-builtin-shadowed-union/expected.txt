@@ -1,2 +1,2 @@
-status: invariant-violation CS0103 CS0104 CS0117 CS1503 CS1955
+status: invariant-violation CS0104 CS0117 CS1503 CS1955
 issue: #653

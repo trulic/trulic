@@ -274,13 +274,14 @@ public class AliasSubjectPatternE2ETests
     }
 
     // -----------------------------------------------------------------------
-    // An alias CHAIN of two hops needs its own fixture: the pattern half is
-    // fixed here, and the VALUE-position half — `Status.Draft` reaching a
-    // `StatusAlias2` parameter, which C#'s no-chained-user-conversions rule
-    // used to refuse with CS1503 (#630) — is closed by the chain conversions
-    // each alias struct now emits (#641 round: one implicit conversion per
-    // deeper chain type, routed through the direct base so every hop's
-    // validation still runs).
+    // An alias CHAIN of two hops needs its own fixture: it exercises the
+    // pattern half AND the value half at once. C# does not chain user-defined
+    // implicit conversions, so `Status.Draft` reaching a `StatusAlias2`
+    // parameter used to be CS1503 (#630). Closed from both ends:
+    // `EmitCoerced` writes the chain's hops out at the coercing positions
+    // (#645, sound because the chain is declared in this module), and each
+    // alias struct emits one implicit conversion per deeper chain type
+    // (#641, routed through the direct base so every hop's validation runs).
     // -----------------------------------------------------------------------
 
     private const string ChainSource = """
@@ -321,8 +322,9 @@ public class AliasSubjectPatternE2ETests
         // #630's residual lived EXACTLY here — the manifest's `(Status.Draft)`
         // input could not reach the `StatusAlias2` parameter through two
         // user-defined conversions. The chain conversions close it, so the
-        // WHOLE emitted set (manifest included) now compiles with zero errors,
-        // asserted as the whole id set so a new residual cannot hide.
+        // WHOLE emitted set (domain and manifest) now compiles with zero
+        // errors, asserted as the whole id set so a regression that trades one
+        // failure for another cannot hide here.
         var whole = CSharpCompilation.Create(
             "AliasChainWhole_" + Guid.NewGuid().ToString("N"),
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),

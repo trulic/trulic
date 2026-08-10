@@ -319,12 +319,15 @@ public class TargetTypeResolutionMatrixTests
         // The container-ELEMENT face below is a different mechanism and stays.
 
         // #631: an aliased ELEMENT type loses its conversion in the positions
-        // that do not route through EmitCoerced (call argument, payload field,
-        // with-update), while return / annotated-let compile. Resolution is
-        // correct in all of them — the foreign element is refused — so the
-        // cells are recorded against the emit defect.
+        // that do not route through EmitCoerced (payload field, with-update),
+        // while return / annotated-let compile. Resolution is correct in all
+        // of them — the foreign element is refused — so the cells are recorded
+        // against the emit defect. A call ARGUMENT left this set when call
+        // arguments started routing through EmitCoerced against the callee's
+        // declared parameter type (#638 review): the targeted List path pins
+        // the aliased element type, and the cell compiles at every visibility.
         if (shape.Name == ContainerOfAlias.Name
-            && position is "call-argument" or "payload-field" or "with-update"
+            && position is "payload-field" or "with-update"
                 or "transition-arrow-with-update" or "nested-with-update")
         {
             return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,

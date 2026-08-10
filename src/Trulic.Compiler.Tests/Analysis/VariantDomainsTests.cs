@@ -394,6 +394,113 @@ public class VariantDomainsTests
     }
 
     /// <summary>
+    /// #638 rounds 29-31 (added twice, dropped twice). A malformed declaration can carry a base whose name
+    /// is null or empty — the parser recovers rather than dropping it, and this
+    /// walk runs over every module the analyzer reaches, including ones already
+    /// holding errors. It names nothing to continue into, so the walk ends,
+    /// AND IT NEVER ASKS. The second half is the one that matters: every
+    /// consumer keys its scope by name, and a <c>Dictionary</c> THROWS on a
+    /// null key rather than missing, so a null handed on is an
+    /// <c>ArgumentNullException</c> out of whichever consumer the walk was
+    /// serving. The rule sat in <c>UfcsRewriter</c>'s step for one round and
+    /// was dropped from that same method in the next; here it is unconditional,
+    /// because this loop is the one place that decides what the next hop is
+    /// CALLED.
+    /// <para>
+    /// The hop still counts. It was written, and the emitted <c>.Value</c>
+    /// unwrap depth is a fact about the source, not about whether the base
+    /// resolved.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    public void ResolveThroughAliases_AMalformedBaseName_EndsTheWalk_WithoutAskingAnyLookup(string? malformed)
+    {
+        var asked = new List<string?>();
+
+        var resolved = VariantDomains.ResolveThroughAliases<VariantDomain>(
+            "A",
+            consumingModule: null,
+            stepAtHome: name =>
+            {
+                asked.Add(name);
+                return (null,
+                    string.Equals(name, "A", StringComparison.Ordinal)
+                        ? TypeRef.Simple(malformed!)
+                        : null,
+                    null);
+            },
+            stepInDeclaringModule: null,
+            out var hops);
+
+        Assert.Null(resolved);
+        Assert.Equal(1, hops);
+        // The whole point: the malformed name never reaches a lookup. A guard
+        // that merely made ONE consumer tolerate it would pass every assertion
+        // above and fail this one.
+        Assert.Equal(["A"], asked);
+    }
+
+    /// <summary>
+    /// …and the same malformed declaration through the WHOLE analysis pipeline.
+    /// The unit test above pins one walk; this asks the question of every
+    /// analyzer at once, and asking it found three crashes that have nothing to
+    /// do with aliases — <c>BoundaryParserTypeAnalyzer.FindUnsupported</c>,
+    /// <c>SymbolTable.ResolveType</c> and <c>IntegerRangeAnalyzer.ShortName</c>
+    /// each keyed a lookup by a name it never checked. They are the same defect
+    /// as the alias one and were reached BEFORE it, which is why a fixture
+    /// aimed only at the walk would have reported the walk fixed and the
+    /// pipeline still crashing.
+    /// <para>
+    /// The order matters to what this can prove: <c>UfcsRewriter</c>'s alias
+    /// index runs first, so removing the owner-side guard fails here with a
+    /// stack through that consumer. It does not demonstrate anything about the
+    /// walk's other four.
+    /// </para>
+    /// <para>
+    /// Built by <c>with</c> on a parsed alias, so the fixture never depends on
+    /// an AST record's constructor shape.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void Analysis_OfAMalformedAliasBaseName_DoesNotThrow()
+    {
+        var parsed = TrulicParser.Parse("""
+            module T
+
+            union Status {
+              Draft
+              Active
+            }
+
+            type Alias: Status
+
+            shape S {
+                F: Alias
+            }
+
+            pure Classify(s: S): Integer {
+                return match s.F {
+                    Draft => 1
+                    Active => 2
+                };
+            }
+            """);
+        var alias = parsed.Declarations.OfType<TypeAliasDecl>().Single();
+        var malformed = alias with { BaseType = alias.BaseType with { Name = null! } };
+        var module = parsed with
+        {
+            Declarations = parsed.Declarations.Select(d => ReferenceEquals(d, alias) ? malformed : d).ToList(),
+        };
+
+        // The claim is only "does not throw": a module in this state is already
+        // broken and the diagnostics it produces are not a contract.
+        var result = SemanticAnalyzer.Analyze([module]);
+        Assert.NotNull(result);
+    }
+
+    /// <summary>
     /// #592 review round 21. The scope is no longer a parameter a consumer may
     /// discard: a hop that has LEFT the consuming module is routed to the
     /// foreign lookup, and a consumer that has none stops there. Asserted by

@@ -54,8 +54,11 @@ public class VariantOwnershipRatchetTests
                     + "are in scope (own + direct selective imports); their variant domains route through "
                     + "VariantDomains (#613)"),
             ["src/Trulic.Compiler/Analysis/IntentInferrer.cs"] =
-                (3, "raw is right: resolves which unions are event unions from emit statements — a union-NAME "
-                    + "question over declared unions; errors are not event-eligible and variants are not read"),
+                (1, "raw is right: resolves which unions are event unions from emit statements — a union-NAME "
+                    + "question over declared unions; errors are not event-eligible and variants are not read. "
+                    + "Ratcheted 3 -> 1 in #602 review round 24: InferEmits now reads its visible declarations "
+                    + "through UfcsRewriter.VisibleDeclarations and asks VariantDomains whether a dotted target "
+                    + "is a construction, so two raw reads went away"),
             ["src/Trulic.Compiler/CodeGen/CSharpEmitter.cs"] =
                 (2, "raw is right: emits the declared shape; error emission already routes through the effective set"),
             ["src/Trulic.Compiler/CodeGen/DocumentationJsonEmitter.cs"] =

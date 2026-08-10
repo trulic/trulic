@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 
@@ -97,6 +98,20 @@ internal static class UfcsRewriter
     [ThreadStatic]
     private static ImportBindings? _importBindings;
 
+    /// <summary>
+    /// The module prefixes this one may spell: its own name, each import's
+    /// module path, its explicit alias, and the implicit last-segment alias a
+    /// plain <c>import Probe.Lib</c> binds. Read by the EXPRESSION position
+    /// (<see cref="ConstructsAVariantPath"/>) and by
+    /// <see cref="IntentInferrer"/>, which ask only "is this prefix a module
+    /// qualifier at all" — a strictly coarser question than
+    /// <see cref="_importBindings"/>'s "which module does this prefix bind for
+    /// THIS member", and the safe direction for both: a prefix that is not a
+    /// module qualifier declines toward "call".
+    /// </summary>
+    [ThreadStatic]
+    private static HashSet<string>? _visibleModuleQualifiers;
+
     /// <summary>True while rewriting for code generation (no symbol table).</summary>
     [ThreadStatic]
     private static bool _codeGenPath;
@@ -124,16 +139,106 @@ internal static class UfcsRewriter
     [ThreadStatic]
     private static Dictionary<string, AliasEntry>? _aliasBaseByName;
 
-    /// <summary>An alias's base type and the module that DECLARED it. The
-    /// declaring module is what lets a chain continue in the alias's OWN scope
-    /// rather than the consumer's — see <see cref="ResolveVariantDomain"/>.</summary>
-    private readonly record struct AliasEntry(TypeRef Base, string DeclaringModule);
+    /// <summary>
+    /// Alias resolutions keyed by the IDENTITY of the declared <c>TypeRef</c>
+    /// the name was written on, resolved in the module that wrote it (#602).
+    /// <para>
+    /// Reference identity, not the name: a <c>TypeRef</c> on a field or a
+    /// function signature IS that occurrence in its module's source, and
+    /// <c>TryResolveExprType</c> hands the same instance back — through a member
+    /// access, a <c>let</c> that binds it, a call result, a <c>with</c>. So the
+    /// resolution follows the type wherever it travels instead of being
+    /// re-looked-up by name in whatever scope it lands in, and
+    /// <c>match s.Enabled</c> and <c>let e = s.Enabled; match e</c> resolve
+    /// identically. Keying by owner + field instead drops the owner the moment
+    /// the type is stored under a name.
+    /// </para>
+    /// <para>
+    /// Deliberately NOT merged into <see cref="_aliasBaseByName"/>. A field's
+    /// type may be a name the consumer cannot spell; putting it in the map of
+    /// "names this module can see" lets an unrelated consumer alias of the same
+    /// name collide with it, poisoning a chain internal to a foreign type.
+    /// Visibility governs the consumer's own namespace; this map is reachable
+    /// only when resolution ARRIVES from the field that carries the type.
+    /// </para>
+    /// </summary>
+    [ThreadStatic]
+    private static Dictionary<TypeRef, AliasEntry>? _aliasByTypeRef;
+
+    /// <summary>
+    /// The AGGREGATE half of the same rule (#602). Keyed by the
+    /// declared <see cref="TypeRef"/> occurrence a field was written with, it
+    /// answers "what fields does the type this field is declared as have" — so
+    /// a member path can take a hop through a type the CONSUMER cannot name.
+    /// <para>
+    /// <c>Lib: shape Info { Enabled: Boolean }  shape Settings { Info: Info }</c>
+    /// exported through <c>import Lib { Settings }</c> leaves <c>Info</c>
+    /// unnameable in the consumer, so a by-NAME field index — in this pass and
+    /// in <c>ModuleAnalysis</c> alike, both deliberately scoped to visible
+    /// declarations — stops at the second hop and <c>s.Info.Enabled</c> types to
+    /// nothing. Keying by the occurrence rather than the name is what makes the
+    /// hidden hop safe to index: the entry is reachable only when resolution
+    /// ARRIVES through the field that carries the type, so a same-named
+    /// aggregate the consumer CAN see never has its key occupied or poisoned —
+    /// the hazard that scoped both indexes to visible declarations in the first
+    /// place.
+    /// </para>
+    /// </summary>
+    [ThreadStatic]
+    private static Dictionary<TypeRef, IReadOnlyList<FieldDecl>>? _fieldsByTypeRef;
+
+    /// <summary>
+    /// Named <c>example</c> values, keyed by the <c>Owner.Example</c> spelling
+    /// an expression writes them as, mapped to a <see cref="TypeRef"/>
+    /// occurrence for the declaring aggregate. That occurrence is registered in
+    /// <see cref="_fieldsByTypeRef"/>, so a hop off an example unfolds in the
+    /// module that DECLARED the aggregate — the same rule every other hop
+    /// follows, rather than a second one for values that happen to be static.
+    /// </summary>
+    [ThreadStatic]
+    private static Dictionary<string, TypeRef>? _exampleTypes;
+
+    /// <summary>
+    /// Whether each callable this module can see wraps its result in
+    /// <c>DomainOutcome&lt;T&gt;</c> — <see cref="IntentInferrer"/>'s answer,
+    /// which is the emitter's own oracle for the same question
+    /// (<c>FunctionEmitter.BuildReturnType</c>).
+    /// <para>
+    /// A MISSING key means NOT DETERMINED, and <see cref="CallResultType"/>
+    /// declines rather than reporting the declared type. That distinction is the
+    /// whole point (#602): a decline that answers is not a
+    /// decline. Reporting the declared return type of a function whose emitted
+    /// signature is a wrapper is a WRONG POSITIVE — it sets
+    /// <c>SubjectIsBoolean</c>, closes the match on the literal pair, and drops
+    /// a live arm from both the emitted switch and TRULIC2049, which is round
+    /// 4's defect arriving by a different route.
+    /// </para>
+    /// </summary>
+    [ThreadStatic]
+    private static IReadOnlyDictionary<(string Module, string Function), bool>? _calleeEmits;
+
+    /// <summary>
+    /// The module that DECLARED each callable this module can see, keyed by the
+    /// declaration's identity — the other half of <see cref="_calleeEmits"/>'s
+    /// key, recorded where the callee index is built so the two cannot resolve
+    /// by different rules.
+    /// <para>
+    /// Identity rather than name for the same reason <c>_aliasByTypeRef</c> uses
+    /// it: the question is about THIS declaration, and a name-keyed answer is
+    /// exactly what conflated a local <c>Read</c> with an unrelated module's
+    /// emitting one. A declaration absent from this map has no owner and
+    /// therefore no entry, which declines.
+    /// </para>
+    /// </summary>
+    [ThreadStatic]
+    private static Dictionary<FunctionDecl, string>? _calleeOwners;
 
     /// <summary>
     /// Variant domains visible inside a module OTHER than the one being
     /// rewritten, built on demand and cached for the rewrite. Needed because an
-    /// alias chain that leaves the consumer's scope must keep resolving in the
-    /// scope of whoever declared the alias.
+    /// alias chain that ENDS outside the consumer's scope must have its terminal
+    /// name resolved where that link was written — the scope
+    /// <see cref="AliasEntry.UltimateOwner"/> names.
     /// </summary>
     [ThreadStatic]
     private static Dictionary<string, VariantDomainIndex>? _domainsByModule;
@@ -141,10 +246,11 @@ internal static class UfcsRewriter
     [ThreadStatic]
     private static IReadOnlyDictionary<string, ModuleDecl>? _moduleLookup;
 
-    /// <summary>The module being rewritten. The alias walk canonicalises a
-    /// hop that stays in this module back to its null scope spelling.</summary>
+    /// <summary>The name of the module being rewritten, so a chain whose
+    /// terminal link was written HERE is resolved against the index the emitter
+    /// already built rather than a second one built the same way.</summary>
     [ThreadStatic]
-    private static string? _consumingModuleName;
+    private static string? _rewrittenModuleName;
 
     /// <summary>
     /// Shape field names that an unqualified identifier inside the current
@@ -172,6 +278,70 @@ internal static class UfcsRewriter
         return lookup;
     }
 
+    /// <summary>
+    /// Whether each function in <paramref name="modules"/> wraps its result in
+    /// <c>DomainOutcome&lt;T&gt;</c> — <see cref="IntentInferrer"/>'s answer,
+    /// which is the emitter's own oracle for the same question
+    /// (<c>FunctionEmitter.BuildReturnType</c>).
+    /// <para>
+    /// Orchestrators that rewrite a whole project should call this ONCE and pass
+    /// the result to <see cref="RewriteModule"/>, exactly as they do for
+    /// <see cref="BuildModuleLookup"/>. Inferring per rewrite runs a
+    /// whole-project inference N times over N modules — measured at 0.7 / 4 / 40
+    /// / 211 ms for 4 / 8 / 16 / 32 modules, i.e. super-linear in the module
+    /// count on a fixed per-module body size (#602).
+    /// </para>
+    /// <para>
+    /// Keyed by the DECLARING MODULE and the function name, because the emitted
+    /// signature is a property of a declaration and not of a name. Keying by
+    /// simple name and ORing across the project marked every same-named function
+    /// as emitting the moment ONE of them did: a module calling its own
+    /// non-emitting <c>Read(): Boolean</c> was told the call returns
+    /// <c>DomainOutcome&lt;Boolean&gt;</c>, its exhaustive <c>true</c>/<c>false</c>
+    /// match went unannotated, the emitter appended the wildcard fallback, and
+    /// the local <c>Read</c> still emitted as bare <c>bool</c> — CS8510 on an
+    /// analysis-clean program, with the emitting twin in a module the caller
+    /// does not even import (#602).
+    /// </para>
+    /// <para>
+    /// "Might emit" is NOT a safe decline here. A decline must return nothing,
+    /// and a decline is only conservative when the declining BRANCH is. On
+    /// this path neither an optimistic wrap nor an absent answer is harmless:
+    /// both leave the subject unannotated, both append the fallback, and on a
+    /// callee whose emitted type really is <c>bool</c> that fallback is the
+    /// unreachable pattern #602 exists to remove. The answer has to be right,
+    /// not merely cautious.
+    /// </para>
+    /// <para>
+    /// Duplicate module names take the FIRST declaration, matching
+    /// <see cref="BuildModuleLookup"/>; duplicate-module diagnostics elsewhere
+    /// handle the error case.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyDictionary<(string Module, string Function), bool> BuildCalleeEmits(
+        IReadOnlyList<ModuleDecl> modules)
+    {
+        var emits = new Dictionary<(string Module, string Function), bool>();
+        // Built once and handed to every per-module inference below: rebuilding
+        // it inside the loop is a whole-project build run once per module
+        // (#602).
+        var lookup = BuildModuleLookup(modules);
+        foreach (var scoped in modules)
+        {
+            // `InferEmits` already answers only for the module's OWN
+            // declarations, so this is that answer recorded against its owner
+            // rather than folded into a project-wide name.
+            var emitting = IntentInferrer.InferEmits(scoped, modules, lookup);
+            foreach (var declared in scoped.Declarations.OfType<FunctionDecl>())
+            {
+                var key = (scoped.Name, declared.Name);
+                if (!emits.ContainsKey(key))
+                    emits[key] = emitting.ContainsKey(declared.Name);
+            }
+        }
+        return emits;
+    }
+
     public static ModuleDecl RewriteModule(
         ModuleDecl module,
         SymbolTable? symbols = null,
@@ -179,14 +349,15 @@ internal static class UfcsRewriter
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
         IReadOnlyDictionary<string, string>? importedFunctionClasses = null,
         IReadOnlyDictionary<(string Alias, string Function), string>? aliasQualifiedFunctionClasses = null,
-        bool csharpEmission = false)
+        bool csharpEmission = false,
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null)
     {
         _importedFunctionClasses = importedFunctionClasses;
         _aliasQualifiedFunctionClasses = aliasQualifiedFunctionClasses;
         _csharpEmissionPath = csharpEmission;
         try
         {
-            return RewriteModuleCore(module, symbols, allModules, moduleLookup);
+            return RewriteModuleCore(module, symbols, allModules, moduleLookup, calleeEmits);
         }
         finally
         {
@@ -195,13 +366,19 @@ internal static class UfcsRewriter
             _unionVariants = null;
             _variantDomains = null;
             _importBindings = null;
+            _visibleModuleQualifiers = null;
             _codeGenPath = false;
             _csharpEmissionPath = false;
             _transitionFieldRefs = null;
             _aliasBaseByName = null;
+            _aliasByTypeRef = null;
+            _fieldsByTypeRef = null;
+            _exampleTypes = null;
+            _calleeEmits = null;
+            _calleeOwners = null;
             _domainsByModule = null;
             _moduleLookup = null;
-            _consumingModuleName = null;
+            _rewrittenModuleName = null;
             _localFunctionClass = null;
             _localFunctionNames = null;
             _qualifyLocalCalls = false;
@@ -212,30 +389,60 @@ internal static class UfcsRewriter
         ModuleDecl module,
         SymbolTable? symbols,
         IReadOnlyList<ModuleDecl>? allModules,
-        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup,
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits)
     {
-        // Include zero-arg pure functions: they can never be UFCS *targets*
+        // Every function this module can CALL, whatever its kind — one
+        // derivation, two questions (#602).
+        //
+        // This map used to admit `FunctionKind.Pure` only. That is exactly right
+        // for one of its two consumers — purity IS the UFCS eligibility rule,
+        // and `TryRewriteUfcsCall` re-applies it below — and simply wrong for
+        // the other: "what does this call RETURN" does not care whether the
+        // callee is pure. A `contextual` callee then types as null, and an
+        // unannotated subject starves all three consumers at once: the Boolean
+        // annotation (CS8510), the alias `.Value` depth (CS9135) and the
+        // variant qualification (CS0103).
+        //
+        // One index answering two questions is the defect this PR was opened to
+        // fix; six earlier instances were separated by SCOPE, and this is the
+        // first by KIND FILTER. The filter is not deleted — it moves to the
+        // consumer whose question it belongs to.
+        //
+        // Zero-arg functions are included: they can never be UFCS *targets*
         // (TryRewriteUfcsCall enforces Params.Count > 0), but TryResolveExprType
-        // needs to know their return types so a `let x = ZeroArgFn()` binding
-        // can resolve, allowing a downstream `x.OtherFn()` UFCS call to lower.
+        // needs their return types so a `let x = ZeroArgFn()` binding can
+        // resolve, allowing a downstream `x.OtherFn()` UFCS call to lower.
         var functionsByName = module.Declarations
             .OfType<FunctionDecl>()
-            .Where(f => f.Kind == FunctionKind.Pure)
             .GroupBy(f => f.Name, StringComparer.Ordinal)
             .ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
 
-        // Supplement with imported pure functions from the symbol table so that
-        // UFCS works on functions imported from other modules (semantic analysis path).
+        // The declaring module of every callable this index can hand back —
+        // recorded HERE, beside the resolution that selects the declaration, so
+        // "which `Read` did we resolve" and "does that `Read` wrap its result"
+        // are answered from one place. Every insertion below registers its owner
+        // in the same statement, because an unregistered declaration declines
+        // and a decline is not free on this path (see `BuildCalleeEmits`).
+        var functionOwners = new Dictionary<FunctionDecl, string>(FunctionDeclIdentity.Instance);
+        foreach (var own in module.Declarations.OfType<FunctionDecl>())
+            functionOwners[own] = module.Name;
+
+        // Supplement with imported functions from the symbol table so that UFCS
+        // lowering and return-type resolution both reach across modules
+        // (semantic analysis path).
         if (symbols is not null)
         {
             foreach (var entry in symbols.AllFunctions)
             {
-                if (entry.Declaration is FunctionDecl importedFunc &&
-                    importedFunc.Kind == FunctionKind.Pure &&
-                    !functionsByName.ContainsKey(entry.Name))
-                {
+                if (entry.Declaration is not FunctionDecl importedFunc)
+                    continue;
+                // The symbol table carries the declaring module name, so this
+                // path needs no instance identity with the module set.
+                if (!functionOwners.ContainsKey(importedFunc))
+                    functionOwners[importedFunc] = entry.ModuleName;
+                if (!functionsByName.ContainsKey(entry.Name))
                     functionsByName[entry.Name] = importedFunc;
-                }
             }
         }
         else if (moduleLookup is not null || allModules is not null)
@@ -246,40 +453,59 @@ internal static class UfcsRewriter
             // O(N²) when emitting per module). If only `allModules` is supplied,
             // build a first-wins map so duplicate module names don't throw —
             // duplicate-module diagnostics elsewhere handle the error case.
-            var moduleByName = moduleLookup ?? BuildModuleLookup(allModules!);
-
-            foreach (var import in module.Imports)
+            // Through the same visibility walk as the field and alias indexes,
+            // so this method has ONE answer to "what can this module see" rather
+            // than one per index (#602). The module's own
+            // functions are already in the map above, and first-wins keeps them
+            // ahead of an imported same-named one.
+            foreach (var (decl, owner) in VisibleDeclarations(module, allModules, moduleLookup))
             {
-                if (!moduleByName.TryGetValue(import.ModulePath, out var sourceModule))
+                if (ReferenceEquals(owner, module))
                     continue;
-
-                // Hoist the imported-name set out of the per-function filter so
-                // it isn't re-evaluated for every pure function in the source.
-                var importedNames = import.TypeList.Count > 0
-                    ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
-                    : null;
-
-                foreach (var func in sourceModule.Declarations.OfType<FunctionDecl>())
-                {
-                    if (func.Kind != FunctionKind.Pure)
-                        continue;
-                    if (importedNames is not null && !importedNames.Contains(func.Name))
-                        continue;
-                    if (!functionsByName.ContainsKey(func.Name))
-                        functionsByName[func.Name] = func;
-                }
+                if (decl is not FunctionDecl func)
+                    continue;
+                if (!functionOwners.ContainsKey(func))
+                    functionOwners[func] = owner.Name;
+                if (!functionsByName.ContainsKey(func.Name))
+                    functionsByName[func.Name] = func;
             }
         }
 
-        // Build a combined field-lookup from shapes, entities, and traits for
-        // member-access resolution (trait-typed subjects resolve their fields too).
+        _calleeOwners = functionOwners;
+
+        // Field lookup for member-access resolution, over shapes, entities and
+        // traits (a trait-typed subject resolves its fields too).
+        //
+        // The module PLUS its direct imports, filters honoured — the same
+        // visibility rule the variant-domain index below and the alias scope
+        // apply, via the same helper, so the three cannot drift apart. It was
+        // current-module-only, three lines above a comment documenting the
+        // correct scope, and that is #602 itself surviving on an ordinary
+        // program: a subject like `s.Enabled` where `s` is an IMPORTED shape
+        // could not be typed, so the Boolean pair did not close the match and
+        // the synthesised fallback made Roslyn refuse the emitted switch
+        // (CS8510). Measured on the shape, entity and unfiltered-import
+        // spellings; the same program with the shape declared locally is always
+        // clean, so the locality of the declaration is its own axis.
+        //
+        // First-wins, so a local declaration shadows an imported one of the same
+        // name — `ImportGraphAnalyzer`'s and `BuildModuleLookup`'s rule. A
+        // program where two are BOTH visible is refused before codegen
+        // (TRULIC2003 / TRULIC2082), the same reason the alias scope's
+        // poison branch is defensive rather than load-bearing.
         var typeFieldsByName = new Dictionary<string, IReadOnlyList<FieldDecl>>(StringComparer.Ordinal);
-        foreach (var s in module.Declarations.OfType<ShapeDecl>())
-            typeFieldsByName[s.Name] = s.Fields;
-        foreach (var e in module.Declarations.OfType<EntityDecl>())
-            typeFieldsByName[e.Name] = e.Fields;
-        foreach (var t in module.Declarations.OfType<TraitDecl>())
-            typeFieldsByName[t.Name] = t.Fields;
+        foreach (var (decl, _) in VisibleDeclarations(module, allModules, moduleLookup))
+        {
+            var (fieldOwner, fields) = decl switch
+            {
+                ShapeDecl sd => (sd.Name, (IReadOnlyList<FieldDecl>?)sd.Fields),
+                EntityDecl ed => (ed.Name, ed.Fields),
+                TraitDecl td => (td.Name, td.Fields),
+                _ => (null, null),
+            };
+            if (fieldOwner is not null && fields is not null && !typeFieldsByName.ContainsKey(fieldOwner))
+                typeFieldsByName[fieldOwner] = fields;
+        }
 
         // The variant-domain owner (#613) indexes the module itself plus its
         // *direct* imports only. Imports are not transitive — a module does not
@@ -292,29 +518,53 @@ internal static class UfcsRewriter
         // qualification and is read code-gen-only (below), so the match
         // exhaustiveness analyzer keeps seeing variant names directly.
         //
-        // `allModules`/`moduleLookup` are supplied by code gen and VC
-        // generation; SemanticAnalyzer does NOT (it passes the symbol table
-        // alone), so on the analysis path this index holds the module's OWN
-        // declarations only. A projection whose event union is IMPORTED
-        // therefore does not type its payload binding during analysis, and a
-        // UFCS call on that payload (`evt.G.Risky()`) is left un-lowered —
+        // On the analysis path this index holds the module's OWN declarations
+        // only, and DELIBERATELY still does. A projection whose event union is
+        // IMPORTED therefore does not type its payload binding during analysis,
+        // and a UFCS call on that payload (`evt.G.Risky()`) is left un-lowered —
         // measured: TRULIC2095 fires for a local event union and is missed for
         // an imported one. Code gen still lowers both, so nothing is
-        // mis-emitted; the gap is a missed analysis-path diagnostic, and
-        // closing it means widening what SemanticAnalyzer passes here. Tracked
+        // mis-emitted; the gap is a missed analysis-path diagnostic. Tracked
         // separately — do not "fix" it by assuming this index is complete on
         // the analysis path.
-        var variantDomains = VariantDomains.BuildIndex(module, allModules, moduleLookup);
+        //
+        // SemanticAnalyzer now DOES pass the module set (#602),
+        // because the alias scope needs it, so the narrowing that used to fall
+        // out of an absent `allModules` is made explicit here instead. Widening
+        // this index is a separate change with its own measurement burden; it
+        // must not ride in on an unrelated parameter suddenly being populated.
+        var variantDomains = symbols is null
+            ? VariantDomains.BuildIndex(module, allModules, moduleLookup)
+            : VariantDomains.BuildIndex(module, allModules: null, moduleLookup: null);
         _variantDomains = variantDomains;
+
+        // Module prefixes this module may spell, read by the EXPRESSION
+        // position (see the field docs).
+        _visibleModuleQualifiers = ModuleQualifiers(module);
+
+        // The name -> module map every scope question in this pass resolves
+        // through, materialised ONCE. Two callers deriving the same fallback
+        // from `allModules` is two chances for them to derive it differently.
+        var scopeLookup = moduleLookup
+            ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
 
         // What each spellable prefix.member binds (see the field docs). Built
         // by the shared owner from exactly what SymbolTable.ImportFrom binds:
         // the implicit alias of a plain `import Probe.Lib` (`Lib`) is a
         // spelling, and selective type lists are honoured per MEMBER, so two
         // disjoint selective imports under one alias stay distinct.
-        _importBindings = ImportBindings.For(
-            module,
-            moduleLookup ?? (allModules is not null ? BuildModuleLookup(allModules) : null));
+        _importBindings = ImportBindings.For(module, scopeLookup);
+
+        // The emitted-shape oracle for every callable in view. Built from the
+        // module set when there is one, and from this module alone when there is
+        // not (the manifest and logic-hash paths) — in which case an IMPORTED
+        // callee simply has no entry, and declines. Same-named functions in
+        // different modules OR together: "might emit" is the safe answer,
+        // because it declines rather than claiming a bare type.
+        // Precomputed by the orchestrator when there is one; otherwise inferred
+        // here from whatever module set this call was given.
+        _calleeEmits = calleeEmits
+            ?? BuildCalleeEmits(allModules ?? moduleLookup?.Values.ToList() ?? (IReadOnlyList<ModuleDecl>)[module]);
 
         // The module's own functions, and the class they emit into. Read only by
         // QualifyCrossModuleCall, and only for declarations that emit outside
@@ -331,35 +581,32 @@ internal static class UfcsRewriter
         }
 
         _codeGenPath = symbols is null;
+
+        // Built on both paths, from the SAME module set on each (#602). The
+        // Boolean-subject annotation gates
+        // `MatchArmSubsumption.ClosingArmIndex`, and the analysis-path consumers
+        // — TRULIC2049 and `ContractValidator`'s required-trace count — read it
+        // too. Leaving the analysis path with this module's own aliases only is
+        // NOT the conservative choice an unresolved import looks like:
+        // `RequiredDistinctTraces` is then computed over arms
+        // codegen removes, and the same function that passes with a LOCAL
+        // `type Flag: Boolean` failed with an imported one — TRULIC3005
+        // demanding 4 traces for a body the emitted switch runs in 2. A
+        // diagnostic that fires only because a declaration moved modules is not
+        // conservative, it is wrong.
+        _aliasBaseByName = BuildVisibleAliasIndex(module, allModules, moduleLookup);
+
         if (symbols is null)
         {
-            // Index alias names across every visible module (aliases are
-            // often declared in a shared module and used cross-module).
-            //
-            // THIS INDEX IS UNSCOPED, and that is a known defect being fixed in
-            // PR #638, not here: it ignores imports entirely and resolves a
-            // simple name first-wins across the whole compilation, so an alias
-            // in a module this one never imported can win. Since
-            // CodeGenPipeline.EmitProject orders modules by NAME, which one wins
-            // is decided by alphabetical accident — reproducibly, on every
-            // machine. `ResolveVariantDomain` below reads it, so the alias-chain
-            // half of a subject's domain inherits the flaw; the union half is
-            // properly scoped via VariantDomains.BuildIndex. Measured faces are
-            // committed as probes/620-alias-index-scope. Do NOT add a second
-            // scoped index here: #638 replaces this block with
-            // BuildVisibleAliasIndex (module + direct imports, selective filters
-            // honoured, poison-on-conflict) and this PR rebases onto it.
-            var aliasSource = allModules ?? (IReadOnlyList<ModuleDecl>)[module];
-            var aliasBase = new Dictionary<string, AliasEntry>(StringComparer.Ordinal);
-            foreach (var m in aliasSource)
-                foreach (var a in m.Declarations.OfType<TypeAliasDecl>())
-                    if (!aliasBase.ContainsKey(a.Name)) // first-wins on duplicate names
-                        aliasBase[a.Name] = new AliasEntry(a.BaseType, m.Name);
-            _aliasBaseByName = aliasBase;
-            _moduleLookup = moduleLookup
-                ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
+            // The scope a chain's TERMINAL name resolves in is a module the
+            // consumer may not import, so the domain lookup needs that module's
+            // own index — built on demand by DomainsVisibleIn and cached for the
+            // rewrite. The chain itself is already unfolded, per link in its own
+            // declaring scope, by BuildVisibleAliasIndex above; nothing here
+            // walks it a second time.
+            _moduleLookup = scopeLookup;
             _domainsByModule = new Dictionary<string, VariantDomainIndex>(StringComparer.Ordinal);
-            _consumingModuleName = module.Name;
+            _rewrittenModuleName = module.Name;
 
             // Index every visible variant domain — the module itself plus its
             // *direct* imports only (imports are not transitive, and each
@@ -628,7 +875,8 @@ internal static class UfcsRewriter
 
         var transitions = shape.Transitions is null
             ? null
-            : RewriteTransitionsBlock(shape.Transitions, fieldScope, functionsByName, typeFieldsByName);
+            : RewriteTransitionsBlock(
+                shape.Transitions, shape.Name, fieldScope, functionsByName, typeFieldsByName);
 
         return shape with
         {
@@ -657,7 +905,8 @@ internal static class UfcsRewriter
 
         var transitions = entity.Transitions is null
             ? null
-            : RewriteTransitionsBlock(entity.Transitions, fieldScope, functionsByName, typeFieldsByName);
+            : RewriteTransitionsBlock(
+                entity.Transitions, entity.Name, fieldScope, functionsByName, typeFieldsByName);
 
         return entity with
         {
@@ -695,12 +944,14 @@ internal static class UfcsRewriter
 
     private static TransitionsBlock RewriteTransitionsBlock(
         TransitionsBlock transitions,
+        string hostTypeName,
         IReadOnlyDictionary<string, TypeRef> shapeFieldScope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
     {
         var entries = transitions.Entries
-            .Select(e => RewriteTransitionEntry(e, shapeFieldScope, functionsByName, typeFieldsByName))
+            .Select(e => RewriteTransitionEntry(
+                e, hostTypeName, shapeFieldScope, functionsByName, typeFieldsByName))
             .ToList();
         // A transition's verify subject is the host shape, so its fields seed
         // the predicate scope (e.g. `Amount.IsPositive()` lowers the same way
@@ -713,6 +964,7 @@ internal static class UfcsRewriter
 
     private static TransitionEntry RewriteTransitionEntry(
         TransitionEntry entry,
+        string hostTypeName,
         IReadOnlyDictionary<string, TypeRef> shapeFieldScope,
         IReadOnlyDictionary<string, FunctionDecl> functionsByName,
         IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
@@ -730,6 +982,21 @@ internal static class UfcsRewriter
             var paramNames = new HashSet<string>(entry.Params.Select(p => p.Name), StringComparer.Ordinal);
             _transitionFieldRefs = new HashSet<string>(
                 shapeFieldScope.Keys.Where(k => !paramNames.Contains(k)), StringComparer.Ordinal);
+
+            // `self` is the receiver the line above SYNTHESIZES, so it must be
+            // typeable — every consumer that resolves an expression's declared
+            // type now meets `self.<field>` wherever a transition body reads a
+            // field, and a receiver nothing can type resolves the whole path to
+            // nothing. Seeded after the field-ref set is built, so `self` is
+            // never itself treated as a field to rewrite (`self.self`).
+            //
+            // #602: this is the transition-shaped dual of the UFCS
+            // subject. Both are a name the rewrite REPLACES with a form the
+            // scope had no entry for, and in both the symptom was a match
+            // subject that silently stopped resolving — there, a dropped
+            // Boolean annotation; here, variant patterns emitted unqualified.
+            if (!scope.ContainsKey("self"))
+                scope["self"] = TypeRef.Simple(hostTypeName, entry.Location);
         }
 
         var arrows = entry.Arrows
@@ -934,6 +1201,43 @@ internal static class UfcsRewriter
                 return new MemberAccessExpr(
                     new IdentifierExpr("self", fieldId.Location), fieldId.Name, fieldId.Location);
 
+            // The same rewrite for a DOTTED path whose head is a subject field.
+            // A capitalized head parses as a `QualifiedIdentifierExpr` rather
+            // than a member-access chain — the parser branches on casing, not on
+            // meaning — and this walk had no case for that node at all, so it
+            // fell through unchanged and the head was emitted verbatim into the
+            // transitions class, which has no such name (CS0103, #652).
+            //
+            // The rewrite reached a dotted path only through the qualified-call
+            // branch below, and only when `TryRewriteUfcsCall` SUCCEEDED. That
+            // is a lowering-eligibility test standing in for a scoping
+            // question: the branch refuses reserved intrinsic names, and never
+            // fires at all for a path that is not a call target. Measured on
+            // analysis-clean
+            // programs, all four spellings emitted CS0103 — `Info.N` in a `with`
+            // value, `Info.N > 0` in a guard, `Info.Flags.contains(1)`, and
+            // `Tags.contains(1)` at depth one — while the bare `Count` beside
+            // them was correct. Only the last two were reported.
+            //
+            // The head decides, exactly as everywhere else in this file: a name
+            // bound in the transition's field scope makes the path a member
+            // path. `SelfFieldNormalizer`, which performs the INVERSE rewrite,
+            // has handled both node shapes since it was written; this walk is
+            // the side that was asymmetric.
+            case QualifiedIdentifierExpr fieldPath
+                when _transitionFieldRefs is not null
+                    && fieldPath.Parts.Count >= 2
+                    && _transitionFieldRefs.Contains(fieldPath.Parts[0]):
+            {
+                AstNode path = new MemberAccessExpr(
+                    new IdentifierExpr("self", fieldPath.Location),
+                    fieldPath.Parts[0],
+                    fieldPath.Location);
+                for (var i = 1; i < fieldPath.Parts.Count; i++)
+                    path = new MemberAccessExpr(path, fieldPath.Parts[i], fieldPath.Location);
+                return path;
+            }
+
             case CallExpr call:
             {
                 var target = RewriteExpr(call.Target, scope, functionsByName, typeFieldsByName);
@@ -944,7 +1248,7 @@ internal static class UfcsRewriter
                 if (target is MemberAccessExpr memberAccess &&
                     TryRewriteUfcsCall(memberAccess, arguments, scope, functionsByName, typeFieldsByName, out var rewrittenCall))
                 {
-                    return rewrittenCall is CallExpr ufcsCall ? QualifyCrossModuleCall(ufcsCall) : rewrittenCall;
+                    return rewrittenCall is CallExpr ufcsCall ? QualifyCrossModuleCall(ufcsCall, scope) : rewrittenCall;
                 }
 
                 // A bare-identifier receiver parses as a qualified call target
@@ -953,9 +1257,17 @@ internal static class UfcsRewriter
                 // scoped value as the same UFCS form; the receiver-type guard in
                 // TryRewriteUfcsCall keeps module/type qualifiers (whose head is
                 // not a value) from lowering.
-                if (target is QualifiedIdentifierExpr { Parts.Count: 2 } qualifiedTarget)
+                // Any DEPTH of receiver path, not just one segment: `Info.Amount.Big()`
+                // is the same UFCS form as `Amount.Big()` with a longer path, and
+                // pinning the branch to two parts left the deeper spelling with
+                // neither the UFCS lowering nor the `self` rewrite — it emitted the
+                // bare head (`Info`) into the transitions class (CS0103). Path
+                // DEPTH is an axis of this rewrite; the receiver-type guard in
+                // TryRewriteUfcsCall is what separates a value path from a module
+                // or type qualifier, and it does that at any length.
+                if (target is QualifiedIdentifierExpr { Parts.Count: >= 2 } qualifiedTarget)
                 {
-                    // The receiver is TYPED from the raw identifier — scope is
+                    // The receiver is TYPED from the raw identifier path — scope is
                     // keyed by the source name — but EMITTED through the
                     // expression walk. Inside a transition an unqualified shape
                     // field must reach the generated method's `self`, and
@@ -964,20 +1276,23 @@ internal static class UfcsRewriter
                     // class has no name for (CS0103). The member-access spelling
                     // never had this hole: its receiver arrives already
                     // rewritten.
-                    var receiver = new IdentifierExpr(qualifiedTarget.Parts[0], qualifiedTarget.Location);
+                    AstNode receiver = new IdentifierExpr(qualifiedTarget.Parts[0], qualifiedTarget.Location);
+                    for (var i = 1; i < qualifiedTarget.Parts.Count - 1; i++)
+                        receiver = new MemberAccessExpr(receiver, qualifiedTarget.Parts[i], qualifiedTarget.Location);
+
                     if (TryRewriteUfcsCall(
-                            new MemberAccessExpr(receiver, qualifiedTarget.Parts[1], qualifiedTarget.Location),
+                            new MemberAccessExpr(receiver, qualifiedTarget.Parts[^1], qualifiedTarget.Location),
                             arguments, scope, functionsByName, typeFieldsByName, out var qualifiedUfcs))
                     {
                         if (qualifiedUfcs is not CallExpr qufcsCall)
                             return qualifiedUfcs;
                         var loweredArguments = new List<AstNode>(qufcsCall.Arguments);
                         loweredArguments[0] = RewriteExpr(receiver, scope, functionsByName, typeFieldsByName);
-                        return QualifyCrossModuleCall(qufcsCall with { Arguments = loweredArguments });
+                        return QualifyCrossModuleCall(qufcsCall with { Arguments = loweredArguments }, scope);
                     }
                 }
 
-                return QualifyCrossModuleCall(call with { Target = target, Arguments = arguments });
+                return QualifyCrossModuleCall(call with { Target = target, Arguments = arguments }, scope);
             }
             case MemberAccessExpr member:
                 return member with { Object = RewriteExpr(member.Object, scope, functionsByName, typeFieldsByName) };
@@ -1028,11 +1343,25 @@ internal static class UfcsRewriter
                 };
             case MatchExpr match:
             {
-                var subjectType = TryResolveExprType(match.Subject, scope, functionsByName, typeFieldsByName);
+                // Lower FIRST, then type the lowered subject — never
+                // `match.Subject` (#602). A UFCS call (`s.Read()`)
+                // parses as a CallExpr with a MemberAccessExpr target, which
+                // TryResolveExprType cannot type; its lowered form (`Read(s)`)
+                // resolves to the function's return type. Typing pre-lowering
+                // left the subject untyped and silently starved all THREE
+                // consumers below — the Boolean annotation (CS8510), the alias
+                // `.Value` depth (CS9135) and the variant qualification
+                // (CS0103) — on a spelling the analysis accepts. The two other
+                // typing sites in this file (`LetStatement`,
+                // `UnwrapAliasComparisonOperands`) already read the lowered
+                // node; this was the one that did not.
+                var subject = RewriteExpr(match.Subject, scope, functionsByName, typeFieldsByName);
+                var subjectType = TryResolveExprType(subject, scope, functionsByName, typeFieldsByName);
+                var subjectAlias = SubjectAliasEntry(subjectType);
                 // A subject typed by an ALIAS over a union denotes that union's
                 // variants (#620): the alias renames the union, so `Draft` is
                 // as much a pattern of `type SA: Status` as it is of `Status`.
-                var domain = ResolveVariantDomain(subjectType);
+                var domain = ResolveVariantDomain(subjectType, subjectAlias);
                 var arms = match.Arms
                     .Select(arm =>
                     {
@@ -1044,9 +1373,12 @@ internal static class UfcsRewriter
                         // The pattern's payload bindings enter the guard/body
                         // scope, typed from the subject's variant domain (#664)
                         // — this is what lets a NESTED match over a payload
-                        // binding resolve its own union and qualify its arms.
-                        // An unresolvable binding is REMOVED, never left bound
-                        // to an outer (shadowed) type.
+                        // binding resolve its own union and qualify its arms,
+                        // and what lets a nested `match` INSIDE an arm body
+                        // type its own subject (`Set(enabled) => match enabled
+                        // { … }`, #602). An unresolvable
+                        // binding is bound to the opaque sentinel, never left
+                        // bound to an outer (shadowed) type.
                         var armScope = ArmScope(scope, arm.Pattern, domain);
                         try
                         {
@@ -1067,8 +1399,13 @@ internal static class UfcsRewriter
                     .ToList();
                 return match with
                 {
-                    Subject = RewriteMatchSubject(
-                        match, subjectType, domain, arms, scope, functionsByName, typeFieldsByName),
+                    // #602: the emitter cannot see declared types, so the one
+                    // pass that already resolved this subject records whether it
+                    // is Boolean — the only domain a C# switch can exhaust.
+                    SubjectIsBoolean = subjectType is not null
+                        && ResolvesToBoolean(subjectType, subjectAlias.Entry),
+                    Subject = MaybeUnwrapMatchSubject(
+                        match, subject, subjectType, subjectAlias.Entry, domain, arms),
                     Arms = arms,
                 };
             }
@@ -1083,8 +1420,11 @@ internal static class UfcsRewriter
                 // column's own `.Value` unwrap is already unconditional in
                 // RewriteTableInputVar, so only the qualification was missing.
                 var columns = table.InputVars
-                    .Select(v => ResolveVariantDomain(
-                        TryResolveExprType(v, scope, functionsByName, typeFieldsByName)))
+                    .Select(v =>
+                    {
+                        var t = TryResolveExprType(v, scope, functionsByName, typeFieldsByName);
+                        return ResolveVariantDomain(t, SubjectAliasEntry(t));
+                    })
                     .ToList();
                 return table with
                 {
@@ -1118,11 +1458,12 @@ internal static class UfcsRewriter
                                         {
                                             var qualified = i < columns.Count
                                                 ? QualifyVariantPattern(
-                                                    p, columns[i]?.UnionName, columns[i]?.Variants,
+                                                    p, columns[i]?.UnionName,
+                                                    columns[i]?.Variants,
                                                     columns[i]?.DeclaringModule)
                                                 : p;
                                             return ReferenceEquals(qualified, p)
-                                                ? RewriteExpr(p, scope, functionsByName, typeFieldsByName)
+                                                ? RewriteExpr(p, rowScope, functionsByName, typeFieldsByName)
                                                 : qualified;
                                         })
                                         .ToList(),
@@ -1208,6 +1549,38 @@ internal static class UfcsRewriter
             return false;
         }
 
+        // A non-pure callee is left alone ONLY when the emitted C# accepts
+        // `x.F()` as written — that is, when its signature carries `this`. A
+        // `contextual` callee over a SHAPE emits as an extension method, so the
+        // member access is already valid and lowering it would only move where
+        // the capability arguments are threaded. Over a PRIMITIVE receiver it
+        // does not: C# refuses `this int`, the callee emits as a plain static
+        // method, and the member access names an extension that was never
+        // emitted — CS1061 on a program analysis accepted (#658). The two rules
+        // are now one: `FunctionEmitter.EmitsAsExtensionMethod` owns "does the
+        // emitted form accept the UFCS spelling", and this asks it instead of
+        // approximating it with purity.
+        //
+        // `FunctionKind` has exactly three members, so the widening is
+        // enumerable rather than open-ended: `Pure` lowers as before,
+        // `Contextual` is what moves, and `Extern` stays refused. An extern
+        // never emits `this` either, so the predicate alone would lower it —
+        // measured, and it trades one broken program for another: the UFCS
+        // spelling goes from CS1061 to CS0029, because an extern's result is
+        // `Result<T, ExternFault>` and the lowered call site does not unwrap
+        // it. That is a different defect on an unpinned path, so this declines
+        // rather than annexing it.
+        //
+        // The index that answers "what can this module call" must still SEE
+        // every callee, because its other consumer asks what such a call
+        // returns.
+        if (function.Kind != FunctionKind.Pure
+            && (function.Kind == FunctionKind.Extern
+                || CodeGen.FunctionEmitter.EmitsAsExtensionMethod(function)))
+        {
+            return false;
+        }
+
         var receiverType = TryResolveExprType(memberAccess.Object, scope, functionsByName, typeFieldsByName);
         if (receiverType is null || !TypeMatches(receiverType, function.Params[0].Type))
             return false;
@@ -1233,23 +1606,71 @@ internal static class UfcsRewriter
             case WithExpr withExpr:
                 return TryResolveExprType(withExpr.Base, scope, functionsByName, typeFieldsByName);
             case MemberAccessExpr member:
-            {
-                var objectType = TryResolveExprType(member.Object, scope, functionsByName, typeFieldsByName);
-                if (objectType is null || !typeFieldsByName.TryGetValue(objectType.Name, out var fields))
-                    return null;
-
-                return fields.FirstOrDefault(f => f.Name == member.MemberName)?.Type;
-            }
-            case QualifiedIdentifierExpr vqid:
-                // A nullary variant VALUE (`Channel.RowFailure`) denotes a
-                // value of the UNION, so an un-annotated `let` bound from one
-                // types — and a `match` over that binding resolves its variant
-                // domain. Mirrors the binder (ExpressionTypes.VariantValueUnion)
-                // with the same positive-or-decline rule; the helper declines
-                // whenever the head carries any competing claim.
-                return VariantValueUnionType(vqid.Parts, scope, functionsByName, typeFieldsByName);
+                return FieldTypeOf(
+                    TryResolveExprType(member.Object, scope, functionsByName, typeFieldsByName),
+                    member.MemberName,
+                    typeFieldsByName);
+            // A dotted path whose head is a VALUE is a member path
+            // (`Cfg.Enabled` where `Cfg` is a parameter), and one whose head is
+            // a TYPE carrying the named example is that example's value
+            // (`Settings.On.Enabled`). Both parse to this node rather than to a
+            // member-access chain — the parser branches on the head's casing,
+            // not on what it denotes — so a resolver that handles only
+            // `MemberAccessExpr` types one spelling of the same path and
+            // declines the other. A path that is NEITHER may still be a nullary
+            // variant VALUE (`Channel.RowFailure`), which denotes a value of
+            // the UNION, so an un-annotated `let` bound from one types — and a
+            // `match` over that binding resolves its variant domain. Mirrors
+            // the binder (ExpressionTypes.VariantValueUnion) with the same
+            // positive-or-decline rule; the helper declines whenever the head
+            // carries any competing claim.
+            case QualifiedIdentifierExpr qualifiedPath:
+                return TryResolveQualifiedPath(qualifiedPath, scope, typeFieldsByName)
+                    ?? VariantValueUnionType(qualifiedPath.Parts, scope, functionsByName, typeFieldsByName);
+            // An element read is the collection's element type. Nothing else in
+            // this resolver descends into a type ARGUMENT, which is why the
+            // indexed subject was the one route that stayed undetermined long
+            // after the member, `let`, call and nested-aggregate routes were
+            // fixed (#602).
+            case IndexExpr index:
+                return CollectionElementType(
+                    TryResolveExprType(index.Collection, scope, functionsByName, typeFieldsByName));
+            // A Boolean-returning INTRINSIC member call. These never lower to a
+            // `functionsByName` entry — `TryRewriteUfcsCall` refuses to lower a
+            // reserved intrinsic name — so the two CallExpr cases below cannot
+            // see them, and `ns.contains(x)` reached codegen undetermined.
+            case CallExpr intrinsicCall
+                when IntrinsicMemberCalls.BooleanResult(
+                    IntrinsicMemberName(intrinsicCall, scope, functionsByName, typeFieldsByName)):
+                return BooleanType(intrinsicCall.Location);
             case CallExpr call when call.Target is IdentifierExpr id && functionsByName.TryGetValue(id.Name, out var function):
-                return function.ReturnType;
+                return CallResultType(function);
+            // A UFCS-spelled call the rewrite did NOT lower. Purity is the
+            // lowering rule, but a `contextual` callee over an extension-eligible
+            // receiver is emitted as an EXTENSION METHOD
+            // (`static bool Read(this Settings s)`), so `s.Read()` is valid C#
+            // with no lowering at all — and "type the lowered subject" leaves
+            // an unlowered node untyped.
+            //
+            // "Extension-eligible" is load-bearing rather than universal:
+            // `FunctionEmitter.IsEligibleForThisModifier` refuses the `this`
+            // modifier for every primitive receiver, so `n.Read()` over an
+            // Integer is neither lowered nor emitted as an extension method
+            // (CS1061, #658). Typing it is still right — what a call RETURNS
+            // does not depend on whether it can be spelled — and the typing is
+            // what keeps #658 to one error instead of two. Same round-19 lesson at the other consumer: what a call
+            // RETURNS does not depend on whether it was eligible to be
+            // rewritten. Positively determined — the receiver must type and
+            // match the callee's first parameter, the same test the lowering
+            // makes — so a member access that merely shares a name declines.
+            case CallExpr ufcsShaped
+                when ufcsShaped.Target is MemberAccessExpr ufcsTarget
+                    && functionsByName.TryGetValue(ufcsTarget.MemberName, out var ufcsFunction)
+                    && ufcsFunction.Params.Count > 0
+                    && TryResolveExprType(ufcsTarget.Object, scope, functionsByName, typeFieldsByName)
+                        is { } ufcsReceiver
+                    && TypeMatches(ufcsReceiver, ufcsFunction.Params[0].Type):
+                return CallResultType(ufcsFunction);
             case CallExpr call when call.Target is QualifiedIdentifierExpr qid:
             {
                 // Qualified function call (e.g. Shared.Clamp(...)) parses to
@@ -1259,7 +1680,7 @@ internal static class UfcsRewriter
                 // functionsByName.
                 var qualifiedName = string.Join(".", qid.Parts);
                 if (functionsByName.TryGetValue(qualifiedName, out var qFunction))
-                    return qFunction.ReturnType;
+                    return CallResultType(qFunction);
                 // A payload variant CONSTRUCTION (`Status.Ready(1)`) types as
                 // its UNION, exactly like the nullary value spelling. Checked
                 // BEFORE the bare-name fallback: the fallback is a heuristic
@@ -1268,17 +1689,472 @@ internal static class UfcsRewriter
                 // construction the union positively owns.
                 if (VariantValueUnionType(qid.Parts, scope, functionsByName, typeFieldsByName) is { } constructedUnion)
                     return constructedUnion;
+                // The bare-name fallback is the SAME over-widening the emits
+                // inference carried (#602): `Status.Ready(n)`
+                // constructs a payload variant and calls nothing, so reporting
+                // the return type of a function that merely shares the final
+                // segment is a wrong positive — and here it is the annotation
+                // itself, which measured `SubjectIsBoolean = true` on a subject
+                // whose emitted type is `Status`, closing the match on the
+                // literal pair and dropping a LIVE arm (2 of 3). The head is the
+                // discriminator, and `scope` answers it exactly at this site: a
+                // head bound as a value is a member path, anything else naming a
+                // variant domain is a construction. `VariantValueUnionType`
+                // above is the positive half; this is the decline residual for
+                // a construction it could not positively type (a competing
+                // claim on the head), which must still not fall through to the
+                // last-segment heuristic.
+                if (ConstructsAVariantPath(qid, scope))
+                    return null;
+
+
                 if (functionsByName.TryGetValue(qid.Parts[^1], out var lastPartFunction))
-                    return lastPartFunction.ReturnType;
+                    return CallResultType(lastPartFunction);
                 return null;
             }
+            // The three branching forms all denote the ONE type every branch
+            // agrees on, or nothing. A disagreement (or a branch this resolver
+            // cannot type) declines rather than picking the first — the
+            // "determine positively, or decline" rule, applied at the join.
+            //
+            // Each branch resolves in the scope ITS OWN pattern establishes, not
+            // the enclosing one: `match t { Set(enabled) => enabled, … }` binds
+            // `enabled` from the matched variant's payload, and reading the arm
+            // bodies in the enclosing scope left the join undetermined on a
+            // legal program (#602). The pattern-shape reading is
+            // the binder's (`ExpressionTypes.ArmBindingPositions`), so this pass
+            // supplies only the payload resolver it already owns.
             case IfExpr ifExpr:
+                return CommonBranchType(
+                    [(ifExpr.ThenBranch, scope), (ifExpr.ElseBranch, scope)],
+                    scope, functionsByName, typeFieldsByName);
+            case MatchExpr nestedMatch:
             {
-                var thenType = TryResolveExprType(ifExpr.ThenBranch, scope, functionsByName, typeFieldsByName);
-                var elseType = TryResolveExprType(ifExpr.ElseBranch, scope, functionsByName, typeFieldsByName);
-                return thenType is not null && elseType is not null && TypeMatches(thenType, elseType)
-                    ? thenType
-                    : null;
+                var nestedSubjectType =
+                    TryResolveExprType(nestedMatch.Subject, scope, functionsByName, typeFieldsByName);
+                return CommonBranchType(
+                    nestedMatch.Arms.Select(a =>
+                        (a.Body, ExtendScopeWithArmBindings(a.Pattern, nestedSubjectType, scope))),
+                    scope, functionsByName, typeFieldsByName);
+            }
+            case TableExpr nestedTable:
+            {
+                var columnTypes = nestedTable.InputVars
+                    .Select(v => TryResolveExprType(v, scope, functionsByName, typeFieldsByName))
+                    .ToList();
+                return CommonBranchType(
+                    nestedTable.Rows.Select(r => (r.Result, ExtendScopeWithRowBindings(r, columnTypes, scope))),
+                    scope, functionsByName, typeFieldsByName);
+            }
+            // The match-arm parser fallbacks wrap an expression body in an
+            // ExprStatement, and `ExpressionEmitter.Emit` unwraps it
+            // transparently. This resolver must too, or every arm body of a
+            // nested `match` types as nothing and the case above declines for a
+            // wrapper's sake.
+            case ExprStatement wrapped:
+                return TryResolveExprType(wrapped.Expression, scope, functionsByName, typeFieldsByName);
+            // A list literal is `List<T>` for the one element type they all
+            // agree on. Typed because the ELEMENT read above is: leaving the
+            // literal undetermined left `[b][0]` — an indexed literal — the one
+            // spelling of an element read that still lost its type, which is the
+            // shape of every partial fix this issue has collected.
+            case ListExpr list when list.Elements.Count > 0:
+            {
+                var elementType = CommonBranchType(
+                    list.Elements.Select(e => (e, (IReadOnlyDictionary<string, TypeRef>)scope)),
+                    scope, functionsByName, typeFieldsByName);
+                return elementType is null
+                    ? null
+                    : new TypeRef("List", [elementType], list.Location);
+            }
+            // The Boolean-producing forms (#602). A comparison, a logical
+            // connective, a negation and a Boolean literal all denote Boolean by
+            // the language's own typing rules — no lookup, no inference — so a
+            // computed match subject (`match (n > 0)`) and a `let`-bound
+            // predicate can be typed positively rather than declined.
+            //
+            // Deliberately Boolean-only: this resolver also decides UFCS
+            // receivers and decision-table column types, so typing every literal
+            // kind and arithmetic result here would move lowering decisions
+            // across the whole codebase for no question anyone is asking. The
+            // arithmetic widening rules live in
+            // `Binding/ExpressionTypes.ResolveDeclaredType`, which owns that
+            // question for the binder's consumers.
+            //
+            // Both spellings of each connective, as `CommonEmitter.MapOperator`
+            // accepts: a surface spelling one of them knows and the other does
+            // not is exactly how a `let`-bound predicate would silently lose its
+            // type.
+            case BinaryExpr binary when IsComparisonOperator(binary.Operator)
+                    || binary.Operator is "and" or "&&" or "or" or "||":
+                return BooleanType(binary.Location);
+            case UnaryExpr { Operator: "not" or "!" } notExpr:
+                return BooleanType(notExpr.Location);
+            case LiteralExpr { Kind: LiteralKind.Boolean } literal:
+                return BooleanType(literal.Location);
+            default:
+                return null;
+        }
+    }
+
+    /// <summary>
+    /// True when a dotted call-shaped path constructs a union or error variant
+    /// rather than calling a function. The head decides: a name bound as a value
+    /// in <paramref name="scope"/> makes the path a member access (a UFCS
+    /// receiver), and anything else naming a visible variant domain that
+    /// declares the final segment is a construction.
+    /// <para>
+    /// Asked of <see cref="VariantDomains"/>, the single owner of "does this
+    /// variant exist" (#613) — the same index the pattern-qualification rewrite
+    /// reads, so the two cannot drift apart.
+    /// </para>
+    /// <para>
+    /// The domain is named by the segment BEFORE the variant, after any module
+    /// or alias prefix: `Lib.Status.Ready(n)` and `L.Status.Ready(n)` are legal
+    /// spellings of the same construction, so `Parts[0]` names the QUALIFIER
+    /// there, not the domain. The qualifier set is the same
+    /// `_visibleModuleQualifiers` a variant pattern is allowed to carry, so the
+    /// expression and pattern positions agree.
+    /// </para>
+    /// </summary>
+    private static bool ConstructsAVariantPath(
+        QualifiedIdentifierExpr path, IReadOnlyDictionary<string, TypeRef> scope)
+    {
+        if (path.Parts.Count < 2 || _variantDomains is null) return false;
+        if (scope.ContainsKey(path.Parts[0])) return false;
+
+        var ownerIndex = path.Parts.Count - 2;
+        if (ownerIndex > 0)
+        {
+            // A prefix that is not a module qualifier means some other member
+            // path; decline toward "call", the safe direction.
+            var prefix = string.Join(".", path.Parts.Take(ownerIndex));
+            if (_visibleModuleQualifiers is null
+                || !_visibleModuleQualifiers.Contains(prefix)) return false;
+        }
+
+        var domain = _variantDomains.DomainOf(path.Parts[ownerIndex]);
+        return domain is not null && domain.Declares(path.Parts[^1]);
+    }
+
+    /// <summary>
+    /// What a call to <paramref name="callee"/> DENOTES — the shape the emitter
+    /// gives it, not the return type the author wrote.
+    /// <para>
+    /// A rejecting function emits <c>Result&lt;T, E&gt;</c> and an <c>extern</c>
+    /// one is rejecting by construction (the injected <c>ExternFault</c>), so
+    /// reporting the bare <c>T</c> would tell every consumer the subject is a
+    /// <c>Boolean</c> when the emitted scrutinee is a wrapper. That is the
+    /// dangerous direction: <c>SubjectIsBoolean</c> would be set, the closer
+    /// would fire, and <c>LiveArms</c> would DROP arms that can still run. A
+    /// missing type costs a redundant fallback; a wrong one costs an arm.
+    /// </para>
+    /// <para>
+    /// The wrapper is returned rather than <see langword="null"/> because it is
+    /// the honest answer and it declines for free: <see cref="ResolvesToBoolean"/>
+    /// refuses any generic instantiation, so no consumer can mistake it for the
+    /// success type it wraps.
+    /// </para>
+    /// <para>
+    /// <c>DomainOutcome&lt;T&gt;</c> — the wrapper an <c>emit</c>ting function
+    /// gets — is deliberately NOT handled: <c>IntentInferrer</c> needs the
+    /// module set to see a transitive emit, and this pass is called without one
+    /// on the manifest path. Narrowing it blindly would be the guess this rule
+    /// exists to prevent.
+    /// </para>
+    /// </summary>
+    private static TypeRef? CallResultType(FunctionDecl callee)
+    {
+        var location = callee.ReturnType.Location;
+        var success = ExternContracts.GetSuccessType(callee);
+        var rejects = ExternContracts.GetEffectiveRejects(callee);
+
+        // Does the emitted signature wrap the success type? Only IntentInferrer
+        // knows, and only over a module set. A miss is NOT DETERMINED.
+        TypeRef? inner = null;
+        if (_calleeEmits is not null
+            && _calleeOwners is not null
+            && _calleeOwners.TryGetValue(callee, out var owner)
+            && _calleeEmits.TryGetValue((owner, callee.Name), out var emits))
+            inner = emits ? new TypeRef("DomainOutcome", [success], location) : success;
+
+        // No rejection: the decline PROPAGATES. Returning `declared` here would
+        // be an optimistic decline, which is a positive claim wearing a
+        // decline's name.
+        if (rejects is null)
+            return inner;
+
+        // A rejecting callee is `Result<…, E>` whatever sits inside, and any
+        // generic instantiation already declines downstream, so an undetermined
+        // inner shape costs precision and not soundness.
+        return new TypeRef("Result", [inner ?? success, rejects], location);
+    }
+
+    /// <summary>
+    /// One field hop, identity first — exactly as the alias half does: when the
+    /// receiver's type IS a declared occurrence it unfolds in the module that
+    /// wrote it, so a hop through a type the consumer cannot name still types
+    /// (#602). Only then the consumer's own visible names. Shared by
+    /// the member-access and dotted-path cases so the two spellings of one path
+    /// cannot resolve by different rules.
+    /// </summary>
+    private static TypeRef? FieldTypeOf(
+        TypeRef? objectType,
+        string memberName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        if (objectType is null)
+            return null;
+
+        if (_fieldsByTypeRef is not null
+            && _fieldsByTypeRef.TryGetValue(objectType, out var ownFields))
+        {
+            return ownFields.FirstOrDefault(f => f.Name == memberName)?.Type;
+        }
+
+        return typeFieldsByName.TryGetValue(objectType.Name, out var fields)
+            ? fields.FirstOrDefault(f => f.Name == memberName)?.Type
+            : null;
+    }
+
+    /// <summary>
+    /// A dotted name written with a capitalized head, which the parser produces
+    /// as a <see cref="QualifiedIdentifierExpr"/> rather than a member-access
+    /// chain. Two heads denote a value, and only those two resolve:
+    /// <list type="bullet">
+    ///   <item>a name BOUND in the current scope — a parameter, a <c>let</c>,
+    ///   an arm binding — after which the remaining segments are field
+    ///   hops;</item>
+    ///   <item>a visible aggregate carrying the named <c>example</c>
+    ///   (<c>Settings.On</c>), whose value has the aggregate's own type.</item>
+    /// </list>
+    /// Everything else is declined, positively: a module path
+    /// (<c>Alpha.Lib.Fn</c>), a union variant (<c>Status.Draft</c>) and a type
+    /// name with no such example denote no value this resolver can type, and
+    /// guessing from the segments alone is what re-binds a reference to the
+    /// wrong thing.
+    /// <para>
+    /// A head that is BOTH a bound value and a visible module qualifier resolves
+    /// as the VALUE, and that is a match rather than a choice: the emitter's
+    /// import-qualifier strip already leaves such a path as a member access, so
+    /// its emitted scrutinee is the field. A parameter named after an imported
+    /// module (or its alias) is a legal, analysis-clean program, and declining
+    /// on that collision hands its emitted switch the fallback back (CS8510).
+    /// The rule that a qualified name must decline on a collision governs a
+    /// consumer that REWRITES the path, where a guess changes what the code
+    /// means; this one only annotates a type, where declining against the
+    /// emitter is itself the defect.
+    /// </para>
+    /// </summary>
+    private static TypeRef? TryResolveQualifiedPath(
+        QualifiedIdentifierExpr path,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        if (path.Parts.Count < 2)
+            return null;
+
+        TypeRef? current;
+        int next;
+        if (scope.TryGetValue(path.Parts[0], out var bound))
+        {
+            current = bound;
+            next = 1;
+        }
+        else if (_exampleTypes is not null
+            && _exampleTypes.TryGetValue($"{path.Parts[0]}.{path.Parts[1]}", out var exampleType))
+        {
+            current = exampleType;
+            next = 2;
+        }
+        else
+        {
+            return null;
+        }
+
+        for (var i = next; i < path.Parts.Count; i++)
+        {
+            current = FieldTypeOf(current, path.Parts[i], typeFieldsByName);
+            if (current is null)
+                return null;
+        }
+        return current;
+    }
+
+    /// <summary>
+    /// The element a subscript reads: <c>List&lt;T&gt;</c> yields <c>T</c>.
+    /// Any other shape — an unparameterized name, a wrong arity, a type this
+    /// resolver could not determine — declines.
+    /// <para>
+    /// <c>Map&lt;K, V&gt;</c> is deliberately NOT here. The emitter lowers
+    /// <c>c[i]</c> to a C# indexer and the runtime's map has none — a map is
+    /// read with <c>m.get(k)</c>, which returns <c>Option&lt;V&gt;</c> — so
+    /// <c>m[k]</c> does not emit compilable C# at any typing. Answering for a
+    /// spelling that cannot be emitted would be a claim nothing can check.
+    /// </para>
+    /// <para>
+    /// The element <see cref="TypeRef"/> handed back is the OCCURRENCE written
+    /// inside the collection's declared type argument, so an element type the
+    /// consumer cannot spell still unfolds in its own module, the same way a
+    /// field's type does.
+    /// </para>
+    /// </summary>
+    private static TypeRef? CollectionElementType(TypeRef? collectionType) => collectionType switch
+    {
+        { Name: "List", TypeArgs.Count: 1 } list => list.TypeArgs[0],
+        _ => null,
+    };
+
+    /// <summary>
+    /// The single type every branch of a join agrees on, or <see langword="null"/>
+    /// when one of them cannot be typed or two disagree. Shared by <c>if</c>,
+    /// nested <c>match</c> and nested <c>table</c>, which are the same question.
+    /// An empty branch list declines.
+    /// <para>
+    /// Each branch carries the SCOPE it is resolved in, because a branch's own
+    /// pattern can bind names its body reads. Taking one scope for all of them
+    /// is what made a payload-binding arm body untypable (#602)
+    /// — and a fixture with only simple bodies proves typed-ness while saying
+    /// nothing about scope, which is how it got through the round-16 gate.
+    /// </para>
+    /// </summary>
+    private static TypeRef? CommonBranchType(
+        IEnumerable<(AstNode Branch, IReadOnlyDictionary<string, TypeRef> Scope)> branches,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        TypeRef? common = null;
+        foreach (var (branch, branchScope) in branches)
+        {
+            var branchType = TryResolveExprType(branch, branchScope, functionsByName, typeFieldsByName);
+            if (branchType is null)
+                return null;
+            if (common is null)
+                common = branchType;
+            else if (!TypeMatches(common, branchType))
+                return null;
+        }
+        return common;
+    }
+
+    /// <summary>
+    /// The enclosing scope extended with what a match arm's pattern binds. WHICH
+    /// positions a pattern binds is read from the binder
+    /// (<see cref="ExpressionTypes.ArmBindingPositions"/>) — the one algorithm
+    /// every consumer shares; only the payload TYPES come from this pass's own
+    /// owner, <see cref="VariantDomains"/> (#613), which it already consults for
+    /// projection-handler bindings and bare-pattern qualification.
+    /// <para>
+    /// A binding whose payload type does not resolve is REMOVED rather than left
+    /// carrying an outer, shadowed type — the binder's rule, for the binder's
+    /// reason: a consumer must refuse honestly instead of reasoning over the
+    /// wrong domain. Here that costs only the enclosing join's annotation, which
+    /// degrades to the conservative "not determined".
+    /// </para>
+    /// </summary>
+    private static IReadOnlyDictionary<string, TypeRef> ExtendScopeWithArmBindings(
+        AstNode pattern,
+        TypeRef? subjectType,
+        IReadOnlyDictionary<string, TypeRef> scope)
+    {
+        var variant = MatchArmSubsumption.VariantName(pattern);
+        if (variant is null)
+            return scope;
+
+        var owner = ExpressionTypes.PatternUnionOwner(pattern) ?? subjectType?.Name;
+        var payload = owner is null ? null : LookupVariantFields(owner, variant);
+
+        Dictionary<string, TypeRef>? armScope = null;
+        foreach (var position in ExpressionTypes.ArmBindingPositions(pattern))
+        {
+            if (position.Name == "_")
+                continue;
+            if (armScope is null)
+            {
+                // Copied key by key: netstandard2.0's Dictionary has no
+                // IEnumerable<KeyValuePair<,>> constructor, and `scope` is an
+                // IReadOnlyDictionary rather than an IDictionary.
+                armScope = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+                foreach (var entry in scope)
+                    armScope[entry.Key] = entry.Value;
+            }
+
+            var field = payload is null ? null
+                : position.Field is not null
+                    ? payload.FirstOrDefault(f => string.Equals(f.Name, position.Field, StringComparison.Ordinal))
+                    : position.Positional >= 0 && position.Positional < payload.Count
+                        ? payload[position.Positional]
+                        : null;
+
+            if (field is not null)
+                armScope[position.Name] = field.Type;
+            else
+                armScope.Remove(position.Name);
+        }
+        return armScope ?? scope;
+    }
+
+    /// <summary>
+    /// The same extension for a decision-table row, whose columns each bind
+    /// against their OWN input's type — one row is the multi-column form of one
+    /// arm, and it had the identical defect.
+    /// </summary>
+    private static IReadOnlyDictionary<string, TypeRef> ExtendScopeWithRowBindings(
+        TableRow row,
+        List<TypeRef?> columnTypes,
+        IReadOnlyDictionary<string, TypeRef> scope)
+    {
+        var rowScope = scope;
+        for (var i = 0; i < row.Patterns.Count; i++)
+        {
+            rowScope = ExtendScopeWithArmBindings(
+                row.Patterns[i], i < columnTypes.Count ? columnTypes[i] : null, rowScope);
+        }
+        return rowScope;
+    }
+
+    /// <summary>
+    /// The intrinsic member name a call invokes, or <see langword="null"/> when
+    /// the target is not a member call ON A VALUE. Both spellings:
+    /// <c>ns.contains(x)</c> parses as a member access, <c>Items.contains(x)</c>
+    /// (capitalized receiver) as a dotted path.
+    /// <para>
+    /// The RECEIVER is what decides, not the segments: a dotted name is a member
+    /// path exactly when its head is a value, and the segments alone never say
+    /// which. A member access is one by construction; a dotted path qualifies
+    /// only when this pass can type its receiver, so a module path
+    /// (<c>Alpha.Lib.every(n)</c>) is refused by the same test that admits
+    /// <c>Items.every(n)</c>.
+    /// </para>
+    /// <para>
+    /// The NAME is then decisive, and that rests on a grammar invariant rather
+    /// than on luck: every declared-name position — function, field, variant,
+    /// alias — requires a <c>TypeIdentifier</c>, so no user-declared name can be
+    /// lower-case, and no user function can be called <c>contains</c> or
+    /// <c>every</c> at all. <c>IntrinsicNamesCannotBeUserDeclared</c> pins that,
+    /// because it is the premise this classification stands on and it would
+    /// otherwise be invisible in a passing fixture.
+    /// </para>
+    /// </summary>
+    private static string? IntrinsicMemberName(
+        CallExpr call,
+        IReadOnlyDictionary<string, TypeRef> scope,
+        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
+        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+    {
+        switch (call.Target)
+        {
+            case MemberAccessExpr member:
+                return member.MemberName;
+            case QualifiedIdentifierExpr { Parts.Count: >= 2 } path:
+            {
+                var receiver = new QualifiedIdentifierExpr(
+                    [.. path.Parts.Take(path.Parts.Count - 1)], path.Location);
+                var receiverType = path.Parts.Count == 2
+                    ? (scope.TryGetValue(path.Parts[0], out var head) ? head : null)
+                    : TryResolveExprType(receiver, scope, functionsByName, typeFieldsByName);
+                return receiverType is null ? null : path.Parts[^1];
             }
             default:
                 return null;
@@ -1412,72 +2288,91 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
-    /// The variant domain a subject / table-column type denotes, following
-    /// alias chains through the single owner
-    /// (<see cref="VariantDomains.ResolveThroughAliases"/>): the name itself
-    /// when it is a union or error, otherwise the domain at the end of its
-    /// alias chain (#620). <c>AliasHops</c> is how many <c>.Value</c> unwraps
-    /// the emitted subject needs to reach that domain — zero for a direct union
-    /// subject, one per alias hop otherwise.
+    /// The variant domain a subject / table-column type denotes: the name
+    /// itself when it is a union or error, otherwise the domain the END of its
+    /// alias chain names (#620). <c>AliasHops</c> is how many <c>.Value</c>
+    /// unwraps the emitted subject needs to reach that domain — zero for a
+    /// direct union subject, one per alias hop otherwise.
     /// <para>
-    /// A union name is preferred over an alias of the same name at every hop,
-    /// which keeps the walk consistent with <see cref="_unionVariants"/>'s own
-    /// first-wins order; a program declaring both is already TRULIC2003.
-    /// Returns null off the code-gen path, where
-    /// <see cref="_unionVariants"/> is not built and pattern qualification is
-    /// a no-op.
+    /// ONE walk, and it is not here. <paramref name="viaAlias"/> is the entry
+    /// <see cref="BuildVisibleAliasIndex"/> already unfolded — each link
+    /// resolved in the scope of the module that DECLARED it, import filters
+    /// honoured, poisoned on a name the consumer cannot resolve unambiguously —
+    /// so this reader takes one lookup rather than re-walking the chain with a
+    /// second termination rule. It is also why <see cref="AliasEntry.Owner"/>
+    /// is not the scope used below: the chain's terminal name was written by
+    /// whoever declared the LAST link, which is
+    /// <see cref="AliasEntry.UltimateOwner"/>. Resolving it in the first link's
+    /// scope — or the consumer's — is the same class of error as the unscoped
+    /// index this replaced, one hop further along.
+    /// </para>
+    /// <para>
+    /// PRECEDENCE IS THE PARAMETER'S, not this method's statement order. A
+    /// <see cref="SubjectAlias"/> carries how it was found, and
+    /// <see cref="SubjectAlias.OutranksVisibleNames"/> is the whole rule: an
+    /// entry keyed by the declared OCCURRENCE names the type the subject
+    /// actually has, so it beats every simple name the consumer happens to
+    /// bind; an entry keyed by simple NAME is itself a consumer-scope lookup
+    /// and ranks WITH the consumer's unions, where
+    /// <see cref="_unionVariants"/>'s first-wins order decides and a program
+    /// declaring both is already TRULIC2003. Reading `type.Name` first would
+    /// resolve `Lib.Settings.Current` — typed by a hidden `type Status: Remote`
+    /// — as a consumer-local `union Status`, qualifying the arms against the
+    /// wrong union with zero <c>.Value</c> hops (CS8121, on a program
+    /// <c>compile check</c> accepts).
+    /// </para>
+    /// <para>
+    /// Returns null off the code-gen path, where <see cref="_unionVariants"/>
+    /// is not built and pattern qualification is a no-op.
     /// </para>
     /// </summary>
-    private static VariantSubjectDomain? ResolveVariantDomain(TypeRef? type)
+    private static VariantSubjectDomain? ResolveVariantDomain(TypeRef? type, SubjectAlias viaAlias)
     {
         if (type is null || _unionVariants is null)
             return null;
 
-        // The owner picks the lookup per hop: `stepAtHome` while still in the
-        // CONSUMING module's own visible scope, `stepInDeclaringModule` once the
-        // chain has left it. The DOMAIN half is properly scoped either way; the
-        // ALIAS half reads `_aliasBaseByName`, which is unscoped — the known
-        // #643 defect documented at its construction, and the reason the foreign
-        // step is supplied at all rather than left null.
-        var resolved = VariantDomains.ResolveThroughAliases<VariantSubjectDomain>(
-            type.Name,
-            _consumingModuleName,
-            stepAtHome: name => StepIn(null, name),
-            stepInDeclaringModule: (name, scopeModule) => StepIn(scopeModule, name),
-            out var aliasHops);
+        if (viaAlias.OutranksVisibleNames)
+            return TerminalDomain(viaAlias.Entry);
 
-        return resolved is null ? null : resolved with { AliasHops = aliasHops };
+        if (_unionVariants.TryGetValue(type.Name, out var direct))
+        {
+            // The resolved owner rides along as the payload source for typing
+            // arm bindings (#664) — a null owner makes ArmScope bind the
+            // sentinel, so every consumer declines rather than guesses.
+            var owner = _variantDomains?.DomainOf(type.Name);
+            return new VariantSubjectDomain(
+                type.Name, direct, 0, owner?.DeclaringModule, owner);
+        }
+
+        return TerminalDomain(viaAlias.Entry);
     }
 
-    /// <summary>One hop of the subject-domain walk inside
-    /// <paramref name="scopeModule"/> — or the consuming module when null.</summary>
-    private static (VariantSubjectDomain? Domain, TypeRef? AliasBase, string? DeclaringModule) StepIn(
-        string? scopeModule, string name)
+    /// <summary>
+    /// The domain an already-unfolded alias entry ENDS at, resolved in the
+    /// scope of whoever declared its last link, with the chain's own
+    /// <c>.Value</c> hop count attached. One lookup, no walk.
+    /// </summary>
+    private static VariantSubjectDomain? TerminalDomain(AliasEntry? entry)
     {
-        var domain = LookupDomain(scopeModule, name);
-        if (domain is not null)
-            return (domain, null, null);
-        if (_aliasBaseByName is null || !_aliasBaseByName.TryGetValue(name, out var alias))
-            return (null, null, null);
-        return (null, alias.Base, alias.DeclaringModule);
+        if (entry is null || string.IsNullOrEmpty(entry.UltimateBase.Name))
+            return null;
+
+        var terminal = LookupDomain(entry.UltimateOwner, entry.UltimateBase.Name);
+        return terminal is null ? null : terminal with { AliasHops = entry.Depth };
     }
 
     /// <summary>
     /// The variant domain <paramref name="name"/> denotes inside
-    /// <paramref name="scopeModule"/> — or inside the module being rewritten
-    /// when that is null.
+    /// <paramref name="scopeModule"/>. The module being rewritten answers from
+    /// the index the emitter already built; any other module gets its own,
+    /// because a chain that ends outside the consumer's scope must have its
+    /// terminal name resolved where that link was written.
     /// </summary>
-    private static VariantSubjectDomain? LookupDomain(string? scopeModule, string name)
+    private static VariantSubjectDomain? LookupDomain(ModuleDecl scopeModule, string name)
     {
-        if (scopeModule is null)
-        {
-            if (!_unionVariants!.TryGetValue(name, out var vs))
-                return null;
-            var owner = _variantDomains?.DomainOf(name);
-            return new VariantSubjectDomain(name, vs, 0, owner?.DeclaringModule, owner);
-        }
-
-        var index = DomainsVisibleIn(scopeModule);
+        var index = string.Equals(scopeModule.Name, _rewrittenModuleName, StringComparison.Ordinal)
+            ? _variantDomains
+            : DomainsVisibleIn(scopeModule.Name);
         var found = index?.DomainOf(name);
         return found is null
             ? null
@@ -1587,8 +2482,9 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
-    /// Rewrites a match subject, unwrapping a constrained-alias subject to its
-    /// <c>.Value</c> in the two cases the emitted C# needs it:
+    /// Adds the alias <c>.Value</c> unwraps an already-lowered match subject
+    /// needs for its arms' patterns to apply, in the two cases the emitted C#
+    /// needs them:
     /// <list type="bullet">
     ///   <item>any arm uses a comparison or literal pattern (#289) — C# permits
     ///   relational and constant patterns only over primitives, so a
@@ -1606,34 +2502,39 @@ internal static class UfcsRewriter
     /// variants. <paramref name="qualifiedArms"/> are the arms AFTER
     /// qualification, so "an arm names a variant" is read off the rewritten
     /// pattern rather than guessed from the source spelling.
+    /// <para>
+    /// Takes the LOWERED subject rather than lowering it: the caller must lower
+    /// before typing (#602), so this step never sees the pre-lowering
+    /// node and cannot disagree with the type the caller resolved.
+    /// </para>
     /// </summary>
-    private static AstNode RewriteMatchSubject(
+    private static AstNode MaybeUnwrapMatchSubject(
         MatchExpr match,
+        AstNode loweredSubject,
         TypeRef? subjectType,
+        AliasEntry? subjectAlias,
         VariantSubjectDomain? domain,
-        IReadOnlyList<MatchArm> qualifiedArms,
-        Dictionary<string, TypeRef> scope,
-        IReadOnlyDictionary<string, FunctionDecl> functionsByName,
-        IReadOnlyDictionary<string, IReadOnlyList<FieldDecl>> typeFieldsByName)
+        IReadOnlyList<MatchArm> qualifiedArms)
     {
-        var rewritten = RewriteExpr(match.Subject, scope, functionsByName, typeFieldsByName);
         if (!_codeGenPath)
-            return rewritten;
+            return loweredSubject;
 
         if (domain is { AliasHops: > 0 } aliased
             && qualifiedArms.Any(a => NamesVariantOf(a.Pattern, aliased.UnionName)))
         {
-            return UnwrapAlias(rewritten, aliased.AliasHops, match.Subject.Location);
+            return UnwrapAlias(loweredSubject, aliased.AliasHops, match.Subject.Location);
         }
 
-        if (_aliasBaseByName is not null
-            && subjectType is not null && _aliasBaseByName.ContainsKey(subjectType.Name)
+        // The DEPTH comes from the entry the subject actually resolved through —
+        // the field-keyed one when the subject is a member access, so a field
+        // typed by an alias the consumer cannot name still unwraps (#602).
+        if (subjectType is not null && subjectAlias is not null
             && match.Arms.Any(a => PatternNeedsPrimitiveSubject(a.Pattern)))
         {
-            return UnwrapAlias(rewritten, AliasUnwrapDepth(subjectType.Name), match.Subject.Location);
+            return UnwrapAlias(loweredSubject, subjectAlias.Depth, match.Subject.Location);
         }
 
-        return rewritten;
+        return loweredSubject;
     }
 
     /// <summary>
@@ -1661,44 +2562,29 @@ internal static class UfcsRewriter
     /// (<c>type Cents: Integer; type Amount: Cents</c>). Relational and constant
     /// C# patterns only apply to the primitive, so an alias-typed match/table
     /// subject must be unwrapped the full chain depth or the emitted switch is
-    /// uncompilable. A <c>visited</c> set bounds the walk to the number of
-    /// distinct aliases so a cyclic alias (a semantic error reported elsewhere)
-    /// terminates rather than inflating into a pathological access chain.
+    /// uncompilable.
+    /// <para>
+    /// A LOOKUP, not a walk. <see cref="BuildVisibleAliasIndex"/> unfolds each
+    /// chain once, per link in the scope of the module that declared that link,
+    /// and records the hop count on the entry — so this reader and
+    /// <see cref="ResolveVariantDomain"/> cannot arrive at different depths for
+    /// one chain. Two loops with two termination rules was the shape that
+    /// unwrapped a subject whose patterns had gone unqualified; there is now one
+    /// walk and it runs at index-build time.
+    /// </para>
     /// </summary>
-    private static int AliasUnwrapDepth(string typeName)
-    {
-        if (_aliasBaseByName is null)
-            return 0;
-        // The SAME walk that resolves a variant domain, asked only for its hop
-        // count: the step never yields a domain, so it runs to the end of the
-        // chain. Keeping a second loop here meant two termination rules for one
-        // question — this one stopped on a `visited` set, the other on a depth
-        // cap — and at the boundary they disagreed, unwrapping a subject whose
-        // patterns had gone unqualified.
-        //
-        // Both lookups are the SAME unscoped index, which is not the owner's
-        // scope rule being waived but #643 showing through: `_aliasBaseByName`
-        // is name-keyed across every visible module (documented, probed, and
-        // being replaced by #638's scoped index). Supplying the foreign step
-        // keeps the hop COUNT — the number of `.Value` unwraps the emitted C#
-        // needs — identical to what `ResolveVariantDomain` above walks, and the
-        // two disagreeing is precisely the miscompile shape this walk exists to
-        // avoid. When #643's index is scoped, this becomes a genuine per-scope
-        // lookup with no change here beyond what the index answers.
-        var index = _aliasBaseByName;
-        (object? Domain, TypeRef? AliasBase, string? DeclaringModule) Step(string name) =>
-            index.TryGetValue(name, out var alias)
-                ? (null, alias.Base, alias.DeclaringModule)
-                : (null, null, null);
+    private static int AliasUnwrapDepth(TypeRef? type) => AliasChainOf(type)?.Depth ?? 0;
 
-        VariantDomains.ResolveThroughAliases<object>(
-            typeName,
-            _consumingModuleName,
-            stepAtHome: Step,
-            stepInDeclaringModule: (name, _) => Step(name),
-            out var depth);
-        return depth;
-    }
+    /// <summary>
+    /// The alias chain a type OCCURRENCE resolves through — the ONE reader for
+    /// "is this an alias, and how deep". It is
+    /// <see cref="SubjectAliasEntry"/>'s answer, so identity outranks the
+    /// consumer's simple names here exactly as it does for a match subject: a
+    /// field typed by a hidden <c>type Money: Integer</c> unwrapped by the
+    /// consumer's own two-link <c>Money</c> emitted <c>.Value.Value</c> over a
+    /// <c>long</c> (CS1061), on a program <c>compile check</c> accepts.
+    /// </summary>
+    private static AliasEntry? AliasChainOf(TypeRef? type) => SubjectAliasEntry(type).Entry;
 
     /// <summary>Wraps <paramref name="subject"/> in <paramref name="depth"/>
     /// nested <c>.Value</c> accesses to reach an alias chain's primitive.</summary>
@@ -1711,6 +2597,633 @@ internal static class UfcsRewriter
 
     private static bool IsComparisonOperator(string op) =>
         op is "==" or "!=" or "<" or "<=" or ">" or ">=";
+
+    /// <summary>
+    /// One visible alias, with its chain already unfolded: the base the author
+    /// wrote, the type the chain ENDS at, and how many <c>.Value</c> unwraps
+    /// reach it. Resolved once at index-build time so every reader — the
+    /// <c>.Value</c> unwraps, <see cref="AliasUnwrapDepth"/> and
+    /// <see cref="ResolvesToBoolean"/> — reads one answer instead of walking
+    /// separately and disagreeing (#602).
+    /// </summary>
+    /// <param name="Owner">
+    /// The module that DECLARED this alias — not the one that can name it. The
+    /// walk below already hops through it (an alias's chain unfolds in its
+    /// declaring module's scope, never the consumer's), and it is surfaced on
+    /// the entry so any other index that has to continue resolution from a
+    /// visible name has the scope to continue it IN. Without it the hand-off
+    /// has nothing to hand off to and a filtered-out intermediate silently ends
+    /// the resolution — the shape of #602 and of #639's union-index
+    /// mirror.
+    /// </param>
+    /// <param name="UltimateOwner">
+    /// The module that declared the LAST link, and therefore the scope
+    /// <see cref="UltimateBase"/> is written in. <see cref="Owner"/> answers
+    /// "where does this chain START"; a reader that has to resolve what the
+    /// chain ENDS at needs the other end, and the two differ the moment a chain
+    /// crosses a module. Handing the terminal name to the first link's scope is
+    /// the round-3 mistake displaced by one hop, which is why both ends are on
+    /// the entry rather than one being inferred from the other.
+    /// </param>
+    private sealed record AliasEntry(
+        TypeRef Base, TypeRef UltimateBase, int Depth, ModuleDecl Owner, ModuleDecl UltimateOwner);
+
+    /// <summary>
+    /// Constrained type aliases <b>visible to this module</b>, each with its
+    /// chain unfolded. Two different questions, kept apart on purpose:
+    /// <list type="number">
+    ///   <item><b>Visibility</b> — which simple names may the CONSUMER spell?
+    ///   Its own declarations plus its <b>direct</b> imports, each import's type
+    ///   filter honored; the same rule <see cref="VariantDomains.BuildIndex"/>
+    ///   applies to variant domains and the symbol table enforces for
+    ///   everything (imports are not transitive). Poison-on-conflict lives
+    ///   here, because ambiguity is a property of what the consumer can
+    ///   name.</item>
+    ///   <item><b>Unfolding</b> — how does a visible alias unwrap? Each hop
+    ///   continues in the DECLARING module's own scope, never the consumer's.
+    ///   A chain's intermediate links are internal to the module that declares
+    ///   them: <c>type Bit: Boolean; type Flag: Bit</c> exported through
+    ///   <c>import B { Flag }</c> still unfolds two links deep, even though the
+    ///   consumer cannot name <c>Bit</c> and an unrelated <c>Bit</c> elsewhere
+    ///   cannot poison it.</item>
+    /// </list>
+    /// <para>
+    /// Gating the unfolding on the consumer's import filter — as the first
+    /// scoped version did — broke exactly that case: the walk stopped at the
+    /// filtered-out intermediate, so the subject was unwrapped once instead of
+    /// twice and Boolean literal patterns landed on the wrapper (CS9135), on a
+    /// legal import (#602). Indexing the intermediates into the
+    /// consumer's flat map would have been the wrong repair: it would subject
+    /// <c>Bit</c> to poison-on-conflict against names the consumer can spell,
+    /// letting an unrelated alias break a chain that is entirely internal to
+    /// its own module. Both mistakes are the same one — one map answering two
+    /// questions — which is also the shape of the defect this index replaced,
+    /// where "is this an alias" and "what is its base" came from a
+    /// project-wide first-wins map and disagreed.
+    /// </para>
+    /// <para>
+    /// Scoping the VISIBILITY half is what fixed that: a project-wide index
+    /// keyed by the simple name resolved the wrong declaration whenever two
+    /// modules declare an alias of the same name, with the winner chosen by the
+    /// module ORDER <c>CodeGenPipeline.EmitProject</c> sorts into. Measured:
+    /// an unimported <c>type Flag: Integer</c> made an imported
+    /// <c>type Flag: Boolean</c> read as non-Boolean while still unwrapping to
+    /// <c>bool</c> (CS8510), and an unimported alias-over-alias made the unwrap
+    /// depth answer 2 for a depth-1 subject (CS1061), with no Boolean involved.
+    /// </para>
+    /// <para>
+    /// Same name, SAME base is a harmless duplicate and resolves; different
+    /// bases are POISONED — the name is dropped, so every reader declines
+    /// together rather than one answering "it is an alias" while another
+    /// answers a base the author never wrote. A chain that reaches a name
+    /// poisoned in its own declaring module is dropped for the same reason:
+    /// its depth is not knowable, and a partial unwrap is worse than none.
+    /// </para>
+    /// <para>
+    /// That branch is DEFENSIVE, not load-bearing for accepted code: measured
+    /// (#602), a program where two same-named aliases are both
+    /// visible is already refused before codegen — TRULIC2003 when a local
+    /// declaration collides with an import, TRULIC2082 when two imports
+    /// collide — so no analysis-clean program reaches it. It stays because this
+    /// rewriter also runs on ASTs that are NOT analysis-clean (the LSP's live
+    /// path mid-edit, VC generation), where answering "ambiguous, decline" beats
+    /// answering with whichever declaration happened to be indexed first.
+    /// </para>
+    /// </summary>
+    private static Dictionary<string, AliasEntry> BuildVisibleAliasIndex(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    {
+        var lookup = moduleLookup
+            ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
+
+        // One scope per module, built on demand and reused across hops. Keyed by
+        // module NAME, matching the lookup a hop resolves its owner through.
+        var scopes = new Dictionary<string, AliasScope>(StringComparer.Ordinal);
+        AliasScope ScopeOf(ModuleDecl m)
+        {
+            if (scopes.TryGetValue(m.Name, out var cached))
+                return cached;
+            var built = BuildAliasScope(m, lookup);
+            scopes[m.Name] = built;
+            return built;
+        }
+
+        var consumerScope = ScopeOf(module);
+        var index = new Dictionary<string, AliasEntry>(StringComparer.Ordinal);
+
+        // A field's declared type is hop 1 of a resolution that BEGAN inside the
+        // module declaring the field, so the consumer's import filter gets no
+        // vote on it — `shape Settings { Enabled: Flag }` exported through
+        // `import B { Settings }` still unfolds `Flag`. Kept in its OWN map,
+        // keyed by the declared `TypeRef`'s IDENTITY, because the name may be
+        // one the consumer cannot spell: merging it into the visible-names map
+        // lets an unrelated consumer alias of the same name poison it.
+        var byTypeRef = new Dictionary<TypeRef, AliasEntry>(TypeRefIdentity.Instance);
+        var fieldsByTypeRef = new Dictionary<TypeRef, IReadOnlyList<FieldDecl>>(TypeRefIdentity.Instance);
+
+        // Aggregates each module can see, by name — the scope a type written IN
+        // that module unfolds in. Built on demand; a hop never consults the
+        // consumer's scope, which is the whole point of the rule.
+        var aggregates = new Dictionary<string, Dictionary<string, (IReadOnlyList<FieldDecl> Fields, ModuleDecl Owner)>>(StringComparer.Ordinal);
+        Dictionary<string, (IReadOnlyList<FieldDecl> Fields, ModuleDecl Owner)> AggregatesOf(ModuleDecl m)
+        {
+            if (aggregates.TryGetValue(m.Name, out var cached))
+                return cached;
+            var built = new Dictionary<string, (IReadOnlyList<FieldDecl>, ModuleDecl)>(StringComparer.Ordinal);
+            foreach (var (d, o) in VisibleDeclarations(m, allModules, moduleLookup))
+            {
+                var (name, fields) = d switch
+                {
+                    ShapeDecl sd => (sd.Name, (IReadOnlyList<FieldDecl>?)sd.Fields),
+                    EntityDecl ed => (ed.Name, ed.Fields),
+                    TraitDecl td => (td.Name, td.Fields),
+                    _ => (null, null),
+                };
+                if (name is not null && fields is not null && !built.ContainsKey(name))
+                    built[name] = (fields, o);
+            }
+            aggregates[m.Name] = built;
+            return built;
+        }
+
+        // The unfolding walk. A field's declared type is hop 1 of a resolution
+        // that BEGAN in the module declaring the field, so each hop resolves in
+        // its own owner's scope and the walk continues into types the consumer
+        // never imported. `byTypeRef` doubles as the visited set for the alias
+        // half; `fieldsByTypeRef` for the aggregate half, which is what bounds
+        // the walk on a recursive shape.
+        var pending = new Queue<(TypeRef Type, ModuleDecl Owner)>();
+        void SeedType(TypeRef? type, ModuleDecl owner)
+        {
+            if (type is null || string.IsNullOrEmpty(type.Name))
+                return;
+            if (!byTypeRef.ContainsKey(type)
+                && ResolveChain(owner, type.Name, ScopeOf, lookup) is { } resolved)
+            {
+                byTypeRef[type] = resolved;
+            }
+            if (!fieldsByTypeRef.ContainsKey(type))
+                pending.Enqueue((type, owner));
+            // A type ARGUMENT is written in the same module as the type that
+            // carries it, so `List<Flag>` seeds `Flag` with the same owner. An
+            // element read hands that occurrence back (#602), and
+            // without this seeding it would arrive with no provenance and fall
+            // back to the consumer's names — the round-11 defect one construct
+            // over.
+            foreach (var argument in type.TypeArgs)
+                SeedType(argument, owner);
+        }
+
+        // Named `example` values, keyed by the `Owner.Example` spelling a body
+        // writes them as. The aggregate's own name gets a synthesized TypeRef
+        // OCCURRENCE, seeded like any declared one, so a hop off the example
+        // unfolds in the module that declared the aggregate rather than in the
+        // consumer's scope.
+        var exampleTypes = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        void SeedExamples(string name, IReadOnlyList<ExampleBlock> examples, ModuleDecl owner, SourceLocation location)
+        {
+            if (examples.Count == 0)
+                return;
+            var self = TypeRef.Simple(name, location);
+            SeedType(self, owner);
+            foreach (var example in examples)
+            {
+                var key = $"{name}.{example.Name}";
+                if (!exampleTypes.ContainsKey(key))
+                    exampleTypes[key] = self;
+            }
+        }
+
+        // Variant PAYLOAD occurrences, seeded through the variant-domain owner
+        // (#613) rather than by reading declarations. `VisibleDeclarations`
+        // deliberately excludes variant-carrying kinds —
+        // `VariantOwnershipRatchetTests` refuses a second answer to "what
+        // variants exist" — so reading them here would leave a payload's
+        // declared type with no owner-provenance entry: a payload typed by a
+        // library-private `Flag: Boolean` falls back to the consumer's visible
+        // names, where the name is absent by design, and the arm binding loses
+        // its alias depth (CS9135) or its variant qualification (CS0103).
+        //
+        // Reading `EffectiveVariants` is what keeps this on the owner's side of
+        // that boundary: it is the set the emitted type actually carries,
+        // including the injected `Unexpected` / `InvalidState`, so a payload the
+        // author never wrote is seeded exactly like one they did.
+        if (_variantDomains is not null)
+        {
+            foreach (var domain in _variantDomains.Domains)
+            {
+                var declaring = domain.DeclaringModule is not null && lookup is not null
+                    && lookup.TryGetValue(domain.DeclaringModule, out var domainOwner)
+                        ? domainOwner
+                        : module;
+                foreach (var variant in domain.EffectiveVariants)
+                    foreach (var payload in variant.Fields)
+                        SeedType(payload.Type, declaring);
+            }
+        }
+
+        foreach (var (decl, owner) in VisibleDeclarations(module, allModules, moduleLookup))
+        {
+            switch (decl)
+            {
+                case ShapeDecl sd:
+                    foreach (var f in sd.Fields) SeedType(f.Type, owner);
+                    SeedExamples(sd.Name, sd.Examples, owner, sd.Location);
+                    break;
+                case EntityDecl ed:
+                    foreach (var f in ed.Fields) SeedType(f.Type, owner);
+                    SeedExamples(ed.Name, ed.Examples, owner, ed.Location);
+                    break;
+                case TraitDecl td:
+                    foreach (var f in td.Fields) SeedType(f.Type, owner);
+                    break;
+                case FunctionDecl fd:
+                    // A call result carries the callee's OWN return-type
+                    // occurrence, so it resolves where the callee was written.
+                    SeedType(fd.ReturnType, owner);
+                    break;
+            }
+        }
+
+        while (pending.Count > 0)
+        {
+            var (type, owner) = pending.Dequeue();
+            if (fieldsByTypeRef.ContainsKey(type))
+                continue;
+            if (!AggregatesOf(owner).TryGetValue(type.Name, out var hit))
+                continue;
+            fieldsByTypeRef[type] = hit.Fields;
+            // Continue from the module that DECLARED the aggregate, so the next
+            // hop unfolds where IT was written rather than where we arrived from.
+            foreach (var f in hit.Fields)
+                SeedType(f.Type, hit.Owner);
+        }
+
+        _aliasByTypeRef = byTypeRef;
+        _fieldsByTypeRef = fieldsByTypeRef;
+        _exampleTypes = exampleTypes;
+        foreach (var pair in consumerScope.Visible)
+        {
+            // The SAME walk the field-occurrence half runs, started in the
+            // consumer's scope instead of a field owner's. Two walks over one
+            // chain is the shape that lets a hop count and a terminal name
+            // disagree, and there is nothing about "the consumer wrote this
+            // name" that changes how the chain unfolds.
+            if (ResolveChain(module, pair.Key, ScopeOf, lookup) is { } resolved)
+                index[pair.Key] = resolved;
+        }
+
+        return index;
+    }
+
+    /// <summary>
+    /// Unfolds <paramref name="name"/> starting in <paramref name="startModule"/>'s
+    /// scope, each hop continuing in the scope of the module that DECLARED that
+    /// link — the one walk behind both the consumer's own aliases and the types
+    /// its visible fields are declared with. Null when the name is not an alias
+    /// there, or when the chain reaches a name its own declaring module cannot
+    /// resolve unambiguously, because a partial unwrap is worse than none.
+    /// <para>
+    /// Termination and scope continuation come from
+    /// <see cref="VariantDomains.ResolveThroughAliases{TDomain}"/>, which owns
+    /// both (#639). This pass supplies only the LOOKUP — what does this name
+    /// bind in this scope — because that is the one thing about it that is
+    /// genuinely its own: an emitter-side scope with poison-on-conflict, built
+    /// from declarations rather than a symbol table. It resolves to no
+    /// <c>TDomain</c> at all; the answer is the chain's end, captured per hop,
+    /// with the owner's hop count as the <c>.Value</c> unwrap depth. A walk that
+    /// stops for a different reason than every other walk is precisely how a hop
+    /// count and a terminal name come to disagree.
+    /// </para>
+    /// </summary>
+    private static AliasEntry? ResolveChain(
+        ModuleDecl startModule,
+        string name,
+        Func<ModuleDecl, AliasScope> scopeOf,
+        IReadOnlyDictionary<string, ModuleDecl>? lookup)
+    {
+        var startScope = scopeOf(startModule);
+        if (!startScope.Visible.TryGetValue(name, out var first))
+            return null;
+
+        var poisoned = false;
+        var ultimate = first.Base;
+        var ultimateOwner = first.Owner;
+
+        (object? Domain, TypeRef? AliasBase, string? DeclaringModule) Step(AliasScope scope, string current)
+        {
+            // A name this scope cannot resolve unambiguously ends the whole
+            // resolution rather than the chain: a partial unwrap emits the wrong
+            // number of `.Value` accesses, which is worse than none.
+            if (scope.Poisoned.Contains(current))
+            {
+                poisoned = true;
+                return (null, null, null);
+            }
+            // `current` is never null or empty: a malformed base name ends the
+            // walk at its OWNER (`VariantDomains.ResolveThroughAliases`), which
+            // is the one place that decides what the next hop is called. This
+            // step guarded it locally for one round and the guard was dropped in
+            // the next — a rule kept in a consumer is a rule one edit from
+            // gone, and it covered one of the owner's five consumers.
+            if (!scope.Visible.TryGetValue(current, out var link))
+                return (null, null, null);
+            // The terminal travels with the walk: the chain's end is whatever
+            // the LAST hop read, in the scope that hop read it in. Reading it
+            // back in `first.Owner`'s scope — or the consumer's — is the round-3
+            // mistake one hop along.
+            ultimate = link.Base;
+            ultimateOwner = link.Owner;
+            return (null, link.Base, link.Owner.Name);
+        }
+
+        VariantDomains.ResolveThroughAliases<object>(
+            name,
+            startModule.Name,
+            stepAtHome: current => Step(startScope, current),
+            stepInDeclaringModule: (current, scopeModule) =>
+                lookup is not null && lookup.TryGetValue(scopeModule, out var owner)
+                    ? Step(scopeOf(owner), current)
+                    : (null, null, null),
+            out var depth);
+
+        return poisoned || depth == 0
+            ? null
+            : new AliasEntry(first.Base, ultimate, depth, first.Owner, ultimateOwner);
+    }
+
+    /// <summary>
+    /// Reference identity for <c>TypeRef</c>. The record's own equality is
+    /// structural, which is exactly wrong here: two occurrences of the name
+    /// `Flag` in different modules compare EQUAL under it and would collapse
+    /// into one entry, re-creating by the back door the name-keyed collision
+    /// this map exists to avoid.
+    /// </summary>
+    private sealed class TypeRefIdentity : IEqualityComparer<TypeRef>
+    {
+        public static readonly TypeRefIdentity Instance = new();
+        public bool Equals(TypeRef? x, TypeRef? y) => ReferenceEquals(x, y);
+        public int GetHashCode(TypeRef obj) =>
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+
+    /// <summary>
+    /// Reference equality over declarations, for the same reason
+    /// <see cref="TypeRefIdentity"/> exists: <c>FunctionDecl</c> is a record, and
+    /// its generated equality would collapse two structurally identical
+    /// declarations from different modules into one entry — which is the very
+    /// conflation <see cref="_calleeOwners"/> is there to prevent.
+    /// </summary>
+    private sealed class FunctionDeclIdentity : IEqualityComparer<FunctionDecl>
+    {
+        public static readonly FunctionDeclIdentity Instance = new();
+        public bool Equals(FunctionDecl? x, FunctionDecl? y) => ReferenceEquals(x, y);
+        public int GetHashCode(FunctionDecl obj) =>
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
+    }
+
+    /// <summary>One module's alias scope: the aliases it can name, and the names
+    /// it cannot resolve because two visible declarations disagree.</summary>
+    private sealed record AliasScope(
+        Dictionary<string, AliasLink> Visible,
+        HashSet<string> Poisoned);
+
+    /// <summary>An alias as seen from one scope: its declared base and the
+    /// module that declared it — the scope the NEXT hop resolves in.</summary>
+    private sealed record AliasLink(TypeRef Base, ModuleDecl Owner);
+
+    /// <summary>
+    /// The aliases <paramref name="module"/> itself can name: its own
+    /// declarations plus its direct imports, filters honored, poison-on-conflict
+    /// on differing bases. This is the VISIBILITY half; see
+    /// <see cref="BuildVisibleAliasIndex"/> for why the unfolding half must not
+    /// share it.
+    /// </summary>
+    private static AliasScope BuildAliasScope(
+        ModuleDecl module, IReadOnlyDictionary<string, ModuleDecl>? lookup)
+    {
+        var visible = new Dictionary<string, AliasLink>(StringComparer.Ordinal);
+        var poisoned = new HashSet<string>(StringComparer.Ordinal);
+
+        void Add(TypeAliasDecl alias, ModuleDecl owner)
+        {
+            // A recovered declaration can be nameless; it binds nothing, so it
+            // neither enters the scope nor poisons anything.
+            if (string.IsNullOrEmpty(alias.Name))
+                return;
+            if (poisoned.Contains(alias.Name))
+                return;
+            if (!visible.TryGetValue(alias.Name, out var existing))
+            {
+                visible[alias.Name] = new AliasLink(alias.BaseType, owner);
+                return;
+            }
+            // `TypeRef.StructurallyEquals`, NOT the record's own `Equals`:
+            // `TypeRef` declares no equality override, so the compiler-generated
+            // one folds in `Location` (always different across two modules) and
+            // compares `TypeArgs` with the default comparer, which is REFERENCE
+            // equality for a list. Both make two identical bases compare unequal
+            // and poison a name that nothing is actually ambiguous about
+            // (Copilot, #602). The structural helper exists for
+            // exactly this, and the alias-comparison lowering further down this
+            // file already uses it.
+            if (!TypeRef.StructurallyEquals(existing.Base, alias.BaseType))
+            {
+                poisoned.Add(alias.Name);
+                visible.Remove(alias.Name);
+            }
+        }
+
+        foreach (var (decl, owner) in VisibleDeclarations(module, allModules: null, lookup))
+            if (decl is TypeAliasDecl a)
+                Add(a, owner);
+
+        return new AliasScope(visible, poisoned);
+    }
+
+    /// <summary>
+    /// Every name that may qualify a type or variant reference in
+    /// <paramref name="module"/>: its own name, each import's module path, its
+    /// explicit alias, and the IMPLICIT alias every import carries — the last
+    /// segment of its path, which is what <c>SymbolTable.ImportFrom</c> binds
+    /// and what lets `import Lib.Util` spell `Util.Status.Ready(1)`.
+    /// <para>
+    /// One helper because two consumers ask this question — the pattern
+    /// position and the construction position — so they cannot answer it
+    /// differently.
+    /// </para>
+    /// </summary>
+    internal static HashSet<string> ModuleQualifiers(ModuleDecl module)
+    {
+        var qualifiers = new HashSet<string>(StringComparer.Ordinal) { module.Name };
+        foreach (var import in module.Imports)
+        {
+            qualifiers.Add(import.ModulePath);
+            if (!string.IsNullOrEmpty(import.Alias))
+                qualifiers.Add(import.Alias!);
+            var lastDot = import.ModulePath.LastIndexOf('.');
+            if (lastDot >= 0 && lastDot + 1 < import.ModulePath.Length)
+                qualifiers.Add(import.ModulePath.Substring(lastDot + 1));
+        }
+        return qualifiers;
+    }
+
+    /// <summary>
+    /// Every declaration visible to <paramref name="module"/>, paired with the
+    /// module that declared it: its own first, then those its <b>direct</b>
+    /// imports expose, each import's type filter honoured. Imports are not
+    /// transitive — a module does not re-export what it imports — matching
+    /// <c>SymbolTable.ImportFrom</c> and <see cref="VariantDomains.BuildIndex"/>.
+    /// <para>
+    /// Every index in this file that answers "what can this module see" goes
+    /// through here, so a scope decision is made once instead of once per index
+    /// — a field lookup that was current-module-only beside a variant index
+    /// that was module-plus-imports silently lost a cross-module match subject.
+    /// Own declarations come first so callers can apply first-wins and get
+    /// local-shadows-imported for free.
+    /// </para>
+    /// <para>
+    /// Variant-carrying kinds are absent from the import filter by design: see
+    /// <see cref="DeclaredName"/>, which returns null for them so the filter
+    /// never admits one. A consumer that needs variants asks
+    /// <see cref="VariantDomains.BuildIndex"/>.
+    /// </para>
+    /// </summary>
+    internal static IEnumerable<(AstNode Decl, ModuleDecl Owner)> VisibleDeclarations(
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup)
+    {
+        foreach (var decl in module.Declarations)
+            yield return (decl, module);
+
+        var lookup = moduleLookup
+            ?? (allModules is not null ? BuildModuleLookup(allModules) : null);
+        if (lookup is null)
+            yield break;
+
+        foreach (var import in module.Imports)
+        {
+            if (!lookup.TryGetValue(import.ModulePath, out var imported)
+                || ReferenceEquals(imported, module))
+                continue;
+            var filter = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
+            foreach (var decl in imported.Declarations)
+                if (filter is null || filter.Contains(DeclaredName(decl) ?? string.Empty))
+                    yield return (decl, imported);
+        }
+    }
+
+    /// <summary>
+    /// The declared name of a kind the visibility indexes in this method key on
+    /// — field owners, aliases and pure functions — or null for anything else,
+    /// which the import filter then never admits.
+    /// <para>
+    /// Variant-carrying declarations are deliberately absent. Their visibility
+    /// is <see cref="VariantDomains.BuildIndex"/>'s question, and it answers it
+    /// with the EFFECTIVE variants (injected InvalidState, extern faults) that
+    /// a raw read of the declaration would miss — the single-owner rule
+    /// `VariantOwnershipRatchetTests` enforces. A consumer that needs them asks
+    /// that owner; listing them here would put a second, rawer answer in this
+    /// file, which is the exact drift the ratchet exists to catch (and did).
+    /// </para>
+    /// </summary>
+    private static string? DeclaredName(AstNode decl) => decl switch
+    {
+        ShapeDecl s => s.Name,
+        EntityDecl e => e.Name,
+        TraitDecl t => t.Name,
+        TypeAliasDecl a => a.Name,
+        FunctionDecl f => f.Name,
+        _ => null,
+    };
+
+    /// <summary>The <c>Boolean</c> type at an expression's own location, so a
+    /// derived type carries the span of the expression it came from.</summary>
+    private static TypeRef BooleanType(SourceLocation location) =>
+        TypeRef.Simple("Boolean", location);
+
+    /// <summary>
+    /// The alias resolution a match subject actually goes through. A type
+    /// OCCURRENCE the rewrite has seen declared resolves through
+    /// <c>_aliasByTypeRef</c>, keyed by that <see cref="TypeRef"/>'s IDENTITY
+    /// and resolved in the module that wrote it — so a type the consumer cannot
+    /// spell still unfolds, however the occurrence travelled here (member
+    /// access, <c>let</c> binding, call result). Anything else resolves through
+    /// the consumer's own visible names. The two maps are never merged: a name
+    /// the consumer cannot spell must not be able to affect one it wrote.
+    /// </summary>
+    private static SubjectAlias SubjectAliasEntry(TypeRef? subjectType)
+    {
+        // Identity first: when the subject's type IS a declared occurrence it
+        // resolves in the module that wrote it, however the type travelled here
+        // — member access, `let` binding, call result. Only then fall back to
+        // the consumer's own visible names.
+        if (subjectType is not null && _aliasByTypeRef is not null
+            && _aliasByTypeRef.TryGetValue(subjectType, out var byIdentity))
+        {
+            return SubjectAlias.ByIdentity(byIdentity);
+        }
+
+        return subjectType is not null && _aliasBaseByName is not null
+            && _aliasBaseByName.TryGetValue(subjectType.Name, out var entry)
+            ? SubjectAlias.ByName(entry)
+            : SubjectAlias.None;
+    }
+
+    /// <summary>
+    /// An alias entry TOGETHER WITH how it was resolved, so no reader has to
+    /// remember which of the two lookups outranks the consumer's own visible
+    /// names. Both maps answer with the same <see cref="AliasEntry"/> type, and
+    /// flattening them into one nullable is what let
+    /// <see cref="ResolveVariantDomain"/> consult a simple-name domain ahead of
+    /// a provenance-bearing entry. The precedence now travels WITH the value:
+    /// an entry keyed by the declared occurrence
+    /// (<see cref="OutranksVisibleNames"/>) is authoritative about what type
+    /// the subject has, whatever the consumer binds that spelling to; an entry
+    /// found by simple name is itself a consumer-scope lookup and carries no
+    /// such claim.
+    /// </summary>
+    private readonly record struct SubjectAlias(AliasEntry? Entry, bool OutranksVisibleNames)
+    {
+        public static SubjectAlias None => default;
+
+        public static SubjectAlias ByIdentity(AliasEntry entry) => new(entry, true);
+
+        public static SubjectAlias ByName(AliasEntry entry) => new(entry, false);
+    }
+
+    /// <summary>
+    /// Whether a declared type is <c>Boolean</c>, following its alias chain
+    /// (<c>type Flag: Boolean</c>) to the base — the same walk
+    /// <see cref="AliasUnwrapDepth"/> makes, and the same one
+    /// <c>TransitionAnalyzer.ResolveSubjectDomain</c> makes over the symbol
+    /// table, so an alias-typed match subject is recognised identically by
+    /// TRULIC2097 and by codegen. A generic instantiation
+    /// (<c>Option&lt;Boolean&gt;</c>) is NOT Boolean: its emitted scrutinee is
+    /// the wrapper, which no pair of literal patterns exhausts.
+    /// </summary>
+    private static bool ResolvesToBoolean(TypeRef type, AliasEntry? viaEntry)
+    {
+        if (type.TypeArgs.Count > 0)
+            return false;
+        if (string.Equals(type.Name, "Boolean", StringComparison.Ordinal))
+            return true;
+        return viaEntry is not null
+            && viaEntry.UltimateBase.TypeArgs.Count == 0
+            && string.Equals(viaEntry.UltimateBase.Name, "Boolean", StringComparison.Ordinal);
+    }
+
+    /// <summary>Two alias chains that END the same way, in the same scope,
+    /// after the same number of hops.</summary>
+    private static bool SameChain(AliasEntry a, AliasEntry b) =>
+        a.Depth == b.Depth
+        && string.Equals(a.UltimateBase.Name, b.UltimateBase.Name, StringComparison.Ordinal)
+        && string.Equals(a.UltimateOwner.Name, b.UltimateOwner.Name, StringComparison.Ordinal);
 
     /// <summary>
     /// For a comparison against a constrained alias, unwrap the alias operand to
@@ -1743,18 +3256,22 @@ internal static class UfcsRewriter
         // #371 footgun.
         var leftType = TryResolveExprType(left, scope, functionsByName, typeFieldsByName);
         var rightType = TryResolveExprType(right, scope, functionsByName, typeFieldsByName);
-        var leftAlias = leftType is not null && _aliasBaseByName.ContainsKey(leftType.Name);
-        var rightAlias = rightType is not null && _aliasBaseByName.ContainsKey(rightType.Name);
+        var leftChain = AliasChainOf(leftType);
+        var rightChain = AliasChainOf(rightType);
 
         // Same alias on both sides: compare directly (no construction involved).
-        if (leftAlias && rightAlias
-            && string.Equals(leftType!.Name, rightType!.Name, StringComparison.Ordinal))
+        // "Same" is the spelling AND the chain it resolves through — one simple
+        // name can be two declarations (a hidden alias of an imported field and
+        // the consumer's own), and those do not compare directly.
+        if (leftChain is not null && rightChain is not null
+            && string.Equals(leftType!.Name, rightType!.Name, StringComparison.Ordinal)
+            && SameChain(leftChain, rightChain))
             return (left, right);
 
-        if (leftAlias)
-            left = UnwrapAlias(left, AliasUnwrapDepth(leftType!.Name), left.Location);
-        if (rightAlias)
-            right = UnwrapAlias(right, AliasUnwrapDepth(rightType!.Name), right.Location);
+        if (leftChain is not null)
+            left = UnwrapAlias(left, leftChain.Depth, left.Location);
+        if (rightChain is not null)
+            right = UnwrapAlias(right, rightChain.Depth, right.Location);
         return (left, right);
     }
 
@@ -1779,8 +3296,8 @@ internal static class UfcsRewriter
             return inputVar;
         if (inputVar is IdentifierExpr id
             && scope.TryGetValue(id.Name, out var type)
-            && _aliasBaseByName.ContainsKey(type.Name))
-            return UnwrapAlias(id, AliasUnwrapDepth(type.Name), id.Location);
+            && AliasChainOf(type) is { } chain)
+            return UnwrapAlias(id, chain.Depth, id.Location);
         return inputVar;
     }
 
@@ -1923,7 +3440,15 @@ internal static class UfcsRewriter
     /// SMT VC generation, logic hashing, test emitter), so neither name
     /// resolution nor the verification encoding sees the qualifier.
     /// </summary>
-    private static CallExpr QualifyCrossModuleCall(CallExpr call)
+    /// <param name="scope">
+    /// The bindings in view, so a dotted target's head can be checked for
+    /// being a VALUE. A dotted name is a member path exactly when its head is
+    /// a value, and the qualifier map alone cannot tell the two apart: a
+    /// binding spelled like an import's short name over a member spelled like
+    /// an imported function has the same segments as a module-qualified call.
+    /// </param>
+    private static CallExpr QualifyCrossModuleCall(
+        CallExpr call, Dictionary<string, TypeRef> scope)
     {
         switch (call.Target)
         {
@@ -1946,14 +3471,34 @@ internal static class UfcsRewriter
                         [_localFunctionClass, localId.Name], localId.Location),
                 };
 
+            // Any qualifier DEPTH, not just one segment: `Alpha.Lib.Double(n)`
+            // spells the same call as `Lib.Double(n)` with the module's full
+            // path, and pinning the branch to two parts left it spliced out
+            // verbatim — a namespace-qualified name for a member that lives on
+            // the generated functions class, so Roslyn reported CS0234 on a
+            // program `compile check` had passed (#650).
+            // The widening is bounded by two things, not by segment shape: the
+            // joined prefix must be a key the import scan registered (an alias,
+            // a short name, or a full module path — nothing else is in the
+            // map), and the head must not be a value, which is what separates
+            // a module path from a member path.
+            // The head check is DEFENSIVE, not load-bearing, and measured as
+            // such: no program was found that reaches it, because a
+            // value-headed path is rewritten to a member access by the walk
+            // above before this switch sees it. It is kept because the bound it
+            // states is the one the widening actually needs — see
+            // `ModulePathQualifiedCallE2ETests`, which pins the shape it
+            // defends and records that removing it moves no test.
             case QualifiedIdentifierExpr qid
-                when qid.Parts.Count == 2
+                when qid.Parts.Count >= 2
+                    && !scope.ContainsKey(qid.Parts[0])
                     && _aliasQualifiedFunctionClasses is not null
                     && _aliasQualifiedFunctionClasses.TryGetValue(
-                        (qid.Parts[0], qid.Parts[1]), out var aliasedClass):
+                        (string.Join(".", qid.Parts.Take(qid.Parts.Count - 1)), qid.Parts[^1]),
+                        out var aliasedClass):
                 return call with
                 {
-                    Target = new QualifiedIdentifierExpr([aliasedClass, qid.Parts[1]], qid.Location),
+                    Target = new QualifiedIdentifierExpr([aliasedClass, qid.Parts[^1]], qid.Location),
                 };
 
             default:

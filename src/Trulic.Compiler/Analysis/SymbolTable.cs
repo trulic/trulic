@@ -337,6 +337,16 @@ public sealed class SymbolTable
     /// Set <paramref name="includeErrorTypes"/> to true when resolving in a rejects context.</summary>
     public SymbolEntry? ResolveType(string name, bool includeErrorTypes = false)
     {
+        // A malformed declaration can carry a type whose name is null or empty:
+        // the parser recovers rather than dropping the declaration, and every
+        // analyzer runs over modules that already hold parse errors. It names
+        // nothing, so it resolves to nothing — and saying so HERE is what keeps
+        // the rule out of the callers. `_types` is a Dictionary, which THROWS on
+        // a null key rather than missing, so each caller that did not guard was
+        // an ArgumentNullException out of the middle of analysis (#638 round 31).
+        if (string.IsNullOrEmpty(name))
+            return null;
+
         if (_types.TryGetValue(name, out var entry))
             return entry;
 

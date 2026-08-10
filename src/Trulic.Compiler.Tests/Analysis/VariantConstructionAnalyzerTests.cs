@@ -544,4 +544,81 @@ public class VariantConstructionAnalyzerTests
             """);
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.PositionalVariantArity);
     }
+
+    // -------------------------------------------------------------------------
+    // BuildCallResolver — the owner's answer to "is this call target a variant
+    // construction?", which codegen consults instead of re-deriving the question
+    // from a bare-name registry (#655, PR #638 round 30). The two directions are
+    // one test each because a name test passes the first and fails the second.
+    // -------------------------------------------------------------------------
+
+    private const string CollidingScope = """
+        module Test
+        union Signal {
+          Read(Level: Integer)
+          Idle
+        }
+        contextual Read(n: Integer): Boolean
+          using [Moment]
+        {
+          return n > 0;
+        }
+        pure Bare(n: Integer): Boolean {
+          return Read(n);
+        }
+        pure Qualified(n: Integer): Signal {
+          return Signal.Read(n);
+        }
+        pure Ambiguous(): Signal {
+          return Idle;
+        }
+        """;
+
+    private static Ast.CallExpr TargetIn(Ast.ModuleDecl module, string functionName)
+    {
+        var body = module.Declarations.OfType<Ast.FunctionDecl>()
+            .Single(f => f.Name == functionName).Body!;
+        return Descend(body).OfType<Ast.CallExpr>().First();
+    }
+
+    private static IEnumerable<Ast.AstNode> Descend(Ast.AstNode root)
+    {
+        yield return root;
+        foreach (var child in AstWalk.Children(root))
+            foreach (var d in Descend(child))
+                yield return d;
+    }
+
+    [Fact]
+    public void CallResolver_TreatsABareNameSharedWithAFunction_AsACall()
+    {
+        // `Read` names a variant of `Signal` AND a contextual function. The bare
+        // spelling binds to the FUNCTION, so it is not a construction — the
+        // question a name test over the variant registry gets wrong, dropping
+        // the capability arguments the callee requires (CS7036).
+        var module = TrulicParser.Parse(CollidingScope);
+        var resolver = VariantConstructionAnalyzer.BuildCallResolver([module]);
+
+        Assert.False(resolver.IsVariantConstruction(TargetIn(module, "Bare").Target));
+    }
+
+    [Fact]
+    public void CallResolver_TreatsTheQualifiedSpelling_AsAConstruction()
+    {
+        // The same collision, qualified. `Signal.Read(n)` resolves by OWNER and
+        // is a construction, so capability threading must stay suppressed here.
+        var module = TrulicParser.Parse(CollidingScope);
+        var resolver = VariantConstructionAnalyzer.BuildCallResolver([module]);
+
+        Assert.True(resolver.IsVariantConstruction(TargetIn(module, "Qualified").Target));
+    }
+
+    [Fact]
+    public void CallResolver_DeclinesANullTarget()
+    {
+        var module = TrulicParser.Parse(CollidingScope);
+        var resolver = VariantConstructionAnalyzer.BuildCallResolver([module]);
+
+        Assert.False(resolver.IsVariantConstruction(null));
+    }
 }

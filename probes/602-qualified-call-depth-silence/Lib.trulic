@@ -1,0 +1,9 @@
+module Alpha.Lib
+
+pure Double(n: Integer): Integer
+  verify "smoke" {
+    (2) == 4
+  }
+{
+  return n * 2;
+}
