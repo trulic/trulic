@@ -104,7 +104,10 @@ internal static class MatchArmSubsumption
     /// unsatisfiable-coverage defect of round 2.
     /// </para>
     /// </summary>
-    public static int ClosingArmIndex(MatchExpr match)
+    public static int ClosingArmIndex(MatchExpr match) =>
+        ClosingArmIndex(match, match.SubjectIsBoolean);
+
+    private static int ClosingArmIndex(MatchExpr match, bool subjectIsBoolean)
     {
         var sawTrue = false;
         var sawFalse = false;
@@ -119,7 +122,7 @@ internal static class MatchArmSubsumption
             if (ExpressionTypes.IsWildcard(arm.Pattern))
                 return i;
 
-            if (match.SubjectIsBoolean && arm.Pattern is LiteralExpr { Kind: LiteralKind.Boolean } lit)
+            if (subjectIsBoolean && arm.Pattern is LiteralExpr { Kind: LiteralKind.Boolean } lit)
             {
                 if (string.Equals(lit.RawValue, "true", System.StringComparison.Ordinal))
                     sawTrue = true;
@@ -131,6 +134,29 @@ internal static class MatchArmSubsumption
         }
         return -1;
     }
+
+    /// <summary>
+    /// Whether this match's arm set turns on a Boolean typing the rewrite did
+    /// NOT record — the one input to <see cref="LiveArms"/> that a partial
+    /// module set can leave unanswered, and therefore the one thing that makes
+    /// an arm-derived count (TCC, <c>RequiredDistinctTraces</c>) undetermined
+    /// rather than merely conservative.
+    /// <para>
+    /// Determined by DIFFERENCE, not by restating the closer's rule: the
+    /// boundary is computed both ways and the answers compared. A match whose
+    /// unguarded <c>_</c> already closes it, or which has no Boolean literal
+    /// pair, yields the same boundary under either typing and is determined
+    /// however the subject resolved. Only the shape where the pair WOULD close
+    /// the match, and the subject was not positively typed, is unanswerable —
+    /// and <see cref="MatchExpr.SubjectIsBoolean"/> means "not determined"
+    /// rather than "determined not Boolean", so a legal program reaching here
+    /// is one whose subject type the caller's module set could not resolve.
+    /// </para>
+    /// </summary>
+    public static bool BooleanClosureUndetermined(MatchExpr match) =>
+        !match.SubjectIsBoolean
+        && ClosingArmIndex(match, subjectIsBoolean: true)
+            != ClosingArmIndex(match, subjectIsBoolean: false);
 
     /// <summary>
     /// Whether the C# <c>switch</c> the emitter builds from this match is

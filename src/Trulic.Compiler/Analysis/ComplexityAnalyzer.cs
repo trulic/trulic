@@ -63,6 +63,46 @@ public static class ComplexityAnalyzer
             tcc, tables.Count > 0, totalTableComplexity);
     }
 
+    /// <summary>
+    /// Whether <see cref="RequiredDistinctTraces"/> is DETERMINED for
+    /// <paramref name="func"/> against the module set the caller rewrote it
+    /// with. The count is arm-derived, and the arms come from
+    /// <c>MatchArmSubsumption.LiveArms</c>, whose only type-dependent input is
+    /// the rewrite's <see cref="MatchExpr.SubjectIsBoolean"/> annotation — so a
+    /// caller holding a partial module set can compute the number over arms
+    /// codegen drops and demand coverage the emitted program cannot produce.
+    /// <para>
+    /// Asked per FUNCTION and answered positively: a module reachable from an
+    /// import the caller could not supply is still checked, because an absent
+    /// module is only relevant where it actually left a subject untyped. The
+    /// caller must SKIP a function this returns <see langword="false"/> for
+    /// rather than report a number it cannot stand behind (#602).
+    /// </para>
+    /// <para>
+    /// The traversal is <see cref="AstWalk.EvaluatedChildren"/>, so a construct
+    /// added to the AST is descended into without an edit here. It reaches at
+    /// least every match <c>ComputeTCC</c> counts; seeing one it does not
+    /// costs a skipped check, never a wrong count.
+    /// </para>
+    /// </summary>
+    public static bool RequiredTracesAreDetermined(FunctionDecl func)
+    {
+        if (func.Body is null) return true;
+        return !HasUndeterminedBooleanClosure(func.Body);
+    }
+
+    private static bool HasUndeterminedBooleanClosure(AstNode node)
+    {
+        if (node is MatchExpr match && MatchArmSubsumption.BooleanClosureUndetermined(match))
+            return true;
+
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+            if (HasUndeterminedBooleanClosure(child))
+                return true;
+
+        return false;
+    }
+
     private static int ComputeBlockComplexity(Block block)
     {
         int complexity = 0;
