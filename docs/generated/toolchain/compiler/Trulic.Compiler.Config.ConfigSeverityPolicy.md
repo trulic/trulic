@@ -91,14 +91,18 @@ What applying a configured override does to a diagnostic.
 
 Whether a diagnostic code accepts a trulic.json severity override.
 Band 1 (syntax) and band 2 (semantic) codes are locked — a program
-either parses and typechecks or it doesn't. Three band-2 codes are
+either parses and typechecks or it doesn't. Four band-2 codes are
 deliberately overridable: TRULIC2051 (the examples-tier import
 boundary, #277) is a structural boundary an adopter may downgrade,
 TRULIC2030 (predicate-match exhaustiveness, #396) is an advisory warning
 over an undecidable domain that strict teams may escalate to an error,
-and TRULIC2086 (redundant duplicate-variant match arm, #377) is a
-reachability warning strict teams may escalate. TRULIC3011 (the ADR-0005
-purity gate) is a soundness floor inside the otherwise-overridable band 3.
+TRULIC2086 (redundant duplicate-variant match arm, #377) is a
+reachability warning strict teams may escalate, and TRULIC2102
+(value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030
+and carries the same advisory shape: the catch-all it asks for may be
+dead code under a narrowing the language cannot express. TRULIC3011
+(the ADR-0005 purity gate) is a soundness floor inside the
+otherwise-overridable band 3.
 
 **Verified behaviors:**
 
@@ -107,7 +111,9 @@ purity gate) is a soundness floor inside the otherwise-overridable band 3.
   - `(2, "TRULIC2030")` == true
   - `(2, "TRULIC2051")` == true
   - `(2, "TRULIC2086")` == true
+  - `(2, "TRULIC2102")` == true
   - `(2, "TRULIC2038")` == false
+  - `(2, "TRULIC2101")` == false
   - `(3, "TRULIC3011")` == false
   - `(3, "TRULIC3005")` == true
   - `(9, "TRULIC9001")` == true

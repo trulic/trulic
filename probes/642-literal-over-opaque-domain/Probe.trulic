@@ -1,0 +1,17 @@
+module Probe.LiteralOverOpaqueDomain
+
+// #642, the OPAQUE half of the subject axis. Date/Time/DateTime/Uuid/Bytes have
+// no literal spelling at all, so every literal pattern over one can never match.
+// Committed because the first revision declined here — the scalar vocabulary
+// covered only Bool/Integer/Decimal/String, and this arm reached Roslyn as a
+// constant pattern against DateOnly.
+pure Classify(d: Date): Integer
+  verify "smoke" {
+    (Date("2026-01-01")) == 0
+  }
+{
+  return match d {
+    1 => 1
+    _ => 0
+  };
+}

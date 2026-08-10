@@ -4,7 +4,8 @@
 // overridable codes and reject the locked ones — otherwise the editor
 // green-lights a trulic.json the compiler rejects (or vice-versa). Pins a
 // representative set spanning both bands: locked band-1 and band-2 codes, the
-// three overridable band-2 exceptions (TRULIC2030 / TRULIC2051 / TRULIC2086),
+// four overridable band-2 exceptions (TRULIC2030 / TRULIC2051 / TRULIC2086 /
+// TRULIC2102),
 // the TRULIC3011 purity floor, the locked TRULIC2077 variant-match code, the
 // locked fail-closed TRULIC2085 / TRULIC2087 / TRULIC2097 pattern-matching
 // codes, and normal
@@ -33,7 +34,9 @@ function isValidConfig(config: unknown): boolean {
 describe("trulic.json diagnostics severity overrides", () => {
   // Full overridability table, mirroring ConfigSeverityPolicy.IsOverridable:
   //  - band 1 (syntax) and band 2 (semantic) are locked, EXCEPT TRULIC2030
-  //    (predicate-match exhaustiveness, #396) and TRULIC2051 (examples import);
+  //    (predicate-match exhaustiveness, #396), TRULIC2051 (examples import),
+  //    TRULIC2086 (redundant arm) and TRULIC2102 (value-match exhaustiveness,
+  //    #599 — TRULIC2030's literal-arm half, same advisory shape);
   //  - TRULIC3011 (extern purity gate) is a locked soundness floor;
   //  - everything else (verification, config, refactoring, formatting) is open.
   const cases: ReadonlyArray<{ code: string; overridable: boolean }> = [
@@ -43,9 +46,11 @@ describe("trulic.json diagnostics severity overrides", () => {
     { code: "TRULIC2085", overridable: false }, // capability-in-guard — fail-closed, locked (#377)
     { code: "TRULIC2087", overridable: false }, // literal-pattern host collision — fail-closed, locked (#377)
     { code: "TRULIC2097", overridable: false }, // guarded arm cannot close a match — totality floor, locked (#587)
+    { code: "TRULIC2101", overridable: false }, // literal pattern of the wrong type — decidable, locked (#642)
     { code: "TRULIC2030", overridable: true }, // predicate-match exhaustiveness — escalatable (#396)
     { code: "TRULIC2051", overridable: true }, // examples-tier import boundary
     { code: "TRULIC2086", overridable: true }, // redundant duplicate-variant match arm — escalatable (#377)
+    { code: "TRULIC2102", overridable: true }, // value-match exhaustiveness — escalatable (#599)
     { code: "TRULIC3011", overridable: false }, // purity gate — soundness floor
     { code: "TRULIC3001", overridable: true }, // verification — open
     { code: "TRULIC3006", overridable: true }, // verification — open

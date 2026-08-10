@@ -2439,10 +2439,11 @@ A capability inside a guard is refused with `TRULIC2085` (fail-closed, non-overr
 
 A guard is a decision point in its own right: it adds to the function's complexity (§6.6.2) and its outcome path is recorded on the execution trace, so two rows that land on the same arm for different reasons — vetoed at the first conjunct versus the second — count as distinct traces.
 
-**Exhaustiveness.** A `match` must account for every input, and there are three shapes of the rule:
+**Exhaustiveness.** A `match` must account for every input, and there are four shapes of the rule:
 
 - **Variant matches** must cover every variant of the union. A missing case warns `TRULIC2077` (naming the union and the uncovered variant); codegen still lowers a runtime guard, so an uncovered input throws rather than returning an undefined result.
 - **Predicate matches** — dispatch on comparison predicates (`>`, `>=`, `<`, `<=`) over an open numeric or string domain — must end in an unguarded wildcard `_` catch-all. Without one the compiler cannot prove the predicates are total and warns `TRULIC2030`. This is the same catch-all rule `table` uses (`TRULIC2014`), so authors don't learn two.
+- **Value matches** — unguarded literal arms over a scalar subject — must likewise be closed. `match n { 1 => …  2 => … }` over an `Integer` covers two values of an open domain, and every other input reaches the fallback codegen synthesises and throws `InvalidOperationException("Non-exhaustive match")`. That warns `TRULIC2102`, naming the subject and its domain. The rule is *"nothing closes this match"*, not *"the domain is open"*: a `Boolean` subject with only a `true` arm trips it too.
 - **Guarded matches** — a match carrying any `when` guard — must be closed by its **unguarded** arms. A guard is an arbitrary runtime predicate, so a guarded arm may fail to fire; if nothing unguarded covers the domain, every guard being false leaves no arm to run. That is refused with `TRULIC2097` (error, non-overridable), naming the subject and the offending arm. Only three things close a match, all decidable: an unguarded `_`, an unguarded total arm for every variant of a closed union, or both Boolean literals on a Boolean subject.
 
 ```trulic ignore
@@ -2458,6 +2459,8 @@ match n {
 }
 ```
 
+`TRULIC2102` is a **residual**: it reports only a match that `TRULIC2030`, `TRULIC2077`, `TRULIC2097` and `TRULIC2101` left unreported, so one non-total match is never described twice in two vocabularies. It reads the same positively-typed subject `TRULIC2097` does (the two tables below), and declines on the same subjects.
+
 `TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
 
 `TRULIC2097` is checked only where the compiler can **positively type the subject**. What closes the match then depends on that type:
@@ -2467,6 +2470,17 @@ match n {
 | a union or error union — including an alias of one, `type Doc: DocStatus` | an unguarded **total** arm for every variant (an error union's *effective* variants, so an injected `InvalidState` must be covered too) |
 | `Boolean` (including an alias of it, `type Flag: Boolean`) | unguarded `true` **and** `false` |
 | any other resolved type — `Integer`, `String`, `Decimal`, a shape or entity, and fields thereof | an unguarded `_` only; literal arms cannot cover an open domain |
+
+**Literal arms are typed against the subject.** A literal pattern whose scalar class differs from the subject's can never match, and is refused with `TRULIC2101` (error, non-overridable), naming the arm and both types:
+
+```trulic ignore
+match n {              // n: Integer
+  true => 1            // TRULIC2101 — a Boolean literal can never match an Integer
+  _ => 3
+}
+```
+
+Both sides are read, never inferred: the subject contributes the type its alias chain terminates at, and the arm contributes its lexed literal kind. An `Integer` literal over a `Decimal` subject is accepted — `1` is a legal constant pattern for a decimal. `Date`, `Time`, `DateTime`, `Uuid` and `Bytes` have no literal spelling, so every literal over one is refused. Anything outside that scalar vocabulary — a union-typed subject, a generic instantiation such as `Option<T>` — is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type.
 
 A subject's declared type propagates through the constructs that carry one, so all of these are typed and checked:
 
@@ -2507,12 +2521,14 @@ No rule over inferred candidates can accept the first and reject the second, and
 { "diagnostics": { "TRULIC2030": "error" } }
 ```
 
-`TRULIC2030` is one of the three deliberately overridable band-2 codes (the others are `TRULIC2051` and `TRULIC2086`); the `diagnostics` section also accepts `warning`, `info`, or `none`. Escalating it never affects `TRULIC2077` — a raised predicate severity cannot mask a missing variant. When SMT-backed coverage proof lands, *provably*-incomplete predicate matches can be promoted to a hard error without revisiting this default — at that point there are no false positives to force dead arms.
+`TRULIC2102` (value) sits on `TRULIC2030`'s side of that boundary and carries the same shape — a default warning, escalatable — for the same reason: the catch-all it asks for is genuinely dead code when an upstream `check` has already narrowed the domain, and Trulic has no way to say so. `TRULIC2101`, by contrast, is decidable on both sides and is a hard error.
+
+`TRULIC2030` is one of the four deliberately overridable band-2 codes (the others are `TRULIC2051`, `TRULIC2086` and `TRULIC2102`); the `diagnostics` section also accepts `warning`, `info`, or `none`. Escalating it never affects `TRULIC2077` — a raised predicate severity cannot mask a missing variant. When SMT-backed coverage proof lands, *provably*-incomplete predicate matches can be promoted to a hard error without revisiting this default — at that point there are no false positives to force dead arms.
 
 **Reachability.** Ordered first-match makes some arms provably dead:
 
 - Any arm **after an unguarded wildcard** is unreachable and warns `TRULIC2049` — the arm-level analogue of decision-table row shadowing (`TRULIC2013`). The same code covers an arm after a **Boolean subject's `true`/`false` pair**: those two arms cover the whole domain, so nothing after them can fire. The pair closes the match only when the subject is positively typed as `Boolean` — a literal pair over any other subject covers nothing, and is left alone.
-- An arm naming a **variant already matched by an earlier unguarded arm** is a redundant duplicate and warns `TRULIC2086`. It is the one deliberately overridable band-2 pattern-matching code — strict teams escalate it to an error via `trulic.json` (`{ "diagnostics": { "TRULIC2086": "error" } }`). Guarded duplicates are **exempt**: two arms on the same variant with distinct guards are not redundant (a guarded arm never subsumes).
+- An arm naming a **variant already matched by an earlier unguarded arm** is a redundant duplicate and warns `TRULIC2086`. It is deliberately overridable (as `TRULIC2030` and `TRULIC2102` are) — strict teams escalate it to an error via `trulic.json` (`{ "diagnostics": { "TRULIC2086": "error" } }`). Guarded duplicates are **exempt**: two arms on the same variant with distinct guards are not redundant (a guarded arm never subsumes).
 
 A guarded wildcard (`_ when c`) can fail to fire, so it neither satisfies exhaustiveness nor shadows later arms — a missing variant after one still warns, and a match nothing else closes is refused with `TRULIC2097`.
 

@@ -384,15 +384,26 @@ internal static class InvariantClassifier
             }
         }
 
-        var analysisErrors = Analysis.SemanticAnalyzer.Analyze(modules).Diagnostics
+        var analysis = Analysis.SemanticAnalyzer.Analyze(modules).Diagnostics;
+        var analysisErrors = analysis
             .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Error)
             .ToList();
+        // Warnings are carried alongside the status rather than folded into it:
+        // a WARNING-severity rule leaves the program legal, so "clean" stays the
+        // right status, but a matrix cell that exists to pin such a rule has
+        // nothing to assert without them. TRULIC2102 (#599) is the first —
+        // before this, a warning-severity diagnostic was inexpressible in the
+        // matrix and every cell for one had to claim the wrong intent.
+        var warningCodes = analysis
+            .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Warning)
+            .Select(d => d.Code).Distinct().OrderBy(c => c, StringComparer.Ordinal).ToList();
         if (analysisErrors.Count > 0)
         {
             var codes = analysisErrors.Select(d => d.Code).Distinct().OrderBy(c => c, StringComparer.Ordinal).ToList();
             return new InvariantOutcome(
                 "rejected", codes,
-                string.Join(Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")));
+                string.Join(Environment.NewLine, analysisErrors.Select(d => $"  {d.Code}: {d.Message}")),
+                warningCodes);
         }
 
         // Emit through the canonical project pipeline (Codex review, PR #623):
@@ -414,7 +425,7 @@ internal static class InvariantClassifier
             .ToList();
 
         if (roslynErrors.Count == 0)
-            return new InvariantOutcome("clean", [], "");
+            return new InvariantOutcome("clean", [], "", warningCodes);
 
         var detail = string.Join(Environment.NewLine,
             roslynErrors.Take(10).Select(d => $"  {d.Id} {d.Location}: {d.GetMessage()}"));
@@ -425,12 +436,27 @@ internal static class InvariantClassifier
         // status word. IDs, not full messages: spans and wording churn.
         var roslynIds = roslynErrors.Select(d => d.Id).Distinct()
             .OrderBy(id => id, StringComparer.Ordinal).ToList();
-        return new InvariantOutcome("invariant-violation", roslynIds, detail);
+        return new InvariantOutcome("invariant-violation", roslynIds, detail, warningCodes);
     }
 }
 
-internal sealed record InvariantOutcome(string Status, IReadOnlyList<string> DiagnosticCodes, string Detail)
+internal sealed record InvariantOutcome(
+    string Status,
+    IReadOnlyList<string> DiagnosticCodes,
+    string Detail,
+    IReadOnlyList<string> WarningCodes)
 {
+    public InvariantOutcome(string status, IReadOnlyList<string> diagnosticCodes, string detail)
+        : this(status, diagnosticCodes, detail, []) { }
+
     public string Render() =>
         DiagnosticCodes.Count == 0 ? Status : $"{Status} [{string.Join(", ", DiagnosticCodes)}]";
+
+    /// <summary>
+    /// The status plus the analysis warnings, for a cell that pins one. Kept
+    /// separate from <see cref="Render"/> so an existing baseline key cannot
+    /// move just because a cell happens to draw an unrelated warning.
+    /// </summary>
+    public string RenderWithWarnings() =>
+        $"{Render()} warnings=[{string.Join(", ", WarningCodes)}]";
 }

@@ -1369,6 +1369,22 @@ public static class TransitionAnalyzer
         return scope;
     }
 
+    /// <summary>
+    /// Every per-match rule, in two layers. The inner <see cref="CheckMatchRules"/>
+    /// runs the rules that each own a specific shape (comparison patterns,
+    /// variant cover, guarded arms) and reports the subject's domain if it ever
+    /// resolved one; the RESIDUAL rule (TRULIC2102, #599) then fires only for a
+    /// match none of them claimed.
+    /// <para>
+    /// The residual is measured, not enumerated: "did an owner already report
+    /// this match's non-totality" is answered by comparing
+    /// <c>diagnostics.Count</c> across the inner call, so a rule added later
+    /// suppresses the residual automatically instead of needing a new clause
+    /// here. An enumerated list of owning codes is exactly the shape that goes
+    /// stale — and going stale here means double-reporting one defect in two
+    /// vocabularies.
+    /// </para>
+    /// </summary>
     private static void CheckMatch(
         MatchExpr match,
         IReadOnlyDictionary<string, string> paramTypes,
@@ -1376,6 +1392,19 @@ public static class TransitionAnalyzer
         List<Diagnostic> diagnostics,
         ModuleAnalysis? analysis = null,
         IReadOnlyDictionary<string, string>? binderScope = null)
+    {
+        var diagnosticsBefore = diagnostics.Count;
+        var domain = CheckMatchRules(match, paramTypes, symbols, diagnostics, analysis, binderScope);
+        CheckUnclosedOpenDomainMatch(match, domain, diagnostics, diagnosticsBefore);
+    }
+
+    private static SubjectDomain? CheckMatchRules(
+        MatchExpr match,
+        IReadOnlyDictionary<string, string> paramTypes,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics,
+        ModuleAnalysis? analysis,
+        IReadOnlyDictionary<string, string>? binderScope)
     {
         // Reachability runs first — it must fire even when an (early) unguarded
         // wildcard makes the match exhaustive, because that very wildcard is
@@ -1439,12 +1468,54 @@ public static class TransitionAnalyzer
         // shadowed — an owner in name only, with the real decision duplicated
         // here (#598 review). Now the owner decides, and the duplicate guard
         // governs only what it actually owns.
-        CheckGuardedArmTotality(match, subject, paramTypes, symbols, analysis, binderScope, diagnostics);
+        // The subject's domain, resolved AT MOST ONCE and shared by every rule
+        // below plus the residual. Two rules need it, and they need it in
+        // different shapes: TRULIC2101 reads the terminal type name whether or
+        // not a wildcard closes the match (`match n { true  false  _ }` is
+        // #642's repro and it HAS a wildcard), while the residual needs it only
+        // on an unclosed match.
+        //
+        // The `_`-terminated fast path survives: with a wildcard and no literal
+        // arm nothing asks, so no resolution happens. `subject` is null on that
+        // path by construction, which only costs the pinned-union shortcut —
+        // and the pinned union answers a question (variant cover) the literal
+        // check declines on anyway.
+        SubjectDomain? domain = null;
+        var domainResolved = false;
+        SubjectDomain? Domain()
+        {
+            if (!domainResolved)
+            {
+                domainResolved = true;
+                domain = ResolveSubjectDomain(
+                    match, subject, paramTypes, symbols, analysis, binderScope);
+            }
+            return domain;
+        }
+
+        // #587: a guarded arm cannot close a match. Runs whether or not the
+        // subject resolves to a union, because the defect is the guard, not the
+        // subject: `match n { true => 1  _ when p => 0 }` over a Boolean has no
+        // variant list to enumerate, yet falls through exactly the same way.
+        //
+        // Deliberately BEFORE the wildcard early-return below. That return is
+        // this method's own shortcut for the TRULIC2077 variant loop; letting it
+        // also skip the totality check would leave
+        // MatchArmSubsumption.ClosedByUnguardedArms' `_` closer permanently
+        // shadowed — an owner in name only, with the real decision duplicated
+        // here (#598 review). Now the owner decides, and the duplicate guard
+        // governs only what it actually owns.
+        CheckGuardedArmTotality(match, Domain, diagnostics);
+
+        // #642: an arm's literal pattern that cannot ever match the subject.
+        // Runs on both sides of the wildcard return — the defect is the ARM's
+        // type, and a catch-all does nothing to repair it.
+        CheckLiteralPatternTyping(match, Domain, diagnostics);
 
         if (hasUnguardedWildcard)
-            return;
+            return Domain();
 
-        if (subject is null) return;
+        if (subject is null) return Domain();
 
         // A variant is structurally covered only when at least one arm
         // names it AND that arm is unguarded. A guarded arm `Active when c`
@@ -1475,6 +1546,8 @@ public static class TransitionAnalyzer
                     match.Location));
             }
         }
+
+        return Domain();
     }
 
     /// <summary>
@@ -1551,11 +1624,7 @@ public static class TransitionAnalyzer
     /// </summary>
     private static void CheckGuardedArmTotality(
         MatchExpr match,
-        VariantDomain? subject,
-        IReadOnlyDictionary<string, string> paramTypes,
-        SymbolTable symbols,
-        ModuleAnalysis? analysis,
-        IReadOnlyDictionary<string, string>? binderScope,
+        Func<SubjectDomain?> resolveDomain,
         List<Diagnostic> diagnostics)
     {
         // Every arm, not ReachablePrefix: the prefix boundary is an unguarded
@@ -1580,7 +1649,7 @@ public static class TransitionAnalyzer
         // The subject must be POSITIVELY typed. When it is not, there is no
         // sound answer available and the check is skipped entirely — see the
         // remarks on this method.
-        var domain = ResolveSubjectDomain(match, subject, paramTypes, symbols, analysis, binderScope);
+        var domain = resolveDomain();
         if (domain is null)
             return;
 
@@ -1601,8 +1670,239 @@ public static class TransitionAnalyzer
         }
     }
 
-    /// <summary>The subject's domain, once positively typed.</summary>
-    private sealed record SubjectDomain(IReadOnlyCollection<string>? VariantNames, bool IsBoolean);
+    /// <summary>
+    /// #642: emits TRULIC2101 for a match arm whose LITERAL pattern belongs to a
+    /// different scalar class than the subject — <c>match n { true =&gt; … }</c>
+    /// over an <c>Integer</c>. The arm can never match; before this the program
+    /// passed <c>compile check</c> and failed only as a Roslyn conversion error
+    /// over generated C# the author never wrote (CS0029, measured).
+    /// <para>
+    /// POSITIVELY DETERMINED on both sides, and the decline is total on both
+    /// axes. The subject contributes the terminal type name its alias chain ends
+    /// at — the same <see cref="ResolveSubjectDomain"/> TRULIC2097 requires, so
+    /// an untypable subject is skipped, never guessed at — and the arm
+    /// contributes its lexed <see cref="LiteralKind"/>. Both reduce to a
+    /// <c>ScalarClass</c> through the dogfooded
+    /// <c>MatchPatternPolicy</c> table, which answers <c>Undetermined</c>
+    /// whenever either side falls outside its closed vocabulary. Widening that
+    /// vocabulary can therefore only turn a decline into an answer; it can never
+    /// flip an existing answer.
+    /// </para>
+    /// <para>
+    /// GAPS, deliberate and asserted by test: a union-typed subject (a literal
+    /// arm over a union is refused by TRULIC2100 as an unknown variant only when
+    /// it is a NAME — a bare <c>1</c> over a union declines here), and the
+    /// <c>Date</c>/<c>Time</c>/<c>Uuid</c>/<c>Bytes</c> domains, which have no
+    /// literal spelling to compare against.
+    /// </para>
+    /// <para>
+    /// The whole match is scanned, not <see cref="MatchArmSubsumption.ReachablePrefix"/>:
+    /// a post-wildcard arm is dead (TRULIC2049, a warning) but its literal is
+    /// still emitted as a <c>case</c> label, so the C# conversion error this
+    /// code replaces fires there too. Reporting an ill-typed pattern that
+    /// codegen will still lower is not double-diagnosis — the two codes name
+    /// different defects in the same arm.
+    /// </para>
+    /// </summary>
+    private static void CheckLiteralPatternTyping(
+        MatchExpr match,
+        Func<SubjectDomain?> resolveDomain,
+        List<Diagnostic> diagnostics)
+    {
+        // Nothing to type-check unless some arm carries a literal pattern. Asked
+        // BEFORE the domain resolves so the common `_`-terminated variant match
+        // pays nothing.
+        var anyLiteral = false;
+        for (var i = 0; i < match.Arms.Count && !anyLiteral; i++)
+            anyLiteral = LiteralPatternKind(match.Arms[i].Pattern) is not null;
+        if (!anyLiteral)
+            return;
+
+        var (terminal, subjectClass) = ScalarTerminal(resolveDomain());
+        if (subjectClass is null)
+            return;
+
+        var subjectText = DescribeSubject(match.Subject);
+
+        for (var i = 0; i < match.Arms.Count; i++)
+        {
+            var arm = match.Arms[i];
+            if (LiteralPatternKind(arm.Pattern) is not { } kind)
+                continue;
+
+            var fit = MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(
+                MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral(kind.ToString()), subjectClass);
+            if (fit is not MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible)
+                continue;
+
+            // The advice depends on the DOMAIN, not just the mismatch: an
+            // Opaque terminal (Date, Uuid, Bytes, …) has no literal spelling at
+            // all, so "use a literal of type Date" would be advice the language
+            // cannot follow.
+            var advice = subjectClass is MatchPatternPolicy.ScalarClass.Variants.Opaque
+                ? $"{terminal} has no literal spelling — use a comparison pattern or a wildcard (_)."
+                : $"Use a literal of type {terminal}, a comparison pattern, or a wildcard (_).";
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.LiteralPatternTypeMismatch,
+                $"Match arm {i + 1} uses a {kind} literal pattern, but '{subjectText}' " +
+                $"has type {terminal} — the arm can never match. {advice}",
+                DiagnosticSeverity.Error,
+                arm.Location));
+        }
+    }
+
+    /// <summary>
+    /// The subject's terminal type name together with the scalar class it
+    /// denotes, or a null class when there is no terminal to read at all (the
+    /// subject is a union, or did not positively type).
+    /// <para>
+    /// It makes NO decline of its own — <c>Unclassified</c> is returned as an
+    /// answer, and each consumer asks the dogfooded policy what to do with it:
+    /// <c>ClassifyLiteralPattern</c> yields <c>Undetermined</c>,
+    /// <c>ClosableByWildcard</c> yields <c>false</c>. A duplicate
+    /// <c>Unclassified</c> guard here was written first and removed after
+    /// mutation testing: it MASKED both policy rows, so mutating either scored
+    /// zero red and neither was actually pinned. One owner per decline, or the
+    /// gate measures nothing.
+    /// </para>
+    /// <para>
+    /// There is deliberately NO second decline for a name that SHADOWS a
+    /// built-in (<c>type Boolean: Integer</c>, #661). One was written and then
+    /// REMOVED after measurement: <see cref="ResolveSubjectDomain"/> already
+    /// follows such a chain to its real terminal (<c>Integer</c>) on both the
+    /// pipeline and the single-table path, so the guard could not be made to
+    /// bite on any configuration — probes/638-builtin-name-shadowed-by-alias is
+    /// clean with it and without it. "Does this name really denote the built-in"
+    /// is <c>VariantDomains.DomainThroughAliases</c>'s question and it already
+    /// answers it; re-deriving it here would be construct-specific logic inside
+    /// a consumer, and an unpinnable one at that.
+    /// </para>
+    /// </summary>
+    private static (string Terminal, MatchPatternPolicy.ScalarClass? Class) ScalarTerminal(
+        SubjectDomain? domain)
+    {
+        if (domain?.TerminalTypeName is not { } terminal)
+            return (string.Empty, null);
+
+        return (terminal, MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType(terminal));
+    }
+
+    /// <summary>
+    /// The <see cref="LiteralKind"/> a match-arm pattern is a literal of, or
+    /// null when the pattern is not a literal. The sign is folded exactly as
+    /// <see cref="AsCollidableLiteral"/> folds it, so <c>-1</c> is an Integer
+    /// pattern and not an un-analysable unary expression.
+    /// </summary>
+    private static LiteralKind? LiteralPatternKind(AstNode pattern)
+    {
+        var node = pattern;
+        if (node is UnaryExpr { Operator: "-" or "+" } u && u.Operand is LiteralExpr)
+            node = u.Operand;
+        return node is LiteralExpr lit ? lit.Kind : null;
+    }
+
+    /// <summary>
+    /// #599: emits TRULIC2102 for a <c>match</c> that nothing closes and that no
+    /// other rule already reported — an unguarded literal match over an open
+    /// domain (<c>match n { 1 =&gt; …  2 =&gt; … }</c>) being the reported shape,
+    /// and a Boolean subject missing one of its two values being the other.
+    /// Both reach the fallback <c>ExpressionEmitter</c> synthesises and throw
+    /// <c>InvalidOperationException("Non-exhaustive match")</c> at run time.
+    /// <para>
+    /// WARNING, band-2 OVERRIDABLE, deliberately mirroring TRULIC2030 rather
+    /// than TRULIC2097: an author may know the domain is narrowed by an upstream
+    /// <c>check</c>, and Trulic has no way to express that, so the required
+    /// <c>_</c> arm would be genuinely dead code. A hard error would refuse such
+    /// a program unsuppressably. TRULIC2030 already made this exact call for the
+    /// comparison-pattern half of the same question (#599).
+    /// </para>
+    /// <para>
+    /// A RESIDUAL, not a rule with its own scope: it fires only when
+    /// <see cref="CheckMatchRules"/> added no diagnostic of its own, so the
+    /// comparison-pattern rule (TRULIC2030), the variant-cover rule
+    /// (TRULIC2077), the guarded-arm rule (TRULIC2097) and the ill-typed-literal
+    /// rule (TRULIC2101) each keep sole ownership of the shapes they name. That
+    /// suppression is MEASURED from the diagnostic list rather than enumerated
+    /// as a list of codes, so a rule added later cannot fall out of it.
+    /// </para>
+    /// <para>
+    /// SCOPE is the same positive typing TRULIC2097 requires: a subject the
+    /// binder cannot type is skipped entirely. The residual gap is a genuinely
+    /// non-total match whose subject will not type — a generic-returning call, a
+    /// lambda parameter — which still throws at run time.
+    /// </para>
+    /// </summary>
+    private static void CheckUnclosedOpenDomainMatch(
+        MatchExpr match,
+        SubjectDomain? domain,
+        List<Diagnostic> diagnostics,
+        int diagnosticsBefore)
+    {
+        // Another rule already spoke for this match. Includes the reachability
+        // and collision codes deliberately: an arm set with a dead or colliding
+        // arm is one the author must edit anyway, and stacking a totality
+        // warning on top reports one edit as two defects.
+        if (diagnostics.Count != diagnosticsBefore)
+            return;
+
+        if (domain is null)
+            return;
+
+        // The domain must be a SCALAR one this rule owns. A union is
+        // TRULIC2077's; a generic instantiation is nobody's, and `Option<T>` is
+        // the measured case — `match n { Some(b)  None }` is closed by arms this
+        // rule cannot read, and calling it "specific values of Option" was a
+        // wrong positive (probes/637-option-subject-match).
+        var (terminal, subjectClass) = ScalarTerminal(domain);
+        if (subjectClass is null
+            || !MatchPatternPolicy.MatchPatternPolicyFunctions.ClosableByWildcard(subjectClass))
+            return;
+
+        if (MatchArmSubsumption.ClosedByUnguardedArms(
+                match, domain.VariantNames, domain.IsBoolean))
+            return;
+
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.NonExhaustiveValueMatch,
+            $"Non-exhaustive match on '{DescribeSubject(match.Subject)}': the unguarded arms " +
+            $"cover only specific values of {terminal}, and nothing closes the match — " +
+            "an uncovered value throws InvalidOperationException(\"Non-exhaustive match\") " +
+            "at run time. Add an unguarded wildcard (_) catch-all arm.",
+            DiagnosticSeverity.Warning,
+            match.Location));
+    }
+
+    /// <summary>
+    /// The subject's domain, once positively typed. Exactly one half is
+    /// populated: <paramref name="VariantNames"/> for a union (or an alias over
+    /// one), <paramref name="TerminalTypeName"/> for everything else — the name
+    /// the alias chain ends at (<c>Integer</c>, <c>String</c>, <c>Boolean</c>,
+    /// …). <paramref name="IsBoolean"/> is a derived convenience over the
+    /// terminal, kept because <see cref="MatchArmSubsumption.ClosedByUnguardedArms"/>
+    /// takes it as its own parameter.
+    /// <para>
+    /// The terminal is carried rather than collapsed to a bool because two
+    /// consumers need the NAME, not just "is it Boolean": the literal-pattern
+    /// type check (TRULIC2101) compares it against each arm's literal kind, and
+    /// the open-domain totality warning (TRULIC2102) prints it. Collapsing it
+    /// was what made both questions unanswerable at this seam.
+    /// </para>
+    /// </summary>
+    private sealed record SubjectDomain(
+        IReadOnlyCollection<string>? VariantNames,
+        bool IsBoolean,
+        string? TerminalTypeName = null)
+    {
+        /// <summary>The non-union domain, or null when the subject is a union.</summary>
+        public static SubjectDomain Terminal(string? terminalTypeName) =>
+            new(VariantNames: null,
+                IsBoolean: string.Equals(terminalTypeName, "Boolean", StringComparison.Ordinal),
+                TerminalTypeName: terminalTypeName);
+
+        /// <summary>A union (or alias-over-union) domain.</summary>
+        public static SubjectDomain Union(IReadOnlyCollection<string> variantNames) =>
+            new(variantNames, IsBoolean: false);
+    }
 
     /// <summary>
     /// The subject's domain when the compiler can <b>positively</b> determine it,
@@ -1674,8 +1974,8 @@ public static class TransitionAnalyzer
                 declared, symbols, _moduleLookup, _consumingModule, out var scopedTerminal);
             if (viaOwner is not null)
             {
-                return new SubjectDomain(
-                    viaOwner.EffectiveVariants.Select(v => v.Name).ToList(), IsBoolean: false);
+                return SubjectDomain.Union(
+                    viaOwner.EffectiveVariants.Select(v => v.Name).ToList());
             }
 
             // NEVER RESTART A WALK A STRONGER SCOPE ALREADY FINISHED. The scoped
@@ -1697,9 +1997,7 @@ public static class TransitionAnalyzer
             // A terminal of null still means "could not follow", which declines.
             return scopedTerminal is null
                 ? null
-                : new SubjectDomain(
-                    VariantNames: null,
-                    IsBoolean: string.Equals(scopedTerminal, "Boolean", StringComparison.Ordinal));
+                : SubjectDomain.Terminal(scopedTerminal);
         }
 
         // NO MODULE SET: the consumer's table is the whole scope available, and
@@ -1719,7 +2017,7 @@ public static class TransitionAnalyzer
         // EFFECTIVE error variants (extern faults, the injected InvalidState),
         // which the raw declaration does not.
         if (subject is not null && string.Equals(subject.Name, baseName, StringComparison.Ordinal))
-            return new SubjectDomain(subject.EffectiveVariants.Select(v => v.Name).ToList(), IsBoolean: false);
+            return SubjectDomain.Union(subject.EffectiveVariants.Select(v => v.Name).ToList());
 
         var entry = symbols.ResolveType(baseName, includeErrorTypes: true);
         if (entry is null)
@@ -1746,13 +2044,11 @@ public static class TransitionAnalyzer
         // the guard is false, while its DIRECT union twin is refused here.
         if (VariantDomains.DomainOf(entry, symbols) is { } aliasedDomain)
         {
-            return new SubjectDomain(
-                aliasedDomain.EffectiveVariants.Select(v => v.Name).ToList(), IsBoolean: false);
+            return SubjectDomain.Union(
+                aliasedDomain.EffectiveVariants.Select(v => v.Name).ToList());
         }
 
-        return new SubjectDomain(
-            VariantNames: null,
-            IsBoolean: string.Equals(baseName, "Boolean", StringComparison.Ordinal));
+        return SubjectDomain.Terminal(baseName);
     }
 
     /// <summary>

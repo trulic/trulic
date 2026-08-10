@@ -2,6 +2,649 @@
   "version": "0.13",
   "modules": [
     {
+      "name": "Trulic.Compiler.Analysis.MatchPatternPolicy",
+      "isExtern": false,
+      "rationale": "Whether a match arm's literal pattern can ever match its subject. Both\nsides reduce to a scalar class first — the literal by its lexed kind,\nthe subject by the type name its alias chain terminates at — and the\ncross of the two classes decides. Anything outside the closed scalar\nvocabulary reduces to Unclassified, which yields Undetermined so the\nanalyzer declines instead of guessing: a subject whose terminal is a\nunion, a shape, or a type this table does not name is not refused, and\nneither is a literal kind that has no scalar class. Compiled into\nTrulic.Compiler through the checked-in bootstrap snapshot (ADR-0018).",
+      "imports": [],
+      "tags": [],
+      "types": [],
+      "traits": [],
+      "unions": [
+        {
+          "name": "ScalarClass",
+          "docs": "The scalar class a literal pattern or a subject type belongs to.\nOpaque is the built-in scalar family with no literal spelling at all\n(Date, Time, DateTime, Uuid, Bytes): open domains a match must still\nclose, and domains no literal pattern can ever hit. Unclassified is the\ndecline: outside the closed vocabulary this table reasons over — a\nunion, a shape, an entity, a generic instantiation (Option, Result,\nList, Map), or any user-declared name.",
+          "variants": [
+            {
+              "name": "Bool"
+            },
+            {
+              "name": "Integral"
+            },
+            {
+              "name": "Fractional"
+            },
+            {
+              "name": "Text"
+            },
+            {
+              "name": "Opaque"
+            },
+            {
+              "name": "Unclassified"
+            }
+          ]
+        },
+        {
+          "name": "LiteralPatternFit",
+          "docs": "Whether a literal pattern of one class can match a subject of another.",
+          "variants": [
+            {
+              "name": "Compatible"
+            },
+            {
+              "name": "Incompatible"
+            },
+            {
+              "name": "Undetermined"
+            }
+          ]
+        }
+      ],
+      "errors": [],
+      "shapes": [],
+      "entities": [],
+      "functions": [
+        {
+          "name": "ClassOfType",
+          "docs": "The scalar class a Trulic type name denotes. The name is the terminal\nof the subject's alias chain, so a refined alias over Integer arrives\nhere as \"Integer\". An ALLOW-LIST, never a residual: every name outside\nthe built-in scalar vocabulary is Unclassified, so a shape, an entity,\na union, a trait and a generic instantiation all decline by falling\nthrough rather than by being enumerated.",
+          "kind": "pure",
+          "returns": "ScalarClass",
+          "params": [
+            {
+              "name": "name",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Scalar classes of type names",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Boolean\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Bool"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Integral"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int64\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Integral"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Int32\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Integral"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Fractional"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Text"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Date\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Opaque"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Time\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Opaque"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"DateTime\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Opaque"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Uuid\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Opaque"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Bytes\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Opaque"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Void\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Option\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"List\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Invoice\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ClassOfLiteral",
+          "docs": "The scalar class a lexed literal kind denotes. None and HexByte have\nno scalar class here: neither reaches an arm as a value pattern this\ntable can rule on, so both decline.",
+          "kind": "pure",
+          "returns": "ScalarClass",
+          "params": [
+            {
+              "name": "kind",
+              "type": "String"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Scalar classes of literal kinds",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Boolean\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Bool"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Integer\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Integral"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Fractional"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"String\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Text"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"None\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"HexByte\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ClassifyLiteralPattern",
+          "docs": "The verdict for a literal pattern of class `literal` against a subject\nof class `subject`. Undetermined whenever either side is Unclassified —\nthe decline is total on both axes, so widening the vocabulary can only\nturn declines into answers, never flip an answer. An Integral literal\nover a Fractional subject is Compatible: `match d { 1 => … }` over a\nDecimal is a legal constant pattern. An Opaque subject admits no literal\nat all: Date, Time, DateTime, Uuid and Bytes have no constant-pattern\nspelling, so every classified literal over one can never match.",
+          "kind": "pure",
+          "returns": "LiteralPatternFit",
+          "params": [
+            {
+              "name": "literal",
+              "type": "ScalarClass"
+            },
+            {
+              "name": "subject",
+              "type": "ScalarClass"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Literal pattern fit",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "ScalarClass.Bool",
+                    "ScalarClass.Bool"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Compatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Integral",
+                    "ScalarClass.Integral"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Compatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Integral",
+                    "ScalarClass.Fractional"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Compatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Fractional",
+                    "ScalarClass.Fractional"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Compatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Text",
+                    "ScalarClass.Text"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Compatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Bool",
+                    "ScalarClass.Integral"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Integral",
+                    "ScalarClass.Bool"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Text",
+                    "ScalarClass.Integral"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Integral",
+                    "ScalarClass.Text"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Fractional",
+                    "ScalarClass.Integral"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Fractional",
+                    "ScalarClass.Text"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Text",
+                    "ScalarClass.Fractional"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Text",
+                    "ScalarClass.Bool"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Bool",
+                    "ScalarClass.Fractional"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Bool",
+                    "ScalarClass.Text"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Fractional",
+                    "ScalarClass.Bool"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Integral",
+                    "ScalarClass.Opaque"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Text",
+                    "ScalarClass.Opaque"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Bool",
+                    "ScalarClass.Opaque"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Fractional",
+                    "ScalarClass.Opaque"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Opaque",
+                    "ScalarClass.Opaque"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Integral",
+                    "ScalarClass.Unclassified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Undetermined"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Unclassified",
+                    "ScalarClass.Integral"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Undetermined"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Unclassified",
+                    "ScalarClass.Opaque"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Undetermined"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Opaque",
+                    "ScalarClass.Unclassified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Undetermined"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Unclassified",
+                    "ScalarClass.Unclassified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Undetermined"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "ClosableByWildcard",
+          "docs": "Whether a subject of this class has a domain the value-match\nexhaustiveness rule (TRULIC2102) can reason about: a closed or open\nSCALAR domain, where an uncovered value is a real run-time throw and an\nunguarded wildcard is the fix. Unclassified declines — a union is\nTRULIC2077's, and a generic instantiation (`Option<T>`) is closed by\narms this rule cannot read. This is the SOLE gate on that rule's\ndomain; the analyzer keeps no second guard of its own, so mutating a\nrow here is observable.\n\nThe Opaque row is true and UNREACHABLE from the analyzer today: Date,\nTime, DateTime, Uuid and Bytes have no literal spelling, so a match\nover one carries only a wildcard (which closes it) or comparison\npatterns (which TRULIC2030 owns). The row states the intent for when a\nliteral spelling arrives; the verify row below is its only pin.",
+          "kind": "pure",
+          "returns": "Boolean",
+          "params": [
+            {
+              "name": "subject",
+              "type": "ScalarClass"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Which domains the value-match rule owns",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "ScalarClass.Bool"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Integral"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Fractional"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Text"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Opaque"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Unclassified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        }
+      ],
+      "projections": []
+    },
+    {
       "name": "Trulic.Compiler.Analysis.ObligationPolicy",
       "isExtern": false,
       "rationale": "Single source of truth for the verification-obligation arithmetic (#42):\nhow many distinct happy-path execution traces a function's verify rows\nmust collectively exercise, combining the TCC axis with the decision\ntable axis, and how a function's happy-path row count is judged against\nthat requirement. ComplexityAnalyzer and ContractValidator call the\nfunctions generated from this module — compiled into Trulic.Compiler\nthrough the checked-in bootstrap snapshot (ADR-0018). The AST walking\nthat produces the inputs (TCC, table complexity) stays in C#; the\ndecision arithmetic lives here.",
@@ -677,7 +1320,7 @@
         },
         {
           "name": "IsOverridable",
-          "docs": "Whether a diagnostic code accepts a trulic.json severity override.\nBand 1 (syntax) and band 2 (semantic) codes are locked — a program\neither parses and typechecks or it doesn't. Three band-2 codes are\ndeliberately overridable: TRULIC2051 (the examples-tier import\nboundary, #277) is a structural boundary an adopter may downgrade,\nTRULIC2030 (predicate-match exhaustiveness, #396) is an advisory warning\nover an undecidable domain that strict teams may escalate to an error,\nand TRULIC2086 (redundant duplicate-variant match arm, #377) is a\nreachability warning strict teams may escalate. TRULIC3011 (the ADR-0005\npurity gate) is a soundness floor inside the otherwise-overridable band 3.",
+          "docs": "Whether a diagnostic code accepts a trulic.json severity override.\nBand 1 (syntax) and band 2 (semantic) codes are locked — a program\neither parses and typechecks or it doesn't. Four band-2 codes are\ndeliberately overridable: TRULIC2051 (the examples-tier import\nboundary, #277) is a structural boundary an adopter may downgrade,\nTRULIC2030 (predicate-match exhaustiveness, #396) is an advisory warning\nover an undecidable domain that strict teams may escalate to an error,\nTRULIC2086 (redundant duplicate-variant match arm, #377) is a\nreachability warning strict teams may escalate, and TRULIC2102\n(value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030\nand carries the same advisory shape: the catch-all it asks for may be\ndead code under a narrowing the language cannot express. TRULIC3011\n(the ADR-0005 purity gate) is a soundness floor inside the\notherwise-overridable band 3.",
           "kind": "pure",
           "returns": "Boolean",
           "params": [
@@ -738,7 +1381,27 @@
                 {
                   "inputs": [
                     "2",
+                    "\"TRULIC2102\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "true"
+                  }
+                },
+                {
+                  "inputs": [
+                    "2",
                     "\"TRULIC2038\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "false"
+                  }
+                },
+                {
+                  "inputs": [
+                    "2",
+                    "\"TRULIC2101\""
                   ],
                   "expected": {
                     "kind": "equality",

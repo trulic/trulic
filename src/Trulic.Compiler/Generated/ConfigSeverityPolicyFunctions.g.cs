@@ -32,11 +32,11 @@ public static class ConfigSeverityPolicyFunctions
         #line 53 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         return token switch
         {
-            "error" => Trulic.Runtime.Verification.VerificationContext.WithBranch(6, 0, SeverityParse.Recognized(ConfigSeverity.Error)),
-            "warning" => Trulic.Runtime.Verification.VerificationContext.WithBranch(6, 1, SeverityParse.Recognized(ConfigSeverity.Warning)),
-            "info" => Trulic.Runtime.Verification.VerificationContext.WithBranch(6, 2, SeverityParse.Recognized(ConfigSeverity.Info)),
-            "none" => Trulic.Runtime.Verification.VerificationContext.WithBranch(6, 3, SeverityParse.Recognized(ConfigSeverity.Suppressed)),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(6, 4, SeverityParse.Unrecognized),
+            "error" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 0, SeverityParse.Recognized(ConfigSeverity.Error)),
+            "warning" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 1, SeverityParse.Recognized(ConfigSeverity.Warning)),
+            "info" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 2, SeverityParse.Recognized(ConfigSeverity.Info)),
+            "none" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 3, SeverityParse.Recognized(ConfigSeverity.Suppressed)),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 4, SeverityParse.Unrecognized),
         };
         #line default
     }
@@ -63,9 +63,9 @@ public static class ConfigSeverityPolicyFunctions
         #line 73 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         return o switch
         {
-            ConfigSeverity.Variants.Error => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 0, RenderedSeverity.Error),
-            ConfigSeverity.Variants.Warning => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 1, RenderedSeverity.Warning),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(7, 2, RenderedSeverity.Info),
+            ConfigSeverity.Variants.Error => Trulic.Runtime.Verification.VerificationContext.WithBranch(11, 0, RenderedSeverity.Error),
+            ConfigSeverity.Variants.Warning => Trulic.Runtime.Verification.VerificationContext.WithBranch(11, 1, RenderedSeverity.Warning),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(11, 2, RenderedSeverity.Info),
         };
         #line default
     }
@@ -90,8 +90,8 @@ public static class ConfigSeverityPolicyFunctions
         #line 89 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         return o switch
         {
-            ConfigSeverity.Variants.Suppressed => Trulic.Runtime.Verification.VerificationContext.WithBranch(8, 0, OverrideEffect.Dropped),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(8, 1, OverrideEffect.Adjusted(RenderSeverity(o))),
+            ConfigSeverity.Variants.Suppressed => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 0, OverrideEffect.Dropped),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(12, 1, OverrideEffect.Adjusted(RenderSeverity(o))),
         };
         #line default
     }
@@ -99,14 +99,18 @@ public static class ConfigSeverityPolicyFunctions
     /// <summary>
     /// Whether a diagnostic code accepts a trulic.json severity override.
     /// Band 1 (syntax) and band 2 (semantic) codes are locked — a program
-    /// either parses and typechecks or it doesn&apos;t. Three band-2 codes are
+    /// either parses and typechecks or it doesn&apos;t. Four band-2 codes are
     /// deliberately overridable: TRULIC2051 (the examples-tier import
     /// boundary, #277) is a structural boundary an adopter may downgrade,
     /// TRULIC2030 (predicate-match exhaustiveness, #396) is an advisory warning
     /// over an undecidable domain that strict teams may escalate to an error,
-    /// and TRULIC2086 (redundant duplicate-variant match arm, #377) is a
-    /// reachability warning strict teams may escalate. TRULIC3011 (the ADR-0005
-    /// purity gate) is a soundness floor inside the otherwise-overridable band 3.
+    /// TRULIC2086 (redundant duplicate-variant match arm, #377) is a
+    /// reachability warning strict teams may escalate, and TRULIC2102
+    /// (value-match exhaustiveness, #599) is the literal-arm half of TRULIC2030
+    /// and carries the same advisory shape: the catch-all it asks for may be
+    /// dead code under a narrowing the language cannot express. TRULIC3011
+    /// (the ADR-0005 purity gate) is a soundness floor inside the
+    /// otherwise-overridable band 3.
     /// </summary>
     /// <remarks>
     /// <para><strong>Verified behavior:</strong></para>
@@ -115,7 +119,9 @@ public static class ConfigSeverityPolicyFunctions
     ///   <item><description>Override bands: (2, &quot;TRULIC2030&quot;) == true</description></item>
     ///   <item><description>Override bands: (2, &quot;TRULIC2051&quot;) == true</description></item>
     ///   <item><description>Override bands: (2, &quot;TRULIC2086&quot;) == true</description></item>
+    ///   <item><description>Override bands: (2, &quot;TRULIC2102&quot;) == true</description></item>
     ///   <item><description>Override bands: (2, &quot;TRULIC2038&quot;) == false</description></item>
+    ///   <item><description>Override bands: (2, &quot;TRULIC2101&quot;) == false</description></item>
     ///   <item><description>Override bands: (3, &quot;TRULIC3011&quot;) == false</description></item>
     ///   <item><description>Override bands: (3, &quot;TRULIC3005&quot;) == true</description></item>
     ///   <item><description>Override bands: (9, &quot;TRULIC9001&quot;) == true</description></item>
@@ -128,16 +134,17 @@ public static class ConfigSeverityPolicyFunctions
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "band", band);
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "code", code);
-        #line 117 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
+        #line 123 "src/Trulic.Compiler/Config/ConfigSeverityPolicy.trulic"
         return (band, code) switch
         {
-            (1, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 0, false),
-            (2, "TRULIC2030") => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 1, true),
-            (2, "TRULIC2051") => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 2, true),
-            (2, "TRULIC2086") => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 3, true),
-            (2, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 4, false),
-            (_, "TRULIC3011") => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 5, false),
-            (_, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 6, true),
+            (1, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(13, 0, false),
+            (2, "TRULIC2030") => Trulic.Runtime.Verification.VerificationContext.WithBranch(13, 1, true),
+            (2, "TRULIC2051") => Trulic.Runtime.Verification.VerificationContext.WithBranch(13, 2, true),
+            (2, "TRULIC2086") => Trulic.Runtime.Verification.VerificationContext.WithBranch(13, 3, true),
+            (2, "TRULIC2102") => Trulic.Runtime.Verification.VerificationContext.WithBranch(13, 4, true),
+            (2, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(13, 5, false),
+            (_, "TRULIC3011") => Trulic.Runtime.Verification.VerificationContext.WithBranch(13, 6, false),
+            (_, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(13, 7, true),
         };
         #line default
     }

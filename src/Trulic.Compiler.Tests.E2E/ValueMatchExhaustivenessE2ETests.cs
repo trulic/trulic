@@ -1,0 +1,198 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// The pipeline tier for TRULIC2101 (#642) and TRULIC2102 (#599), preferred over
+/// an analyzer-level assertion because both codes make a claim about what the
+/// EMITTED code does, and only running it settles that.
+/// <list type="bullet">
+///   <item><description>The <b>throw</b> TRULIC2102 warns about is executed: the
+///   warned program still compiles (the code is a band-2 overridable warning),
+///   and calling it with an uncovered value raises
+///   <c>InvalidOperationException("Non-exhaustive match")</c>. Without this the
+///   warning would be an unverified claim about run-time behaviour.</description></item>
+///   <item><description>The program TRULIC2102 stays silent on is EXECUTED to the
+///   right values, so "silent" is not confused with "silently
+///   broken".</description></item>
+///   <item><description>TRULIC2101 replaces a Roslyn CS0029; the fixture that
+///   used to produce it is asserted to be refused at ANALYSIS, before any C# is
+///   emitted.</description></item>
+/// </list>
+/// </summary>
+public class ValueMatchExhaustivenessE2ETests
+{
+    /// <summary>
+    /// Legal-but-warned and legal-and-silent programs in ONE module, so the
+    /// executed values and the diagnostic set come from the same compilation.
+    /// </summary>
+    private const string WarnedSource = """
+        module Test.ValueExh
+
+        // TRULIC2102 fires here. The program is still legal — the code is
+        // overridable — and the emitted switch carries the synthesised fallback
+        // the warning is about.
+        pure Name(n: Integer): String
+          verify "the listed values" {
+            (1) == "one"
+            (2) == "two"
+          }
+        {
+          return match n {
+            1 => "one"
+            2 => "two"
+          };
+        }
+
+        // The silence twin, identical but for the catch-all. Executed, so
+        // "TRULIC2102 stayed quiet" is paired with "and the program is right".
+        pure SafeName(n: Integer): String
+          verify "the catch-all" {
+            (1) == "one"
+            (9) == "many"
+          }
+        {
+          return match n {
+            1 => "one"
+            2 => "two"
+            _ => "many"
+          };
+        }
+
+        // A Boolean subject closed by its two values, with no wildcard at all.
+        // The rule must stay silent AND the function must compute correctly.
+        pure Flip(b: Boolean): Integer
+          verify "both values" {
+            (true) == 1
+            (false) == 2
+          }
+        {
+          return match b {
+            true => 1
+            false => 2
+          };
+        }
+        """;
+
+    private static (Type Functions, System.Collections.Generic.IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> Diagnostics)
+        CompileAndLoad(string source, string typeName)
+    {
+        var module = TrulicParser.Parse(source);
+        var analysis = SemanticAnalyzer.Analyze([module]);
+        var errors = analysis.Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "The fixture must be analysis-clean before it is emitted — production aborts on "
+            + "analysis errors before any verify phase runs:\n"
+            + string.Join(Environment.NewLine, errors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        Assert.NotEmpty(emitted);
+
+        var compilation = CSharpCompilation.Create(
+            "ValueExh_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var peStream = new MemoryStream();
+        var result = compilation.Emit(peStream);
+        Assert.True(result.Success,
+            "Emitted code failed to compile:\n" + string.Join(
+                Environment.NewLine,
+                result.Diagnostics
+                    .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+                    .Select(d => $"  {d.Id} {d.Location}: {d.GetMessage()}")));
+
+        var assembly = Assembly.Load(peStream.ToArray());
+        var functions = assembly.GetType(typeName);
+        Assert.NotNull(functions);
+        return (functions!, analysis.Diagnostics);
+    }
+
+    private static object? Call(Type functions, string name, params object[] args)
+    {
+        var method = functions.GetMethod(name, BindingFlags.Public | BindingFlags.Static);
+        Assert.True(method is not null, $"{name} was not emitted.");
+        return method!.Invoke(null, args);
+    }
+
+    [Fact]
+    public void TheWarnedMatch_ActuallyThrowsOnAnUncoveredValue()
+    {
+        var (functions, diagnostics) = CompileAndLoad(WarnedSource, "Test.ValueExh.ValueExhFunctions");
+
+        // Exactly one TRULIC2102, on `Name` — the silence twins draw none.
+        var warnings = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.NonExhaustiveValueMatch)
+            .ToList();
+        Assert.Single(warnings);
+        Assert.Equal(Trulic.Compiler.Diagnostics.DiagnosticSeverity.Warning, warnings[0].Severity);
+        Assert.Contains("match on 'n'", warnings[0].Message, StringComparison.Ordinal);
+
+        // The covered values still work…
+        Assert.Equal("one", Call(functions, "Name", 1L));
+        Assert.Equal("two", Call(functions, "Name", 2L));
+
+        // …and the uncovered one throws precisely what the warning says. The
+        // exception is what makes this a defect rather than a style note, so it
+        // is asserted by identity and message, not by "something threw".
+        var ex = Assert.Throws<TargetInvocationException>(
+            () => Call(functions, "Name", 3L));
+        var inner = Assert.IsType<InvalidOperationException>(ex.InnerException);
+        Assert.Equal("Non-exhaustive match", inner.Message);
+
+        // The silence twins compute correctly — "no warning" and "no defect".
+        Assert.Equal("one", Call(functions, "SafeName", 1L));
+        Assert.Equal("many", Call(functions, "SafeName", 7L));
+        Assert.Equal(1L, Call(functions, "Flip", true));
+        Assert.Equal(2L, Call(functions, "Flip", false));
+    }
+
+    [Fact]
+    public void IllTypedLiteralArm_IsRefusedAtAnalysis_BeforeAnyCSharpIsEmitted()
+    {
+        // #642's repro. Measured before the fix: `compile check` passed and
+        // `compile verify` reported two CS0029 conversion errors against
+        // generated C#. The fix moves the refusal into Trulic's own vocabulary —
+        // so this asserts the ANALYSIS refusal, and asserts that the Roslyn
+        // error it replaces is no longer how the author finds out.
+        var module = TrulicParser.Parse("""
+            module Test.IllTyped
+
+            pure Pick(n: Integer): Integer
+              verify "rows" {
+                (1) == 3
+                (2) == 3
+              }
+            {
+              return match n {
+                true => 1
+                false => 2
+                _ => 3
+              };
+            }
+            """);
+
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
+        var errors = diagnostics.Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error).ToList();
+
+        Assert.NotEmpty(errors);
+        Assert.All(errors, d => Assert.Equal(DiagnosticCodes.LiteralPatternTypeMismatch, d.Code));
+        Assert.Equal(2, errors.Count);
+
+        // The pipeline aborts here, so no C# is emitted for it — the CS0029 the
+        // author used to see is unreachable by construction now.
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.GeneratedCodeCompileFailure);
+    }
+}

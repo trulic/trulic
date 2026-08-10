@@ -1064,6 +1064,53 @@ public static class DiagnosticCodes
     /// </summary>
     public const string UnknownVariantPattern = "TRULIC2100";
 
+    /// <summary>
+    /// A <c>match</c> arm's LITERAL pattern belongs to a different scalar class
+    /// than the subject (#642) — <c>match n { true =&gt; … }</c> over an
+    /// <c>Integer</c>. The arm can never match. Before this code the program
+    /// passed <c>compile check</c> and failed only as a Roslyn conversion error
+    /// over generated C# the author never wrote (CS0029), which is not a
+    /// diagnostic anyone can map back to the arm.
+    /// <para>
+    /// SCOPE: positively determined on both sides. The subject contributes the
+    /// terminal type name its alias chain ends at — the same positive typing
+    /// TRULIC2097 requires — and the arm contributes its lexed literal kind.
+    /// Both reduce to a scalar class through the dogfooded
+    /// <c>MatchPatternPolicy</c> table, which declines whenever either side is
+    /// outside its closed vocabulary (a union-typed subject, the
+    /// <c>Date</c>/<c>Time</c>/<c>Uuid</c>/<c>Bytes</c> domains). Widening the
+    /// vocabulary can only turn a decline into an answer.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable: the alternative is uncompilable host
+    /// code, so a severity knob would only choose which compiler reports it.
+    /// </para>
+    /// </summary>
+    public const string LiteralPatternTypeMismatch = "TRULIC2101";
+
+    /// <summary>
+    /// A <c>match</c> that nothing closes and that no other rule reported (#599):
+    /// an unguarded literal match over an open domain
+    /// (<c>match n { 1 =&gt; …  2 =&gt; … }</c>), or a Boolean subject missing one
+    /// of its two values. An uncovered value reaches the fallback the emitter
+    /// synthesises and throws
+    /// <c>InvalidOperationException("Non-exhaustive match")</c> at run time.
+    /// <para>
+    /// WARNING, band-2 OVERRIDABLE — the fourth such code, and deliberately
+    /// shaped like TRULIC2030 rather than TRULIC2097. An author may know the
+    /// domain is narrowed by an upstream <c>check</c>; Trulic cannot express
+    /// that, so the <c>_</c> arm this asks for can be genuinely dead code, and a
+    /// hard error would refuse the program unsuppressably. Strict teams escalate
+    /// it in <c>trulic.json</c>.
+    /// </para>
+    /// <para>
+    /// A RESIDUAL: it fires only for a match TRULIC2030 / TRULIC2077 /
+    /// TRULIC2097 / TRULIC2101 did not already report, measured from the
+    /// diagnostic list rather than enumerated as a list of codes.
+    /// </para>
+    /// </summary>
+    public const string NonExhaustiveValueMatch = "TRULIC2102";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
