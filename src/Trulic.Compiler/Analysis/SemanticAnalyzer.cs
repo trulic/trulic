@@ -225,7 +225,8 @@ public sealed class SemanticAnalyzer
         // diagnostics off the names the author actually wrote.
         foreach (var module in modules)
         {
-            AddModuleDiagnostics(module.Name, UndefinedReferenceAnalyzer.Analyze(module, tables[module.Name]));
+            AddModuleDiagnostics(
+                module.Name, UndefinedReferenceAnalyzer.Analyze(module, tables[module.Name], modules));
         }
 
         // Phase 4: contract validation

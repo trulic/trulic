@@ -1,0 +1,21 @@
+module Snapshot.AliasChainLocal
+
+// Pins the chain conversions an alias-of-alias emits (#641). C# applies at
+// most one user-defined conversion, so `Public` needs an explicit
+// `Status -> Public` operator beyond the `Mid -> Public` one its direct base
+// already gives it, or the terminal union cannot reach a `Public` position.
+//
+// This fixture is the SILENCE side of the qualification rule: every hop is
+// LOCAL, so each conversion must be spelled BARE — no `global::` anywhere.
+// A substring assertion could not carry that claim, and the extra operator
+// per hop is exactly the drift a Contains-shaped pin would miss, so the whole
+// emitted text is the assertion here (round 4).
+
+union Status {
+    Draft
+    Active(Level: Integer)
+}
+
+type Mid: Status
+
+type Public: Mid

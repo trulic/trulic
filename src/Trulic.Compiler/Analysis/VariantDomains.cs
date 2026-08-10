@@ -719,10 +719,23 @@ internal static class VariantDomains
     /// </para>
     /// </summary>
     internal static bool BindsTypeName(
+        ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup) =>
+        TypeDeclaringModule(owner, name, moduleLookup) is not null;
+
+    /// <summary>
+    /// The module that DECLARES the type name <paramref name="name"/> within
+    /// <paramref name="owner"/>'s scope — its own declarations first, then its
+    /// direct imports with their selective lists honoured, exactly the
+    /// visibility <see cref="VisibleAlias"/> walks — or null when that scope
+    /// binds no such declaration (a built-in, or an unresolvable name).
+    /// <see cref="BindsTypeName"/> is this question collapsed to a Boolean;
+    /// they share one body so the two can never disagree about a scope.
+    /// </summary>
+    internal static ModuleDecl? TypeDeclaringModule(
         ModuleDecl owner, string name, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
         if (owner.Declarations.Any(d => DeclaredTypeName(d) == name))
-            return true;
+            return owner;
 
         foreach (var import in owner.Imports)
         {
@@ -732,10 +745,65 @@ internal static class VariantDomains
             if (import.TypeList.Count > 0 && !import.TypeList.Contains(name))
                 continue;
             if (imported.Declarations.Any(d => DeclaredTypeName(d) == name))
-                return true;
+                return imported;
         }
 
-        return false;
+        return null;
+    }
+
+    /// <summary>
+    /// The full base chain of the alias named <paramref name="aliasName"/>,
+    /// walked from <paramref name="declaringModule"/>'s scope with the owner's
+    /// termination and scope-continuation rules: the direct base first, then
+    /// each subsequent base resolved in the scope of the module that DECLARED
+    /// the alias just followed (#620), ending after the first non-alias base
+    /// (included) — or wherever a cycle or an unresolvable hop stops the walk,
+    /// with the chain reported as far as it went. Each entry carries the base's
+    /// <see cref="TypeRef"/> and the SCOPE it resolves in — the module that
+    /// declared the alias whose base it is — so a consumer can resolve every
+    /// component of the TypeRef (nested type arguments included) exactly where
+    /// the author wrote it, via <see cref="TypeDeclaringModule"/>.
+    /// <para>
+    /// Consumed by the alias-struct emitter (#641): C# never chains two
+    /// user-defined conversions, so <c>type Public: Mid</c> over
+    /// <c>type Mid: Status</c> converts <c>Status → Mid</c> and
+    /// <c>Mid → Public</c> but not <c>Status → Public</c>. The emitter closes
+    /// that gap with one conversion per chain entry, and needs each entry's
+    /// owner scope to namespace-qualify components the emitting module never
+    /// imported — head-only declaring-module reporting was measured wrong in
+    /// both round-2 faces (a bare foreign head bound a same-named local type;
+    /// a built-in generic head left its foreign ARGUMENT unqualified).
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyList<(TypeRef Base, ModuleDecl Scope)> AliasBaseChain(
+        string aliasName,
+        ModuleDecl declaringModule,
+        IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        var chain = new List<(TypeRef, ModuleDecl)>();
+
+        (object? Domain, TypeRef? AliasBase, string? DeclaringModule) Step(ModuleDecl scope, string name)
+        {
+            if (VisibleAlias(scope, name, moduleLookup) is not { } alias)
+                return (null, null, null);
+            // The base resolves in the scope of the module that DECLARED the
+            // alias just followed; record that scope so a consumer can resolve
+            // every component of the TypeRef where the author wrote it.
+            chain.Add((alias.Base, alias.Declaring));
+            return (null, alias.Base, alias.Declaring.Name);
+        }
+
+        ResolveThroughAliases<object>(
+            aliasName,
+            declaringModule.Name,
+            stepAtHome: name => Step(declaringModule, name),
+            stepInDeclaringModule: (name, scopeName) =>
+                moduleLookup.TryGetValue(scopeName, out var scope)
+                    ? Step(scope, name)
+                    : (null, null, null),
+            out _);
+
+        return chain;
     }
 
     /// <summary>The type name a declaration binds, or null when it binds none

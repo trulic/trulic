@@ -92,6 +92,7 @@ public class CodegenSnapshotTests
     [InlineData("projection-rejects")]
     [InlineData("projection-match")]
     [InlineData("alias-union-check")]
+    [InlineData("alias-chain-local")]
     [InlineData("transition-pattern-shadow")]
     [InlineData("transition-nested-pattern-shadow")]
     [InlineData("ufcs-emit-target")]

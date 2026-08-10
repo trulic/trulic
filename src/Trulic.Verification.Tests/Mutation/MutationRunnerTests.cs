@@ -262,6 +262,64 @@ public sealed class MutationRunnerTests : IDisposable
     }
 
     [Fact]
+    public void OracleClosure_RowWhoseRejectsSideNamesTheMutatedHelper_IsDisqualifiedAndCounted()
+    {
+        // Entanglement is judged over EVERY expression a row carries — the
+        // `rejects` payload included. The undefined-reference analyzer's
+        // value-reference restriction (#636 withholds a row's rejects form
+        // from `NonExecutableValueRoots`, because there a dotted name is an
+        // error NAME) must not leak into `ExpressionRootEnumerator.RootsOf`:
+        // for the oracle closure a rejects payload naming the mutated helper
+        // is a mirroring judge like any other, and the row is disqualified.
+        // Route's BODY calls Bump so its rows are candidate judges for Bump's
+        // variant (subject reach walks executable logic only — verify blocks
+        // are skipped by the Logic Hash surface); the rejects row's ONLY
+        // row-expression reference to Bump is its rejects payload.
+        const string source = """
+            module Probe.MutationRejectsEntangled
+
+            error RouteError {
+              Bad(Code: Integer)
+            }
+
+            pure Bump(n: Integer): Integer
+              verify "bumped" {
+                (3) == 4
+              }
+            {
+              return n + 1;
+            }
+
+            pure Route(n: Integer): Integer
+              rejects RouteError
+              check n >= 0 rejects RouteError.Bad(n)
+              verify "route" {
+                (0) == 0
+                (-1) rejects RouteError.Bad(Bump(-2))
+              }
+            {
+              return Bump(n) - 1;
+            }
+            """;
+        var baseline = Baseline(source);
+        Assert.Equal(0, baseline.RefusedVerifyRowCount);
+        Assert.Equal(3, baseline.EffectiveOracleSize);
+        using var runner = new MutationRunner();
+        var report = runner.Run(baseline);
+
+        // Bump's `+` variant: Bump's own row is the test and stays (and
+        // fails: 3 - 1 != 4); Route's `(0) == 0` row carries no Bump
+        // reference and stays; Route's rejects row names Bump ONLY inside
+        // its rejects payload and is disqualified.
+        var bumpVariant = Assert.Single(
+            report.Variants,
+            v => v.Variant.TargetFqn == "Probe.MutationRejectsEntangled.Bump");
+        Assert.Equal(1, bumpVariant.DisqualifiedRowCount);
+        Assert.Equal(2, bumpVariant.OracleRowCount);
+        Assert.Equal(MutationVariantOutcome.DistinguishedByRowFailure, bumpVariant.Outcome);
+    }
+
+    [Fact]
     public void OracleClosure_EveryEntitledRowEntangled_ClassifiesNoIndependentOracle()
     {
         // Wallet has no rows of its own (no transitions), and the only row
