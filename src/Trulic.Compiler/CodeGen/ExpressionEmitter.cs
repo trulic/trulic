@@ -319,6 +319,109 @@ public static class ExpressionEmitter
         _constructFieldTypes = fieldsByTypeName;
 
     /// <summary>
+    /// The type aliases the emitting module DECLARES ITSELF, keyed by simple
+    /// name, holding the base type as WRITTEN — one hop, not the terminal. The
+    /// chain walk below is the only consumer, and it needs the intermediate
+    /// hops: an alias emits an implicit conversion from its IMMEDIATE base
+    /// only, and C# never chains user-defined conversions, so a value entering
+    /// a two-hop chain needs the hops spelled out (#645).
+    /// <para>Module-LOCAL, not visible-scope, and that is the whole safety
+    /// argument. Writing a hop out is a claim that the spelling denotes that
+    /// declaration at the emission site; for a local declaration it does, by
+    /// construction. A name-keyed index over imports (or the project) answers
+    /// for whichever module won the key — which is how a consumer's own
+    /// unrelated <c>Bit</c> got spliced into an imported chain, and how an
+    /// UNIMPORTED module's deeper <c>Amount</c> made the emitter name a type
+    /// nothing brings into scope. An imported chain therefore declines here and
+    /// keeps #630's CS1503; it needs the identity-keyed index and its per-hop
+    /// owners, which is owner-level work.</para>
+    /// <para>Set per emit by <see cref="CSharpEmitter"/> and
+    /// <see cref="ManifestEmitter"/>; <c>null</c> (isolated emitter tests)
+    /// leaves every target a non-alias.</para>
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<string, TypeRef>? _aliasBases;
+
+    /// <summary>Sets (or clears) the visible type-alias registry.</summary>
+    public static void SetAliasBases(IReadOnlyDictionary<string, TypeRef>? aliasBases) =>
+        _aliasBases = aliasBases;
+
+    /// <summary>Indexes every type alias declared by <paramref name="modules"/>
+    /// by simple name, first declaration winning on a collision.</summary>
+    public static IReadOnlyDictionary<string, TypeRef> BuildAliasBases(IEnumerable<ModuleDecl> modules)
+    {
+        var bases = new Dictionary<string, TypeRef>(StringComparer.Ordinal);
+        foreach (var m in modules)
+            foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
+                if (!bases.ContainsKey(alias.Name))
+                    bases[alias.Name] = alias.BaseType;
+        return bases;
+    }
+
+    /// <summary>
+    /// The alias hops <paramref name="target"/> stands on, starting with
+    /// <paramref name="target"/> itself and ending at the first type
+    /// <paramref name="aliasBases"/> does not rename. A non-alias yields a
+    /// single element, a one-hop alias two, a two-hop chain three.
+    /// <para>The walk owns termination: it stops on a name it has already
+    /// visited, so a malformed <c>type A: B; type B: A</c> ends rather than
+    /// spinning, and on an empty name, which names nothing to continue
+    /// into.</para>
+    /// <para>
+    /// <b>No element repeats.</b> Bounding the walk is not enough: a hop is
+    /// appended before the guard sees it, so a cycle used to END on the repeat
+    /// — <c>[A, B, A]</c> — and the terminal is precisely what
+    /// <see cref="EmitCoerced"/> RECURSES on. A bounded walk feeding an
+    /// unbounded recursion is a StackOverflowException, which .NET makes
+    /// uncatchable, so a cyclic alias killed the source generator, the CLI or
+    /// the language server outright. The repeat is dropped instead: what a
+    /// cycle has is no terminal, and the honest chain is the prefix before it.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyList<TypeRef> AliasChain(
+        TypeRef target, IReadOnlyDictionary<string, TypeRef> aliasBases)
+    {
+        var chain = new List<TypeRef> { target };
+        var seen = new HashSet<string>(StringComparer.Ordinal) { target.Name };
+        var current = target;
+        while (!string.IsNullOrEmpty(current.Name)
+               && aliasBases.TryGetValue(current.Name, out var next))
+        {
+            // Appended only once it is known NOT to close a cycle, so the
+            // returned list can never end where it has already been.
+            if (string.IsNullOrEmpty(next.Name) || !seen.Add(next.Name))
+                break;
+            chain.Add(next);
+            current = next;
+        }
+        return chain;
+    }
+
+    /// <summary>The alias hops above <paramref name="target"/> against the
+    /// registry set for this emit; a single element when no registry is
+    /// set.</summary>
+    private static IReadOnlyList<TypeRef> AliasChain(TypeRef target) =>
+        _aliasBases is null ? [target] : AliasChain(target, _aliasBases);
+
+    /// <summary>
+    /// Wraps <paramref name="expr"/> in the INTERMEDIATE hops of
+    /// <paramref name="declaredType"/>'s alias chain, so an explicit cast to
+    /// the chain's terminal primitive compiles: <c>(bool)((Bit)(x))</c> where
+    /// <c>x</c> is a <c>Flag</c>. The mirror of the coercion in
+    /// <see cref="EmitCoerced"/> — one relation, the other direction — and a
+    /// no-op for a non-alias or a one-hop alias, which convert in one step
+    /// (#645).
+    /// </summary>
+    public static string EmitAliasHopsDown(string expr, TypeRef? declaredType)
+    {
+        if (declaredType is null) return expr;
+        var chain = AliasChain(declaredType);
+        for (var i = 1; i < chain.Count - 1; i++)
+            expr = $"({CommonEmitter.ResolveType(chain[i])})({expr})";
+        return expr;
+    }
+
+    /// <summary>
     /// Clears the ThreadStatic construct-field and variant registries, releasing
     /// the module AST they hold. Called by <see cref="CodeGenPipeline.EmitProject"/>
     /// once a whole-project emit finishes — the registries are a cross-<c>Emit</c>
@@ -329,8 +432,13 @@ public static class ExpressionEmitter
     {
         _constructFieldTypes = null;
         _variantFactories = null;
+        _variantCalls = null;
         _ambiguousBareVariantNames = null;
         _importedTypesByQualifier = null;
+        _calleeCapabilities = null;
+        _enclosingCapabilities = null;
+        _calleeParams = null;
+        _aliasBases = null;
     }
 
     /// <summary>Test hook: true when both AST-holding registries are cleared.</summary>
@@ -355,10 +463,150 @@ public static class ExpressionEmitter
     [System.ThreadStatic]
     private static IReadOnlyDictionary<string, VariantFactory>? _variantFactories;
 
+    /// <summary>
+    /// The capabilities each <c>contextual</c> callee in view declares
+    /// (ADR-0011). <c>FunctionEmitter</c> appends one required parameter per
+    /// declared capability, so a call site that emits the written arguments
+    /// alone is a C# call with too few arguments — CS7036 on a program the
+    /// analyzer accepts (#655).
+    /// <para>
+    /// Scoped to what the emitting module can SEE, not to the project: a
+    /// name-keyed index ORed across every module is what #602 review round 26
+    /// removed from the callee-emits map. Two same-named functions both visible
+    /// is rejected as ambiguous (TRULIC2003) before emit, so a first-wins map
+    /// over one module's visible scope answers for the declaration the call
+    /// actually resolves to.
+    /// </para>
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<string, IReadOnlyList<string>>? _calleeCapabilities;
+
+    /// <summary>
+    /// The capabilities the ENCLOSING function declares — the only capability
+    /// names that exist as parameters at this call site. Threading one the
+    /// caller does not hold would emit an identifier nothing binds, so a callee
+    /// needing a capability the caller lacks is left alone. That program has no
+    /// diagnostic today and keeps its CS7036; see the PR body.
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyCollection<string>? _enclosingCapabilities;
+
+    /// <summary>Sets (or clears) the capability threading context for one
+    /// function body.</summary>
+    public static void SetCapabilityContext(
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities,
+        IReadOnlyCollection<string>? enclosingCapabilities)
+    {
+        _calleeCapabilities = calleeCapabilities;
+        _enclosingCapabilities = enclosingCapabilities;
+    }
+
+    /// <summary>
+    /// The declared parameter list of every callable in view, keyed by name —
+    /// the coercion targets for a body call's arguments. A call argument used
+    /// to be emitted through the untargeted <see cref="Emit"/>, so an
+    /// all-integer-literal list took <see cref="EmitList"/>'s <c>long</c> pin
+    /// against a <c>List&lt;Int32&gt;</c> parameter (CS1503 on an
+    /// analysis-clean program); the declared type routes it through the SAME
+    /// <see cref="EmitCoerced"/> targeted path a verify row's inputs and a
+    /// construct's fields already use. First declaration wins on a name
+    /// collision, matching <see cref="_calleeCapabilities"/> — two same-named
+    /// visible functions are already TRULIC2003 before emit.
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<string, IReadOnlyList<Ast.ParamDecl>>? _calleeParams;
+
+    /// <summary>Sets (or clears) the callee parameter registry used to coerce
+    /// call arguments to the callee's declared parameter types.</summary>
+    public static void SetCalleeParams(
+        IReadOnlyDictionary<string, IReadOnlyList<Ast.ParamDecl>>? calleeParams) =>
+        _calleeParams = calleeParams;
+
+    /// <summary>Builds the callee parameter registry from every function in
+    /// <paramref name="scope"/> (the module first, then its imports),
+    /// first-declaration-wins.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<Ast.ParamDecl>> BuildCalleeParams(
+        IEnumerable<Ast.FunctionDecl> scope)
+    {
+        var map = new Dictionary<string, IReadOnlyList<Ast.ParamDecl>>(StringComparer.Ordinal);
+        foreach (var fn in scope)
+        {
+            if (!map.ContainsKey(fn.Name))
+                map[fn.Name] = fn.Params;
+        }
+        return map;
+    }
+
+    /// <summary>
+    /// The capability arguments a call to <paramref name="calleeName"/> must
+    /// carry, or an empty list when it needs none — or when the enclosing
+    /// function cannot supply them all, which is a decline rather than a
+    /// partial thread.
+    /// </summary>
+    private static IReadOnlyList<string> CapabilityArgumentsFor(
+        Ast.AstNode target, string calleeName)
+    {
+        if (_calleeCapabilities is null
+            || !_calleeCapabilities.TryGetValue(calleeName, out var required)
+            || required.Count == 0)
+            return System.Array.Empty<string>();
+
+        // A variant CONSTRUCTION is not a call and takes no capability
+        // arguments — but that question belongs to
+        // <see cref="Analysis.VariantConstructionAnalyzer"/>, which already
+        // resolves it correctly, and not to a name test over the bare-name
+        // registry. `_variantFactories.ContainsKey(calleeName)` answers "some
+        // visible variant is spelled that way", which is true of every
+        // COLLISION: a `contextual Read(…)` alongside a `union Signal { Read }`
+        // is a real call the shadowing rule binds to the function, and
+        // suppressing its capability arguments reintroduced the CS7036 #655
+        // removed. The owner separates the two by target SHAPE — qualified
+        // `Signal.Read(…)` is the construction, bare `Read(…)` under a
+        // same-named function is not.
+        if (_variantCalls is not null && _variantCalls.IsVariantConstruction(target))
+            return System.Array.Empty<string>();
+
+        var available = _enclosingCapabilities;
+        if (available is null)
+            return System.Array.Empty<string>();
+        foreach (var cap in required)
+            if (!available.Contains(cap))
+                return System.Array.Empty<string>();
+
+        return required;
+    }
+
     /// <summary>Sets (or clears) the variant registry used to lower named-record
     /// variant construction to the emitted factory call.</summary>
     public static void SetVariantFactories(IReadOnlyDictionary<string, VariantFactory>? variants) =>
         _variantFactories = variants;
+
+    /// <summary>
+    /// The owner's answer to "is this call target a variant construction?" —
+    /// see <see cref="CapabilityArgumentsFor"/>. Registered with the factory
+    /// registry by <see cref="SetVariantScope"/> so the two can never be built
+    /// from different module sets.
+    /// </summary>
+    [System.ThreadStatic]
+    private static Analysis.VariantConstructionAnalyzer.VariantCallResolver? _variantCalls;
+
+    /// <summary>
+    /// Registers one module's variant scope — <paramref name="scope"/> is the
+    /// module followed by the modules it imports. Both the factory registry
+    /// (which lowers a construction) and the call resolver (which decides
+    /// whether a target IS one) come from this single list, so an emit can
+    /// never have one without the other. Returns the variant-domain index it
+    /// built, so a caller with a further consumer of the SAME scope (the
+    /// sibling-call qualifier's context) reads this one instead of building a
+    /// second index that could drift.
+    /// </summary>
+    internal static Analysis.VariantDomainIndex SetVariantScope(IReadOnlyList<Ast.ModuleDecl> scope)
+    {
+        var index = Analysis.VariantDomains.BuildIndex(scope);
+        SetVariantFactories(BuildVariantFactories(index));
+        _variantCalls = Analysis.VariantConstructionAnalyzer.BuildCallResolver(scope);
+        return index;
+    }
 
     /// <summary>
     /// Bare variant names declared by MORE than one visible union — the names
@@ -595,12 +843,35 @@ public static class ExpressionEmitter
     /// so an empty literal compiles and integer elements land at the declared
     /// width — #502). Date/time parses pass <c>InvariantCulture</c> so the
     /// same source produces the same instant on every machine locale (#471).
-    /// Constrained aliases need no coercion here — they carry an implicit
-    /// conversion from their base type.
+    /// <para>A ONE-hop alias needs no coercion — it carries an implicit
+    /// conversion from its base type. A CHAIN does: <c>type Bit: Boolean; type
+    /// Flag: Bit</c> emits a conversion from <c>Bit</c> on <c>Flag</c> and one
+    /// from <c>bool</c> on <c>Bit</c>, and C# never chains user-defined
+    /// conversions — so a <c>bool</c> literal reaching a <c>Flag</c> target is
+    /// CS1503 (#645). The hops are spelled out as explicit casts around the
+    /// value coerced to the chain's terminal type.</para>
     /// </summary>
     public static string EmitCoerced(AstNode value, TypeRef? targetType, bool typeUntypedNone = false)
     {
         const string Invariant = "System.Globalization.CultureInfo.InvariantCulture";
+        // Applied without typing the VALUE, which this method cannot do — and
+        // it does not need to. Every hop's conversion is emitted in both
+        // directions (`Flag`→`Bit` and `Bit`→`Flag`), so writing the hops out
+        // is conversion-preserving whatever the value already is: a terminal
+        // value converts up, a value already at some hop converts down to the
+        // next and back. The claim the cast list makes is about the TARGET's
+        // chain, not about the value.
+        if (targetType is not null && AliasChain(targetType) is { Count: > 2 } chain)
+        {
+            // Outermost-first: `(Flag)((Bit)(<terminal>))`. The outermost cast
+            // is redundant in a target-typed position and required in an
+            // inferred one (a manifest's `var __expected = …`), so it is
+            // always written.
+            var coerced = EmitCoerced(value, chain[chain.Count - 1], typeUntypedNone);
+            for (var i = chain.Count - 2; i >= 0; i--)
+                coerced = $"({CommonEmitter.ResolveType(chain[i])})({coerced})";
+            return coerced;
+        }
         if (targetType is not null && value is LiteralExpr { Kind: LiteralKind.String } strLit)
         {
             switch (targetType.Name)
@@ -1212,6 +1483,60 @@ public static class ExpressionEmitter
         {
             var obj = target.Substring(0, target.Length - ".split".Length);
             return $"((string)({obj})).Split({args})";
+        }
+
+        // A `contextual` callee carries one required parameter per declared
+        // capability, and the caller holds each of them as a parameter of the
+        // same name. The manifest emitter has threaded these since capabilities
+        // existed; an ordinary body call did not, so the two call paths
+        // disagreed about the same signature (#655).
+        var calleeName = call.Target switch
+        {
+            IdentifierExpr id => id.Name,
+            QualifiedIdentifierExpr { Parts.Count: >= 1 } q => q.Parts[q.Parts.Count - 1],
+            // The UFCS spelling of the same call. A contextual callee is NOT
+            // lowered — it emits as an extension method, which is why round 19
+            // moved the purity filter to the lowering site — so `s.Read()`
+            // reaches here as a member access and needs the identical threading.
+            // Every intrinsic and collection form has already returned above, so
+            // a member-access target that survives to this point is a call to a
+            // named function.
+            MemberAccessExpr member => member.MemberName,
+            _ => null,
+        };
+        if (calleeName is not null)
+        {
+            // Coerce each written argument to the callee's DECLARED parameter
+            // type — the same EmitCoerced targeted path a verify row's inputs
+            // and a construct's fields use, so an all-integer-literal list
+            // against a List<Int32>/List<Decimal> parameter pins the declared
+            // element width instead of EmitList's untargeted long (CS1503).
+            // Positively determined only: the callee must be in the visible
+            // registry, the target must not be a variant construction (same
+            // owner-resolved guard the capability threading uses — a factory
+            // argument's type is the VARIANT's business, handled by its own
+            // lowering), and an argument past the declared arity keeps the
+            // untargeted emit. An unlowered UFCS spelling (`s.Read(x)`, a
+            // member-access target) maps its written arguments one parameter
+            // over — the receiver IS params[0].
+            if (_calleeParams is not null
+                && _calleeParams.TryGetValue(calleeName, out var declaredParams)
+                && !(_variantCalls is not null && _variantCalls.IsVariantConstruction(call.Target)))
+            {
+                var offset = call.Target is MemberAccessExpr ? 1 : 0;
+                args = string.Join(", ", call.Arguments.Select((a, i) =>
+                    i + offset < declaredParams.Count
+                        ? EmitCoerced(a, declaredParams[i + offset].Type)
+                        : Emit(a)));
+            }
+
+            var capabilities = CapabilityArgumentsFor(call.Target, calleeName);
+            if (capabilities.Count > 0)
+            {
+                var capArgs = string.Join(", ",
+                    capabilities.Select(CommonEmitter.CapabilityReference));
+                args = string.IsNullOrEmpty(args) ? capArgs : $"{args}, {capArgs}";
+            }
         }
 
         return $"{target}({args})";

@@ -503,6 +503,7 @@ public class EmittedCodeExecutionTests
         Assert.Equal(2, (int)cafe!.Invoke(null, new object[] { 1 })!);
     }
 
+
     private static MethodInfo LoadFunction(string source, string functionsTypeName, string methodName)
     {
         var assembly = LoadAssembly(source);

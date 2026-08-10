@@ -67,9 +67,55 @@ public static class ManifestEmitter
         IReadOnlyList<ModuleDecl> importedModules,
         string sourceFile = "",
         TrulicProjectConfig? config = null,
-        IReadOnlyDictionary<string, ulong>? precomputedTargetHashes = null)
+        IReadOnlyDictionary<string, ulong>? precomputedTargetHashes = null,
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null)
     {
-        module = UfcsRewriter.RewriteModule(module);
+        // The rewrite scope is the IMPORT CLOSURE, not this module alone
+        // (#638 review G1). Every other index below is already built from
+        // `importedModules`; the rewrite was the one that was not, and it is
+        // where two of the emitted verify rows' answers are computed — the
+        // Boolean-subject annotation (through the visible-alias index) and
+        // variant pattern qualification (through `_unionVariants`). Starved of
+        // the closure, a row matching an imported Boolean alias got the
+        // fallback #602 removes (CS9135/CS8510) and a row matching an imported
+        // union emitted bare patterns (CS0103) — both on programs
+        // `compile check` accepts.
+        //
+        // `module` is prepended when absent so the scope always contains the
+        // module being rewritten: `BuildCalleeEmits` keys by declaring module,
+        // and a set without this one leaves its own functions unanswered. When
+        // there are no imports the scope is null, which is exactly today's
+        // single-module behaviour — snapshot output is unchanged there.
+        var rewriteScope = importedModules.Count == 0
+            ? null
+            : importedModules.Any(m => ReferenceEquals(m, module))
+                ? importedModules
+                : [module, .. importedModules];
+        // One lookup over the rewrite scope, shared by the rewrite, the
+        // qualifier registry, the callee-parameter registry and the emit
+        // inference below (#602 review round 28).
+        var importLookup = rewriteScope is null
+            ? null
+            : CSharpEmitter.BuildModuleLookup(rewriteScope);
+        // A row may CALL an imported function, and an imported function emits
+        // as a static method on the declaring module's functions class — so the
+        // row's bare `Take(…)` needs the same cross-module qualification the
+        // domain path applies. Without it the emitted manifest names a symbol
+        // nothing binds (CS0103), which is why no verify row could call across
+        // a module boundary at all.
+        var (importedFunctionClasses, aliasQualifiedFunctionClasses) =
+            CSharpEmitter.BuildCrossModuleFunctionContext(
+                module, rewriteScope, importLookup, config);
+        module = UfcsRewriter.RewriteModule(
+            module,
+            allModules: rewriteScope,
+            moduleLookup: importLookup,
+            importedFunctionClasses: importedFunctionClasses,
+            aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses,
+            // Precomputed by the whole-project orchestrator; the fallback runs
+            // an InferEmits per module over the set, which is project-wide work
+            // in a per-module method (ProjectWideWorkPlacementTests).
+            calleeEmits: calleeEmits);
 
         // The manifest is its own emission entry point (the source generator, and
         // the verification pipeline the LSP drives), so it must establish the
@@ -94,20 +140,42 @@ public static class ManifestEmitter
             }
         }
         ExpressionEmitter.SetConstructFieldTypes(fieldRegistry);
+        // #645: the module's own type aliases, for the same reason a verify row
+        // needs the field registry — a row's input is coerced to the
+        // parameter's declared type through the same EmitCoerced. Local only;
+        // see the registry's own remarks.
+        ExpressionEmitter.SetAliasBases(ExpressionEmitter.BuildAliasBases([module]));
+        // Declared parameter types of every VISIBLE callable, so a call NESTED
+        // inside a verify input/expected expression coerces its own arguments
+        // exactly as the row's top-level inputs are coerced (an
+        // all-integer-literal list against a List<Int32> parameter must pin
+        // the declared element width, not EmitList's untargeted long).
+        //
+        // Through `VisibleDeclarations` — the one visibility walk behind the
+        // field index, the alias scope and the imported-function index — and
+        // NOT over the whole project (#638 review G3). A project-wide
+        // first-wins map by simple name answers for a declaration this module
+        // cannot even call: two same-named functions in modules that are never
+        // co-imported never collide and so never trip TRULIC2003, and the
+        // arbitrary winner's parameter types then coerce a row's argument to
+        // the wrong shape — measured, `TrulicList.Of<decimal>` against a
+        // `List<Int32>` parameter (CS1503). `CSharpEmitter` already asks this
+        // walk for the same question; asking it here makes the two agree by
+        // construction instead of by comment.
+        ExpressionEmitter.SetCalleeParams(ExpressionEmitter.BuildCalleeParams(
+            UfcsRewriter.VisibleDeclarations(module, rewriteScope, importLookup)
+                .Select(v => v.Decl)
+                .OfType<FunctionDecl>()));
         // ADR-0013: named-record variant construction lowers to the emitted
         // factory call; register every visible union/error variant — via the
         // variant-domain owner (#613), so an error's effective variants (extern
         // faults, the injected InvalidState) resolve like declared ones.
-        var variantIndex = VariantDomains.BuildIndex([module, .. importedModules]);
-        ExpressionEmitter.SetVariantFactories(
-            ExpressionEmitter.BuildVariantFactories(variantIndex));
+        var variantIndex = ExpressionEmitter.SetVariantScope([module, .. importedModules]);
         // #593: the import-qualifier registry, for the same reason — a verify
         // block's `rejects L.OrderError.NotFound` reaches the emitted type test
         // through this entry point, not CSharpEmitter's.
         ExpressionEmitter.SetImportedTypesByQualifier(
-            ExpressionEmitter.BuildImportedTypesByQualifier(
-                module,
-                importedModules.Count > 0 ? CSharpEmitter.BuildModuleLookup(importedModules) : null));
+            ExpressionEmitter.BuildImportedTypesByQualifier(module, importLookup));
 
         // Which functions return DomainOutcome<T> (they emit, directly or
         // transitively). The verify Run body must unwrap that wrapper before
@@ -116,7 +184,7 @@ public static class ManifestEmitter
         // `(decimal)(__actual)` on a DomainOutcome and fails to compile (#501).
         // Computed on the (UFCS-rewritten) module + imports, matching how
         // CSharpEmitter/FunctionEmitter decide the emitted return shape.
-        var inferredEmits = IntentInferrer.InferEmits(module, importedModules);
+        var inferredEmits = IntentInferrer.InferEmits(module, importedModules, importLookup);
 
         var functions = module.Declarations.OfType<FunctionDecl>()
             .Where(f => f.VerifyBlocks.Count > 0).ToList();
@@ -476,8 +544,12 @@ public static class ManifestEmitter
         {
             var expectedCode = CoerceExpectation(expected.EqualityValue, func.ReturnType);
             var castType = LiteralCastType(expected.EqualityValue, func.ReturnType);
-            var actualCast = castType is not null ? $"({castType})(__actual)" : "(object?)__actual";
-            var expectedCast = castType is not null ? $"({castType})(__expected)" : "(object?)__expected";
+            var actualCast = castType is not null
+                ? $"({castType})({ExpressionEmitter.EmitAliasHopsDown("__actual", func.ReturnType)})"
+                : "(object?)__actual";
+            var expectedCast = castType is not null
+                ? $"({castType})({ExpressionEmitter.EmitAliasHopsDown("__expected", func.ReturnType)})"
+                : "(object?)__expected";
 
             sb.AppendLine($"                    var __expected = {expectedCode};");
             sb.AppendLine($"                    if (!System.Collections.Generic.EqualityComparer<{castType ?? "object?"}>.Default.Equals({actualCast}, {expectedCast}))");
@@ -541,8 +613,8 @@ public static class ManifestEmitter
                     string actualCast, expectedCast;
                     if (castType is not null)
                     {
-                        actualCast = $"({castType})({fieldAccess})";
-                        expectedCast = $"({castType})({expectedFieldCode})";
+                        actualCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(fieldAccess, fieldType)})";
+                        expectedCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedFieldCode, fieldType)})";
                     }
                     else
                     {
@@ -826,7 +898,7 @@ public static class ManifestEmitter
         // constrained-alias equality (e.g. Money over Decimal) where boxed
         // equality on object fails even when underlying values match.
         var castType = LiteralCastType(expectedValue, successType);
-        EmitComparisonOrEqualityCheck(sb, comparisonOp, castType, "__actual", "__expected");
+        EmitComparisonOrEqualityCheck(sb, comparisonOp, castType, "__actual", "__expected", successType);
     }
 
     /// <summary>Structural <c>byte[]</c> comparison for a verify row, rendering
@@ -859,27 +931,21 @@ public static class ManifestEmitter
     }
 
     /// <summary>Resolves every type-alias name visible from the module (its
-    /// own declarations plus its imports') to the underlying base type name,
-    /// following alias-of-alias chains with a cycle guard. Used to detect
-    /// alias-over-Bytes success types so verify equality compares
-    /// structurally.</summary>
+    /// own declarations plus its imports') to the underlying base type name.
+    /// Used to detect alias-over-Bytes success types so verify equality
+    /// compares structurally.
+    /// <para>The chain walk and its cycle guard belong to
+    /// <see cref="ExpressionEmitter.AliasChain(TypeRef, IReadOnlyDictionary{string, TypeRef})"/>
+    /// — the coercion in <c>EmitCoerced</c> needs the intermediate hops and
+    /// this needs only the terminal, and two walks over one relation is how
+    /// they come to disagree.</para></summary>
     private static Dictionary<string, string> BuildAliasBaseMap(
         ModuleDecl module, IReadOnlyList<ModuleDecl> importedModules)
     {
-        var direct = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var m in importedModules.Append(module))
-            foreach (var alias in m.Declarations.OfType<TypeAliasDecl>())
-                direct[alias.Name] = alias.BaseType.Name;
-
+        var direct = ExpressionEmitter.BuildAliasBases(importedModules.Prepend(module));
         var bases = new Dictionary<string, string>(StringComparer.Ordinal);
-        foreach (var name in direct.Keys)
-        {
-            var current = name;
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            while (direct.TryGetValue(current, out var next) && seen.Add(current))
-                current = next;
-            bases[name] = current;
-        }
+        foreach (var entry in direct)
+            bases[entry.Key] = ExpressionEmitter.AliasChain(entry.Value, direct)[^1].Name;
         return bases;
     }
 
@@ -894,10 +960,16 @@ public static class ManifestEmitter
     /// for the numeric / temporal types Trulic exposes today).
     /// </summary>
     private static void EmitComparisonOrEqualityCheck(
-        StringBuilder sb, string comparisonOp, string? castType, string actualVar, string expectedVar)
+        StringBuilder sb, string comparisonOp, string? castType, string actualVar, string expectedVar,
+        TypeRef? declaredType = null)
     {
-        var actualCast = castType is not null ? $"({castType})({actualVar})" : $"(object?){actualVar}";
-        var expectedCast = castType is not null ? $"({castType})({expectedVar})" : $"(object?){expectedVar}";
+        // Both sides carry the DECLARED type, so both take the same hops down
+        // an alias chain before the cast to the primitive (#645) — one hop
+        // converts implicitly, a chain does not.
+        var actualHops = ExpressionEmitter.EmitAliasHopsDown(actualVar, declaredType);
+        var expectedHops = ExpressionEmitter.EmitAliasHopsDown(expectedVar, declaredType);
+        var actualCast = castType is not null ? $"({castType})({actualHops})" : $"(object?){actualVar}";
+        var expectedCast = castType is not null ? $"({castType})({expectedHops})" : $"(object?){expectedVar}";
         var cmpType = castType ?? "object?";
 
         string condition = comparisonOp switch
@@ -1033,8 +1105,8 @@ public static class ManifestEmitter
                 string actualCast, expectedCast;
                 if (castType is not null)
                 {
-                    actualCast = $"({castType})({access})";
-                    expectedCast = $"({castType})({expectedCode})";
+                    actualCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(access, fieldType)})";
+                    expectedCast = $"({castType})({ExpressionEmitter.EmitAliasHopsDown(expectedCode, fieldType)})";
                 }
                 else
                 {

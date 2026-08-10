@@ -40,7 +40,8 @@ public static class CSharpEmitter
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
         HashSet<string>? eventUnionNames = null,
         TrulicProjectConfig? config = null,
-        string? sourceFile = null)
+        string? sourceFile = null,
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null)
     {
         // Deterministic per-emit temp naming (`__seqN`) — reset so golden output
         // does not depend on how many emits ran earlier on this thread (#465).
@@ -62,7 +63,13 @@ public static class CSharpEmitter
             moduleLookup: lookupForNamespaces,
             importedFunctionClasses: importedFunctionClasses,
             aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses,
-            csharpEmission: true);
+            csharpEmission: true,
+            // Precomputed by the whole-project orchestrator: the fallback runs
+            // BuildCalleeEmits over the module set — an InferEmits per module —
+            // which is project-wide work in a per-module method
+            // (ProjectWideWorkPlacementTests). Single-module callers (tests,
+            // snapshot harnesses) pass no set, so their fallback stays cheap.
+            calleeEmits: calleeEmits);
         // #596: a match-arm / table-row payload binding may legally shadow an
         // enclosing binding in Trulic, but a C# pattern variable cannot shadow
         // an enclosing local (CS0136) — rename the colliding binders for this
@@ -89,6 +96,12 @@ public static class CSharpEmitter
             }
         }
         ExpressionEmitter.SetConstructFieldTypes(constructFieldTypes);
+        // #645: register the module's OWN type aliases, so a value entering a
+        // multi-hop chain gets each hop's conversion spelled out. Local only —
+        // an intermediate hop is written into this module's file, and only a
+        // local declaration is guaranteed to be what that spelling denotes
+        // there.
+        ExpressionEmitter.SetAliasBases(ExpressionEmitter.BuildAliasBases([module]));
         // ADR-0013: register every union/error variant VISIBLE to this module —
         // itself plus its imports, not the whole project. Two modules can
         // legitimately declare a same-named union with a different payload order;
@@ -101,14 +114,26 @@ public static class CSharpEmitter
                 if (lookupForNamespaces.TryGetValue(import.ModulePath, out var imported)
                     && !ReferenceEquals(imported, module))
                     variantScopeModules.Add(imported);
-        ExpressionEmitter.SetVariantFactories(ExpressionEmitter.BuildVariantFactories(
-            VariantDomains.BuildIndex(variantScopeModules)));
+        ExpressionEmitter.SetVariantScope(variantScopeModules);
         // #593: an import qualifier (alias / module short name / full module
         // path) names a Trulic module, which has no C# counterpart — register
         // what each spelling brings into scope so a qualified reference lowers
         // to exactly what the unqualified spelling lowers to.
         ExpressionEmitter.SetImportedTypesByQualifier(
             ExpressionEmitter.BuildImportedTypesByQualifier(module, lookupForNamespaces));
+        // Declared parameter types of every callable in view, so a body call's
+        // arguments are coerced to the callee's declared types through the
+        // same EmitCoerced path verify inputs use — an all-integer-literal
+        // list against a List<Int32> parameter must pin the declared element
+        // width, not EmitList's untargeted long (CS1503). Registered before
+        // the entity/transition emission below: transition arrows and
+        // projection handlers make the same calls function bodies do. The
+        // visibility walk is the one the capability registry uses, handed the
+        // lookup this method already computed.
+        ExpressionEmitter.SetCalleeParams(ExpressionEmitter.BuildCalleeParams(
+            UfcsRewriter.VisibleDeclarations(module, allModules, lookupForNamespaces)
+                .Select(v => v.Decl)
+                .OfType<FunctionDecl>()));
 
         // The emit namespace (#306, ADR-0006): file-level `namespace` clause,
         // else trulic.json namespace_prefix, else the module name unchanged.
@@ -300,11 +325,31 @@ public static class CSharpEmitter
                 rejectingFunctions[f.Name] = CommonEmitter.ResolveType(effectiveRejects);
         }
 
+        // Capabilities each contextual callee this module can SEE declares
+        // (ADR-0011). Through the same visibility walk the analysis-side indexes
+        // use, so "which Read does this module resolve" has one answer; the
+        // module's own functions go in first, and first-wins keeps them ahead of
+        // an imported same-named one.
+        // The walk is handed `lookupForNamespaces` — the lookup this method
+        // already computed and every other index here reads. Passing `null`
+        // instead made the walk rebuild it, which is a whole-project build run
+        // once per module (#602 review round 28).
+        var calleeCapabilities = new Dictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
+        foreach (var (decl, _) in UfcsRewriter.VisibleDeclarations(module, allModules, lookupForNamespaces))
+        {
+            if (decl is FunctionDecl { Kind: FunctionKind.Contextual } contextual
+                && contextual.Capabilities.Count > 0
+                && !calleeCapabilities.ContainsKey(contextual.Name))
+            {
+                calleeCapabilities[contextual.Name] = contextual.Capabilities;
+            }
+        }
+
         // Emit functions as a static class per module
         if (functions.Count > 0)
         {
             // Infer emit types from function bodies and transitive calls
-            var inferredEmits = IntentInferrer.InferEmits(module, allModules);
+            var inferredEmits = IntentInferrer.InferEmits(module, allModules, lookupForNamespaces);
 
             var sb = new StringBuilder();
             var className = EmittedTypeNames.FunctionsClass(module.Name);
@@ -316,7 +361,8 @@ public static class CSharpEmitter
             sb.AppendLine("{");
             foreach (var decl in functions)
             {
-                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext, module.Name, sourceFile));
+                sb.Append(FunctionEmitter.Emit(decl, rejectingFunctions, inferredEmits, emitContext, module.Name, sourceFile,
+                    calleeCapabilities));
                 sb.AppendLine();
             }
             sb.AppendLine("}");
@@ -452,7 +498,7 @@ public static class CSharpEmitter
     /// path's last segment (matching the analyzer). Returns <c>(null, null)</c>
     /// when there is nothing to qualify.
     /// </summary>
-    private static (
+    internal static (
         IReadOnlyDictionary<string, string>? FunctionToClass,
         IReadOnlyDictionary<(string Alias, string Function), string>? AliasQualifiedToClass)
         BuildCrossModuleFunctionContext(
@@ -500,7 +546,11 @@ public static class CSharpEmitter
 
                 // The alias-qualified form names the module explicitly, so it
                 // is registered even when a local function shadows the name.
+                // Both spellings the author may write: the short name (or the
+                // explicit alias) and the FULL module path, which is a legal
+                // qualifier and previously reached emit unqualified (#650).
                 aliasQualifiedFunctionClasses[(alias, fn.Name)] = functionsClass;
+                aliasQualifiedFunctionClasses[(import.ModulePath, fn.Name)] = functionsClass;
 
                 if (!localFunctions.Contains(fn.Name))
                     importedFunctionClasses[fn.Name] = functionsClass;
