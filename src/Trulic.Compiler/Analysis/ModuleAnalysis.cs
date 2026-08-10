@@ -150,6 +150,13 @@ internal sealed class ModuleAnalysis
     // consumer refuses honestly rather than reason over the wrong domain (#603).
     private readonly IReadOnlyDictionary<string, string> _callReturnTypes;
 
+    // The BUILT-IN type names this module's scope rebinds to a declaration of
+    // its own (or one an import brings). A resolver that SYNTHESISES such a
+    // name — a comparison's `Boolean`, a literal's `Integer`, arithmetic's
+    // widened base — must decline here, because the name it would hand a
+    // consumer resolves to the union rather than the built-in (#640 round 5).
+    private readonly IReadOnlyCollection<string> _reboundBuiltInNames;
+
     private ModuleAnalysis(
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<string, TypeAliasDecl> aliases,
@@ -165,7 +172,8 @@ internal sealed class ModuleAnalysis
         IReadOnlyCollection<string> ambiguousAggregates,
         IReadOnlyCollection<string> declaredAggregates,
         IReadOnlyCollection<string> declaredNonAggregates,
-        IReadOnlyDictionary<string, string> callReturnTypes)
+        IReadOnlyDictionary<string, string> callReturnTypes,
+        IReadOnlyCollection<string> reboundBuiltInNames)
     {
         FunctionsByName = functions;
         AliasesByName = aliases;
@@ -182,6 +190,7 @@ internal sealed class ModuleAnalysis
         _declaredAggregates = declaredAggregates;
         _declaredNonAggregates = declaredNonAggregates;
         _callReturnTypes = callReturnTypes;
+        _reboundBuiltInNames = reboundBuiltInNames;
     }
 
     /// <summary>
@@ -643,7 +652,8 @@ internal sealed class ModuleAnalysis
             functions, aliases, fieldTypes, fieldAliasBase, allAliases, ambiguousFieldAliases,
             variantPositional, variantNamed, ownerPositional, ownerNamed,
             equalityModels, ambiguousAggregates, declaredAggregates, declaredNonAggregates,
-            BuildCallReturnTypes(module, byName, allModules));
+            BuildCallReturnTypes(module, byName, allModules),
+            VariantDomains.ReboundBuiltInNames(module, byName));
     }
 
     /// <summary>
@@ -852,6 +862,18 @@ internal sealed class ModuleAnalysis
     /// with differing equality models, leaving the name unable to pin one
     /// declared equality.</summary>
     public bool IsAmbiguousAggregate(string typeName) => _ambiguousAggregates.Contains(typeName);
+
+    /// <summary>
+    /// Whether this module's scope rebinds the BUILT-IN type name
+    /// <paramref name="typeName"/> to a declaration — legal, and it makes the
+    /// bare name mean the declaration wherever a consumer re-resolves it. A
+    /// resolver that SYNTHESISES a built-in name (a comparison's
+    /// <c>Boolean</c>, a literal's <c>Integer</c>, arithmetic's widened base)
+    /// has no declaration to pin it and must decline when this answers true,
+    /// or the value is judged against the wrong type — measured, a false
+    /// non-overridable TRULIC2097 (and TRULIC2077) on legal code.
+    /// </summary>
+    public bool RebindsBuiltInName(string typeName) => _reboundBuiltInNames.Contains(typeName);
 
     /// <summary>
     /// Whether a declaration of <paramref name="typeName"/> exists ANYWHERE in

@@ -116,7 +116,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   the `Result`, not the declared success type), a directly or transitively
   emitting callee (its call carries a `DomainOutcome`), an imported callee
   whose return type *name* this module rebinds to a different declaration
-  (a shadowed built-in, or two same-named unions), a division, a
+  (a shadowed built-in, or two same-named unions), a computed value whose type
+  is *synthesised* as a built-in name (a comparison, a connective, `!`,
+  arithmetic, a literal) inside a module that rebinds that name — `union
+  Boolean { Yes No }` is legal, and the synthesised name carries no declaration
+  to pin it — a division, a
   lambda parameter and an untypeable `let` initializer all stay untyped and the
   rule declines — over-firing a non-overridable error is the worse failure.
   Composes with the variant-value widening on the shared syntactic shape:

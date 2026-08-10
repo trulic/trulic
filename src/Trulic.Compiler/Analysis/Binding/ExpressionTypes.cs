@@ -103,12 +103,12 @@ internal static class ExpressionTypes
             {
                 var leftBase = BaseTypeOf(b.Left, scope, analysis);
                 var rightBase = BaseTypeOf(b.Right, scope, analysis);
-                if (IsRealBase(leftBase)) return leftBase;
-                if (IsRealBase(rightBase)) return rightBase;
-                return leftBase ?? rightBase;
+                if (IsRealBase(leftBase)) return Synthesised(leftBase, analysis);
+                if (IsRealBase(rightBase)) return Synthesised(rightBase, analysis);
+                return Synthesised(leftBase ?? rightBase, analysis);
             }
             case UnaryExpr { Operator: "-" } neg:
-                return BaseTypeOf(neg.Operand, scope, analysis);
+                return Synthesised(BaseTypeOf(neg.Operand, scope, analysis), analysis);
             // Relational, equality and logical operators yield Boolean whatever
             // their operands are, so the result type is known even when the
             // operands are not. Deliberately the BASE primitive and not a
@@ -116,7 +116,7 @@ internal static class ExpressionTypes
             // no refinement of either side.
             case BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" }:
             case UnaryExpr { Operator: "!" }:
-                return "Boolean";
+                return Synthesised("Boolean", analysis);
             case CallExpr call:
                 // The callee's DECLARED return type. Null for anything that is
                 // not a resolvable, non-generic, unambiguous function spelling —
@@ -146,18 +146,41 @@ internal static class ExpressionTypes
                     ? ctor.Type.Name
                     : null;
             case LiteralExpr lit:
-                return lit.Kind switch
-                {
-                    LiteralKind.Integer => "Integer",
-                    LiteralKind.Decimal => "Decimal",
-                    LiteralKind.Boolean => "Boolean",
-                    LiteralKind.String => "String",
-                    _ => null,
-                };
+                return Synthesised(
+                    lit.Kind switch
+                    {
+                        LiteralKind.Integer => "Integer",
+                        LiteralKind.Decimal => "Decimal",
+                        LiteralKind.Boolean => "Boolean",
+                        LiteralKind.String => "String",
+                        _ => null,
+                    },
+                    analysis);
             default:
                 return null;
         }
     }
+
+    /// <summary>
+    /// A built-in type name this resolver INVENTED rather than read off a
+    /// declaration — a comparison's <c>Boolean</c>, a literal's <c>Integer</c>,
+    /// arithmetic's widened base — or null when the module's scope rebinds that
+    /// name to a declaration of its own.
+    /// <para>
+    /// Every consumer re-resolves the bare name this method returns, and a
+    /// module may legally declare <c>union Boolean { Yes No }</c>. A
+    /// synthesised name carries no declaration to pin it, so in a rebinding
+    /// scope the value would be judged against the union: measured, a computed
+    /// Boolean closed by unguarded <c>true</c>/<c>false</c> drew a false,
+    /// non-overridable TRULIC2097, and <c>match 1</c> drew TRULIC2077 naming a
+    /// variant of the module's <c>union Integer</c>. Identity cannot be carried
+    /// through a bare name, so where it cannot be preserved this declines —
+    /// declining only un-types, while answering asserts a domain (#640 round 5,
+    /// the same rule the imported-return-type index applies).
+    /// </para>
+    /// </summary>
+    private static string? Synthesised(string? builtIn, ModuleAnalysis analysis) =>
+        builtIn is not null && analysis.RebindsBuiltInName(builtIn) ? null : builtIn;
 
     /// <summary>
     /// The union/error type a two-segment variant VALUE

@@ -806,6 +806,53 @@ internal static class VariantDomains
         return chain;
     }
 
+    /// <summary>
+    /// The BUILT-IN type names <paramref name="owner"/>'s scope rebinds to a
+    /// declaration — its own, or one a direct import brings (selective lists
+    /// honoured), the same visibility <see cref="TypeDeclaringModule"/> walks.
+    /// A module may legally declare <c>union Boolean { Yes No }</c>, and
+    /// <see cref="SymbolTable"/> then resolves that name to the union rather
+    /// than the built-in.
+    /// <para>
+    /// This exists for the resolvers that SYNTHESISE a built-in name rather
+    /// than reading one off a declaration — a comparison's <c>Boolean</c>, a
+    /// literal's <c>Integer</c>, arithmetic's widened base. Those names carry
+    /// no declaration to pin them, so a consumer re-resolving one in a
+    /// rebinding scope reasons over the wrong type; the caller must decline
+    /// instead. Derived from the declarations rather than from a hand-written
+    /// list of primitives, so a new built-in needs no edit here.
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyCollection<string> ReboundBuiltInNames(
+        ModuleDecl owner, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
+    {
+        var rebound = new HashSet<string>(StringComparer.Ordinal);
+
+        void Scan(ModuleDecl source, IReadOnlyList<string>? selected)
+        {
+            foreach (var decl in source.Declarations)
+            {
+                if (DeclaredTypeName(decl) is not { } name) continue;
+                if (selected is not null && !selected.Contains(name)) continue;
+                if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
+                    rebound.Add(name);
+            }
+        }
+
+        Scan(owner, null);
+        foreach (var import in owner.Imports)
+        {
+            if (!moduleLookup.TryGetValue(import.ModulePath, out var imported)
+                || ReferenceEquals(imported, owner))
+            {
+                continue;
+            }
+            Scan(imported, import.TypeList.Count > 0 ? import.TypeList : null);
+        }
+
+        return rebound;
+    }
+
     /// <summary>The type name a declaration binds, or null when it binds none
     /// (a function, a projection). Kept beside <see cref="BindsTypeName"/>
     /// rather than folded into it so a new type-carrying declaration kind is a

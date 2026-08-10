@@ -1492,14 +1492,19 @@ public class GuardedArmExhaustivenessTests
         // aliases of it. The pin holds (the subject IS Boolean), and the
         // unguarded `true`/`false` pair closes the match, so nothing fires.
         //
-        // The pin cannot produce a false fire on LEGAL code, and the reason is
-        // structural rather than empirical: a Boolean subject is closed by an
-        // unguarded `_` or by unguarded `true` AND `false`, and a Boolean has
-        // no third covering form — no variants, no other literals. So a match
-        // this rule refuses is genuinely not total for ANY Boolean-valued
-        // subject. An ILL-TYPED operand (`1 && 2`) is not legal code and dies
-        // at the host compiler whatever this rule says (measured: TRULIC2097
-        // fires on `match (1 && 2)`, and the program is rejected downstream).
+        // The pin cannot produce a false fire on LEGAL code ONCE THE NAME IT
+        // PINS RESOLVES TO THE BUILT-IN: the built-in Boolean is closed by an
+        // unguarded `_` or by unguarded `true` AND `false`, and admits no
+        // third covering form — no variants, no other literals. An ILL-TYPED
+        // operand (`1 && 2`) is not legal code and dies at the host compiler
+        // whatever this rule says (measured: TRULIC2097 fires on
+        // `match (1 && 2)`, and the program is rejected downstream).
+        //
+        // That reasoning has a BOUNDARY, and the sibling fixtures below are
+        // it: "the built-in" is a claim about a NAME, and a module may legally
+        // rebind `Boolean` to a union of its own — whereupon the pinned name
+        // resolves to `Yes`/`No` and the third covering form exists after all.
+        // Synthesised built-in names are declined there (Codex round 5).
         //
         // The emit-compile half is deliberately not asserted here: a Boolean
         // match closed by `true`/`false` with no wildcard trips the emitter's
@@ -1515,6 +1520,92 @@ public class GuardedArmExhaustivenessTests
                 true when p => 1
                 true => 2
                 false => 3
+              };
+            }
+            """));
+    }
+
+    [Theory]
+    // The comparison result, the connective result, and the `!` result — every
+    // spelling the resolver synthesises `Boolean` for.
+    [InlineData("match (n > 0)")]
+    [InlineData("match (n > 0 && n < 9)")]
+    [InlineData("match (!(n > 0))")]
+    public void SynthesisedBooleanSubject_UnderAShadowingUnion_DoesNotFireFalsely(string subject)
+    {
+        // Codex review round 5 (PR #640), the boundary of the round-2 decline
+        // above. The resolver SYNTHESISES the name `Boolean` for a computed
+        // value, and every consumer re-resolves that bare name in the module's
+        // own scope — where `union Boolean { Yes No }` legally rebinds it
+        // (round 4 established the shadow draws no diagnostic). The value is
+        // genuinely the host bool and the unguarded `true`/`false` pair closes
+        // it, but the match was judged against `Yes`/`No` and drew a false,
+        // non-overridable TRULIC2097.
+        Assert.Empty(GuardedArmErrors($$"""
+            module Z.Shadow
+            union Boolean { Yes, No }
+            pure Describe(n: Integer, p: Boolean): String {
+              return {{subject}} {
+                _ when p => "g"
+                true => "t"
+                false => "f"
+              };
+            }
+            """));
+    }
+
+    [Theory]
+    // Arithmetic and a bare literal synthesise `Integer` the same way — the
+    // same defect at the two other synthesis sites, found while fixing the
+    // reported one.
+    [InlineData("match (a + b)")]
+    [InlineData("match 1")]
+    public void SynthesisedPrimitiveSubject_UnderAShadowingUnion_DoesNotFireFalsely(string subject)
+    {
+        // Measured before the fix: a false TRULIC2097 — the non-overridable
+        // refusal — over `a + b` and over the literal `1`. A synthesised
+        // primitive name must not be read as the module's same-named union.
+        //
+        // TRULIC2077 still fires on these two and is deliberately NOT asserted
+        // away: it arrives from a different, pre-existing path
+        // (`ResolveMatchSubject` strategy 3, which infers a union whose
+        // variants are a superset of the arm names when the subject does not
+        // type). That inference predates this PR, never consults this index,
+        // and sits in the WARNING tier where the documented #470 rule allows
+        // it. Removing it is an owner-level change to TRULIC2030/2077, not
+        // this fix.
+        Assert.DoesNotContain(
+            Analyze($$"""
+                module Z.ShadowInt
+                union Integer { Zero, More }
+                pure Describe(a: Integer, b: Integer, p: Boolean): String {
+                  return {{subject}} {
+                    Zero => "z"
+                    _ when p => "g"
+                  };
+                }
+                """),
+            d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+    }
+
+    [Fact]
+    public void SynthesisedBooleanSubject_WithNoShadowing_StillClosesTheMatch()
+    {
+        // The silence twin, and the guard against a blanket decline of
+        // computed Booleans: with nothing shadowing the name, the subject
+        // still types and the unguarded `true`/`false` pair still CLOSES the
+        // match, so a guarded arm alongside them stays silent. The companion
+        // direction — a genuinely non-total computed Boolean still firing —
+        // is pinned by GuardedArm_ComputedSubject_IsDiagnosed_WhenGenuinelyNonTotal
+        // and GuardedArm_EveryBooleanYieldingOperator_IsDiagnosed_WhenNonTotal,
+        // which are exactly the fixtures that depend on this typing.
+        Assert.Empty(GuardedArmErrors("""
+            module Z.Plain
+            pure Describe(n: Integer, p: Boolean): String {
+              return match (n > 0) {
+                _ when p => "g"
+                true => "t"
+                false => "f"
               };
             }
             """));
