@@ -1802,6 +1802,362 @@ internal static class MatrixCells
             }
             """, expectLegal: false, requiredCode: "TRULIC2097");
 
+        // The Boolean closer's SUBJECT axis (#602): the emitted switch is
+        // exhausted only when the subject is positively typed as Boolean, so
+        // every spelling of "a Boolean subject" is its own cell. Each one is a
+        // legal, total program whose emitted C# must compile.
+        yield return new MatrixCell("exhaustive/boolean-pair/alias-subject", """
+            module Matrix.Cell
+
+            type Flag: Boolean
+
+            pure F(n: Flag): Integer
+              verify "smoke" {
+                (true) == 1
+                (false) == 2
+              }
+            {
+              return match n {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/field-subject", """
+            module Matrix.Cell
+
+            shape Doc {
+              Flag: Boolean
+            }
+
+            pure F(d: Doc): Integer
+              verify "smoke" {
+                (Doc { Flag: true }) == 1
+                (Doc { Flag: false }) == 2
+              }
+            {
+              return match d.Flag {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/computed-subject", """
+            module Matrix.Cell
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+                (0) == 2
+              }
+            {
+              return match (n > 0) {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/call-subject", """
+            module Matrix.Cell
+
+            pure Positive(n: Integer): Boolean
+              verify "smoke" {
+                (1) == true
+                (0) == false
+              }
+            {
+              return n > 0;
+            }
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+                (0) == 2
+              }
+            {
+              return match Positive(n) {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
+        // The SPELLING sub-axis of the call subject (#602 review round 14). The
+        // cell above and these three are the same program; only the surface
+        // syntax of the call differs. A UFCS call parses as a CallExpr whose
+        // target is a MemberAccessExpr, so any resolver reading the subject
+        // BEFORE the rewrite lowers it types the direct spelling and declines
+        // the UFCS one — and declining silently re-synthesized the wildcard
+        // arm, which is #602 itself.
+        yield return new MatrixCell("exhaustive/boolean-pair/ufcs-call-subject", """
+            module Matrix.Cell
+
+            pure Positive(n: Integer): Boolean
+              verify "smoke" {
+                (1) == true
+                (0) == false
+              }
+            {
+              return n > 0;
+            }
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+                (0) == 2
+              }
+            {
+              return match n.Positive() {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/ufcs-alias-call-subject", """
+            module Matrix.Cell
+
+            type Flag: Boolean
+
+            pure Positive(n: Integer): Flag
+              verify "smoke" {
+                (1) == true
+                (0) == false
+              }
+            {
+              return n > 0;
+            }
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+                (0) == 2
+              }
+            {
+              return match n.Positive() {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/ufcs-call-let-subject", """
+            module Matrix.Cell
+
+            pure Positive(n: Integer): Boolean
+              verify "smoke" {
+                (1) == true
+                (0) == false
+              }
+            {
+              return n > 0;
+            }
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+                (0) == 2
+              }
+            {
+              let b = n.Positive();
+              return match b {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/let-subject", """
+            module Matrix.Cell
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 1
+                (0) == 2
+              }
+            {
+              let positive = n > 0;
+              return match positive {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/statement-shaped", """
+            module Matrix.Cell
+
+            pure F(n: Boolean): Integer
+              verify "smoke" {
+                (true) == 1
+                (false) == 2
+              }
+            {
+              match n {
+                true => { return 1; }
+                false => { return 2; }
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/statement-guarded-extra", """
+            module Matrix.Cell
+
+            pure F(n: Boolean, p: Boolean): Integer
+              verify "smoke" {
+                (true, false) == 1
+                (false, false) == 2
+              }
+            {
+              match n {
+                true => { return 1; }
+                false => { return 2; }
+                _ when p => { return 3; }
+              };
+            }
+            """, expectLegal: true);
+
+        // The silence corpus for the closer: shapes it must NOT treat as
+        // closed, so the synthesised fallback stays and the program still
+        // compiles. A single literal leaves half the domain open; a GUARDED
+        // literal may fail to fire, so it can never count towards the cover —
+        // which is exactly what TRULIC2097 says about the second cell.
+        yield return new MatrixCell("exhaustive/boolean-single/true-only", """
+            module Matrix.Cell
+
+            pure F(n: Boolean): Integer
+              verify "smoke" {
+                (true) == 1
+              }
+            {
+              return match n {
+                true => 1
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-guarded-literal/no-closure", """
+            module Matrix.Cell
+
+            pure F(n: Boolean, p: Boolean): Integer
+              verify "smoke" {
+                (true, true) == 1
+                (false, true) == 2
+              }
+            {
+              return match n {
+                true when p => 1
+                false => 2
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2097");
+
+        // The alias-visibility axis (#602 review round 2). The Boolean test and
+        // the `.Value` unwrap read one alias index; when that index was keyed
+        // project-wide by the SIMPLE name, an unimported module's same-named
+        // alias decided both — and they disagreed.
+        yield return new MatrixCell("exhaustive/boolean-pair/cross-module-alias",
+            [
+                ("Types.trulic", """
+                    module Matrix.Types
+
+                    type Flag: Boolean
+                    """),
+                ("Cell.trulic", """
+                    module Matrix.Cell
+
+                    import Matrix.Types { Flag }
+
+                    pure F(n: Flag): Integer
+                      verify "smoke" {
+                        (true) == 1
+                        (false) == 2
+                      }
+                    {
+                      return match n {
+                        true => 1
+                        false => 2
+                      };
+                    }
+                    """),
+            ], ExpectLegal: true);
+
+        yield return new MatrixCell("exhaustive/boolean-pair/alias-name-collision",
+            [
+                // Sorts BEFORE the imported one, and is not imported at all.
+                ("AOther.trulic", """
+                    module Matrix.AOther
+
+                    type Flag: Integer
+                    """),
+                ("Types.trulic", """
+                    module Matrix.Types
+
+                    type Flag: Boolean
+                    """),
+                ("Cell.trulic", """
+                    module Matrix.Cell
+
+                    import Matrix.Types { Flag }
+
+                    pure F(n: Flag): Integer
+                      verify "smoke" {
+                        (true) == 1
+                        (false) == 2
+                      }
+                    {
+                      return match n {
+                        true => 1
+                        false => 2
+                      };
+                    }
+                    """),
+            ], ExpectLegal: true);
+
+        // The silence twin for VISIBILITY: an identically-named alias in a
+        // module the consumer does not import must not reach its scope at all.
+        //
+        // This cell does NOT exercise poison-on-conflict, and saying so matters
+        // — it was labelled as though it did, and passed for an unrelated reason
+        // (#602 review round 5). Both declarations are never in one scope here,
+        // so the same-base comparison is never reached; a program where they
+        // ARE both visible is refused before codegen (TRULIC2003 / TRULIC2082),
+        // which is why that comparison is pinned at the unit level instead, by
+        // `BooleanMatchExhaustionTests.VisibleAliasIndex_ComparesBasesStructurally`.
+        yield return new MatrixCell("exhaustive/boolean-pair/alias-duplicate-same-base",
+            [
+                ("AOther.trulic", """
+                    module Matrix.AOther
+
+                    type Flag: Boolean
+                    """),
+                ("Types.trulic", """
+                    module Matrix.Types
+
+                    type Flag: Boolean
+                    """),
+                ("Cell.trulic", """
+                    module Matrix.Cell
+
+                    import Matrix.Types { Flag }
+
+                    pure F(n: Flag): Integer
+                      verify "smoke" {
+                        (true) == 1
+                        (false) == 2
+                      }
+                    {
+                      return match n {
+                        true => 1
+                        false => 2
+                      };
+                    }
+                    """),
+            ], ExpectLegal: true);
+
         // No Boolean anywhere: the same index drives the unwrap DEPTH, so a
         // collision emitted `a.Value.Value` over a one-link alias.
         yield return new MatrixCell("exhaustive/alias-collision/unwrap-depth",
@@ -1835,6 +2191,119 @@ internal static class MatrixCells
                     }
                     """),
             ], ExpectLegal: true);
+
+        // The alias-CHAIN axis (#602 review round 3). Visibility decides which
+        // names the consumer may spell; it must not decide how a visible alias
+        // unfolds. All four carry a residual CS1503 from #645 (a value never
+        // converts into a two-hop chain, which is what makes these cells
+        // two-hop at all) — the assertion that bites is the exact fingerprint:
+        // a regression re-adds CS9135 (unwrapped too few times) or CS8510 (the
+        // chain read as non-Boolean).
+        foreach (var (id, consumerPreamble) in new[]
+        {
+            // The chain's intermediate is filtered out of the import.
+            ("alias-chain/selective-import", "import Matrix.Lib { Flag }\n"),
+            // ... and the consumer separately declares that same name.
+            ("alias-chain/intermediate-collision",
+                "import Matrix.Lib { Flag }\n\ntype Bit: Integer\n"),
+            // The silence twins: the whole module is imported, so nothing is
+            // filtered — these must never gain a chain-related code.
+            ("alias-chain/unfiltered-import", "import Matrix.Lib\n"),
+        })
+        {
+            yield return new MatrixCell(id,
+                [
+                    ("Lib.trulic", """
+                        module Matrix.Lib
+
+                        type Bit: Boolean
+                        type Flag: Bit
+                        """),
+                    ("Cell.trulic", $$"""
+                        module Matrix.Cell
+
+                        {{consumerPreamble}}
+                        shape Doc {
+                          F: Flag
+                        }
+
+                        pure F(d: Doc): Integer
+                          verify "smoke" {
+                            (Doc { F: true }) == 1
+                            (Doc { F: false }) == 2
+                          }
+                        {
+                          return match d.F {
+                            true => 1
+                            false => 2
+                          };
+                        }
+                        """),
+                ], ExpectLegal: true);
+        }
+
+        // The same chain with no imports at all — the control proving the
+        // residual CS1503 is independent of visibility.
+        yield return new MatrixCell("alias-chain/local", """
+            module Matrix.Cell
+
+            type Bit: Boolean
+            type Flag: Bit
+
+            shape Doc {
+              F: Flag
+            }
+
+            pure F(d: Doc): Integer
+              verify "smoke" {
+                (Doc { F: true }) == 1
+                (Doc { F: false }) == 2
+              }
+            {
+              return match d.F {
+                true => 1
+                false => 2
+              };
+            }
+            """, expectLegal: true);
+
+        // The closer reads the ARMS, not the subject's type, so this cell is
+        // what keeps that sound: a Boolean literal pattern over an Integer
+        // subject must be REFUSED. It is not (#642) — the two closing arms
+        // still reach Roslyn and fail there, which is why no arm past the
+        // boundary can be reachable in a program that compiles.
+        yield return new MatrixCell("exhaustive/boolean-literals/integer-subject", """
+            module Matrix.Cell
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 3
+                (2) == 3
+              }
+            {
+              return match n {
+                true => 1
+                false => 2
+                _ => 3
+              };
+            }
+            """, expectLegal: false);
+
+        yield return new MatrixCell("exhaustive/option-of-boolean/some-none", """
+            module Matrix.Cell
+
+            pure F(n: Option<Boolean>): Integer
+              verify "smoke" {
+                (Some(true)) == 1
+                (None) == 0
+              }
+            {
+              return match n {
+                Some(b) => 1
+                None => 0
+              };
+            }
+            """, expectLegal: true);
 
         yield return new MatrixCell("exhaustive/integer-literals/no-catch-all", """
             module Matrix.Cell

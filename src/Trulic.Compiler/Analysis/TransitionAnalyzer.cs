@@ -2246,31 +2246,39 @@ public static class TransitionAnalyzer
         match.Arms.Any(a => IsComparisonPattern(a.Pattern));
 
     /// <summary>
-    /// Flags <c>match</c> arms shadowed by an earlier unguarded wildcard, the
-    /// arm-level analogue of the decision-table shadowing check (TRULIC2013).
-    /// A guarded wildcard (<c>_ when c</c>) can fail to fire, so it never
-    /// shadows; only an unguarded <c>_</c> matches every value.
+    /// Flags <c>match</c> arms that nothing can reach because an earlier arm
+    /// already closed the match — the arm-level analogue of the decision-table
+    /// shadowing check (TRULIC2013). The boundary is
+    /// <see cref="MatchArmSubsumption.ClosingArmIndex"/>, the same owner the
+    /// emitter's dead-arm drop uses, so codegen never silently deletes an arm
+    /// this check leaves unflagged. A guarded arm (<c>_ when c</c> included) can
+    /// fail to fire, so it never closes anything.
     /// </summary>
     private static void CheckMatchReachability(MatchExpr match, List<Diagnostic> diagnostics)
     {
-        var wildcardIndex = -1;
-        for (var i = 0; i < match.Arms.Count; i++)
-        {
-            if (IsWildcard(match.Arms[i].Pattern) && match.Arms[i].Guard is null)
-            {
-                wildcardIndex = i;
-                break;
-            }
-        }
-
-        if (wildcardIndex < 0)
+        var closingIndex = MatchArmSubsumption.ClosingArmIndex(match);
+        if (closingIndex < 0)
             return;
 
-        for (var i = wildcardIndex + 1; i < match.Arms.Count; i++)
+        // Name the closer the author wrote, so the warning points at what to
+        // delete. A wildcard names its own arm exactly. A Boolean pair names the
+        // RANGE it completes in, not the two arms: the pair need not be
+        // adjacent, and guarded arms can sit between them, so `arms 1-N` is the
+        // span containing the cover rather than a pointer at the two literals.
+        // Naming them individually would be better and is deliberately not done
+        // here — the rendered text is snapshot-locked, and moving those goldens
+        // is not worth it for wording. Stated rather than implied, because a
+        // comment promising precision the string does not deliver is the defect
+        // this PR removed twice elsewhere (#602 review round 8).
+        var reason = IsWildcard(match.Arms[closingIndex].Pattern)
+            ? $"arm {closingIndex + 1} is a wildcard (_) that matches all values"
+            : $"arms 1-{closingIndex + 1} already cover both Boolean values (true and false)";
+
+        for (var i = closingIndex + 1; i < match.Arms.Count; i++)
         {
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.UnreachableMatchArm,
-                $"Match arm {i + 1} is unreachable because arm {wildcardIndex + 1} is a wildcard (_) that matches all values",
+                $"Match arm {i + 1} is unreachable because {reason}",
                 DiagnosticSeverity.Warning,
                 match.Arms[i].Location));
         }

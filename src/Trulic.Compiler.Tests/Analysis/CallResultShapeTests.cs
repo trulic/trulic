@@ -20,9 +20,9 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// means "not determined", so the assertion cannot tell a correct decline from a
 /// failed resolution — those cases are pinned by emit → Roslyn instead. Here the
 /// hazard is the opposite and strictly worse: a WRONG `true` on a subject whose
-/// emitted type is <c>Result&lt;bool, E&gt;</c> is a positive claim about a
-/// domain the subject does not have. Asserting the annotation is not `true` is
-/// exactly the claim that no consumer of it can be misled.
+/// emitted type is <c>Result&lt;bool, E&gt;</c> would make
+/// <c>ClosingArmIndex</c> fire and <c>LiveArms</c> DROP arms that can still run.
+/// Asserting the annotation is not `true` is exactly that claim.
 /// </para>
 /// <para>
 /// It cannot be pinned through the probe corpus: a literal pattern against a
@@ -132,6 +132,8 @@ public class CallResultShapeTests
         Assert.True(subject.SubjectIsBoolean,
             "`App.Read` does not emit and is emitted as bare `bool`, so the subject IS Boolean. "
             + "An emitting `Lib.Read` in a module App does not import answers for `Lib.Read`.");
+        Assert.Equal(1, MatchArmSubsumption.ClosingArmIndex(subject));
+        Assert.Equal(2, MatchArmSubsumption.LiveArms(subject).Count);
     }
 
     /// <summary>
@@ -147,6 +149,8 @@ public class CallResultShapeTests
         Assert.False(subject.SubjectIsBoolean,
             "`Lib.Read` emits, so its emitted signature is `DomainOutcome<bool>` and the subject is "
             + "NOT Boolean.");
+        Assert.Equal(2, MatchArmSubsumption.ClosingArmIndex(subject));
+        Assert.Equal(3, MatchArmSubsumption.LiveArms(subject).Count);
     }
 
     private static System.Collections.Generic.IEnumerable<AstNode> Descend(AstNode node)
@@ -209,6 +213,12 @@ public class CallResultShapeTests
             + "declared return type here would set the annotation, close the match on the true/false "
             + "pair, and DROP the trailing arm from a switch whose scrutinee is a wrapper — a wrong "
             + "answer, not a build error.");
+        // The match IS closed — by the unguarded wildcard at index 2, which
+        // closes any subject. The discriminator is WHERE: a wrong Boolean
+        // annotation would close it at index 1 on the true/false pair and drop
+        // the wildcard, so the live-arm count is what separates the two.
+        Assert.Equal(2, MatchArmSubsumption.ClosingArmIndex(subject));
+        Assert.Equal(3, MatchArmSubsumption.LiveArms(subject).Count);
     }
 
     /// <summary>
@@ -224,6 +234,8 @@ public class CallResultShapeTests
         Assert.True(subject.SubjectIsBoolean,
             "A non-rejecting Boolean callee emits `bool`, so the subject IS Boolean — if this is "
             + "false the resolver has stopped typing calls entirely and the test above proves nothing.");
+        Assert.Equal(1, MatchArmSubsumption.ClosingArmIndex(subject));
+        Assert.Equal(2, MatchArmSubsumption.LiveArms(subject).Count);
     }
 
     /// <summary>
@@ -269,6 +281,8 @@ public class CallResultShapeTests
             "`Status.Ready(n)` constructs a variant and calls nothing. Resolving the dotted "
             + "target from its final segment reported `Ready`'s Boolean return type, set the "
             + "annotation, and dropped a live arm from a switch whose scrutinee is a Status.");
+        Assert.Equal(2, MatchArmSubsumption.ClosingArmIndex(subject));
+        Assert.Equal(3, MatchArmSubsumption.LiveArms(subject).Count);
     }
 
     /// <summary>
@@ -305,6 +319,8 @@ public class CallResultShapeTests
         Assert.False(subject.SubjectIsBoolean,
             "`App.Status.Ready(n)` constructs a variant behind a module qualifier. Reading the "
             + "first segment reports `Ready`'s Boolean return type and drops a live arm.");
+        Assert.Equal(2, MatchArmSubsumption.ClosingArmIndex(subject));
+        Assert.Equal(3, MatchArmSubsumption.LiveArms(subject).Count);
     }
 
     /// <summary>
@@ -341,6 +357,8 @@ public class CallResultShapeTests
         Assert.True(subject.SubjectIsBoolean,
             "`App.Ready(n)` is a qualified CALL — its head is a module, not a variant domain — "
             + "so the Boolean return type must still be reported.");
+        Assert.Equal(1, MatchArmSubsumption.ClosingArmIndex(subject));
+        Assert.Equal(2, MatchArmSubsumption.LiveArms(subject).Count);
     }
 
     // ---- the wrapper-shape sweep ---------------------------------------------
@@ -624,7 +642,14 @@ public class CallResultShapeTests
             + "OPTIMISTIC DECLINE — a positive claim wearing a decline's name — and it drops a live "
             + "arm rather than merely missing an annotation.");
 
-        // The claim is checked against what the EMITTER actually produced,
+        // The consequence, asserted where it is visible. A wrongly-annotated
+        // subject closes at the `false` arm (index 1) and drops the wildcard;
+        // an honest one closes at the wildcard itself (index 2) and keeps all
+        // three.
+        Assert.Equal(cell.Annotates ? 1 : 2, MatchArmSubsumption.ClosingArmIndex(subject));
+        Assert.Equal(cell.Annotates ? 2 : 3, MatchArmSubsumption.LiveArms(subject).Count);
+
+        // …and the claim is checked against what the EMITTER actually produced,
         // not just against the table. The two run the same inference on
         // different trees — the rewriter's before lowering, the emitter's after
         // — and round 21 was exactly that pair disagreeing. Asserting the
