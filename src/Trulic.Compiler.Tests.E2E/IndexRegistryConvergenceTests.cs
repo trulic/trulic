@@ -162,11 +162,15 @@ public class IndexRegistryConvergenceTests
             "ROUND 24 REGISTERED THIS. Added in round 23 without joining the audit, it then "
             + "produced one defect of each column's kind: the scope ignored the import TYPE LIST, "
             + "and the dotted-name resolution feeding its keys ignored QUALIFIER DEPTH."),
-        ["unionNames"] = new(
-            "as directEmits — the same visibility walk", "union declarations",
-            "is this emitted name a union the module can see", true,
-            "the filter IS the question: only a declared union can be the target of an emit, and the "
-            + "module can only emit one it can see"),
+        // `unionNames` is RETIRED, which is why the InferEmits acquisition count
+        // below dropped by one. "Is this emitted name a union the module can
+        // see" is `VariantDomains`' question, and asking it here from
+        // `VisibleDeclarations` could not answer it: that walk filters imported
+        // declarations through `DeclaredName`, which returns null for every
+        // variant-carrying kind by design, so a selectively-imported union was
+        // invisible. It is now asked of the `VariantDomainIndex` the pass
+        // already holds — not a name-keyed collection, so it adds no
+        // acquisition site of its own.
         ["allFunctions"] = new(
             "as directEmits — the same visibility walk", "function declarations",
             "which functions are in scope to be emit-classified", true,
@@ -186,9 +190,12 @@ public class IndexRegistryConvergenceTests
             "which union does this function emit", true,
             "a per-function scratch set rather than a declaration index; one question only"),
         ["boundNames"] = new(
-            "BoundNames.OfModule — syntactic, over-approximate", "none",
+            "one FUNCTION's binders — BoundSites.BindersUnder plus its parameters", "none",
             "is this dotted head a value rather than a qualifier", true,
-            "over-approximation errs toward 'call', the safe direction"),
+            "NOT BoundNames.OfModule: the decline branch here reports a CALL EDGE, a positive "
+            + "claim, so the module-wide over-approximation turns every collision into a wrong "
+            + "answer. Memoised per function, since the answer cannot change as the fixed point "
+            + "iterates."),
     };
 
     /// <summary>
@@ -248,7 +255,7 @@ public class IndexRegistryConvergenceTests
     /// </summary>
     [Theory]
     [InlineData("RewriteModuleCore", 13)]
-    [InlineData("InferEmits", 7)]
+    [InlineData("InferEmits", 6)]
     public void TheIndexAcquisitionCount_MatchesTheRegistry(string method, int registered)
     {
         var pass = Passes.Single(p => string.Equals(p.Method, method, StringComparison.Ordinal));
