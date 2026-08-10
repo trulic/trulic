@@ -202,6 +202,21 @@ When a PR opens:
   resolve those). This matters because fixing one finding routinely exposes an
   adjacent one, and a concern raised again after a partial fix is signal, not
   noise. Merge on the round where the substantive findings have gone to zero.
+- **A PR that thrashes is a scoping bug, not a review bug.** Keep the round count
+  per PR in the tracking file — compaction loses it otherwise. Rounds that
+  *converge* shrink and localize; rounds that **wander** — real high-priority
+  findings in a new area each time — say the change's shape is wrong, and more
+  fixes only patch a shape that can't hold. Once a PR is past **~10 rounds** and
+  still drawing real high-priority findings, treat that as settled: stop fixing
+  and pick one — **split** it along the seams the findings cluster on,
+  **re-scope** it to the slice that genuinely converged (bank that, hold the
+  rest), or **redo** it from a fresh branch. The rounds are the asset either way:
+  they're the most thorough review this change will ever get, so write the
+  replacement brief *from them* — every unresolved finding plus what the last
+  attempt got wrong — and the successor starts where round 10 ended rather than
+  at round 1. Splitting and regrouping is your call (say what you're doing and
+  why); dropping promised scope is the owner's — grill them, recommendation
+  first.
 - **Merge** (squash) only when the three invariants converge. Then unsubscribe.
 - **Flakes:** a known-flaky check (host crash, `Failed: 0`, infra segfault) is a
   re-trigger, not a real failure. But if the task is "get it green," re-kick

@@ -94,7 +94,8 @@ squash-merge. Flake <SIG> = re-trigger. Queue (beyond cap): #<...>.
 ## <TIER / GROUP>
 - #<N> <title> → <status: BUILDING | PR #<P> OPEN | REVIEWING | MERGED | CLOSED | BLOCKED | FAILED>
     agent <id>, branch <branch>, head <SHA>. Closes #<N>.
-    review: <bot> <thread-id> <finding> → <delegated | replied+resolved | fixed>
+    review: round <R> (~10 with real high-prio left = thrashing → split/re-scope/redo)
+      <bot> <thread-id> <finding> → <delegated | replied+resolved | fixed>
     next: <the single next action>
     notes: <sequencing (held behind #X), conflicts, disposition, residuals>
 
@@ -119,7 +120,9 @@ mergeable-clean → squash-merge + unsubscribe. (2) new bot finding or real CI f
 head**→re-pull; noise/flake→reply+resolve or re-trigger; **new owner-level
 decision** — semantics fork / scope or breaking-change jump / unforeseen blocker →
 grill the owner, don't decide it yourself). Keep the fix→push→re-review loop going
-until a full round is clean or only-minor. (3) a merge frees a hold or a slot →
+until a full round is clean or only-minor — but a PR past ~10 rounds still drawing
+real high-prio findings is thrashing: stop fixing, split/re-scope/redo from the
+accumulated findings. (3) a merge frees a hold or a slot →
 launch the next queued item per the tracking file. (4) flake <SIG> → re-trigger.
 (5) when ALL merged → surface the hand-off tail to the USER for go-ahead (do NOT
 act without it). (6) nothing changed → re-arm ~<delay> silently.
