@@ -21,15 +21,33 @@ internal static class ExpressionTypes
     /// <summary>
     /// The declared type name of <paramref name="node"/> under
     /// <paramref name="scope"/>, or null when it isn't resolvable — a bare
-    /// identifier resolves through the scope; a member / qualified path through
-    /// the field and variant-payload indices; numeric arithmetic (<c>+ - *</c>
-    /// and unary <c>-</c>) to its WIDENED base primitive (never a refined alias
-    /// — arithmetic doesn't preserve a refinement, and Trulic widens to
-    /// Decimal/Money when either operand does, mirroring
-    /// <c>NumericNarrowingAnalyzer</c>); a literal by its kind. Plain and
-    /// <c>rounded</c> division are deliberately NOT typed: the SMT encoder
-    /// cannot encode them, so a column defined by one must refuse honestly
-    /// rather than reason over a value disconnected from its definition.
+    /// identifier resolves through the scope (which is where a <c>let</c>
+    /// binding's inferred type arrives, threaded by <see cref="BoundSites"/> via
+    /// <see cref="InferLetType"/>); a member / qualified path through the field
+    /// and variant-payload indices; a CALL through the callee's declared return
+    /// type (<see cref="ModuleAnalysis.CallReturnTypeName"/>); numeric
+    /// arithmetic (<c>+ - *</c> and unary <c>-</c>) to its WIDENED base
+    /// primitive (never a refined alias — arithmetic doesn't preserve a
+    /// refinement, and Trulic widens to Decimal/Money when either operand does,
+    /// mirroring <c>NumericNarrowingAnalyzer</c>); a comparison, a logical
+    /// connective, or <c>!</c> to <c>Boolean</c>, which those operators yield
+    /// for every operand type; a literal by its kind. Plain and <c>rounded</c>
+    /// division are deliberately NOT typed: the SMT encoder cannot encode them,
+    /// so a column defined by one must refuse honestly rather than reason over a
+    /// value disconnected from its definition.
+    /// <para>
+    /// Typing a call and a comparison is what lets a consumer answer for the
+    /// subjects #603 lists — <c>match StatusOf(n)</c>, <c>match (x &gt; 0)</c>,
+    /// <c>let t = s; match t</c>. It is DECLARED-type propagation, never
+    /// inference from context: an unresolvable callee, an ambiguous or generic
+    /// return type, a <c>rejects</c>-bearing or <c>extern</c> callee (whose
+    /// call is Result-shaped at a handling <c>match</c>), an emitting callee
+    /// (whose call is <c>DomainOutcome</c>-shaped), and an untypeable
+    /// <c>let</c> initializer all stay null so
+    /// the consumer declines rather than guesses (the twin fixtures on
+    /// <c>TransitionAnalyzer.CheckGuardedArmTotality</c> show why guessing has
+    /// no sound form).
+    /// </para>
     /// </summary>
     public static string? ResolveDeclaredType(
         AstNode node, IReadOnlyDictionary<string, string> scope, ModuleAnalysis analysis)
@@ -66,22 +84,52 @@ internal static class ExpressionTypes
                 return cur;
             }
             case CallExpr { Target: QualifiedIdentifierExpr ct } when !scope.ContainsKey(ct.Parts[0]):
-                // A payload variant CONSTRUCTION (`Status.Ready(1)`) denotes a
-                // value of the UNION, exactly as the nullary VALUE spelling
-                // does — same positive determination, same declines. Any other
-                // call shape (an alias-qualified function call, a head that is
-                // a value) stays untyped exactly as before.
-                return VariantValueUnion(ct.Parts, analysis);
+            {
+                // One syntactic shape, two readings: a payload variant
+                // CONSTRUCTION (`Status.Ready(1)`) denotes a value of the
+                // UNION, exactly as the nullary VALUE spelling does — same
+                // positive determination, same declines — while a QUALIFIED
+                // FUNCTION CALL (`Lib.StatusOf(n)`) denotes the callee's
+                // declared return type (#603). Exactly one index may claim
+                // the spelling; when both do (a visible union `Lib` declaring
+                // `StatusOf` beside an import qualifier `Lib` carrying a
+                // function `StatusOf`) the reference is ambiguous and the
+                // resolver declines rather than pick a reading.
+                var union = VariantValueUnion(ct.Parts, analysis);
+                var callee = analysis.CallReturnTypeName(ct);
+                return union is null ? callee : callee is null ? union : null;
+            }
             case BinaryExpr { Operator: "+" or "-" or "*" } b:
             {
                 var leftBase = BaseTypeOf(b.Left, scope, analysis);
                 var rightBase = BaseTypeOf(b.Right, scope, analysis);
-                if (IsRealBase(leftBase)) return leftBase;
-                if (IsRealBase(rightBase)) return rightBase;
-                return leftBase ?? rightBase;
+                if (IsRealBase(leftBase)) return Synthesised(leftBase, analysis);
+                if (IsRealBase(rightBase)) return Synthesised(rightBase, analysis);
+                return Synthesised(leftBase ?? rightBase, analysis);
             }
             case UnaryExpr { Operator: "-" } neg:
-                return BaseTypeOf(neg.Operand, scope, analysis);
+                return Synthesised(BaseTypeOf(neg.Operand, scope, analysis), analysis);
+            // Relational, equality and logical operators yield Boolean whatever
+            // their operands are, so the result type is known even when the
+            // operands are not. Deliberately the BASE primitive and not a
+            // refined alias: a comparison's result is a fresh Boolean, carrying
+            // no refinement of either side.
+            case BinaryExpr { Operator: "==" or "!=" or "<" or "<=" or ">" or ">=" or "&&" or "||" }:
+            case UnaryExpr { Operator: "!" }:
+                return Synthesised("Boolean", analysis);
+            case CallExpr call:
+                // The callee's DECLARED return type. Null for anything that is
+                // not a resolvable, non-generic, unambiguous function spelling —
+                // an intrinsic, a computed callee. A QUALIFIED target reaching
+                // here has its head bound as a VALUE in scope (the case above
+                // took every other one), so the path is a member path — a UFCS
+                // spelling — and the head re-binds the whole reference: the
+                // qualified function index must NOT answer for it (the binder
+                // rule: a dotted name is a member path exactly when its head is
+                // a value).
+                return call.Target is QualifiedIdentifierExpr
+                    ? null
+                    : analysis.CallReturnTypeName(call.Target);
             case ConstructExpr ctor:
                 // A construction's declared type is the one the author WROTE —
                 // `Doc { … }` denotes a `Doc`. Typed only when the name
@@ -98,18 +146,41 @@ internal static class ExpressionTypes
                     ? ctor.Type.Name
                     : null;
             case LiteralExpr lit:
-                return lit.Kind switch
-                {
-                    LiteralKind.Integer => "Integer",
-                    LiteralKind.Decimal => "Decimal",
-                    LiteralKind.Boolean => "Boolean",
-                    LiteralKind.String => "String",
-                    _ => null,
-                };
+                return Synthesised(
+                    lit.Kind switch
+                    {
+                        LiteralKind.Integer => "Integer",
+                        LiteralKind.Decimal => "Decimal",
+                        LiteralKind.Boolean => "Boolean",
+                        LiteralKind.String => "String",
+                        _ => null,
+                    },
+                    analysis);
             default:
                 return null;
         }
     }
+
+    /// <summary>
+    /// A built-in type name this resolver INVENTED rather than read off a
+    /// declaration — a comparison's <c>Boolean</c>, a literal's <c>Integer</c>,
+    /// arithmetic's widened base — or null when the module's scope rebinds that
+    /// name to a declaration of its own.
+    /// <para>
+    /// Every consumer re-resolves the bare name this method returns, and a
+    /// module may legally declare <c>union Boolean { Yes No }</c>. A
+    /// synthesised name carries no declaration to pin it, so in a rebinding
+    /// scope the value would be judged against the union: measured, a computed
+    /// Boolean closed by unguarded <c>true</c>/<c>false</c> drew a false,
+    /// non-overridable TRULIC2097, and <c>match 1</c> drew TRULIC2077 naming a
+    /// variant of the module's <c>union Integer</c>. Identity cannot be carried
+    /// through a bare name, so where it cannot be preserved this declines —
+    /// declining only un-types, while answering asserts a domain (#640 round 5,
+    /// the same rule the imported-return-type index applies).
+    /// </para>
+    /// </summary>
+    private static string? Synthesised(string? builtIn, ModuleAnalysis analysis) =>
+        builtIn is not null && analysis.RebindsBuiltInName(builtIn) ? null : builtIn;
 
     /// <summary>
     /// The union/error type a two-segment variant VALUE

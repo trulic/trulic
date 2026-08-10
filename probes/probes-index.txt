@@ -14,6 +14,9 @@
 595-ufcs-lowering-emit-target
 596-arm-binding-shadows-let
 602-boolean-match-unreachable-fallback
+603-call-result-match-subject
+603-let-bound-match-subject
+603-total-call-result-match
 612-foreign-variant-value-position
 613-error-typed-match-subject
 620-alias-index-scope
@@ -23,6 +26,7 @@
 620-selective-alias-hidden-base
 636-hidden-alias-chain-head
 636-qualified-head-undefined
+640-emitting-callee-match-subject
 644-hidden-base-same-named-union
 646-variant-value-subject
 653-builtin-shadowed-union

@@ -215,17 +215,17 @@ public class SwitchFallThroughGateTests
     /// caught the round-2 false negative (#598 review): emit → Roslyn → EXECUTE,
     /// asserting the actual runtime behaviour rather than a diagnostic count.
     /// <para>
-    /// This shape is the documented residual gap. `StatusOf` returns
-    /// <c>Cancelled</c>, which only the guarded arm can match, so a false guard
-    /// reaches no arm at all. TRULIC2097 skips it because the subject is a call
-    /// result the compiler cannot type (#603), and codegen has nothing to lower
-    /// it to — so it throws. Pinning the throw keeps the gap honest: if a future
-    /// change claims to close it, this test must be updated deliberately rather
-    /// than the gap being quietly re-opened or mis-described.
+    /// This shape WAS the documented residual gap, and this test asserted the
+    /// runtime throw with no diagnostic behind it. #603 closed it: the subject is
+    /// a call whose callee declares its return type, so the binder types it and
+    /// TRULIC2097 fires. The test is kept and INVERTED rather than deleted —
+    /// both tiers still run, so the diagnostic is pinned to the exact runtime
+    /// defect it claims (the same program still throws when emitted past the
+    /// error), not merely to a count.
     /// </para>
     /// </summary>
     [Fact]
-    public void UnpinnableSubject_NonTotalMatch_ThrowsAtRuntime_AndIsNotDiagnosed()
+    public void CallResultSubject_NonTotalMatch_IsDiagnosed_AndWouldThrowAtRuntime()
     {
         const string source = """
             module Test.Gap
@@ -247,12 +247,20 @@ public class SwitchFallThroughGateTests
             """;
         var module = TrulicParser.Parse(source);
 
-        // Tier 1: no diagnostic — the subject cannot be positively typed.
-        Assert.DoesNotContain(
+        // Tier 1: the subject IS positively typed now, so the defect is reported
+        // — with the code, the offending subject named, and the guarded arm's
+        // own position.
+        var diag = Assert.Single(
             SemanticAnalyzer.Analyze([module]).Diagnostics,
             d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.Equal(TrulicSeverity.Error, diag.Severity);
+        Assert.Contains("match on 'StatusOf(n)'", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("arm 3", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(14, diag.Location.Line);
+        Assert.Equal(5, diag.Location.Column);
 
-        // Tier 2: the emitted code carries the throwing fallback...
+        // Tier 2: the runtime defect the diagnostic names is REAL. The emitted
+        // code carries the throwing fallback...
         Assert.Contains(SynthesisedFallback, EmitFunctions(module), StringComparison.Ordinal);
 
         // ...and reaching it really does throw, with the defined message.
@@ -267,6 +275,48 @@ public class SwitchFallThroughGateTests
             () => describe.Invoke(null, [1L, false]));
         var inner = Assert.IsType<InvalidOperationException>(thrown.InnerException);
         Assert.Equal("Non-exhaustive match", inner.Message);
+    }
+
+    /// <summary>
+    /// The differential companion: the SAME call-result subject with the hole
+    /// closed by an unguarded catch-all is silent, emits no synthesised
+    /// fallback, and returns normally on the very input that threw above. A
+    /// diagnostic that fires on both would be a rule that has stopped
+    /// discriminating.
+    /// </summary>
+    [Fact]
+    public void CallResultSubject_TotalMatch_IsSilent_AndReturnsNormally()
+    {
+        const string source = """
+            module Test.Gap
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            pure StatusOf(n: Integer): Status {
+              return Status.Cancelled;
+            }
+            pure Describe(n: Integer, urgent: Boolean): String {
+              return match StatusOf(n) {
+                Draft => "d"
+                Active => "a"
+                Cancelled when urgent => "c"
+                _ => "x"
+              };
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+        Assert.DoesNotContain(SynthesisedFallback, EmitFunctions(module), StringComparison.Ordinal);
+
+        var describe = Compile(module).GetType("Test.Gap.GapFunctions")!
+            .GetMethod("Describe", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.Equal("c", describe.Invoke(null, [1L, true]));
+        Assert.Equal("x", describe.Invoke(null, [1L, false]));
     }
 
     private static Assembly Compile(ModuleDecl module)

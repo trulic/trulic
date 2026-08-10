@@ -456,10 +456,99 @@ public class UnknownVariantPatternTests
     [Fact]
     public void UnpinnableSubject_StaysSilent_NeverGuessesTheUnion()
     {
-        // The subject is a call result, so no declared type pins its union.
-        // Per the #598 rule the analyzer must not infer it from the arm names —
-        // which is the ONLY thing that could make a claim here.
+        // The subject is a GENERIC-returning call, which the binder declines
+        // to type (#603 indexes only non-generic returns), so no declared type
+        // pins its union. Per the #598 rule the analyzer must not infer it
+        // from the arm names — which is the ONLY thing that could make a
+        // claim here.
         Assert.Empty(Analyze("""
+            module Q
+            union Shape {
+              Point
+            }
+            pure Pick(n: Integer): Option<Shape> {
+              return Some(Shape.Point);
+            }
+            pure A(n: Integer): Integer {
+              return match Pick(n) {
+                Bogus => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void RejectingCalleeSubject_StaysSilent_OkErrorAreNotItsSuccessVariants()
+    {
+        // Codex review round 2 (PR #640): a match over a REJECTING call is the
+        // sanctioned handling form — its value there is Result<T, E> and
+        // `Ok`/`Error` arms are exactly how it is consumed. Pinning the
+        // subject to the declared SUCCESS union judged those arms against the
+        // wrong domain and refused every one of them as unknown variants. The
+        // call's value is position-dependent, so the spelling declines and
+        // this analyzer says nothing.
+        Assert.Empty(Analyze("""
+            module Q
+            union Shape {
+              Point
+            }
+            error ParseError {
+              Bad(Code: Integer)
+            }
+            pure Pick(n: Integer): Shape
+              rejects ParseError
+              check n >= 0
+                rejects ParseError.Bad(n)
+            {
+              return Shape.Point;
+            }
+            pure A(n: Integer): Integer {
+              return match Pick(n) {
+                Ok(v) => 1
+                Error(e) => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void EmittingCalleeSubject_StaysSilent_ItsHostValueIsNotTheSuccessUnion()
+    {
+        // An emit-bearing callee returns DomainOutcome<T> at the host
+        // boundary and its call site lowers verbatim, so the subject's value
+        // is not the declared union — a claim about that union's variants
+        // would be about a domain the subject does not have. The spelling
+        // declines and this analyzer says nothing.
+        Assert.Empty(Analyze("""
+            module Q
+            union Ping {
+              Pinged(N: Integer)
+            }
+            union Shape {
+              Point
+            }
+            pure Pick(n: Integer): Shape {
+              emit Ping.Pinged(n);
+              return Shape.Point;
+            }
+            pure A(n: Integer): Integer {
+              return match Pick(n) {
+                Bogus => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void CallResultSubject_PinsByTheCalleesDeclaredReturn_AndRefusesAnUnknownPattern()
+    {
+        // The positive twin: a NON-generic callee's declared return type pins
+        // the subject's union (#603) — the type is READ, never inferred from
+        // the arm names — so a pattern no union declares is refused instead of
+        // reaching codegen as a raw host error.
+        var diag = Assert.Single(Analyze("""
             module Q
             union Shape {
               Point
@@ -474,6 +563,10 @@ public class UnknownVariantPatternTests
               };
             }
             """));
+        Assert.Equal(DiagnosticCodes.UnknownVariantPattern, diag.Code);
+        Assert.Contains("Bogus", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("'Shape'", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("Pick(n)", diag.Message, StringComparison.Ordinal);
     }
 
     // -----------------------------------------------------------------------
