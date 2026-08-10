@@ -40,7 +40,9 @@ internal static class ExpressionTypes
     /// subjects #603 lists — <c>match StatusOf(n)</c>, <c>match (x &gt; 0)</c>,
     /// <c>let t = s; match t</c>. It is DECLARED-type propagation, never
     /// inference from context: an unresolvable callee, an ambiguous or generic
-    /// return type, and an untypeable <c>let</c> initializer all stay null so
+    /// return type, a <c>rejects</c>-bearing or <c>extern</c> callee (whose
+    /// call is Result-shaped at a handling <c>match</c>), and an untypeable
+    /// <c>let</c> initializer all stay null so
     /// the consumer declines rather than guesses (the twin fixtures on
     /// <c>TransitionAnalyzer.CheckGuardedArmTotality</c> show why guessing has
     /// no sound form).

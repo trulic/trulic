@@ -1442,6 +1442,47 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
+    public void RejectingCallee_TotalOkErrorMatch_IsNotRefused()
+    {
+        // Codex review round 2 (PR #640): a `rejects`-bearing callee's call
+        // does NOT denote its declared success type at a match subject — the
+        // match is the sanctioned handling form (TRULIC2027/2028 exempt it),
+        // the host value there is Result<T, E>, and `Ok`/`Error` arms exhaust
+        // it. Typing the subject as the success union checked these arms
+        // against the WRONG domain and fired non-overridable TRULIC2097 on a
+        // total match. The call's value is position-dependent (unwrapped T
+        // under propagation, Result at a handling match), which a
+        // position-free resolver cannot express — so the spelling declines.
+        Assert.Empty(GuardedArmErrorsTwoModules("""
+            module Test.Guarded
+            import Other.Lib
+            pure Describe(n: Integer, p: Boolean): String {
+              return match Parse(n) {
+                Ok(v) when p => "guarded"
+                Ok(v) => "ok"
+                Error(e) => "err"
+              };
+            }
+            """, """
+            module Other.Lib
+            union Status {
+              Draft
+              Active
+            }
+            error ParseError {
+              Bad(Code: Integer)
+            }
+            pure Parse(n: Integer): Status
+              rejects ParseError
+              check n >= 0
+                rejects ParseError.Bad(n)
+            {
+              return Status.Draft;
+            }
+            """));
+    }
+
+    [Fact]
     public void CalleeHiddenByASelectiveImport_DoesNotPoisonTheLocalFunction()
     {
         // The visibility twin of AmbiguousCalleeName_StaysSilent (Codex review,

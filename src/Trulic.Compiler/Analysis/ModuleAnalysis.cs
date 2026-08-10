@@ -660,7 +660,9 @@ internal sealed class ModuleAnalysis
     /// a spelling claimed by two visible functions with DIFFERENT declared
     /// return types is REMOVED (the bare name cannot say which was meant), and a
     /// GENERIC return type (<c>Result&lt;Doc, E&gt;</c>, <c>Option&lt;T&gt;</c>)
-    /// is never indexed at all. Dropping the type arguments the way the field
+    /// is never indexed at all — nor is a <c>rejects</c>-bearing or
+    /// <c>extern</c> function, whose call is Result-shaped at a handling
+    /// <c>match</c> (see the poison note in <c>Offer</c>). Dropping the type arguments the way the field
     /// index does would hand consumers the bare constructor name — and a match
     /// on an <c>Option</c>-returning call would then read as an OPEN domain
     /// whose <c>Some</c>/<c>None</c> arms cannot close it, manufacturing a
@@ -678,8 +680,17 @@ internal sealed class ModuleAnalysis
         {
             // A generic return type poisons its spelling rather than being
             // skipped: skipping would let a same-named non-generic sibling
-            // answer for a call that might have meant this one.
-            if (fn.ReturnType.TypeArgs.Count > 0)
+            // answer for a call that might have meant this one. A callee whose
+            // host value is Result-shaped — a `rejects` clause, or ANY extern
+            // (a bare-return extern rejects ExternFault) — poisons for the
+            // same reason with a sharper edge: its call denotes the unwrapped
+            // success type under rejection propagation but Result<T, E> at a
+            // handling `match` (the sanctioned form, where `Ok`/`Error` arms
+            // exhaust it), and a position-free resolver that answered the
+            // success type checked those arms against the wrong domain and
+            // fired non-overridable TRULIC2097/2100 on total, legal matches
+            // (Codex review round 2, PR #640).
+            if (fn.ReturnType.TypeArgs.Count > 0 || ExternContracts.ReturnsResult(fn))
             {
                 poisoned.Add(key);
                 return;
@@ -746,7 +757,10 @@ internal sealed class ModuleAnalysis
     /// The declared return type name of the function a call target names, or
     /// <see langword="null"/> when the target is not a function spelling this
     /// module can resolve to exactly one declared return type — an unknown or
-    /// ambiguity-poisoned name, a generic-returning function, a variant
+    /// ambiguity-poisoned name, a generic-returning function, a
+    /// <c>rejects</c>-bearing or <c>extern</c> function (its call's value is
+    /// position-dependent: the unwrapped success type under propagation,
+    /// <c>Result&lt;T, E&gt;</c> at a handling <c>match</c>), a variant
     /// constructor (<c>Status.Draft(1)</c>), an intrinsic, or a computed
     /// callee. Declined, never guessed: a consumer that cannot type a call
     /// refuses honestly.

@@ -111,7 +111,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `compile check` and threw `InvalidOperationException("Non-exhaustive
   match")`. It is DECLARED-type propagation, never inference from context: an
   unresolvable callee, a name two visible modules claim with different return
-  types, a generic return type (`Option<T>`, `Result<T, E>`), a division, a
+  types, a generic return type (`Option<T>`, `Result<T, E>`), a
+  `rejects`-bearing or `extern` callee (a handling `match` over its call sees
+  the `Result`, not the declared success type), a division, a
   lambda parameter and an untypeable `let` initializer all stay untyped and the
   rule declines — over-firing a non-overridable error is the worse failure.
   Composes with the variant-value widening on the shared syntactic shape:

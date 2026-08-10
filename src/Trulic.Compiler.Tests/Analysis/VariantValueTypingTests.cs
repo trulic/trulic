@@ -346,6 +346,83 @@ public class VariantValueTypingTests
     }
 
     [Fact]
+    public void RejectsBearingCallee_PoisonsItsSpellings()
+    {
+        // A rejecting callee's call does not denote its declared success type:
+        // under rejection propagation it unwraps to T, but at a handling
+        // `match` it is the host Result<T, E> with `Ok`/`Error` arms. A
+        // position-free resolver cannot say which, so every spelling the
+        // callee claims POISONS — never skips, or the consumer's same-named
+        // non-rejecting sibling would answer for a call that might have meant
+        // the rejecting one (the same rule a generic return follows).
+        var consumer = TrulicParser.Parse("""
+            module Test.Consumer
+
+            import Test.Rej
+
+            union Small {
+              Draft
+            }
+
+            pure StatusOf(n: Integer): Small {
+              return Small.Draft;
+            }
+            """);
+        var rej = TrulicParser.Parse("""
+            module Test.Rej
+
+            union Big {
+              Draft
+              Active
+            }
+
+            error RejError {
+              Bad(Code: Integer)
+            }
+
+            pure StatusOf(n: Integer): Big
+              rejects RejError
+              check n >= 0
+                rejects RejError.Bad(n)
+            {
+              return Big.Draft;
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(consumer, [consumer, rej]);
+        // Poisoned, not skipped: were the rejecting import merely skipped, the
+        // local non-rejecting sibling would type the bare spelling as Small.
+        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression("StatusOf(1)"), EmptyScope, analysis));
+        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression("Rej.StatusOf(1)"), EmptyScope, analysis));
+    }
+
+    [Fact]
+    public void BareReturnExternCallee_PoisonsItsSpellings()
+    {
+        // Every extern returns Result at the host boundary — a bare-return
+        // extern rejects ExternFault (ExternContracts.GetEffectiveRejects) —
+        // so its declared return is not what a handling `match` sees either.
+        // An extern declaring `Result<T, E>` outright is already refused by
+        // the generic-return rule; the bare spelling must decline identically.
+        var consumer = TrulicParser.Parse("""
+            module Test.Consumer
+
+            import Test.Enc
+            """);
+        var enc = TrulicParser.Parse("""
+            extern module Test.Enc impl "Enc.impl.cs"
+
+            public extern Read(n: Integer): String
+            """);
+        var analysis = ModuleAnalysis.Build(consumer, [consumer, enc]);
+        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression("Read(1)"), EmptyScope, analysis));
+        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression("Enc.Read(1)"), EmptyScope, analysis));
+    }
+
+    [Fact]
     public void QualifiedCallWithHeadInScope_KeepsItsMemberPathMeaning()
     {
         // `Lib.StatusOf(1)` with `Lib` bound to a VALUE is a member-path

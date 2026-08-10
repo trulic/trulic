@@ -479,6 +479,40 @@ public class UnknownVariantPatternTests
     }
 
     [Fact]
+    public void RejectingCalleeSubject_StaysSilent_OkErrorAreNotItsSuccessVariants()
+    {
+        // Codex review round 2 (PR #640): a match over a REJECTING call is the
+        // sanctioned handling form — its value there is Result<T, E> and
+        // `Ok`/`Error` arms are exactly how it is consumed. Pinning the
+        // subject to the declared SUCCESS union judged those arms against the
+        // wrong domain and refused every one of them as unknown variants. The
+        // call's value is position-dependent, so the spelling declines and
+        // this analyzer says nothing.
+        Assert.Empty(Analyze("""
+            module Q
+            union Shape {
+              Point
+            }
+            error ParseError {
+              Bad(Code: Integer)
+            }
+            pure Pick(n: Integer): Shape
+              rejects ParseError
+              check n >= 0
+                rejects ParseError.Bad(n)
+            {
+              return Shape.Point;
+            }
+            pure A(n: Integer): Integer {
+              return match Pick(n) {
+                Ok(v) => 1
+                Error(e) => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
     public void CallResultSubject_PinsByTheCalleesDeclaredReturn_AndRefusesAnUnknownPattern()
     {
         // The positive twin: a NON-generic callee's declared return type pins
