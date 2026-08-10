@@ -1521,6 +1521,64 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
+    public void ImportedCalleeReturnTypeName_ReboundHere_DoesNotFireFalsely()
+    {
+        // Codex review round 4 (PR #640), the false-fire face at the altitude
+        // that shows it. The library returns the BUILT-IN `Boolean`; the
+        // consumer legally declares `union Boolean { Yes No }` (measured: the
+        // declaration itself draws no diagnostic). Re-resolving the stored
+        // spelling here checked a genuinely Boolean value against that union
+        // — unguarded `true` and `false` DO close a Boolean — and drew a
+        // false, non-overridable TRULIC2097 on legal code.
+        Assert.Empty(GuardedArmErrorsTwoModules("""
+            module Z.Consumer
+            import Other.Lib { IsReady }
+            union Boolean { Yes, No }
+            pure Describe(n: Integer, p: Boolean): String {
+              return match IsReady(n) {
+                _ when p => "g"
+                true => "t"
+                false => "f"
+              };
+            }
+            """, """
+            module Other.Lib
+            pure IsReady(n: Integer): Boolean {
+              return true;
+            }
+            """));
+    }
+
+    [Fact]
+    public void ImportedCalleeReturnTypeName_SameNameDifferentUnion_DoesNotFireFalsely()
+    {
+        // The mirror face, with no built-in involved — the one that bites
+        // without any shadowing trick. The library's `Status` has two
+        // variants and the match covers both unguarded, so it closes the
+        // domain the call actually returns. The consumer's own, WIDER
+        // `Status` is a different declaration that happens to share a simple
+        // name; judging against it manufactured the refusal.
+        Assert.Empty(GuardedArmErrorsTwoModules("""
+            module Z.Consumer
+            import Other.Lib { StatusOf }
+            union Status { Draft, Active, Cancelled }
+            pure Describe(n: Integer, p: Boolean): String {
+              return match StatusOf(n) {
+                Draft => "d"
+                Active => "a"
+                _ when p => "g"
+              };
+            }
+            """, """
+            module Other.Lib
+            union Status { Draft, Active }
+            pure StatusOf(n: Integer): Status {
+              return Status.Draft;
+            }
+            """));
+    }
+
+    [Fact]
     public void EmittingCallee_GuardedMatch_IsNotJudged()
     {
         // Codex review round 3 (PR #640), adjudicated against the EMITTER: a

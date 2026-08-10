@@ -114,7 +114,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   types, a generic return type (`Option<T>`, `Result<T, E>`), a
   `rejects`-bearing or `extern` callee (a handling `match` over its call sees
   the `Result`, not the declared success type), a directly or transitively
-  emitting callee (its call carries a `DomainOutcome`), a division, a
+  emitting callee (its call carries a `DomainOutcome`), an imported callee
+  whose return type *name* this module rebinds to a different declaration
+  (a shadowed built-in, or two same-named unions), a division, a
   lambda parameter and an untypeable `let` initializer all stay untyped and the
   rule declines — over-firing a non-overridable error is the worse failure.
   Composes with the variant-value widening on the shared syntactic shape:

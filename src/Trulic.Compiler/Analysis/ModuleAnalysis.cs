@@ -664,7 +664,10 @@ internal sealed class ModuleAnalysis
     /// <c>extern</c> function, whose call is Result-shaped at a handling
     /// <c>match</c>, nor a directly or transitively <c>emit</c>-bearing one,
     /// whose call is DomainOutcome-shaped (see the poison note in
-    /// <c>Offer</c>). Dropping the type arguments the way the field
+    /// <c>Offer</c>), nor one whose return type's SPELLING means a different
+    /// declaration in this module than where the function was written — the
+    /// index carries a bare name, so a name the two scopes bind differently
+    /// cannot preserve the type's identity. Dropping the type arguments the way the field
     /// index does would hand consumers the bare constructor name — and a match
     /// on an <c>Option</c>-returning call would then read as an OPEN domain
     /// whose <c>Some</c>/<c>None</c> arms cannot close it, manufacturing a
@@ -678,8 +681,42 @@ internal sealed class ModuleAnalysis
         var returns = new Dictionary<string, string>(StringComparer.Ordinal);
         var poisoned = new HashSet<string>(StringComparer.Ordinal);
 
-        void Offer(string key, FunctionDecl fn, IReadOnlyDictionary<string, string> declaringModuleEmits)
+        // Whether the return type's SPELLING means the same declaration in the
+        // consuming module as in the module that declared the function. The
+        // index stores a bare name and every consumer re-resolves it in ITS
+        // scope, so a name the two scopes bind differently would answer about
+        // a type the callee never returns: measured, a library returning the
+        // BUILT-IN `Boolean` read as the consumer's own `union Boolean`, and a
+        // library's `Status` read as the consumer's wider same-named `Status`
+        // — a false, non-overridable TRULIC2097 on legal code in both faces
+        // (Codex review round 4, PR #640). Asks the ownership owner
+        // (`VariantDomains.TypeDeclaringModule`, which honours selective
+        // imports and answers null for a built-in) rather than re-deriving
+        // visibility here; null on both sides means both scopes mean the same
+        // built-in, which agrees.
+        bool IdentityPreserved(FunctionDecl fn, ModuleDecl declaringModule)
         {
+            if (ReferenceEquals(declaringModule, module)) return true;
+            var declared = VariantDomains.TypeDeclaringModule(declaringModule, fn.ReturnType.Name, byName);
+            var used = VariantDomains.TypeDeclaringModule(module, fn.ReturnType.Name, byName);
+            return declared is null
+                ? used is null
+                : used is not null && string.Equals(declared.Name, used.Name, StringComparison.Ordinal);
+        }
+
+        void Offer(
+            string key,
+            FunctionDecl fn,
+            IReadOnlyDictionary<string, string> declaringModuleEmits,
+            ModuleDecl declaringModule)
+        {
+            // A spelling whose return type does not mean the same declaration
+            // here as where it was written poisons rather than answering.
+            if (!IdentityPreserved(fn, declaringModule))
+            {
+                poisoned.Add(key);
+                return;
+            }
             // A generic return type poisons its spelling rather than being
             // skipped: skipping would let a same-named non-generic sibling
             // answer for a call that might have meant this one. A callee whose
@@ -721,7 +758,7 @@ internal sealed class ModuleAnalysis
         var ownEmits = IntentInferrer.InferEmits(module, allModules);
 
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
-            Offer(fn.Name, fn, ownEmits);
+            Offer(fn.Name, fn, ownEmits, module);
 
         foreach (var import in module.Imports)
         {
@@ -746,11 +783,11 @@ internal sealed class ModuleAnalysis
             {
                 if (selected is not null && !selected.Contains(fn.Name))
                     continue;
-                Offer(fn.Name, fn, sourceEmits);
-                Offer(import.ModulePath + "." + fn.Name, fn, sourceEmits);
-                Offer(lastSegment + "." + fn.Name, fn, sourceEmits);
+                Offer(fn.Name, fn, sourceEmits, source);
+                Offer(import.ModulePath + "." + fn.Name, fn, sourceEmits, source);
+                Offer(lastSegment + "." + fn.Name, fn, sourceEmits, source);
                 if (import.Alias is { } alias)
-                    Offer(alias + "." + fn.Name, fn, sourceEmits);
+                    Offer(alias + "." + fn.Name, fn, sourceEmits, source);
             }
         }
 
@@ -779,7 +816,8 @@ internal sealed class ModuleAnalysis
     /// position-dependent: the unwrapped success type under propagation,
     /// <c>Result&lt;T, E&gt;</c> at a handling <c>match</c>), a directly or
     /// transitively emitting function (its call is
-    /// <c>DomainOutcome&lt;T&gt;</c>-shaped), a variant
+    /// <c>DomainOutcome&lt;T&gt;</c>-shaped), a function whose return type name
+    /// this module rebinds to a different declaration, a variant
     /// constructor (<c>Status.Draft(1)</c>), an intrinsic, or a computed
     /// callee. Declined, never guessed: a consumer that cannot type a call
     /// refuses honestly.

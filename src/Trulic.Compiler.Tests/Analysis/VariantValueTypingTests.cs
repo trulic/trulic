@@ -305,6 +305,109 @@ public class VariantValueTypingTests
     }
 
     [Fact]
+    public void ImportedReturnTypeName_MeaningADifferentDeclarationHere_Declines()
+    {
+        // Codex review round 4 (PR #640): the index stores a return type's
+        // SPELLING, and every consumer re-resolves that spelling in ITS OWN
+        // scope. Where the two scopes bind the name to different declarations
+        // the answer is about a type the callee never returns. Both faces:
+        //
+        //  (a) the library returns the BUILT-IN `Boolean` while the consumer
+        //      legally declares `union Boolean { Yes No }` (measured legal —
+        //      a module may shadow a built-in's name);
+        //  (b) no built-in involved — the library returns its own `Status`
+        //      and the consumer declares a DIFFERENT `Status`.
+        //
+        // Identity cannot be preserved through a bare name, so the spelling
+        // declines. Declining only un-types; answering asserts a domain.
+        const string shadowedBuiltIn = """
+            module Z.Consumer
+
+            import Other.Lib { IsReady }
+
+            union Boolean {
+              Yes
+              No
+            }
+            """;
+        const string builtInLib = """
+            module Other.Lib
+
+            pure IsReady(n: Integer): Boolean {
+              return true;
+            }
+            """;
+        var consumerA = TrulicParser.Parse(shadowedBuiltIn);
+        var libA = TrulicParser.Parse(builtInLib);
+        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression("IsReady(1)"),
+            EmptyScope,
+            ModuleAnalysis.Build(consumerA, [consumerA, libA])));
+
+        const string ownStatus = """
+            module Z.Consumer
+
+            import Other.Lib { StatusOf }
+
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            """;
+        const string statusLib = """
+            module Other.Lib
+
+            union Status {
+              Draft
+              Active
+            }
+
+            pure StatusOf(n: Integer): Status {
+              return Status.Draft;
+            }
+            """;
+        var consumerB = TrulicParser.Parse(ownStatus);
+        var libB = TrulicParser.Parse(statusLib);
+        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression("StatusOf(1)"),
+            EmptyScope,
+            ModuleAnalysis.Build(consumerB, [consumerB, libB])));
+    }
+
+    [Fact]
+    public void ImportedReturnTypeName_MeaningTheSameDeclaration_StillTypes()
+    {
+        // The silence twin: the consumer imports the library unfiltered, so
+        // `Status` here IS the library's `Status` — one declaration, two
+        // spellings of the same thing. Identity is preserved, and the call
+        // types exactly as before. Without this the fix would have been a
+        // blanket decline on every imported callee.
+        var consumer = TrulicParser.Parse("""
+            module Z.Consumer
+
+            import Other.Lib
+            """);
+        var lib = TrulicParser.Parse("""
+            module Other.Lib
+
+            union Status {
+              Draft
+              Active
+            }
+
+            pure StatusOf(n: Integer): Status {
+              return Status.Draft;
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(consumer, [consumer, lib]);
+        Assert.Equal("Status", ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression("StatusOf(1)"), EmptyScope, analysis));
+        Assert.Equal("Status", ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression("Lib.StatusOf(1)"), EmptyScope, analysis));
+    }
+
+    [Fact]
     public void FunctionListedByASelectiveImport_StillClaimsItsSpellings()
     {
         // The visibility twin: the same library with `StatusOf` LISTED keeps
