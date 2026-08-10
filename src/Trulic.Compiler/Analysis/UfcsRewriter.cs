@@ -1805,33 +1805,6 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
-    /// What a call to <paramref name="callee"/> DENOTES — the shape the emitter
-    /// gives it, not the return type the author wrote (#602 review round 19).
-    /// <para>
-    /// A rejecting function emits <c>Result&lt;T, E&gt;</c> and an <c>extern</c>
-    /// one is rejecting by construction (the injected <c>ExternFault</c>), so
-    /// reporting the bare <c>T</c> would tell every consumer the subject is a
-    /// <c>Boolean</c> when the emitted scrutinee is a wrapper. That is the
-    /// dangerous direction: <c>SubjectIsBoolean</c> would be set, the closer
-    /// would fire, and <c>LiveArms</c> would DROP arms that can still run. A
-    /// missing type costs a redundant fallback; a wrong one costs an arm.
-    /// </para>
-    /// <para>
-    /// The wrapper is returned rather than <see langword="null"/> because it is
-    /// the honest answer and it declines for free: <see cref="ResolvesToBoolean"/>
-    /// refuses any generic instantiation, so no consumer can mistake it for the
-    /// success type it wraps.
-    /// </para>
-    /// <para>
-    /// <c>DomainOutcome&lt;T&gt;</c> — the wrapper an <c>emit</c>ting function
-    /// gets — is deliberately NOT handled: `IntentInferrer` needs the module set
-    /// to see a transitive emit, and this pass is called without one on the
-    /// manifest path. Reporting the bare type there is the PRE-EXISTING
-    /// behaviour (measured identical at 65806ed), and narrowing it blindly would
-    /// be the guess this rule exists to prevent.
-    /// </para>
-    /// </summary>
-    /// <summary>
     /// True when a dotted call-shaped path constructs a union or error variant
     /// rather than calling a function. The head decides: a name bound as a value
     /// in <paramref name="scope"/> makes the path a member access (a UFCS
@@ -1845,10 +1818,10 @@ internal static class UfcsRewriter
     /// <para>
     /// The domain is named by the segment BEFORE the variant, after any module
     /// or alias prefix: `Lib.Status.Ready(n)` and `L.Status.Ready(n)` are legal
-    /// spellings of the same construction, and reading `Parts[0]` found the
-    /// QUALIFIER there and missed the domain (#602 review round 24). The
-    /// qualifier set is the same `_visibleModuleQualifiers` a variant pattern is
-    /// allowed to carry, so the expression and pattern positions agree.
+    /// spellings of the same construction, so `Parts[0]` names the QUALIFIER
+    /// there, not the domain. The qualifier set is the same
+    /// `_visibleModuleQualifiers` a variant pattern is allowed to carry, so the
+    /// expression and pattern positions agree.
     /// </para>
     /// </summary>
     private static bool ConstructsAVariantPath(
@@ -1871,6 +1844,32 @@ internal static class UfcsRewriter
         return domain is not null && domain.Declares(path.Parts[^1]);
     }
 
+    /// <summary>
+    /// What a call to <paramref name="callee"/> DENOTES — the shape the emitter
+    /// gives it, not the return type the author wrote.
+    /// <para>
+    /// A rejecting function emits <c>Result&lt;T, E&gt;</c> and an <c>extern</c>
+    /// one is rejecting by construction (the injected <c>ExternFault</c>), so
+    /// reporting the bare <c>T</c> would tell every consumer the subject is a
+    /// <c>Boolean</c> when the emitted scrutinee is a wrapper. That is the
+    /// dangerous direction: <c>SubjectIsBoolean</c> would be set, the closer
+    /// would fire, and <c>LiveArms</c> would DROP arms that can still run. A
+    /// missing type costs a redundant fallback; a wrong one costs an arm.
+    /// </para>
+    /// <para>
+    /// The wrapper is returned rather than <see langword="null"/> because it is
+    /// the honest answer and it declines for free: <see cref="ResolvesToBoolean"/>
+    /// refuses any generic instantiation, so no consumer can mistake it for the
+    /// success type it wraps.
+    /// </para>
+    /// <para>
+    /// <c>DomainOutcome&lt;T&gt;</c> — the wrapper an <c>emit</c>ting function
+    /// gets — is deliberately NOT handled: <c>IntentInferrer</c> needs the
+    /// module set to see a transitive emit, and this pass is called without one
+    /// on the manifest path. Narrowing it blindly would be the guess this rule
+    /// exists to prevent.
+    /// </para>
+    /// </summary>
     private static TypeRef? CallResultType(FunctionDecl callee)
     {
         var location = callee.ReturnType.Location;
@@ -3054,22 +3053,6 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
-    /// Every declaration visible to <paramref name="module"/>, paired with the
-    /// module that declared it: its own first, then those its <b>direct</b>
-    /// imports expose, each import's type filter honoured. Imports are not
-    /// transitive — a module does not re-export what it imports — matching
-    /// <c>SymbolTable.ImportFrom</c> and <see cref="VariantDomains.BuildIndex"/>.
-    /// <para>
-    /// One walk, because the alternative was measured: the field lookup was
-    /// current-module-only while the variant index next to it was module-plus-
-    /// imports, and the narrower one silently lost a cross-module match subject
-    /// (#602 review round 10). Every index in this method that answers "what can
-    /// this module see" goes through here, so a scope decision is made once
-    /// instead of once per index. Own declarations come first so callers can
-    /// apply first-wins and get local-shadows-imported for free.
-    /// </para>
-    /// </summary>
-    /// <summary>
     /// Every name that may qualify a type or variant reference in
     /// <paramref name="module"/>: its own name, each import's module path, its
     /// explicit alias, and the IMPLICIT alias every import carries — the last
@@ -3077,10 +3060,8 @@ internal static class UfcsRewriter
     /// and what lets `import Lib.Util` spell `Util.Status.Ready(1)`.
     /// <para>
     /// One helper because two consumers ask this question — the pattern
-    /// position and the construction position — and round 24 found them
-    /// answering it differently, which is the shape this PR keeps finding. The
-    /// implicit alias was missing from both; it is measured legal by
-    /// `compile check`.
+    /// position and the construction position — so they cannot answer it
+    /// differently.
     /// </para>
     /// </summary>
     internal static HashSet<string> ModuleQualifiers(ModuleDecl module)
@@ -3098,6 +3079,27 @@ internal static class UfcsRewriter
         return qualifiers;
     }
 
+    /// <summary>
+    /// Every declaration visible to <paramref name="module"/>, paired with the
+    /// module that declared it: its own first, then those its <b>direct</b>
+    /// imports expose, each import's type filter honoured. Imports are not
+    /// transitive — a module does not re-export what it imports — matching
+    /// <c>SymbolTable.ImportFrom</c> and <see cref="VariantDomains.BuildIndex"/>.
+    /// <para>
+    /// Every index in this file that answers "what can this module see" goes
+    /// through here, so a scope decision is made once instead of once per index
+    /// — a field lookup that was current-module-only beside a variant index
+    /// that was module-plus-imports silently lost a cross-module match subject.
+    /// Own declarations come first so callers can apply first-wins and get
+    /// local-shadows-imported for free.
+    /// </para>
+    /// <para>
+    /// Variant-carrying kinds are absent from the import filter by design: see
+    /// <see cref="DeclaredName"/>, which returns null for them so the filter
+    /// never admits one. A consumer that needs variants asks
+    /// <see cref="VariantDomains.BuildIndex"/>.
+    /// </para>
+    /// </summary>
     internal static IEnumerable<(AstNode Decl, ModuleDecl Owner)> VisibleDeclarations(
         ModuleDecl module,
         IReadOnlyList<ModuleDecl>? allModules,
@@ -3155,23 +3157,14 @@ internal static class UfcsRewriter
         TypeRef.Simple("Boolean", location);
 
     /// <summary>
-    /// Whether a declared type is <c>Boolean</c>, following its alias chain
-    /// (<c>type Flag: Boolean</c>) to the base — the same walk
-    /// <see cref="AliasUnwrapDepth"/> makes, and the same one
-    /// <c>TransitionAnalyzer.ResolveSubjectDomain</c> makes over the symbol
-    /// table, so an alias-typed match subject is recognised identically by
-    /// TRULIC2097 and by codegen. A generic instantiation
-    /// (<c>Option&lt;Boolean&gt;</c>) is NOT Boolean: its emitted scrutinee is
-    /// the wrapper, which no pair of literal patterns exhausts.
-    /// </summary>
-    /// <summary>
-    /// The alias resolution a match subject actually goes through. A member
-    /// access resolves through the FIELD's entry — keyed by owning type and
-    /// field, resolved in the module that declared the field — so a type the
-    /// consumer cannot spell still unfolds. Anything else resolves through the
-    /// consumer's own visible names. The two maps are never merged: a name the
-    /// consumer cannot spell must not be able to affect one it wrote (#602
-    /// review round 12).
+    /// The alias resolution a match subject actually goes through. A type
+    /// OCCURRENCE the rewrite has seen declared resolves through
+    /// <c>_aliasByTypeRef</c>, keyed by that <see cref="TypeRef"/>'s IDENTITY
+    /// and resolved in the module that wrote it — so a type the consumer cannot
+    /// spell still unfolds, however the occurrence travelled here (member
+    /// access, <c>let</c> binding, call result). Anything else resolves through
+    /// the consumer's own visible names. The two maps are never merged: a name
+    /// the consumer cannot spell must not be able to affect one it wrote.
     /// </summary>
     private static SubjectAlias SubjectAliasEntry(TypeRef? subjectType)
     {
@@ -3213,6 +3206,16 @@ internal static class UfcsRewriter
         public static SubjectAlias ByName(AliasEntry entry) => new(entry, false);
     }
 
+    /// <summary>
+    /// Whether a declared type is <c>Boolean</c>, following its alias chain
+    /// (<c>type Flag: Boolean</c>) to the base — the same walk
+    /// <see cref="AliasUnwrapDepth"/> makes, and the same one
+    /// <c>TransitionAnalyzer.ResolveSubjectDomain</c> makes over the symbol
+    /// table, so an alias-typed match subject is recognised identically by
+    /// TRULIC2097 and by codegen. A generic instantiation
+    /// (<c>Option&lt;Boolean&gt;</c>) is NOT Boolean: its emitted scrutinee is
+    /// the wrapper, which no pair of literal patterns exhausts.
+    /// </summary>
     private static bool ResolvesToBoolean(TypeRef type, AliasEntry? viaEntry)
     {
         if (type.TypeArgs.Count > 0)
