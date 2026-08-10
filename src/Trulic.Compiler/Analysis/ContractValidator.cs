@@ -431,14 +431,25 @@ public sealed class ContractValidator
         // execution and emits TRULIC3005 when distinct traces fall short,
         // catching the case where enough rows exist but they all exercise
         // the same branch.
-        // Skipped when the count is undetermined, for the reason the runtime
-        // complement skips it: the requirement is arm-derived, and a module set
-        // that left a match subject's Boolean typing unresolved counts arms
-        // codegen drops. Inert in a full compilation, where every subject the
-        // rewrite can type IS typed; it is the editor, analysing whatever files
-        // it holds, that can ask this question without an answer.
-        if (func.Body is not null && ComplexityAnalyzer.RequiredTracesAreDetermined(func))
+        // The policy is asked UNCONDITIONALLY, and only the reaction that reads
+        // the count is gated. `JudgeHappyPaths` returns `MissingHappyPath` from
+        // `happyPaths == 0` before it looks at `required`, so that outcome is
+        // determined however unresolvable the count is — and "this function has
+        // no happy-path verification at all" is the obligation most worth
+        // keeping in an editor holding a partial import set, which is precisely
+        // the state that makes the count unresolvable. Gating the whole switch
+        // silenced it there.
+        //
+        // Hoisting a `happyPathCount == 0` test up here instead would restate
+        // the policy's first branch in C#, outside the dogfooded module that
+        // owns it, and fork the moment that branch moved (ADR-0018).
+        //
+        // `requiredDistinctTraces` is therefore computed even when it is not
+        // determined, and may be any number: on the path that survives the gate
+        // the policy does not consult it. Its consumer is the one case below.
+        if (func.Body is not null)
         {
+            var countIsDetermined = ComplexityAnalyzer.RequiredTracesAreDetermined(func);
             var requiredDistinctTraces = ComplexityAnalyzer.RequiredDistinctTraces(func);
             switch (ObligationPolicy.ObligationPolicyFunctions.JudgeHappyPaths(happyPathCount, requiredDistinctTraces))
             {
@@ -450,7 +461,16 @@ public sealed class ContractValidator
                         func.Location));
                     break;
 
-                case ObligationPolicy.TraceObligation.Variants.InsufficientTraces insufficient:
+                // The count-dependent judgment, and the only one the decline
+                // applies to: the requirement is arm-derived, and a module set
+                // that left a match subject's Boolean typing unresolved counts
+                // arms codegen drops. Inert in a full compilation, where every
+                // subject the rewrite can type IS typed. The runtime complement
+                // (`TraceCoverageChecker`) gates its whole body for the same
+                // reason and needs no such split — it emits this diagnostic and
+                // no other, and only for functions that already have rows.
+                case ObligationPolicy.TraceObligation.Variants.InsufficientTraces insufficient
+                    when countIsDetermined:
                     _diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.InsufficientHappyPathDistinctTraces,
                         $"Function '{func.Name}' requires {insufficient.Required} distinct happy-path execution trace(s) (TCC-scaled) but has only {happyPathCount} verify row(s); add row(s) exercising different paths",
