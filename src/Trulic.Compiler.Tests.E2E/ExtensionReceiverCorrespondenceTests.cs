@@ -141,6 +141,14 @@ public class ExtensionReceiverCorrespondenceTests
         yield return Directory.GetFiles(
             CorpusDir(Path.Combine("probes", "658-trait-shadows-scalar")), "*.trulic");
         yield return [Path.Combine(AppContext.BaseDirectory, "snapshots", "extension-receiver.trulic")];
+        // The cell that separates the KIND guard from the TYPE guard: an
+        // extern whose first parameter is a user-declared union. Every stdlib
+        // extern takes `Bytes` or `String`, which the type test refuses on its
+        // own, so without this the `Extern` guard is redundant across the
+        // whole corpus — measured: removing it left all 1576 E2E tests green.
+        yield return Directory.GetFiles(
+            CorpusDir(Path.Combine("src", "Trulic.Compiler.Tests.E2E", "ExtensionReceiverFixtures")),
+            "*.trulic");
     }
 
     private static List<Observation> Collect()
@@ -222,15 +230,25 @@ public class ExtensionReceiverCorrespondenceTests
         return observations;
     }
 
+    /// <summary>
+    /// A corpus directory, resolved from the REPOSITORY ROOT rather than from
+    /// the first match walking up. Some corpora are content-copied next to the
+    /// test assembly and some are not, so a first-match walk would silently
+    /// read a stale copy for one and the working tree for another.
+    /// </summary>
     private static string CorpusDir(string relative)
     {
         var dir = AppContext.BaseDirectory;
         while (dir is not null)
         {
-            var candidate = Path.Combine(dir, relative);
-            if (Directory.Exists(candidate)) return candidate;
+            if (Directory.Exists(Path.Combine(dir, "src")) && Directory.Exists(Path.Combine(dir, "docs")))
+            {
+                var candidate = Path.Combine(dir, relative);
+                if (Directory.Exists(candidate)) return candidate;
+                throw new DirectoryNotFoundException($"Corpus directory '{relative}' not found under repository root {dir}");
+            }
             dir = Path.GetDirectoryName(dir);
         }
-        throw new DirectoryNotFoundException($"Corpus directory '{relative}' not found from {AppContext.BaseDirectory}");
+        throw new DirectoryNotFoundException($"Repository root not found from {AppContext.BaseDirectory}");
     }
 }
