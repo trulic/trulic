@@ -95,6 +95,38 @@ public class DeterminabilityScopeTests
     }
 
     /// <summary>
+    /// A TERMINAL unguarded <c>true</c>/<c>false</c> pair — nothing after it.
+    /// The two typings give different CLOSING BOUNDARIES (the pair's index
+    /// versus <c>-1</c>), but identical <c>LiveArms</c>, because no arm sits
+    /// past the boundary for the closer to drop. The requirement is therefore
+    /// exactly known and the check must run.
+    /// <para>
+    /// The boundary is a proxy; the count consumes the arm set. Declining on a
+    /// difference in the proxy suppresses TRULIC3005 on a fully determined
+    /// obligation.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void ATerminalBooleanPair_LeavesTheRequirementDetermined()
+    {
+        var func = Rewritten(
+            "module Probe.App\n\nimport Probe.Mid { Flag }\n\n"
+            + "pure Pick(f: Flag): Integer\n"
+            + "  verify \"row 1\" {\n    (true) == 1\n  }\n"
+            + "{\n"
+            + "  return match f {\n"
+            + "    true => 1\n"
+            + "    false => 2\n"
+            + "  };\n"
+            + "}\n",
+            "Pick");
+
+        Assert.True(ComplexityAnalyzer.RequiredTracesAreDetermined(func),
+            "Both typings yield the same live-arm set, so the arm-derived count is identical "
+            + "either way. Declining here suppresses a check whose answer was never in doubt.");
+    }
+
+    /// <summary>
     /// The anti-vacuity control, and the direction the decline exists for.
     /// Without it, both assertions above would be satisfied by a method that
     /// answered "determined" unconditionally.

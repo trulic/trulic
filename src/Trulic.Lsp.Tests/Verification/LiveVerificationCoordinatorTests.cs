@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Linq;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Lsp.Verification;
@@ -62,6 +63,83 @@ public class LiveVerificationCoordinatorTests
         var verifyName = coordinator.States.Snapshot()
             .Single(r => r.EntryName.StartsWith("F_", StringComparison.Ordinal));
         Assert.Equal(VerificationState.Verified, verifyName.State);
+    }
+
+
+    /// <summary>
+    /// The stored traces and the AST they were computed from must travel
+    /// together. `Handle(DidChangeTextDocumentParams)` updates the workspace and
+    /// PUBLISHES before it calls `OnDocumentChangedAsync`, so between an edit
+    /// and the verification completing the workspace holds the NEW module while
+    /// `SnapshotForFile` still returns the OLD run's traces. Resolving the
+    /// requirement against the new arms and comparing it to the old traces
+    /// invents a TRULIC3005 the CLI does not report — or, on the reverse edit,
+    /// hides a real one.
+    /// <para>
+    /// Observed directly rather than by racing the handler: the coordinator is
+    /// given V1 and verified, then asked for diagnostics with a closure that
+    /// carries V2 under the same module name. That is exactly the state the
+    /// publish path is in mid-edit, made deterministic.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public async Task ExtraDiagnosticsForFile_UsesTheModuleItsTracesCameFrom_NotTheClosuresCopy()
+    {
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+
+        // V1: two arms, two rows, two distinct traces — no shortfall.
+        var v1 = Parse("""
+            module Coord.Pairing
+
+            pure Pick(n: Boolean): Integer
+              verify "true" {
+                (true) == 1
+              }
+              verify "false" {
+                (false) == 2
+              }
+            {
+              return match n {
+                true => 1
+                false => 2
+              };
+            }
+            """);
+
+        await coordinator.OnDocumentChangedAsync("pairing.trulic", v1);
+
+        // V2: the same module and function after an edit that raises the
+        // requirement well above the two traces V1 recorded.
+        var v2 = Parse("""
+            module Coord.Pairing
+
+            pure Pick(n: Integer, p: Boolean): Integer
+              verify "true" {
+                (1, false) == 1
+              }
+              verify "false" {
+                (2, false) == 2
+              }
+            {
+              return match n {
+                1 => 1
+                2 => 2
+                _ when p => 3
+                _ when p => 4
+                _ when p => 5
+                _ when p => 6
+                _ when p => 7
+                _ when p => 8
+                _ => 9
+              };
+            }
+            """);
+
+        var diagnostics = coordinator.ExtraDiagnosticsForFile(
+            "pairing.trulic", () => new List<ModuleDecl> { v2 });
+
+        Assert.Empty(diagnostics.Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column})"));
     }
 
     [Fact]

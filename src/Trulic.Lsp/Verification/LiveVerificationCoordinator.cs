@@ -114,11 +114,14 @@ public sealed class LiveVerificationCoordinator : IDisposable
         string filePath, Func<IReadOnlyList<ModuleDecl>>? resolutionClosure = null)
     {
         ArgumentNullException.ThrowIfNull(filePath);
+        ModuleDecl? target;
         lock (_gate)
         {
-            // The VALUE is never read — only whether the file is tracked — so
-            // the out target is discarded rather than bound to an unused local.
-            if (!_modules.ContainsKey(filePath))
+            // The tracked module IS the one the stored results were computed
+            // from — `OnDocumentChangedAsync` writes both — and it is kept, not
+            // merely tested for, because the results below are only meaningful
+            // against it.
+            if (!_modules.TryGetValue(filePath, out target))
                 return Array.Empty<CompilerDiagnostic>();
         }
         var results = _store.SnapshotForFile(filePath);
@@ -129,15 +132,37 @@ public sealed class LiveVerificationCoordinator : IDisposable
         // an imported Boolean alias unresolved. Only this file has stored
         // results, so only its functions are reported on either way; the rest
         // are the resolution closure.
-        IReadOnlyList<ModuleDecl> closure;
+        IReadOnlyList<ModuleDecl> supplied;
         if (resolutionClosure is not null)
         {
-            closure = resolutionClosure();
+            supplied = resolutionClosure();
         }
         else
         {
             lock (_gate)
-                closure = _modules.Values.ToList();
+                supplied = _modules.Values.ToList();
+        }
+
+        // The TARGET is this coordinator's own module; the closure supplies
+        // only the OTHERS. The two are not interchangeable: the workspace is
+        // updated and published from before `OnDocumentChangedAsync` runs, so
+        // mid-edit it holds the NEXT version of this file while `results` still
+        // describes the previous one. Resolving the requirement against the new
+        // arms and comparing it to the old traces reports a TRULIC3005 the CLI
+        // does not — and the reverse edit hides a real one.
+        //
+        // Pairing them here makes that structural rather than a property of
+        // handler ordering, which the next edit to the handler could silently
+        // take away. The workspace copy is dropped BY NAME, so the checker's
+        // first-wins dedup cannot pick it up behind this one.
+        var closure = new List<ModuleDecl>(supplied.Count + 1) { target };
+        foreach (var module in supplied)
+        {
+            if (!ReferenceEquals(module, target)
+                && !string.Equals(module.Name, target.Name, StringComparison.Ordinal))
+            {
+                closure.Add(module);
+            }
         }
 
         return TraceCoverageChecker.Check(closure, results)

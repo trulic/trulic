@@ -182,11 +182,16 @@ public class AliasVisibilityGridTests
             + "out of Exceptions with the issue that explains it — do not delete "
             + "the cell.\n" + outcome.Detail);
 
-        foreach (var code in parts.Skip(1))
-        {
-            Assert.True(outcome.DiagnosticCodes.Contains(code),
-                $"Cell '{id}' classified '{outcome.Render()}', missing expected "
-                + $"code '{code}'.\n{outcome.Detail}");
-        }
+        // The complete code MULTISET, with counts — not membership. A cell that
+        // starts producing an extra error, or the same code twice, keeps its
+        // overall status and so satisfies every containment check while saying
+        // something new about the program. `rejected TRULIC2003` is a claim
+        // that TRULIC2003 is what this cell produces, once.
+        var expectedCodes = parts.Skip(1).OrderBy(c => c, StringComparer.Ordinal).ToList();
+        var actualCodes = outcome.DiagnosticCodes.OrderBy(c => c, StringComparer.Ordinal).ToList();
+        Assert.True(expectedCodes.SequenceEqual(actualCodes, StringComparer.Ordinal),
+            $"Cell '{id}' produced [{string.Join(", ", actualCodes)}] but its entry declares "
+            + $"[{string.Join(", ", expectedCodes)}]. Update the entry with the issue that "
+            + $"explains the change — do not widen it to a containment check.\n{outcome.Detail}");
     }
 }

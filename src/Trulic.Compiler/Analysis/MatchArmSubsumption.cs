@@ -39,10 +39,13 @@ internal static class MatchArmSubsumption
     /// <see cref="ReachablePrefix"/> no longer reads the emission closer at
     /// all — its boundary is the unguarded wildcard.
     /// </summary>
-    public static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match)
+    public static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
+        LiveArms(match, match.SubjectIsBoolean);
+
+    private static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match, bool subjectIsBoolean)
     {
         var live = new List<(MatchArm Arm, int Index)>();
-        var closingIndex = ClosingArmIndex(match);
+        var closingIndex = ClosingArmIndex(match, subjectIsBoolean);
         var coveredVariants = new HashSet<string>(System.StringComparer.Ordinal);
         for (int i = 0; i < match.Arms.Count; i++)
         {
@@ -139,21 +142,46 @@ internal static class MatchArmSubsumption
     /// an arm-derived count (TCC, <c>RequiredDistinctTraces</c>) undetermined
     /// rather than merely conservative.
     /// <para>
-    /// Determined by DIFFERENCE, not by restating the closer's rule: the
-    /// boundary is computed both ways and the answers compared. A match whose
-    /// unguarded <c>_</c> already closes it, or which has no Boolean literal
-    /// pair, yields the same boundary under either typing and is determined
-    /// however the subject resolved. Only the shape where the pair WOULD close
-    /// the match, and the subject was not positively typed, is unanswerable —
-    /// and <see cref="MatchExpr.SubjectIsBoolean"/> means "not determined"
-    /// rather than "determined not Boolean", so a legal program reaching here
-    /// is one whose subject type the caller's module set could not resolve.
+    /// Determined by DIFFERENCE over the quantity the count actually consumes:
+    /// <see cref="LiveArms"/> is computed under both typings and the two arm
+    /// sets compared. The requirement is a pure function of that set — TCC
+    /// reads its size and recurses into exactly its members' guards and bodies,
+    /// and the table walk mirrors it — so equal sets mean an equal requirement,
+    /// and this predicate is EXACT rather than a bound.
+    /// </para>
+    /// <para>
+    /// The closing BOUNDARY is not that quantity. A terminal unguarded
+    /// <c>true</c>/<c>false</c> pair moves the boundary (the pair's index
+    /// versus <c>-1</c>) and moves no arm, because nothing sits past it to
+    /// drop; comparing boundaries declines on a requirement that was never in
+    /// doubt. A proxy for the thing is not the thing.
+    /// </para>
+    /// <para>
+    /// <see cref="MatchExpr.SubjectIsBoolean"/> means "not determined" rather
+    /// than "determined not Boolean", so a legal program reaching the
+    /// difference is one whose subject type the caller's module set could not
+    /// resolve.
     /// </para>
     /// </summary>
-    public static bool BooleanClosureUndetermined(MatchExpr match) =>
-        !match.SubjectIsBoolean
-        && ClosingArmIndex(match, subjectIsBoolean: true)
-            != ClosingArmIndex(match, subjectIsBoolean: false);
+    public static bool BooleanClosureUndetermined(MatchExpr match)
+    {
+        if (match.SubjectIsBoolean) return false;
+
+        var asBoolean = LiveArms(match, subjectIsBoolean: true);
+        var asUntyped = LiveArms(match, subjectIsBoolean: false);
+        if (asBoolean.Count != asUntyped.Count) return true;
+
+        // Arm INDICES, not just the count: the count recurses into each live
+        // arm's own guard and body, so two sets of equal size drawn from
+        // different arms are different requirements.
+        for (var i = 0; i < asBoolean.Count; i++)
+        {
+            if (asBoolean[i].Index != asUntyped[i].Index)
+                return true;
+        }
+
+        return false;
+    }
 
     /// <summary>
     /// Whether the C# <c>switch</c> the emitter builds from this match is
