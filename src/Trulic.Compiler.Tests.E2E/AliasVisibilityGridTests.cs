@@ -3,7 +3,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <summary>
 /// The alias-visibility grid, crossed mechanically and asserted in CI (#602).
 /// <para>
-/// This grid was measured by hand during review rounds 11 and 12 and reported as
+/// A grid of this shape is easy to measure by hand and report as
 /// a table in the PR description. That is coverage written down rather than
 /// committed: nobody re-runs a markdown table, and the ten cells that stayed
 /// clean — the silence corpus for this work — had nothing watching them. The

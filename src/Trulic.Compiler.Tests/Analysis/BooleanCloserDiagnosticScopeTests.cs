@@ -84,9 +84,24 @@ public class BooleanCloserDiagnosticScopeTests
             }
             """);
 
-        var collision = Assert.Single(
-            diagnostics, d => d.Code == DiagnosticCodes.LiteralPatternHostCollision);
-        Assert.Equal(DiagnosticSeverity.Error, collision.Severity);
+        // The COMPLETE error set, not a filtered single: a fail-closed refusal
+        // that arrived alongside an unrelated error, or attached to the wrong
+        // arm, or stopped naming the colliding literal, would satisfy a
+        // filtered assertion unchanged — and TRULIC2087's precision on a
+        // duplicate literal is a load-bearing claim of this change.
+        var errors = diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        var collision = Assert.Single(errors);
+        Assert.Equal(DiagnosticCodes.LiteralPatternHostCollision, collision.Code);
+
+        // The SECOND `"a"`, at line 10 — the duplicate, not the arm that first
+        // claimed the literal. Reading the boundary from the emission closer
+        // truncated this scan before it, which is the defect the assertion
+        // exists to catch, and only the location can tell the two arms apart.
+        Assert.Equal(10, collision.Location.Line);
+        Assert.Equal(5, collision.Location.Column);
+        Assert.Contains("\"a\"", collision.Message, StringComparison.Ordinal);
     }
 
     [Fact]

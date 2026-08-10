@@ -72,6 +72,47 @@ public class TraceCoverageClosureTests
             TraceHashes: [2UL], TargetFunction: target),
     ];
 
+    /// <summary>
+    /// Four executed rows carrying only TWO distinct trace hashes — the shape
+    /// the post-execution check exists for: enough rows to satisfy the
+    /// pre-execution count, but they all funnel through two paths.
+    /// <para>
+    /// A fixture with fewer verify rows than its live arms require is refused by
+    /// semantic analysis, and <c>VerifyRunner</c> aborts before any verify phase
+    /// runs — so a test feeding one to this checker exercises a state production
+    /// cannot reach. <see cref="AssertAnalysisClean"/> is what stops that
+    /// happening again.
+    /// </para>
+    /// </summary>
+    private static IReadOnlyList<VerificationResult> FourRowsTwoDistinctTraces(string target) =>
+    [
+        new VerificationResult("row 1", "app.trulic", 5, 3, VerificationState.Verified,
+            TraceHashes: [1UL], TargetFunction: target),
+        new VerificationResult("row 2", "app.trulic", 8, 3, VerificationState.Verified,
+            TraceHashes: [2UL], TargetFunction: target),
+        new VerificationResult("row 3", "app.trulic", 11, 3, VerificationState.Verified,
+            TraceHashes: [1UL], TargetFunction: target),
+        new VerificationResult("row 4", "app.trulic", 14, 3, VerificationState.Verified,
+            TraceHashes: [2UL], TargetFunction: target),
+    ];
+
+    /// <summary>
+    /// Asserts the fixture is one the production pipeline would actually reach.
+    /// Used by every fully-resolvable fixture here; the deliberately-partial
+    /// ones model the LSP's mid-edit workspace, which reaches this checker
+    /// without going through <c>VerifyRunner</c>, and say so at their call site.
+    /// </summary>
+    private static void AssertAnalysisClean(params Compiler.Ast.ModuleDecl[] modules)
+    {
+        var errors = Compiler.Analysis.SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Select(d => $"{d.Code}: {d.Message}")
+            .ToList();
+        Assert.True(errors.Count == 0,
+            "Fixture is not analysis-clean, so VerifyRunner would abort before this checker ran:\n  "
+            + string.Join("\n  ", errors));
+    }
+
     [Fact]
     public void IncompleteClosureTwoLevelsDown_ReportsNothing()
     {
@@ -112,8 +153,10 @@ public class TraceCoverageClosureTests
         // same way they do, in all THREE places that ask: the index, the
         // rewrite, and the resolvability predicate.
         //
-        // One fixture, three mutations, because varying one input at a time is
-        // what let two earlier versions of this test measure nothing:
+        // One fixture, three mutations. Each must be detected, and each is
+        // detected by a DIFFERENT observable, so a fixture that stops carrying
+        // one of them still passes the other two — re-run all three whenever
+        // this fixture changes, not only the one the edit is about:
         //
         //   * iterate the input list when rewriting -> both copies walked, TWO
         //     diagnostics for one FQN. Needs both copies to owe a diagnostic,
@@ -125,14 +168,6 @@ public class TraceCoverageClosureTests
         //   * iterate the input list in the fixed-point loop -> the discarded
         //     copy's missing import removes the SHARED name from `resolvable`
         //     and the canonical copy is skipped, producing NONE.
-        //
-        // History worth keeping: version one varied the verify-ROW count, which
-        // the requirement does not read, and was green under last-wins. Version
-        // two varied the body and caught last-wins but silently STOPPED
-        // catching the rewrite mutation — and that regression went unnoticed
-        // because only the newly-relevant mutation was re-run. Re-run every
-        // mutation a shared fixture is supposed to carry, not just the one the
-        // current edit is about.
         var first = TrulicParser.Parse(
             "module Probe.Dup\n\n"
             + "pure Pick(n: Integer, p: Boolean): Integer\n"
@@ -205,6 +240,42 @@ public class TraceCoverageClosureTests
     }
 
     [Fact]
+    public void UndeterminedClosureInADeadArm_StillReports()
+    {
+        // The width of the decline, at pipeline altitude. `Probe.Mid` is again
+        // missing `Probe.Deep`, so `Flag` is unresolvable and the `true`/`false`
+        // pair below is an undetermined Boolean closure — but it sits in an arm
+        // the unguarded `_` above it already killed, which `LiveArms` drops and
+        // the count therefore never reads. The requirement is exactly
+        // computable, so the shortfall must still be reported.
+        //
+        // Deliberately partial, like its siblings above: this models the LSP's
+        // mid-edit workspace, which reaches this checker without going through
+        // `VerifyRunner`.
+        var app = TrulicParser.Parse(
+            "module Probe.DeadArm\n\nimport Probe.Mid { Flag }\n\n"
+            + "pure Pick(n: Integer, p: Boolean, f: Flag): Integer\n"
+            + "  verify \"row 1\" {\n    (1, false, true) == 1\n  }\n"
+            + "  verify \"row 2\" {\n    (2, false, true) == 2\n  }\n"
+            + "  verify \"row 3\" {\n    (3, true, true) == 3\n  }\n"
+            + "  verify \"row 4\" {\n    (4, true, true) == 3\n  }\n"
+            + "{\n"
+            + "  return match n {\n"
+            + "    1 => 1\n    2 => 2\n    _ when p => 3\n    _ when p => 4\n"
+            + "    _ when p => 5\n    _ when p => 6\n    _ when p => 7\n"
+            + "    _ when p => 8\n    _ => 9\n"
+            + "    99 => match f {\n      true => 1\n      false => 2\n    }\n"
+            + "  };\n"
+            + "}\n");
+
+        var diagnostics = TraceCoverageChecker.Check(
+            [Mid(), app],
+            FourRowsTwoDistinctTraces("Probe.DeadArm.Pick"));
+
+        Assert.Contains(diagnostics, d => d.Diagnostic.Code == "TRULIC3005");
+    }
+
+    [Fact]
     public void ResolvableModuleWithARealShortfall_StillReports()
     {
         // The anti-vacuity control. Same nine-arm shape, no imports at all, and
@@ -218,6 +289,8 @@ public class TraceCoverageClosureTests
             + "pure Pick(n: Integer, p: Boolean): Integer\n"
             + "  verify \"row 1\" {\n    (1, false) == 1\n  }\n"
             + "  verify \"row 2\" {\n    (2, false) == 2\n  }\n"
+            + "  verify \"row 3\" {\n    (3, true) == 3\n  }\n"
+            + "  verify \"row 4\" {\n    (4, true) == 3\n  }\n"
             + "{\n"
             + "  return match n {\n"
             + "    1 => 1\n"
@@ -232,9 +305,11 @@ public class TraceCoverageClosureTests
             + "  };\n"
             + "}\n");
 
+        AssertAnalysisClean(module);
+
         var diagnostics = TraceCoverageChecker.Check(
             [module],
-            TwoDistinctRows("Probe.Local.Pick"));
+            FourRowsTwoDistinctTraces("Probe.Local.Pick"));
 
         Assert.Contains(diagnostics, d => d.Diagnostic.Code == "TRULIC3005");
     }

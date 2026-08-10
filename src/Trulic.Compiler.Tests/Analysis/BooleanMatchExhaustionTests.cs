@@ -246,13 +246,12 @@ public class BooleanMatchExhaustionTests
         // vice versa. `Probe.Lib.Flag` is internal to `Settings`; `Probe.App`
         // declares an unrelated `Flag: Integer`. Neither may disturb the other.
         //
-        // This test previously asserted `Assert.False(SubjectIsBoolean)` and
-        // called that "conservative: the fallback is kept, so the emitted switch
-        // stays compilable". Both halves were wrong. Declining also stops the
-        // `.Value` unwrap, so the subject stays the WRAPPER and the literal
-        // patterns fail against it — measured as CS9135, which the fallback has
-        // no bearing on. An analyzer-level assertion could not see that; the
-        // emit-backed twin in `Trulic.Compiler.Tests.E2E` now does.
+        // `Assert.False(SubjectIsBoolean)` would NOT be a conservative
+        // assertion here. Declining also stops the `.Value` unwrap, so the
+        // subject stays the WRAPPER and the literal patterns fail against it —
+        // CS9135, which keeping the fallback has no bearing on. An
+        // analyzer-level assertion cannot see that; the emit-backed twin in
+        // `Trulic.Compiler.Tests.E2E` is what covers it.
         var lib = TrulicParser.Parse(
             "module Probe.Lib\ntype Flag: Boolean\nshape Settings {\n  Enabled: Flag\n}\n");
         var app = TrulicParser.Parse(

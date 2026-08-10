@@ -1,24 +1,18 @@
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// Emit-backed twins for the `SubjectIsBoolean` unit tests (#602 review round
-/// 12). Twice in this PR a test pinned a defect as intended behaviour, both
-/// times by asserting an analyzer-level outcome on a program claimed legal and
-/// never emitting it:
-/// <list type="bullet">
-///   <item>round 6 — `ImportedAliasSubject_MissesTheDeadArmWarning` asserted a
-///   missing warning, while the same unresolved subject was making
-///   `ContractValidator` demand traces the emitted program could not produce;</item>
-///   <item>round 11 — `ImportedFieldType_DoesNotOverride...` asserted
-///   `SubjectIsBoolean == false` and called it conservative, while the same
-///   decline stopped the `.Value` unwrap and left the literal patterns matching
-///   a wrapper (CS9135).</item>
-/// </list>
-/// The shared mechanism: `false` on that annotation means "not determined", so
-/// an assertion about it cannot distinguish "correctly declined" from "failed to
-/// resolve, and the emit is broken". Only Roslyn can. AGENTS.md already says to
-/// prefer emit → Roslyn over an analyzer-level assertion; these are that rule
-/// applied to every case in this area where the program is claimed to be legal.
+/// Emit-backed twins for the `SubjectIsBoolean` unit tests.
+/// <para>
+/// `false` on that annotation means "not determined", so an assertion about it
+/// cannot distinguish "correctly declined" from "failed to resolve, and the
+/// emit is broken" — only Roslyn can. An analyzer-level assertion on a program
+/// claimed LEGAL therefore pins the defect as intended behaviour whenever the
+/// decline is the broken one: a missing warning reads the same as a correct
+/// silence, and a declined subject reads the same whether or not it also
+/// stopped the `.Value` unwrap and left the literal patterns matching a wrapper
+/// (CS9135). AGENTS.md's rule — prefer emit → Roslyn over an analyzer-level
+/// assertion — applied to every case in this area where the program is legal.
+/// </para>
 /// </summary>
 public class BooleanSubjectEmitTests
 {
