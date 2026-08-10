@@ -371,6 +371,177 @@ public class LiveVerificationCoordinatorTests
     }
 
     [Fact]
+    public async Task ExtraDiagnosticsForFile_WhenTheClosureIsIncompleteTwoLevelsDown_Declines()
+    {
+        // #602 review round 6. The closure predicate has to be TRANSITIVE. Here
+        // the edited file's direct import IS open, so a one-level predicate
+        // says "resolvable" — but that import is itself missing one, so the
+        // rewrite stops mid-chain and the requirement is again computed over
+        // arms codegen drops. The guard must decline for the whole chain, not
+        // just the first link.
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+
+        // Coord.Mid imports Coord.Deep, which is never opened.
+        await coordinator.OnDocumentChangedAsync("mid.trulic", Parse(
+            "module Coord.Mid\n\nimport Coord.Deep { Bit }\n\ntype Flag: Bit\n"));
+        await coordinator.OnDocumentChangedAsync("app.trulic", Parse(
+            "module Coord.App\n\nimport Coord.Mid { Flag }\n\n"
+            + "pure Pick(n: Flag, p: Boolean): Integer\n"
+            + "  verify \"rows\" {\n"
+            + "    (true, false) == 1\n"
+            + "    (false, false) == 2\n"
+            + "  }\n"
+            + "{\n"
+            + "  return match n {\n"
+            + "    true => 1\n"
+            + "    false => 2\n"
+            + "    _ when p => 3\n"
+            + "    _ when p => 4\n"
+            + "    _ when p => 5\n"
+            + "    _ when p => 6\n"
+            + "    _ when p => 7\n"
+            + "    _ when p => 8\n"
+            + "    _ when p => 9\n"
+            + "  };\n"
+            + "}\n"));
+
+        // SCOPE: this asserts the coordinator's end of the contract and is NOT
+        // where the predicate itself is pinned. Reverting the fixed point to one
+        // level leaves this green, because a broken chain also stops the
+        // coordinator producing verified rows at all and `Check` returns early
+        // on an empty result set — so the diagnostic is absent either way. The
+        // discriminating pin supplies the result set directly, removing that
+        // mask: `TraceCoverageClosureTests.IncompleteClosureTwoLevelsDown_
+        // ReportsNothing` in the verification tests, which does go red under
+        // that revert.
+        Assert.DoesNotContain(
+            coordinator.ExtraDiagnosticsForFile("app.trulic"),
+            d => d.Code == "TRULIC3005");
+    }
+
+    [Fact]
+    public async Task ExtraDiagnosticsForFile_ImportedBooleanAlias_AgreesWithTheCli()
+    {
+        // #602 review round 5. The editor and the CLI must agree about a given
+        // file. This module's match subject is an IMPORTED alias over Boolean,
+        // so `true`/`false` close it and the emitter drops the guarded arms
+        // after them — the CLI verifies it clean on four rows. The coordinator
+        // used to hand the trace checker THIS DOCUMENT ALONE, which cannot
+        // resolve the import, so the requirement counted every arm and the
+        // editor showed an unsatisfiable TRULIC3005 no extra row could clear.
+        //
+        // NOTE: this assertion alone cannot separate "resolved" from
+        // "declined" — the StillReportsARealShortfall test below is the half
+        // that fails when the closure does not reach the checker.
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+
+        await coordinator.OnDocumentChangedAsync("lib.trulic", Parse(
+            "module Coord.Lib\n\ntype Flag: Boolean\n"));
+        await coordinator.OnDocumentChangedAsync("app.trulic", Parse(
+            "module Coord.App\n\nimport Coord.Lib { Flag }\n\n"
+            + "pure Pick(n: Flag, p: Boolean): Integer\n"
+            + "  verify \"rows\" {\n"
+            + "    (true, false) == 1\n"
+            + "    (false, false) == 2\n"
+            + "    (true, true) == 1\n"
+            + "    (false, true) == 2\n"
+            + "  }\n"
+            + "{\n"
+            + "  return match n {\n"
+            + "    true => 1\n"
+            + "    false => 2\n"
+            + "    _ when p => 3\n"
+            + "    _ when p => 4\n"
+            + "    _ when p => 5\n"
+            + "    _ when p => 6\n"
+            + "    _ when p => 7\n"
+            + "    _ when p => 8\n"
+            + "    _ when p => 9\n"
+            + "  };\n"
+            + "}\n"));
+
+        Assert.DoesNotContain(
+            coordinator.ExtraDiagnosticsForFile("app.trulic"),
+            d => d.Code == "TRULIC3005");
+    }
+
+    [Fact]
+    public async Task ExtraDiagnosticsForFile_ImportedBooleanAlias_StillReportsARealShortfall()
+    {
+        // The discriminating half. "No TRULIC3005" is satisfied by the checker
+        // DECLINING just as well as by it resolving, so the test above cannot
+        // tell those apart on its own. This one can: the subject is the same
+        // imported Boolean alias, but the two rows genuinely share a trace, so
+        // a checker that resolved the import MUST report the shortfall. One
+        // handed a single document declines, reports nothing, and this goes red.
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+
+        await coordinator.OnDocumentChangedAsync("lib.trulic", Parse(
+            "module Coord.Lib\n\ntype Flag: Boolean\n"));
+        await coordinator.OnDocumentChangedAsync("app.trulic", Parse(
+            "module Coord.App\n\nimport Coord.Lib { Flag }\n\n"
+            + "pure Classify(n: Flag, k: Integer): Integer\n"
+            + "  verify \"row 1\" {\n    (true, 10) == 1\n  }\n"
+            + "  verify \"row 2\" {\n    (true, 10) == 1\n  }\n"
+            + "{\n"
+            + "  if (k > 100) { return 4; }\n"
+            + "  if (k > 50)  { return 3; }\n"
+            + "  if (k > 25)  { return 2; }\n"
+            + "  return match n {\n"
+            + "    true => 1\n"
+            + "    false => 0\n"
+            + "  };\n"
+            + "}\n"));
+
+        Assert.Contains(
+            coordinator.ExtraDiagnosticsForFile("app.trulic"),
+            d => d.Code == "TRULIC3005");
+    }
+
+    [Fact]
+    public async Task ExtraDiagnosticsForFile_BuildsTheClosure_OnlyWhenItWillBeUsed()
+    {
+        // This runs on every diagnostics publish, and the server's closure
+        // factory materialises the whole workspace's parsed modules. Both early
+        // returns below are the common case, so an eagerly-built list is a
+        // whole-project allocation spent to discover it was not needed —
+        // followed, when it IS needed, by a whole-project rewrite. Counting the
+        // factory is what makes "not needed" observable; an eager caller cannot
+        // pass this whatever the timings say.
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+
+        var calls = 0;
+        IReadOnlyList<ModuleDecl> Closure()
+        {
+            calls++;
+            return Array.Empty<ModuleDecl>();
+        }
+
+        // Untracked file: no closure needed.
+        Assert.Empty(coordinator.ExtraDiagnosticsForFile("never-seen.trulic", Closure));
+        Assert.Equal(0, calls);
+
+        // Tracked, but the module carries no verify blocks, so the store holds
+        // no results for it: still no closure needed.
+        await coordinator.OnDocumentChangedAsync("quiet.trulic", Parse(
+            "module Coord.Quiet\n\npure Twice(n: Integer): Integer\n{\n  return n * 2;\n}\n"));
+        Assert.Empty(coordinator.ExtraDiagnosticsForFile("quiet.trulic", Closure));
+        Assert.Equal(0, calls);
+
+        // Results present: built, and built exactly once.
+        await coordinator.OnDocumentChangedAsync("busy.trulic", Parse(
+            "module Coord.Busy\n\npure Half(n: Integer): Integer\n"
+            + "  verify \"row\" {\n    (10) == 5\n  }\n"
+            + "{\n  return n / 2;\n}\n"));
+        coordinator.ExtraDiagnosticsForFile("busy.trulic", Closure);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public async Task ExtraDiagnosticsForFile_WhenVerifyRowsShareTrace_ReturnsTrulic3005()
     {
         var publisher = new RecordingPublisher();

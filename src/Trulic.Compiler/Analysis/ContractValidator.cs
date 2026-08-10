@@ -431,7 +431,13 @@ public sealed class ContractValidator
         // execution and emits TRULIC3005 when distinct traces fall short,
         // catching the case where enough rows exist but they all exercise
         // the same branch.
-        if (func.Body is not null)
+        // Skipped when the count is undetermined, for the reason the runtime
+        // complement skips it: the requirement is arm-derived, and a module set
+        // that left a match subject's Boolean typing unresolved counts arms
+        // codegen drops. Inert in a full compilation, where every subject the
+        // rewrite can type IS typed; it is the editor, analysing whatever files
+        // it holds, that can ask this question without an answer.
+        if (func.Body is not null && ComplexityAnalyzer.RequiredTracesAreDetermined(func))
         {
             var requiredDistinctTraces = ComplexityAnalyzer.RequiredDistinctTraces(func);
             switch (ObligationPolicy.ObligationPolicyFunctions.JudgeHappyPaths(happyPathCount, requiredDistinctTraces))
