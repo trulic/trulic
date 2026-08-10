@@ -746,7 +746,11 @@ public class QualifiedHeadResolutionTests
               }
             """);
 
-        Assert.Empty(Undefined(diags));
+        // The WHOLE diagnostic list, not the TRULIC2002 subset: this harness
+        // runs only `UndefinedReferenceAnalyzer`, so "silent" means it produced
+        // nothing at all, and filtering first would make the assertion weaker
+        // than the name claims (round 4).
+        Assert.Empty(diags);
     }
 
     /// <summary>
