@@ -39,11 +39,15 @@ internal static class MutationVariantGenerator
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
 
+        // Built once here and handed down: BuildIndex rebuilds the module
+        // lookup from the set when handed null, which is project-wide work at
+        // a per-run call site (ProjectWideWorkPlacementTests).
+        var moduleLookup = UfcsRewriter.BuildModuleLookup(allModules);
         var ctx = new Context(
             module,
             allModules,
             ModuleAnalysis.Build(module, allModules),
-            VariantDomains.BuildIndex(module, allModules),
+            VariantDomains.BuildIndex(module, allModules, moduleLookup),
             BoundNames.OfModule(module),
             VisibleFunctionNames(module, allModules));
 
