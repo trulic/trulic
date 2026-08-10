@@ -16,16 +16,19 @@ namespace Trulic.Compiler.Tests.E2E;
 /// inference — but called <c>UfcsRewriter.RewriteModule(module)</c> with no
 /// module set at all. That starves the rewrite's OWN indexes on the one path
 /// every emitted verify row is lowered through, and the rewrite is where two
-/// the answers a verify row's lowering depends on are computed:
+/// of this PR's core answers are computed:
 /// </para>
 /// <list type="bullet">
+///   <item><c>SubjectIsBoolean</c> — resolved through the visible-alias index,
+///   which module-locally cannot see an imported <c>type Flag: Boolean</c>. A
+///   row whose expression matches such a value on <c>true</c>/<c>false</c> got
+///   the wildcard fallback appended to an already-exhausted switch: CS8510,
+///   the exact defect #602 exists to remove, on the one emission path the PR
+///   had not covered.</item>
 ///   <item>variant qualification — <c>_unionVariants</c> is built from the
 ///   same starved scope, so a row matching an IMPORTED union emitted bare
 ///   <c>Draft</c> / <c>Sent</c> patterns instead of
 ///   <c>Status.Variants.Draft</c> (CS0103).</item>
-///   <item>the callee-parameter registry — a row calling an imported function
-///   must coerce its arguments through the scope the call actually resolves
-///   in, not through a project-wide first-wins map (CS1503).</item>
 /// </list>
 /// <para>
 /// Both are asserted by COMPILING the whole emitted project — the invariant
@@ -74,6 +77,43 @@ public class ManifestImportClosureE2ETests
             """);
 
         AssertProjectCompiles([TrulicParser.Parse(Lib), app], ["Lib.trulic", "App.trulic"]);
+    }
+
+    [Fact]
+    public void VerifyRow_MatchingAnImportedBooleanAlias_DoesNotGetTheFallback()
+    {
+        var app = TrulicParser.Parse("""
+            module Mic.App2
+
+            import Mic.Lib { Flag }
+
+            shape Cfg {
+              Enabled: Flag
+
+              example On {
+                Enabled: true
+              }
+            }
+
+            shape Box2 {
+              Level: Integer
+            }
+
+            pure Pick2(b: Box2): Integer
+              verify "a row matching an imported Boolean alias" {
+                (Box2 {
+                  Level: match Cfg.On.Enabled {
+                    true => 1
+                    false => 2
+                  }
+                }) == 1
+              }
+            {
+              return b.Level;
+            }
+            """);
+
+        AssertProjectCompiles([TrulicParser.Parse(Lib), app], ["Lib.trulic", "App2.trulic"]);
     }
 
     [Fact]

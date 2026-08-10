@@ -1,0 +1,45 @@
+module App
+
+// #602 review round 16. A dotted path parses as a `QualifiedIdentifierExpr`
+// rather than a member-access chain whenever its head is CAPITALIZED — the
+// parser branches on casing, not on what the head denotes. So the two
+// spellings of one member path got two answers, and the resolver typed only
+// the lowercase one.
+//
+// Two heads denote a value and both reproduced CS8510: a bound name whose
+// spelling happens to be capitalized, and an aggregate's named `example`.
+
+shape Settings {
+  Enabled: Boolean
+
+  example On {
+    Enabled: true
+  }
+
+  example Off {
+    Enabled: false
+  }
+}
+
+pure PickBoundHead(Cfg: Settings): Integer
+  verify "a capitalized parameter is still a value" {
+    (Settings.On) == 1
+    (Settings.Off) == 2
+  }
+{
+  return match Cfg.Enabled {
+    true => 1
+    false => 2
+  };
+}
+
+pure PickExampleHead(): Integer
+  verify "an example reference is a value of its own type" {
+    () == 1
+  }
+{
+  return match Settings.On.Enabled {
+    true => 1
+    false => 2
+  };
+}
