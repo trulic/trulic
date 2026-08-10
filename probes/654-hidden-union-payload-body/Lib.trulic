@@ -1,0 +1,11 @@
+module Lib
+
+union Status {
+  Draft
+  Sent
+}
+
+union Envelope {
+  Holds(State: Status)
+  Empty
+}

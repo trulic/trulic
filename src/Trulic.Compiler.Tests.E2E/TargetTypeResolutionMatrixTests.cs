@@ -312,38 +312,11 @@ public class TargetTypeResolutionMatrixTests
         // ---- Live cells. ----
         var (foreign, legal) = BuildSources(position, shape, visibility);
 
-        // #630: a TWO-hop alias chain over a union does not accept that
-        // union's variants in the emitted C#, while the one-hop chain compiles
-        // everywhere. TRULIC2099's own resolution is correct here (it follows
-        // the chain to full depth and refuses only genuinely foreign
-        // variants); the legal twin is broken by alias-chain LOWERING, so the
-        // cell is baselined against that issue rather than dropped or
-        // re-recorded as a decline.
-        // <para>#645 writes the chain's hops out inside `EmitCoerced`, which
-        // closes the cells satisfying BOTH of its preconditions: the position
-        // coerces its value to a declared target type, and the chain is
-        // declared in the emitting module, the only scope where writing a hop's
-        // simple name is guaranteed to denote that hop. Two axes, and the cell
-        // is broken when either fails — the positions that never route through
-        // `EmitCoerced` (the same set #631 names) and every IMPORTED chain,
-        // whose intermediate hops need the identity-keyed index's per-hop
-        // owners. A call ARGUMENT joined the coercing set when call arguments
-        // started routing through `EmitCoerced` against the callee's declared
-        // parameter type (#638 review — the same change that fixed the
-        // Int32-list width regression), which promoted its same-module chain
-        // cells to live.</para>
-        var coercesToTarget = position is not ("payload-field" or "with-update"
-            or "indexed-with-update" or "transition-arrow-with-update"
-            or "projection-verify-event" or "nested-with-update");
-        if ((shape.Name == AliasChain.Name || shape.Name == AliasChainToContainer.Name)
-            && !(coercesToTarget && visibility == "same-module"))
-        {
-            return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,
-                "#630 — a two-hop alias chain's legal twin emits CS0029 / CS1503 / CS1061 where "
-                + "the position does not coerce to the declared target type, or the chain is "
-                + "imported; resolution itself is correct and the foreign variant is still refused",
-                foreign, legal);
-        }
+        // A TWO-hop alias chain over a union (formerly #630 here): the legal
+        // twin compiles in every position since alias structs emit one
+        // conversion per deeper chain type (#641 round), so the two chain
+        // shapes fall through to Resolves like the one-hop alias always did.
+        // The container-ELEMENT face below is a different mechanism and stays.
 
         // #631: an aliased ELEMENT type loses its conversion in the positions
         // that do not route through EmitCoerced (payload field, with-update),
@@ -369,7 +342,11 @@ public class TargetTypeResolutionMatrixTests
         // no nested `Variants` (CS0426). Found by adding the projection-verify
         // position in round 10. Resolution is correct — a foreign event is
         // still refused — so the cell is baselined against the emit defect.
-        if (position == "projection-verify-event" && shape.Name == AliasToUnion.Name)
+        // The two-hop chain hits the same wrapper gap now that its own
+        // conversion defect is fixed — the chain shapes behave exactly like
+        // the one-hop alias, per position.
+        if (position == "projection-verify-event"
+            && (shape.Name == AliasToUnion.Name || shape.Name == AliasChain.Name))
         {
             return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,
                 "#632 — a projection over an aliased event union emits CS0426 (`Variants` does "
@@ -381,7 +358,10 @@ public class TargetTypeResolutionMatrixTests
         // #631: an ALIASED container emits a wrapper that does not forward the
         // underlying container's members, so an indexed write has no SetItem
         // to call — again while resolution itself is correct.
-        if (shape.Name == AliasToContainer.Name && position == "indexed-with-update")
+        // The chain flavour hits the same missing forwarder now that its own
+        // conversion defect is fixed.
+        if ((shape.Name == AliasToContainer.Name || shape.Name == AliasChainToContainer.Name)
+            && position == "indexed-with-update")
         {
             return new Cell(position, shape.Name, visibility, Verdict.ResolvesButLegalTwinIsBroken,
                 "#631 — an aliased container's wrapper does not forward SetItem, so an indexed "

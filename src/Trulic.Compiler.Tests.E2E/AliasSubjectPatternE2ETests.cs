@@ -276,10 +276,12 @@ public class AliasSubjectPatternE2ETests
     // -----------------------------------------------------------------------
     // An alias CHAIN of two hops needs its own fixture: it exercises the
     // pattern half AND the value half at once. C# does not chain user-defined
-    // implicit conversions, so `Status.Draft` reaches a `StatusAlias2`
-    // parameter only because `EmitCoerced` writes the chain's hops out (#645);
-    // the chain is declared in this module, which is the precondition that
-    // makes writing a hop's simple name sound.
+    // implicit conversions, so `Status.Draft` reaching a `StatusAlias2`
+    // parameter used to be CS1503 (#630). Closed from both ends:
+    // `EmitCoerced` writes the chain's hops out at the coercing positions
+    // (#645, sound because the chain is declared in this module), and each
+    // alias struct emits one implicit conversion per deeper chain type
+    // (#641, routed through the direct base so every hop's validation runs).
     // -----------------------------------------------------------------------
 
     private const string ChainSource = """
@@ -307,7 +309,7 @@ public class AliasSubjectPatternE2ETests
         """;
 
     [Fact]
-    public void AliasChain_UnwrapsOncePerHop_AndCompilesWhole()
+    public void AliasChain_UnwrapsOncePerHop_AndTheManifestCompiles()
     {
         var module = TrulicParser.Parse(ChainSource);
         Assert.Empty(SemanticAnalyzer.Analyze([module]).Diagnostics
@@ -317,9 +319,12 @@ public class AliasSubjectPatternE2ETests
         var emitted = CodeGenPipeline.EmitProject(
             [module], ["AliasChain.trulic"], config: null).ToList();
 
-        // The WHOLE emit — domain and manifest — compiles. The id set is
-        // pinned as a set rather than asserted absent, so a regression that
-        // trades one failure for another cannot hide here.
+        // #630's residual lived EXACTLY here — the manifest's `(Status.Draft)`
+        // input could not reach the `StatusAlias2` parameter through two
+        // user-defined conversions. The chain conversions close it, so the
+        // WHOLE emitted set (domain and manifest) now compiles with zero
+        // errors, asserted as the whole id set so a regression that trades one
+        // failure for another cannot hide here.
         var whole = CSharpCompilation.Create(
             "AliasChainWhole_" + Guid.NewGuid().ToString("N"),
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
