@@ -153,10 +153,35 @@ public static class CSharpEmitter
         var projections = module.Declarations.OfType<ProjectionDecl>().ToList();
         var tags = module.Declarations.OfType<TagDecl>().ToList();
 
-        // Emit type aliases
+        // Emit type aliases. Each struct also gets one implicit conversion per
+        // DEEPER type on its base chain (#641): C# never chains two
+        // user-defined conversions, so without these an alias-of-alias is not
+        // constructible from its chain's end at any call seam (verify-row
+        // inputs, function arguments, field initializers). The chain comes
+        // from the alias owner's walk — termination and scope continuation are
+        // its rules, not re-derived here — and a hop's type is spelled through
+        // its declaring module's resolved namespace when that differs from
+        // this module's, since a hidden hop's module may have no using.
+        var aliasChainLookup = lookupForNamespaces
+            ?? BuildModuleLookup([module]);
         foreach (var decl in types)
         {
-            var body = TypeEmitter.Emit(decl, parserRegistry, DocChecks(sourceChecks, decl.Name));
+            var chainTypes = VariantDomains.AliasBaseChain(decl.Name, module, aliasChainLookup)
+                .Skip(1)
+                .Select(hop =>
+                {
+                    var spelled = CommonEmitter.ResolveType(hop.Base);
+                    if (hop.BaseDeclaringModule is null)
+                        return spelled;
+                    var hopNs = EmitNamespaceResolver.Resolve(hop.BaseDeclaringModule, config);
+                    return string.Equals(hopNs, ns, StringComparison.Ordinal)
+                        || importNamespaces.Contains(hopNs, StringComparer.Ordinal)
+                        ? spelled
+                        : $"global::{hopNs}.{spelled}";
+                })
+                .ToList();
+            var body = TypeEmitter.Emit(
+                decl, parserRegistry, DocChecks(sourceChecks, decl.Name), chainTypes);
             yield return ($"{decl.Name}.g.cs", Wrap(body));
         }
 

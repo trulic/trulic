@@ -55,7 +55,15 @@ public static class UndefinedReferenceAnalyzer
         ["Append"] = "add",
     };
 
-    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable symbols)
+    /// <summary>Single-module entry point (tests and single-file tooling).
+    /// With no import closure in hand, a visible alias's chain can only be
+    /// followed as far as this module's own table — the owner's walk declines
+    /// at the first foreign hop, exactly as it does everywhere else.</summary>
+    public static IReadOnlyList<Diagnostic> Analyze(ModuleDecl module, SymbolTable symbols) =>
+        Analyze(module, symbols, [module]);
+
+    public static IReadOnlyList<Diagnostic> Analyze(
+        ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl> allModules)
     {
         var diagnostics = new List<Diagnostic>();
 
@@ -64,7 +72,8 @@ public static class UndefinedReferenceAnalyzer
         if (module.IsExtern)
             return diagnostics;
 
-        var context = new Context(module, symbols, diagnostics);
+        var context = new Context(
+            module, symbols, UfcsRewriter.BuildModuleLookup(allModules), diagnostics);
 
         // The specification rows, `example` values and `@Tag(…)` arguments an
         // emitter lowers (#616). Their bare-name rules are not this analyzer's,
@@ -101,7 +110,11 @@ public static class UndefinedReferenceAnalyzer
         return diagnostics;
     }
 
-    private sealed record Context(ModuleDecl Module, SymbolTable Symbols, List<Diagnostic> Diagnostics)
+    private sealed record Context(
+        ModuleDecl Module,
+        SymbolTable Symbols,
+        IReadOnlyDictionary<string, ModuleDecl> ModuleLookup,
+        List<Diagnostic> Diagnostics)
     {
         private HashSet<string>? _variantNames;
         private List<string>? _functionNames;
@@ -135,8 +148,12 @@ public static class UndefinedReferenceAnalyzer
             || VariantNames.Contains(head);
 
         /// <summary>The static half of the legal-head set (the dynamic half —
-        /// types, functions, variants — resolves through the symbol table).</summary>
-        private HashSet<string> QualifiedHeads => _qualifiedHeads ??= CollectQualifiedHeads(Module, Symbols);
+        /// types, functions, variants — resolves through the symbol table).
+        /// Public on the context because the suggestion pool must be the
+        /// ADMISSION set: a candidate the resolver would accept is offerable,
+        /// and a second hand-kept pool is a second thing to drift (#641).</summary>
+        public HashSet<string> QualifiedHeads =>
+            _qualifiedHeads ??= CollectQualifiedHeads(Module, Symbols, ModuleLookup);
 
         /// <summary>
         /// Names a dotted path's head may denote beyond what the symbol table
@@ -176,7 +193,8 @@ public static class UndefinedReferenceAnalyzer
         /// a second thing to drift.
         /// </para>
         /// </summary>
-        private static HashSet<string> CollectQualifiedHeads(ModuleDecl module, SymbolTable symbols)
+        private static HashSet<string> CollectQualifiedHeads(
+            ModuleDecl module, SymbolTable symbols, IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
         {
             // `self` (ADR field access), `it` (the verify subject), `value` (an
             // alias check), `state` (a projection) and the wildcard.
@@ -215,20 +233,35 @@ public static class UndefinedReferenceAnalyzer
             // module, so `Status.Draft` compiles. Without this the rule refused
             // the `620-selective-alias-hidden-base` probe, which is `clean`.
             //
-            // Deliberately NOT a chain walk, so this file hosts no second alias
-            // traversal (`AliasWalkConvergenceTests`). One hop off each VISIBLE
-            // alias is already the whole answer: a base that is itself a visible
-            // alias is its own entry in `AllTypes` and contributes its own base
-            // through this same loop, and a base that is NOT visible ends the
-            // chain here anyway — nothing further about it can be resolved from
-            // this table, which is exactly the hop `VariantDomains` would decline.
+            // Deliberately NOT a chain walk of its own — the chain's END comes
+            // from the alias OWNER (`VariantDomains.DomainThroughAliases`),
+            // whose walk owns termination and continues each hop in the scope
+            // of the module that DECLARED the alias (#620). One hop off each
+            // visible alias is NOT the whole answer, and shipping it as one was
+            // a review-caught false fire (#641): under `import A.Lib { Public }`
+            // over `type Public: Mid; type Mid: Status`, the hidden `Mid` has
+            // no `AllTypes` entry here, so a table-local hop never reaches the
+            // terminal `Status` — while the emitted `using` resolves
+            // `Status.Draft` exactly as in the one-hop probe
+            // (`636-hidden-alias-chain-head` pins the shape). The single-hop
+            // add below stays because the FIRST base is spellable whether or
+            // not the owner's walk resolves anything past it.
             //
             // Widening this set only ever DECLINES the diagnostic, so an
             // over-approximation costs a missed refusal while an
             // under-approximation is a false, non-overridable error on legal code.
             foreach (var entry in symbols.AllTypes)
-                if (entry.Declaration is TypeAliasDecl alias)
-                    heads.Add(alias.BaseType.Name);
+            {
+                if (entry.Declaration is not TypeAliasDecl alias)
+                    continue;
+                heads.Add(alias.BaseType.Name);
+                var domain = VariantDomains.DomainThroughAliases(
+                    entry.Name, symbols, moduleLookup, module.Name, out var terminal);
+                if (domain is not null)
+                    heads.Add(domain.Name);
+                else if (terminal is not null)
+                    heads.Add(terminal);
+            }
 
             foreach (var import in module.Imports)
             {
@@ -601,7 +634,12 @@ public static class UndefinedReferenceAnalyzer
         if (scope.Contains(head) || context.IsDefinedHead(head))
             return;
 
+        // The suggestion pool is the ADMISSION set — the same four sources
+        // `IsDefinedHead` consults plus the scope, so a head one letter off a
+        // legal spelling (an import alias included) is always offerable, and
+        // there is no second pool to drift from the sources above (#641).
         var candidates = new List<string>(scope);
+        candidates.AddRange(context.QualifiedHeads);
         candidates.AddRange(context.FunctionNames);
         candidates.AddRange(context.VariantNames);
         candidates.AddRange(context.Symbols.TypeNameCandidates(includeErrorTypes: true));
@@ -611,9 +649,9 @@ public static class UndefinedReferenceAnalyzer
             DiagnosticCodes.UndefinedSymbol,
             suggestion is null
                 ? $"Qualified name '{path}' is not defined: '{head}' names no binding, "
-                  + "field, type, function, or import"
+                  + "field, type, function, variant, or import"
                 : $"Qualified name '{path}' is not defined: '{head}' names no binding, "
-                  + $"field, type, function, or import; did you mean '{suggestion}'?",
+                  + $"field, type, function, variant, or import; did you mean '{suggestion}'?",
             DiagnosticSeverity.Error,
             qualified.Location));
     }

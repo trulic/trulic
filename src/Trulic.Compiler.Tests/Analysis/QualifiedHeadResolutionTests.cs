@@ -75,6 +75,13 @@ public class QualifiedHeadResolutionTests
         Assert.Equal(DiagnosticSeverity.Error, error.Severity);
         Assert.Contains("'Nonsense.Marker.Level'", error.Message);
         Assert.Contains("'Nonsense'", error.Message);
+        // The category list names every source the admission set consults —
+        // "variant" included (#641 review): a head can root on a union/error
+        // variant name, and a message that omits a consulted source sends the
+        // author hunting in the wrong places.
+        Assert.Contains(
+            "names no binding, field, type, function, variant, or import",
+            error.Message);
         Assert.Equal(19, error.Location.Line);
         Assert.Equal(9, error.Location.Column);
     }
@@ -194,6 +201,30 @@ public class QualifiedHeadResolutionTests
         Assert.Contains("did you mean 'Marker'?", error.Message);
     }
 
+    /// <summary>
+    /// The suggestion pool is the ADMISSION set (#641 review): a candidate the
+    /// resolver would accept must be offerable, and an import's spellings are
+    /// heads the resolver accepts that no symbol table registers. Deriving the
+    /// pool separately from the admission set left the two to drift — a typo
+    /// one letter off a legal import alias got no suggestion at all.
+    /// </summary>
+    [Fact]
+    public void UndefinedHead_NearAnImportSpelling_SuggestsIt()
+    {
+        var diags = Undefined(AnalyzeAll(EventLib, """
+            module Consumer.Typo
+
+            import Probe.Lib.Ev as Events
+
+            pure Pick(n: Integer): Tick {
+              return Eventz.Tick.Beat;
+            }
+            """));
+
+        var error = Assert.Single(diags);
+        Assert.Contains("did you mean 'Events'?", error.Message);
+    }
+
     [Fact]
     public void UndefinedHead_WithNoCloseName_CarriesNoSuggestion()
     {
@@ -242,6 +273,51 @@ public class QualifiedHeadResolutionTests
 
             pure Pick(n: Integer): Tick {
               return {{reference}};
+            }
+            """);
+
+        Assert.Empty(Undefined(diags));
+    }
+
+    /// <summary>
+    /// #641 review: the terminal union of a VISIBLE alias's chain is a legal
+    /// head even when every intermediate hop is hidden by the consumer's
+    /// import filter. `Public: Mid: Status` under `import A.Lib { Public }`
+    /// leaves `Mid` with no entry in the consumer's table, so one hop off each
+    /// visible alias never reaches `Status` — the chain's end must come from
+    /// the alias OWNER's walk, which continues in the DECLARING module's scope
+    /// (#620). The one-hop shape is the `620-selective-alias-hidden-base`
+    /// probe; this is its two-hop escalation (`636-hidden-alias-chain-head`).
+    /// </summary>
+    [Fact]
+    public void HiddenAliasChainTerminalHead_IsSilent()
+    {
+        var diags = AnalyzeAll("""
+            module A.Lib
+
+            union Status {
+              Draft
+              Active(Level: Integer)
+            }
+
+            type Mid: Status
+
+            type Public: Mid
+            """, """
+            module Z.Consumer
+
+            import A.Lib { Public }
+
+            pure Bare(s: Public): Integer
+              verify "smoke" {
+                (Status.Draft) == 0
+                (Status.Active(3)) == 9
+              }
+            {
+              return match s {
+                Draft => 0
+                _ => 9
+              };
             }
             """);
 

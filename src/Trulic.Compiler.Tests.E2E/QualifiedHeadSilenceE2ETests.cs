@@ -229,6 +229,46 @@ public class QualifiedHeadSilenceE2ETests
         }
         """;
 
+    /// <summary>
+    /// #641 review: a visible alias whose chain runs through a HIDDEN hop.
+    /// `import Probe.Chain.Lib { Public }` gives the consumer's table `Public`
+    /// but not `Mid`, so a head collection that takes one hop off each visible
+    /// alias never reaches the terminal `Status` — that name must come from
+    /// the alias owner's walk, which continues in the declaring module's scope
+    /// (#620). `Status.Draft` here is the same reference the clean
+    /// `620-selective-alias-hidden-base` probe pins for the one-hop shape.
+    /// </summary>
+    private const string HiddenChainLib = """
+        module Probe.Chain.Lib
+
+        union Status {
+          Draft
+          Active(Level: Integer)
+        }
+
+        type Mid: Status
+
+        type Public: Mid
+        """;
+
+    private const string HiddenChainConsumer = """
+        module Consumer.Chain
+
+        import Probe.Chain.Lib { Public }
+
+        pure Bare(s: Public): Integer
+          verify "terminal union head through a hidden chain" {
+            (Status.Draft) == 0
+            (Status.Active(3)) == 9
+          }
+        {
+          return match s {
+            Draft => 0
+            _ => 9
+          };
+        }
+        """;
+
     private static IReadOnlyList<ModuleDecl> Corpus() =>
         [
             TrulicParser.Parse(EventLib),
@@ -237,6 +277,8 @@ public class QualifiedHeadSilenceE2ETests
             TrulicParser.Parse(FieldAndImportCollide),
             TrulicParser.Parse(BindersAndOwners),
             TrulicParser.Parse(RowPatternFieldPath),
+            TrulicParser.Parse(HiddenChainLib),
+            TrulicParser.Parse(HiddenChainConsumer),
         ];
 
     [Fact]

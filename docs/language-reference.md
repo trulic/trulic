@@ -144,8 +144,10 @@ Finance.Common.Rates.Bracket.Low   // full module path
 The segments after the head are a type, a variant, or a member, each resolved by
 its own rules; a head that resolves to nothing at all is `TRULIC2002`. The head is
 what tells a **member path** from a module-qualified reference — `Contact.Email.length`
-reads identically whether `Contact` is a field or an imported module — so a name
-that is both is read as the binding.
+reads identically whether `Contact` is a field or an imported module. When a name
+is both, the compiler does not pick a reading: it declines to reinterpret the
+path and emits it as written. Avoid the ambiguity rather than relying on it —
+give the import an `as` alias that collides with nothing.
 
 ### Emit namespace
 
