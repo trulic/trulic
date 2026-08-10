@@ -5,5 +5,4 @@
 exhaustive/boolean-literals/integer-subject | expected=rejected actual=invariant-violation [CS0029] | #642
 exhaustive/integer-literals/no-catch-all | expected=rejected actual=clean | #599
 exhaustive/option-of-boolean/some-none | expected=legal actual=invariant-violation [CS0103, CS0426, CS8505] | #637
-scope/shape-check-clause/bare-nullary | expected=legal actual=invariant-violation [CS0841] | #621
 value/alias-qualified-value/same-union | expected=legal actual=invariant-violation [CS0117] | #629

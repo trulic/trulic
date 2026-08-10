@@ -55,6 +55,7 @@
 620-alias-of-union-match-subject
 620-guarded-match-selective-alias
 620-selective-alias-hidden-base
+621-match-in-shape-check
 636-hidden-alias-chain-head
 636-qualified-head-undefined
 637-option-subject-match
@@ -70,3 +71,4 @@
 654-hidden-union-payload-body
 655-capability-qualified-variant-silence
 655-capability-variant-name-collision
+658-trait-shadows-scalar
