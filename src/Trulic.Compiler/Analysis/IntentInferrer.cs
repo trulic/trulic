@@ -143,24 +143,18 @@ public static class IntentInferrer
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
 
         // The callee index is keyed by SIMPLE NAME, so its scope decides which
-        // `Ready` a call named `Ready` resolves to. Callers disagreed about that
-        // scope — `CSharpEmitter` passed the whole project, `ManifestEmitter`
-        // passed the imports, and the comment at the manifest site asserted the
-        // two matched — so an emitting function in a module the caller does NOT
-        // import silently claimed every same-named call in the project. Measured
-        // at the merge base: an unimported `Far.Ready` turned `App.Caller`'s
-        // emitted signature from `bool` into `DomainOutcome<bool>` (#602 review
-        // round 23). Narrowing here rather than at the three call sites makes
-        // them agree by construction instead of by comment.
-        // `UfcsRewriter.VisibleDeclarations` is the one visibility walk behind
-        // the field index, the alias scope and the imported-function index, and
-        // it honours each import's TYPE LIST. Round 23 wrote a second walk here
-        // that reduced visibility to module NAMES, so `import Lib { Status }`
-        // admitted every function in `Lib` and a hidden emitting `Ready`
-        // overwrote the local one (#602). This PR had already
-        // applied the import-filter rule to the alias index (rounds 3, 11) and
-        // the field index (round 10); the new index did not inherit it because
-        // it did not go through the owner. Now it does.
+        // `Ready` a call named `Ready` resolves to, and that scope is fixed
+        // HERE rather than at the three call sites — so they agree by
+        // construction instead of by comment. An emitting function in a module
+        // the caller does not import must not claim a same-named call in it:
+        // an unimported `Far.Ready` otherwise turns `App.Caller`'s emitted
+        // signature from `bool` into `DomainOutcome<bool>` (#602).
+        //
+        // Visibility is `UfcsRewriter.VisibleDeclarations` — the one walk
+        // behind the field index, the alias scope and this one — because it
+        // honours each import's TYPE LIST. A walk that narrowed to module NAMES
+        // would let `import Lib { Status }` admit every function in `Lib`, so a
+        // hidden emitting `Ready` overwrites the local one.
         var allFunctions = UfcsRewriter.VisibleDeclarations(module, allModules, moduleLookup)
             .Select(v => v.Decl)
             .OfType<FunctionDecl>()
@@ -180,9 +174,10 @@ public static class IntentInferrer
         // alone, which is conservative. Here the decline branch reports a CALL
         // EDGE, which is a positive claim about the emits graph, so an
         // over-approximate input turns every collision into a wrong answer: a
-        // shape field named `App`, in module `App`, made `App.Status.Ready(n)`
-        // in an unrelated function emit `DomainOutcome<Status>` (#602 review
-        // round 25). Same rule, same mechanism, opposite safety.
+        // shape field named `App`, in module `App`, otherwise makes
+        // `App.Status.Ready(n)` in an unrelated function emit
+        // `DomainOutcome<Status>` (#602). Same rule, same mechanism, opposite
+        // safety.
         var analysis = ModuleAnalysis.Build(module);
 
         // Qualifiers a variant construction may legally carry. The SAME helper
@@ -406,11 +401,10 @@ public static class IntentInferrer
     /// </para>
     /// <para>
     /// The owner is the segment BEFORE the variant, not the first segment.
-    /// Round 23 read <c>Parts[0]</c>, which is the MODULE QUALIFIER in
-    /// <c>Lib.Status.Ready(n)</c> and <c>L.Status.Ready(n)</c> — both legal — so
-    /// the domain lookup missed and an edge was reported for a constructor
-    /// (#602). That round varied the construct kind and held
-    /// qualifier DEPTH fixed at one.
+    /// <c>Parts[0]</c> is the MODULE QUALIFIER in <c>Lib.Status.Ready(n)</c>
+    /// and <c>L.Status.Ready(n)</c> — both legal — so reading it there misses
+    /// the domain and reports a call edge for a constructor (#602). Qualifier
+    /// DEPTH is an axis of its own, independent of the construct kind.
     /// </para>
     /// </summary>
     private static bool ConstructsAVariant(
@@ -441,13 +435,13 @@ public static class IntentInferrer
     /// Every call target under <paramref name="node"/>, as the called NAME.
     /// <para>
     /// The traversal is <see cref="AstWalk.EvaluatedChildren"/>, the shared
-    /// child enumeration. It used to be a switch of its own, which reached its
-    /// end without descending for seven node kinds — `if`/`table`/index/list/
-    /// `Some`/unary/rounded-division expressions — so an emitting callee nested
-    /// in any of them left the enclosing function's signature and its
-    /// advertised intent UNWRAPPED (#602). Every one of the
-    /// seven was measured live: the control wraps to
-    /// <c>DomainOutcome&lt;bool&gt;</c> and each nested spelling did not.
+    /// child enumeration, never a switch of this walk's own. A hand-rolled one
+    /// stops descending for whichever node kinds it forgets —
+    /// `if`/`table`/index/list/`Some`/unary/rounded-division expressions were
+    /// the seven measured live — and an emitting callee nested in any of them
+    /// leaves the enclosing function's signature and its advertised intent
+    /// UNWRAPPED (#602), where the control wraps to
+    /// <c>DomainOutcome&lt;bool&gt;</c>.
     /// </para>
     /// <para>
     /// This walk owns only the classification — which spellings of a call
@@ -468,13 +462,11 @@ public static class IntentInferrer
         // bare identifier is — the UFCS lowering only changes how they are
         // WRITTEN, not who is called.
         //
-        // Reading only the bare spelling made this inference disagree with
-        // itself across the rewrite (#602): run on the source
-        // tree it missed the edge, run again on the lowered tree it found it,
-        // so a caller was annotated Boolean by the rewriter and emitted as
-        // `DomainOutcome<bool>` by the emitter. That is round 14's rule — type
-        // the lowered node, not the source spelling — and the answer here is to
-        // read a call graph that does not depend on which side of the lowering
+        // Reading only the bare spelling makes this inference disagree with
+        // itself across the rewrite (#602): on the source tree it misses the
+        // edge, on the lowered tree it finds it, so a caller is annotated
+        // Boolean by the rewriter and emitted as `DomainOutcome<bool>` by the
+        // emitter. The call graph must not depend on which side of the lowering
         // it is taken from.
         if (node is CallExpr call)
         {
@@ -489,11 +481,10 @@ public static class IntentInferrer
                 // A dotted target is a call only when it is not a variant
                 // construction. `Status.Ready(1)` and `Shared.Ready(1)` are the
                 // same syntax and different constructs; classifying from the
-                // final segment made an unrelated emitting `Ready` anywhere in
-                // scope wrap the CONSTRUCTOR's containing function in
+                // final segment makes an unrelated emitting `Ready` anywhere
+                // in scope wrap the CONSTRUCTOR's containing function in
                 // `DomainOutcome<T>` and advertise an intent it does not have
-                // (#602). The segments never say which — the
-                // head does.
+                // (#602). The segments never say which — the head does.
                 case QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified
                     when !ConstructsAVariant(qualified, domains, boundNames, moduleQualifiers):
                     yield return qualified.Parts[qualified.Parts.Count - 1];
