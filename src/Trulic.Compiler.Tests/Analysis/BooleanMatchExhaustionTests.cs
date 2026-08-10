@@ -475,7 +475,8 @@ public class BooleanMatchExhaustionTests
     // The analyzer half: codegen must never drop an unflagged arm
     // -----------------------------------------------------------------------
 
-    private static List<Diagnostic> UnreachableArmWarnings(string source, ModuleDecl? imported = null)
+    private static List<Diagnostic> UnreachableArmWarnings(
+        string source, ModuleDecl? imported = null, params string[] alsoExpected)
     {
         var module = TrulicParser.Parse(source);
         var symbols = new SymbolTable(module.Name);
@@ -495,9 +496,33 @@ public class BooleanMatchExhaustionTests
             module,
             symbols,
             allModules: imported is null ? [module] : [imported, module]);
-        return TransitionAnalyzer.CheckMatchExhaustiveness(rewritten, symbols)
-            .Where(d => d.Code == DiagnosticCodes.UnreachableMatchArm)
+        var all = TransitionAnalyzer.CheckMatchExhaustiveness(rewritten, symbols).ToList();
+        // The filter must hide NOTHING. Every caller asserts over the returned
+        // list, so a fixture that started also drawing TRULIC2097 / TRULIC2077 /
+        // TRULIC2086 would keep every one of them green while the analyzer said
+        // something new about the very match under test. Asserted once here
+        // rather than at each call site, so the whole class is a complete-set
+        // claim about this analyzer's output.
+        var other = all
+            .Where(d => d.Code != DiagnosticCodes.UnreachableMatchArm)
+            .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}) {d.Message}")
             .ToList();
+        var unexpected = other
+            .Where(o => !alsoExpected.Any(code => o.StartsWith(code, StringComparison.Ordinal)))
+            .ToList();
+        Assert.True(unexpected.Count == 0,
+            "CheckMatchExhaustiveness reported diagnostics beyond TRULIC2049 and the codes this "
+            + "fixture declares, which every assertion in this class filters away:\n  "
+            + string.Join("\n  ", unexpected));
+        // …and a declared code that stopped arriving is equally a change: the
+        // fixture would no longer be the shape it claims to be.
+        foreach (var code in alsoExpected)
+        {
+            Assert.True(other.Any(o => o.StartsWith(code, StringComparison.Ordinal)),
+                $"This fixture declares it also draws {code}, but the analyzer no longer reports "
+                + "it — the fixture is not exercising the shape it was written for.");
+        }
+        return all.Where(d => d.Code == DiagnosticCodes.UnreachableMatchArm).ToList();
     }
 
     [Fact]
@@ -630,20 +655,24 @@ public class BooleanMatchExhaustionTests
     }
 
     [Theory]
+    // Each row declares the OTHER codes its shape legitimately draws, so the
+    // TRULIC2049 filter hides nothing: a guarded-only closure is genuinely a
+    // TRULIC2097, and a row that stopped drawing one it declares has stopped
+    // being the shape it was written for.
     // Nothing after the closer: the pair IS the last thing in the match.
     [InlineData("true => 1\nfalse => 2")]
     // The pair completes on the LAST arm, so the guarded arm between them is
     // still reachable — a false positive here would flag working code.
     [InlineData("true => 1\n_ when p => 3\nfalse => 2")]
     // Half a domain closes nothing.
-    [InlineData("true => 1\n_ when p => 2")]
+    [InlineData("true => 1\n_ when p => 2", "TRULIC2097")]
     // A guarded literal may fail to fire, so the pair never completes.
     [InlineData("true when p => 1\nfalse => 2\n_ => 3")]
-    public void ReachableArms_ProduceNoUnreachableWarning(string arms)
+    public void ReachableArms_ProduceNoUnreachableWarning(string arms, params string[] alsoExpected)
     {
         var source = "module Test.Silence\npure F(n: Boolean, p: Boolean): Integer {\n"
             + "  return match n {\n" + arms + "\n};\n}\n";
-        Assert.Empty(UnreachableArmWarnings(source));
+        Assert.Empty(UnreachableArmWarnings(source, imported: null, alsoExpected));
     }
 
     [Fact]
@@ -666,7 +695,12 @@ public class BooleanMatchExhaustionTests
                 _ when p => 3
               };
             }
-            """));
+            """,
+            imported: null,
+            // The shape's own diagnostics: a guarded arm cannot close the
+            // match, and `Maybe` is uncovered. Declared so the TRULIC2049
+            // filter is not hiding them.
+            "TRULIC2097", "TRULIC2077"));
     }
 
     // -----------------------------------------------------------------------

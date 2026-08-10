@@ -44,6 +44,23 @@ public class UndeterminedCountObligationScopeTests
     private static List<Diagnostic> Analyze(string appSource) =>
         SemanticAnalyzer.Analyze([Mid(), TrulicParser.Parse(appSource)]).Diagnostics.ToList();
 
+    /// <summary>
+    /// Every diagnostic, rendered so the assertions compare whole SETS rather
+    /// than probing for one code. The fixtures here withhold `Probe.Deep` on
+    /// purpose, so they carry the partial closure's own errors — TRULIC2009 for
+    /// the absent module and TRULIC2001 for the alias base it cannot reach —
+    /// and a filtered assertion would let a NEW unrelated error hide among
+    /// them.
+    /// </summary>
+    private static List<string> Rendered(IEnumerable<Diagnostic> diagnostics) =>
+        diagnostics
+            .Select(d => $"{d.Code} ({d.Location.Line},{d.Location.Column}) {d.Message}")
+            .ToList();
+
+    // The two errors every partial-closure fixture below is expected to carry.
+    private const string AbsentModule = "TRULIC2009 (3,1) Module 'Probe.Deep' not found";
+    private const string UnreachableBase = "TRULIC2001 (5,12) Type 'Bit' is not defined";
+
     [Fact]
     public void ZeroHappyPathRows_StillReports_EvenWhenTheCountIsUndetermined()
     {
@@ -52,7 +69,19 @@ public class UndeterminedCountObligationScopeTests
             + "pure Pick(f: Flag, p: Boolean): Integer\n"
             + CountedUndeterminedMatch);
 
-        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
+        // The COMPLETE set: the closure's own two errors, and TRULIC3001
+        // naming `Pick` at its declaration. A filtered existence check stays
+        // green if the diagnostic loses the name, defaults its location to
+        // (0,0), or arrives beside a new unrelated error — and this fixture
+        // withholds a module on purpose, so that last one is not hypothetical.
+        Assert.Equal(
+            new[]
+            {
+                AbsentModule,
+                UnreachableBase,
+                "TRULIC3001 (5,1) Function 'Pick' has no happy-path verification",
+            },
+            Rendered(diagnostics));
     }
 
     [Fact]
@@ -68,12 +97,12 @@ public class UndeterminedCountObligationScopeTests
             + "  verify \"row 1\" {\n    (true, false) == 1\n  }\n"
             + CountedUndeterminedMatch);
 
-        Assert.DoesNotContain(
-            diagnostics, d => d.Code == DiagnosticCodes.InsufficientHappyPathDistinctTraces);
-        // …and the zero-row obligation is genuinely satisfied, so its absence
-        // here is the policy answering, not the guard suppressing.
-        Assert.DoesNotContain(
-            diagnostics, d => d.Code == DiagnosticCodes.MissingHappyPathVerification);
+        // Complete set again, which is what makes this an "absent for the RIGHT
+        // reason" assertion: the closure's two errors and NOTHING else. The row
+        // present satisfies the zero-row obligation, so the silence is the
+        // policy answering; the count-dependent judgment is the only thing the
+        // guard suppressed.
+        Assert.Equal(new[] { AbsentModule, UnreachableBase }, Rendered(diagnostics));
     }
 
     /// <summary>
@@ -90,8 +119,11 @@ public class UndeterminedCountObligationScopeTests
     [Fact]
     public void ADeterminedCountWithTooFewRows_StillFires()
     {
-        var diagnostics = Analyze(
-            "module Probe.Determined\n\nimport Probe.Mid { Flag }\n\n"
+        // Analysed ALONE: `Mid()` itself imports the withheld module, so
+        // including it would import this control's noise as well.
+        var diagnostics = SemanticAnalyzer.Analyze(
+            [TrulicParser.Parse(
+            "module Probe.Determined\n\n"
             + "pure Pick(n: Integer, p: Boolean): Integer\n"
             + "  verify \"row 1\" {\n    (1, false) == 1\n  }\n"
             + "{\n"
@@ -100,9 +132,16 @@ public class UndeterminedCountObligationScopeTests
             + "    _ when p => 5\n    _ when p => 6\n    _ when p => 7\n"
             + "    _ when p => 8\n    _ => 9\n"
             + "  };\n"
-            + "}\n");
+            + "}\n")]).Diagnostics.ToList();
 
-        Assert.Contains(
-            diagnostics, d => d.Code == DiagnosticCodes.InsufficientHappyPathDistinctTraces);
+        // Nothing withheld here, so the complete set is the one diagnostic.
+        Assert.Equal(
+            new[]
+            {
+                "TRULIC3005 (3,1) Function 'Pick' requires 4 distinct happy-path execution "
+                + "trace(s) (TCC-scaled) but has only 1 verify row(s); add row(s) exercising "
+                + "different paths",
+            },
+            Rendered(diagnostics));
     }
 }

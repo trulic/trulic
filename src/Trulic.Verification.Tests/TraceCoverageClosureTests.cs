@@ -113,6 +113,21 @@ public class TraceCoverageClosureTests
             + string.Join("\n  ", errors));
     }
 
+    /// <summary>
+    /// Every diagnostic this checker returned, rendered so the assertions
+    /// compare whole SETS. `Check` reports only TRULIC3005, so an assertion
+    /// that probes for that code alone cannot tell "reported once, correctly"
+    /// from "reported twice" or "reported against the wrong declaration" — and
+    /// the duplicate-module case below turns on exactly that distinction.
+    /// </summary>
+    private static List<string> Rendered(
+        IReadOnlyList<(string File, Compiler.Diagnostics.Diagnostic Diagnostic)> diagnostics) =>
+        diagnostics
+            .Select(d => $"{d.Diagnostic.Code} ({d.Diagnostic.Location.Line},"
+                         + $"{d.Diagnostic.Location.Column})")
+            .OrderBy(x => x, System.StringComparer.Ordinal)
+            .ToList();
+
     [Fact]
     public void IncompleteClosureTwoLevelsDown_ReportsNothing()
     {
@@ -125,7 +140,9 @@ public class TraceCoverageClosureTests
             [Mid(), App()],
             TwoDistinctRows("Probe.App.Pick"));
 
-        Assert.DoesNotContain(diagnostics, d => d.Diagnostic.Code == "TRULIC3005");
+        // NOTHING at all, not merely no TRULIC3005: this checker reports only
+        // that code, so an empty set is the complete statement of the decline.
+        Assert.Empty(Rendered(diagnostics));
     }
 
     [Fact]
@@ -139,7 +156,9 @@ public class TraceCoverageClosureTests
             [Deep(), Mid(), App()],
             TwoDistinctRows("Probe.App.Pick"));
 
-        Assert.DoesNotContain(diagnostics, d => d.Diagnostic.Code == "TRULIC3005");
+        // NOTHING at all, not merely no TRULIC3005: this checker reports only
+        // that code, so an empty set is the complete statement of the decline.
+        Assert.Empty(Rendered(diagnostics));
     }
 
     [Fact]
@@ -188,9 +207,11 @@ public class TraceCoverageClosureTests
             [first, second],
             TwoDistinctRows("Probe.Dup.Pick"));
 
-        var reported = Assert.Single(diagnostics, d => d.Diagnostic.Code == "TRULIC3005");
-        // Line 3 is the FIRST copy's function; the second declares it at line 5.
-        Assert.Equal(3, reported.Diagnostic.Location.Line);
+        // Exactly one, at line 3 — the FIRST copy's function; the second
+        // declares it at line 5. The whole set, so the "iterate the input list"
+        // mutation (two diagnostics for one FQN) fails here on the COUNT rather
+        // than slipping past a filtered single.
+        Assert.Equal(new[] { "TRULIC3005 (3,1)" }, Rendered(diagnostics));
     }
 
     /// <summary>Nine arms over an Integer subject: nothing closes the match, so
@@ -236,7 +257,7 @@ public class TraceCoverageClosureTests
             [Mid(), isolated],
             TwoDistinctRows("Probe.Isolated.Pick"));
 
-        Assert.Contains(diagnostics, d => d.Diagnostic.Code == "TRULIC3005");
+        Assert.Equal(new[] { "TRULIC3005 (5,1)" }, Rendered(diagnostics));
     }
 
     [Fact]
@@ -272,7 +293,7 @@ public class TraceCoverageClosureTests
             [Mid(), app],
             FourRowsTwoDistinctTraces("Probe.DeadArm.Pick"));
 
-        Assert.Contains(diagnostics, d => d.Diagnostic.Code == "TRULIC3005");
+        Assert.Equal(new[] { "TRULIC3005 (5,1)" }, Rendered(diagnostics));
     }
 
     [Fact]
@@ -311,6 +332,6 @@ public class TraceCoverageClosureTests
             [module],
             FourRowsTwoDistinctTraces("Probe.Local.Pick"));
 
-        Assert.Contains(diagnostics, d => d.Diagnostic.Code == "TRULIC3005");
+        Assert.Equal(new[] { "TRULIC3005 (3,1)" }, Rendered(diagnostics));
     }
 }
