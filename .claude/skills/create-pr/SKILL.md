@@ -67,7 +67,7 @@ If the issue(s) are unambiguous and the path is clear, skip the grill and contin
 
 ## 5. Plan the slices
 
-Sketch the work as a short ordered list of **vertical slices** (tracer bullets — see `/to-issues` for the vocabulary). Each slice should be one commit's worth of progress that moves the issue toward green.
+Sketch the work as a short ordered list of **vertical slices** (tracer bullets — see `/to-tickets` for the vocabulary). Each slice should be one commit's worth of progress that moves the issue toward green.
 
 Confirm the plan with the user in one message before starting. Keep it tight — bullet list, no prose essay.
 

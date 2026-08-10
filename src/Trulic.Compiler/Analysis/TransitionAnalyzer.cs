@@ -1201,6 +1201,8 @@ public static class TransitionAnalyzer
     public static IReadOnlyList<Diagnostic> CheckMatchExhaustiveness(
         ModuleDecl module, SymbolTable symbols, IReadOnlyList<ModuleDecl>? allModules = null)
     {
+        if (module is null) throw new System.ArgumentNullException(nameof(module));
+
         var diagnostics = new List<Diagnostic>();
         // The alias walk continues in the module that DECLARED each alias, so
         // it needs the module set. Absent it (single-module tooling) the walk
@@ -1209,11 +1211,49 @@ public static class TransitionAnalyzer
         using var context = allModules is null
             ? new AliasContext(null, null)
             : new AliasContext(UfcsRewriter.BuildModuleLookup(allModules), module.Name);
+
+        var roots = Binding.CodeRootEnumerator.Enumerate(module).ToList();
+        if (roots.Count == 0) return diagnostics;
+
+        // #603: the binder owns scope and typing, so the subject of a match is
+        // typed by ExpressionTypes over the scope BoundSites threads (`let`
+        // locals, lambda params, arm payload bindings) rather than by the flat
+        // root scope this walk carries. Built once per module. Without the
+        // analysis set the binder still runs, over the module alone — correct
+        // but blind across the import boundary, exactly like the alias walk.
+        var analysis = ModuleAnalysis.Build(module, allModules ?? [module]);
+
         // Roots are disjoint by construction (a body, a check condition, a
         // rejects payload, a transition target are distinct subtrees), so no
         // match is visited twice.
-        foreach (var root in Binding.CodeRootEnumerator.Enumerate(module))
-            CheckMatchesIn(root.Node, root.Scope, symbols, diagnostics);
+        foreach (var root in roots)
+        {
+            var sites = Binding.BoundSites.Collect(root, analysis, static n => n is MatchExpr);
+            if (sites.Count == 0)
+            {
+                // No match anywhere under this root, so there is nothing to
+                // correlate. Still walked, so a FindMatches case that ever
+                // outruns the binder's selector degrades to the pre-#603
+                // flat-scope reader rather than being skipped silently.
+                CheckMatchesIn(root.Node, root.Scope, symbols, diagnostics);
+                continue;
+            }
+
+            // Walk the tree the BINDER walked, published on the site — NOT the
+            // `root.Node` handed in. `BoundSites.Collect` may RECONSTRUCT the
+            // tree (it normalizes the code-gen rewriter's `self.<field>` handle
+            // before walking), and a reference-keyed lookup against the original
+            // would then silently never match: the failure documented on
+            // `BoundSite.Root`, where a consumer refused a whole root class with
+            // no symptom. Taking the walked tree makes the correlation hold by
+            // CONSTRUCTION rather than by a condition kept in sync by hand.
+            var binderScopes = new Dictionary<MatchExpr, IReadOnlyDictionary<string, string>>(
+                MatchReferenceComparer.Instance);
+            foreach (var site in sites)
+                binderScopes[(MatchExpr)site.Node] = site.Scope;
+
+            CheckMatchesIn(sites[0].Root, root.Scope, symbols, diagnostics, analysis, binderScopes);
+        }
         return diagnostics;
     }
 
@@ -1277,10 +1317,30 @@ public static class TransitionAnalyzer
         AstNode root,
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        ModuleAnalysis? analysis = null,
+        Dictionary<MatchExpr, IReadOnlyDictionary<string, string>>? binderScopes = null)
     {
         foreach (var match in FindMatches(root))
-            CheckMatch(match, paramTypes, symbols, diagnostics);
+        {
+            IReadOnlyDictionary<string, string>? binderScope = null;
+            binderScopes?.TryGetValue(match, out binderScope);
+            CheckMatch(match, paramTypes, symbols, diagnostics, analysis, binderScope);
+        }
+    }
+
+    /// <summary>Reference identity for AST match nodes. <see cref="MatchExpr"/>
+    /// is a record, so the default comparer is deep structural equality: it
+    /// would conflate two identical matches AND pay an O(subtree) hash for every
+    /// lookup.</summary>
+    private sealed class MatchReferenceComparer : IEqualityComparer<MatchExpr>
+    {
+        public static readonly MatchReferenceComparer Instance = new();
+
+        public bool Equals(MatchExpr? x, MatchExpr? y) => ReferenceEquals(x, y);
+
+        public int GetHashCode(MatchExpr obj) =>
+            System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 
     private static Dictionary<string, string> FieldScope(IEnumerable<(string Name, string TypeName)> bindings)
@@ -1313,7 +1373,9 @@ public static class TransitionAnalyzer
         MatchExpr match,
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
-        List<Diagnostic> diagnostics)
+        List<Diagnostic> diagnostics,
+        ModuleAnalysis? analysis = null,
+        IReadOnlyDictionary<string, string>? binderScope = null)
     {
         // Reachability runs first — it must fire even when an (early) unguarded
         // wildcard makes the match exhaustive, because that very wildcard is
@@ -1377,7 +1439,7 @@ public static class TransitionAnalyzer
         // shadowed — an owner in name only, with the real decision duplicated
         // here (#598 review). Now the owner decides, and the duplicate guard
         // governs only what it actually owns.
-        CheckGuardedArmTotality(match, subject, paramTypes, symbols, diagnostics);
+        CheckGuardedArmTotality(match, subject, paramTypes, symbols, analysis, binderScope, diagnostics);
 
         if (hasUnguardedWildcard)
             return;
@@ -1440,12 +1502,20 @@ public static class TransitionAnalyzer
     /// and tightening it here would change programs unrelated to #587.
     /// </para>
     /// <para>
-    /// SCOPE: only matches whose subject the compiler can POSITIVELY type. A
-    /// computed subject (<c>match (x &gt; 0)</c>), a call result
-    /// (<c>match StatusOf(n)</c>), or a <c>let</c> binding is skipped, not
-    /// guessed at. That is a deliberate, load-bearing restriction, not an
-    /// oversight, and it cannot be relaxed by inferring the subject's union from
-    /// the arm names. Proof — two modules identical but for one type name:
+    /// SCOPE: only matches whose subject the compiler can POSITIVELY type — but
+    /// the binder now types considerably more of them (#603). A call result
+    /// (<c>match StatusOf(n)</c>) types by the callee's declared return type, a
+    /// computed subject (<c>match (x &gt; 0)</c>) by the Boolean every
+    /// comparison / connective yields, and a <c>let</c> binding by the type
+    /// <see cref="Binding.BoundSites"/> threaded from its initializer. What
+    /// remains skipped is what genuinely has no declared type to read: an
+    /// unresolvable or ambiguity-poisoned callee, a generic return type, a
+    /// division, an un-typeable <c>let</c> initializer, a lambda parameter.
+    /// </para>
+    /// <para>
+    /// The restriction that did NOT move is the one that matters: the type is
+    /// DETERMINED, never inferred from the arm names. Proof — two modules
+    /// identical but for one type name:
     /// <code>
     /// union Sm { Draft, Active }
     /// union Bg { Draft, Active, Cancelled }
@@ -1460,13 +1530,15 @@ public static class TransitionAnalyzer
     /// refuses a total match — unsuppressably, since this code is
     /// non-overridable — or certifies a non-total one, and which of those it does
     /// can be flipped by an unrelated bystander declaration elsewhere in the
-    /// module. Skipping is the only sound option (#598 review).
+    /// module. Reading <c>StatusOf</c>'s declared return type separates the
+    /// twins for the only reason that can separate them: the type is READ, not
+    /// chosen (#598 review, #603).
     /// </para>
     /// <para>
-    /// The cost is a real and stated gap: a genuinely non-total match over an
-    /// unpinnable subject goes undiagnosed and still throws at run time, exactly
-    /// as it did before #587. Closing it needs the subject to be typed, not the
-    /// rule to guess harder — tracked as #603.
+    /// The residual gap is narrower but real: a genuinely non-total match whose
+    /// subject STILL will not type — a generic-returning call, a division, a
+    /// lambda parameter — goes undiagnosed and throws at run time, exactly as
+    /// before #587. It stays skipped rather than guessed at.
     /// </para>
     /// <para>
     /// Reaches every position <see cref="Binding.CodeRootEnumerator"/> enumerates.
@@ -1482,6 +1554,8 @@ public static class TransitionAnalyzer
         VariantDomain? subject,
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
+        ModuleAnalysis? analysis,
+        IReadOnlyDictionary<string, string>? binderScope,
         List<Diagnostic> diagnostics)
     {
         // Every arm, not ReachablePrefix: the prefix boundary is an unguarded
@@ -1506,7 +1580,7 @@ public static class TransitionAnalyzer
         // The subject must be POSITIVELY typed. When it is not, there is no
         // sound answer available and the check is skipped entirely — see the
         // remarks on this method.
-        var domain = ResolveSubjectDomain(match, subject, paramTypes, symbols);
+        var domain = ResolveSubjectDomain(match, subject, paramTypes, symbols, analysis, binderScope);
         if (domain is null)
             return;
 
@@ -1561,9 +1635,27 @@ public static class TransitionAnalyzer
         MatchExpr match,
         VariantDomain? subject,
         IReadOnlyDictionary<string, string> paramTypes,
-        SymbolTable symbols)
+        SymbolTable symbols,
+        ModuleAnalysis? analysis,
+        IReadOnlyDictionary<string, string>? binderScope)
     {
-        var declared = ResolveSubjectTypeName(match.Subject, paramTypes, symbols);
+        // The binder is the owner of "what type does this expression denote
+        // here" (#603): it reaches a call's declared return type, a comparison's
+        // Boolean, and a `let` binding's threaded type, none of which the flat
+        // root scope can see. It also peels the `.Value` unwrap the code-gen
+        // rewriter inserts for a refined-alias subject.
+        //
+        // When a binder scope is in hand it is AUTHORITATIVE — never a first
+        // attempt with the flat reader behind it. The binder DROPS a name whose
+        // binding does not type (`let t = Nowhere(n)` shadowing a parameter
+        // `t: Status`), and falling back would then read the shadowed outer
+        // parameter and reason over a domain the subject no longer has: the
+        // exact wrong-domain failure the threaded scope exists to remove. The
+        // flat reader serves only the per-declaration overloads, which have no
+        // binder at all.
+        var declared = binderScope is not null && analysis is not null
+            ? ResolveBinderSubjectTypeName(match.Subject, analysis, binderScope)
+            : ResolveSubjectTypeName(match.Subject, paramTypes, symbols);
         if (declared is null)
             return null;
 
@@ -1637,7 +1729,13 @@ public static class TransitionAnalyzer
         // through the variant-domain owner (#613) so the EFFECTIVE set — extern
         // faults, the injected InvalidState — is what closes the match. Reading
         // `ErrorDecl.Variants` raw instead would under-report the domain and
-        // conclude "total" for a match that is not.
+        // conclude "total" for a match that is not. This branch also serves the
+        // binder-typed subjects (#603) on the no-module-set paths: a call /
+        // `let` / computed subject leaves the pinned `subject` null, and the
+        // entry its declared type resolves to is enumerated here rather than
+        // falling through to the open-domain answer below, which would treat a
+        // fully covered union match as uncloseable and manufacture a
+        // non-overridable error.
         //
         // This declined until #620. The recorded reason was that an alias-typed
         // union subject did not compile at all, so the source could only ever
@@ -1927,6 +2025,25 @@ public static class TransitionAnalyzer
         }
 
         return null;
+    }
+
+    /// <summary>
+    /// The subject's declared type as the BINDER reads it (#603) — the single
+    /// owner of scope and expression typing, so this check inherits every
+    /// subject kind <see cref="Binding.ExpressionTypes.ResolveDeclaredType"/>
+    /// can answer for (parameter, field, call result, comparison, <c>let</c>
+    /// binding, arm payload binding) instead of maintaining a second, narrower
+    /// reader. Null when the subject does not type, and the caller then
+    /// DECLINES — a null here is the binder saying "this name is not bound to a
+    /// type at this position", which is an answer, not a missing one.
+    /// </summary>
+    private static string? ResolveBinderSubjectTypeName(
+        AstNode subject,
+        ModuleAnalysis analysis,
+        IReadOnlyDictionary<string, string> binderScope)
+    {
+        var node = Binding.ExpressionTypes.PeelValueAccess(subject, binderScope, analysis);
+        return Binding.ExpressionTypes.ResolveDeclaredType(node, binderScope, analysis);
     }
 
     /// <summary>

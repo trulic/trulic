@@ -2,7 +2,7 @@
 
 Every surface that produces user- or host-facing output must be pinned by its
 **whole output**, not by non-emptiness or a substring (see the testing
-guidelines in `.claude/CLAUDE.md`). This table is the audit of how each surface is
+guidelines in `AGENTS.md`). This table is the audit of how each surface is
 validated today and the test that does it. Update it when you add an output
 surface or change how one is pinned.
 

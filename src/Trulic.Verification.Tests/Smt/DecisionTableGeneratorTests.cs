@@ -13,7 +13,7 @@ namespace Trulic.Verification.Tests.Smt;
 /// outcome of the SMT discharge for the issue's three cases — a partitioning
 /// table (Verified), a bounded gap table (Failed with a witness), a shadowed
 /// row (Failed) — plus the open-domain and unencodable refusal paths, asserting
-/// the full per-claim state mapping with exact counts (CLAUDE.md N→M rule).
+/// the full per-claim state mapping with exact counts (AGENTS.md N→M rule).
 /// </summary>
 public class DecisionTableGeneratorTests
 {
@@ -93,7 +93,7 @@ pure Gap(x: Decimal): String {
         Assert.Contains("no row matches", cov.Message);
 
         // The witness names an uncovered input; it must lie inside the [100,150)
-        // hole — model-independent proof the gap is real (CLAUDE.md: pin the
+        // hole — model-independent proof the gap is real (AGENTS.md: pin the
         // witness, not just its presence).
         var witness = Assert.IsType<WitnessModel>(cov.Witness);
         var xValue = witness.Fields!["x"].PrimitiveValue!;
@@ -672,7 +672,7 @@ pure Handle(f: ExternFault): String {
     [Fact]
     public void MatchArmOverExternFaultPayload_ShadowedRow_IsFailed()
     {
-        // The differential for the newly-typed domain (CLAUDE.md: a
+        // The differential for the newly-typed domain (AGENTS.md: a
         // verification-outcome flip needs the same fixture narrowed to leave a
         // real hole and report Failed): a duplicate literal row is dead under
         // first-match. Before the fix the untyped column produced zero VCs and
@@ -4530,5 +4530,95 @@ shape Bumped {
             DecisionTableGenerator.GapBoundedness.Open, TailSubject(), TailWitness(), "Ctx");
         Assert.Equal(VerificationState.Refused, result.State);
         Assert.Equal(VerificationFailureReason.TableDomainOpen, result.Reason);
+    }
+
+    // ------------------------------------------------------------------
+    // #603 — columns the binder can newly type. Table input vars are
+    // grammatically restricted to bare identifiers, so the ONLY way propagating
+    // declared types through calls / comparisons reaches this generator is a
+    // `let`-bound column whose initializer is one of those forms. Before #603
+    // such a column un-typed and the whole table Refused; now it plans and the
+    // solver discharges it.
+    //
+    // A newly-typed obligation reported `Verified` may mean "typed", not
+    // "proved" — so each case below is a DIFFERENTIAL: the same table with a
+    // genuine hole must report Failed, with the hole as its witness.
+    // ------------------------------------------------------------------
+
+    /// <summary>A Bool column bound by a `let` over a COMPARISON. Mixed with an
+    /// Integer column so the coverage obligation is not suppressed by the
+    /// syntactic boolean-exhaustiveness tier and the SOLVER must discharge
+    /// it.</summary>
+    private const string LetComparisonColumnTable = @"
+module Test.Tables
+
+pure Band(n: Integer, k: Integer): Integer {
+  let b = n > 0;
+  return table (b, k) {
+    (true, _) => 1
+    (false, < 5) => 2
+    (false, {{TAIL}}) => 3
+  };
+}
+";
+
+    [Fact]
+    public void LetOverComparisonColumn_TotalTable_CoverageIsProved()
+    {
+        var results = RunResults(LetComparisonColumnTable.Replace("{{TAIL}}", ">= 5"));
+
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Verified, cov.State);
+        Assert.Null(cov.Reason);
+
+        // Every row is reachable — the `let` defining equality `b == (n > 0)` is
+        // encodable, so the column is related to its definition rather than
+        // being a free constant.
+        var reach = Reachability(results);
+        Assert.Equal(3, reach.Count);
+        Assert.All(reach, r => Assert.Equal(VerificationState.Verified, r.State));
+    }
+
+    [Fact]
+    public void LetOverComparisonColumn_BoundedHole_CoverageFails_WithTheHoleAsWitness()
+    {
+        // The differential companion. `> 5` instead of `>= 5` leaves exactly
+        // `b == false && k == 5` uncovered — a BOUNDED hole, so this is a
+        // build-breaking Failed, not an open-domain Refused.
+        var results = RunResults(LetComparisonColumnTable.Replace("{{TAIL}}", "> 5"));
+
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Failed, cov.State);
+        Assert.Equal(VerificationFailureReason.TableCoverageGap, cov.Reason);
+        Assert.Contains("k = 5", cov.Message, System.StringComparison.Ordinal);
+        Assert.Contains("b = false", cov.Message, System.StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void LetOverCallColumn_Plans_ButRefusesOnTheUnencodableDefinition()
+    {
+        // The other half of the propagation, and the honest limit of it. A call
+        // TYPES the column (the table now plans, where before it did not), but
+        // the `let` defining equality `m == Doubled(n)` is not encodable — so the
+        // discharge Refuses on the DEFINITION rather than reasoning over a value
+        // disconnected from it. The refusal reason moves; the outcome does not
+        // silently become green.
+        var results = RunResults(@"
+module Test.Tables
+
+pure Doubled(n: Integer): Integer {
+  return n * 2;
+}
+
+pure Holed(n: Integer): String {
+  let m = Doubled(n);
+  return table (m) {
+    (< 5) => ""lo""
+    (> 5) => ""hi""
+  };
+}
+");
+        var cov = Assert.Single(Coverage(results));
+        Assert.Equal(VerificationState.Refused, cov.State);
     }
 }

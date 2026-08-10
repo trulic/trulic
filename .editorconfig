@@ -175,7 +175,7 @@ dotnet_diagnostic.CA1716.severity = none   # identifier collides with reserved k
 dotnet_diagnostic.CA1715.severity = none   # prefix interface/type-parameter names
 
 # Test projects: xUnit method names use underscores, and code gen strings
-# aren't locale-sensitive. CA1852/CA1859/CA1861/CA1822 are perf/sealing rules
+# aren't locale-sensitive. CA1852/CA1861/CA1822 are perf/sealing rules
 # that don't earn their noise in test code.
 [src/{Trulic.Compiler.Tests,Trulic.Cli.Tests,Trulic.Lsp.Tests,Trulic.Verification.Tests,Trulic.Compiler.Tests.E2E}/**.cs]
 dotnet_diagnostic.CA1707.severity = none   # underscores in member names

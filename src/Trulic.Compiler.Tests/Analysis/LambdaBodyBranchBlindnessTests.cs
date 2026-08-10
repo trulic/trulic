@@ -19,7 +19,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// <para>
 /// Found by the traversal sweep in #602 review round 27 and measured there. It
 /// is filed rather than fixed because both feed verification obligations, which
-/// CLAUDE.md classes owner-level: the change moves VC counts and fingerprints
+/// AGENTS.md classes owner-level: the change moves VC counts and fingerprints
 /// for every consumer and needs its own differential surface.
 /// </para>
 /// <para>

@@ -169,7 +169,7 @@ public static class IntentInferrer
 
         // NOT `BoundNames.OfModule`. That set is the module-wide
         // over-approximation — every binding anywhere in the module — and
-        // CLAUDE.md sends qualified-name consumers to it because for the
+        // AGENTS.md sends qualified-name consumers to it because for the
         // emitter's import-qualifier strip, DECLINING means leaving the path
         // alone, which is conservative. Here the decline branch reports a CALL
         // EDGE, which is a positive claim about the emits graph, so an

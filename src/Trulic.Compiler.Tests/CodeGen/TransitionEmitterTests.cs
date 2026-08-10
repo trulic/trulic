@@ -159,7 +159,7 @@ public class TransitionEmitterTests
         // Pin the whole emitted method (not by substring): both checks become
         // guards, chained right-to-left so the first failing check wins and the
         // update runs only after every check holds. A reordered, dropped, or
-        // malformed guard fails this test — .claude/CLAUDE.md output-pin rule.
+        // malformed guard fails this test — AGENTS.md output-pin rule.
         AssertEmittedEquals(
 """
     public static Result<Doc, DocError> Publish(Doc self)

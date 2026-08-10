@@ -497,14 +497,13 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
-    public void GuardedArm_ComputedSubject_IsSkipped_EvenWhenGenuinelyNonTotal()
+    public void GuardedArm_ComputedSubject_IsDiagnosed_WhenGenuinelyNonTotal()
     {
-        // THE DOCUMENTED GAP. This match really is non-total — `x > 0` false with
-        // `p` false reaches no arm and throws at run time — but the subject
-        // cannot be positively typed, so the check is skipped rather than guessed
-        // at. Diagnosing it needs the subject to be typed (#603), not the rule to
-        // infer harder: see the twin-fixture proof on CheckGuardedArmTotality.
-        Assert.Empty(GuardedArmErrors("""
+        // #603 repro 2, and formerly THE DOCUMENTED GAP. This match really is
+        // non-total — `x > 0` false with `p` false reaches no arm and throws at
+        // run time. The subject is now positively typed: a comparison yields
+        // Boolean whatever its operands are, so `true` alone does not close it.
+        var diag = Assert.Single(GuardedArmErrors("""
             module Test.Guarded
             pure Pick(x: Integer, p: Boolean): Integer {
               return match (x > 0) {
@@ -513,6 +512,44 @@ public class GuardedArmExhaustivenessTests
               };
             }
             """));
+
+        Assert.Equal("TRULIC2097", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        // The message names the computed subject in canonical form.
+        Assert.Contains("match on 'x > 0'", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("arm 2", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(5, diag.Location.Line);
+        Assert.Equal(5, diag.Location.Column);
+    }
+
+    [Theory]
+    // Every operator family that yields Boolean, each with only one of the pair
+    // covered so the match is genuinely non-total.
+    [InlineData("x: Integer, p: Boolean", "(x > 0)")]
+    [InlineData("x: Integer, p: Boolean", "(x >= 0)")]
+    [InlineData("x: Integer, p: Boolean", "(x < 0)")]
+    [InlineData("x: Integer, p: Boolean", "(x <= 0)")]
+    [InlineData("x: Integer, p: Boolean", "(x == 0)")]
+    [InlineData("x: Integer, p: Boolean", "(x != 0)")]
+    [InlineData("a: Boolean, b: Boolean, p: Boolean", "(a && b)")]
+    [InlineData("a: Boolean, b: Boolean, p: Boolean", "(a || b)")]
+    [InlineData("a: Boolean, p: Boolean", "(!a)")]
+    // A comparison over STRINGS is Boolean too — the result type does not
+    // depend on the operand type.
+    [InlineData("s: String, p: Boolean", "(s == \"a\")")]
+    public void GuardedArm_EveryBooleanYieldingOperator_IsDiagnosed_WhenNonTotal(
+        string parameters, string subject)
+    {
+        var diag = Assert.Single(GuardedArmErrors($$"""
+            module Test.Guarded
+            pure Pick({{parameters}}): Integer {
+              return match {{subject}} {
+                true => 1
+                _ when p => 3
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
     }
 
     [Theory]
@@ -1025,25 +1062,61 @@ public class GuardedArmExhaustivenessTests
         }
         """;
 
-    [Theory]
-    [InlineData("Sm")]  // the match IS total
-    [InlineData("Bg")]  // the match is NOT total
-    public void TwinFixtures_AreIndistinguishable_SoBothAreSkipped(string returns)
+    /// <summary>
+    /// THE ACID TEST, and the regression guard against anyone reintroducing
+    /// inference over candidate unions. The twins are separated by READING
+    /// <c>StatusOf</c>'s declared return type — the only thing that
+    /// distinguishes them — so <c>Sm</c> stays silent and <c>Bg</c> fires. No
+    /// rule that infers a union from the arm names can produce this pair: PR
+    /// #598 shipped one that certified <c>Bg</c> as total, and tightening it to
+    /// maximal candidates fixed <c>Bg</c> and re-broke <c>Sm</c>.
+    /// </summary>
+    [Fact]
+    public void TwinFixtures_AreSeparatedByTheDeclaredReturnType_NotByInference()
     {
-        // No predicate over inferred candidates can accept the first and reject
-        // the second — they differ only in a type name the check cannot see. An
-        // inferential rule must therefore either refuse a total match
-        // (unsuppressably, since TRULIC2097 is non-overridable) or certify a
-        // non-total one. Skipping both is the only sound answer available
-        // without typing the subject (#603).
-        Assert.Empty(GuardedArmErrors(Twin(returns)));
+        // Sm: `Draft` and `Active` are the whole union, both covered unguarded —
+        // the match IS total and firing here would be an unsuppressable false
+        // positive.
+        Assert.Empty(GuardedArmErrors(Twin("Sm")));
+
+        // Bg: `Cancelled` is reachable only through the guard — the match is NOT
+        // total, and it throws at run time when `urgent` is false.
+        var diag = Assert.Single(GuardedArmErrors(Twin("Bg")));
+        Assert.Equal("TRULIC2097", diag.Code);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+        Assert.Contains("match on 'StatusOf(n)'", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("arm 3", diag.Message, StringComparison.Ordinal);
     }
 
     [Fact]
-    public void LetBoundSubject_IsSkipped_WithOrWithoutABystanderUnion()
+    public void TwinFixtures_VerdictSurvivesABystanderUnion()
     {
-        // A `let` binding is not in the subject scope, so the subject is not
-        // positively typed whatever else the module contains.
+        // The property the superseded inference rule violated: a union the match
+        // never mentions must not change either twin's verdict. Both twins
+        // already declare the other's union as a bystander (see `Twin`); adding a
+        // THIRD, differently-shaped one must not move either.
+        const string bystander = """
+            union Unrelated {
+              Draft
+              Active
+              Archived
+            }
+            """;
+        string WithBystander(string returns) =>
+            Twin(returns).Replace("union Sm {", bystander + "union Sm {", StringComparison.Ordinal);
+
+        Assert.Empty(GuardedArmErrors(WithBystander("Sm")));
+        Assert.Equal(
+            Assert.Single(GuardedArmErrors(Twin("Bg"))).Message,
+            Assert.Single(GuardedArmErrors(WithBystander("Bg"))).Message);
+    }
+
+    [Fact]
+    public void LetBoundSubject_IsDiagnosed_WithOrWithoutABystanderUnion()
+    {
+        // #603 repro 3: the subject IS a binding of a typed parameter, so the
+        // type is one hop away — `BoundSites` threads it and the check inherits
+        // it. `Cancelled` is uncovered, so the match is genuinely non-total.
         const string withoutBystander = """
             module Test.Guarded
             union Status {
@@ -1078,8 +1151,678 @@ public class GuardedArmExhaustivenessTests
               };
             }
             """;
-        Assert.Empty(GuardedArmErrors(withoutBystander));
-        Assert.Empty(GuardedArmErrors(withBystander));
+        var without = Assert.Single(GuardedArmErrors(withoutBystander));
+        var with = Assert.Single(GuardedArmErrors(withBystander));
+        Assert.Equal("TRULIC2097", without.Code);
+        Assert.Contains("match on 't'", without.Message, StringComparison.Ordinal);
+        // The bystander is a superset of the arm names, so an inferential rule
+        // would have silenced the second module. The verdict is identical.
+        Assert.Equal(without.Message, with.Message);
+    }
+
+    // -----------------------------------------------------------------------
+    // Subject kinds the binder types (#603) — the construct axis
+    // -----------------------------------------------------------------------
+
+    /// <summary>
+    /// One shape, six spellings of the same non-total match. Each subject kind
+    /// must be diagnosed, so a regression in any one branch of the resolver
+    /// fails here rather than silently narrowing the rule back.
+    /// </summary>
+    [Theory]
+    // parameter — the case that always worked
+    [InlineData("s: Status, p: Boolean", "s", "")]
+    // shape field
+    [InlineData("h: Holder, p: Boolean", "h.S", "")]
+    // call result
+    [InlineData("n: Integer, p: Boolean", "StatusOf(n)", "")]
+    // let bound from a parameter
+    [InlineData("s: Status, p: Boolean", "t", "let t = s;")]
+    // let bound from a call
+    [InlineData("n: Integer, p: Boolean", "t", "let t = StatusOf(n);")]
+    // let bound from a let (two hops)
+    [InlineData("s: Status, p: Boolean", "u", "let t = s; let u = t;")]
+    // annotated let over an otherwise untypeable initializer
+    [InlineData("s: Status, p: Boolean", "t", "let t: Status = s;")]
+    public void SubjectKindMatrix_EverySpellingOfTheSameHole_IsDiagnosed(
+        string parameters, string subject, string prelude)
+    {
+        var diag = Assert.Single(GuardedArmErrors($$"""
+            module Test.Guarded
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            shape Holder {
+              S: Status
+            }
+            pure StatusOf(n: Integer): Status {
+              return Status.Draft;
+            }
+            pure Describe({{parameters}}): String {
+              {{prelude}}
+              return match {{subject}} {
+                Draft => "d"
+                Active when p => "a"
+              };
+            }
+            """));
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    /// <summary>
+    /// The silence half of the same matrix: the identical subject kinds over a
+    /// match that IS total must stay quiet. A widened diagnostic gets no
+    /// evidence from a corpus written before the rule existed, so the over-fire
+    /// cases are written explicitly.
+    /// </summary>
+    [Theory]
+    [InlineData("s: Status, p: Boolean", "s", "")]
+    [InlineData("h: Holder, p: Boolean", "h.S", "")]
+    [InlineData("n: Integer, p: Boolean", "StatusOf(n)", "")]
+    [InlineData("s: Status, p: Boolean", "t", "let t = s;")]
+    [InlineData("n: Integer, p: Boolean", "t", "let t = StatusOf(n);")]
+    [InlineData("s: Status, p: Boolean", "u", "let t = s; let u = t;")]
+    [InlineData("s: Status, p: Boolean", "t", "let t: Status = s;")]
+    public void SubjectKindMatrix_EverySpellingOfATotalMatch_StaysSilent(
+        string parameters, string subject, string prelude)
+    {
+        Assert.Empty(GuardedArmErrors($$"""
+            module Test.Guarded
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            shape Holder {
+              S: Status
+            }
+            pure StatusOf(n: Integer): Status {
+              return Status.Draft;
+            }
+            pure Describe({{parameters}}): String {
+              {{prelude}}
+              return match {{subject}} {
+                Draft when p => "urgent draft"
+                Draft => "d"
+                Active => "a"
+                Cancelled => "c"
+              };
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
+    // Subjects the resolver still declines — the residual gap, held open on
+    // purpose. Each must stay SILENT even though the match is non-total:
+    // over-firing a non-overridable error is worse than under-firing.
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void UnknownCallee_StaysSilent()
+    {
+        // No declaration to read a return type from.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            pure Describe(n: Integer, p: Boolean): String {
+              return match Nowhere(n) {
+                Draft => "d"
+                Active when p => "a"
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void GenericReturningCallee_StaysSilent()
+    {
+        // A generic return type is never indexed: handing consumers the bare
+        // constructor name would read `Option` as an OPEN domain whose
+        // `Some`/`None` arms cannot close it.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            pure Maybe(n: Integer): Option<Integer> {
+              return Some(n);
+            }
+            pure Describe(n: Integer, p: Boolean): String {
+              return match Maybe(n) {
+                Some(v) => "s"
+                None when p => "n"
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void UntypeableLetInitializer_DropsTheBinding_AndStaysSilent()
+    {
+        // A `let` whose initializer does not type leaves the name UNBOUND — it
+        // must never inherit an outer same-named binding's type. Here `t` would
+        // otherwise pick up the parameter `t: Status` it shadows.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            pure Describe(t: Status, n: Integer, p: Boolean): String {
+              let t = Nowhere(n);
+              return match t {
+                Draft => "d"
+                Active when p => "a"
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void ShadowingLet_UsesTheInnerBinding_NotTheOuterParameter()
+    {
+        // The companion direction, and the one a flat root scope gets wrong: the
+        // subject `t` is the LET, whose type is `Small` (total here), not the
+        // shadowed parameter's `Status` (which would be non-total and fire).
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            union Small {
+              Draft
+              Active
+            }
+            pure SmallOf(n: Integer): Small {
+              return Small.Draft;
+            }
+            pure Describe(t: Status, n: Integer, p: Boolean): String {
+              let t = SmallOf(n);
+              return match t {
+                Draft when p => "urgent"
+                Draft => "d"
+                Active => "a"
+              };
+            }
+            """));
+
+        // ...and it is a real check on the inner binding, not a blanket skip:
+        // drop `Active`'s unguarded arm and the same `let` subject fires.
+        Assert.NotEmpty(GuardedArmErrors("""
+            module Test.Guarded
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            union Small {
+              Draft
+              Active
+            }
+            pure SmallOf(n: Integer): Small {
+              return Small.Draft;
+            }
+            pure Describe(t: Status, n: Integer, p: Boolean): String {
+              let t = SmallOf(n);
+              return match t {
+                Draft => "d"
+                Active when p => "a"
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void LambdaParameterSubject_StaysSilent()
+    {
+        // A lambda parameter is deliberately un-typed OUT of the binder scope: a
+        // fresh binding must not inherit an outer same-named type. The subject
+        // therefore does not resolve and the check declines.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            pure Describe(items: List<Status>, p: Boolean): List<String> {
+              return items.map(s => match s {
+                Draft => "d"
+                Active when p => "a"
+              });
+            }
+            """));
+    }
+
+    [Fact]
+    public void AmbiguousCalleeName_StaysSilent()
+    {
+        // Two visible functions claim `StatusOf` with DIFFERENT declared return
+        // types, so the spelling is ambiguity-poisoned and the call un-types —
+        // the same rule the field and variant-payload indices use.
+        var ambiguous = TrulicParser.Parse("""
+            module Other.Lib
+            union Small {
+              Draft
+              Active
+            }
+            pure StatusOf(n: Integer): Small {
+              return Small.Draft;
+            }
+            """);
+        var consumer = TrulicParser.Parse("""
+            module Test.Guarded
+            import Other.Lib
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            pure StatusOf(n: Integer): Status {
+              return Status.Draft;
+            }
+            pure Describe(n: Integer, p: Boolean): String {
+              return match StatusOf(n) {
+                Draft => "d"
+                Active when p => "a"
+              };
+            }
+            """);
+        var symbols = new SymbolTable(consumer.Name);
+        symbols.Register(consumer);
+        Assert.DoesNotContain(
+            TransitionAnalyzer.CheckMatchExhaustiveness(consumer, symbols, [consumer, ambiguous]),
+            d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+    }
+
+    [Fact]
+    public void RejectingCallee_TotalOkErrorMatch_IsNotRefused()
+    {
+        // Codex review round 2 (PR #640): a `rejects`-bearing callee's call
+        // does NOT denote its declared success type at a match subject — the
+        // match is the sanctioned handling form (TRULIC2027/2028 exempt it),
+        // the host value there is Result<T, E>, and `Ok`/`Error` arms exhaust
+        // it. Typing the subject as the success union checked these arms
+        // against the WRONG domain and fired non-overridable TRULIC2097 on a
+        // total match. The call's value is position-dependent (unwrapped T
+        // under propagation, Result at a handling match), which a
+        // position-free resolver cannot express — so the spelling declines.
+        Assert.Empty(GuardedArmErrorsTwoModules("""
+            module Test.Guarded
+            import Other.Lib
+            pure Describe(n: Integer, p: Boolean): String {
+              return match Parse(n) {
+                Ok(v) when p => "guarded"
+                Ok(v) => "ok"
+                Error(e) => "err"
+              };
+            }
+            """, """
+            module Other.Lib
+            union Status {
+              Draft
+              Active
+            }
+            error ParseError {
+              Bad(Code: Integer)
+            }
+            pure Parse(n: Integer): Status
+              rejects ParseError
+              check n >= 0
+                rejects ParseError.Bad(n)
+            {
+              return Status.Draft;
+            }
+            """));
+    }
+
+    [Fact]
+    public void ConnectiveSubject_OverRefinedBooleanAliases_StaysSilent()
+    {
+        // Copilot review (PR #640) asked whether typing every connective /
+        // comparison / `!` as Boolean WITHOUT checking operand typeability can
+        // fire falsely. The silence corpus for that question, at its strongest
+        // legal shape: operands that are not bare `Boolean` but refined
+        // aliases of it. The pin holds (the subject IS Boolean), and the
+        // unguarded `true`/`false` pair closes the match, so nothing fires.
+        //
+        // The pin cannot produce a false fire on LEGAL code ONCE THE NAME IT
+        // PINS RESOLVES TO THE BUILT-IN: the built-in Boolean is closed by an
+        // unguarded `_` or by unguarded `true` AND `false`, and admits no
+        // third covering form — no variants, no other literals. An ILL-TYPED
+        // operand (`1 && 2`) is not legal code and dies at the host compiler
+        // whatever this rule says (measured: TRULIC2097 fires on
+        // `match (1 && 2)`, and the program is rejected downstream).
+        //
+        // That reasoning has a BOUNDARY, and the sibling fixtures below are
+        // it: "the built-in" is a claim about a NAME, and a module may legally
+        // rebind `Boolean` to a union of its own — whereupon the pinned name
+        // resolves to `Yes`/`No` and the third covering form exists after all.
+        // Synthesised built-in names are declined there (Codex round 5).
+        //
+        // The emit-compile half is deliberately not asserted here: a Boolean
+        // match closed by `true`/`false` with no wildcard trips the emitter's
+        // unreachable synthesized fallback (CS8510) — a PRE-EXISTING gap
+        // unrelated to this PR, measured on a plain `Boolean` parameter at
+        // this branch's base and already corpus-pinned as
+        // `probes/602-boolean-match-unreachable-fallback`.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            type Flag: Boolean
+            pure Judge(a: Flag, b: Flag, p: Boolean): Integer {
+              return match (a && b) {
+                true when p => 1
+                true => 2
+                false => 3
+              };
+            }
+            """));
+    }
+
+    [Theory]
+    // The comparison result, the connective result, and the `!` result — every
+    // spelling the resolver synthesises `Boolean` for.
+    [InlineData("match (n > 0)")]
+    [InlineData("match (n > 0 && n < 9)")]
+    [InlineData("match (!(n > 0))")]
+    public void SynthesisedBooleanSubject_UnderAShadowingUnion_DoesNotFireFalsely(string subject)
+    {
+        // Codex review round 5 (PR #640), the boundary of the round-2 decline
+        // above. The resolver SYNTHESISES the name `Boolean` for a computed
+        // value, and every consumer re-resolves that bare name in the module's
+        // own scope — where `union Boolean { Yes No }` legally rebinds it
+        // (round 4 established the shadow draws no diagnostic). The value is
+        // genuinely the host bool and the unguarded `true`/`false` pair closes
+        // it, but the match was judged against `Yes`/`No` and drew a false,
+        // non-overridable TRULIC2097.
+        Assert.Empty(GuardedArmErrors($$"""
+            module Z.Shadow
+            union Boolean { Yes, No }
+            pure Describe(n: Integer, p: Boolean): String {
+              return {{subject}} {
+                _ when p => "g"
+                true => "t"
+                false => "f"
+              };
+            }
+            """));
+    }
+
+    [Theory]
+    // Arithmetic and a bare literal synthesise `Integer` the same way — the
+    // same defect at the two other synthesis sites, found while fixing the
+    // reported one.
+    [InlineData("match (a + b)")]
+    [InlineData("match 1")]
+    public void SynthesisedPrimitiveSubject_UnderAShadowingUnion_DoesNotFireFalsely(string subject)
+    {
+        // Measured before the fix: a false TRULIC2097 — the non-overridable
+        // refusal — over `a + b` and over the literal `1`. A synthesised
+        // primitive name must not be read as the module's same-named union.
+        //
+        // TRULIC2077 still fires on these two and is deliberately NOT asserted
+        // away: it arrives from a different, pre-existing path
+        // (`ResolveMatchSubject` strategy 3, which infers a union whose
+        // variants are a superset of the arm names when the subject does not
+        // type). That inference predates this PR, never consults this index,
+        // and sits in the WARNING tier where the documented #470 rule allows
+        // it. Removing it is an owner-level change to TRULIC2030/2077, not
+        // this fix.
+        Assert.DoesNotContain(
+            Analyze($$"""
+                module Z.ShadowInt
+                union Integer { Zero, More }
+                pure Describe(a: Integer, b: Integer, p: Boolean): String {
+                  return {{subject}} {
+                    Zero => "z"
+                    _ when p => "g"
+                  };
+                }
+                """),
+            d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch);
+    }
+
+    [Fact]
+    public void SynthesisedBooleanSubject_WithNoShadowing_StillClosesTheMatch()
+    {
+        // The silence twin, and the guard against a blanket decline of
+        // computed Booleans: with nothing shadowing the name, the subject
+        // still types and the unguarded `true`/`false` pair still CLOSES the
+        // match, so a guarded arm alongside them stays silent. The companion
+        // direction — a genuinely non-total computed Boolean still firing —
+        // is pinned by GuardedArm_ComputedSubject_IsDiagnosed_WhenGenuinelyNonTotal
+        // and GuardedArm_EveryBooleanYieldingOperator_IsDiagnosed_WhenNonTotal,
+        // which are exactly the fixtures that depend on this typing.
+        Assert.Empty(GuardedArmErrors("""
+            module Z.Plain
+            pure Describe(n: Integer, p: Boolean): String {
+              return match (n > 0) {
+                _ when p => "g"
+                true => "t"
+                false => "f"
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void ImportedCalleeReturnTypeName_ReboundHere_DoesNotFireFalsely()
+    {
+        // Codex review round 4 (PR #640), the false-fire face at the altitude
+        // that shows it. The library returns the BUILT-IN `Boolean`; the
+        // consumer legally declares `union Boolean { Yes No }` (measured: the
+        // declaration itself draws no diagnostic). Re-resolving the stored
+        // spelling here checked a genuinely Boolean value against that union
+        // — unguarded `true` and `false` DO close a Boolean — and drew a
+        // false, non-overridable TRULIC2097 on legal code.
+        Assert.Empty(GuardedArmErrorsTwoModules("""
+            module Z.Consumer
+            import Other.Lib { IsReady }
+            union Boolean { Yes, No }
+            pure Describe(n: Integer, p: Boolean): String {
+              return match IsReady(n) {
+                _ when p => "g"
+                true => "t"
+                false => "f"
+              };
+            }
+            """, """
+            module Other.Lib
+            pure IsReady(n: Integer): Boolean {
+              return true;
+            }
+            """));
+    }
+
+    [Fact]
+    public void ImportedCalleeReturnTypeName_SameNameDifferentUnion_DoesNotFireFalsely()
+    {
+        // The mirror face, with no built-in involved — the one that bites
+        // without any shadowing trick. The library's `Status` has two
+        // variants and the match covers both unguarded, so it closes the
+        // domain the call actually returns. The consumer's own, WIDER
+        // `Status` is a different declaration that happens to share a simple
+        // name; judging against it manufactured the refusal.
+        Assert.Empty(GuardedArmErrorsTwoModules("""
+            module Z.Consumer
+            import Other.Lib { StatusOf }
+            union Status { Draft, Active, Cancelled }
+            pure Describe(n: Integer, p: Boolean): String {
+              return match StatusOf(n) {
+                Draft => "d"
+                Active => "a"
+                _ when p => "g"
+              };
+            }
+            """, """
+            module Other.Lib
+            union Status { Draft, Active }
+            pure StatusOf(n: Integer): Status {
+              return Status.Draft;
+            }
+            """));
+    }
+
+    [Fact]
+    public void EmittingCallee_GuardedMatch_IsNotJudged()
+    {
+        // Codex review round 3 (PR #640), adjudicated against the EMITTER: a
+        // function that directly or transitively emits an intent gets host
+        // type DomainOutcome<T> (FunctionEmitter wraps via the InferEmits
+        // map), and a call site lowers verbatim — `Send(n) switch` over a
+        // DomainOutcome<Status> (measured: CS8121 on every arm, CS0029 on a
+        // let). The index claiming the declared T would judge this guarded
+        // match against a domain the subject does not have, so the spelling
+        // declines and TRULIC2097 says nothing — matching the repo rule that
+        // analysis never answers about code the emitter cannot lower.
+        Assert.Empty(GuardedArmErrorsTwoModules("""
+            module Test.Guarded
+            import Other.Lib
+            pure DescribeDirect(n: Integer, p: Boolean): String {
+              return match Send(n) {
+                Draft => "d"
+                Active when p => "a"
+              };
+            }
+            pure DescribeTransitive(n: Integer, p: Boolean): String {
+              let s = Relay(n);
+              return match s {
+                Draft => "d"
+                Active when p => "a"
+              };
+            }
+            """, """
+            module Other.Lib
+            union Ping {
+              Pinged(N: Integer)
+            }
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            pure Send(n: Integer): Status {
+              emit Ping.Pinged(n);
+              return Status.Draft;
+            }
+            pure Relay(n: Integer): Status {
+              return Send(n);
+            }
+            """));
+    }
+
+    [Fact]
+    public void CalleeHiddenByASelectiveImport_DoesNotPoisonTheLocalFunction()
+    {
+        // The visibility twin of AmbiguousCalleeName_StaysSilent (Codex review,
+        // PR #640): the same two `StatusOf` declarations, but the import lists
+        // only the TYPE — the library's `StatusOf` is not visible under any
+        // spelling, so it must not double-claim the bare name. The local
+        // `StatusOf(n): Status` types the subject, and the guarded non-total
+        // match (Cancelled uncovered, Active guarded) is DIAGNOSED instead of
+        // silently shipping the runtime throw.
+        var diag = Assert.Single(GuardedArmErrorsTwoModules("""
+            module Test.Guarded
+            import Other.Lib { Small }
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            pure StatusOf(n: Integer): Status {
+              return Status.Draft;
+            }
+            pure Describe(n: Integer, p: Boolean): String {
+              return match StatusOf(n) {
+                Draft => "d"
+                Active when p => "a"
+              };
+            }
+            """, """
+            module Other.Lib
+            union Small {
+              Draft
+              Active
+            }
+            pure StatusOf(n: Integer): Small {
+              return Small.Draft;
+            }
+            """));
+        Assert.Contains("StatusOf(n)", diag.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void ImportedCallee_IsResolved_ThroughEveryQualifierSpelling()
+    {
+        // A call across the import boundary types from the DECLARING module —
+        // bare, module-path-qualified, last-segment-qualified.
+        var lib = TrulicParser.Parse("""
+            module Other.Lib
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            pure StatusOf(n: Integer): Status {
+              return Status.Draft;
+            }
+            """);
+
+        foreach (var spelling in new[] { "StatusOf(n)", "Other.Lib.StatusOf(n)", "Lib.StatusOf(n)" })
+        {
+            var consumer = TrulicParser.Parse($$"""
+                module Test.Guarded
+                import Other.Lib
+                pure Describe(n: Integer, p: Boolean): String {
+                  return match {{spelling}} {
+                    Draft => "d"
+                    Active when p => "a"
+                  };
+                }
+                """);
+            var symbols = new SymbolTable(consumer.Name);
+            symbols.Register(consumer);
+            symbols.Register(lib);
+            var errors = TransitionAnalyzer
+                .CheckMatchExhaustiveness(consumer, symbols, [consumer, lib])
+                .Where(d => d.Code == DiagnosticCodes.GuardedArmCannotCloseMatch)
+                .ToList();
+            Assert.True(errors.Count == 1, $"expected TRULIC2097 for subject `{spelling}`");
+        }
+    }
+
+    [Fact]
+    public void VariantConstructionSubject_TypesAsItsUnion_NotAsACall()
+    {
+        // `Status.Draft(1)` is a CallExpr whose target is a qualified path, but
+        // it constructs a VARIANT — there is no function to read a return type
+        // from. The variant-value widening types it as the UNION it belongs to,
+        // so the guarded, non-total match over it (Cancelled uncovered, Active
+        // guarded) is DIAGNOSED. Were the subject mistaken for a call it would
+        // stay untyped — `Status.Draft` names no function — and this fixture
+        // would go silent, so the fire also pins the disambiguation.
+        var errors = GuardedArmErrors("""
+            module Test.Guarded
+            union Status {
+              Draft(N: Integer)
+              Active
+              Cancelled
+            }
+            pure Describe(p: Boolean): String {
+              return match Status.Draft(1) {
+                Draft(n) => "d"
+                Active when p => "a"
+              };
+            }
+            """);
+        var error = Assert.Single(errors);
+        Assert.Contains("Status.Draft(1)", error.Message, StringComparison.Ordinal);
     }
 
     [Fact]

@@ -344,7 +344,7 @@ public class ExternModuleAnalyzerTests
     [Fact]
     public void ExternModuleWithEachForbiddenDeclarationKind_AllReportedWithKindLabel()
     {
-        // Per CLAUDE.md: when code maps an N-state model to an M-state
+        // Per AGENTS.md: when code maps an N-state model to an M-state
         // vocabulary, assert the full mapping. The analyzer rejects
         // seven declaration kinds with distinct kind labels — every
         // one must produce a diagnostic that names both the offender

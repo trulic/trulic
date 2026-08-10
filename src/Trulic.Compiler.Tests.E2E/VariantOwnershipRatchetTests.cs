@@ -277,7 +277,7 @@ public class VariantOwnershipRatchetTests
         }
 
         Assert.True(report.Length == 0,
-            $"{report}Per the single-owner rule (#613, CLAUDE.md), do not re-derive variant resolution: {fix}.\n" +
+            $"{report}Per the single-owner rule (#613, AGENTS.md), do not re-derive variant resolution: {fix}.\n" +
             "If a new site genuinely belongs on the raw AST, add or bump its allow-list entry with the reason.");
     }
 }

@@ -29,7 +29,7 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// </list>
 /// <para>
 /// A false unsuppressable diagnostic on legal code is the failure mode
-/// CLAUDE.md singles out, and this PR is what introduced the diagnostic. The
+/// AGENTS.md singles out, and this PR is what introduced the diagnostic. The
 /// suite asserts AGREEMENT ACROSS ENTRY POINTS rather than a boundary, because
 /// a boundary test would follow whatever bound survives — the mistake round 19
 /// already made once.

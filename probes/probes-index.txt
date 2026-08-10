@@ -22,6 +22,9 @@
 602-nested-ufcs-non-boolean
 602-qualified-call-depth-silence
 602-ufcs-subject-union-variant
+603-call-result-match-subject
+603-let-bound-match-subject
+603-total-call-result-match
 612-foreign-variant-value-position
 613-error-typed-match-subject
 620-alias-index-scope
@@ -36,6 +39,7 @@
 638-builtin-name-shadowed-by-alias
 638-hidden-alias-analyzer-twin
 638-samename-local-and-imported-emitter
+640-emitting-callee-match-subject
 643-alias-chain-terminal-scope
 644-hidden-base-same-named-union
 646-variant-value-subject

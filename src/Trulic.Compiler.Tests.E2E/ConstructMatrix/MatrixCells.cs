@@ -53,9 +53,170 @@ internal static class MatrixCells
         .. ValuePositions(),
         .. InvalidByIntent(),
         .. ExhaustivenessAndGuards(),
+        .. SubjectTyping(),
         .. BindingEnvironments(),
         .. QualifiedNameHeads(),
     ];
+
+    // ---------------------------------------------------------------------
+    // Family 5b: MATCH SUBJECT KIND (#603) — the axis that decides whether the
+    // totality rule can run at all. Each kind appears twice over the same
+    // union: once with `Cancelled` left to a guard (invalid — TRULIC2097), once
+    // fully covered (legal). Both directions are required: a widened
+    // non-overridable diagnostic gets no evidence from a corpus written before
+    // it existed, so the silence half is written out rather than assumed.
+    //
+    // Excluded, with reasons: an ALIAS-typed union subject is deliberately
+    // declined (see `TransitionAnalyzer.ResolveSubjectDomain`) and already
+    // pinned by `GuardedArm_AliasOfUnionSubject_IsSkipped_WhetherTotalOrNot`;
+    // a lambda-parameter subject is un-typed out of the binder scope by design
+    // and covered by `GuardedArm_LambdaParameterSubject_StaysSilent`. Neither
+    // adds a lowering path this family would exercise.
+    // ---------------------------------------------------------------------
+    private static IEnumerable<MatrixCell> SubjectTyping()
+    {
+        const string preamble = """
+            module Matrix.Cell
+
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+
+            shape Holder {
+              S: Status
+            }
+
+            pure StatusOf(n: Integer): Status
+              verify "smoke" {
+                (1) == Status.Active
+                (0) == Status.Draft
+              }
+            {
+              return if (n > 0) { Status.Active } else { Status.Draft };
+            }
+            """;
+
+        const string nonTotalArms = """
+                    Draft => 0
+                    Active => 1
+                    _ when p => 2
+            """;
+
+        const string totalArms = """
+                    Draft => 0
+                    Active => 1
+                    Cancelled => 2
+                    _ when p => 3
+            """;
+
+        var kinds = new (string Axis, string Params, string Prelude, string Subject, string Row1, string Row2)[]
+        {
+            ("parameter", "s: Status, p: Boolean", "", "s",
+                "Status.Draft, true", "Status.Active, true"),
+            ("shape-field", "h: Holder, p: Boolean", "", "h.S",
+                "Holder { S: Status.Draft }, true", "Holder { S: Status.Active }, true"),
+            ("call-result", "n: Integer, p: Boolean", "", "StatusOf(n)",
+                "0, true", "1, true"),
+            ("let-of-parameter", "s: Status, p: Boolean", "let t = s;", "t",
+                "Status.Draft, true", "Status.Active, true"),
+            ("let-of-call", "n: Integer, p: Boolean", "let t = StatusOf(n);", "t",
+                "0, true", "1, true"),
+        };
+
+        foreach (var (axis, parameters, prelude, subject, row1, row2) in kinds)
+        {
+            yield return new MatrixCell($"subject-kind/{axis}/guard-only-closure", $$"""
+                {{preamble}}
+
+                pure F({{parameters}}): Integer
+                  verify "smoke" {
+                    ({{row1}}) == 0
+                    ({{row2}}) == 1
+                  }
+                {
+                  {{prelude}}
+                  return match {{subject}} {
+                {{nonTotalArms}}
+                  };
+                }
+                """, expectLegal: false, requiredCode: "TRULIC2097");
+
+            yield return new MatrixCell($"subject-kind/{axis}/fully-covered", $$"""
+                {{preamble}}
+
+                pure F({{parameters}}): Integer
+                  verify "smoke" {
+                    ({{row1}}) == 0
+                    ({{row2}}) == 1
+                  }
+                {
+                  {{prelude}}
+                  return match {{subject}} {
+                {{totalArms}}
+                  };
+                }
+                """, expectLegal: true);
+        }
+
+        // A COMPUTED (comparison) subject has no union: its domain is the
+        // Boolean pair, which only `true` + `false` — or an unguarded `_` —
+        // closes.
+        yield return new MatrixCell("subject-kind/comparison/guard-only-closure", """
+            module Matrix.Cell
+
+            pure F(x: Integer, p: Boolean): Integer
+              verify "smoke" {
+                (1, true) == 0
+              }
+            {
+              return match (x > 0) {
+                true => 0
+                _ when p => 1
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2097");
+
+        yield return new MatrixCell("subject-kind/comparison/fully-covered", """
+            module Matrix.Cell
+
+            pure F(x: Integer, p: Boolean): Integer
+              verify "smoke" {
+                (1, true) == 0
+                (0, true) == 2
+              }
+            {
+              return match (x > 0) {
+                true => 0
+                _ when p => 1
+                _ => 2
+              };
+            }
+            """, expectLegal: true);
+
+        // A `let` over a DIVISION — the one arithmetic form `ExpressionTypes`
+        // deliberately refuses to type — is the untypeable subject that still
+        // makes a legal module. It must analyse clean and lower: declining to
+        // type a subject may never break code the rule cannot judge.
+        yield return new MatrixCell("subject-kind/untypeable-division/fully-covered", """
+            module Matrix.Cell
+
+            pure F(n: Integer, p: Boolean): Integer
+              verify "smoke" {
+                (2, true) == 0
+                (4, true) == 1
+              }
+            {
+              let m = n / 2;
+              return match m {
+                1 => 0
+                _ when p => 1
+                _ => 2
+              };
+            }
+            """, expectLegal: true);
+    }
 
     // ---------------------------------------------------------------------
     // Family 1: pattern spelling × subject kind, in a function body.

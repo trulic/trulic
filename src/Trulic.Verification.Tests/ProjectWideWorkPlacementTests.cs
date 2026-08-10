@@ -400,7 +400,7 @@ public class ProjectWideWorkPlacementTests
     /// <summary>
     /// Edges where handing over the module set is DELIBERATELY declined, each
     /// with the reason. A narrowing is a design decision the gate cannot read,
-    /// so it is written here rather than silently tolerated — and per CLAUDE.md
+    /// so it is written here rather than silently tolerated — and per AGENTS.md
     /// every reason expires when the callee's contract moves.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> DeliberateNarrowings =

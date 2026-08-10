@@ -140,6 +140,23 @@ internal sealed class ModuleAnalysis
     private readonly IReadOnlyCollection<string> _declaredAggregates;
     private readonly IReadOnlyCollection<string> _declaredNonAggregates;
 
+    // Declared RETURN type name per callable spelling this module can write:
+    // its own functions by bare name, and each DIRECT import's functions by
+    // bare name and by every qualifier form the import admits (the `as` alias,
+    // the module path's last segment, the full module path — the same three
+    // `QualifiedNameStripper` strips at emit). Poison-on-conflict: a spelling
+    // two visible functions claim with DIFFERENT declared return types, or one
+    // whose return type is GENERIC, is removed so the call un-types and every
+    // consumer refuses honestly rather than reason over the wrong domain (#603).
+    private readonly IReadOnlyDictionary<string, string> _callReturnTypes;
+
+    // The BUILT-IN type names this module's scope rebinds to a declaration of
+    // its own (or one an import brings). A resolver that SYNTHESISES such a
+    // name — a comparison's `Boolean`, a literal's `Integer`, arithmetic's
+    // widened base — must decline here, because the name it would hand a
+    // consumer resolves to the union rather than the built-in (#640 round 5).
+    private readonly IReadOnlyCollection<string> _reboundBuiltInNames;
+
     private ModuleAnalysis(
         IReadOnlyDictionary<string, FunctionDecl> functions,
         IReadOnlyDictionary<string, TypeAliasDecl> aliases,
@@ -154,7 +171,9 @@ internal sealed class ModuleAnalysis
         IReadOnlyDictionary<string, AggregateEquality> equalityModels,
         IReadOnlyCollection<string> ambiguousAggregates,
         IReadOnlyCollection<string> declaredAggregates,
-        IReadOnlyCollection<string> declaredNonAggregates)
+        IReadOnlyCollection<string> declaredNonAggregates,
+        IReadOnlyDictionary<string, string> callReturnTypes,
+        IReadOnlyCollection<string> reboundBuiltInNames)
     {
         FunctionsByName = functions;
         AliasesByName = aliases;
@@ -170,6 +189,8 @@ internal sealed class ModuleAnalysis
         _ambiguousAggregates = ambiguousAggregates;
         _declaredAggregates = declaredAggregates;
         _declaredNonAggregates = declaredNonAggregates;
+        _callReturnTypes = callReturnTypes;
+        _reboundBuiltInNames = reboundBuiltInNames;
     }
 
     /// <summary>
@@ -630,7 +651,159 @@ internal sealed class ModuleAnalysis
         return new ModuleAnalysis(
             functions, aliases, fieldTypes, fieldAliasBase, allAliases, ambiguousFieldAliases,
             variantPositional, variantNamed, ownerPositional, ownerNamed,
-            equalityModels, ambiguousAggregates, declaredAggregates, declaredNonAggregates);
+            equalityModels, ambiguousAggregates, declaredAggregates, declaredNonAggregates,
+            BuildCallReturnTypes(module, byName, allModules),
+            VariantDomains.ReboundBuiltInNames(module, byName));
+    }
+
+    /// <summary>
+    /// Indexes the declared RETURN type of every function this module can NAME,
+    /// under every spelling it can write it: its own by bare name, a directly
+    /// imported one by bare name and by each qualifier the import admits (its
+    /// <c>as</c> alias, the module path's last segment, the full module path).
+    /// Direct imports only — imports are not transitive, so a module cannot call
+    /// what its dependency imports — and selective lists are honored, the same
+    /// discipline as every other visibility index here.
+    /// <para>
+    /// Two rules keep this an evidence index rather than a guess, both matching
+    /// the poison-on-conflict discipline of the field / variant indices:
+    /// a spelling claimed by two visible functions with DIFFERENT declared
+    /// return types is REMOVED (the bare name cannot say which was meant), and a
+    /// GENERIC return type (<c>Result&lt;Doc, E&gt;</c>, <c>Option&lt;T&gt;</c>)
+    /// is never indexed at all — nor is a <c>rejects</c>-bearing or
+    /// <c>extern</c> function, whose call is Result-shaped at a handling
+    /// <c>match</c>, nor a directly or transitively <c>emit</c>-bearing one,
+    /// whose call is DomainOutcome-shaped (see the poison note in
+    /// <c>Offer</c>), nor one whose return type's SPELLING means a different
+    /// declaration in this module than where the function was written — the
+    /// index carries a bare name, so a name the two scopes bind differently
+    /// cannot preserve the type's identity. Dropping the type arguments the way the field
+    /// index does would hand consumers the bare constructor name — and a match
+    /// on an <c>Option</c>-returning call would then read as an OPEN domain
+    /// whose <c>Some</c>/<c>None</c> arms cannot close it, manufacturing a
+    /// non-overridable TRULIC2097 on a total match. A generic call therefore
+    /// un-types, exactly as it did before this index existed.
+    /// </para>
+    /// </summary>
+    private static Dictionary<string, string> BuildCallReturnTypes(
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName, IReadOnlyList<ModuleDecl> allModules)
+    {
+        var returns = new Dictionary<string, string>(StringComparer.Ordinal);
+        var poisoned = new HashSet<string>(StringComparer.Ordinal);
+
+        // Whether the return type's SPELLING means the same declaration in the
+        // consuming module as in the module that declared the function. The
+        // index stores a bare name and every consumer re-resolves it in ITS
+        // scope, so a name the two scopes bind differently would answer about
+        // a type the callee never returns: measured, a library returning the
+        // BUILT-IN `Boolean` read as the consumer's own `union Boolean`, and a
+        // library's `Status` read as the consumer's wider same-named `Status`
+        // — a false, non-overridable TRULIC2097 on legal code in both faces
+        // (Codex review round 4, PR #640). Asks the ownership owner
+        // (`VariantDomains.TypeDeclaringModule`, which honours selective
+        // imports and answers null for a built-in) rather than re-deriving
+        // visibility here; null on both sides means both scopes mean the same
+        // built-in, which agrees.
+        bool IdentityPreserved(FunctionDecl fn, ModuleDecl declaringModule)
+        {
+            if (ReferenceEquals(declaringModule, module)) return true;
+            var declared = VariantDomains.TypeDeclaringModule(declaringModule, fn.ReturnType.Name, byName);
+            var used = VariantDomains.TypeDeclaringModule(module, fn.ReturnType.Name, byName);
+            return declared is null
+                ? used is null
+                : used is not null && string.Equals(declared.Name, used.Name, StringComparison.Ordinal);
+        }
+
+        void Offer(
+            string key,
+            FunctionDecl fn,
+            IReadOnlyDictionary<string, string> declaringModuleEmits,
+            ModuleDecl declaringModule)
+        {
+            // A spelling whose return type does not mean the same declaration
+            // here as where it was written poisons rather than answering.
+            if (!IdentityPreserved(fn, declaringModule))
+            {
+                poisoned.Add(key);
+                return;
+            }
+            // A generic return type poisons its spelling rather than being
+            // skipped: skipping would let a same-named non-generic sibling
+            // answer for a call that might have meant this one. A callee whose
+            // host value is Result-shaped — a `rejects` clause, or ANY extern
+            // (a bare-return extern rejects ExternFault) — poisons for the
+            // same reason with a sharper edge: its call denotes the unwrapped
+            // success type under rejection propagation but Result<T, E> at a
+            // handling `match` (the sanctioned form, where `Ok`/`Error` arms
+            // exhaust it), and a position-free resolver that answered the
+            // success type checked those arms against the wrong domain and
+            // fired non-overridable TRULIC2097/2100 on total, legal matches
+            // (Codex review round 2, PR #640). A directly or TRANSITIVELY
+            // emitting callee poisons too (round 3, adjudicated against the
+            // emitter): FunctionEmitter wraps its return in DomainOutcome<T>
+            // via the same InferEmits map read here, and a call site lowers
+            // verbatim — measured, `Send(n) switch` is a switch over
+            // DomainOutcome<Status> (CS8121 per arm) — so the declared T is
+            // not what any consumer position holds.
+            if (fn.ReturnType.TypeArgs.Count > 0
+                || ExternContracts.ReturnsResult(fn)
+                || declaringModuleEmits.ContainsKey(fn.Name))
+            {
+                poisoned.Add(key);
+                return;
+            }
+            if (returns.TryGetValue(key, out var seen))
+            {
+                if (!string.Equals(seen, fn.ReturnType.Name, StringComparison.Ordinal))
+                    poisoned.Add(key);
+                return;
+            }
+            returns[key] = fn.ReturnType.Name;
+        }
+
+        // The per-declaring-module inferred-emits map — the SAME map CSharpEmitter
+        // hands FunctionEmitter when it emits that module, so "does this callee's
+        // C# signature wrap in DomainOutcome" is read from the owner codegen
+        // consults, never re-derived.
+        var ownEmits = IntentInferrer.InferEmits(module, allModules);
+
+        foreach (var fn in module.Declarations.OfType<FunctionDecl>())
+            Offer(fn.Name, fn, ownEmits, module);
+
+        foreach (var import in module.Imports)
+        {
+            if (!byName.TryGetValue(import.ModulePath, out var source)
+                || ReferenceEquals(source, module))
+            {
+                continue;
+            }
+            var sourceEmits = IntentInferrer.InferEmits(source, allModules);
+            var lastSegment = import.ModulePath.Split('.').Last();
+            // A selective import list is a visibility filter for FUNCTIONS
+            // exactly as for types (`SymbolTable.ImportFrom` partitions the
+            // list; `UfcsRewriter` applies the same filter). A function the
+            // list does not name is not visible under ANY spelling, so it must
+            // neither answer for a call nor poison a spelling a visible
+            // function (the consumer's own, say) legitimately claims — hidden
+            // poison silently un-typed a LOCAL call (Codex review, PR #640).
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
+            foreach (var fn in source.Declarations.OfType<FunctionDecl>())
+            {
+                if (selected is not null && !selected.Contains(fn.Name))
+                    continue;
+                Offer(fn.Name, fn, sourceEmits, source);
+                Offer(import.ModulePath + "." + fn.Name, fn, sourceEmits, source);
+                Offer(lastSegment + "." + fn.Name, fn, sourceEmits, source);
+                if (import.Alias is { } alias)
+                    Offer(alias + "." + fn.Name, fn, sourceEmits, source);
+            }
+        }
+
+        foreach (var key in poisoned)
+            returns.Remove(key);
+        return returns;
     }
 
     /// <summary>Rendered declared type, type arguments included, so
@@ -643,6 +816,37 @@ internal sealed class ModuleAnalysis
 
     private static bool SameDeclaredType(TypeRef a, TypeRef b) =>
         string.Equals(RenderTypeRef(a), RenderTypeRef(b), StringComparison.Ordinal);
+
+    /// <summary>
+    /// The declared return type name of the function a call target names, or
+    /// <see langword="null"/> when the target is not a function spelling this
+    /// module can resolve to exactly one declared return type — an unknown or
+    /// ambiguity-poisoned name, a generic-returning function, a
+    /// <c>rejects</c>-bearing or <c>extern</c> function (its call's value is
+    /// position-dependent: the unwrapped success type under propagation,
+    /// <c>Result&lt;T, E&gt;</c> at a handling <c>match</c>), a directly or
+    /// transitively emitting function (its call is
+    /// <c>DomainOutcome&lt;T&gt;</c>-shaped), a function whose return type name
+    /// this module rebinds to a different declaration, a variant
+    /// constructor (<c>Status.Draft(1)</c>), an intrinsic, or a computed
+    /// callee. Declined, never guessed: a consumer that cannot type a call
+    /// refuses honestly.
+    /// <para>
+    /// This answers about the DECLARATION, so a function's kind is irrelevant —
+    /// an <c>extern</c> and a non-<c>pure</c> function declare their return type
+    /// exactly as a <c>pure</c> one does, and callers reasoning about
+    /// purity/effects (<c>ProofRefusalPredicate</c>) ask that question
+    /// separately.
+    /// </para>
+    /// </summary>
+    public string? CallReturnTypeName(AstNode target) => target switch
+    {
+        IdentifierExpr id =>
+            _callReturnTypes.TryGetValue(id.Name, out var bare) ? bare : null,
+        QualifiedIdentifierExpr q when q.Parts.Count >= 2 =>
+            _callReturnTypes.TryGetValue(string.Join(".", q.Parts), out var qualified) ? qualified : null,
+        _ => null,
+    };
 
     /// <summary>
     /// The §3.7.5 declared-equality model of a visible shape or entity: which
@@ -658,6 +862,18 @@ internal sealed class ModuleAnalysis
     /// with differing equality models, leaving the name unable to pin one
     /// declared equality.</summary>
     public bool IsAmbiguousAggregate(string typeName) => _ambiguousAggregates.Contains(typeName);
+
+    /// <summary>
+    /// Whether this module's scope rebinds the BUILT-IN type name
+    /// <paramref name="typeName"/> to a declaration — legal, and it makes the
+    /// bare name mean the declaration wherever a consumer re-resolves it. A
+    /// resolver that SYNTHESISES a built-in name (a comparison's
+    /// <c>Boolean</c>, a literal's <c>Integer</c>, arithmetic's widened base)
+    /// has no declaration to pin it and must decline when this answers true,
+    /// or the value is judged against the wrong type — measured, a false
+    /// non-overridable TRULIC2097 (and TRULIC2077) on legal code.
+    /// </summary>
+    public bool RebindsBuiltInName(string typeName) => _reboundBuiltInNames.Contains(typeName);
 
     /// <summary>
     /// Whether a declaration of <paramref name="typeName"/> exists ANYWHERE in

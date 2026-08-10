@@ -76,7 +76,7 @@ public class CliPolicyCorpusTests
 /// <summary>
 /// The adapter in <see cref="CliPolicyAdapter"/> is pure vocabulary
 /// translation; these tests pin its full N→M mappings (every input to its
-/// output, per the mapping rule in CLAUDE.md) so no value can silently
+/// output, per the mapping rule in AGENTS.md) so no value can silently
 /// mis-bucket on the way into the policy module.
 /// </summary>
 public class CliPolicyAdapterTests
