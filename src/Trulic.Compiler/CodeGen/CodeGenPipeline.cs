@@ -154,6 +154,15 @@ public static class CodeGenPipeline
         // ordered list) so the per-module Emit calls don't rebuild them.
         var moduleLookup = CSharpEmitter.BuildModuleLookup(orderedModules);
         var eventUnionNames = CSharpEmitter.BuildEventUnionNames(orderedModules);
+        // The emitted-shape oracle, hoisted for the same reason: RewriteModule's
+        // fallback runs BuildCalleeEmits over the module set — itself an
+        // InferEmits per module — so leaving it to the per-module Emit call is
+        // whole-project work run once per module, and once per module per
+        // VARIANT on the mutation runner's emit path (which funnels through
+        // this method). One instance is correct for every module's rewrite:
+        // the map is keyed by (declaring module, function) and built from the
+        // same ordered set.
+        var calleeEmits = Analysis.UfcsRewriter.BuildCalleeEmits(orderedModules);
         // The transitive Logic Hash map (#207) is O(declarations²) over the whole
         // module set; compute it once here rather than letting every per-module
         // ManifestEmitter.Emit rebuild it (which made whole-project emission
@@ -181,7 +190,7 @@ public static class CodeGenPipeline
             var module = orderedModules[k];
             var sourceFile = orderedPaths[k];
 
-            foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile))
+            foreach (var (hintName, sourceText) in CSharpEmitter.Emit(module, orderedModules, moduleLookup, eventUnionNames, config, sourceFile, calleeEmits))
             {
                 emitted.Add((module.Name, true, hintName, sourceText));
                 domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;

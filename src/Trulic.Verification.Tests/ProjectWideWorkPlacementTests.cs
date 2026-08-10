@@ -183,18 +183,54 @@ public class ProjectWideWorkPlacementTests
 
         return methods
             .Where(m => rebuilding.Contains(Id(m)))
-            .Where(m => LookupParameter(m) >= 0 && ModuleSetParameter(m) >= 0)
+            .Where(m => ArtifactParameters(m).Count > 0 && ModuleSetParameter(m) >= 0)
             .OrderBy(m => m.DeclaringType!.Name + "." + m.Name, StringComparer.Ordinal)
             .ToList();
     }
 
-    private static int LookupParameter(MethodBase m) => Array.FindIndex(
-        m.GetParameters(),
-        p => p.ParameterType == typeof(IReadOnlyDictionary<string, ModuleDecl>));
+    /// <summary>
+    /// The parameter slots of <paramref name="m"/> that carry a PRECOMPUTED
+    /// project-wide artifact — DERIVED as "any parameter whose type is the
+    /// return type of a build-once helper", so a new <c>Build*</c> helper's
+    /// artifact is tracked the moment a rebuilding API grows a parameter for
+    /// it. The first extension past the module lookup was <c>calleeEmits</c>:
+    /// <c>CSharpEmitter.Emit</c> passed the lookup but declined the emits map,
+    /// and <c>RewriteModuleCore</c>'s fallback ran <c>BuildCalleeEmits</c> —
+    /// itself a per-module <c>InferEmits</c> over the whole project — once per
+    /// emitted module, which a lookup-only gate could not see.
+    /// </summary>
+    private static List<int> ArtifactParameters(MethodBase m)
+    {
+        var artifactTypes = BuildOnceHelpers().Select(h => h.ReturnType).ToHashSet();
+        var slots = new List<int>();
+        var parameters = m.GetParameters();
+        for (var i = 0; i < parameters.Length; i++)
+            if (artifactTypes.Contains(parameters[i].ParameterType))
+                slots.Add(i);
+        return slots;
+    }
 
     private static int ModuleSetParameter(MethodBase m) => Array.FindIndex(
         m.GetParameters(),
         p => p.ParameterType == typeof(IReadOnlyList<ModuleDecl>));
+
+    /// <summary>The derivation's non-vacuity pin: the artifact types must be
+    /// exactly the build-once helpers' return shapes, and the one API at the
+    /// centre of the rule must expose a slot for each.</summary>
+    [Fact]
+    public void TheArtifactParameterTypes_AreTheOnesWeThinkTheyAre()
+    {
+        var artifactTypes = BuildOnceHelpers().Select(h => h.ReturnType).ToHashSet();
+        Assert.Equal(2, artifactTypes.Count);
+        Assert.Contains(typeof(IReadOnlyDictionary<string, ModuleDecl>), artifactTypes);
+        Assert.Contains(
+            typeof(IReadOnlyDictionary<(string Module, string Function), bool>), artifactTypes);
+
+        var rewriteModule = typeof(UfcsRewriter).GetMethod(
+            nameof(UfcsRewriter.RewriteModule), BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(rewriteModule);
+        Assert.Equal(2, ArtifactParameters(rewriteModule!).Count);
+    }
 
     /// <summary>
     /// The keying itself, pinned — because a token COLLISION cannot be forced
@@ -298,14 +334,23 @@ public class ProjectWideWorkPlacementTests
                     {
                         // Skip the API's own fallback and its recursion.
                         if (Id(method) == Id(target)) continue;
-                        var lookup = LookupParameter(target);
                         var set = ModuleSetParameter(target);
-                        if (args[lookup] != Arg.NullLiteral) continue;
                         if (args[set] == Arg.NullLiteral) continue;
+                        // EVERY precomputed-artifact slot must be filled once
+                        // the module set is handed over — declining any one of
+                        // them makes the callee rebuild that artifact from the
+                        // set (the lookup was round 28's instance; calleeEmits
+                        // was the next, one parameter over).
+                        var declined = ArtifactParameters(target)
+                            .Where(p => args[p] == Arg.NullLiteral)
+                            .Select(p => target.GetParameters()[p].Name)
+                            .ToList();
+                        if (declined.Count == 0) continue;
                         var owner = type.DeclaringType is null ? "" : type.DeclaringType.Name + ".";
                         offenders.Add(
                             $"{owner}{type.Name}.{method.Name}"
-                            + $" -> {target.DeclaringType!.Name}.{target.Name}");
+                            + $" -> {target.DeclaringType!.Name}.{target.Name}"
+                            + $" (declines {string.Join(", ", declined)})");
                     }
                 }
             }
