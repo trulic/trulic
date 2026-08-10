@@ -50,7 +50,7 @@ public class AliasWalkConvergenceTests
     /// A hand-written array was wrong TWICE for the same reason — it listed four
     /// projects, then six, and still missed <c>Trulic.Benchmarks</c> — while
     /// `EveryOwnerCallSite_IsOnTheFrozenList` quantified over all of them.
-    /// CLAUDE.md's rule is the general form: <em>a convergence gate must DERIVE
+    /// AGENTS.md's rule is the general form: <em>a convergence gate must DERIVE
     /// its axis, not enumerate it; when a gate needs manual extension to see a
     /// new case, that gate is the next bug.</em> A project added to the repo is
     /// now scanned without anyone remembering to add it.

@@ -50,7 +50,7 @@ public sealed class CliRobustnessTests : IDisposable
 
     // ---------------------------------------------------------------------
     // Missing --input: every compile command maps to exit 1 + "required".
-    // Full-mapping test per CLAUDE.md: each command is asserted individually
+    // Full-mapping test per AGENTS.md: each command is asserted individually
     // so a regression in any single command's front-door check fails here.
     // ---------------------------------------------------------------------
 

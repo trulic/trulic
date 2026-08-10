@@ -6,7 +6,7 @@ Accepted
 
 ## Context
 
-Dogfooding (CLAUDE.md) wants toolchain decision logic written in Trulic.
+Dogfooding (AGENTS.md) wants toolchain decision logic written in Trulic.
 Downstream projects (`Trulic.Verification`, `Trulic.Lsp`, `Trulic.Cli`)
 consume `Trulic.SourceGenerator` as a build-time analyzer. The trio the
 generator is built from — `Trulic.Compiler`, `Trulic.Runtime`,

@@ -444,7 +444,7 @@ public class TrulicProjectConfigLoaderTests
         // #592: the pattern rule's sibling. TRULIC2100 is the FIRST code past
         // 2099, so it is exactly the allocation that could have landed outside
         // the band-2 range unnoticed — pinned through the dogfooded policy, per
-        // the renumber rule in CLAUDE.md. A severity knob here would ship
+        // the renumber rule in AGENTS.md. A severity knob here would ship
         // uncompilable host code.
         using var tmp = TempJson("""
             {

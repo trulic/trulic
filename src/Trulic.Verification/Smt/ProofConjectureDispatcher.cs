@@ -288,7 +288,7 @@ public static class ProofConjectureDispatcher
     /// enum into the policy union. Exhaustive by design: a new engine outcome
     /// added later must be classified explicitly rather than silently bucketing
     /// into <c>Unverified</c> — the unmatched arm throws so the gap surfaces as
-    /// a test/CI failure (the N→M mapping rule in CLAUDE.md).
+    /// a test/CI failure (the N→M mapping rule in AGENTS.md).
     /// </summary>
     internal static VerificationState MapProofOutcome(ProofDischargeEngine.Outcome outcome) =>
         VerificationStatePolicy.FromPolicy(ToPolicy(outcome).ProofOutcomeState());

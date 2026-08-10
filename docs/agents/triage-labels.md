@@ -12,20 +12,16 @@ The skills speak in terms of five canonical triage roles. This file maps those r
 
 When a skill mentions a role (e.g. "apply the AFK-ready triage label"), use the corresponding label string from this table.
 
+Triage labels carry **workflow state only**. The *kind* of an issue is its GitHub issue type (`Bug`, `Feature`, `Task`, `Decision`) — see [`issue-tracker.md`](issue-tracker.md).
+
 ## Repo state
 
-As of this file's creation, only `needs-detail` exists on the GitHub repo. The other four labels (`needs-triage`, `ready-for-agent`, `ready-for-human`, `wontfix`) do not yet exist and must be created before they can be applied:
-
-```
-gh label create needs-triage      --description "Maintainer needs to evaluate this issue"
-gh label create ready-for-agent   --description "Fully specified, ready for an AFK agent"
-gh label create ready-for-human   --description "Requires human implementation"
-gh label create wontfix           --description "Will not be actioned"
-```
+All five labels exist on the GitHub repo, so any of them can be applied directly.
 
 Related existing labels that are *not* used for triage:
 
-- `needs-decision` — specified but blocked on a maintainer design call (distinct from `needs-info`, which awaits the reporter)
-- `deferred` — consciously pushed back; not the same as `wontfix`
+- `needs-decision` — specified but blocked on a maintainer design call (distinct from `needs-info`, which awaits the reporter). Pair it with the `Decision` issue type.
+- `deferred` / `post-1.0` — consciously pushed back; not the same as `wontfix`.
+- `blocked` — waiting on a prerequisite issue or PR, not on triage.
 
 Edit the right-hand column above if the mapping changes later.

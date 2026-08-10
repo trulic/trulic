@@ -13,7 +13,7 @@ namespace Trulic.Verification.Tests.Smt;
 /// outcome of the SMT discharge for the issue's three cases — a partitioning
 /// table (Verified), a bounded gap table (Failed with a witness), a shadowed
 /// row (Failed) — plus the open-domain and unencodable refusal paths, asserting
-/// the full per-claim state mapping with exact counts (CLAUDE.md N→M rule).
+/// the full per-claim state mapping with exact counts (AGENTS.md N→M rule).
 /// </summary>
 public class DecisionTableGeneratorTests
 {
@@ -93,7 +93,7 @@ pure Gap(x: Decimal): String {
         Assert.Contains("no row matches", cov.Message);
 
         // The witness names an uncovered input; it must lie inside the [100,150)
-        // hole — model-independent proof the gap is real (CLAUDE.md: pin the
+        // hole — model-independent proof the gap is real (AGENTS.md: pin the
         // witness, not just its presence).
         var witness = Assert.IsType<WitnessModel>(cov.Witness);
         var xValue = witness.Fields!["x"].PrimitiveValue!;
@@ -672,7 +672,7 @@ pure Handle(f: ExternFault): String {
     [Fact]
     public void MatchArmOverExternFaultPayload_ShadowedRow_IsFailed()
     {
-        // The differential for the newly-typed domain (CLAUDE.md: a
+        // The differential for the newly-typed domain (AGENTS.md: a
         // verification-outcome flip needs the same fixture narrowed to leave a
         // real hole and report Failed): a duplicate literal row is dead under
         // first-match. Before the fix the untyped column produced zero VCs and

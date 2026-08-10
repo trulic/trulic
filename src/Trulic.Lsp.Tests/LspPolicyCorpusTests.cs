@@ -75,7 +75,7 @@ public class LspPolicyCorpusTests
 /// The adapters bridging the LSP protocol enums onto the policy module are
 /// pure vocabulary translation; these tests pin their full N→M mappings
 /// (every input to its output plus exact counts, per the mapping rule in
-/// CLAUDE.md) so no value can silently mis-bucket on the way through.
+/// AGENTS.md) so no value can silently mis-bucket on the way through.
 /// </summary>
 public class LspPolicyAdapterTests
 {

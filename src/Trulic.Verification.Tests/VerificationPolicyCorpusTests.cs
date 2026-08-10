@@ -76,7 +76,7 @@ public class VerificationPolicyCorpusTests
 /// <summary>
 /// The adapter in <see cref="VerificationStatePolicy"/> is pure vocabulary
 /// translation; these tests pin its full N→M mappings (every input state to
-/// its output, per the mapping rule in CLAUDE.md) so no state can silently
+/// its output, per the mapping rule in AGENTS.md) so no state can silently
 /// mis-bucket on the way into or out of the policy module.
 /// </summary>
 public class VerificationStatePolicyTests

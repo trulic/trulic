@@ -828,7 +828,7 @@ public class UnknownVariantPatternTests
     // SURFACE COVERAGE. These rules replace a raw Roslyn error over emitted
     // C#, so the walk asks ExpressionRootEnumerator ("what text will be
     // lowered") rather than CodeRootEnumerator ("what must be proved") — the
-    // distinction CLAUDE.md records as load-bearing, and the one the value rule
+    // distinction AGENTS.md records as load-bearing, and the one the value rule
     // (TRULIC2099) already honours via CheckVerifyRowInputs / CheckExampleBlocks.
     //
     // The widening is OBSERVABLE, not bookkeeping: a `proof` row's `forall`

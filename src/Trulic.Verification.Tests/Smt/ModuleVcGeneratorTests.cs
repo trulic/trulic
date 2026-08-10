@@ -12,7 +12,7 @@ namespace Trulic.Verification.Tests.Smt;
 /// <para>The skeleton generator is wired but each family's encoding logic
 /// lands in a follow-up slice; tests for unimplemented families are
 /// marked <c>[Fact(Skip = "Requires #201 slice: …")]</c> per the project
-/// convention in <c>.claude/CLAUDE.md</c> ("Tests blocked on an
+/// convention in <c>AGENTS.md</c> ("Tests blocked on an
 /// unimplemented feature are marked …").</para>
 ///
 /// <para>The first group of tests exercises the dispatcher itself — every

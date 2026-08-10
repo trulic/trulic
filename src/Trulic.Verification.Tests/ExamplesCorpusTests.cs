@@ -47,7 +47,7 @@ public class ExamplesCorpusTests
         // `ShippingFee` (a String `ZipCode` + Money column with a `(_, _)`
         // catch-all, 4 rows). Scope the table-VC assertion to THAT target so a
         // future example adding another table doesn't break this, and pin exact
-        // counts (CLAUDE.md: full mapping WITH counts). Its COVERAGE verifies —
+        // counts (AGENTS.md: full mapping WITH counts). Its COVERAGE verifies —
         // the catch-all makes it trivially total (certified before any refinement
         // handling). Its per-row REACHABILITY Refuses: the `ZipCode` alias carries
         // a `value.length == 5` refinement the string-id hybrid cannot model, so

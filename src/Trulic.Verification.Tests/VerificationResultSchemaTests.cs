@@ -154,7 +154,7 @@ public class VerificationResultSchemaTests
     [Fact]
     public void FourStateModel_MapsExactly()
     {
-        // Per CLAUDE.md N-state -> M-vocabulary guidance: assert the FULL
+        // Per AGENTS.md N-state -> M-vocabulary guidance: assert the FULL
         // mapping, every state to its exact spelling, and the exact count —
         // an existence check would pass even if a fifth state leaked in or one
         // was mis-spelled.
