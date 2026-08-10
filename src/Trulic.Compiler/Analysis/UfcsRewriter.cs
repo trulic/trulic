@@ -279,6 +279,46 @@ internal static class UfcsRewriter
     }
 
     /// <summary>
+    /// A rewrite closure with <paramref name="replacement"/> standing in for the
+    /// module at <paramref name="index"/>, together with its name lookup, built
+    /// in ONE pass. For a caller that must rewrite a LOWERED or SYNTHETIC module
+    /// against the project it came from: the scope has to carry the stand-in
+    /// (else the module being rewritten is absent from its own closure) and the
+    /// lookup has to be over that same scope (else the two disagree about which
+    /// declaration a name denotes).
+    /// <para>
+    /// It sits HERE, immediately below <see cref="BuildModuleLookup"/>, because
+    /// it is the second spelling of that method's first-wins rule and the two
+    /// must not drift — <c>ModuleLookupAgreementTests</c> asserts they agree
+    /// key-for-key and reference-for-reference, duplicate module names and a
+    /// substituted index included, so an edit to either that changes the
+    /// tie-break fails rather than silently keying claims off a different tree.
+    /// </para>
+    /// <para>
+    /// Substitution is by INDEX, not by reference or by equality. A
+    /// <c>ModuleDecl</c> is a record, so <c>IndexOf</c> would match the first
+    /// STRUCTURALLY equal module, and a reference test would replace every
+    /// occurrence of an instance the caller happened to list twice — both change
+    /// which tree a claim key is computed over, which is the one thing this
+    /// path may not do.
+    /// </para>
+    /// </summary>
+    internal static (IReadOnlyList<ModuleDecl> Scope, IReadOnlyDictionary<string, ModuleDecl> Lookup)
+        BuildSubstitutedScope(IReadOnlyList<ModuleDecl> modules, int index, ModuleDecl replacement)
+    {
+        var scope = new List<ModuleDecl>(modules.Count);
+        var lookup = new Dictionary<string, ModuleDecl>(modules.Count, StringComparer.Ordinal);
+        for (var i = 0; i < modules.Count; i++)
+        {
+            var m = i == index ? replacement : modules[i];
+            scope.Add(m);
+            if (!lookup.ContainsKey(m.Name))
+                lookup[m.Name] = m;
+        }
+        return (scope, lookup);
+    }
+
+    /// <summary>
     /// Whether each function in <paramref name="modules"/> wraps its result in
     /// <c>DomainOutcome&lt;T&gt;</c> — <see cref="IntentInferrer"/>'s answer,
     /// which is the emitter's own oracle for the same question

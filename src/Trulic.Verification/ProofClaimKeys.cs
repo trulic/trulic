@@ -124,13 +124,16 @@ public static class ProofClaimKeys
         IReadOnlyDictionary<(string Module, string Function), bool> calleeEmits)
     {
         var lowered = SubjectApplicationLowerer.LowerModuleForProperties(modules[index]);
-        var scope = new List<ModuleDecl>(modules.Count);
-        for (var i = 0; i < modules.Count; i++)
-            scope.Add(i == index ? lowered : modules[i]);
+        // One pass for both: the scope and the lookup over it are built by the
+        // same walk, so this per-module method makes ONE traversal of the module
+        // set rather than two. The first-wins rule stays the owner's — see
+        // `BuildSubstitutedScope`, which sits beside `BuildModuleLookup` and is
+        // pinned against it.
+        var (scope, lookup) = UfcsRewriter.BuildSubstitutedScope(modules, index, lowered);
         return UfcsRewriter.RewriteModule(
             lowered,
             allModules: scope,
-            moduleLookup: UfcsRewriter.BuildModuleLookup(scope),
+            moduleLookup: lookup,
             calleeEmits: calleeEmits);
     }
 
