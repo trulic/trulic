@@ -168,7 +168,7 @@ public class AliasWalkConvergenceTests
     /// each signature it currently contains and a reason it is not a
     /// hand-rolled variant-domain walk.
     /// <para>
-    /// The axis is the QUESTION, not the spelling. An earlier version keyed on
+    /// The axis is the QUESTION, not the spelling. Keying on
     /// "a loop variable reassigned from <c>.BaseType</c>", which is only one way
     /// to write the walk: <c>IntegerRangeAnalyzer.ResolveBase</c> already
     /// follows a chain through a PREBUILT MAP, assigning nothing from

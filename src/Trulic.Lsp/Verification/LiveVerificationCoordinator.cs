@@ -93,18 +93,79 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// Recomputed on every diagnostics publish, so it clears automatically
     /// once the user adds a distinguishing row.
     /// </summary>
-    public IReadOnlyList<CompilerDiagnostic> ExtraDiagnosticsForFile(string filePath)
+    /// <param name="resolutionClosure">
+    /// Produces the parsed modules the checker resolves imports through — the
+    /// WORKSPACE's parsed file set when the caller has one
+    /// (<c>TrulicLanguageServer.BuildMergedDiagnostics</c> passes it), because
+    /// the coordinator's own mirror tracks open documents and drops a file on
+    /// <c>didClose</c>: with the mirror as the closure, closing the tab of an
+    /// imported file made this file's import stop resolving and its TRULIC3005
+    /// vanish while <c>compile verify</c> still reported it. Null falls back to
+    /// the mirror (callers with no workspace, e.g. coordinator-level tests).
+    /// <para>
+    /// A FACTORY, not a list, because this runs on every diagnostics publish
+    /// and both early returns below are the common case: an untracked file, or
+    /// one with no stored results, needed the whole workspace materialised to
+    /// discover it needed nothing. The factory is invoked at most once, after
+    /// the last early return.
+    /// </para>
+    /// </param>
+    public IReadOnlyList<CompilerDiagnostic> ExtraDiagnosticsForFile(
+        string filePath, Func<IReadOnlyList<ModuleDecl>>? resolutionClosure = null)
     {
         ArgumentNullException.ThrowIfNull(filePath);
-        ModuleDecl? module;
+        ModuleDecl? target;
         lock (_gate)
         {
-            if (!_modules.TryGetValue(filePath, out module))
+            // The tracked module IS the one the stored results were computed
+            // from — `OnDocumentChangedAsync` writes both — and it is kept, not
+            // merely tested for, because the results below are only meaningful
+            // against it.
+            if (!_modules.TryGetValue(filePath, out target))
                 return Array.Empty<CompilerDiagnostic>();
         }
         var results = _store.SnapshotForFile(filePath);
         if (results.Count == 0) return Array.Empty<CompilerDiagnostic>();
-        return TraceCoverageChecker.Check(new[] { module }, results)
+
+        // Every tracked document, not just this one: the checker types a match
+        // subject through the module's imports, and a single-document set left
+        // an imported Boolean alias unresolved. Only this file has stored
+        // results, so only its functions are reported on either way; the rest
+        // are the resolution closure.
+        IReadOnlyList<ModuleDecl> supplied;
+        if (resolutionClosure is not null)
+        {
+            supplied = resolutionClosure();
+        }
+        else
+        {
+            lock (_gate)
+                supplied = _modules.Values.ToList();
+        }
+
+        // The TARGET is this coordinator's own module; the closure supplies
+        // only the OTHERS. The two are not interchangeable: the workspace is
+        // updated and published from before `OnDocumentChangedAsync` runs, so
+        // mid-edit it holds the NEXT version of this file while `results` still
+        // describes the previous one. Resolving the requirement against the new
+        // arms and comparing it to the old traces reports a TRULIC3005 the CLI
+        // does not — and the reverse edit hides a real one.
+        //
+        // Pairing them here makes that structural rather than a property of
+        // handler ordering, which the next edit to the handler could silently
+        // take away. The workspace copy is dropped BY NAME, so the checker's
+        // first-wins dedup cannot pick it up behind this one.
+        var closure = new List<ModuleDecl>(supplied.Count + 1) { target };
+        foreach (var module in supplied)
+        {
+            if (!ReferenceEquals(module, target)
+                && !string.Equals(module.Name, target.Name, StringComparison.Ordinal))
+            {
+                closure.Add(module);
+            }
+        }
+
+        return TraceCoverageChecker.Check(closure, results)
             .Select(t => t.Diagnostic)
             .ToList();
     }

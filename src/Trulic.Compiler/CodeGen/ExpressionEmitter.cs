@@ -1736,6 +1736,13 @@ public static class ExpressionEmitter
                 sb.AppendLine($"{bodyIndent}break;");
             sb.AppendLine($"{indent}    }}");
         }
+        // Unlike the switch EXPRESSION above, the statement form keeps its
+        // `default:` even when the arms exhaust the scrutinee (#602). A switch
+        // statement's default label is never an unreachable PATTERN — C# reports
+        // CS8120 only for a redundant `case`, which the dead-arm drop already
+        // removes — and dropping it would break the enclosing method: C# flow
+        // analysis does not treat a defaultless switch statement as exhaustive,
+        // so a body whose every arm returns would fail CS0161 without it.
         if (!hasWildcard)
         {
             sb.AppendLine($"{indent}    default:");
@@ -1846,12 +1853,9 @@ public static class ExpressionEmitter
         var sb = new StringBuilder();
         sb.Append($"{subject} switch\n");
         sb.AppendLine("        {");
-        var hasWildcard = false;
         foreach (var (arm, armIndex) in liveArms)
         {
-            var isWildcard = arm.Pattern is IdentifierExpr { Name: "_" };
             var hasGuard = arm.Guard is not null;
-            if (isWildcard && !hasGuard) hasWildcard = true;
             var pattern = EmitPattern(arm.Pattern);
             var guard = hasGuard ? $" when {EmitGuard(arm.Guard!)}" : "";
             // Inject recording inline via WithBranch<T> so the switch
@@ -1859,10 +1863,14 @@ public static class ExpressionEmitter
             var recordedBody = EmitRecordedOutcome(matchBranchId, armIndex, arm.Body);
             sb.AppendLine($"            {pattern}{guard} => {recordedBody},");
         }
-        // Only synthesise the non-exhaustive fallback when the source
-        // didn't already include an unguarded `_` arm — otherwise C#
-        // flags the duplicate wildcard as an unreachable pattern.
-        if (!hasWildcard)
+        // Only synthesise the non-exhaustive fallback when the emitted arms do
+        // not already EXHAUST the scrutinee — otherwise C# refuses the extra
+        // pattern as unreachable (CS8510) and the whole program fails to
+        // compile. An unguarded `_` is one way to exhaust it; an unguarded
+        // `true`/`false` pair over a Boolean subject is the other (#602). The
+        // question belongs to the owner of "what closes a match", not to a
+        // syntactic test here.
+        if (!Analysis.MatchArmSubsumption.ExhaustsEmittedSwitch(match))
         {
             sb.Append("            _ => throw new InvalidOperationException(\"Non-exhaustive match\")\n");
         }

@@ -142,6 +142,42 @@ public class AliasChainCoercionE2ETests
         Assert.Equal(7L, current);
     }
 
+    [Fact]
+    public void AChainTypedParameterAcceptsAValueBuiltThroughTheEmittedConversions()
+    {
+        var assembly = Compile("""
+            module Chain.Cell
+            type Bit: Boolean
+            type Flag: Bit
+            pure Pick(n: Flag): Integer
+              verify "smoke" {
+                (true) == 1
+                (false) == 2
+              }
+            {
+              return match n {
+                true => 1
+                false => 2
+              };
+            }
+            """);
+
+        var bit = assembly.GetType("Chain.Cell.Bit")!;
+        var flag = assembly.GetType("Chain.Cell.Flag")!;
+        var pick = assembly.GetType("Chain.Cell.CellFunctions")!
+            .GetMethod("Pick", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(pick);
+
+        // The argument array is spelled out: `Activator.CreateInstance(t, true)`
+        // binds the `bool nonPublic` overload and silently builds a DEFAULT
+        // struct, which reads as the emitted match taking the wrong arm.
+        object Build(bool value) =>
+            Activator.CreateInstance(flag, [Activator.CreateInstance(bit, new object[] { value })!])!;
+
+        Assert.Equal(1L, pick!.Invoke(null, [Build(true)]));
+        Assert.Equal(2L, pick.Invoke(null, [Build(false)]));
+    }
+
     private static Assembly Compile(string source)
     {
         var module = TrulicParser.Parse(source);
