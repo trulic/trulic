@@ -77,3 +77,4 @@
 658-trait-shadows-scalar
 673-hex-literal-pattern-typing
 673-identifier-arm-over-scalar-subject
+675-builtin-scalar-without-abi-row
