@@ -132,7 +132,7 @@ public static class IntentInferrer
     /// <paramref name="allModules"/> when the caller already has one. Omitting
     /// it is correct but rebuilds the lookup on every call, which is a
     /// whole-project build run once per module when the caller loops
-    /// (#602 review round 28).
+    /// (#602).
     /// </para>
     /// </summary>
     public static IReadOnlyDictionary<string, string> InferEmits(
@@ -157,20 +157,14 @@ public static class IntentInferrer
         // it honours each import's TYPE LIST. Round 23 wrote a second walk here
         // that reduced visibility to module NAMES, so `import Lib { Status }`
         // admitted every function in `Lib` and a hidden emitting `Ready`
-        // overwrote the local one (#602 review round 24). This PR had already
+        // overwrote the local one (#602). This PR had already
         // applied the import-filter rule to the alias index (rounds 3, 11) and
         // the field index (round 10); the new index did not inherit it because
         // it did not go through the owner. Now it does.
-        var allFunctions = new List<FunctionDecl>();
-        var unionNames = new HashSet<string>(StringComparer.Ordinal);
-        foreach (var (decl, _) in UfcsRewriter.VisibleDeclarations(module, allModules, moduleLookup))
-        {
-            switch (decl)
-            {
-                case FunctionDecl f: allFunctions.Add(f); break;
-                case UnionDecl u: unionNames.Add(u.Name); break;
-            }
-        }
+        var allFunctions = UfcsRewriter.VisibleDeclarations(module, allModules, moduleLookup)
+            .Select(v => v.Decl)
+            .OfType<FunctionDecl>()
+            .ToList();
 
         // A dotted target is a call exactly when its head is not a variant
         // domain — `Status.Ready(1)` constructs, it does not call. `BuildIndex`
@@ -203,9 +197,19 @@ public static class IntentInferrer
             var emitTypes = FindAllDirectEmitTypes(func.Body);
             if (emitTypes.Count == 0) continue;
 
-            // Use the first valid union type; multiple distinct types would be
-            // a semantic error caught elsewhere
-            var validType = emitTypes.FirstOrDefault(t => unionNames.Contains(t))
+            // Use the first visible union type; multiple distinct types would
+            // be a semantic error caught elsewhere.
+            //
+            // Asked of `VariantDomains`, the single owner of "does this variant
+            // domain exist and can this module see it". Reading `UnionDecl`s
+            // out of `VisibleDeclarations` could not answer it: that walk
+            // filters imported declarations through
+            // `UfcsRewriter.DeclaredName`, which returns null for every
+            // variant-carrying kind by design, so `import Lib { Status }` made
+            // an imported union invisible here while an unfiltered
+            // `import Lib` did not. `IsError` keeps the question to unions —
+            // an error domain is not an emit target.
+            var validType = emitTypes.FirstOrDefault(t => domains.DomainOf(t) is { IsError: false })
                             ?? emitTypes.First();
             directEmits[func.Name] = validType;
         }
@@ -217,17 +221,27 @@ public static class IntentInferrer
             if (functions.Any(f => f.Name == kvp.Key))
                 result[kvp.Key] = kvp.Value;
 
+        // Memoised by POSITION, and computed at most once per function. The
+        // binders of a function do not change as the fixed point iterates, but
+        // `FunctionBinders` is a full `BoundSites` walk over the body — inside
+        // `while (changed)` that is O(F^2) walks per module, paid again on each
+        // whole-project pass. Indexed rather than keyed by `FunctionDecl`:
+        // that is a record, so a dictionary would hash the entire body subtree
+        // and two same-shaped functions would collide onto one entry.
+        var bindersByFunction = new HashSet<string>?[functions.Count];
+
         bool changed = true;
         while (changed)
         {
             changed = false;
-            foreach (var func in functions)
+            for (var i = 0; i < functions.Count; i++)
             {
+                var func = functions[i];
                 if (func.Body is null || result.ContainsKey(func.Name)) continue;
 
                 // The binder's answer for THIS function, not the module. A name
                 // bound in another declaration cannot shadow a qualifier here.
-                var boundNames = FunctionBinders(func, analysis);
+                var boundNames = bindersByFunction[i] ??= FunctionBinders(func, analysis);
 
                 foreach (var calleeName in FindCallTargets(func.Body, domains, boundNames, moduleQualifiers))
                 {
@@ -358,12 +372,19 @@ public static class IntentInferrer
     /// </summary>
     private static HashSet<string> FunctionBinders(FunctionDecl func, ModuleAnalysis analysis)
     {
-        var bound = func.Body is null
-            ? new HashSet<string>(StringComparer.Ordinal)
-            : (HashSet<string>)BoundSites.BindersUnder(
+        // A COPY of the binder's answer, never the instance it returned. The
+        // owner's contract is `ISet<string>`; casting that to `HashSet<string>`
+        // and adding the parameters to it writes through to whatever the owner
+        // handed back, so the day `BindersUnder` returns a cached or immutable
+        // set this either corrupts it or throws.
+        var bound = new HashSet<string>(StringComparer.Ordinal);
+        if (func.Body is not null)
+        {
+            bound.UnionWith(BoundSites.BindersUnder(
                 func.Body,
                 new Dictionary<string, string>(StringComparer.Ordinal),
-                analysis);
+                analysis));
+        }
 
         foreach (var parameter in func.Params)
             bound.Add(parameter.Name);
@@ -388,7 +409,7 @@ public static class IntentInferrer
     /// Round 23 read <c>Parts[0]</c>, which is the MODULE QUALIFIER in
     /// <c>Lib.Status.Ready(n)</c> and <c>L.Status.Ready(n)</c> — both legal — so
     /// the domain lookup missed and an edge was reported for a constructor
-    /// (#602 review round 24). That round varied the construct kind and held
+    /// (#602). That round varied the construct kind and held
     /// qualifier DEPTH fixed at one.
     /// </para>
     /// </summary>
@@ -424,7 +445,7 @@ public static class IntentInferrer
     /// end without descending for seven node kinds — `if`/`table`/index/list/
     /// `Some`/unary/rounded-division expressions — so an emitting callee nested
     /// in any of them left the enclosing function's signature and its
-    /// advertised intent UNWRAPPED (#602 review round 27). Every one of the
+    /// advertised intent UNWRAPPED (#602). Every one of the
     /// seven was measured live: the control wraps to
     /// <c>DomainOutcome&lt;bool&gt;</c> and each nested spelling did not.
     /// </para>
@@ -448,7 +469,7 @@ public static class IntentInferrer
         // WRITTEN, not who is called.
         //
         // Reading only the bare spelling made this inference disagree with
-        // itself across the rewrite (#602 review round 21): run on the source
+        // itself across the rewrite (#602): run on the source
         // tree it missed the edge, run again on the lowered tree it found it,
         // so a caller was annotated Boolean by the rewriter and emitted as
         // `DomainOutcome<bool>` by the emitter. That is round 14's rule — type
@@ -471,7 +492,7 @@ public static class IntentInferrer
                 // final segment made an unrelated emitting `Ready` anywhere in
                 // scope wrap the CONSTRUCTOR's containing function in
                 // `DomainOutcome<T>` and advertise an intent it does not have
-                // (#602 review round 23). The segments never say which — the
+                // (#602). The segments never say which — the
                 // head does.
                 case QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified
                     when !ConstructsAVariant(qualified, domains, boundNames, moduleQualifiers):
