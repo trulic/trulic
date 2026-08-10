@@ -94,40 +94,52 @@ public sealed class LiveVerificationCoordinator : IDisposable
     /// once the user adds a distinguishing row.
     /// </summary>
     /// <param name="resolutionClosure">
-    /// The parsed modules the checker resolves imports through — the
+    /// Produces the parsed modules the checker resolves imports through — the
     /// WORKSPACE's parsed file set when the caller has one
     /// (<c>TrulicLanguageServer.BuildMergedDiagnostics</c> passes it), because
     /// the coordinator's own mirror tracks open documents and drops a file on
     /// <c>didClose</c>: with the mirror as the closure, closing the tab of an
-    /// imported file made this file's import stop resolving, the transitive
-    /// resolvability gate decline, and its TRULIC3005 silently vanish while
-    /// <c>compile verify</c> still reported it. Null falls back to the mirror
-    /// (callers with no workspace, e.g. coordinator-level tests).
+    /// imported file made this file's import stop resolving and its TRULIC3005
+    /// vanish while <c>compile verify</c> still reported it. Null falls back to
+    /// the mirror (callers with no workspace, e.g. coordinator-level tests).
+    /// <para>
+    /// A FACTORY, not a list, because this runs on every diagnostics publish
+    /// and both early returns below are the common case: an untracked file, or
+    /// one with no stored results, needed the whole workspace materialised to
+    /// discover it needed nothing. The factory is invoked at most once, after
+    /// the last early return.
+    /// </para>
     /// </param>
     public IReadOnlyList<CompilerDiagnostic> ExtraDiagnosticsForFile(
-        string filePath, IReadOnlyList<ModuleDecl>? resolutionClosure = null)
+        string filePath, Func<IReadOnlyList<ModuleDecl>>? resolutionClosure = null)
     {
         ArgumentNullException.ThrowIfNull(filePath);
-        List<ModuleDecl> closure;
         lock (_gate)
         {
             // The VALUE is never read — only whether the file is tracked — so
             // the out target is discarded rather than bound to an unused local.
             if (!_modules.ContainsKey(filePath))
                 return Array.Empty<CompilerDiagnostic>();
-            // Every tracked document, not just this one (#602 review round 5).
-            // The checker types a match subject through the module's imports; a
-            // single-document set left an imported Boolean alias unresolved, and
-            // the requirement then counted arms the emitter drops — an
-            // unsatisfiable TRULIC3005 in the editor on a file the CLI verifies
-            // clean. Only this file has stored results, so only its functions
-            // are reported on either way; the rest are the resolution closure.
-            closure = resolutionClosure is not null
-                ? resolutionClosure.ToList()
-                : _modules.Values.ToList();
         }
         var results = _store.SnapshotForFile(filePath);
         if (results.Count == 0) return Array.Empty<CompilerDiagnostic>();
+
+        // Every tracked document, not just this one: the checker types a match
+        // subject through the module's imports, and a single-document set left
+        // an imported Boolean alias unresolved. Only this file has stored
+        // results, so only its functions are reported on either way; the rest
+        // are the resolution closure.
+        IReadOnlyList<ModuleDecl> closure;
+        if (resolutionClosure is not null)
+        {
+            closure = resolutionClosure();
+        }
+        else
+        {
+            lock (_gate)
+                closure = _modules.Values.ToList();
+        }
+
         return TraceCoverageChecker.Check(closure, results)
             .Select(t => t.Diagnostic)
             .ToList();

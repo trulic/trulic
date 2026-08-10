@@ -392,10 +392,13 @@ public static class TrulicLanguageServer
             // clear this file's TRULIC3005 while `compile verify` still
             // reports it — the workspace keeps the disk-backed parse and is
             // the truth about what the import closure contains.
+            // Passed as a factory: this is the per-publish path, and the
+            // coordinator returns without a closure for any file it does not
+            // track or has no results for, which is most of them.
             lspDiags.AddRange(DiagnosticsPublisher.ConvertDiagnostics(
                 coordinator.ExtraDiagnosticsForFile(
                     uri,
-                    CollectWorkspaceModules(workspace).Select(m => m.Module).ToList())));
+                    () => CollectWorkspaceModules(workspace).Select(m => m.Module).ToList())));
             // Tool-internal diagnostics from the discharge (generated-C#
             // compile failures TRULIC0001, encoder failures TRULIC8xxx) that
             // no other channel publishes.

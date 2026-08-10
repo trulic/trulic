@@ -502,6 +502,46 @@ public class LiveVerificationCoordinatorTests
     }
 
     [Fact]
+    public async Task ExtraDiagnosticsForFile_BuildsTheClosure_OnlyWhenItWillBeUsed()
+    {
+        // This runs on every diagnostics publish, and the server's closure
+        // factory materialises the whole workspace's parsed modules. Both early
+        // returns below are the common case, so an eagerly-built list is a
+        // whole-project allocation spent to discover it was not needed —
+        // followed, when it IS needed, by a whole-project rewrite. Counting the
+        // factory is what makes "not needed" observable; an eager caller cannot
+        // pass this whatever the timings say.
+        var publisher = new RecordingPublisher();
+        using var coordinator = new LiveVerificationCoordinator(publisher);
+
+        var calls = 0;
+        IReadOnlyList<ModuleDecl> Closure()
+        {
+            calls++;
+            return Array.Empty<ModuleDecl>();
+        }
+
+        // Untracked file: no closure needed.
+        Assert.Empty(coordinator.ExtraDiagnosticsForFile("never-seen.trulic", Closure));
+        Assert.Equal(0, calls);
+
+        // Tracked, but the module carries no verify blocks, so the store holds
+        // no results for it: still no closure needed.
+        await coordinator.OnDocumentChangedAsync("quiet.trulic", Parse(
+            "module Coord.Quiet\n\npure Twice(n: Integer): Integer\n{\n  return n * 2;\n}\n"));
+        Assert.Empty(coordinator.ExtraDiagnosticsForFile("quiet.trulic", Closure));
+        Assert.Equal(0, calls);
+
+        // Results present: built, and built exactly once.
+        await coordinator.OnDocumentChangedAsync("busy.trulic", Parse(
+            "module Coord.Busy\n\npure Half(n: Integer): Integer\n"
+            + "  verify \"row\" {\n    (10) == 5\n  }\n"
+            + "{\n  return n / 2;\n}\n"));
+        coordinator.ExtraDiagnosticsForFile("busy.trulic", Closure);
+        Assert.Equal(1, calls);
+    }
+
+    [Fact]
     public async Task ExtraDiagnosticsForFile_WhenVerifyRowsShareTrace_ReturnsTrulic3005()
     {
         var publisher = new RecordingPublisher();
