@@ -652,7 +652,8 @@ internal sealed class ModuleAnalysis
     /// imported one by bare name and by each qualifier the import admits (its
     /// <c>as</c> alias, the module path's last segment, the full module path).
     /// Direct imports only — imports are not transitive, so a module cannot call
-    /// what its dependency imports.
+    /// what its dependency imports — and selective lists are honored, the same
+    /// discipline as every other visibility index here.
     /// <para>
     /// Two rules keep this an evidence index rather than a guess, both matching
     /// the poison-on-conflict discipline of the field / variant indices:
@@ -703,8 +704,20 @@ internal sealed class ModuleAnalysis
                 continue;
             }
             var lastSegment = import.ModulePath.Split('.').Last();
+            // A selective import list is a visibility filter for FUNCTIONS
+            // exactly as for types (`SymbolTable.ImportFrom` partitions the
+            // list; `UfcsRewriter` applies the same filter). A function the
+            // list does not name is not visible under ANY spelling, so it must
+            // neither answer for a call nor poison a spelling a visible
+            // function (the consumer's own, say) legitimately claims — hidden
+            // poison silently un-typed a LOCAL call (Codex review, PR #640).
+            var selected = import.TypeList.Count > 0
+                ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
+                : null;
             foreach (var fn in source.Declarations.OfType<FunctionDecl>())
             {
+                if (selected is not null && !selected.Contains(fn.Name))
+                    continue;
                 Offer(fn.Name, fn);
                 Offer(import.ModulePath + "." + fn.Name, fn);
                 Offer(lastSegment + "." + fn.Name, fn);
@@ -730,13 +743,6 @@ internal sealed class ModuleAnalysis
         string.Equals(RenderTypeRef(a), RenderTypeRef(b), StringComparison.Ordinal);
 
     /// <summary>
-    /// The §3.7.5 declared-equality model of a visible shape or entity: which
-    /// declared fields decide equality for a value of that type. Returns
-    /// <see langword="null"/> when no visible aggregate owns the name, or the
-    /// name is ambiguity-poisoned (<see cref="IsAmbiguousAggregate"/>), so the
-    /// caller refuses instead of expanding the wrong structure.
-    /// </summary>
-    /// <summary>
     /// The declared return type name of the function a call target names, or
     /// <see langword="null"/> when the target is not a function spelling this
     /// module can resolve to exactly one declared return type — an unknown or
@@ -761,6 +767,13 @@ internal sealed class ModuleAnalysis
         _ => null,
     };
 
+    /// <summary>
+    /// The §3.7.5 declared-equality model of a visible shape or entity: which
+    /// declared fields decide equality for a value of that type. Returns
+    /// <see langword="null"/> when no visible aggregate owns the name, or the
+    /// name is ambiguity-poisoned (<see cref="IsAmbiguousAggregate"/>), so the
+    /// caller refuses instead of expanding the wrong structure.
+    /// </summary>
     public AggregateEquality? AggregateEqualityFor(string typeName) =>
         _equalityModels.TryGetValue(typeName, out var model) ? model : null;
 

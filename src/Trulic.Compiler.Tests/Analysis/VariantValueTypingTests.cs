@@ -261,6 +261,91 @@ public class VariantValueTypingTests
     }
 
     [Fact]
+    public void FunctionHiddenByASelectiveImport_NeverClaimsASpelling()
+    {
+        // `import Test.Big { Big }` imports the TYPE only: the library's
+        // `StatusOf` is not visible under any spelling (SymbolTable.ImportFrom
+        // partitions the selective list), so it must neither poison the
+        // consumer's own `StatusOf` — the local call types as Small — nor
+        // answer for the qualified spellings the program cannot legally write.
+        var consumer = TrulicParser.Parse("""
+            module Test.Consumer
+
+            import Test.Big { Big }
+
+            union Small {
+              Draft
+              Active
+            }
+
+            pure StatusOf(n: Integer): Small {
+              return Small.Draft;
+            }
+            """);
+        var lib = TrulicParser.Parse("""
+            module Test.Big
+
+            union Big {
+              Draft
+              Active
+              Cancelled
+            }
+
+            pure StatusOf(n: Integer): Big {
+              return Big.Draft;
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(consumer, [consumer, lib]);
+        Assert.Equal("Small", ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression("StatusOf(1)"), EmptyScope, analysis));
+        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression("Big.StatusOf(1)"), EmptyScope, analysis));
+        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression("Test.Big.StatusOf(1)"), EmptyScope, analysis));
+    }
+
+    [Fact]
+    public void FunctionListedByASelectiveImport_StillClaimsItsSpellings()
+    {
+        // The visibility twin: the same library with `StatusOf` LISTED keeps
+        // every behavior the unfiltered import has — the double claim on the
+        // bare name declines (two visible functions, different returns), and
+        // the qualified spellings resolve the imported function.
+        var consumer = TrulicParser.Parse("""
+            module Test.Consumer
+
+            import Test.Big { Big, StatusOf }
+
+            union Small {
+              Draft
+              Active
+            }
+
+            pure StatusOf(n: Integer): Small {
+              return Small.Draft;
+            }
+            """);
+        var lib = TrulicParser.Parse("""
+            module Test.Big
+
+            union Big {
+              Draft
+              Active
+              Cancelled
+            }
+
+            pure StatusOf(n: Integer): Big {
+              return Big.Draft;
+            }
+            """);
+        var analysis = ModuleAnalysis.Build(consumer, [consumer, lib]);
+        Assert.Null(ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression("StatusOf(1)"), EmptyScope, analysis));
+        Assert.Equal("Big", ExpressionTypes.ResolveDeclaredType(
+            TrulicParser.ParseExpression("Big.StatusOf(1)"), EmptyScope, analysis));
+    }
+
+    [Fact]
     public void QualifiedCallWithHeadInScope_KeepsItsMemberPathMeaning()
     {
         // `Lib.StatusOf(1)` with `Lib` bound to a VALUE is a member-path

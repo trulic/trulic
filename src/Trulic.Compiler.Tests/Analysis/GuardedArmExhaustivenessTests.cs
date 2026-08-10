@@ -1442,6 +1442,46 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
+    public void CalleeHiddenByASelectiveImport_DoesNotPoisonTheLocalFunction()
+    {
+        // The visibility twin of AmbiguousCalleeName_StaysSilent (Codex review,
+        // PR #640): the same two `StatusOf` declarations, but the import lists
+        // only the TYPE — the library's `StatusOf` is not visible under any
+        // spelling, so it must not double-claim the bare name. The local
+        // `StatusOf(n): Status` types the subject, and the guarded non-total
+        // match (Cancelled uncovered, Active guarded) is DIAGNOSED instead of
+        // silently shipping the runtime throw.
+        var diag = Assert.Single(GuardedArmErrorsTwoModules("""
+            module Test.Guarded
+            import Other.Lib { Small }
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            pure StatusOf(n: Integer): Status {
+              return Status.Draft;
+            }
+            pure Describe(n: Integer, p: Boolean): String {
+              return match StatusOf(n) {
+                Draft => "d"
+                Active when p => "a"
+              };
+            }
+            """, """
+            module Other.Lib
+            union Small {
+              Draft
+              Active
+            }
+            pure StatusOf(n: Integer): Small {
+              return Small.Draft;
+            }
+            """));
+        Assert.Contains("StatusOf(n)", diag.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void ImportedCallee_IsResolved_ThroughEveryQualifierSpelling()
     {
         // A call across the import boundary types from the DECLARING module —

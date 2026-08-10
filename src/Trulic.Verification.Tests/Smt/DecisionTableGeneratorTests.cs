@@ -4620,6 +4620,5 @@ pure Holed(n: Integer): String {
 ");
         var cov = Assert.Single(Coverage(results));
         Assert.Equal(VerificationState.Refused, cov.State);
-        Assert.NotEqual(VerificationState.Verified, cov.State);
     }
 }
