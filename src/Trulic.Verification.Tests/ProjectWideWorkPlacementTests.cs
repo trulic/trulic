@@ -292,6 +292,7 @@ public class ProjectWideWorkPlacementTests
                 "CSharpEmitter.BuildCrossModuleFunctionContext",
                 "CSharpEmitter.Emit",
                 "IntentInferrer.InferEmits",
+                "ManifestEmitter.Emit",
                 "UfcsRewriter.BuildVisibleAliasIndex",
                 "UfcsRewriter.RewriteModule",
                 "UfcsRewriter.RewriteModuleCore",
@@ -330,6 +331,13 @@ public class ProjectWideWorkPlacementTests
                     BindingFlags.Public | BindingFlags.NonPublic
                     | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
                 {
+                    // A caller that holds no module set of its own can only be
+                    // passing a set it constructed, which is by definition
+                    // everything it knows — the single-module convenience
+                    // overloads. It has no better artifact to hand over, so
+                    // there is nothing to decline.
+                    if (!HoldsAModuleSet(method, type)) continue;
+
                     foreach (var (target, args) in CallSiteArguments(method, apis))
                     {
                         // Skip the API's own fallback and its recursion.
@@ -361,6 +369,140 @@ public class ProjectWideWorkPlacementTests
             + "rebuilds one — project-wide work placed where per-item work goes. Pass the lookup the "
             + "caller already holds, or hoist one above the loop (#602 review rounds 9, 21, 22, 28):\n  "
             + string.Join("\n  ", offenders.OrderBy(o => o, StringComparer.Ordinal)));
+    }
+
+    /// <summary>
+    /// The COST rule above cannot see the worse failure of the same shape: a
+    /// caller that HOLDS an import closure and passes <c>null</c> for the module
+    /// set entirely. Its guard — "a null module set is proof no rebuild happens"
+    /// — is true about cost and false about correctness, because the callee then
+    /// falls back to <em>this module alone</em>. That is not cheaper work, it is
+    /// a DIFFERENT, STARVED ANSWER: <c>ManifestEmitter.Emit</c> received
+    /// <c>importedModules</c>, built every other index from it, and called
+    /// <c>RewriteModule(module)</c> — so every emitted verify row was lowered
+    /// against a scope with no imports in it. A row matching an imported Boolean
+    /// alias got the fallback #602 exists to remove, and a row matching an
+    /// imported union emitted bare patterns (#638 review G1).
+    /// <para>
+    /// DERIVED, not enumerated, on both sides: the callers are every method in
+    /// the two scanned assemblies that takes a module set of its own, and the
+    /// callees are the same <see cref="RebuildingApis"/> fixed point. The rule
+    /// is then mechanical — if you hold a closure, hand it over.
+    /// </para>
+    /// <para>
+    /// WHAT IT CANNOT SEE, same limits as its sibling: a null arriving in a
+    /// local rather than as <c>ldnull</c>, an argument computed across a branch
+    /// join, and — deliberately — a caller that holds no module set at all,
+    /// which has nothing to hand over and is the honest single-module entry
+    /// point (snapshot tests, the convenience overloads).
+    /// </para>
+    /// </summary>
+    /// <summary>
+    /// Edges where handing over the module set is DELIBERATELY declined, each
+    /// with the reason. A narrowing is a design decision the gate cannot read,
+    /// so it is written here rather than silently tolerated — and per CLAUDE.md
+    /// every reason expires when the callee's contract moves.
+    /// </summary>
+    private static readonly IReadOnlyDictionary<string, string> DeliberateNarrowings =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["RewriteModuleCore -> VariantDomains.BuildIndex"] =
+                "the ANALYSIS path (symbols is not null) deliberately builds the module's own "
+                + "variant domains only. SemanticAnalyzer began passing the module set for the "
+                + "ALIAS scope's sake (#602 review round 6), and the narrowing that used to fall "
+                + "out of an absent allModules is made explicit at that call rather than riding in "
+                + "on an unrelated parameter becoming populated; widening it is a separate change "
+                + "with its own measurement burden. The code-gen branch beside it DOES pass the set",
+        };
+
+    [Fact]
+    public void DeliberateNarrowings_AreStillReachable()
+    {
+        // Non-vacuity in the other direction: an exception whose edge no longer
+        // exists is a stale claim, and would hide the next instance behind a
+        // name nobody re-reads. Asserted by re-running the scan with the
+        // allow-list OFF and requiring every entry to appear.
+        var apis = RebuildingApis().ToDictionary(Id, m => m);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+        foreach (var assembly in new[] { typeof(UfcsRewriter).Assembly, typeof(TraceCoverageChecker).Assembly })
+        {
+            foreach (var type in assembly.GetTypes())
+            {
+                foreach (var method in type.GetMethods(
+                    BindingFlags.Public | BindingFlags.NonPublic
+                    | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+                {
+                    if (!HoldsAModuleSet(method, type)) continue;
+                    foreach (var (target, args) in CallSiteArguments(method, apis))
+                    {
+                        if (Id(method) == Id(target)) continue;
+                        if (args[ModuleSetParameter(target)] != Arg.NullLiteral) continue;
+                        seen.Add($"{method.Name} -> {target.DeclaringType!.Name}.{target.Name}");
+                    }
+                }
+            }
+        }
+
+        var stale = DeliberateNarrowings.Keys.Where(k => !seen.Contains(k)).ToList();
+        Assert.True(stale.Count == 0,
+            "A deliberate-narrowing exception names an edge that no longer exists — delete it:\n  "
+            + string.Join("\n  ", stale.OrderBy(s => s, StringComparer.Ordinal)));
+    }
+
+    [Fact]
+    public void NoModuleSetHolder_CallsARebuildingApiWithoutTheModuleSet()
+    {
+        var apis = RebuildingApis().ToDictionary(Id, m => m);
+        Assert.NotEmpty(apis);
+
+        var offenders = new List<string>();
+        foreach (var assembly in new[] { typeof(UfcsRewriter).Assembly, typeof(TraceCoverageChecker).Assembly })
+        {
+            foreach (var type in assembly.GetTypes())
+            {
+                foreach (var method in type.GetMethods(
+                    BindingFlags.Public | BindingFlags.NonPublic
+                    | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly))
+                {
+                    // Only a caller that HOLDS a closure can hand one over. A
+                    // lowered iterator/async body holds its parameters as
+                    // fields, so ask the method it lowers from as well.
+                    if (!HoldsAModuleSet(method, type)) continue;
+
+                    foreach (var (target, args) in CallSiteArguments(method, apis))
+                    {
+                        if (Id(method) == Id(target)) continue;
+                        if (args[ModuleSetParameter(target)] != Arg.NullLiteral) continue;
+                        var edge = $"{method.Name} -> {target.DeclaringType!.Name}.{target.Name}";
+                        if (DeliberateNarrowings.ContainsKey(edge)) continue;
+                        var owner = type.DeclaringType is null ? "" : type.DeclaringType.Name + ".";
+                        offenders.Add(
+                            $"{owner}{type.Name}.{method.Name}"
+                            + $" -> {target.DeclaringType!.Name}.{target.Name}");
+                    }
+                }
+            }
+        }
+
+        Assert.True(offenders.Count == 0,
+            "A method that HOLDS a module set calls a closure-consuming API with no module set, so "
+            + "the callee falls back to the single module — not cheaper work, a starved answer "
+            + "(#638 review G1). Pass the closure the caller already holds:\n  "
+            + string.Join("\n  ", offenders.OrderBy(o => o, StringComparer.Ordinal)));
+    }
+
+    /// <summary>
+    /// Whether <paramref name="method"/> can reach a module set: its own
+    /// parameters, or — for a compiler-generated iterator/async body — the
+    /// parameters of the method that lowers to it, which it holds as fields.
+    /// </summary>
+    private static bool HoldsAModuleSet(MethodBase method, Type declaring)
+    {
+        if (ModuleSetParameter(method) >= 0) return true;
+        if (!declaring.Name.StartsWith('<')) return false;
+        return declaring
+            .GetFields(BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Instance)
+            .Any(f => f.FieldType == typeof(IReadOnlyList<ModuleDecl>));
     }
 
     /// <summary>What an argument slot is known to hold at a call site.</summary>

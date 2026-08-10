@@ -58,6 +58,7 @@
 638-bare-ambiguous-variant-construction
 638-builtin-name-shadowed-by-alias
 638-hidden-alias-analyzer-twin
+638-samename-local-and-imported-emitter
 643-alias-chain-terminal-scope
 644-hidden-base-same-named-union
 646-variant-value-subject

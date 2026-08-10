@@ -117,7 +117,25 @@ internal sealed class SmtEquivalenceProver : IEquivalenceProver
         // only, so lower UFCS the same way the dispatcher does before
         // discharging; the subject function is re-fetched from the rewritten
         // tree so the proof's enclosing function IS the encoded one.
-        var rewritten = UfcsRewriter.RewriteModule(synthetic);
+        //
+        // Rewritten against the CLOSURE, with the synthetic module standing in
+        // for the original: a module-local rewrite starves the alias index and
+        // the variant domains, so an imported alias or union in the candidate
+        // resolves differently here than it does in the executed program — and
+        // an equivalence verdict drawn from a differently-lowered tree is the
+        // one answer this prover must never give (#638 review G1, same class).
+        var rewriteScope = allModules
+            .Select(m => ReferenceEquals(m, originalModule) ? synthetic : m)
+            .ToList();
+        var rewritten = UfcsRewriter.RewriteModule(
+            synthetic,
+            allModules: rewriteScope,
+            moduleLookup: UfcsRewriter.BuildModuleLookup(rewriteScope),
+            // Built here from the SAME scope the rewrite uses: the artifact and
+            // the scope it describes must be paired by construction, and the
+            // callee's fallback would build it from a set this method already
+            // narrowed (ProjectWideWorkPlacementTests).
+            calleeEmits: UfcsRewriter.BuildCalleeEmits(rewriteScope));
         var enclosing = FunctionNamed(rewritten, targetName);
         if (enclosing is null) return EquivalenceVerdict.Refused;
 

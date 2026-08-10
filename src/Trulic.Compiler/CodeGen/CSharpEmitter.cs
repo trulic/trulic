@@ -498,7 +498,7 @@ public static class CSharpEmitter
     /// path's last segment (matching the analyzer). Returns <c>(null, null)</c>
     /// when there is nothing to qualify.
     /// </summary>
-    private static (
+    internal static (
         IReadOnlyDictionary<string, string>? FunctionToClass,
         IReadOnlyDictionary<(string Alias, string Function), string>? AliasQualifiedToClass)
         BuildCrossModuleFunctionContext(

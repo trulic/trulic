@@ -196,7 +196,7 @@ public static class CodeGenPipeline
                 domainHintCounts[hintName] = domainHintCounts.TryGetValue(hintName, out var c) ? c + 1 : 1;
             }
 
-            foreach (var (hintName, sourceText) in ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes))
+            foreach (var (hintName, sourceText) in ManifestEmitter.Emit(module, orderedModules, sourceFile, config, targetHashes, calleeEmits))
                 emitted.Add((module.Name, false, hintName, sourceText));
         }
 

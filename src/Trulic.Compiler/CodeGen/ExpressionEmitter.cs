@@ -367,17 +367,30 @@ public static class ExpressionEmitter
     /// visited, so a malformed <c>type A: B; type B: A</c> ends rather than
     /// spinning, and on an empty name, which names nothing to continue
     /// into.</para>
+    /// <para>
+    /// <b>No element repeats.</b> Bounding the walk is not enough: a hop is
+    /// appended before the guard sees it, so a cycle used to END on the repeat
+    /// — <c>[A, B, A]</c> — and the terminal is precisely what
+    /// <see cref="EmitCoerced"/> RECURSES on. A bounded walk feeding an
+    /// unbounded recursion is a StackOverflowException, which .NET makes
+    /// uncatchable, so a cyclic alias killed the source generator, the CLI or
+    /// the language server outright. The repeat is dropped instead: what a
+    /// cycle has is no terminal, and the honest chain is the prefix before it.
+    /// </para>
     /// </summary>
     public static IReadOnlyList<TypeRef> AliasChain(
         TypeRef target, IReadOnlyDictionary<string, TypeRef> aliasBases)
     {
         var chain = new List<TypeRef> { target };
-        var seen = new HashSet<string>(StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal) { target.Name };
         var current = target;
         while (!string.IsNullOrEmpty(current.Name)
-               && seen.Add(current.Name)
                && aliasBases.TryGetValue(current.Name, out var next))
         {
+            // Appended only once it is known NOT to close a cycle, so the
+            // returned list can never end where it has already been.
+            if (string.IsNullOrEmpty(next.Name) || !seen.Add(next.Name))
+                break;
             chain.Add(next);
             current = next;
         }

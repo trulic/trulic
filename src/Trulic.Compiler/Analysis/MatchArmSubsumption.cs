@@ -33,7 +33,11 @@ internal static class MatchArmSubsumption
     /// by TRULIC2049 (past the closer) and TRULIC2086 (variant-duplicate).
     /// Original arm indices are preserved so branch-outcome ids stay stable.
     /// Literal collisions are never dropped here — they are refused up front
-    /// (TRULIC2087, fail-closed).
+    /// (TRULIC2087, fail-closed). That stays true across the Boolean closer:
+    /// TRULIC2087 admits String and Decimal literals only, so a Boolean
+    /// subject's arms are outside its domain by construction, and
+    /// <see cref="ReachablePrefix"/> no longer reads the emission closer at
+    /// all — its boundary is the unguarded wildcard.
     /// </summary>
     public static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match)
     {
@@ -145,21 +149,32 @@ internal static class MatchArmSubsumption
         ClosedByUnguardedArms(match, subjectVariants: null, subjectIsBoolean: false);
 
     /// <summary>
-    /// The reachable prefix of a match: every arm up to and <b>including</b> the
-    /// one that closes it (<see cref="ClosingArmIndex"/>). Arms after
-    /// it are statically dead — already reported by TRULIC2049 and dropped by
-    /// <see cref="LiveArms"/> — so redundancy (TRULIC2086) and literal-collision
-    /// (TRULIC2087) diagnostics scan only this prefix and never double-diagnose an
-    /// already-unreachable arm (nor escalate a warning-only dead arm into a
-    /// fail-closed error). Indices are the arms' positions in the full match.
+    /// The reachable prefix of a match: every arm up to and <b>including</b> an
+    /// unguarded WILDCARD. Arms after a catch-all are statically dead — already
+    /// reported by TRULIC2049 and dropped by <see cref="LiveArms"/> — so
+    /// redundancy (TRULIC2086) and literal-collision (TRULIC2087) diagnostics
+    /// scan only this prefix and never double-diagnose an already-unreachable
+    /// arm, nor escalate a warning-only dead arm into a fail-closed error.
+    /// Indices are the arms' positions in the full match.
+    /// <para>
+    /// THE BOUNDARY IS THE WILDCARD, NOT <see cref="ClosingArmIndex"/>. The two
+    /// answer different questions and only coincided until the Boolean domain
+    /// became a closer: `ClosingArmIndex` governs EMISSION — which arms the C#
+    /// switch can still reach — and `match flag { true => 1  false => 2  true
+    /// => 3 }` is closed at arm 2 there. Reading that as a DIAGNOSTIC boundary
+    /// silently stopped TRULIC2087's literal-collision scan before the
+    /// duplicate `true`, degrading a fail-closed error to a TRULIC2049 warning
+    /// on the very shape the error exists for (#638 review). A widening made
+    /// for the emitter must not move a diagnostic's scope; the two boundaries
+    /// are now separate by construction.
+    /// </para>
     /// </summary>
     public static IEnumerable<(MatchArm Arm, int Index)> ReachablePrefix(MatchExpr match)
     {
-        var closingIndex = ClosingArmIndex(match);
         for (int i = 0; i < match.Arms.Count; i++)
         {
             yield return (match.Arms[i], i);
-            if (i == closingIndex)
+            if (match.Arms[i].Guard is null && ExpressionTypes.IsWildcard(match.Arms[i].Pattern))
                 yield break;
         }
     }
