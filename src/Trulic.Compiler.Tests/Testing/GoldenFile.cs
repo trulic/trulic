@@ -1,11 +1,20 @@
+using System;
 using System.Diagnostics.CodeAnalysis;
+using System.IO;
 using System.Text;
+using Xunit;
 
-namespace Trulic.Compiler.Tests.E2E;
+namespace Trulic.Testing;
 
 /// <summary>
 /// Shared golden-file plumbing for snapshot tests: locating the repo root,
 /// honoring <c>UPDATE_GOLDENS</c>, and reporting drift with a full diff.
+/// <para>
+/// One definition, many callers: this file is <c>Compile</c>-linked into every
+/// test project that needs it (the same pattern as <see cref="TestRepo"/>), so
+/// the <c>UPDATE_GOLDENS</c> contract and the drift report live in exactly one
+/// place rather than being copied per project.
+/// </para>
 /// </summary>
 [ExcludeFromCodeCoverage(Justification =
     "Golden-file harness: the regeneration and drift-reporting branches only " +

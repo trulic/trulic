@@ -38,6 +38,38 @@ internal static class FreeIdentifiers
             CollectHeads(child, into);
     }
 
+    /// <summary>
+    /// <see cref="CollectHeads"/> restricted to names the node EVALUATES:
+    /// the same walk over <see cref="AstWalk.EvaluatedChildren"/>, so
+    /// <c>match</c> arm patterns and <c>table</c> row patterns are excluded.
+    /// <para>
+    /// A pattern is a binder, not a read. <c>Active(Level) =&gt; true</c>
+    /// mentions <c>Level</c> but evaluates nothing named <c>Level</c>, so a
+    /// consumer asking "which values does this expression read" must not see
+    /// it. Ask this — not <see cref="CollectHeads"/> — whenever the answer
+    /// feeds a decision about the emitted code's DATA DEPENDENCIES (where a
+    /// value must already be in scope, which locals to gate on); ask
+    /// <see cref="CollectHeads"/> when the question is the over-approximate
+    /// "is this name mentioned anywhere", where counting a binder is the
+    /// conservative side.
+    /// </para>
+    /// </summary>
+    public static void CollectEvaluatedHeads(AstNode? node, ISet<string> into)
+    {
+        if (node is null) return;
+        switch (node)
+        {
+            case IdentifierExpr id:
+                into.Add(id.Name);
+                return;
+            case QualifiedIdentifierExpr q:
+                if (q.Parts.Count > 0) into.Add(q.Parts[0]);
+                return;
+        }
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+            CollectEvaluatedHeads(child, into);
+    }
+
     /// <summary>Whether the node references <paramref name="name"/>.</summary>
     public static bool ReferencesName(AstNode? node, string name) =>
         ReferencesAny(node, n => string.Equals(n, name, StringComparison.Ordinal));

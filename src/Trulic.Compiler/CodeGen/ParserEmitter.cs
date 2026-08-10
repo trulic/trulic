@@ -1,4 +1,5 @@
 using System.Text;
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.CodeGen;
@@ -164,7 +165,7 @@ public static class ParserEmitter
             if (field.Type is { Name: "Option", TypeArgs.Count: 1 })
                 consumedFlags.Add(field.Name);
         foreach (var check in crossFieldChecks)
-            CollectIdentifiers(check.Condition, fieldNames, consumedFlags);
+            consumedFlags.UnionWith(ReferencedFields(check.Condition, fieldNames));
 
         foreach (var field in fields)
         {
@@ -184,8 +185,7 @@ public static class ParserEmitter
         // shape root, and skipped in draft mode.
         foreach (var check in crossFieldChecks)
         {
-            var refs = new HashSet<string>(StringComparer.Ordinal);
-            CollectIdentifiers(check.Condition, fieldNames, refs);
+            var refs = ReferencedFields(check.Condition, fieldNames);
             var gate = refs.Count == 0 ? "true" : string.Join(" && ", refs.OrderBy(r => r, StringComparer.Ordinal).Select(OkVar));
             var condition = ExpressionEmitter.Emit(check.Condition);
             var code = ResolveCheckCode(check, aliasName: null, subjectType: null, allowInference: false);
@@ -648,8 +648,7 @@ public static class ParserEmitter
         var cross = new List<CheckClause>();
         foreach (var check in checks)
         {
-            var refs = new HashSet<string>(StringComparer.Ordinal);
-            CollectIdentifiers(check.Condition, fieldNames, refs);
+            var refs = ReferencedFields(check.Condition, fieldNames);
             if (refs.Count == 1)
             {
                 var f = refs.First();
@@ -664,51 +663,57 @@ public static class ParserEmitter
         return (single, cross);
     }
 
-    private static void CollectIdentifiers(AstNode node, HashSet<string> fieldNames, HashSet<string> acc)
+    /// <summary>
+    /// The shape/entity fields a check condition reads — the binder's
+    /// referenced-names walk restricted to EVALUATED positions
+    /// (<see cref="FreeIdentifiers.CollectEvaluatedHeads"/>), narrowed to
+    /// declared field names.
+    /// <para>
+    /// This placement decision must never UNDER-report. A field a check reads
+    /// but this set omits lets <see cref="ClassifyChecks"/> call the check
+    /// single-field and emit it inline after some EARLIER field, ahead of the
+    /// omitted field's local — <c>CS0841: cannot use local variable before it
+    /// is declared</c> on a program <c>compile check</c> accepted. That is
+    /// exactly what the hand-rolled walk this replaced did: it enumerated
+    /// expression node kinds by hand and had no case for <c>ExprStatement</c>,
+    /// which is what a <c>match</c> arm body parses to, so
+    /// <c>check (match S { Draft =&gt; true, _ =&gt; N &gt; 0 })</c> reported
+    /// only the subject <c>S</c> and lost <c>N</c> (#621).
+    /// </para>
+    /// <para>
+    /// Riding the shared traversal makes completeness structural rather than
+    /// enumerated: a node kind added to it is covered here with no edit, so
+    /// the next statement-shaped construct in a check clause (a <c>table</c>,
+    /// a nested block) cannot reintroduce the defect.
+    /// </para>
+    /// <para>
+    /// EVALUATED, not merely mentioned. Replacing a hand-rolled walk with the
+    /// shared one widens in both directions, and the pattern edges are the
+    /// other one: the walk this replaced visited a match's subject, guards and
+    /// arm bodies but never <c>arm.Pattern</c>, so riding
+    /// <see cref="AstWalk.Children"/> would newly count a payload binder
+    /// (<c>Active(Level) =&gt; true</c>) as a read of a field named
+    /// <c>Level</c>. That is over-approximation on the SAFE side for
+    /// placement — a surplus name can only defer a check past every field it
+    /// names, never move it ahead of a local it reads — but it is wrong about
+    /// the emitted error's path and draft gating, and today it is invisible
+    /// only because <c>MatchBindingShadowRenamer</c> happens to have renamed
+    /// exactly the colliding binders before this runs. Depending on another
+    /// pass's incidental output is not an invariant anyone stated or gated,
+    /// so this asks the evaluated walk and owns the answer outright.
+    /// </para>
+    /// <para>
+    /// The remaining over-approximation is deliberate and safe: the walk still
+    /// ignores binder SHADOWING, so a lambda parameter re-using a field's name
+    /// counts as a read. That can only defer a check further, never advance it.
+    /// </para>
+    /// </summary>
+    private static HashSet<string> ReferencedFields(AstNode node, HashSet<string> fieldNames)
     {
-        switch (node)
-        {
-            case IdentifierExpr id when fieldNames.Contains(id.Name): acc.Add(id.Name); break;
-            case BinaryExpr b: CollectIdentifiers(b.Left, fieldNames, acc); CollectIdentifiers(b.Right, fieldNames, acc); break;
-            case UnaryExpr u: CollectIdentifiers(u.Operand, fieldNames, acc); break;
-            case MemberAccessExpr m: CollectIdentifiers(m.Object, fieldNames, acc); break;
-            case IndexExpr ix: CollectIdentifiers(ix.Collection, fieldNames, acc); CollectIdentifiers(ix.Index, fieldNames, acc); break;
-            case CallExpr c:
-                CollectIdentifiers(c.Target, fieldNames, acc);
-                foreach (var a in c.Arguments) CollectIdentifiers(a, fieldNames, acc);
-                break;
-            case IfExpr ife:
-                CollectIdentifiers(ife.Condition, fieldNames, acc);
-                CollectIdentifiers(ife.ThenBranch, fieldNames, acc);
-                CollectIdentifiers(ife.ElseBranch, fieldNames, acc);
-                break;
-            case RoundedDivisionExpr rd:
-                CollectIdentifiers(rd.Left, fieldNames, acc); CollectIdentifiers(rd.Right, fieldNames, acc);
-                break;
-            case ListExpr le: foreach (var el in le.Elements) CollectIdentifiers(el, fieldNames, acc); break;
-            case SomeExpr se: CollectIdentifiers(se.Value, fieldNames, acc); break;
-            case WithExpr we:
-                CollectIdentifiers(we.Base, fieldNames, acc);
-                foreach (var asg in we.Assignments) CollectIdentifiers(asg, fieldNames, acc);
-                break;
-            case FieldAssignment fa: CollectIdentifiers(fa.Value, fieldNames, acc); break;
-            case IndexedFieldAssignment ifa:
-                foreach (var seg in ifa.Segments) if (seg.Index is not null) CollectIdentifiers(seg.Index, fieldNames, acc);
-                CollectIdentifiers(ifa.Value, fieldNames, acc);
-                break;
-            case ConstructExpr ce:
-                foreach (var asg in ce.Assignments) CollectIdentifiers(asg.Value, fieldNames, acc);
-                break;
-            case MatchExpr me:
-                CollectIdentifiers(me.Subject, fieldNames, acc);
-                foreach (var arm in me.Arms)
-                {
-                    if (arm.Guard is not null) CollectIdentifiers(arm.Guard, fieldNames, acc);
-                    CollectIdentifiers(arm.Body, fieldNames, acc);
-                }
-                break;
-            case LambdaExpr la: CollectIdentifiers(la.Body, fieldNames, acc); break;
-        }
+        var heads = new HashSet<string>(StringComparer.Ordinal);
+        FreeIdentifiers.CollectEvaluatedHeads(node, heads);
+        heads.IntersectWith(fieldNames);
+        return heads;
     }
 
     private static string CheckMessageLiteral(CheckClause check)

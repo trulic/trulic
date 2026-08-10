@@ -45,4 +45,7 @@
     <Content Include="../../examples/**/*.trulic" LinkBase="examples" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="../../stdlib/**/*.trulic" LinkBase="stdlib" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <Using Include="Trulic.Testing" />
+  </ItemGroup>
 </Project>

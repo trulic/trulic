@@ -84,13 +84,16 @@ public static class FunctionEmitter
     private static List<string> BuildParameterList(FunctionDecl decl, EmitContext? context)
     {
         var parameters = new List<string>();
-        var canHaveThis = decl.Kind != FunctionKind.Extern;
+        // The `this` modifier is not decided here: this site ASKS
+        // `EmitsAsExtensionMethod`, which owns the rule, so the signature this
+        // emits and the lowering `UfcsRewriter` chooses cannot state it
+        // differently (#658 one level up — see that method's remarks).
+        var emitsThis = EmitsAsExtensionMethod(decl, context);
         var isFirstParam = true;
         foreach (var p in decl.Params)
         {
             var paramType = CommonEmitter.ResolveType(p.Type, context);
-            var thisPrefix = isFirstParam && canHaveThis && IsEligibleForThisModifier(paramType)
-                ? "this " : "";
+            var thisPrefix = isFirstParam && emitsThis ? "this " : "";
             // #417: governance tags on the parameter (e.g. `@PII`) emit the
             // same attribute(s) as the equivalent field tags, so a host can
             // reflect over parameter-level governance exactly as it does over
@@ -379,16 +382,36 @@ public static class FunctionEmitter
     /// <c>contextual</c> callee over a primitive receiver neither lowered nor
     /// emitted as an extension method — CS1061 on an analysis-clean program
     /// (#658).
-    /// <para>Resolved without an <see cref="EmitContext"/>, which the caller
-    /// does not have. The context only qualifies USER type names; every type
-    /// the eligibility test names is a C# built-in, whose spelling the context
-    /// cannot change, so the two resolutions agree exactly where this answer
-    /// depends on them.</para>
+    /// <para>
+    /// <paramref name="context"/> is the emitter's, and it CHANGES THE ANSWER —
+    /// the earlier claim that it could not was wrong, and measurably so. A
+    /// trait resolves to its emitted interface only with a context
+    /// (<c>Billable</c> → <c>IBillable</c>, always eligible); without one the
+    /// bare name goes through the scalar table instead, so a trait whose name
+    /// shadows a built-in scalar — <c>trait Integer</c>, which the language
+    /// permits and <c>ModuleAnalysis.RebindsBuiltInName</c> exists to track —
+    /// resolves to <c>long</c> and is REFUSED. Measured on
+    /// <c>probes/658-trait-shadows-scalar/</c>: the emitted signature is
+    /// <c>ViaShadowed(this IInteger x, …)</c> while the context-free answer is
+    /// <see langword="false"/>.
+    /// </para>
+    /// <para>
+    /// The divergence is one-directional and the safe direction. Adding a
+    /// context can only move a name from the scalar table to an <c>I</c>-prefixed
+    /// interface, so the context-ful eligible set is a SUPERSET: this can
+    /// under-report but never over-report. Under-reporting costs
+    /// <c>UfcsRewriter</c> only a lowering it did not need — <c>F(x, …)</c>
+    /// instead of <c>x.F(…)</c>, both legal C# for an extension method — whereas
+    /// over-reporting would name an extension that was never emitted (CS1061,
+    /// #658). The rewriter has no <see cref="EmitContext"/> and so passes none;
+    /// <c>ExtensionReceiverCorrespondenceTests</c> pins both the agreement under
+    /// a context and the shape of the residual gap without one.
+    /// </para>
     /// </summary>
-    public static bool EmitsAsExtensionMethod(FunctionDecl decl) =>
+    public static bool EmitsAsExtensionMethod(FunctionDecl decl, EmitContext? context = null) =>
         decl.Kind != FunctionKind.Extern
         && decl.Params.Count > 0
-        && IsEligibleForThisModifier(CommonEmitter.ResolveType(decl.Params[0].Type));
+        && IsEligibleForThisModifier(CommonEmitter.ResolveType(decl.Params[0].Type, context));
 
     /// <summary>
     /// Returns <see langword="true"/> when <paramref name="resolvedCSharpType"/> is eligible
