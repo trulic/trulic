@@ -391,7 +391,7 @@ public static class FunctionEmitter
     /// shadows a built-in scalar — <c>trait Integer</c>, which the language
     /// permits and <c>ModuleAnalysis.RebindsBuiltInName</c> exists to track —
     /// resolves to <c>long</c> and is REFUSED. Measured on
-    /// <c>probes/trait-shadows-scalar/</c>: the emitted signature is
+    /// <c>probes/658-trait-shadows-scalar/</c>: the emitted signature is
     /// <c>ViaShadowed(this IInteger x, …)</c> while the context-free answer is
     /// <see langword="false"/>.
     /// </para>
@@ -404,8 +404,8 @@ public static class FunctionEmitter
     /// instead of <c>x.F(…)</c>, both legal C# for an extension method — whereas
     /// over-reporting would name an extension that was never emitted (CS1061,
     /// #658). The rewriter has no <see cref="EmitContext"/> and so passes none;
-    /// <c>ParserEmitterCheckPlacementTests</c> pins both the agreement under a
-    /// context and the shape of the residual gap without one.
+    /// <c>ExtensionReceiverCorrespondenceTests</c> pins both the agreement under
+    /// a context and the shape of the residual gap without one.
     /// </para>
     /// </summary>
     public static bool EmitsAsExtensionMethod(FunctionDecl decl, EmitContext? context = null) =>

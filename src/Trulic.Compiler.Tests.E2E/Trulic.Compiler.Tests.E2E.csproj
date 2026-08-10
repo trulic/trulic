@@ -40,4 +40,13 @@
     <Content Include="..\..\patterns\**\*.trulic" LinkBase="patterns" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="..\Trulic.Compiler.Tests\CodeGen\Snapshots\*.trulic" LinkBase="snapshots" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- Shared golden-file harness (one definition, linked into each test
+         project that needs it) so the UPDATE_GOLDENS contract and the drift
+         report live in one place. -->
+    <Compile Include="..\Trulic.Compiler.Tests\Testing\GoldenFile.cs" Link="Testing\GoldenFile.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <Using Include="Trulic.Testing" />
+  </ItemGroup>
 </Project>
