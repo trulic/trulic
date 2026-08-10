@@ -664,9 +664,10 @@ public static class ParserEmitter
     }
 
     /// <summary>
-    /// The shape/entity fields a check condition reads — the binder's one
-    /// referenced-names walk (<see cref="FreeIdentifiers.CollectHeads"/>),
-    /// narrowed to declared field names.
+    /// The shape/entity fields a check condition reads — the binder's
+    /// referenced-names walk restricted to EVALUATED positions
+    /// (<see cref="FreeIdentifiers.CollectEvaluatedHeads"/>), narrowed to
+    /// declared field names.
     /// <para>
     /// This placement decision must never UNDER-report. A field a check reads
     /// but this set omits lets <see cref="ClassifyChecks"/> call the check
@@ -680,22 +681,37 @@ public static class ParserEmitter
     /// only the subject <c>S</c> and lost <c>N</c> (#621).
     /// </para>
     /// <para>
-    /// Riding <see cref="AstWalk.Children"/> makes completeness structural
-    /// rather than enumerated: a node kind added to the shared traversal is
-    /// covered here with no edit, so the next statement-shaped construct in a
-    /// check clause (a <c>table</c>, a nested block) cannot reintroduce the
-    /// defect. Over-approximation — the walk ignores binder shadowing, so a
-    /// lambda parameter or match-arm binding that re-uses a field's name still
-    /// counts — is safe in this direction: a surplus name can only move a
-    /// check from inline placement to the deferred cross-field position after
-    /// every field, or add a redundant <c>__ok_</c> gate. It can never move a
-    /// check ahead of a local it reads.
+    /// Riding the shared traversal makes completeness structural rather than
+    /// enumerated: a node kind added to it is covered here with no edit, so
+    /// the next statement-shaped construct in a check clause (a <c>table</c>,
+    /// a nested block) cannot reintroduce the defect.
+    /// </para>
+    /// <para>
+    /// EVALUATED, not merely mentioned. Replacing a hand-rolled walk with the
+    /// shared one widens in both directions, and the pattern edges are the
+    /// other one: the walk this replaced visited a match's subject, guards and
+    /// arm bodies but never <c>arm.Pattern</c>, so riding
+    /// <see cref="AstWalk.Children"/> would newly count a payload binder
+    /// (<c>Active(Level) =&gt; true</c>) as a read of a field named
+    /// <c>Level</c>. That is over-approximation on the SAFE side for
+    /// placement — a surplus name can only defer a check past every field it
+    /// names, never move it ahead of a local it reads — but it is wrong about
+    /// the emitted error's path and draft gating, and today it is invisible
+    /// only because <c>MatchBindingShadowRenamer</c> happens to have renamed
+    /// exactly the colliding binders before this runs. Depending on another
+    /// pass's incidental output is not an invariant anyone stated or gated,
+    /// so this asks the evaluated walk and owns the answer outright.
+    /// </para>
+    /// <para>
+    /// The remaining over-approximation is deliberate and safe: the walk still
+    /// ignores binder SHADOWING, so a lambda parameter re-using a field's name
+    /// counts as a read. That can only defer a check further, never advance it.
     /// </para>
     /// </summary>
     private static HashSet<string> ReferencedFields(AstNode node, HashSet<string> fieldNames)
     {
         var heads = new HashSet<string>(StringComparer.Ordinal);
-        FreeIdentifiers.CollectHeads(node, heads);
+        FreeIdentifiers.CollectEvaluatedHeads(node, heads);
         heads.IntersectWith(fieldNames);
         return heads;
     }

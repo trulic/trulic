@@ -134,4 +134,105 @@ pure F(ns: List<Integer>, n: Integer): List<Integer> {
         // ...while a name the rest of the root DOES mention is still seen.
         Assert.True(FreeIdentifiers.ReferencesNameOutside(root, match, "ns"));
     }
+
+    /// <summary>
+    /// The two collectors differ exactly on PATTERN edges, and the difference
+    /// is the point: `Active(Level) =>` mentions `Level` and evaluates nothing
+    /// named `Level`. `CollectHeads` is the over-approximate "mentioned
+    /// anywhere" walk and must see it; `CollectEvaluatedHeads` answers "what
+    /// does this read" and must not.
+    /// <para>
+    /// Pinned on the BINDER rather than only through the emitter, because
+    /// end-to-end the difference is currently masked: by the time
+    /// <c>ParserEmitter</c> runs, <c>MatchBindingShadowRenamer</c> has already
+    /// renamed a binder that collides with a field to <c>__arm0_Level</c>. So
+    /// the emitted text agrees under either walk today, and a pin that only
+    /// looked at emitted text could not go red — it would certify the wrong
+    /// walk for as long as that incidental masking held.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void PatternBinder_IsMentioned_ButNotEvaluated()
+    {
+        var (_, match) = ParseBody(@"
+module Test.FreeEval
+
+union Status {
+  Draft
+  Active(Level: Integer)
+}
+
+pure F(s: Status): Boolean {
+  return match s {
+    Active(Level) => true,
+    _ => false,
+  };
+}
+");
+        var mentioned = new HashSet<string>(StringComparer.Ordinal);
+        FreeIdentifiers.CollectHeads(match, mentioned);
+
+        var evaluated = new HashSet<string>(StringComparer.Ordinal);
+        FreeIdentifiers.CollectEvaluatedHeads(match, evaluated);
+
+        Assert.Contains("Level", mentioned);
+        Assert.DoesNotContain("Level", evaluated);
+
+        // The subject is EVALUATED, so it must survive the restriction —
+        // otherwise "excludes patterns" could be satisfied by a walk that
+        // simply stopped at the match.
+        Assert.Contains("s", mentioned);
+        Assert.Contains("s", evaluated);
+    }
+
+    /// <summary>
+    /// The same separation for a decision table: <c>row.Patterns</c> is a
+    /// pattern edge, <c>row.Result</c> and the input vars are evaluated.
+    /// </summary>
+    [Fact]
+    public void TableRowPattern_IsMentioned_ButNotEvaluated()
+    {
+        var module = TrulicParser.Parse(@"
+module Test.FreeEvalTable
+
+union Tier {
+  Gold
+  Silver
+}
+
+pure Rate(t: Tier, bonus: Decimal): Decimal {
+  return table (t) {
+    (Gold) => bonus
+    (Silver) => 0.00
+  };
+}
+");
+        var fn = module.Declarations.OfType<FunctionDecl>().Single();
+        var table = FindTable(fn.Body!);
+        Assert.NotNull(table);
+
+        var mentioned = new HashSet<string>(StringComparer.Ordinal);
+        FreeIdentifiers.CollectHeads(table!, mentioned);
+
+        var evaluated = new HashSet<string>(StringComparer.Ordinal);
+        FreeIdentifiers.CollectEvaluatedHeads(table!, evaluated);
+
+        // The input var and the row RESULT are read under both walks.
+        Assert.Contains("t", evaluated);
+        Assert.Contains("bonus", evaluated);
+        // A row pattern is matched against, never evaluated.
+        Assert.Contains("Gold", mentioned);
+        Assert.DoesNotContain("Gold", evaluated);
+    }
+
+    private static TableExpr? FindTable(AstNode node)
+    {
+        if (node is TableExpr t) return t;
+        foreach (var child in AstWalk.Children(node))
+        {
+            var found = FindTable(child);
+            if (found is not null) return found;
+        }
+        return null;
+    }
 }
