@@ -759,33 +759,37 @@ internal static class VariantDomains
     /// the alias just followed (#620), ending after the first non-alias base
     /// (included) — or wherever a cycle or an unresolvable hop stops the walk,
     /// with the chain reported as far as it went. Each entry carries the base's
-    /// <see cref="TypeRef"/> and the module that declares the base TYPE when
-    /// the scope being asked binds one (null for built-ins).
+    /// <see cref="TypeRef"/> and the SCOPE it resolves in — the module that
+    /// declared the alias whose base it is — so a consumer can resolve every
+    /// component of the TypeRef (nested type arguments included) exactly where
+    /// the author wrote it, via <see cref="TypeDeclaringModule"/>.
     /// <para>
     /// Consumed by the alias-struct emitter (#641): C# never chains two
     /// user-defined conversions, so <c>type Public: Mid</c> over
     /// <c>type Mid: Status</c> converts <c>Status → Mid</c> and
     /// <c>Mid → Public</c> but not <c>Status → Public</c>. The emitter closes
     /// that gap with one conversion per chain entry, and needs each entry's
-    /// declaring module to namespace-qualify a hop the emitting module never
-    /// imported.
+    /// owner scope to namespace-qualify components the emitting module never
+    /// imported — head-only declaring-module reporting was measured wrong in
+    /// both round-2 faces (a bare foreign head bound a same-named local type;
+    /// a built-in generic head left its foreign ARGUMENT unqualified).
     /// </para>
     /// </summary>
-    internal static IReadOnlyList<(TypeRef Base, ModuleDecl? BaseDeclaringModule)> AliasBaseChain(
+    internal static IReadOnlyList<(TypeRef Base, ModuleDecl Scope)> AliasBaseChain(
         string aliasName,
         ModuleDecl declaringModule,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup)
     {
-        var chain = new List<(TypeRef, ModuleDecl?)>();
+        var chain = new List<(TypeRef, ModuleDecl)>();
 
         (object? Domain, TypeRef? AliasBase, string? DeclaringModule) Step(ModuleDecl scope, string name)
         {
             if (VisibleAlias(scope, name, moduleLookup) is not { } alias)
                 return (null, null, null);
             // The base resolves in the scope of the module that DECLARED the
-            // alias just followed; record which module declares the base type
-            // there so an emitter can spell it from anywhere.
-            chain.Add((alias.Base, TypeDeclaringModule(alias.Declaring, alias.Base.Name, moduleLookup)));
+            // alias just followed; record that scope so a consumer can resolve
+            // every component of the TypeRef where the author wrote it.
+            chain.Add((alias.Base, alias.Declaring));
             return (null, alias.Base, alias.Declaring.Name);
         }
 

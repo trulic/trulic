@@ -159,26 +159,32 @@ public static class CSharpEmitter
         // constructible from its chain's end at any call seam (verify-row
         // inputs, function arguments, field initializers). The chain comes
         // from the alias owner's walk — termination and scope continuation are
-        // its rules, not re-derived here — and a hop's type is spelled through
-        // its declaring module's resolved namespace when that differs from
-        // this module's, since a hidden hop's module may have no using.
+        // its rules, not re-derived here — and EVERY user-typed component of a
+        // hop's TypeRef (head and nested type arguments alike) is resolved in
+        // the hop's OWNER scope and spelled `global::`-qualified unless it
+        // lands in this module's own namespace. Never bare-through-a-using: a
+        // using is not a binding — a same-named local declaration outranks it
+        // and silently changes which type the conversion converts (round 2,
+        // measured CS0030); and a built-in generic head reports no declaring
+        // module while its foreign ARGUMENT still needs the owner's answer
+        // (measured CS0246).
         var aliasChainLookup = lookupForNamespaces
             ?? BuildModuleLookup([module]);
         foreach (var decl in types)
         {
             var chainTypes = VariantDomains.AliasBaseChain(decl.Name, module, aliasChainLookup)
                 .Skip(1)
-                .Select(hop =>
+                .Select(hop => CommonEmitter.ResolveType(hop.Base, context: null, head =>
                 {
-                    var spelled = CommonEmitter.ResolveType(hop.Base);
-                    if (hop.BaseDeclaringModule is null)
-                        return spelled;
-                    var hopNs = EmitNamespaceResolver.Resolve(hop.BaseDeclaringModule, config);
-                    return string.Equals(hopNs, ns, StringComparison.Ordinal)
-                        || importNamespaces.Contains(hopNs, StringComparer.Ordinal)
-                        ? spelled
-                        : $"global::{hopNs}.{spelled}";
-                })
+                    var declaring = VariantDomains.TypeDeclaringModule(
+                        hop.Scope, head, aliasChainLookup);
+                    if (declaring is null)
+                        return null; // built-in (or unresolvable): standard mapping
+                    var headNs = EmitNamespaceResolver.Resolve(declaring, config);
+                    return string.Equals(headNs, ns, StringComparison.Ordinal)
+                        ? null // local: today's bare spelling, byte-identical
+                        : $"global::{headNs}.{head}";
+                }))
                 .ToList();
             var body = TypeEmitter.Emit(
                 decl, parserRegistry, DocChecks(sourceChecks, decl.Name), chainTypes);
