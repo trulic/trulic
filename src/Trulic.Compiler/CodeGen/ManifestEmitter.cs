@@ -99,6 +99,14 @@ public static class ManifestEmitter
         // parameter's declared type through the same EmitCoerced. Local only;
         // see the registry's own remarks.
         ExpressionEmitter.SetAliasBases(ExpressionEmitter.BuildAliasBases([module]));
+        // Declared parameter types of every visible callable, so a call NESTED
+        // inside a verify input/expected expression coerces its own arguments
+        // exactly as the row's top-level inputs are coerced (an
+        // all-integer-literal list against a List<Int32> parameter must pin
+        // the declared element width, not EmitList's untargeted long).
+        ExpressionEmitter.SetCalleeParams(ExpressionEmitter.BuildCalleeParams(
+            importedModules.Prepend(module)
+                .SelectMany(m => m.Declarations.OfType<FunctionDecl>())));
         // ADR-0013: named-record variant construction lowers to the emitted
         // factory call; register every visible union/error variant — via the
         // variant-domain owner (#613), so an error's effective variants (extern

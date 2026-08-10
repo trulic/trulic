@@ -40,7 +40,8 @@ public static class CSharpEmitter
         IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null,
         HashSet<string>? eventUnionNames = null,
         TrulicProjectConfig? config = null,
-        string? sourceFile = null)
+        string? sourceFile = null,
+        IReadOnlyDictionary<(string Module, string Function), bool>? calleeEmits = null)
     {
         // Deterministic per-emit temp naming (`__seqN`) — reset so golden output
         // does not depend on how many emits ran earlier on this thread (#465).
@@ -62,7 +63,13 @@ public static class CSharpEmitter
             moduleLookup: lookupForNamespaces,
             importedFunctionClasses: importedFunctionClasses,
             aliasQualifiedFunctionClasses: aliasQualifiedFunctionClasses,
-            csharpEmission: true);
+            csharpEmission: true,
+            // Precomputed by the whole-project orchestrator: the fallback runs
+            // BuildCalleeEmits over the module set — an InferEmits per module —
+            // which is project-wide work in a per-module method
+            // (ProjectWideWorkPlacementTests). Single-module callers (tests,
+            // snapshot harnesses) pass no set, so their fallback stays cheap.
+            calleeEmits: calleeEmits);
         // #596: a match-arm / table-row payload binding may legally shadow an
         // enclosing binding in Trulic, but a C# pattern variable cannot shadow
         // an enclosing local (CS0136) — rename the colliding binders for this
@@ -114,6 +121,19 @@ public static class CSharpEmitter
         // to exactly what the unqualified spelling lowers to.
         ExpressionEmitter.SetImportedTypesByQualifier(
             ExpressionEmitter.BuildImportedTypesByQualifier(module, lookupForNamespaces));
+        // Declared parameter types of every callable in view, so a body call's
+        // arguments are coerced to the callee's declared types through the
+        // same EmitCoerced path verify inputs use — an all-integer-literal
+        // list against a List<Int32> parameter must pin the declared element
+        // width, not EmitList's untargeted long (CS1503). Registered before
+        // the entity/transition emission below: transition arrows and
+        // projection handlers make the same calls function bodies do. The
+        // visibility walk is the one the capability registry uses, handed the
+        // lookup this method already computed.
+        ExpressionEmitter.SetCalleeParams(ExpressionEmitter.BuildCalleeParams(
+            UfcsRewriter.VisibleDeclarations(module, allModules, lookupForNamespaces)
+                .Select(v => v.Decl)
+                .OfType<FunctionDecl>()));
 
         // The emit namespace (#306, ADR-0006): file-level `namespace` clause,
         // else trulic.json namespace_prefix, else the module name unchanged.

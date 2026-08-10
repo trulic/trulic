@@ -424,6 +424,7 @@ public static class ExpressionEmitter
         _importedTypesByQualifier = null;
         _calleeCapabilities = null;
         _enclosingCapabilities = null;
+        _calleeParams = null;
         _aliasBases = null;
     }
 
@@ -485,6 +486,42 @@ public static class ExpressionEmitter
     {
         _calleeCapabilities = calleeCapabilities;
         _enclosingCapabilities = enclosingCapabilities;
+    }
+
+    /// <summary>
+    /// The declared parameter list of every callable in view, keyed by name —
+    /// the coercion targets for a body call's arguments. A call argument used
+    /// to be emitted through the untargeted <see cref="Emit"/>, so an
+    /// all-integer-literal list took <see cref="EmitList"/>'s <c>long</c> pin
+    /// against a <c>List&lt;Int32&gt;</c> parameter (CS1503 on an
+    /// analysis-clean program); the declared type routes it through the SAME
+    /// <see cref="EmitCoerced"/> targeted path a verify row's inputs and a
+    /// construct's fields already use. First declaration wins on a name
+    /// collision, matching <see cref="_calleeCapabilities"/> — two same-named
+    /// visible functions are already TRULIC2003 before emit.
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<string, IReadOnlyList<Ast.ParamDecl>>? _calleeParams;
+
+    /// <summary>Sets (or clears) the callee parameter registry used to coerce
+    /// call arguments to the callee's declared parameter types.</summary>
+    public static void SetCalleeParams(
+        IReadOnlyDictionary<string, IReadOnlyList<Ast.ParamDecl>>? calleeParams) =>
+        _calleeParams = calleeParams;
+
+    /// <summary>Builds the callee parameter registry from every function in
+    /// <paramref name="scope"/> (the module first, then its imports),
+    /// first-declaration-wins.</summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<Ast.ParamDecl>> BuildCalleeParams(
+        IEnumerable<Ast.FunctionDecl> scope)
+    {
+        var map = new Dictionary<string, IReadOnlyList<Ast.ParamDecl>>(StringComparer.Ordinal);
+        foreach (var fn in scope)
+        {
+            if (!map.ContainsKey(fn.Name))
+                map[fn.Name] = fn.Params;
+        }
+        return map;
     }
 
     /// <summary>
@@ -1456,6 +1493,30 @@ public static class ExpressionEmitter
         };
         if (calleeName is not null)
         {
+            // Coerce each written argument to the callee's DECLARED parameter
+            // type — the same EmitCoerced targeted path a verify row's inputs
+            // and a construct's fields use, so an all-integer-literal list
+            // against a List<Int32>/List<Decimal> parameter pins the declared
+            // element width instead of EmitList's untargeted long (CS1503).
+            // Positively determined only: the callee must be in the visible
+            // registry, the target must not be a variant construction (same
+            // owner-resolved guard the capability threading uses — a factory
+            // argument's type is the VARIANT's business, handled by its own
+            // lowering), and an argument past the declared arity keeps the
+            // untargeted emit. An unlowered UFCS spelling (`s.Read(x)`, a
+            // member-access target) maps its written arguments one parameter
+            // over — the receiver IS params[0].
+            if (_calleeParams is not null
+                && _calleeParams.TryGetValue(calleeName, out var declaredParams)
+                && !(_variantCalls is not null && _variantCalls.IsVariantConstruction(call.Target)))
+            {
+                var offset = call.Target is MemberAccessExpr ? 1 : 0;
+                args = string.Join(", ", call.Arguments.Select((a, i) =>
+                    i + offset < declaredParams.Count
+                        ? EmitCoerced(a, declaredParams[i + offset].Type)
+                        : Emit(a)));
+            }
+
             var capabilities = CapabilityArgumentsFor(call.Target, calleeName);
             if (capabilities.Count > 0)
             {
