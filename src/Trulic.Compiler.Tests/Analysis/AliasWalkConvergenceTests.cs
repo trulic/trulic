@@ -138,9 +138,14 @@ public class AliasWalkConvergenceTests
                 (2, "TRULIC2099's target side: one walk in the current module's scope, one in a "
                     + "dependency's, both handing off per hop"),
             ["src/Trulic.Compiler/Analysis/UfcsRewriter.cs"] =
-                (2, "code gen: the match/table subject's variant domain, and the primitive-alias "
-                    + "unwrap DEPTH (same walk, domain never resolved — that is why the hop "
-                    + "count is reported even when nothing resolves)"),
+                (1, "code gen: ONE walk, and it runs at index-build time. BuildVisibleAliasIndex "
+                    + "unfolds each visible chain once — per link, in the scope of the module that "
+                    + "declared that link — and records the end and the hop count on the entry, so "
+                    + "the subject's variant domain and the primitive-alias unwrap DEPTH are both "
+                    + "LOOKUPS afterwards rather than two more walks. It fell from 2 to 1 in #638: "
+                    + "the pass supplies only what is genuinely its own, an emitter-side scope "
+                    + "built from declarations with poison-on-conflict, and resolves no TDomain at "
+                    + "all — the answer is the chain's end, captured per hop"),
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
                 (2, "exhaustiveness: the no-module-set fallback that walks a subject's alias "
                     + "chain to its base name. Routed here in round 20 for TERMINATION, and in "
@@ -204,11 +209,16 @@ public class AliasWalkConvergenceTests
                     + "ResolveContainerShape, whose destination is a type carrying TYPE ARGUMENTS, "
                     + "not a variant domain"),
             ["src/Trulic.Compiler/Analysis/UfcsRewriter.cs"] =
-                (2, 4, "routes through the owner; its own remaining walk reports the primitive-alias "
-                    + "unwrap DEPTH and never resolves a domain. The fourth domain lookup is "
-                    + "VariantValueUnionType's single-hop DomainOf — a variant-VALUE head "
-                    + "(`Channel.RowFailure`) is checked against the visible domain index "
-                    + "directly and never walks an alias chain (an alias-named head declines)"),
+                (3, 5, "routes its ONE walk through the owner and keeps none of its own. The three "
+                    + "BaseType mentions are not traversals: two build a single scope level "
+                    + "(BuildAliasScope's visible map and its poison-on-conflict comparison) and "
+                    + "one binds `value` in an alias check clause. Of the five domain lookups, "
+                    + "three are unrelated to aliases (a variant payload's type, the construction "
+                    + "position's owner segment, and VariantValueUnionType's single-hop DomainOf — "
+                    + "a variant-VALUE head like `Channel.RowFailure` is checked against the "
+                    + "visible domain index directly and never walks a chain; an alias-named head "
+                    + "declines) and two are the chain's ENDPOINTS — the direct union hit, and the "
+                    + "terminal name resolved in AliasEntry.UltimateOwner's scope"),
             ["src/Trulic.Compiler/Analysis/TransitionAnalyzer.cs"] =
                 (2, 6, "routes the union half of ResolveSubjectDomain through the owner; its two "
                     + "remaining walks — the no-module-set exhaustiveness fallback and the "
@@ -224,9 +234,6 @@ public class AliasWalkConvergenceTests
             ["src/Trulic.Compiler/CodeGen/CrossModuleGraph.cs"] =
                 (1, 1, "alias mentions are declaration-kind switch arms collecting exported names; "
                     + "the domain lookup is a single DomainOf per declaration, with no chain"),
-            ["src/Trulic.Compiler/CodeGen/ManifestEmitter.cs"] =
-                (1, 1, "alias mentions are an emitted-name index; the domain lookup is a single "
-                    + "BuildIndex(...).DomainOf for one union name"),
             ["src/Trulic.Compiler/Analysis/UndefinedReferenceAnalyzer.cs"] =
                 (1, 1, "two SEPARATE questions in one file, and neither walks a chain: the alias "
                     + "mention is ONE hop off each VISIBLE alias (the first base is spellable "
@@ -237,6 +244,12 @@ public class AliasWalkConvergenceTests
                     + "The domain lookup is a single DomainOf per entry building the "
                     + "known-variant-name set"),
         };
+
+    // `ManifestEmitter.cs` was listed here for one `.BaseType` mention beside
+    // one domain lookup. The mention is gone: the emitter-side alias walk is
+    // now `ExpressionEmitter.AliasChain` alone (#645), which the manifest asks
+    // rather than rebuilding — so the file no longer does both, and the gate
+    // retires its own entry rather than keeping a stale exception.
 
     private static readonly Regex OwnerCall = new(
         @"ResolveThroughAliases\s*<", RegexOptions.Compiled);

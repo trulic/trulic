@@ -1272,6 +1272,7 @@ public sealed partial class TypeChecker
     private sealed record Aggregate(IReadOnlyList<FieldDecl> Fields, ModuleDecl Owner);
 
     private Dictionary<AstNode, OriginScope>? _originScopes;
+    private IReadOnlyDictionary<string, ModuleDecl>? _allModuleLookup;
 
     private OriginScope OriginScopeOf(ModuleDecl origin)
     {
@@ -1289,7 +1290,13 @@ public sealed partial class TypeChecker
             new HashSet<string>(StringComparer.Ordinal));
         _originScopes[origin] = placeholder;
 
-        var domains = VariantDomains.BuildIndex(origin, _allModules);
+        // The lookup over the project is built once for this checker and reused
+        // by every origin scope: rebuilding it here is a whole-project build run
+        // once per module (#602 review round 28).
+        _allModuleLookup ??= _allModules is not null
+            ? UfcsRewriter.BuildModuleLookup(_allModules)
+            : null;
+        var domains = VariantDomains.BuildIndex(origin, _allModules, _allModuleLookup);
 
         // The base TYPE REF, not its name: an alias may rename a CONTAINER
         // (`type Amounts: List<Status>`), and dropping the type arguments here

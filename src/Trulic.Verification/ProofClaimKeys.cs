@@ -59,6 +59,8 @@ public static class ProofClaimKeys
         ArgumentNullException.ThrowIfNull(modulePaths);
 
         var targetHashes = LogicHasher.ComputeTargetHashes(modules);
+        // Once per project, not once per module (ProjectWideWorkPlacementTests).
+        var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
         var result = new Dictionary<ulong, ClaimIdentity>();
 
         for (int i = 0; i < modules.Count; i++)
@@ -68,8 +70,7 @@ public static class ProofClaimKeys
             // non-leading `it(...)` row is stored under during verify matches the
             // one `proof status` reconciles against (else a fresh claim reads as
             // stale/uncached).
-            var module = UfcsRewriter.RewriteModule(
-                SubjectApplicationLowerer.LowerModuleForProperties(modules[i]));
+            var module = Normalize(modules, i, calleeEmits);
             var sourceFile = i < modulePaths.Count ? modulePaths[i] : "";
 
             foreach (var fn in module.Declarations.OfType<FunctionDecl>())
@@ -92,6 +93,48 @@ public static class ProofClaimKeys
         }
 
         return result;
+    }
+
+    /// <summary>
+    /// The ONE normalization a proof/conjecture claim is keyed on: lower the
+    /// subject keyword <c>it</c> (ADR-0012), then lower UFCS against the
+    /// module's import CLOSURE. Both the key builder above and
+    /// <c>ProofConjectureDispatcher</c> call this rather than each spelling it,
+    /// because a claim key computed from a differently-lowered tree reads as
+    /// stale on every run — "must match" enforced by construction instead of by
+    /// comment.
+    /// <para>
+    /// The closure is not optional. A module-local rewrite starves the alias
+    /// index and the variant domains, so a proof row over an imported alias or
+    /// union lowers differently from the program the runtime executes (#638
+    /// review G1, same class); the scope substitutes the LOWERED module for its
+    /// original so the two halves agree.
+    /// </para>
+    /// </summary>
+    /// <param name="calleeEmits">
+    /// The emitted-shape oracle over <paramref name="modules"/>, built ONCE by
+    /// the caller's loop — `it`-lowering neither adds nor removes an
+    /// <c>emit</c>, so the map is the same for every index, and letting the
+    /// rewrite rebuild it per module is a whole-project inference in a
+    /// per-module method (ProjectWideWorkPlacementTests).
+    /// </param>
+    internal static ModuleDecl Normalize(
+        IReadOnlyList<ModuleDecl> modules,
+        int index,
+        IReadOnlyDictionary<(string Module, string Function), bool> calleeEmits)
+    {
+        var lowered = SubjectApplicationLowerer.LowerModuleForProperties(modules[index]);
+        // One pass for both: the scope and the lookup over it are built by the
+        // same walk, so this per-module method makes ONE traversal of the module
+        // set rather than two. The first-wins rule stays the owner's — see
+        // `BuildSubstitutedScope`, which sits beside `BuildModuleLookup` and is
+        // pinned against it.
+        var (scope, lookup) = UfcsRewriter.BuildSubstitutedScope(modules, index, lowered);
+        return UfcsRewriter.RewriteModule(
+            lowered,
+            allModules: scope,
+            moduleLookup: lookup,
+            calleeEmits: calleeEmits);
     }
 
     // Mirror ProofConjectureDispatcher.Sanitize so reconstructed entry names

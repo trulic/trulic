@@ -1,0 +1,6 @@
+module Probe.LibA
+
+union ShapeA {
+  Rect(W: Integer, H: Integer)
+  Dot
+}

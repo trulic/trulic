@@ -8,6 +8,14 @@ module Probe.Emitting
 // `Relay` pins that the TRANSITIVE case (no `emit` in its own body) wraps
 // identically, which is why the poison reads the inferred-emits map codegen
 // consumes rather than looking for `emit` statements.
+//
+// The fingerprint is CS0029 + CS0103, not CS0029 + CS8121: the arms emit BARE.
+// Both owners refuse to read this call as its declared `Status` — the
+// call-return index poisons the spelling, and the rewrite's `CallResultType`
+// declines a wrapper rather than annotating it as its success type — so no
+// subject domain resolves and the patterns are never qualified to
+// `Status.Variants.Draft`. That agreement is the point; which Roslyn error an
+// already-illegal program lands on is not. #669 is unchanged and still open.
 
 union Ping {
   Pinged(N: Integer)

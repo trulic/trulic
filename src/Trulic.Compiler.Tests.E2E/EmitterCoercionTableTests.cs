@@ -47,6 +47,18 @@ public class EmitterCoercionTableTests
 
     private static readonly CoercionRow[] Table =
     [
+        new("alias chain (2+ hops)", "any value", "declined",
+            "the hops are spelled out around whatever the value lowers to; the "
+            + "chain is a property of the TARGET, and a variant reference in it "
+            + "is refused by the row its terminal type selects",
+            Module: """
+                type Bit: Boolean
+                type Flag: Bit
+
+                pure F(flag: Flag): Integer {
+                  return 1;
+                }
+                """),
         new("Uuid / DateTime / Date / Time", "string literal", "declined",
             "a string literal is not a variant reference; the target is not a union"),
         new("any T", "untyped None", "declined",
@@ -167,10 +179,15 @@ public class EmitterCoercionTableTests
         // than a property pattern; count it by its case labels.
         foreach (Match m in Regex.Matches(body, @"case ""(?<n>Uuid|DateTime|Date|Time)"":"))
             names.Add(m.Groups["n"].Value);
+        // The alias-chain row keys on the target's alias CHAIN rather than on
+        // any one name (#645), so it has no `Name:` test to find; derive it
+        // from the walk it calls.
+        if (Regex.IsMatch(body, @"AliasChain\(targetType\)"))
+            names.Add("AliasChain");
 
         var enumerated = new SortedSet<string>(
             ["Uuid", "DateTime", "Date", "Time", "Bytes", "List", "Option",
-             "Integer", "Int64", "Int32", "Decimal"], StringComparer.Ordinal);
+             "Integer", "Int64", "Int32", "Decimal", "AliasChain"], StringComparer.Ordinal);
 
         Assert.True(names.SetEquals(enumerated),
             "ExpressionEmitter.EmitCoerced coerces target shapes {" + string.Join(", ", names) +

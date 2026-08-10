@@ -26,9 +26,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <para>
 /// The <c>CS1503</c> was the two-hop construction limit (#630): C# does not
 /// chain user-defined implicit conversions, so the verify manifest could not
-/// build the subject. Fixed in #641's round — each alias struct now emits one
-/// conversion per deeper chain type (owner-walked), so the id set is EMPTY at
-/// every length. The <c>CS0103</c> was the regression — a program that passed
+/// build the subject. Closed from both ends: <c>EmitCoerced</c> writes the
+/// chain's hops out at the coercing positions (#645) — an alias chain over a
+/// UNION is the same relation as one over a primitive — and each alias struct
+/// now emits one conversion per deeper chain type (owner-walked, #641), so the
+/// id set is EMPTY at every length. The <c>CS0103</c> was the regression — a
+/// program that passed
 /// <c>compile check</c> and emitted C# that does not compile, which is the exact
 /// invariant this suite exists to protect. A depth limit is defensible; silently
 /// miscompiling past it is not, so the cap is gone and termination rests on

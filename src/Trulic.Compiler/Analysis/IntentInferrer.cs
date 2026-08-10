@@ -1,3 +1,4 @@
+using Trulic.Compiler.Analysis.Binding;
 using Trulic.Compiler.Ast;
 
 namespace Trulic.Compiler.Analysis;
@@ -126,28 +127,79 @@ public static class IntentInferrer
     /// <summary>
     /// Returns a map of function name → inferred emit type name for all
     /// functions in the module that directly or transitively emit events.
+    /// <para>
+    /// <paramref name="moduleLookup"/> is the module-name lookup over
+    /// <paramref name="allModules"/> when the caller already has one. Omitting
+    /// it is correct but rebuilds the lookup on every call, which is a
+    /// whole-project build run once per module when the caller loops
+    /// (#602).
+    /// </para>
     /// </summary>
     public static IReadOnlyDictionary<string, string> InferEmits(
-        ModuleDecl module, IReadOnlyList<ModuleDecl>? allModules = null)
+        ModuleDecl module,
+        IReadOnlyList<ModuleDecl>? allModules = null,
+        IReadOnlyDictionary<string, ModuleDecl>? moduleLookup = null)
     {
         var functions = module.Declarations.OfType<FunctionDecl>().ToList();
 
-        // Build a lookup of all known functions (current module + imported modules)
-        // so transitive inference can resolve calls to imported emitting functions
-        var allFunctions = new List<FunctionDecl>(functions);
-        if (allModules is not null)
-        {
-            foreach (var m in allModules)
-                foreach (var f in m.Declarations.OfType<FunctionDecl>())
-                    allFunctions.Add(f);
-        }
+        // The callee index is keyed by SIMPLE NAME, so its scope decides which
+        // `Ready` a call named `Ready` resolves to, and that scope is fixed
+        // HERE rather than at the three call sites — so they agree by
+        // construction instead of by comment. An emitting function in a module
+        // the caller does not import must not claim a same-named call in it:
+        // an unimported `Far.Ready` otherwise turns `App.Caller`'s emitted
+        // signature from `bool` into `DomainOutcome<bool>` (#602).
+        //
+        // Visibility is `UfcsRewriter.VisibleDeclarations` — the one walk
+        // behind the field index, the alias scope and this one — because it
+        // honours each import's TYPE LIST. A walk that narrowed to module NAMES
+        // would let `import Lib { Status }` admit every function in `Lib`, so a
+        // hidden emitting `Ready` overwrites the local one.
+        var allFunctions = UfcsRewriter.VisibleDeclarations(module, allModules, moduleLookup)
+            .Select(v => v.Decl)
+            .OfType<FunctionDecl>()
+            .ToList();
 
-        // Collect known union type names for validation
-        var unionNames = new HashSet<string>();
-        unionNames.UnionWith(module.Declarations.OfType<UnionDecl>().Select(u => u.Name));
-        if (allModules is not null)
-            foreach (var m in allModules)
-                unionNames.UnionWith(m.Declarations.OfType<UnionDecl>().Select(u => u.Name));
+        // A dotted target is a call exactly when its head is not a variant
+        // domain — `Status.Ready(1)` constructs, it does not call. `BuildIndex`
+        // applies the import filter itself, so it is given the raw set rather
+        // than a pre-narrowed one: two filters over one question is how an index
+        // ends up answering neither.
+        var domains = VariantDomains.BuildIndex(module, allModules, moduleLookup);
+
+        // NOT `BoundNames.OfModule`. That set is the module-wide
+        // over-approximation — every binding anywhere in the module — and
+        // AGENTS.md sends qualified-name consumers to it because for the
+        // emitter's import-qualifier strip, DECLINING means leaving the path
+        // alone, which is conservative. Here the decline branch reports a CALL
+        // EDGE, which is a positive claim about the emits graph, so an
+        // over-approximate input turns every collision into a wrong answer: a
+        // shape field named `App`, in module `App`, otherwise makes
+        // `App.Status.Ready(n)` in an unrelated function emit
+        // `DomainOutcome<Status>` (#602). Same rule, same mechanism, opposite
+        // safety.
+        // The DECLARATION/SCOPE tier, not the whole analysis. Indexing a call's
+        // return type asks this very method for the emitted-shape oracle, so
+        // building the full analysis here closes an unbounded recursion —
+        // measured as a stack overflow inside the source generator, on any
+        // module, when #640's call-return index met this call. It is a
+        // LAYERING, not an information cycle: the only thing read below is
+        // `BoundSites.BindersUnder`, which is type-independent (a `let`'s name
+        // is bound before its type is inferred; an arm's binders are
+        // syntactic), so the tier that omits call return types answers this
+        // question identically. Pinned by `BinderTierIndependenceTests` in both
+        // directions rather than asserted here.
+        //
+        // The FULL module set, not `[module]`. The single-module overload
+        // reports a legally-imported sibling's `entity`/`shape` as undeclared —
+        // its own doc names that hazard — and `allModules` is already in hand
+        // eight lines above.
+        var analysis = ModuleAnalysis.BuildWithoutCallReturnTypes(
+            module, allModules ?? new[] { module });
+
+        // Qualifiers a variant construction may legally carry. The SAME helper
+        // the pattern position reads, so the two cannot answer differently.
+        var moduleQualifiers = UfcsRewriter.ModuleQualifiers(module);
 
         // Phase 1: Direct inference — find all emit statements in each function body
         var directEmits = new Dictionary<string, string>();
@@ -157,9 +209,19 @@ public static class IntentInferrer
             var emitTypes = FindAllDirectEmitTypes(func.Body);
             if (emitTypes.Count == 0) continue;
 
-            // Use the first valid union type; multiple distinct types would be
-            // a semantic error caught elsewhere
-            var validType = emitTypes.FirstOrDefault(t => unionNames.Contains(t))
+            // Use the first visible union type; multiple distinct types would
+            // be a semantic error caught elsewhere.
+            //
+            // Asked of `VariantDomains`, the single owner of "does this variant
+            // domain exist and can this module see it". Reading `UnionDecl`s
+            // out of `VisibleDeclarations` could not answer it: that walk
+            // filters imported declarations through
+            // `UfcsRewriter.DeclaredName`, which returns null for every
+            // variant-carrying kind by design, so `import Lib { Status }` made
+            // an imported union invisible here while an unfiltered
+            // `import Lib` did not. `IsError` keeps the question to unions —
+            // an error domain is not an emit target.
+            var validType = emitTypes.FirstOrDefault(t => domains.DomainOf(t) is { IsError: false })
                             ?? emitTypes.First();
             directEmits[func.Name] = validType;
         }
@@ -171,15 +233,29 @@ public static class IntentInferrer
             if (functions.Any(f => f.Name == kvp.Key))
                 result[kvp.Key] = kvp.Value;
 
+        // Memoised by POSITION, and computed at most once per function. The
+        // binders of a function do not change as the fixed point iterates, but
+        // `FunctionBinders` is a full `BoundSites` walk over the body — inside
+        // `while (changed)` that is O(F^2) walks per module, paid again on each
+        // whole-project pass. Indexed rather than keyed by `FunctionDecl`:
+        // that is a record, so a dictionary would hash the entire body subtree
+        // and two same-shaped functions would collide onto one entry.
+        var bindersByFunction = new HashSet<string>?[functions.Count];
+
         bool changed = true;
         while (changed)
         {
             changed = false;
-            foreach (var func in functions)
+            for (var i = 0; i < functions.Count; i++)
             {
+                var func = functions[i];
                 if (func.Body is null || result.ContainsKey(func.Name)) continue;
 
-                foreach (var calleeName in FindCallTargets(func.Body))
+                // The binder's answer for THIS function, not the module. A name
+                // bound in another declaration cannot shadow a qualifier here.
+                var boundNames = bindersByFunction[i] ??= FunctionBinders(func, analysis);
+
+                foreach (var calleeName in FindCallTargets(func.Body, domains, boundNames, moduleQualifiers))
                 {
                     if (directEmits.TryGetValue(calleeName, out var emitType)
                         || result.TryGetValue(calleeName, out emitType))
@@ -223,34 +299,24 @@ public static class IntentInferrer
         return types;
     }
 
+    /// <summary>
+    /// Every <c>emit</c> under <paramref name="node"/>. The traversal is
+    /// <see cref="AstWalk.EvaluatedChildren"/> — this walk owns only the
+    /// question it answers (is THIS node an emit), never the child shape of a
+    /// node kind, so a construct added to the AST is descended into here
+    /// without an edit.
+    /// </summary>
     private static void CollectEmitRefs(AstNode node, List<(string?, string)> refs)
     {
-        switch (node)
+        if (node is EmitStatement emit)
         {
-            case EmitStatement emit:
-                var emitRef = ExtractEmitRef(emit.Event);
-                if (emitRef is not null)
-                    refs.Add(emitRef.Value);
-                break;
-
-            case Block block:
-                foreach (var stmt in block.Statements)
-                    CollectEmitRefs(stmt, refs);
-                if (block.TrailingExpr is not null)
-                    CollectEmitRefs(block.TrailingExpr, refs);
-                break;
-
-            case IfStatement ifs:
-                CollectEmitRefs(ifs.ThenBlock, refs);
-                if (ifs.ElseBlock is not null)
-                    CollectEmitRefs(ifs.ElseBlock, refs);
-                break;
-
-            case MatchExpr match:
-                foreach (var arm in match.Arms)
-                    CollectEmitRefs(arm.Body, refs);
-                break;
+            var emitRef = ExtractEmitRef(emit.Event);
+            if (emitRef is not null)
+                refs.Add(emitRef.Value);
         }
+
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+            CollectEmitRefs(child, refs);
     }
 
     /// <summary>
@@ -304,104 +370,147 @@ public static class IntentInferrer
     }
 
     /// <summary>
-    /// Comprehensive call target finder — traverses the full AST to find all
-    /// function call sites, including nested calls in arguments, binary
-    /// expressions, with-expressions, constructors, match arms, etc.
+    /// The names bound inside one function: its parameters plus every binder the
+    /// binder's own walk finds under its body (lets, lambda parameters, match-arm
+    /// and table-row payload bindings).
+    /// <para>
+    /// Function-scoped rather than per-site, and that is a stated narrowing: a
+    /// name bound in one branch is reported for the whole body, so a variant
+    /// domain colliding with a binding elsewhere in the SAME function still
+    /// declines to "call". That residual is far smaller than the module-wide set
+    /// it replaces — which collided across unrelated declarations — and it is
+    /// pinned by a test rather than left implicit.
+    /// </para>
     /// </summary>
-    private static IEnumerable<string> FindCallTargets(AstNode node)
+    private static HashSet<string> FunctionBinders(FunctionDecl func, ModuleAnalysis analysis)
     {
-        switch (node)
+        // A COPY of the binder's answer, never the instance it returned. The
+        // owner's contract is `ISet<string>`; casting that to `HashSet<string>`
+        // and adding the parameters to it writes through to whatever the owner
+        // handed back, so the day `BindersUnder` returns a cached or immutable
+        // set this either corrupts it or throws.
+        var bound = new HashSet<string>(StringComparer.Ordinal);
+        if (func.Body is not null)
         {
-            case Block block:
-                foreach (var stmt in block.Statements)
-                    foreach (var target in FindCallTargets(stmt))
-                        yield return target;
-                if (block.TrailingExpr is not null)
-                    foreach (var target in FindCallTargets(block.TrailingExpr))
-                        yield return target;
-                break;
-            case ExprStatement expr:
-                foreach (var target in FindCallTargets(expr.Expression))
-                    yield return target;
-                break;
-            case ReturnStatement ret:
-                foreach (var target in FindCallTargets(ret.Value))
-                    yield return target;
-                break;
-            case LetStatement let:
-                foreach (var target in FindCallTargets(let.Value))
-                    yield return target;
-                break;
-            case IfStatement ifs:
-                foreach (var target in FindCallTargets(ifs.Condition))
-                    yield return target;
-                foreach (var target in FindCallTargets(ifs.ThenBlock))
-                    yield return target;
-                if (ifs.ElseBlock is not null)
-                    foreach (var target in FindCallTargets(ifs.ElseBlock))
-                        yield return target;
-                break;
-            case CallExpr call:
-                if (call.Target is IdentifierExpr id)
-                    yield return id.Name;
-                foreach (var arg in call.Arguments)
-                    foreach (var target in FindCallTargets(arg))
-                        yield return target;
-                break;
-            case BinaryExpr bin:
-                foreach (var target in FindCallTargets(bin.Left))
-                    yield return target;
-                foreach (var target in FindCallTargets(bin.Right))
-                    yield return target;
-                break;
-            case WithExpr with:
-                foreach (var target in FindCallTargets(with.Base))
-                    yield return target;
-                foreach (var assignment in with.Assignments)
-                    foreach (var target in FindCallTargets(assignment))
-                        yield return target;
-                break;
-            case FieldAssignment field:
-                foreach (var target in FindCallTargets(field.Value))
-                    yield return target;
-                break;
-            case IndexedFieldAssignment indexed:
-                foreach (var seg in indexed.Segments)
-                    if (seg.Index is not null)
-                        foreach (var target in FindCallTargets(seg.Index))
-                            yield return target;
-                foreach (var target in FindCallTargets(indexed.Value))
-                    yield return target;
-                break;
-            case ConstructExpr ctor:
-                foreach (var assignment in ctor.Assignments)
-                    foreach (var target in FindCallTargets(assignment.Value))
-                        yield return target;
-                break;
-            case EmitStatement emit:
-                foreach (var target in FindCallTargets(emit.Event))
-                    yield return target;
-                break;
-            case RejectStatement rej:
-                foreach (var target in FindCallTargets(rej.Error))
-                    yield return target;
-                break;
-            case MatchExpr match:
-                foreach (var target in FindCallTargets(match.Subject))
-                    yield return target;
-                foreach (var arm in match.Arms)
-                {
-                    foreach (var target in FindCallTargets(arm.Body))
-                        yield return target;
-                    if (arm.Guard is not null)
-                        foreach (var target in FindCallTargets(arm.Guard))
-                            yield return target;
-                }
-                break;
-            case LambdaExpr lambda:
-                foreach (var target in FindCallTargets(lambda.Body))
-                    yield return target;
-                break;
+            bound.UnionWith(BoundSites.BindersUnder(
+                func.Body,
+                new Dictionary<string, string>(StringComparer.Ordinal),
+                analysis));
         }
+
+        foreach (var parameter in func.Params)
+            bound.Add(parameter.Name);
+        return bound;
+    }
+
+    /// <summary>
+    /// True when a dotted call-shaped target constructs a union or error variant
+    /// rather than calling anything — <c>Status.Ready(1)</c>, not
+    /// <c>Shared.Ready(1)</c>.
+    /// <para>
+    /// Positively determined through <see cref="VariantDomains"/>, the single
+    /// owner of "does this variant exist" (#613). A head that is ALSO a bound
+    /// value is a genuine collision, and there the answer is "call": a member
+    /// path whose head is a value is a UFCS receiver, and dropping a real call
+    /// edge under-marks the caller, which emits a body returning a wrapper from
+    /// an unwrapped signature. Declining toward "call" keeps that direction
+    /// safe.
+    /// </para>
+    /// <para>
+    /// The owner is the segment BEFORE the variant, not the first segment.
+    /// <c>Parts[0]</c> is the MODULE QUALIFIER in <c>Lib.Status.Ready(n)</c>
+    /// and <c>L.Status.Ready(n)</c> — both legal — so reading it there misses
+    /// the domain and reports a call edge for a constructor (#602). Qualifier
+    /// DEPTH is an axis of its own, independent of the construct kind.
+    /// </para>
+    /// </summary>
+    private static bool ConstructsAVariant(
+        QualifiedIdentifierExpr path,
+        VariantDomainIndex domains,
+        ISet<string> boundNames,
+        ISet<string> moduleQualifiers)
+    {
+        if (path.Parts.Count < 2) return false;
+        if (boundNames.Contains(path.Parts[0])) return false;
+
+        var ownerIndex = path.Parts.Count - 2;
+
+        // Anything before the owner has to be a module path or alias. If it is
+        // not, this is a member path of some other shape and we decline toward
+        // "call", which is the safe direction.
+        if (ownerIndex > 0)
+        {
+            var prefix = string.Join(".", path.Parts.Take(ownerIndex));
+            if (!moduleQualifiers.Contains(prefix)) return false;
+        }
+
+        var domain = domains.DomainOf(path.Parts[ownerIndex]);
+        return domain is not null && domain.Declares(path.Parts[path.Parts.Count - 1]);
+    }
+
+    /// <summary>
+    /// Every call target under <paramref name="node"/>, as the called NAME.
+    /// <para>
+    /// The traversal is <see cref="AstWalk.EvaluatedChildren"/>, the shared
+    /// child enumeration, never a switch of this walk's own. A hand-rolled one
+    /// stops descending for whichever node kinds it forgets —
+    /// `if`/`table`/index/list/`Some`/unary/rounded-division expressions were
+    /// the seven measured live — and an emitting callee nested in any of them
+    /// leaves the enclosing function's signature and its advertised intent
+    /// UNWRAPPED (#602), where the control wraps to
+    /// <c>DomainOutcome&lt;bool&gt;</c>.
+    /// </para>
+    /// <para>
+    /// This walk owns only the classification — which spellings of a call
+    /// target name a callee — never the child shape of a node kind. A construct
+    /// added to <see cref="AstWalk.Children"/> is inherited here rather than
+    /// predicted; <c>IntentInferrer_OwnsNoTraversalOfItsOwn</c> is the gate.
+    /// </para>
+    /// </summary>
+    private static IEnumerable<string> FindCallTargets(
+        AstNode node,
+        VariantDomainIndex domains,
+        ISet<string> boundNames,
+        ISet<string> moduleQualifiers)
+    {
+        // The called NAME, in every spelling the parser produces. A
+        // member-access target (`n.Inner()`) and a dotted one
+        // (`Info.Amount.Big()`) are calls to `Inner` / `Big` just as much as a
+        // bare identifier is — the UFCS lowering only changes how they are
+        // WRITTEN, not who is called.
+        //
+        // Reading only the bare spelling makes this inference disagree with
+        // itself across the rewrite (#602): on the source tree it misses the
+        // edge, on the lowered tree it finds it, so a caller is annotated
+        // Boolean by the rewriter and emitted as `DomainOutcome<bool>` by the
+        // emitter. The call graph must not depend on which side of the lowering
+        // it is taken from.
+        if (node is CallExpr call)
+        {
+            switch (call.Target)
+            {
+                case IdentifierExpr id:
+                    yield return id.Name;
+                    break;
+                case MemberAccessExpr member:
+                    yield return member.MemberName;
+                    break;
+                // A dotted target is a call only when it is not a variant
+                // construction. `Status.Ready(1)` and `Shared.Ready(1)` are the
+                // same syntax and different constructs; classifying from the
+                // final segment makes an unrelated emitting `Ready` anywhere
+                // in scope wrap the CONSTRUCTOR's containing function in
+                // `DomainOutcome<T>` and advertise an intent it does not have
+                // (#602). The segments never say which — the head does.
+                case QualifiedIdentifierExpr { Parts.Count: >= 1 } qualified
+                    when !ConstructsAVariant(qualified, domains, boundNames, moduleQualifiers):
+                    yield return qualified.Parts[qualified.Parts.Count - 1];
+                    break;
+            }
+        }
+
+        foreach (var child in AstWalk.EvaluatedChildren(node))
+            foreach (var target in FindCallTargets(child, domains, boundNames, moduleQualifiers))
+                yield return target;
     }
 }

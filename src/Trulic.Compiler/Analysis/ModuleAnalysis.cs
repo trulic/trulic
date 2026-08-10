@@ -361,7 +361,51 @@ internal sealed class ModuleAnalysis
     /// proof projecting a field on an imported shape/entity is typed correctly
     /// (#364, cross-module).
     /// </summary>
-    public static ModuleAnalysis Build(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules)
+    public static ModuleAnalysis Build(ModuleDecl module, IReadOnlyList<ModuleDecl> allModules) =>
+        Build(module, allModules, withCallReturnTypes: true);
+
+    /// <summary>
+    /// Everything <see cref="Build(ModuleDecl, IReadOnlyList{ModuleDecl})"/>
+    /// indexes EXCEPT <see cref="CallReturnType"/> — the declaration, scope and
+    /// binder tier, which is the tier that can be built without first knowing
+    /// what a call RETURNS.
+    /// <para>
+    /// The layer is named rather than implied because it is load-bearing:
+    /// indexing a call's return type requires the emitted-shape oracle
+    /// (<c>IntentInferrer.InferEmits</c>, so a callee that emits poisons its
+    /// spelling instead of being typed as its declared <c>T</c>), while the
+    /// emits inference itself requires a <see cref="ModuleAnalysis"/> to know
+    /// which names a function BINDS. Those two are not an information cycle —
+    /// they are one monolithic constructor spanning two tiers — and this entry
+    /// point is the lower one.
+    /// </para>
+    /// <para>
+    /// Safe for that caller because <c>BoundSites.BindersUnder</c>, the only
+    /// thing the emits inference reads an analysis for, is TYPE-INDEPENDENT: a
+    /// <c>let</c>'s name is added to the binder set before its type is
+    /// inferred, and an arm's binders come from the purely syntactic
+    /// <c>ArmBoundNames</c>. Typing moves <c>Scope</c>, never <c>binders</c> —
+    /// the same distinction AGENTS.md draws between the two. That is a claim
+    /// about today's implementation, so it is pinned in both directions by
+    /// <c>BinderTierIndependenceTests</c> (a targeted corpus and a sweep of
+    /// every gated directory) rather than left to this comment.
+    /// </para>
+    /// <para>
+    /// It is NOT a partially-built <see cref="Build(ModuleDecl,
+    /// IReadOnlyList{ModuleDecl})"/>. A memoised constructor with cycle
+    /// detection would hand this caller an analysis whose call-return index is
+    /// silently EMPTY on exactly the shapes that index exists to type — a
+    /// starved answer wearing an answer's name, which compiles clean and fails
+    /// nothing. Asking for the tier you can use is a decline that returns
+    /// nothing; being handed a hollow full analysis is not.
+    /// </para>
+    /// </summary>
+    public static ModuleAnalysis BuildWithoutCallReturnTypes(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules) =>
+        Build(module, allModules, withCallReturnTypes: false);
+
+    private static ModuleAnalysis Build(
+        ModuleDecl module, IReadOnlyList<ModuleDecl> allModules, bool withCallReturnTypes)
     {
         if (module is null) throw new ArgumentNullException(nameof(module));
         if (allModules is null) throw new ArgumentNullException(nameof(allModules));
@@ -652,7 +696,9 @@ internal sealed class ModuleAnalysis
             functions, aliases, fieldTypes, fieldAliasBase, allAliases, ambiguousFieldAliases,
             variantPositional, variantNamed, ownerPositional, ownerNamed,
             equalityModels, ambiguousAggregates, declaredAggregates, declaredNonAggregates,
-            BuildCallReturnTypes(module, byName, allModules),
+            withCallReturnTypes
+                ? BuildCallReturnTypes(module, byName, allModules)
+                : new Dictionary<string, string>(StringComparer.Ordinal),
             VariantDomains.ReboundBuiltInNames(module, byName));
     }
 
@@ -765,7 +811,12 @@ internal sealed class ModuleAnalysis
         // hands FunctionEmitter when it emits that module, so "does this callee's
         // C# signature wrap in DomainOutcome" is read from the owner codegen
         // consults, never re-derived.
-        var ownEmits = IntentInferrer.InferEmits(module, allModules);
+        // The lookup this method already holds, not a rebuilt one: `InferEmits`
+        // constructs a first-wins module index when handed null, which is
+        // project-wide work inside a per-module call — and this runs once per
+        // module AND once per import below (ProjectWideWorkPlacementTests).
+        // `byName` is that same index, built by the same rule over the same set.
+        var ownEmits = IntentInferrer.InferEmits(module, allModules, byName);
 
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
             Offer(fn.Name, fn, ownEmits, module);
@@ -777,7 +828,7 @@ internal sealed class ModuleAnalysis
             {
                 continue;
             }
-            var sourceEmits = IntentInferrer.InferEmits(source, allModules);
+            var sourceEmits = IntentInferrer.InferEmits(source, allModules, byName);
             var lastSegment = import.ModulePath.Split('.').Last();
             // A selective import list is a visibility filter for FUNCTIONS
             // exactly as for types (`SymbolTable.ImportFrom` partitions the

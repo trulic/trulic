@@ -1802,6 +1802,40 @@ internal static class MatrixCells
             }
             """, expectLegal: false, requiredCode: "TRULIC2097");
 
+        // No Boolean anywhere: the same index drives the unwrap DEPTH, so a
+        // collision emitted `a.Value.Value` over a one-link alias.
+        yield return new MatrixCell("exhaustive/alias-collision/unwrap-depth",
+            [
+                ("ALib.trulic", """
+                    module Matrix.ALib
+
+                    type Cents: Integer
+                    type Amount: Cents
+                    """),
+                ("Lib.trulic", """
+                    module Matrix.Lib
+
+                    type Amount: Decimal
+                    """),
+                ("Cell.trulic", """
+                    module Matrix.Cell
+
+                    import Matrix.Lib { Amount }
+
+                    pure F(a: Amount): Integer
+                      verify "smoke" {
+                        (100.0) == 1
+                        (10.0) == 0
+                      }
+                    {
+                      return match a {
+                        >= 100.0 => 1
+                        _ => 0
+                      };
+                    }
+                    """),
+            ], ExpectLegal: true);
+
         yield return new MatrixCell("exhaustive/integer-literals/no-catch-all", """
             module Matrix.Cell
 

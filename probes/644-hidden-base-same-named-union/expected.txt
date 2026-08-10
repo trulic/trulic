@@ -1,2 +1,2 @@
-status: invariant-violation CS0103 CS1955 CS8121
+status: invariant-violation CS1955 CS8121
 issue: #644

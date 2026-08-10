@@ -488,6 +488,7 @@ ModuleDecl @1:1-70:3
                     Expression: LiteralExpr @58:10-58:11
                       Kind: Integer
                       RawValue: "1"
+              SubjectIsBoolean: false
           [3] LetStatement @60:3-64:4
             Name: "grid"
             TypeAnnotation: <null>

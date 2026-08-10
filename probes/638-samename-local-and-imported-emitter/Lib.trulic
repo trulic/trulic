@@ -1,0 +1,14 @@
+module Lib
+
+union Signal {
+  Started
+}
+
+pure Read(n: Integer): Integer
+  verify "the IMPORTED Read emits" {
+    (1) == 1
+  }
+{
+  emit Signal.Started;
+  return n;
+}

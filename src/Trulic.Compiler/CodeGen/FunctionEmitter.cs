@@ -16,7 +16,8 @@ public static class FunctionEmitter
         IReadOnlyDictionary<string, string>? inferredEmits = null,
         EmitContext? context = null,
         string? moduleName = null,
-        string? sourceFile = null)
+        string? sourceFile = null,
+        IReadOnlyDictionary<string, IReadOnlyList<string>>? calleeCapabilities = null)
     {
         var sb = new StringBuilder();
         var returnType = BuildReturnType(decl, inferredEmits, context, out var emitsType);
@@ -53,6 +54,12 @@ public static class FunctionEmitter
         // (no-op unless a BranchTableCollector session is active). Keyed by
         // the same Module.Function FQN VerifyEntry.TargetFunction uses.
         BranchTableCollector.BeginFunction();
+        // Capability threading is per BODY: what a call site may pass depends on
+        // the capabilities THIS function declares, and only a contextual
+        // function has any.
+        ExpressionEmitter.SetCapabilityContext(
+            calleeCapabilities,
+            decl.Kind == FunctionKind.Contextual ? decl.Capabilities : null);
         try
         {
             EmitFunctionBody(sb, decl, "        ", rejectingFunctions, emitsType, context, sourceFile);
@@ -61,6 +68,7 @@ public static class FunctionEmitter
         {
             BranchTableCollector.EndFunction(
                 string.IsNullOrEmpty(moduleName) ? decl.Name : $"{moduleName}.{decl.Name}");
+            ExpressionEmitter.SetCapabilityContext(null, null);
         }
 
         sb.AppendLine("    }");
@@ -361,6 +369,26 @@ public static class FunctionEmitter
         // member don't inherit the last statement's .trulic mapping.
         sb.Append(ExpressionEmitter.ResetLineMapping(indent));
     }
+
+    /// <summary>
+    /// Whether the signature emitted for <paramref name="decl"/> carries
+    /// <c>this</c> on its first parameter — i.e. whether <c>x.F()</c> is
+    /// already a valid C# call and needs no lowering. THE single answer to
+    /// that question: <c>UfcsRewriter</c> asks it rather than deciding
+    /// separately, because the two rules disagreeing is what left a
+    /// <c>contextual</c> callee over a primitive receiver neither lowered nor
+    /// emitted as an extension method — CS1061 on an analysis-clean program
+    /// (#658).
+    /// <para>Resolved without an <see cref="EmitContext"/>, which the caller
+    /// does not have. The context only qualifies USER type names; every type
+    /// the eligibility test names is a C# built-in, whose spelling the context
+    /// cannot change, so the two resolutions agree exactly where this answer
+    /// depends on them.</para>
+    /// </summary>
+    public static bool EmitsAsExtensionMethod(FunctionDecl decl) =>
+        decl.Kind != FunctionKind.Extern
+        && decl.Params.Count > 0
+        && IsEligibleForThisModifier(CommonEmitter.ResolveType(decl.Params[0].Type));
 
     /// <summary>
     /// Returns <see langword="true"/> when <paramref name="resolvedCSharpType"/> is eligible

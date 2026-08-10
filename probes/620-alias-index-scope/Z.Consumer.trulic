@@ -1,8 +1,8 @@
-// #643 (fixed in PR #638): the alias index UfcsRewriter consults when resolving a match
+// #643, FIXED: the alias index UfcsRewriter consults when resolving a match
 // subject through its alias chain was project-wide and first-wins, while the
 // VARIANT index beside it honoured imports and selective type lists. One walk
 // consulting two differently-scoped indexes takes hops from modules this one
-// never imported. Three faces, each measured before the fix:
+// never imported. Three faces, each measured while broken:
 //
 //   Wrong union       `Flag` resolved to A.Unimported's `Status`, not the
 //                     imported `Other`             -> CS0103 (arms unqualified)
@@ -12,13 +12,13 @@
 //   No domain at all  `Masked` resolved to A.Unimported's `Integer` alias, so
 //                     no union resolved            -> CS0103
 //
-// None is order-dependent in any way an author controls: EmitProject sorts
-// modules by NAME, so `A.Unimported` wins on every machine, silently.
+// None was order-dependent in any way an author controls: EmitProject sorts
+// modules by NAME, so `A.Unimported` won on every machine, silently.
 //
-// This probe is committed BROKEN on purpose. #620 (this PR) made the index
-// load-bearing for pattern qualification, which is how the defect surfaced, but
-// the scoped replacement lives in PR #638 — one scoped index, not two. The
-// turnstile flips this to `clean` when that lands.
+// Committed BROKEN by #639 and flipped to `clean` here: there is now ONE index,
+// scoped to the module and its direct imports with each import's type filter
+// honoured, and one walk over it — so the domain, the hop count and the
+// terminal name all come from the same scope rule.
 module Z.Consumer
 
 import B.Types

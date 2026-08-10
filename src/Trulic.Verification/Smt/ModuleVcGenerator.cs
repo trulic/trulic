@@ -100,6 +100,10 @@ public static class ModuleVcGenerator
         // per-module rewrite, instead of letting RewriteModule rebuild it each call
         // (Copilot :117). Same semantics RewriteModule builds internally.
         var moduleLookup = UfcsRewriter.BuildModuleLookup(modules);
+        // Once per project, not once per module: this is a WHOLE-PROJECT
+        // inference, and running it per rewrite is quadratic in the module
+        // count (#602 review round 21).
+        var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
         for (int i = 0; i < modules.Count; i++)
         {
             // Enumeration runs under the driver lock, so observe cancellation
@@ -118,7 +122,8 @@ public static class ModuleVcGenerator
             // context an imported `Bumped` pattern stays bare, hits the poisoned
             // bare-name payload index, and a nested `table(payload)` Refuses
             // instead of typing against the importing union's field (:1480).
-            var module = UfcsRewriter.RewriteModule(modules[i], allModules: modules, moduleLookup: moduleLookup);
+            var module = UfcsRewriter.RewriteModule(
+                modules[i], allModules: modules, moduleLookup: moduleLookup, calleeEmits: calleeEmits);
             var sourceFile = modulePaths[i];
             // Full module set for cross-module context: a field whose declared
             // type is an alias imported from a sibling module must resolve to

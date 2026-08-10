@@ -152,8 +152,16 @@ public class IntentInferrerTests
             }
             """);
 
+        // The `import` is load-bearing, not decoration. Without it this fixture
+        // is a program the pipeline REJECTS — `compile check` reports TRULIC2002
+        // "Function 'LogAudit' is not defined" — so the version that omitted it
+        // was asserting cross-module inference on something that could never be
+        // emitted, and the behaviour it pinned was the visibility-blind lookup
+        // fixed in #602 review round 23.
         var appModule = ParseModule("""
             module App.Core
+
+            import Lib.Events
 
             pure ProcessOrder(id: String): String {
               return LogAudit(id);
@@ -163,6 +171,275 @@ public class IntentInferrerTests
         var result = IntentInferrer.InferEmits(appModule, [libModule]);
 
         Assert.True(result.ContainsKey("ProcessOrder"));
+        Assert.Equal("AuditEvent", result["ProcessOrder"]);
+    }
+
+    /// <summary>
+    /// The negative twin: a module the caller does NOT import cannot contribute
+    /// an emit edge, however its functions are named. Keyed by simple name, the
+    /// callee index made an unrelated `LogAudit` anywhere in the project claim
+    /// every same-named call — measured at the merge base as an emitted
+    /// signature changing from `String` to `DomainOutcome&lt;String&gt;`
+    /// (#602 review round 23).
+    /// </summary>
+    [Fact]
+    public void UnimportedModule_ContributesNoEmitEdge()
+    {
+        var farModule = ParseModule("""
+            module Unrelated.Lib
+            union AuditEvent { Logged(Msg: String) }
+
+            pure LogAudit(msg: String): String {
+              emit AuditEvent.Logged(msg);
+              return msg;
+            }
+            """);
+
+        // `App.Core` declares its OWN non-emitting `LogAudit` and imports
+        // nothing, so this program is legal and its call is unambiguous.
+        var appModule = ParseModule("""
+            module App.Core
+
+            pure LogAudit(msg: String): String {
+              return msg;
+            }
+
+            pure ProcessOrder(id: String): String {
+              return LogAudit(id);
+            }
+            """);
+
+        var result = IntentInferrer.InferEmits(appModule, [farModule]);
+
+        Assert.Empty(result);
+    }
+
+    /// <summary>
+    /// A payload variant construction shares its syntax with a qualified call
+    /// (<c>Status.Ready(1)</c> vs <c>Shared.Ready(1)</c>) and calls nothing, so
+    /// it must yield no edge even when a visible function shares the final
+    /// segment (#602 review round 23).
+    /// </summary>
+    [Fact]
+    public void VariantConstruction_IsNotACallEdge()
+    {
+        var module = ParseModule("""
+            module App
+
+            union Ev { Happened }
+
+            union Status {
+              Idle
+              Ready(N: Integer)
+            }
+
+            pure Ready(n: Integer): Boolean {
+              emit Ev.Happened;
+              return n > 0;
+            }
+
+            pure Make(n: Integer): Status {
+              return Status.Ready(n);
+            }
+            """);
+
+        var result = IntentInferrer.InferEmits(module, [module]);
+
+        // `Ready` emits directly and must still be reported; `Make` only
+        // CONSTRUCTS `Status.Ready`, so it must not inherit the intent.
+        Assert.Equal("Ev", result["Ready"]);
+        Assert.False(result.ContainsKey("Make"),
+            "`Status.Ready(n)` constructs a variant. Classifying the dotted target from its "
+            + "final segment made the constructor's containing function inherit an unrelated "
+            + "function's emit intent, changing its emitted return type to DomainOutcome<Status>.");
+    }
+
+    /// <summary>
+    /// The same rule at qualifier DEPTH 2. `App.Status.Ready(n)` qualifies the
+    /// domain with the module's own name — legal, and the domain is then named
+    /// by the segment BEFORE the variant, not the first one. Round 23 read
+    /// `Parts[0]`, found the qualifier, and reported a call edge (#602 review
+    /// round 24).
+    /// <para>
+    /// The collider is VISIBLE here on purpose: with an out-of-scope collider
+    /// the visibility fix alone makes the cell pass, which is why round 24's
+    /// first mutation run showed this rule as inert. The mutation was measuring
+    /// the suite, not the code.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AModuleQualifiedConstruction_IsNotACallEdge()
+    {
+        var module = ParseModule("""
+            module App
+
+            union Ev { Happened }
+
+            union Status {
+              Idle
+              Ready(N: Integer)
+            }
+
+            pure Ready(n: Integer): Boolean {
+              emit Ev.Happened;
+              return n > 0;
+            }
+
+            pure Make(n: Integer): Status {
+              return App.Status.Ready(n);
+            }
+            """);
+
+        var result = IntentInferrer.InferEmits(module, [module]);
+
+        Assert.Equal("Ev", result["Ready"]);
+        Assert.False(result.ContainsKey("Make"),
+            "`App.Status.Ready(n)` is a variant construction carrying a module qualifier. Reading "
+            + "the FIRST segment finds the qualifier, misses the domain, and reports an edge to the "
+            + "visible emitting `Ready`.");
+    }
+
+    /// <summary>
+    /// A binding in ANOTHER declaration must not decide whether a dotted target
+    /// here is a construction (#602 review round 25). `BoundNames.OfModule` is
+    /// the module-wide over-approximation, so a shape field named `App`, in
+    /// module `App`, made `App.Status.Ready(n)` inside an unrelated function
+    /// look like a member path — and the decline branch REPORTS A CALL EDGE,
+    /// which is a claim rather than an absence.
+    /// </summary>
+    [Fact]
+    public void ABindingInAnotherDeclaration_DoesNotMakeAConstructionACall()
+    {
+        var module = ParseModule("""
+            module App
+
+            union Ev { Happened }
+
+            union Status {
+              Idle
+              Ready(N: Integer)
+            }
+
+            shape Holder {
+              App: Integer
+
+              example One {
+                App: 1
+              }
+            }
+
+            pure Ready(n: Integer): Boolean {
+              emit Ev.Happened;
+              return n > 0;
+            }
+
+            pure Make(n: Integer): Status {
+              return App.Status.Ready(n);
+            }
+            """);
+
+        var result = IntentInferrer.InferEmits(module, [module]);
+
+        Assert.Equal("Ev", result["Ready"]);
+        Assert.False(result.ContainsKey("Make"),
+            "`App` is a field of `Holder`, not a binding in `Make`. Asking the module-wide bound "
+            + "set made the constructor look like a member path, and the decline branch reports a "
+            + "call edge — a positive claim, so an over-approximate input is a wrong answer.");
+    }
+
+    /// <summary>
+    /// Function-scoped is EXACT for this question, not a narrowing — and the
+    /// reason is a grammar fact worth pinning rather than a claim worth
+    /// trusting. A dotted head that can collide with a variant domain is
+    /// capitalized, and the only capitalized binder expressible inside a
+    /// function is a PARAMETER, which scopes over the whole body. `let`,
+    /// match-arm payload and lambda binders all reject a capitalized name at
+    /// parse time, so there is no branch a binding can hide in.
+    /// <para>
+    /// A parameter named `App` therefore declines correctly: it really is a
+    /// value in scope at the site, and the path really is a member path.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void AParameterNamedLikeTheModule_CorrectlyDeclinesToCall()
+    {
+        // The grammar fact the exactness rests on, asserted rather than assumed.
+        Assert.Throws<Trulic.Compiler.Syntax.ParseException>(() => ParseModule("""
+            module App
+            union Status { Idle Ready(N: Integer) }
+            pure Pick(s: Status): Integer {
+              return match s {
+                Ready(App) => App
+                Idle => 0
+              };
+            }
+            """));
+
+        // And the correct decline: a PARAMETER named `App` is a real binding at
+        // the site, so the dotted path is a member path and not a construction.
+        var module = ParseModule("""
+            module App
+
+            union Ev { Happened }
+
+            union Status {
+              Idle
+              Ready(N: Integer)
+            }
+
+            shape Wrap {
+              Status: Integer
+
+              example One {
+                Status: 1
+              }
+            }
+
+            pure Ready(n: Integer): Boolean {
+              emit Ev.Happened;
+              return n > 0;
+            }
+
+            pure Make(App: Wrap): Integer {
+              return App.Status;
+            }
+            """);
+
+        var result = IntentInferrer.InferEmits(module, [module]);
+        Assert.Equal("Ev", result["Ready"]);
+        Assert.False(result.ContainsKey("Make"));
+    }
+
+    /// <summary>
+    /// The anti-vacuity twin for the rule above: when the head is a genuine
+    /// qualified CALL rather than a variant domain, the edge must survive.
+    /// Without this, dropping every dotted edge would pass the test above.
+    /// </summary>
+    [Fact]
+    public void QualifiedCall_KeepsItsEdge()
+    {
+        var libModule = ParseModule("""
+            module Lib.Events
+            union AuditEvent { Logged(Msg: String) }
+
+            pure LogAudit(msg: String): String {
+              emit AuditEvent.Logged(msg);
+              return msg;
+            }
+            """);
+
+        var appModule = ParseModule("""
+            module App.Core
+
+            import Lib.Events
+
+            pure ProcessOrder(id: String): String {
+              return Events.LogAudit(id);
+            }
+            """);
+
+        var result = IntentInferrer.InferEmits(appModule, [libModule]);
+
         Assert.Equal("AuditEvent", result["ProcessOrder"]);
     }
 

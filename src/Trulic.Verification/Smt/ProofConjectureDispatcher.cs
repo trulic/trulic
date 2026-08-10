@@ -98,6 +98,12 @@ public static class ProofConjectureDispatcher
         // (pre-UFCS) modules — CallGraph handles both call forms.
         var externTaint = ExternTaintAnalyzer.Analyze(modules);
 
+        // The emitted-shape oracle, once per project: the normalization below
+        // rewrites each module against the closure, and letting that rewrite
+        // rebuild this map per module is a whole-project inference in a
+        // per-module loop (ProjectWideWorkPlacementTests).
+        var calleeEmits = UfcsRewriter.BuildCalleeEmits(modules);
+
         ulong ClaimKey(string moduleName, string fnName, AstNode block) =>
             ProofClaimKeys.For(moduleName, fnName, block, targetHashes);
 
@@ -130,9 +136,10 @@ public static class ProofConjectureDispatcher
             // call on the subject (`it(x).Normalize()`) has a concrete receiver
             // when UFCS resolves it; the discharge tiers see only plain calls,
             // never `it`. Must match ProofClaimKeys.ForSource so verify and
-            // `proof status` agree on the claim key.
-            var module = UfcsRewriter.RewriteModule(
-                SubjectApplicationLowerer.LowerModuleForProperties(modules[i]));
+            // `proof status` agree on the claim key — which is why both call
+            // the SAME normalization rather than each spelling it, and why the
+            // rewrite there runs against the import closure.
+            var module = ProofClaimKeys.Normalize(modules, i, calleeEmits);
             var sourceFile = modulePaths[i];
 
             // Build per-module lookups once; every proof and conjecture in
