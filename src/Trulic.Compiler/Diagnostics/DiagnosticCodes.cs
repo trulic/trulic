@@ -1077,9 +1077,17 @@ public static class DiagnosticCodes
     /// TRULIC2097 requires — and the arm contributes its lexed literal kind.
     /// Both reduce to a scalar class through the dogfooded
     /// <c>MatchPatternPolicy</c> table, which declines whenever either side is
-    /// outside its closed vocabulary (a union-typed subject, the
-    /// <c>Date</c>/<c>Time</c>/<c>Uuid</c>/<c>Bytes</c> domains). Widening the
-    /// vocabulary can only turn a decline into an answer.
+    /// outside its closed vocabulary — a union-typed subject, or a built-in with
+    /// no scalar ABI row to read (<c>Quantity</c>, <c>Sku</c>, <c>Email</c>,
+    /// <c>Weight</c>, <c>Length</c>, <c>Volume</c>). Widening the vocabulary can
+    /// only turn a decline into an answer.
+    /// </para>
+    /// <para>
+    /// The <c>Date</c>/<c>Time</c>/<c>DateTime</c>/<c>Duration</c>/<c>Uuid</c>/<c>Bytes</c>
+    /// domains are NOT among the declines: they classify as <c>Opaque</c>, and
+    /// every classified literal over one is refused here with advice that names
+    /// a comparison pattern or a wildcard, since the language has no literal to
+    /// offer instead (Copilot, PR #673).
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable: the alternative is uncompilable host

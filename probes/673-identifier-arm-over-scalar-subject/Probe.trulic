@@ -1,0 +1,18 @@
+module Probe.IdentifierArmOverScalarSubject
+
+// #673 review. A bare identifier arm is read as a union VARIANT name wherever
+// it appears, so over a scalar subject the emitter lowers `x =>` to a C#
+// constant pattern naming nothing (CS0103) on a program `compile check`
+// accepts. Captured here because it is what disproved the claim that an Opaque
+// subject can only carry a wildcard or a comparison pattern: TRULIC2102 fires
+// on this module, which is the pin the Opaque row of ClosableByWildcard was
+// disclosed as not having.
+pure Pick(d: Date): Integer
+  verify "the only arm" {
+    (Date("2026-01-01")) == 1
+  }
+{
+  return match d {
+    x => 1
+  };
+}

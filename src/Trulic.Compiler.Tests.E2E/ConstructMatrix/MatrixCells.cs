@@ -2491,6 +2491,112 @@ internal static class MatrixCells
               };
             }
             """, expectLegal: false, requiredCode: "TRULIC2097");
+
+        // #673 review: the HEXADECIMAL literal kind, which the first revision
+        // left unclassified — so this exact cell passed analysis and reached
+        // Roslyn as CS0029.
+        yield return new MatrixCell("exhaustive/hex-literal/boolean-subject", """
+            module Matrix.Cell
+
+            pure F(b: Boolean): Integer
+              verify "smoke" {
+                (true) == 3
+              }
+            {
+              return match b {
+                0xFF => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // SILENCE, same literal kind: a hex literal IS an integral constant
+        // pattern, so over an Integer subject it must stay legal.
+        yield return new MatrixCell("exhaustive/hex-literal/integer-subject", """
+            module Matrix.Cell
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (255) == 1
+                (1) == 3
+              }
+            {
+              return match n {
+                0xFF => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: true);
+
+        // #673 review: the OPAQUE subject family — a built-in scalar with a
+        // lowering and no literal spelling. Every classified literal over one
+        // is refused, and the advice names a comparison pattern rather than a
+        // literal type the language cannot spell.
+        yield return new MatrixCell("exhaustive/integer-literal/date-subject", """
+            module Matrix.Cell
+
+            pure F(d: Date): Integer
+              verify "smoke" {
+                (Date("2026-01-01")) == 3
+              }
+            {
+              return match d {
+                1 => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // #673 review: `Byte` fell through the subject vocabulary, so BOTH
+        // rules declined on it. The literal half.
+        yield return new MatrixCell("exhaustive/boolean-literal/byte-subject", """
+            module Matrix.Cell
+
+            pure F(b: Byte): Integer
+              verify "smoke" {
+                (1) == 3
+              }
+            {
+              return match b {
+                true => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // …and the totality half of the same name.
+        yield return new MatrixCell("exhaustive/byte-literals/no-catch-all", """
+            module Matrix.Cell
+
+            pure F(b: Byte): Integer
+              verify "smoke" {
+                (1) == 10
+                (2) == 20
+              }
+            {
+              return match b {
+                1 => 10
+                2 => 20
+              };
+            }
+            """, expectLegal: true, requiredWarningCode: "TRULIC2102");
+
+        // SILENCE on the same name, so the rows are crossed in both
+        // directions: a hex literal over a Byte is a legal constant pattern.
+        yield return new MatrixCell("exhaustive/hex-literal/byte-subject", """
+            module Matrix.Cell
+
+            pure F(b: Byte): Integer
+              verify "smoke" {
+                (1) == 3
+              }
+            {
+              return match b {
+                0xFF => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: true);
     }
 
     // ---------------------------------------------------------------------

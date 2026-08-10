@@ -10,12 +10,13 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 
 /// <summary>
 /// The scalar class a literal pattern or a subject type belongs to.
-/// Opaque is the built-in scalar family with no literal spelling at all
-/// (Date, Time, DateTime, Uuid, Bytes): open domains a match must still
-/// close, and domains no literal pattern can ever hit. Unclassified is the
-/// decline: outside the closed vocabulary this table reasons over — a
-/// union, a shape, an entity, a generic instantiation (Option, Result,
-/// List, Map), or any user-declared name.
+/// Opaque is the built-in scalar family with a known lowering and no
+/// literal spelling at all (Date, Time, DateTime, Duration, Uuid, Bytes):
+/// open domains a match must still close, and domains no literal pattern
+/// can ever hit. Unclassified is the decline: outside the closed
+/// vocabulary this table reasons over — a union, a shape, an entity, a
+/// generic instantiation (Option, Result, List, Map), an error type, a
+/// built-in name with no lowering to read, or any user-declared name.
 /// </summary>
 /// <remarks>
 /// <para><strong>Variants:</strong></para>

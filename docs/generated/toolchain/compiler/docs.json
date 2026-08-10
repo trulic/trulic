@@ -12,7 +12,7 @@
       "unions": [
         {
           "name": "ScalarClass",
-          "docs": "The scalar class a literal pattern or a subject type belongs to.\nOpaque is the built-in scalar family with no literal spelling at all\n(Date, Time, DateTime, Uuid, Bytes): open domains a match must still\nclose, and domains no literal pattern can ever hit. Unclassified is the\ndecline: outside the closed vocabulary this table reasons over — a\nunion, a shape, an entity, a generic instantiation (Option, Result,\nList, Map), or any user-declared name.",
+          "docs": "The scalar class a literal pattern or a subject type belongs to.\nOpaque is the built-in scalar family with a known lowering and no\nliteral spelling at all (Date, Time, DateTime, Duration, Uuid, Bytes):\nopen domains a match must still close, and domains no literal pattern\ncan ever hit. Unclassified is the decline: outside the closed\nvocabulary this table reasons over — a union, a shape, an entity, a\ngeneric instantiation (Option, Result, List, Map), an error type, a\nbuilt-in name with no lowering to read, or any user-declared name.",
           "variants": [
             {
               "name": "Bool"
@@ -56,7 +56,7 @@
       "functions": [
         {
           "name": "ClassOfType",
-          "docs": "The scalar class a Trulic type name denotes. The name is the terminal\nof the subject's alias chain, so a refined alias over Integer arrives\nhere as \"Integer\". An ALLOW-LIST, never a residual: every name outside\nthe built-in scalar vocabulary is Unclassified, so a shape, an entity,\na union, a trait and a generic instantiation all decline by falling\nthrough rather than by being enumerated.",
+          "docs": "The scalar class a Trulic type name denotes. The name is the terminal\nof the subject's alias chain, so a refined alias over Integer arrives\nhere as \"Integer\". An ALLOW-LIST, never a residual: every name outside\nthe built-in scalar vocabulary is Unclassified, so a shape, an entity,\na union, a trait and a generic instantiation all decline by falling\nthrough rather than by being enumerated.\n\nEach row is READ from what the name lowers to, never taken from the\nname: Byte is Integral because CsType emits `Byte` and a numeric\nconstant pattern against it compiles; Money is Fractional because\nSmtEncodingPolicy.SortFamily discharges it as Real and the binder's\narithmetic widening treats it as a Real base; Duration is Opaque\nbecause its documented lowering (TimeSpan) has no literal spelling.\n\nThe built-ins DELIBERATELY DECLINED, each for a stated reason —\nQuantity, Sku, Email, Weight, Length and Volume have no row in\nCsType, so they emit as an undeclared C# name (measured: CS0246) and\nnothing determines whether a literal could ever match one; ExternFault\nis an error record with fields, not a scalar. Declining costs a\ndiagnostic on a program that cannot compile anyway, where guessing a\nclass would spend a non-overridable error on invented semantics.\nNote Bytes (byte[]) is classified while Byte (the 8-bit scalar) is a\ndifferent name with a different class — the two are one letter apart.\nBuiltInScalarClassTests derives its axis from\nSymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall\nthrough unnoticed.",
           "kind": "pure",
           "returns": "ScalarClass",
           "params": [
@@ -108,7 +108,25 @@
                 },
                 {
                   "inputs": [
+                    "\"Byte\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Integral"
+                  }
+                },
+                {
+                  "inputs": [
                     "\"Decimal\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Fractional"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Money\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -145,6 +163,15 @@
                 {
                   "inputs": [
                     "\"DateTime\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Opaque"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Duration\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -206,12 +233,81 @@
                   }
                 }
               ]
+            },
+            {
+              "name": "The declined built-ins, so a decline is a decision",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "\"Quantity\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Sku\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Email\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Weight\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Length\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"Volume\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
+                },
+                {
+                  "inputs": [
+                    "\"ExternFault\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
+                }
+              ]
             }
           ]
         },
         {
           "name": "ClassOfLiteral",
-          "docs": "The scalar class a lexed literal kind denotes. None and HexByte have\nno scalar class here: neither reaches an arm as a value pattern this\ntable can rule on, so both decline.",
+          "docs": "The scalar class a lexed literal kind denotes. HexByte is Integral:\n`0xFF` parses in pattern position and the emitter lowers it to the C#\nliteral `0xFF`, which is a numeric constant pattern — measured against\nRoslyn, it compiles over Integer / Int32 / Int64 / Byte / Decimal and\nis CS0029 over Boolean, String, Bytes and Date, which is exactly the\nIntegral row of ClassifyLiteralPattern. None declines because the\nparser never builds one: `none` lexes to its own token and parses to\nNoneExpr, so LiteralKind.None reaches no arm.",
           "kind": "pure",
           "returns": "ScalarClass",
           "params": [
@@ -245,6 +341,15 @@
                 },
                 {
                   "inputs": [
+                    "\"HexByte\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Integral"
+                  }
+                },
+                {
+                  "inputs": [
                     "\"Decimal\""
                   ],
                   "expected": {
@@ -269,15 +374,6 @@
                     "kind": "equality",
                     "value": "ScalarClass.Unclassified"
                   }
-                },
-                {
-                  "inputs": [
-                    "\"HexByte\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ScalarClass.Unclassified"
-                  }
                 }
               ]
             }
@@ -285,7 +381,7 @@
         },
         {
           "name": "ClassifyLiteralPattern",
-          "docs": "The verdict for a literal pattern of class `literal` against a subject\nof class `subject`. Undetermined whenever either side is Unclassified —\nthe decline is total on both axes, so widening the vocabulary can only\nturn declines into answers, never flip an answer. An Integral literal\nover a Fractional subject is Compatible: `match d { 1 => … }` over a\nDecimal is a legal constant pattern. An Opaque subject admits no literal\nat all: Date, Time, DateTime, Uuid and Bytes have no constant-pattern\nspelling, so every classified literal over one can never match.",
+          "docs": "The verdict for a literal pattern of class `literal` against a subject\nof class `subject`. Undetermined whenever either side is Unclassified —\nthe decline is total on both axes, so widening the vocabulary can only\nturn declines into answers, never flip an answer. An Integral literal\nover a Fractional subject is Compatible: `match d { 1 => … }` over a\nDecimal is a legal constant pattern. An Opaque subject admits no literal\nat all: Date, Time, DateTime, Duration, Uuid and Bytes have no\nconstant-pattern spelling, so every classified literal over one can\nnever match.",
           "kind": "pure",
           "returns": "LiteralPatternFit",
           "params": [
@@ -569,7 +665,7 @@
         },
         {
           "name": "ClosableByWildcard",
-          "docs": "Whether a subject of this class has a domain the value-match\nexhaustiveness rule (TRULIC2102) can reason about: a closed or open\nSCALAR domain, where an uncovered value is a real run-time throw and an\nunguarded wildcard is the fix. Unclassified declines — a union is\nTRULIC2077's, and a generic instantiation (`Option<T>`) is closed by\narms this rule cannot read. This is the SOLE gate on that rule's\ndomain; the analyzer keeps no second guard of its own, so mutating a\nrow here is observable.\n\nThe Opaque row is true and UNREACHABLE from the analyzer today: Date,\nTime, DateTime, Uuid and Bytes have no literal spelling, so a match\nover one carries only a wildcard (which closes it) or comparison\npatterns (which TRULIC2030 owns). The row states the intent for when a\nliteral spelling arrives; the verify row below is its only pin.",
+          "docs": "Whether a subject of this class has a domain the value-match\nexhaustiveness rule (TRULIC2102) can reason about: a closed or open\nSCALAR domain, where an uncovered value is a real run-time throw and an\nunguarded wildcard is the fix. Unclassified declines — a union is\nTRULIC2077's, and a generic instantiation (`Option<T>`) is closed by\narms this rule cannot read. This is the SOLE gate on that rule's\ndomain; the analyzer keeps no second guard of its own, so mutating a\nrow here is observable.\n\nThe Opaque row is true and REACHED. An earlier revision claimed it was\nunreachable because such a subject admits no literal arm; that is\nfalse twice over — a literal arm is spellable (TRULIC2101 refuses it,\nwhich is what keeps it away from THIS rule) and a bare-identifier arm\nis spellable and reaches here. Measured: `match d { x => 1 }` over a\n`Date` reports TRULIC2102, and the emitted switch really does carry\nthe throwing fallback the message names. Pinned by\nValueMatchExhaustivenessTests.OpaqueSubject_UnclosedMatch_IsOwnedByTheRule.",
           "kind": "pure",
           "returns": "Boolean",
           "params": [

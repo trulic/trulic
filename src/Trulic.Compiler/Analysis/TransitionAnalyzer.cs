@@ -1372,9 +1372,11 @@ public static class TransitionAnalyzer
     /// <summary>
     /// Every per-match rule, in two layers. The inner <see cref="CheckMatchRules"/>
     /// runs the rules that each own a specific shape (comparison patterns,
-    /// variant cover, guarded arms) and reports the subject's domain if it ever
-    /// resolved one; the RESIDUAL rule (TRULIC2102, #599) then fires only for a
-    /// match none of them claimed.
+    /// variant cover, guarded arms) and hands back the memoized THUNK that
+    /// resolves the subject's domain; the RESIDUAL rule (TRULIC2102, #599) then
+    /// fires only for a match none of them claimed. The thunk, not the value:
+    /// a wildcard-closed match with no literal arm must never pay for
+    /// resolution, and returning the value forced it on exactly that path.
     /// <para>
     /// The residual is measured, not enumerated: "did an owner already report
     /// this match's non-totality" is answered by comparing
@@ -1398,7 +1400,7 @@ public static class TransitionAnalyzer
         CheckUnclosedOpenDomainMatch(match, domain, diagnostics, diagnosticsBefore);
     }
 
-    private static SubjectDomain? CheckMatchRules(
+    private static Func<SubjectDomain?> CheckMatchRules(
         MatchExpr match,
         IReadOnlyDictionary<string, string> paramTypes,
         SymbolTable symbols,
@@ -1456,30 +1458,22 @@ public static class TransitionAnalyzer
             ? null
             : ResolveMatchSubject(match, paramTypes, symbols);
 
-        // #587: a guarded arm cannot close a match. Runs whether or not the
-        // subject resolves to a union, because the defect is the guard, not the
-        // subject: `match n { true => 1  _ when p => 0 }` over a Boolean has no
-        // variant list to enumerate, yet falls through exactly the same way.
-        //
-        // Deliberately BEFORE the wildcard early-return below. That return is
-        // this method's own shortcut for the TRULIC2077 variant loop; letting it
-        // also skip the totality check would leave
-        // MatchArmSubsumption.ClosedByUnguardedArms' `_` closer permanently
-        // shadowed — an owner in name only, with the real decision duplicated
-        // here (#598 review). Now the owner decides, and the duplicate guard
-        // governs only what it actually owns.
         // The subject's domain, resolved AT MOST ONCE and shared by every rule
-        // below plus the residual. Two rules need it, and they need it in
-        // different shapes: TRULIC2101 reads the terminal type name whether or
-        // not a wildcard closes the match (`match n { true  false  _ }` is
-        // #642's repro and it HAS a wildcard), while the residual needs it only
-        // on an unclosed match.
+        // below plus the residual — as a THUNK, so a rule that does not need it
+        // never pays. Two rules need it, and they need it in different shapes:
+        // TRULIC2101 reads the terminal type name whether or not a wildcard
+        // closes the match (`match n { true  false  _ }` is #642's repro and it
+        // HAS a wildcard), while the residual needs it only on an unclosed
+        // match.
         //
-        // The `_`-terminated fast path survives: with a wildcard and no literal
-        // arm nothing asks, so no resolution happens. `subject` is null on that
-        // path by construction, which only costs the pinned-union shortcut —
-        // and the pinned union answers a question (variant cover) the literal
-        // check declines on anyway.
+        // The `_`-terminated fast path survives END TO END: this method returns
+        // the thunk rather than forcing it, and the residual asks the totality
+        // owner before forcing (Copilot, PR #673 — the eager `return Domain()`
+        // that stood here defeated the fast path for every wildcard-closed match
+        // with no literal arm). `subject` is null on that path by construction,
+        // which only costs the pinned-union shortcut — and the pinned union
+        // answers a question (variant cover) the literal check declines on
+        // anyway.
         SubjectDomain? domain = null;
         var domainResolved = false;
         SubjectDomain? Domain()
@@ -1513,9 +1507,9 @@ public static class TransitionAnalyzer
         CheckLiteralPatternTyping(match, Domain, diagnostics);
 
         if (hasUnguardedWildcard)
-            return Domain();
+            return Domain;
 
-        if (subject is null) return Domain();
+        if (subject is null) return Domain;
 
         // A variant is structurally covered only when at least one arm
         // names it AND that arm is unguarded. A guarded arm `Active when c`
@@ -1547,7 +1541,7 @@ public static class TransitionAnalyzer
             }
         }
 
-        return Domain();
+        return Domain;
     }
 
     /// <summary>
@@ -1689,11 +1683,21 @@ public static class TransitionAnalyzer
     /// flip an existing answer.
     /// </para>
     /// <para>
+    /// The <c>Date</c>/<c>Time</c>/<c>DateTime</c>/<c>Duration</c>/<c>Uuid</c>/<c>Bytes</c>
+    /// domains are HANDLED, not skipped: they classify as <c>Opaque</c> — a
+    /// built-in scalar with a known lowering and no literal spelling — so every
+    /// classified literal over one is <c>Incompatible</c> and refused here, with
+    /// the advice below saying so rather than naming a literal type the language
+    /// cannot spell (Copilot, PR #673).
+    /// </para>
+    /// <para>
     /// GAPS, deliberate and asserted by test: a union-typed subject (a literal
     /// arm over a union is refused by TRULIC2100 as an unknown variant only when
     /// it is a NAME — a bare <c>1</c> over a union declines here), and the
-    /// <c>Date</c>/<c>Time</c>/<c>Uuid</c>/<c>Bytes</c> domains, which have no
-    /// literal spelling to compare against.
+    /// built-in names <c>Quantity</c>/<c>Sku</c>/<c>Email</c>/<c>Weight</c>/<c>Length</c>/<c>Volume</c>,
+    /// which have no row in the emitter's scalar ABI at all, so nothing
+    /// determines whether a literal could ever match one — the policy table
+    /// states each decline and its reason.
     /// </para>
     /// <para>
     /// The whole match is scanned, not <see cref="MatchArmSubsumption.ReachablePrefix"/>:
@@ -1736,7 +1740,7 @@ public static class TransitionAnalyzer
                 continue;
 
             // The advice depends on the DOMAIN, not just the mismatch: an
-            // Opaque terminal (Date, Uuid, Bytes, …) has no literal spelling at
+            // Opaque terminal (Date, Duration, Uuid, Bytes, …) has no literal spelling at
             // all, so "use a literal of type Date" would be advice the language
             // cannot follow.
             var advice = subjectClass is MatchPatternPolicy.ScalarClass.Variants.Opaque
@@ -1834,7 +1838,7 @@ public static class TransitionAnalyzer
     /// </summary>
     private static void CheckUnclosedOpenDomainMatch(
         MatchExpr match,
-        SubjectDomain? domain,
+        Func<SubjectDomain?> resolveDomain,
         List<Diagnostic> diagnostics,
         int diagnosticsBefore)
     {
@@ -1845,6 +1849,18 @@ public static class TransitionAnalyzer
         if (diagnostics.Count != diagnosticsBefore)
             return;
 
+        // An unguarded `_` closes the match whatever the subject's domain is, so
+        // ask the owner BEFORE paying for resolution — the same shortcut
+        // CheckGuardedArmTotality takes, and sound for the same reason: the
+        // owner's answer is monotone in what it is told, so withholding the
+        // domain can only turn a `true` into a `false`, never the reverse. This
+        // is what keeps the `_`-terminated fast path intact END TO END; the
+        // eager force that stood at CheckMatchRules' wildcard return spent it
+        // for every wildcard-closed match with no literal arm (Copilot, PR #673).
+        if (MatchArmSubsumption.ClosedByUnguardedArms(match, null, subjectIsBoolean: false))
+            return;
+
+        var domain = resolveDomain();
         if (domain is null)
             return;
 

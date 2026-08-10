@@ -526,4 +526,233 @@ public class ValueMatchExhaustivenessTests
             }
             """));
     }
+
+    // -----------------------------------------------------------------------
+    // The hexadecimal literal kind (#673 review, Codex P1)
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    // `0xFF` parses in pattern position as LiteralKind.HexByte and the emitter
+    // lowers it to the C# literal `0xFF`. Classifying it Unclassified made the
+    // rule decline on exactly the arms it exists for: each of these reached
+    // Roslyn as CS0029 over generated C# (measured at 8c910b1).
+    [InlineData("Boolean")]
+    [InlineData("String")]
+    [InlineData("Bytes")]
+    [InlineData("Date")]
+    public void HexLiteral_OverANonIntegralSubject_Fires(string subjectType)
+    {
+        Assert.Single(TypeMismatches($$"""
+            module Test.Value
+            pure Pick(v: {{subjectType}}): Integer {
+              return match v {
+                0xFF => 1
+                _ => 2
+              };
+            }
+            """));
+    }
+
+    [Theory]
+    // The silence half, from the same axis: a hex literal IS an integral
+    // constant pattern, and each of these compiles today.
+    [InlineData("Integer")]
+    [InlineData("Int32")]
+    [InlineData("Int64")]
+    [InlineData("Byte")]
+    [InlineData("Decimal")]
+    public void HexLiteral_OverAnIntegralSubject_IsSilent(string subjectType)
+    {
+        Assert.Empty(TypeMismatches($$"""
+            module Test.Value
+            pure Pick(v: {{subjectType}}): Integer {
+              return match v {
+                0xFF => 1
+                _ => 2
+              };
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
+    // The subject vocabulary, name by name (#673 review, Codex P1)
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    // The built-ins the first revision left falling through `_ => Unclassified`
+    // and that now carry a row. `Byte` is one letter from `Bytes` and a
+    // different class; `Money` is Real-sorted; `Duration` has a lowering with
+    // no literal spelling, so it joins the Opaque family.
+    [InlineData("Byte", "true")]
+    [InlineData("Byte", "\"a\"")]
+    [InlineData("Money", "\"a\"")]
+    [InlineData("Money", "true")]
+    [InlineData("Duration", "1")]
+    [InlineData("Duration", "\"a\"")]
+    public void NewlyClassifiedBuiltIn_RefusesTheWrongLiteral(string subjectType, string literal)
+    {
+        Assert.Single(TypeMismatches($$"""
+            module Test.Value
+            pure Pick(v: {{subjectType}}): Integer {
+              return match v {
+                {{literal}} => 1
+                _ => 2
+              };
+            }
+            """));
+    }
+
+    [Theory]
+    [InlineData("Byte", "1")]
+    [InlineData("Byte", "0xFF")]
+    [InlineData("Money", "1.50")]
+    // An integral literal widens into a Real domain, exactly as for Decimal.
+    [InlineData("Money", "1")]
+    public void NewlyClassifiedBuiltIn_AdmitsTheRightLiteral(string subjectType, string literal)
+    {
+        Assert.Empty(TypeMismatches($$"""
+            module Test.Value
+            pure Pick(v: {{subjectType}}): Integer {
+              return match v {
+                {{literal}} => 1
+                _ => 2
+              };
+            }
+            """));
+    }
+
+    [Theory]
+    // The DECLINED built-ins, asserted as declines rather than left to chance.
+    // None of them has a row in the emitter's scalar ABI — each emits as an
+    // undeclared C# name (measured: CS0246) — so nothing determines whether a
+    // literal could ever match, and a non-overridable error would be spent on
+    // invented semantics. `BuiltInScalarClassTests` is what keeps this list
+    // and the policy's from drifting apart.
+    [InlineData("Quantity")]
+    [InlineData("Sku")]
+    [InlineData("Email")]
+    [InlineData("Weight")]
+    [InlineData("Length")]
+    [InlineData("Volume")]
+    public void DeclinedBuiltIn_SaysNothing_OnEitherRule(string subjectType)
+    {
+        var source = $$"""
+            module Test.Value
+            pure Pick(v: {{subjectType}}): Integer {
+              return match v {
+                true => 1
+                "a" => 2
+              };
+            }
+            """;
+        Assert.Empty(TypeMismatches(source));
+        Assert.Empty(Unclosed(source));
+    }
+
+    [Fact]
+    public void ByteSubject_UnclosedLiteralMatch_ProducesTRULIC2102()
+    {
+        // The other half of the same fall-through: with `Byte` unclassified,
+        // the residual declined too, and the run-time throw went unreported.
+        var diag = Assert.Single(Unclosed("""
+            module Test.Value
+            pure Pick(v: Byte): Integer {
+              return match v {
+                1 => 1
+                2 => 2
+              };
+            }
+            """));
+        Assert.Contains("values of Byte", diag.Message, StringComparison.Ordinal);
+    }
+
+    // -----------------------------------------------------------------------
+    // The Opaque domain is REACHED (#673 review — the M9 disclosure, corrected)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void OpaqueSubject_UnclosedMatch_IsOwnedByTheRule()
+    {
+        // The M9 mutation ("an Opaque subject is no longer closable by
+        // wildcard") was disclosed as unpinnable on the grounds that such a
+        // match can carry only a wildcard or a comparison pattern. Both halves
+        // are false: a literal arm is spellable (TRULIC2101 refuses it, which
+        // is what keeps it off THIS rule's path) and a bare-identifier arm is
+        // spellable and lands here. The emitted switch for this exact source
+        // ends `_ => throw new InvalidOperationException("Non-exhaustive
+        // match")`, so the warning describes a real throw.
+        var diag = Assert.Single(Unclosed("""
+            module Test.Value
+            pure Pick(d: Date): Integer {
+              return match d {
+                x => 1
+              };
+            }
+            """));
+        Assert.Contains("values of Date", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(DiagnosticSeverity.Warning, diag.Severity);
+    }
+
+    [Theory]
+    // Every Opaque name, so the row is pinned across the family and not on
+    // Date alone.
+    [InlineData("Time")]
+    [InlineData("DateTime")]
+    [InlineData("Duration")]
+    [InlineData("Uuid")]
+    [InlineData("Bytes")]
+    public void OpaqueSubject_UnclosedMatch_FiresForEveryOpaqueName(string subjectType)
+    {
+        Assert.Single(Unclosed($$"""
+            module Test.Value
+            pure Pick(v: {{subjectType}}): Integer {
+              return match v {
+                x => 1
+              };
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
+    // What makes the `_`-terminated fast path safe (#673 review, Copilot)
+    // -----------------------------------------------------------------------
+
+    [Fact]
+    public void LiteralTyping_StillFires_WhenAnUnguardedWildcardClosesTheMatch()
+    {
+        // CheckMatchRules no longer forces domain resolution on the wildcard
+        // path, and the residual asks the totality owner before forcing. Both
+        // are only safe because TRULIC2101 resolves the domain ITSELF, on both
+        // sides of that return — #642's own repro has a wildcard. If the
+        // laziness ever swallowed the literal check, this goes red.
+        Assert.Equal(2, TypeMismatches("""
+            module Test.Value
+            pure Pick(n: Integer): Integer {
+              return match n {
+                true => 1
+                false => 2
+                _ => 3
+              };
+            }
+            """).Count);
+    }
+
+    [Fact]
+    public void UnguardedWildcard_WithNoLiteralArm_StillSuppressesTheResidual()
+    {
+        // The other side of the same refactor: a wildcard-closed match must
+        // stay silent even though nothing resolves its domain any more.
+        var source = """
+            module Test.Value
+            union Status { Draft, Active }
+            pure Pick(s: Status): Integer {
+              return match s {
+                Draft => 1
+                _ => 2
+              };
+            }
+            """;
+        Assert.Empty(Unclosed(source));
+        Assert.Empty(Analyze(source));
+    }
 }

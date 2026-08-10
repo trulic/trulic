@@ -635,7 +635,7 @@ Example C# mapping:
 | `Byte`      | `byte`                 | 8-bit unsigned.                                    |
 | `Boolean`   | `bool`                 | `true` or `false`.                                 |
 | `String`    | `string`               | Unicode text, canonically NFC at the boundary. `.length` counts code points; all comparison is ordinal (§3.1.2). **Cannot be null.** |
-| `Bytes`     | `byte[]`               | Immutable binary data (the array is never mutated after construction). Hex literals: `0xDEADBEEF`. |
+| `Bytes`     | `byte[]`               | Immutable binary data (the array is never mutated after construction). No literal spelling — `0xDEADBEEF` is a hexadecimal *integer* (§3.1.1). |
 | `Date`      | `DateOnly`             | No time component.                                 |
 | `Time`      | `TimeOnly`             | Time of day only.                                  |
 | `DateTime`  | `DateTimeOffset` (UTC) | Strict UTC point in time.                          |
@@ -2480,7 +2480,7 @@ match n {              // n: Integer
 }
 ```
 
-Both sides are read, never inferred: the subject contributes the type its alias chain terminates at, and the arm contributes its lexed literal kind. An `Integer` literal over a `Decimal` subject is accepted — `1` is a legal constant pattern for a decimal. `Date`, `Time`, `DateTime`, `Uuid` and `Bytes` have no literal spelling, so every literal over one is refused. Anything outside that scalar vocabulary — a union-typed subject, a generic instantiation such as `Option<T>` — is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type.
+Both sides are read, never inferred: the subject contributes the type its alias chain terminates at, and the arm contributes its lexed literal kind. Numeric literals share one class, so an `Integer` literal over a `Decimal` or `Money` subject is accepted — `1` is a legal constant pattern for a decimal — and a hexadecimal literal is an integer literal like any other (`0xFF` over an `Integer` or a `Byte` fits; over a `Boolean` or a `String` it is refused). `Date`, `Time`, `DateTime`, `Duration`, `Uuid` and `Bytes` have no literal spelling, so every literal over one is refused, and the message asks for a comparison pattern or a wildcard rather than for a literal the language cannot write. Anything outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, and the built-in names with no host mapping in §3.1 — `Money` excepted, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` have nothing to read a literal spelling from.
 
 A subject's declared type propagates through the constructs that carry one, so all of these are typed and checked:
 

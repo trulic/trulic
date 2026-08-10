@@ -1,0 +1,164 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Diagnostics;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// TRULIC2101 (#642) claims exactly one thing: this arm's literal can never
+/// match this subject. Roslyn already answers that question for the code the
+/// emitter lowers — a constant pattern of the wrong type is CS0029 — so the two
+/// answers must agree, cell for cell.
+/// <para>
+/// This grid asserts the BICONDITIONAL over the two axes, and neither side is
+/// an expectation table: the analyzer supplies one answer and Roslyn the other.
+/// A false positive (refusing a cell Roslyn accepts) and a false negative
+/// (passing a cell Roslyn rejects) both fail here, which is what a
+/// hand-enumerated cell list cannot do — #673's review found the hexadecimal
+/// literal kind declining on four subject types, every one of them CS0029, and
+/// no committed test could see it because <c>0xFF</c> was in nobody's list.
+/// </para>
+/// <para>
+/// The subject axis is the built-in scalars that have a row in
+/// <c>TypeMappingPolicy.CsType</c>. The others (<c>Money</c>, <c>Quantity</c>,
+/// <c>Sku</c>, <c>Email</c>, <c>Weight</c>, <c>Length</c>, <c>Volume</c>,
+/// <c>Duration</c>) emit as an undeclared C# name — CS0246 for every literal
+/// alike — so Roslyn has no opinion to compare against and the policy declines
+/// them; <c>BuiltInScalarClassTests</c> is where that decline is pinned.
+/// </para>
+/// </summary>
+public class LiteralPatternTypingGridTests
+{
+    /// <summary>One literal spelling per <c>LiteralKind</c> the parser builds in
+    /// pattern position.</summary>
+    private static readonly (string Kind, string Literal)[] Literals =
+    [
+        ("Boolean", "true"),
+        ("Integer", "1"),
+        ("HexByte", "0xFF"),
+        ("Decimal", "1.5"),
+        ("String", "\"s\""),
+    ];
+
+    /// <summary>The built-in scalars with a C# lowering, and a value of each for
+    /// the verify row so every fixture is a program the pipeline would run.</summary>
+    private static readonly (string Type, string Sample)[] Subjects =
+    [
+        ("Boolean", "true"),
+        ("Integer", "1"),
+        ("Int32", "1"),
+        ("Int64", "1"),
+        ("Byte", "1"),
+        ("Decimal", "1.5"),
+        ("String", "\"s\""),
+        ("Date", "Date(\"2026-01-01\")"),
+        ("Time", "Time(\"10:00:00\")"),
+        ("DateTime", "DateTime(\"2026-01-01T00:00:00Z\")"),
+        ("Uuid", "Uuid(\"00000000-0000-0000-0000-000000000000\")"),
+        ("Bytes", "0xFF"),
+    ];
+
+    public static TheoryData<string, string, string, string> Cells()
+    {
+        var data = new TheoryData<string, string, string, string>();
+        foreach (var (type, sample) in Subjects)
+        {
+            foreach (var (kind, literal) in Literals)
+                data.Add(type, sample, kind, literal);
+        }
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Cells))]
+    public void TheAnalyzersVerdict_AgreesWithRoslyn(
+        string subjectType, string sample, string literalKind, string literal)
+    {
+        var source = $$"""
+            module Test.Grid
+            pure Pick(v: {{subjectType}}): Integer
+              verify "the wildcard" {
+                ({{sample}}) == 2
+              }
+            {
+              return match v {
+                {{literal}} => 1
+                _ => 2
+              };
+            }
+            """;
+
+        var module = TrulicParser.Parse(source);
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
+        var refused = diagnostics.Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+
+        // No OTHER error may decide the cell: the comparison is only meaningful
+        // when TRULIC2101 is the sole reason the program is (or is not) refused.
+        var otherErrors = diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Where(d => d.Code != DiagnosticCodes.LiteralPatternTypeMismatch)
+            .ToList();
+        Assert.True(otherErrors.Count == 0,
+            $"{literalKind} over {subjectType}: unrelated error(s) "
+            + string.Join(", ", otherErrors.Select(d => d.Code)));
+
+        var roslynErrors = RoslynErrors(module);
+
+        Assert.True(
+            refused == roslynErrors.Length > 0,
+            $"{literalKind} literal {literal} over {subjectType}: "
+            + $"TRULIC2101 {(refused ? "fired" : "declined")}, Roslyn reported "
+            + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
+    }
+
+    /// <summary>
+    /// The emitted C#'s Roslyn errors. Emission is driven directly rather than
+    /// through the pipeline, because the pipeline aborts on the analysis error
+    /// under test — and the whole point is to see what Roslyn would have said.
+    /// </summary>
+    private static string[] RoslynErrors(Trulic.Compiler.Ast.ModuleDecl module)
+    {
+        var emitted = CSharpEmitter.Emit(module).ToList();
+        Assert.NotEmpty(emitted);
+
+        var compilation = CSharpCompilation.Create(
+            "Grid_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        using var peStream = new MemoryStream();
+        var result = compilation.Emit(peStream);
+        return result.Diagnostics
+            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .Select(d => d.Id)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(id => id, StringComparer.Ordinal)
+            .ToArray();
+    }
+
+    [Fact]
+    public void TheGrid_CoversEveryLiteralKindTheParserBuilds()
+    {
+        // The literal axis is DERIVED from the AST enum, so a kind added to the
+        // language cannot quietly stay out of the grid — which is exactly how
+        // HexByte stayed out of the policy. `None` is excluded because the
+        // parser never builds one: `none` parses to NoneExpr.
+        var covered = Literals.Select(l => l.Kind).ToHashSet(StringComparer.Ordinal);
+        var expected = Enum.GetNames<Trulic.Compiler.Ast.LiteralKind>()
+            .Where(n => n != nameof(Trulic.Compiler.Ast.LiteralKind.None))
+            .ToArray();
+
+        Assert.NotEmpty(expected);
+        Assert.All(expected, kind => Assert.True(
+            covered.Contains(kind),
+            $"LiteralKind.{kind} has no spelling in the grid."));
+    }
+}

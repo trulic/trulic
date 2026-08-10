@@ -13,12 +13,13 @@ rationale {
 }
 
 /// The scalar class a literal pattern or a subject type belongs to.
-/// Opaque is the built-in scalar family with no literal spelling at all
-/// (Date, Time, DateTime, Uuid, Bytes): open domains a match must still
-/// close, and domains no literal pattern can ever hit. Unclassified is the
-/// decline: outside the closed vocabulary this table reasons over — a
-/// union, a shape, an entity, a generic instantiation (Option, Result,
-/// List, Map), or any user-declared name.
+/// Opaque is the built-in scalar family with a known lowering and no
+/// literal spelling at all (Date, Time, DateTime, Duration, Uuid, Bytes):
+/// open domains a match must still close, and domains no literal pattern
+/// can ever hit. Unclassified is the decline: outside the closed
+/// vocabulary this table reasons over — a union, a shape, an entity, a
+/// generic instantiation (Option, Result, List, Map), an error type, a
+/// built-in name with no lowering to read, or any user-declared name.
 union ScalarClass {
   Bool
   Integral
@@ -41,17 +42,40 @@ union LiteralPatternFit {
 /// the built-in scalar vocabulary is Unclassified, so a shape, an entity,
 /// a union, a trait and a generic instantiation all decline by falling
 /// through rather than by being enumerated.
+///
+/// Each row is READ from what the name lowers to, never taken from the
+/// name: Byte is Integral because CsType emits `Byte` and a numeric
+/// constant pattern against it compiles; Money is Fractional because
+/// SmtEncodingPolicy.SortFamily discharges it as Real and the binder's
+/// arithmetic widening treats it as a Real base; Duration is Opaque
+/// because its documented lowering (TimeSpan) has no literal spelling.
+///
+/// The built-ins DELIBERATELY DECLINED, each for a stated reason —
+/// Quantity, Sku, Email, Weight, Length and Volume have no row in
+/// CsType, so they emit as an undeclared C# name (measured: CS0246) and
+/// nothing determines whether a literal could ever match one; ExternFault
+/// is an error record with fields, not a scalar. Declining costs a
+/// diagnostic on a program that cannot compile anyway, where guessing a
+/// class would spend a non-overridable error on invented semantics.
+/// Note Bytes (byte[]) is classified while Byte (the 8-bit scalar) is a
+/// different name with a different class — the two are one letter apart.
+/// BuiltInScalarClassTests derives its axis from
+/// SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
+/// through unnoticed.
 pure ClassOfType(name: String): ScalarClass
   verify "Scalar classes of type names" {
     ("Boolean") == ScalarClass.Bool
     ("Integer") == ScalarClass.Integral
     ("Int64") == ScalarClass.Integral
     ("Int32") == ScalarClass.Integral
+    ("Byte") == ScalarClass.Integral
     ("Decimal") == ScalarClass.Fractional
+    ("Money") == ScalarClass.Fractional
     ("String") == ScalarClass.Text
     ("Date") == ScalarClass.Opaque
     ("Time") == ScalarClass.Opaque
     ("DateTime") == ScalarClass.Opaque
+    ("Duration") == ScalarClass.Opaque
     ("Uuid") == ScalarClass.Opaque
     ("Bytes") == ScalarClass.Opaque
     ("Void") == ScalarClass.Unclassified
@@ -59,39 +83,57 @@ pure ClassOfType(name: String): ScalarClass
     ("List") == ScalarClass.Unclassified
     ("Invoice") == ScalarClass.Unclassified
   }
+  verify "The declined built-ins, so a decline is a decision" {
+    ("Quantity") == ScalarClass.Unclassified
+    ("Sku") == ScalarClass.Unclassified
+    ("Email") == ScalarClass.Unclassified
+    ("Weight") == ScalarClass.Unclassified
+    ("Length") == ScalarClass.Unclassified
+    ("Volume") == ScalarClass.Unclassified
+    ("ExternFault") == ScalarClass.Unclassified
+  }
 {
   return match name {
     "Boolean" => ScalarClass.Bool
     "Integer" => ScalarClass.Integral
     "Int64" => ScalarClass.Integral
     "Int32" => ScalarClass.Integral
+    "Byte" => ScalarClass.Integral
     "Decimal" => ScalarClass.Fractional
+    "Money" => ScalarClass.Fractional
     "String" => ScalarClass.Text
     "Date" => ScalarClass.Opaque
     "Time" => ScalarClass.Opaque
     "DateTime" => ScalarClass.Opaque
+    "Duration" => ScalarClass.Opaque
     "Uuid" => ScalarClass.Opaque
     "Bytes" => ScalarClass.Opaque
     _ => ScalarClass.Unclassified
   };
 }
 
-/// The scalar class a lexed literal kind denotes. None and HexByte have
-/// no scalar class here: neither reaches an arm as a value pattern this
-/// table can rule on, so both decline.
+/// The scalar class a lexed literal kind denotes. HexByte is Integral:
+/// `0xFF` parses in pattern position and the emitter lowers it to the C#
+/// literal `0xFF`, which is a numeric constant pattern — measured against
+/// Roslyn, it compiles over Integer / Int32 / Int64 / Byte / Decimal and
+/// is CS0029 over Boolean, String, Bytes and Date, which is exactly the
+/// Integral row of ClassifyLiteralPattern. None declines because the
+/// parser never builds one: `none` lexes to its own token and parses to
+/// NoneExpr, so LiteralKind.None reaches no arm.
 pure ClassOfLiteral(kind: String): ScalarClass
   verify "Scalar classes of literal kinds" {
     ("Boolean") == ScalarClass.Bool
     ("Integer") == ScalarClass.Integral
+    ("HexByte") == ScalarClass.Integral
     ("Decimal") == ScalarClass.Fractional
     ("String") == ScalarClass.Text
     ("None") == ScalarClass.Unclassified
-    ("HexByte") == ScalarClass.Unclassified
   }
 {
   return match kind {
     "Boolean" => ScalarClass.Bool
     "Integer" => ScalarClass.Integral
+    "HexByte" => ScalarClass.Integral
     "Decimal" => ScalarClass.Fractional
     "String" => ScalarClass.Text
     _ => ScalarClass.Unclassified
@@ -104,8 +146,9 @@ pure ClassOfLiteral(kind: String): ScalarClass
 /// turn declines into answers, never flip an answer. An Integral literal
 /// over a Fractional subject is Compatible: `match d { 1 => … }` over a
 /// Decimal is a legal constant pattern. An Opaque subject admits no literal
-/// at all: Date, Time, DateTime, Uuid and Bytes have no constant-pattern
-/// spelling, so every classified literal over one can never match.
+/// at all: Date, Time, DateTime, Duration, Uuid and Bytes have no
+/// constant-pattern spelling, so every classified literal over one can
+/// never match.
 pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): LiteralPatternFit
   verify "Literal pattern fit" {
     (ScalarClass.Bool, ScalarClass.Bool) == LiteralPatternFit.Compatible
@@ -157,11 +200,14 @@ pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): Literal
 /// domain; the analyzer keeps no second guard of its own, so mutating a
 /// row here is observable.
 ///
-/// The Opaque row is true and UNREACHABLE from the analyzer today: Date,
-/// Time, DateTime, Uuid and Bytes have no literal spelling, so a match
-/// over one carries only a wildcard (which closes it) or comparison
-/// patterns (which TRULIC2030 owns). The row states the intent for when a
-/// literal spelling arrives; the verify row below is its only pin.
+/// The Opaque row is true and REACHED. An earlier revision claimed it was
+/// unreachable because such a subject admits no literal arm; that is
+/// false twice over — a literal arm is spellable (TRULIC2101 refuses it,
+/// which is what keeps it away from THIS rule) and a bare-identifier arm
+/// is spellable and reaches here. Measured: `match d { x => 1 }` over a
+/// `Date` reports TRULIC2102, and the emitted switch really does carry
+/// the throwing fallback the message names. Pinned by
+/// ValueMatchExhaustivenessTests.OpaqueSubject_UnclosedMatch_IsOwnedByTheRule.
 pure ClosableByWildcard(subject: ScalarClass): Boolean
   verify "Which domains the value-match rule owns" {
     (ScalarClass.Bool) == true
