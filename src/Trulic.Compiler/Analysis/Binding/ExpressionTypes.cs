@@ -41,7 +41,8 @@ internal static class ExpressionTypes
     /// <c>let t = s; match t</c>. It is DECLARED-type propagation, never
     /// inference from context: an unresolvable callee, an ambiguous or generic
     /// return type, a <c>rejects</c>-bearing or <c>extern</c> callee (whose
-    /// call is Result-shaped at a handling <c>match</c>), and an untypeable
+    /// call is Result-shaped at a handling <c>match</c>), an emitting callee
+    /// (whose call is <c>DomainOutcome</c>-shaped), and an untypeable
     /// <c>let</c> initializer all stay null so
     /// the consumer declines rather than guesses (the twin fixtures on
     /// <c>TransitionAnalyzer.CheckGuardedArmTotality</c> show why guessing has

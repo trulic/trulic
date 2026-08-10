@@ -24,6 +24,7 @@
 620-alias-of-union-match-subject
 620-guarded-match-selective-alias
 620-selective-alias-hidden-base
+640-emitting-callee-match-subject
 644-hidden-base-same-named-union
 646-variant-value-subject
 653-builtin-shadowed-union

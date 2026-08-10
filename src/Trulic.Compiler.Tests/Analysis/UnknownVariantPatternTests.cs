@@ -513,6 +513,35 @@ public class UnknownVariantPatternTests
     }
 
     [Fact]
+    public void EmittingCalleeSubject_StaysSilent_ItsHostValueIsNotTheSuccessUnion()
+    {
+        // An emit-bearing callee returns DomainOutcome<T> at the host
+        // boundary and its call site lowers verbatim, so the subject's value
+        // is not the declared union — a claim about that union's variants
+        // would be about a domain the subject does not have. The spelling
+        // declines and this analyzer says nothing.
+        Assert.Empty(Analyze("""
+            module Q
+            union Ping {
+              Pinged(N: Integer)
+            }
+            union Shape {
+              Point
+            }
+            pure Pick(n: Integer): Shape {
+              emit Ping.Pinged(n);
+              return Shape.Point;
+            }
+            pure A(n: Integer): Integer {
+              return match Pick(n) {
+                Bogus => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
     public void CallResultSubject_PinsByTheCalleesDeclaredReturn_AndRefusesAnUnknownPattern()
     {
         // The positive twin: a NON-generic callee's declared return type pins

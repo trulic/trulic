@@ -1483,6 +1483,92 @@ public class GuardedArmExhaustivenessTests
     }
 
     [Fact]
+    public void ConnectiveSubject_OverRefinedBooleanAliases_StaysSilent()
+    {
+        // Copilot review (PR #640) asked whether typing every connective /
+        // comparison / `!` as Boolean WITHOUT checking operand typeability can
+        // fire falsely. The silence corpus for that question, at its strongest
+        // legal shape: operands that are not bare `Boolean` but refined
+        // aliases of it. The pin holds (the subject IS Boolean), and the
+        // unguarded `true`/`false` pair closes the match, so nothing fires.
+        //
+        // The pin cannot produce a false fire on LEGAL code, and the reason is
+        // structural rather than empirical: a Boolean subject is closed by an
+        // unguarded `_` or by unguarded `true` AND `false`, and a Boolean has
+        // no third covering form — no variants, no other literals. So a match
+        // this rule refuses is genuinely not total for ANY Boolean-valued
+        // subject. An ILL-TYPED operand (`1 && 2`) is not legal code and dies
+        // at the host compiler whatever this rule says (measured: TRULIC2097
+        // fires on `match (1 && 2)`, and the program is rejected downstream).
+        //
+        // The emit-compile half is deliberately not asserted here: a Boolean
+        // match closed by `true`/`false` with no wildcard trips the emitter's
+        // unreachable synthesized fallback (CS8510) — a PRE-EXISTING gap
+        // unrelated to this PR, measured on a plain `Boolean` parameter at
+        // this branch's base and already corpus-pinned as
+        // `probes/602-boolean-match-unreachable-fallback`.
+        Assert.Empty(GuardedArmErrors("""
+            module Test.Guarded
+            type Flag: Boolean
+            pure Judge(a: Flag, b: Flag, p: Boolean): Integer {
+              return match (a && b) {
+                true when p => 1
+                true => 2
+                false => 3
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void EmittingCallee_GuardedMatch_IsNotJudged()
+    {
+        // Codex review round 3 (PR #640), adjudicated against the EMITTER: a
+        // function that directly or transitively emits an intent gets host
+        // type DomainOutcome<T> (FunctionEmitter wraps via the InferEmits
+        // map), and a call site lowers verbatim — `Send(n) switch` over a
+        // DomainOutcome<Status> (measured: CS8121 on every arm, CS0029 on a
+        // let). The index claiming the declared T would judge this guarded
+        // match against a domain the subject does not have, so the spelling
+        // declines and TRULIC2097 says nothing — matching the repo rule that
+        // analysis never answers about code the emitter cannot lower.
+        Assert.Empty(GuardedArmErrorsTwoModules("""
+            module Test.Guarded
+            import Other.Lib
+            pure DescribeDirect(n: Integer, p: Boolean): String {
+              return match Send(n) {
+                Draft => "d"
+                Active when p => "a"
+              };
+            }
+            pure DescribeTransitive(n: Integer, p: Boolean): String {
+              let s = Relay(n);
+              return match s {
+                Draft => "d"
+                Active when p => "a"
+              };
+            }
+            """, """
+            module Other.Lib
+            union Ping {
+              Pinged(N: Integer)
+            }
+            union Status {
+              Draft
+              Active
+              Cancelled
+            }
+            pure Send(n: Integer): Status {
+              emit Ping.Pinged(n);
+              return Status.Draft;
+            }
+            pure Relay(n: Integer): Status {
+              return Send(n);
+            }
+            """));
+    }
+
+    [Fact]
     public void CalleeHiddenByASelectiveImport_DoesNotPoisonTheLocalFunction()
     {
         // The visibility twin of AmbiguousCalleeName_StaysSilent (Codex review,

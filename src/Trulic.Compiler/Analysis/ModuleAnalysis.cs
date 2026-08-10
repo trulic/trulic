@@ -643,7 +643,7 @@ internal sealed class ModuleAnalysis
             functions, aliases, fieldTypes, fieldAliasBase, allAliases, ambiguousFieldAliases,
             variantPositional, variantNamed, ownerPositional, ownerNamed,
             equalityModels, ambiguousAggregates, declaredAggregates, declaredNonAggregates,
-            BuildCallReturnTypes(module, byName));
+            BuildCallReturnTypes(module, byName, allModules));
     }
 
     /// <summary>
@@ -662,7 +662,9 @@ internal sealed class ModuleAnalysis
     /// GENERIC return type (<c>Result&lt;Doc, E&gt;</c>, <c>Option&lt;T&gt;</c>)
     /// is never indexed at all — nor is a <c>rejects</c>-bearing or
     /// <c>extern</c> function, whose call is Result-shaped at a handling
-    /// <c>match</c> (see the poison note in <c>Offer</c>). Dropping the type arguments the way the field
+    /// <c>match</c>, nor a directly or transitively <c>emit</c>-bearing one,
+    /// whose call is DomainOutcome-shaped (see the poison note in
+    /// <c>Offer</c>). Dropping the type arguments the way the field
     /// index does would hand consumers the bare constructor name — and a match
     /// on an <c>Option</c>-returning call would then read as an OPEN domain
     /// whose <c>Some</c>/<c>None</c> arms cannot close it, manufacturing a
@@ -671,12 +673,12 @@ internal sealed class ModuleAnalysis
     /// </para>
     /// </summary>
     private static Dictionary<string, string> BuildCallReturnTypes(
-        ModuleDecl module, Dictionary<string, ModuleDecl> byName)
+        ModuleDecl module, Dictionary<string, ModuleDecl> byName, IReadOnlyList<ModuleDecl> allModules)
     {
         var returns = new Dictionary<string, string>(StringComparer.Ordinal);
         var poisoned = new HashSet<string>(StringComparer.Ordinal);
 
-        void Offer(string key, FunctionDecl fn)
+        void Offer(string key, FunctionDecl fn, IReadOnlyDictionary<string, string> declaringModuleEmits)
         {
             // A generic return type poisons its spelling rather than being
             // skipped: skipping would let a same-named non-generic sibling
@@ -689,8 +691,16 @@ internal sealed class ModuleAnalysis
             // exhaust it), and a position-free resolver that answered the
             // success type checked those arms against the wrong domain and
             // fired non-overridable TRULIC2097/2100 on total, legal matches
-            // (Codex review round 2, PR #640).
-            if (fn.ReturnType.TypeArgs.Count > 0 || ExternContracts.ReturnsResult(fn))
+            // (Codex review round 2, PR #640). A directly or TRANSITIVELY
+            // emitting callee poisons too (round 3, adjudicated against the
+            // emitter): FunctionEmitter wraps its return in DomainOutcome<T>
+            // via the same InferEmits map read here, and a call site lowers
+            // verbatim — measured, `Send(n) switch` is a switch over
+            // DomainOutcome<Status> (CS8121 per arm) — so the declared T is
+            // not what any consumer position holds.
+            if (fn.ReturnType.TypeArgs.Count > 0
+                || ExternContracts.ReturnsResult(fn)
+                || declaringModuleEmits.ContainsKey(fn.Name))
             {
                 poisoned.Add(key);
                 return;
@@ -704,8 +714,14 @@ internal sealed class ModuleAnalysis
             returns[key] = fn.ReturnType.Name;
         }
 
+        // The per-declaring-module inferred-emits map — the SAME map CSharpEmitter
+        // hands FunctionEmitter when it emits that module, so "does this callee's
+        // C# signature wrap in DomainOutcome" is read from the owner codegen
+        // consults, never re-derived.
+        var ownEmits = IntentInferrer.InferEmits(module, allModules);
+
         foreach (var fn in module.Declarations.OfType<FunctionDecl>())
-            Offer(fn.Name, fn);
+            Offer(fn.Name, fn, ownEmits);
 
         foreach (var import in module.Imports)
         {
@@ -714,6 +730,7 @@ internal sealed class ModuleAnalysis
             {
                 continue;
             }
+            var sourceEmits = IntentInferrer.InferEmits(source, allModules);
             var lastSegment = import.ModulePath.Split('.').Last();
             // A selective import list is a visibility filter for FUNCTIONS
             // exactly as for types (`SymbolTable.ImportFrom` partitions the
@@ -729,11 +746,11 @@ internal sealed class ModuleAnalysis
             {
                 if (selected is not null && !selected.Contains(fn.Name))
                     continue;
-                Offer(fn.Name, fn);
-                Offer(import.ModulePath + "." + fn.Name, fn);
-                Offer(lastSegment + "." + fn.Name, fn);
+                Offer(fn.Name, fn, sourceEmits);
+                Offer(import.ModulePath + "." + fn.Name, fn, sourceEmits);
+                Offer(lastSegment + "." + fn.Name, fn, sourceEmits);
                 if (import.Alias is { } alias)
-                    Offer(alias + "." + fn.Name, fn);
+                    Offer(alias + "." + fn.Name, fn, sourceEmits);
             }
         }
 
@@ -760,7 +777,9 @@ internal sealed class ModuleAnalysis
     /// ambiguity-poisoned name, a generic-returning function, a
     /// <c>rejects</c>-bearing or <c>extern</c> function (its call's value is
     /// position-dependent: the unwrapped success type under propagation,
-    /// <c>Result&lt;T, E&gt;</c> at a handling <c>match</c>), a variant
+    /// <c>Result&lt;T, E&gt;</c> at a handling <c>match</c>), a directly or
+    /// transitively emitting function (its call is
+    /// <c>DomainOutcome&lt;T&gt;</c>-shaped), a variant
     /// constructor (<c>Status.Draft(1)</c>), an intrinsic, or a computed
     /// callee. Declined, never guessed: a consumer that cannot type a call
     /// refuses honestly.
