@@ -63,9 +63,11 @@ union LiteralPatternFit {
 /// over a Money or a Duration is CS0246 before any literal is involved, so
 /// refusing a literal arm there gives a false reason for a program broken
 /// elsewhere, and reporting an unclosed match promises a runtime the code
-/// never reaches. Decimal and Date are the controls — wildcard-only
-/// compiles clean, and only their literal arms fail. Guessing a class for them would spend a non-overridable error
-/// on invented semantics, on a program that cannot compile anyway.
+/// never reaches. Guessing a class for one of the eight would spend a
+/// non-overridable error on invented semantics, for a program that cannot
+/// compile anyway. Decimal and Date are the controls — their wildcard-only
+/// programs compile clean and only their literal arms fail, which is why
+/// this function classifies both.
 /// BuiltInScalarClassTests derives its axis from
 /// SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
 /// through unnoticed.

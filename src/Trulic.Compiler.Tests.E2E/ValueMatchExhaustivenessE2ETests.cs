@@ -245,16 +245,12 @@ public class ValueMatchExhaustivenessE2ETests
     /// value reaches the synthesised fallback — is only true if such a program
     /// COMPILES. It does, and it throws.
     /// <para>
-    /// The route matters, and this test exists because the first one chosen
-    /// did not have it. A bare-identifier arm (<c>x =&gt; 1</c>) also reaches
-    /// this rule, but the emitter writes the name verbatim and Roslyn reports
-    /// CS0103 (#674) — so pinning the row on that program would have asserted
-    /// a run-time behaviour for code that never reaches run time. Every
-    /// pattern shape spellable over an <c>Opaque</c> subject was emitted and
-    /// compiled to find one that does: literal arms are refused by TRULIC2101
-    /// first, comparison arms are TRULIC2030's and emit CS9135, a guarded
-    /// wildcard is TRULIC2097's, and the destructuring arm below is the one
-    /// that lands here and compiles.
+    /// The destructuring arm is the one route that both lands on this rule and
+    /// compiles. A literal arm is refused by TRULIC2101 first, a comparison arm
+    /// is TRULIC2030's and emits CS9135, a guarded wildcard is TRULIC2097's,
+    /// and a bare-identifier arm emits an undefined C# name (#674). So this
+    /// fixture must destructure: on any other route the assertion below would
+    /// describe code that never runs.
     /// </para>
     /// </summary>
     [Fact]

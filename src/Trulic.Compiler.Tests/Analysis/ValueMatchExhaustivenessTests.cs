@@ -1209,12 +1209,16 @@ public class ValueMatchExhaustivenessTests
             """));
     }
 
+    // Silence is only half a verdict, so this half never stands alone: a name
+    // appears here ONLY if it also appears in
+    // NewlyClassifiedBuiltIn_RefusesTheWrongLiteral, and
+    // TheAdmitAndRefuseHalves_CoverTheSameNames derives that rather than
+    // trusting this comment. Absence of a diagnostic reads the same for
+    // `Compatible` and for `Undetermined`, so an unpaired row here passes
+    // whether the name is classified or declined, and certifies neither.
     [Theory]
     [InlineData("Byte", "1")]
     [InlineData("Byte", "0xFF")]
-    [InlineData("Money", "1.50")]
-    // An integral literal widens into a Real domain, exactly as for Decimal.
-    [InlineData("Money", "1")]
     public void NewlyClassifiedBuiltIn_AdmitsTheRightLiteral(string subjectType, string literal)
     {
         Assert.Empty(TypeMismatches($$"""
@@ -1228,12 +1232,36 @@ public class ValueMatchExhaustivenessTests
             """));
     }
 
+    /// <summary>
+    /// The two halves of the classified-name claim name the SAME subjects.
+    /// Derived from the theories' own <c>InlineData</c> rather than compared by
+    /// eye, because the refusing half is what makes the admitting half mean
+    /// anything: on its own, <c>Assert.Empty</c> passes for a declined name as
+    /// readily as for a classified one.
+    /// </summary>
+    [Fact]
+    public void TheAdmitAndRefuseHalves_CoverTheSameNames()
+    {
+        static HashSet<string> Subjects(string method) =>
+            typeof(ValueMatchExhaustivenessTests).GetMethod(method)!
+                .GetCustomAttributes(typeof(InlineDataAttribute), false)
+                .Cast<InlineDataAttribute>()
+                .Select(a => (string)a.GetData(null!).First().First()!)
+                .ToHashSet(StringComparer.Ordinal);
+
+        Assert.Equal(
+            Subjects(nameof(NewlyClassifiedBuiltIn_RefusesTheWrongLiteral)),
+            Subjects(nameof(NewlyClassifiedBuiltIn_AdmitsTheRightLiteral)));
+    }
+
     [Theory]
     // The DECLINED built-ins, asserted as declines rather than left to chance.
     // None has a row in the emitter's scalar ABI — each emits as an undeclared
     // C# name (#675) — so nothing determines whether a literal could match, and
     // a non-overridable error would be spent on invented semantics.
     // `BuiltInScalarClassTests` keeps this list and the policy's together.
+    [InlineData("Money")]
+    [InlineData("Duration")]
     [InlineData("Quantity")]
     [InlineData("Sku")]
     [InlineData("Email")]
@@ -1242,17 +1270,42 @@ public class ValueMatchExhaustivenessTests
     [InlineData("Volume")]
     public void DeclinedBuiltIn_SaysNothing_OnEitherRule(string subjectType)
     {
-        var source = $$"""
+        // Two programs, because the two rules decline for the same reason and
+        // a single one would leave the other unexercised. The first carries
+        // literals of the WRONG class for any numeric reading, so a classified
+        // name reports TRULIC2101; the second carries right-class literals and
+        // closes nothing, so a classified name reports TRULIC2102.
+        static string WrongClass(string t) => $$"""
             module Test.Value
-            pure Pick(v: {{subjectType}}): Integer {
+            pure Pick(v: {{t}}): Integer {
               return match v {
                 true => 1
                 "a" => 2
               };
             }
             """;
-        Assert.Empty(TypeMismatches(source));
-        Assert.Empty(Unclosed(source));
+        static string Unclosed_(string t) => $$"""
+            module Test.Value
+            pure Pick(v: {{t}}): Integer {
+              return match v {
+                1 => 1
+                2 => 2
+              };
+            }
+            """;
+
+        Assert.Empty(TypeMismatches(WrongClass(subjectType)));
+        Assert.Empty(Unclosed(WrongClass(subjectType)));
+        Assert.Empty(TypeMismatches(Unclosed_(subjectType)));
+        Assert.Empty(Unclosed(Unclosed_(subjectType)));
+
+        // The CONTROL, in the same test rather than a distant one: the same two
+        // programs over a name the policy DOES classify must report both codes.
+        // Without it the four assertions above would hold just as well if the
+        // rules had stopped firing altogether, and a decline would be
+        // indistinguishable from a dead analyzer.
+        Assert.NotEmpty(TypeMismatches(WrongClass("Decimal")));
+        Assert.Single(Unclosed(Unclosed_("Decimal")));
     }
 
     [Fact]

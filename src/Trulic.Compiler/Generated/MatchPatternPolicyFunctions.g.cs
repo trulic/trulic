@@ -39,9 +39,11 @@ public static class MatchPatternPolicyFunctions
     /// over a Money or a Duration is CS0246 before any literal is involved, so
     /// refusing a literal arm there gives a false reason for a program broken
     /// elsewhere, and reporting an unclosed match promises a runtime the code
-    /// never reaches. Decimal and Date are the controls — wildcard-only
-    /// compiles clean, and only their literal arms fail. Guessing a class for them would spend a non-overridable error
-    /// on invented semantics, on a program that cannot compile anyway.
+    /// never reaches. Guessing a class for one of the eight would spend a
+    /// non-overridable error on invented semantics, for a program that cannot
+    /// compile anyway. Decimal and Date are the controls — their wildcard-only
+    /// programs compile clean and only their literal arms fail, which is why
+    /// this function classifies both.
     /// BuiltInScalarClassTests derives its axis from
     /// SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
     /// through unnoticed.
@@ -81,7 +83,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 103 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 105 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return name switch
         {
             "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, ScalarClass.Bool),
@@ -125,7 +127,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "kind", kind);
-        #line 136 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 138 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return kind switch
         {
             "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 0, ScalarClass.Bool),
@@ -210,7 +212,7 @@ public static class MatchPatternPolicyFunctions
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "literal", literal);
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "subject", subject);
-        #line 208 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 210 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return (literal, subject) switch
         {
             (ScalarClass.Variants.Unclassified, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 0, LiteralPatternFit.Undetermined),
@@ -264,7 +266,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "subject", subject);
-        #line 251 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 253 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return subject switch
         {
             ScalarClass.Variants.Unclassified => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 0, false),
