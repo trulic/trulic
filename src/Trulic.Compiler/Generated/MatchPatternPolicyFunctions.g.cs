@@ -76,7 +76,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 98 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 112 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return name switch
         {
             "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, ScalarClass.Bool),
@@ -118,7 +118,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "kind", kind);
-        #line 129 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 143 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return kind switch
         {
             "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 0, ScalarClass.Bool),
@@ -199,7 +199,7 @@ public static class MatchPatternPolicyFunctions
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "literal", literal);
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "subject", subject);
-        #line 197 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 211 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return (literal, subject) switch
         {
             (ScalarClass.Variants.Unclassified, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 0, LiteralPatternFit.Undetermined),
@@ -246,11 +246,63 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "subject", subject);
-        #line 233 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 247 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return subject switch
         {
             ScalarClass.Variants.Unclassified => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 0, false),
             _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 1, true),
+        };
+        #line default
+    }
+
+    /// <summary>
+    /// The remedies a TRULIC2101 message may name, beyond the guard and the
+    /// wildcard that compile for every class. MEASURED by emitting each
+    /// candidate and asking Roslyn, never inferred from the class&apos;s name:
+    /// 
+    /// class        same-type literal   comparison pattern
+    /// Bool         compiles            CS8781
+    /// Text         compiles            CS8781
+    /// Integral     compiles            compiles
+    /// Fractional   compiles            compiles
+    /// Opaque       no spelling exists  CS9135
+    /// 
+    /// A relational C# pattern applies only to primitives that order, so `bool`
+    /// and `string` reject one outright and an Opaque host type rejects it as
+    /// non-primitive. Advising a comparison for those three names a remedy the
+    /// emitter cannot lower, on a non-overridable error.
+    /// 
+    /// Unclassified reaches NoLiteral but is unreachable in practice:
+    /// ClassifyLiteralPattern answers Undetermined for it, so no diagnostic is
+    /// produced and no advice is asked for.
+    /// 
+    /// LiteralPatternRemedyTests compiles the remedy each message actually
+    /// names, per class, so this table cannot drift from what Roslyn accepts.
+    /// </summary>
+    /// <remarks>
+    /// <para><strong>Verified behavior:</strong></para>
+    /// <list type="bullet">
+    ///   <item><description>Which remedies compile, per subject class: ScalarClass.Bool == LiteralRemedy.LiteralOnly</description></item>
+    ///   <item><description>Which remedies compile, per subject class: ScalarClass.Text == LiteralRemedy.LiteralOnly</description></item>
+    ///   <item><description>Which remedies compile, per subject class: ScalarClass.Integral == LiteralRemedy.LiteralOrComparison</description></item>
+    ///   <item><description>Which remedies compile, per subject class: ScalarClass.Fractional == LiteralRemedy.LiteralOrComparison</description></item>
+    ///   <item><description>Which remedies compile, per subject class: ScalarClass.Opaque == LiteralRemedy.NoLiteral</description></item>
+    ///   <item><description>Which remedies compile, per subject class: ScalarClass.Unclassified == LiteralRemedy.NoLiteral</description></item>
+    /// </list>
+    /// </remarks>
+    public static LiteralRemedy RemediesFor(this ScalarClass subject)
+    {
+        #line default
+        #line default
+        Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "subject", subject);
+        #line 285 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        return subject switch
+        {
+            ScalarClass.Variants.Integral => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 0, LiteralRemedy.LiteralOrComparison),
+            ScalarClass.Variants.Fractional => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 1, LiteralRemedy.LiteralOrComparison),
+            ScalarClass.Variants.Bool => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 2, LiteralRemedy.LiteralOnly),
+            ScalarClass.Variants.Text => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 3, LiteralRemedy.LiteralOnly),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(4, 4, LiteralRemedy.NoLiteral),
         };
         #line default
     }

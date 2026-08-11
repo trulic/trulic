@@ -36,6 +36,20 @@ union LiteralPatternFit {
   Undetermined
 }
 
+/// Which remedies a TRULIC2101 message may name for a subject of a given
+/// class. A guard and a wildcard compile for EVERY class and are not
+/// enumerated here; this is only what a class adds to them.
+///
+/// The remedy is a property of the class, so it lives beside the
+/// classification rather than as a branch in the analyzer: a class added to
+/// ScalarClass has no row here and fails, instead of inheriting advice
+/// nobody measured.
+union LiteralRemedy {
+  LiteralOrComparison
+  LiteralOnly
+  NoLiteral
+}
+
 /// The scalar class a Trulic type name denotes. The name is the terminal
 /// of the subject's alias chain, so a refined alias over Integer arrives
 /// here as "Integer". An ALLOW-LIST: every name outside the built-in
@@ -233,5 +247,46 @@ pure ClosableByWildcard(subject: ScalarClass): Boolean
   return match subject {
     Unclassified => false
     _ => true
+  };
+}
+
+/// The remedies a TRULIC2101 message may name, beyond the guard and the
+/// wildcard that compile for every class. MEASURED by emitting each
+/// candidate and asking Roslyn, never inferred from the class's name:
+///
+///   class        same-type literal   comparison pattern
+///   Bool         compiles            CS8781
+///   Text         compiles            CS8781
+///   Integral     compiles            compiles
+///   Fractional   compiles            compiles
+///   Opaque       no spelling exists  CS9135
+///
+/// A relational C# pattern applies only to primitives that order, so `bool`
+/// and `string` reject one outright and an Opaque host type rejects it as
+/// non-primitive. Advising a comparison for those three names a remedy the
+/// emitter cannot lower, on a non-overridable error.
+///
+/// Unclassified reaches NoLiteral but is unreachable in practice:
+/// ClassifyLiteralPattern answers Undetermined for it, so no diagnostic is
+/// produced and no advice is asked for.
+///
+/// LiteralPatternRemedyTests compiles the remedy each message actually
+/// names, per class, so this table cannot drift from what Roslyn accepts.
+pure RemediesFor(subject: ScalarClass): LiteralRemedy
+  verify "Which remedies compile, per subject class" {
+    (ScalarClass.Bool) == LiteralRemedy.LiteralOnly
+    (ScalarClass.Text) == LiteralRemedy.LiteralOnly
+    (ScalarClass.Integral) == LiteralRemedy.LiteralOrComparison
+    (ScalarClass.Fractional) == LiteralRemedy.LiteralOrComparison
+    (ScalarClass.Opaque) == LiteralRemedy.NoLiteral
+    (ScalarClass.Unclassified) == LiteralRemedy.NoLiteral
+  }
+{
+  return match subject {
+    Integral => LiteralRemedy.LiteralOrComparison
+    Fractional => LiteralRemedy.LiteralOrComparison
+    Bool => LiteralRemedy.LiteralOnly
+    Text => LiteralRemedy.LiteralOnly
+    _ => LiteralRemedy.NoLiteral
   };
 }

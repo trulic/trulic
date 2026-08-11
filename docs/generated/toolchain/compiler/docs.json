@@ -48,6 +48,21 @@
               "name": "Undetermined"
             }
           ]
+        },
+        {
+          "name": "LiteralRemedy",
+          "docs": "Which remedies a TRULIC2101 message may name for a subject of a given\nclass. A guard and a wildcard compile for EVERY class and are not\nenumerated here; this is only what a class adds to them.\n\nThe remedy is a property of the class, so it lives beside the\nclassification rather than as a branch in the analyzer: a class added to\nScalarClass has no row here and fails, instead of inheriting advice\nnobody measured.",
+          "variants": [
+            {
+              "name": "LiteralOrComparison"
+            },
+            {
+              "name": "LiteralOnly"
+            },
+            {
+              "name": "NoLiteral"
+            }
+          ]
         }
       ],
       "errors": [],
@@ -831,6 +846,80 @@
                   "expected": {
                     "kind": "equality",
                     "value": "false"
+                  }
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "RemediesFor",
+          "docs": "The remedies a TRULIC2101 message may name, beyond the guard and the\nwildcard that compile for every class. MEASURED by emitting each\ncandidate and asking Roslyn, never inferred from the class's name:\n\n  class        same-type literal   comparison pattern\n  Bool         compiles            CS8781\n  Text         compiles            CS8781\n  Integral     compiles            compiles\n  Fractional   compiles            compiles\n  Opaque       no spelling exists  CS9135\n\nA relational C# pattern applies only to primitives that order, so `bool`\nand `string` reject one outright and an Opaque host type rejects it as\nnon-primitive. Advising a comparison for those three names a remedy the\nemitter cannot lower, on a non-overridable error.\n\nUnclassified reaches NoLiteral but is unreachable in practice:\nClassifyLiteralPattern answers Undetermined for it, so no diagnostic is\nproduced and no advice is asked for.\n\nLiteralPatternRemedyTests compiles the remedy each message actually\nnames, per class, so this table cannot drift from what Roslyn accepts.",
+          "kind": "pure",
+          "returns": "LiteralRemedy",
+          "params": [
+            {
+              "name": "subject",
+              "type": "ScalarClass"
+            }
+          ],
+          "verifications": [
+            {
+              "name": "Which remedies compile, per subject class",
+              "status": "verified",
+              "assertions": [
+                {
+                  "inputs": [
+                    "ScalarClass.Bool"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralRemedy.LiteralOnly"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Text"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralRemedy.LiteralOnly"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Integral"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralRemedy.LiteralOrComparison"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Fractional"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralRemedy.LiteralOrComparison"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Opaque"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralRemedy.NoLiteral"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Unclassified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralRemedy.NoLiteral"
                   }
                 }
               ]

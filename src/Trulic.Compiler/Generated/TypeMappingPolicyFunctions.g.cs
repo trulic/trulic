@@ -40,19 +40,19 @@ public static class TypeMappingPolicyFunctions
         #line 33 "src/Trulic.Compiler/CodeGen/TypeMappingPolicy.trulic"
         return name switch
         {
-            "Integer" => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 0, "long"),
-            "Int64" => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 1, "long"),
-            "Int32" => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 2, "int"),
-            "Decimal" => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 3, "decimal"),
-            "String" => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 4, "string"),
-            "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 5, "bool"),
-            "Uuid" => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 6, "Guid"),
-            "DateTime" => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 7, "DateTimeOffset"),
-            "Date" => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 8, "DateOnly"),
-            "Time" => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 9, "TimeOnly"),
-            "Void" => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 10, "void"),
-            "Bytes" => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 11, "byte[]"),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(9, 12, name),
+            "Integer" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 0, "long"),
+            "Int64" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 1, "long"),
+            "Int32" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 2, "int"),
+            "Decimal" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 3, "decimal"),
+            "String" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 4, "string"),
+            "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 5, "bool"),
+            "Uuid" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 6, "Guid"),
+            "DateTime" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 7, "DateTimeOffset"),
+            "Date" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 8, "DateOnly"),
+            "Time" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 9, "TimeOnly"),
+            "Void" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 10, "void"),
+            "Bytes" => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 11, "byte[]"),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(10, 12, name),
         };
         #line default
     }

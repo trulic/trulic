@@ -1718,21 +1718,14 @@ public static class TransitionAnalyzer
                         $"Match arm {i + 1} uses a literal outside the range of " +
                         $"'{describes ?? subjectText}', which has type {terminal} and holds " +
                         $"{range} — the arm can never match. " +
-                        "Use a value in range, a comparison pattern, or a wildcard (_).",
+                        $"Use a value in range, {RemedyTail(siteClass)}",
                         DiagnosticSeverity.Error,
                         node.Location));
                 }
                 continue;
             }
 
-            // Each branch names only remedies that compile for that domain. A
-            // relational pattern over an Opaque subject is CS9135, so the
-            // Opaque branch cannot advise one. Destructuring does compile, and
-            // is withheld because it works only through the unchecked built-in
-            // member access recorded on #680.
-            var advice = siteClass is MatchPatternPolicy.ScalarClass.Variants.Opaque
-                ? $"{terminal} has no literal spelling — use a guard (_ when …) or a wildcard (_)."
-                : $"Use a literal of type {terminal}, a comparison pattern, or a wildcard (_).";
+            var advice = RemedyAdvice(siteClass, terminal);
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.LiteralPatternTypeMismatch,
                 $"Match arm {i + 1} uses a {kind} literal pattern, but " +
@@ -1743,6 +1736,39 @@ public static class TransitionAnalyzer
             }
         }
     }
+
+    /// <summary>
+    /// The remedies a TRULIC2101 message may name, taken from
+    /// <c>MatchPatternPolicy.RemediesFor</c> rather than decided here. Which
+    /// constructs actually compile is a property of the subject's scalar class,
+    /// so it lives beside the classification; a class added later has no row
+    /// there and fails, instead of inheriting advice nobody measured.
+    /// <para>
+    /// Destructuring compiles for an Opaque subject and is deliberately not
+    /// named: it works only through the unchecked built-in member access
+    /// recorded on #680, and a non-overridable error must not point at a
+    /// construct that depends on an open gap.
+    /// </para>
+    /// </summary>
+    private static string RemedyAdvice(
+        MatchPatternPolicy.ScalarClass siteClass, string terminal) =>
+        MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(siteClass)
+            is MatchPatternPolicy.LiteralRemedy.Variants.NoLiteral
+            ? $"{terminal} has no literal spelling — use a guard (_ when …) or a wildcard (_)."
+            : $"Use a literal of type {terminal}, {RemedyTail(siteClass)}";
+
+    /// <summary>
+    /// The tail shared by both messages: the remedies that are not a literal.
+    /// A guard and a wildcard compile for every class; a comparison pattern
+    /// only where the policy says so, because a relational C# pattern applies
+    /// to ordered primitives alone (CS8781 over <c>bool</c>/<c>string</c>,
+    /// CS9135 over an Opaque host type).
+    /// </summary>
+    private static string RemedyTail(MatchPatternPolicy.ScalarClass siteClass) =>
+        MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(siteClass)
+            is MatchPatternPolicy.LiteralRemedy.Variants.LiteralOrComparison
+            ? "a comparison pattern, a guard (_ when …), or a wildcard (_)."
+            : "a guard (_ when …), or a wildcard (_).";
 
     /// <summary>
     /// The subject's terminal type name and the scalar class it denotes.

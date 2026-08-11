@@ -2493,7 +2493,17 @@ Both sides are read, never inferred: the subject contributes the type its alias 
 
 So "differs" is not the test; *admits* is. A hexadecimal literal fits wherever an integer literal does (`0xFF` over an `Integer` or a `Byte`; over a `Boolean` or a `String` it is refused). `Date`, `Time`, `DateTime`, `Uuid` and `Bytes` have no literal spelling, so every literal over one is refused, and the message asks for a **guard** (`_ when …`) or a wildcard rather than for a literal the language cannot write.
 
-**A comparison pattern is not a remedy for those five**, though it is for the numeric and textual domains. A relational pattern over one of them lowers to a relational C# pattern against a non-primitive host type, which Roslyn rejects (CS9135) — with or without a closing wildcard. To discriminate on such a value, guard on ordinary expression code and close the match:
+**A comparison pattern is a remedy only for the NUMERIC classes.** A relational pattern lowers to a relational C# pattern, which applies to ordered primitives alone, so it compiles over an `Integer`, a `Byte` or a `Decimal` and nowhere else. Measured, per class:
+
+| subject class | a same-type literal | a comparison pattern | a guard | a wildcard |
+| :--- | :--- | :--- | :--- | :--- |
+| `Boolean` | compiles | **CS8781** | compiles | compiles |
+| `String` | compiles | **CS8781** | compiles | compiles |
+| `Integer`, `Byte`, … | compiles | compiles | compiles | compiles |
+| `Decimal` | compiles | compiles | compiles | compiles |
+| `Date`, `Time`, `DateTime`, `Uuid`, `Bytes` | *no spelling exists* | **CS9135** | compiles | compiles |
+
+So `TRULIC2101` names a comparison pattern only for the two numeric classes, and a **guard** plus a wildcard everywhere — those two compile for every subject. To discriminate on a value with no usable pattern form, guard on ordinary expression code and close the match:
 
 ```trulic ignore
 match d {                    // d: Date
@@ -2501,6 +2511,8 @@ match d {                    // d: Date
   _ => 0
 }
 ```
+
+The same holds for a `String` or a `Boolean` subject: `_ when s == "x"` compiles where `>= "x"` does not.
 
 Anything outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, and the built-in names with no host mapping in the scalar ABI — `Money`, `Duration`, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` have nothing to read a literal spelling from. `Money` and `Duration` are the two §3.1 above documents a host type for; the ABI table carries a row for neither, so a subject of either fails to compile before any pattern is considered. The rule reads the ABI table, because that is the table emission uses.
 

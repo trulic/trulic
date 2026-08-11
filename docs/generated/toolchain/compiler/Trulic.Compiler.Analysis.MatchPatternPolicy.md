@@ -40,6 +40,21 @@ Whether a literal pattern of one class can match a subject of another.
 - **`Incompatible`**
 - **`Undetermined`**
 
+### `LiteralRemedy`
+
+Which remedies a TRULIC2101 message may name for a subject of a given
+class. A guard and a wildcard compile for EVERY class and are not
+enumerated here; this is only what a class adds to them.
+
+The remedy is a property of the class, so it lives beside the
+classification rather than as a branch in the analyzer: a class added to
+ScalarClass has no row here and fails, instead of inheriting advice
+nobody measured.
+
+- **`LiteralOrComparison`**
+- **`LiteralOnly`**
+- **`NoLiteral`**
+
 ## Functions
 
 ### `pure ClassOfType(name: String): ScalarClass`
@@ -207,4 +222,39 @@ ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
   - `ScalarClass.Text` == true
   - `ScalarClass.Opaque` == true
   - `ScalarClass.Unclassified` == false
+
+### `pure RemediesFor(subject: ScalarClass): LiteralRemedy`
+
+The remedies a TRULIC2101 message may name, beyond the guard and the
+wildcard that compile for every class. MEASURED by emitting each
+candidate and asking Roslyn, never inferred from the class's name:
+
+  class        same-type literal   comparison pattern
+  Bool         compiles            CS8781
+  Text         compiles            CS8781
+  Integral     compiles            compiles
+  Fractional   compiles            compiles
+  Opaque       no spelling exists  CS9135
+
+A relational C# pattern applies only to primitives that order, so `bool`
+and `string` reject one outright and an Opaque host type rejects it as
+non-primitive. Advising a comparison for those three names a remedy the
+emitter cannot lower, on a non-overridable error.
+
+Unclassified reaches NoLiteral but is unreachable in practice:
+ClassifyLiteralPattern answers Undetermined for it, so no diagnostic is
+produced and no advice is asked for.
+
+LiteralPatternRemedyTests compiles the remedy each message actually
+names, per class, so this table cannot drift from what Roslyn accepts.
+
+**Verified behaviors:**
+
+- **Which remedies compile, per subject class** _[verified]_
+  - `ScalarClass.Bool` == LiteralRemedy.LiteralOnly
+  - `ScalarClass.Text` == LiteralRemedy.LiteralOnly
+  - `ScalarClass.Integral` == LiteralRemedy.LiteralOrComparison
+  - `ScalarClass.Fractional` == LiteralRemedy.LiteralOrComparison
+  - `ScalarClass.Opaque` == LiteralRemedy.NoLiteral
+  - `ScalarClass.Unclassified` == LiteralRemedy.NoLiteral
 
