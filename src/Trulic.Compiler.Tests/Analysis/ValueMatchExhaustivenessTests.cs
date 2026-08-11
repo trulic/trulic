@@ -1189,10 +1189,9 @@ public class ValueMatchExhaustivenessTests
     // -----------------------------------------------------------------------
 
     [Theory]
-    // `Byte` is one letter from `Bytes` and a different class, and it is the
-    // one of round 2's three whose justification came from the ABI table.
-    // `Money` and `Duration` are NOT here: neither has a CsType row, so both
-    // decline with the other unmapped names (see BuiltInScalarClassTests).
+    // `Byte` is one letter from `Bytes` and a different class. `Money` and
+    // `Duration` are NOT here: neither has a CsType row, so both decline with
+    // the other unmapped names (see BuiltInScalarClassTests).
     [InlineData("Byte", "true")]
     [InlineData("Byte", "\"a\"")]
     public void NewlyClassifiedBuiltIn_RefusesTheWrongLiteral(string subjectType, string literal)

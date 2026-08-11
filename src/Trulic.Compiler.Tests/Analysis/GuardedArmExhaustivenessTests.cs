@@ -1898,7 +1898,7 @@ public class GuardedArmExhaustivenessTests
     public void NoGuardsAtAll_NonExhaustiveLiteralMatch_DoesNotProduceTRULIC2097()
     {
         // TRULIC2097 stays scoped to the guarded-arm defect (#587). The
-        // unguarded literal match is now reported too — but by TRULIC2102
+        // unguarded literal match is reported too — but by TRULIC2102
         // (#599), a band-2 OVERRIDABLE warning, not by escalating this code.
         // The boundary is asserted in both directions so neither rule can drift
         // into the other's shape: 2097 silent, 2102 present.

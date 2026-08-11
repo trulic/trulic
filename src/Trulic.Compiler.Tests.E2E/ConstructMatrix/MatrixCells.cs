@@ -2492,8 +2492,8 @@ internal static class MatrixCells
             }
             """, expectLegal: false, requiredCode: "TRULIC2097");
 
-        // The HEXADECIMAL literal kind: unclassified, this cell passes analysis
-        // and reaches Roslyn as CS0029.
+        // The HEXADECIMAL literal kind is Integral, so a hex literal over a
+        // Boolean subject is refused here rather than reaching Roslyn as CS0029.
         yield return new MatrixCell("exhaustive/hex-literal/boolean-subject", """
             module Matrix.Cell
 
@@ -2546,8 +2546,7 @@ internal static class MatrixCells
             }
             """, expectLegal: false, requiredCode: "TRULIC2101");
 
-        // `Byte` outside the subject vocabulary leaves BOTH rules declining.
-        // The literal half.
+        // `Byte` is Integral, so BOTH rules reach it. The literal half.
         yield return new MatrixCell("exhaustive/boolean-literal/byte-subject", """
             module Matrix.Cell
 

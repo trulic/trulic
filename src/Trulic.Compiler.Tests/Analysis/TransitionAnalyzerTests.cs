@@ -2229,8 +2229,8 @@ public class TransitionAnalyzerTests
     [Fact]
     public void Match_DuplicateVariantArm_IsOverridableToError()
     {
-        // TRULIC2086 is the one deliberately overridable band-2 pattern-matching
-        // code — the trulic.json severity mechanism must be able to escalate it.
+        // TRULIC2086 is a deliberately overridable band-2 code — the
+        // trulic.json severity mechanism must be able to escalate it.
         Assert.True(Trulic.Compiler.Config.ConfigSeverityPolicy
             .ConfigSeverityPolicyFunctions.IsOverridable(2, "TRULIC2086"));
     }

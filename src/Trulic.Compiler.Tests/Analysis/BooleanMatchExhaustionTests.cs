@@ -402,7 +402,7 @@ public class BooleanMatchExhaustionTests
         // that can ever fire — and the emitter must keep the arm. The program's
         // real error is elsewhere — a Boolean pattern over an Integer subject —
         // and being broken elsewhere never made this claim true. That error is
-        // now REPORTED, as TRULIC2101 (#642), and declaring it here pins the
+        // reported by TRULIC2101 (#642), and declaring it here pins the
         // separation: the ill-typed arm draws the type diagnostic and the
         // unreachability claim stays empty. `alsoExpected` is asserted in both
         // directions by the helper, so this is a retirement of #642's gap on

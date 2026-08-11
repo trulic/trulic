@@ -26,11 +26,12 @@ public static class MatchPatternPolicyFunctions
     /// constant-pattern spelling. Note Bytes (byte[]) and Byte (the 8-bit
     /// scalar) are one letter apart and a different class.
     /// 
-    /// A row justified from any OTHER table is a guess about emission read
-    /// from something that does not decide it. SmtEncodingPolicy.SortFamily
-    /// calls Money a Real and §3.1 documents Duration as TimeSpan; CsType has
-    /// a row for neither, so both emit as undeclared C# names and both now
-    /// decline. CsType is the only table whose answer this policy may use.
+    /// CsType is the only table whose answer this policy may use. Other
+    /// tables describe the same names for other purposes —
+    /// SmtEncodingPolicy.SortFamily calls Money a Real, §3.1 documents
+    /// Duration as a TimeSpan — and neither decides what the emitter writes,
+    /// so a row read from one of those is a claim about emission taken from
+    /// something that does not govern it.
     /// 
     /// The DECLINES are decisions, each for a stated reason. Money, Duration,
     /// Quantity, Sku, Email, Weight, Length and Volume have no CsType row, so
@@ -84,7 +85,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 106 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 107 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return name switch
         {
             "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, ScalarClass.Bool),
@@ -128,7 +129,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "kind", kind);
-        #line 139 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 140 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return kind switch
         {
             "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 0, ScalarClass.Bool),
@@ -213,7 +214,7 @@ public static class MatchPatternPolicyFunctions
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "literal", literal);
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "subject", subject);
-        #line 211 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 212 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return (literal, subject) switch
         {
             (ScalarClass.Variants.Unclassified, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 0, LiteralPatternFit.Undetermined),
@@ -260,7 +261,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "subject", subject);
-        #line 247 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 248 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return subject switch
         {
             ScalarClass.Variants.Unclassified => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 0, false),

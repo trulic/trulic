@@ -1078,8 +1078,9 @@ public static class DiagnosticCodes
     /// Both reduce to a scalar class through the dogfooded
     /// <c>MatchPatternPolicy</c> table, which declines whenever either side is
     /// outside its closed vocabulary — a union-typed subject, or a built-in with
-    /// no scalar ABI row to read (<c>Quantity</c>, <c>Sku</c>, <c>Email</c>,
-    /// <c>Weight</c>, <c>Length</c>, <c>Volume</c>). Widening the vocabulary can
+    /// no scalar ABI row to read (<c>Money</c>, <c>Duration</c>,
+    /// <c>Quantity</c>, <c>Sku</c>, <c>Email</c>, <c>Weight</c>, <c>Length</c>,
+    /// <c>Volume</c>). Widening the vocabulary can
     /// only turn a decline into an answer.
     /// </para>
     /// <para>

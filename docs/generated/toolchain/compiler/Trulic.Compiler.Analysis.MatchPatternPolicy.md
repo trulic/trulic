@@ -58,11 +58,12 @@ compiles; Date is Opaque because CsType emits DateOnly, which has no
 constant-pattern spelling. Note Bytes (byte[]) and Byte (the 8-bit
 scalar) are one letter apart and a different class.
 
-A row justified from any OTHER table is a guess about emission read
-from something that does not decide it. SmtEncodingPolicy.SortFamily
-calls Money a Real and §3.1 documents Duration as TimeSpan; CsType has
-a row for neither, so both emit as undeclared C# names and both now
-decline. CsType is the only table whose answer this policy may use.
+CsType is the only table whose answer this policy may use. Other
+tables describe the same names for other purposes —
+SmtEncodingPolicy.SortFamily calls Money a Real, §3.1 documents
+Duration as a TimeSpan — and neither decides what the emitter writes,
+so a row read from one of those is a claim about emission taken from
+something that does not govern it.
 
 The DECLINES are decisions, each for a stated reason. Money, Duration,
 Quantity, Sku, Email, Weight, Length and Volume have no CsType row, so
