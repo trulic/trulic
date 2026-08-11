@@ -82,6 +82,18 @@ were delegated to make is still yours. The irreversible tail (invariant 3) is th
 one standing exception: tags, publishes, and deletes always wait for the owner
 regardless of novelty.
 
+## Report in headlines
+
+Everything you say in chat rides in the context that must last the whole run, so
+chat carries **headlines**: one sentence per event saying what happened and what
+you're doing about it ("PR #12 round 3: two real findings, fix delegated." /
+"#14 merged; launching #17."). An agent report-back, a review round, a triage
+verdict each earn a headline, not a retelling — the detail (per-finding
+dispositions, thread ids, your reasoning) goes in the tracking file and the PR
+threads, which are durable and cost the context nothing. Expand past a headline
+only where the owner must act: a grill, the hand-off tail, a residual they need
+to weigh.
+
 ## The loop
 
 ### 1 — Intake & sequence
