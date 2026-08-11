@@ -2675,6 +2675,45 @@ internal static class MatrixCells
             }
             """, expectLegal: false, requiredCode: "TRULIC2101");
 
+        // The POSITION axis: a literal inside a destructuring payload is lowered
+        // to a constant pattern against that field, and is checked against the
+        // field's type rather than the subject's.
+        yield return new MatrixCell("exhaustive/payload-literal/wrong-type", """
+            module Matrix.Cell
+
+            union U { V(N: Integer), W }
+
+            pure F(u: U): Integer
+              verify "smoke" {
+                (U.W) == 3
+              }
+            {
+              return match u {
+                V { N: true } => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // SILENCE on the same position, so the payload types are read and not
+        // guessed.
+        yield return new MatrixCell("exhaustive/payload-literal/right-type", """
+            module Matrix.Cell
+
+            union U { V(N: Integer), W }
+
+            pure F(u: U): Integer
+              verify "smoke" {
+                (U.W) == 3
+              }
+            {
+              return match u {
+                V { N: 1 } => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: true);
+
         // The same axis over a FRACTIONAL subject: decimal has a bound too, and
         // the classes agree just as they do for the integral widths.
         yield return new MatrixCell("exhaustive/oversized-decimal-literal/decimal-subject", """

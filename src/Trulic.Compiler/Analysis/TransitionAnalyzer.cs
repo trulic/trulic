@@ -1505,7 +1505,7 @@ public static class TransitionAnalyzer
         // #642: an arm's literal pattern that cannot ever match the subject.
         // Runs on both sides of the wildcard return — the defect is the ARM's
         // type, and a catch-all does nothing to repair it.
-        CheckLiteralPatternTyping(match, Domain, diagnostics);
+        CheckLiteralPatternTyping(match, Domain, analysis, symbols, diagnostics);
 
         if (hasUnguardedWildcard)
             return Domain;
@@ -1710,6 +1710,8 @@ public static class TransitionAnalyzer
     private static void CheckLiteralPatternTyping(
         MatchExpr match,
         Func<SubjectDomain?> resolveDomain,
+        ModuleAnalysis? analysis,
+        SymbolTable symbols,
         List<Diagnostic> diagnostics)
     {
         // Asked before the domain resolves, so a `_`-terminated variant match
@@ -1718,15 +1720,11 @@ public static class TransitionAnalyzer
         // so narrowing here would spend the fast path to save it.
         var anyLiteral = false;
         for (var i = 0; i < match.Arms.Count && !anyLiteral; i++)
-            anyLiteral = LiteralPatternKind(match.Arms[i].Pattern) is not null;
+            anyLiteral = PatternCarriesALiteral(match.Arms[i].Pattern);
         if (!anyLiteral)
             return;
 
         var domain = resolveDomain();
-        var (terminal, subjectClass) = ScalarTerminal(domain);
-        if (subjectClass is null)
-            return;
-
         var subjectText = DescribeSubject(match.Subject);
 
         // The arms codegen retains. The subject's typing is handed to the owner
@@ -1736,17 +1734,26 @@ public static class TransitionAnalyzer
         foreach (var (arm, i) in MatchArmSubsumption.LiveArms(
                      match, domain?.IsBoolean ?? false))
         {
-            if (LiteralPatternKind(arm.Pattern) is not { } kind)
+            var sites = new List<(AstNode Node, SubjectDomain? Domain)>();
+            CollectLiteralSites(arm.Pattern, domain, analysis, symbols, sites);
+
+            foreach (var (node, siteDomain) in sites)
+            {
+            if (LiteralPatternKind(node) is not { } kind)
+                continue;
+
+            var (terminal, siteClass) = ScalarTerminal(siteDomain);
+            if (siteClass is null)
                 continue;
 
             var fit = MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(
-                MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral(kind.ToString()), subjectClass);
+                MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral(kind.ToString()), siteClass);
             if (fit is not MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible)
             {
                 // The classes agree; the subject's host type may still not hold
                 // the value. Same claim, same code: the arm can never match.
                 if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
-                    && LiteralOutsideHostRange(terminal, arm.Pattern, out var range))
+                    && LiteralOutsideHostRange(terminal, node, out var range))
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.LiteralPatternTypeMismatch,
@@ -1762,7 +1769,7 @@ public static class TransitionAnalyzer
             // The advice depends on the DOMAIN, not just the mismatch: an
             // Opaque terminal has no literal spelling at all, so "use a literal
             // of type Date" would be advice the language cannot follow.
-            var advice = subjectClass is MatchPatternPolicy.ScalarClass.Variants.Opaque
+            var advice = siteClass is MatchPatternPolicy.ScalarClass.Variants.Opaque
                 ? $"{terminal} has no literal spelling — use a comparison pattern or a wildcard (_)."
                 : $"Use a literal of type {terminal}, a comparison pattern, or a wildcard (_).";
             diagnostics.Add(new Diagnostic(
@@ -1771,6 +1778,7 @@ public static class TransitionAnalyzer
                 $"has type {terminal} — the arm can never match. {advice}",
                 DiagnosticSeverity.Error,
                 arm.Location));
+            }
         }
     }
 
@@ -1817,6 +1825,153 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
+    /// <summary>
+    /// Whether any position in this pattern carries a literal — the cheap
+    /// pre-scan, over the same shapes <see cref="CollectLiteralSites"/> descends
+    /// into, so the fast path and the report can never disagree about whether
+    /// there is anything to check.
+    /// </summary>
+    private static bool PatternCarriesALiteral(AstNode pattern)
+    {
+        if (LiteralPatternKind(pattern) is not null)
+            return true;
+
+        return pattern switch
+        {
+            BinaryExpr { Operator: ">" or ">=" or "<" or "<=" } cmp
+                => PatternCarriesALiteral(cmp.Right),
+            CallExpr call => call.Arguments.Any(PatternCarriesALiteral),
+            ConstructExpr ctor => ctor.Assignments.Any(
+                a => a is FieldAssignment fa && PatternCarriesALiteral(fa.Value)),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Every literal in a pattern, paired with the domain of the POSITION it
+    /// occupies. A literal is not only a top-level arm pattern: a destructuring
+    /// arm carries one per payload field (<c>V { N: true }</c>,
+    /// <c>V(true)</c>), nests (<c>V { N: Inner { M: true } }</c>), and a
+    /// comparison pattern carries one as its operand. The emitter lowers all of
+    /// them to constant patterns, so all of them are the conversion error this
+    /// rule replaces.
+    /// <para>
+    /// Position types are READ from the binder's indexes — the variant payload
+    /// tables for a destructuring arm, the aggregate member index for a shape or
+    /// entity — never re-derived from the pattern's shape. A position whose type
+    /// those cannot answer descends with a null domain, which
+    /// <see cref="ScalarTerminal"/> turns into a decline, so an unresolvable
+    /// field costs a diagnostic rather than producing a guess.
+    /// </para>
+    /// <para>
+    /// A comparison operand takes the SUBJECT's domain: it is compared against
+    /// the subject, not against a field.
+    /// </para>
+    /// <para>
+    /// Decision-table rows are NOT here. <c>table (n) { (true) =&gt; … }</c> is a
+    /// different construct with its own column resolution
+    /// (<c>DecisionTableGenerator.ResolveColumn</c>), and this rule is a
+    /// <c>match</c> rule.
+    /// </para>
+    /// </summary>
+    private static void CollectLiteralSites(
+        AstNode pattern,
+        SubjectDomain? domain,
+        ModuleAnalysis? analysis,
+        SymbolTable symbols,
+        List<(AstNode Node, SubjectDomain? Domain)> sites)
+    {
+        if (LiteralPatternKind(pattern) is not null)
+        {
+            sites.Add((pattern, domain));
+            return;
+        }
+
+        switch (pattern)
+        {
+            case BinaryExpr { Operator: ">" or ">=" or "<" or "<=" } cmp:
+                CollectLiteralSites(cmp.Right, domain, analysis, symbols, sites);
+                return;
+
+            case CallExpr call:
+            {
+                var (owner, variant) = QualifiedVariant(call.Target);
+                for (var i = 0; i < call.Arguments.Count; i++)
+                {
+                    var declared = variant is null || analysis is null
+                        ? null
+                        : owner is null
+                            ? analysis.VariantPayloadTypeName(variant, i)
+                            : analysis.VariantPayloadTypeName(owner, variant, i)
+                              ?? analysis.VariantPayloadTypeName(variant, i);
+                    CollectLiteralSites(
+                        call.Arguments[i], DomainOfPosition(declared, symbols),
+                        analysis, symbols, sites);
+                }
+                return;
+            }
+
+            case ConstructExpr ctor:
+            {
+                var (owner, variant) = QualifiedVariant(ctor.Type.Name);
+                foreach (var assignment in ctor.Assignments)
+                {
+                    // A destructuring field is a single-segment path; a longer
+                    // one is not a payload position this rule can read.
+                    if (assignment is not FieldAssignment field || field.Path.Count != 1)
+                        continue;
+                    var fieldName = field.Path[0];
+
+                    // The VARIANT index first, then the aggregate one: a variant
+                    // payload field and a same-named shape field are different
+                    // declarations, and the variant owns this position.
+                    var declared = analysis is null || variant is null
+                        ? null
+                        : (owner is null
+                            ? null
+                            : analysis.VariantNamedFieldTypeName(owner, variant, fieldName))
+                          ?? analysis.VariantNamedFieldTypeName(variant, fieldName)
+                          ?? analysis.MemberDeclaredTypeName(variant, fieldName);
+                    CollectLiteralSites(
+                        field.Value, DomainOfPosition(declared, symbols),
+                        analysis, symbols, sites);
+                }
+                return;
+            }
+        }
+    }
+
+    /// <summary>The domain a payload or member position denotes, or null when
+    /// its declared type could not be read — which declines rather than
+    /// guesses.</summary>
+    private static SubjectDomain? DomainOfPosition(string? declared, SymbolTable symbols) =>
+        declared is null ? null : DomainOfDeclaredType(declared, subject: null, symbols);
+
+    /// <summary>
+    /// The union and variant a destructuring pattern's head names. The owner is
+    /// present only when the pattern is qualified — the rewriter writes
+    /// <c>Union.Variants.Variant</c> — and, when it is, disambiguates a variant
+    /// name two unions share.
+    /// </summary>
+    private static (string? Owner, string? Variant) QualifiedVariant(AstNode target) =>
+        target switch
+        {
+            IdentifierExpr id when id.Name != "_" => (null, id.Name),
+            QualifiedIdentifierExpr q when q.Parts.Count >= 1 => QualifiedVariant(q.Parts),
+            CallExpr call => QualifiedVariant(call.Target),
+            _ => (null, null),
+        };
+
+    private static (string? Owner, string? Variant) QualifiedVariant(string dotted) =>
+        QualifiedVariant(dotted.Split('.'));
+
+    private static (string? Owner, string? Variant) QualifiedVariant(IReadOnlyList<string> parts) =>
+        parts.Count >= 3
+            ? ((string?)parts[parts.Count - 3], (string?)parts[parts.Count - 1])
+            : parts.Count >= 1
+                ? (null, (string?)parts[parts.Count - 1])
+                : (null, null);
+
     /// <summary>
     /// Whether the subject's host type cannot hold this literal's value, with
     /// the range for the message. False when the terminal has no bounded host
@@ -2160,14 +2315,6 @@ public static class TransitionAnalyzer
         // Measured by execution, not inferred.
         if (_moduleLookup is not null && _consumingModule is not null)
         {
-            var viaOwner = VariantDomains.DomainThroughAliases(
-                declared, symbols, _moduleLookup, _consumingModule, out var scopedTerminal);
-            if (viaOwner is not null)
-            {
-                return SubjectDomain.Union(
-                    viaOwner.EffectiveVariants.Select(v => v.Name).ToList());
-            }
-
             // NEVER RESTART A WALK A STRONGER SCOPE ALREADY FINISHED. The scoped
             // walk sees each hop in the module that DECLARED it; the consumer's
             // table cannot. When it reports a terminal, the chain resolved and
@@ -2185,9 +2332,7 @@ public static class TransitionAnalyzer
             // in production, strictly worse than the false positive round 23 fixed.
             //
             // A terminal of null still means "could not follow", which declines.
-            return scopedTerminal is not { } terminal
-                ? null
-                : SubjectDomain.Terminal(terminal.Name, terminal.IsBuiltIn);
+            return DomainOfDeclaredType(declared, subject, symbols);
         }
 
         // NO MODULE SET: the consumer's table is the whole scope available, and
@@ -2199,6 +2344,33 @@ public static class TransitionAnalyzer
         // alias name resolves to a TypeAliasDecl, `DomainOf` returns null, and
         // the terminal below reports an OPEN non-Boolean domain, which is what
         // makes TRULIC2097 fire.
+        return DomainOfDeclaredType(declared, subject, symbols);
+    }
+
+    /// <summary>
+    /// The domain a DECLARED TYPE NAME denotes — the tail of
+    /// <see cref="ResolveSubjectDomain"/> once the subject expression has been
+    /// typed, shared with the pattern-interior positions, whose types come from
+    /// the binder's payload and member indexes rather than from an expression.
+    /// </summary>
+    private static SubjectDomain? DomainOfDeclaredType(
+        string declared, VariantDomain? subject, SymbolTable symbols)
+    {
+        if (_moduleLookup is not null && _consumingModule is not null)
+        {
+            var viaOwner = VariantDomains.DomainThroughAliases(
+                declared, symbols, _moduleLookup, _consumingModule, out var scopedTerminal);
+            if (viaOwner is not null)
+            {
+                return SubjectDomain.Union(
+                    viaOwner.EffectiveVariants.Select(v => v.Name).ToList());
+            }
+
+            return scopedTerminal is not { } scoped
+                ? null
+                : SubjectDomain.Terminal(scoped.Name, scoped.IsBuiltIn);
+        }
+
         var baseName = ResolveAliasChain(declared, symbols);
         if (baseName is null)
             return null;

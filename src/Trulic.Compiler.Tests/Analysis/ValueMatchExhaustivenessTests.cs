@@ -656,6 +656,123 @@ public class ValueMatchExhaustivenessTests
     }
 
     // -----------------------------------------------------------------------
+    // Every position a literal can occupy in a pattern
+    // -----------------------------------------------------------------------
+
+    private const string PayloadUnion = "union U { V(N: Integer), W }";
+
+    [Theory]
+    // A literal is not only a top-level arm pattern. A destructuring arm carries
+    // one per payload field, nests, and a comparison pattern carries one as its
+    // operand — the emitter lowers all of them to constant patterns, so all of
+    // them are the conversion error this rule replaces. Each row is CS0029 or
+    // CS0031 in the emitted switch.
+    [InlineData(PayloadUnion, "u: U", "V { N: true }")]
+    [InlineData(PayloadUnion, "u: U", "V(true)")]
+    [InlineData(PayloadUnion, "u: U", "V { N: \"a\" }")]
+    [InlineData("union U { V(N: Byte), W }", "u: U", "V { N: 256 }")]
+    [InlineData("shape Inner { M: Integer }\nunion U { V(N: Inner), W }", "u: U",
+        "V { N: Inner { M: true } }")]
+    [InlineData("shape S { M: Integer }", "s: S", "S { M: true }")]
+    public void AnIllTypedLiteralAnywhereInThePattern_Fires(
+        string declarations, string param, string pattern)
+    {
+        Assert.Single(TypeMismatches($$"""
+            module Test.Value
+            {{declarations}}
+            pure Pick({{param}}): Integer {
+              return match {{param.Split(':')[0].Trim()}} {
+                {{pattern}} => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void AComparisonOperand_IsTypedAgainstTheSubject()
+    {
+        // The operand of a relational pattern is compared against the SUBJECT,
+        // not against a field, so it takes the subject's domain.
+        Assert.Single(TypeMismatches("""
+            module Test.Value
+            pure Pick(n: Integer): Integer {
+              return match n {
+                >= true => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Theory]
+    // THE SILENCE HALF, same positions with a literal that fits. A payload walk
+    // that guessed field types rather than reading them would refuse these.
+    [InlineData(PayloadUnion, "u: U", "V { N: 1 }")]
+    [InlineData(PayloadUnion, "u: U", "V(1)")]
+    [InlineData(PayloadUnion, "u: U", "V { N: 0xFF }")]
+    [InlineData("union U { V(N: Byte), W }", "u: U", "V { N: 255 }")]
+    [InlineData("shape Inner { M: Integer }\nunion U { V(N: Inner), W }", "u: U",
+        "V { N: Inner { M: 1 } }")]
+    [InlineData("shape S { M: Integer }", "s: S", "S { M: 1 }")]
+    // A binding, not a literal — the walk must descend past it without
+    // inventing a diagnostic.
+    [InlineData(PayloadUnion, "u: U", "V { N: x }")]
+    [InlineData(PayloadUnion, "u: U", "V(x)")]
+    public void AWellTypedLiteralAnywhereInThePattern_IsSilent(
+        string declarations, string param, string pattern)
+    {
+        Assert.Empty(TypeMismatches($$"""
+            module Test.Value
+            {{declarations}}
+            pure Pick({{param}}): Integer {
+              return match {{param.Split(':')[0].Trim()}} {
+                {{pattern}} => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void APayloadPosition_IsTypedByTheVariant_NotBySameNamedAggregate()
+    {
+        // A shape and a union variant may share a name, and then the SAME
+        // (name, field) key answers differently in the two indexes. The variant
+        // owns this position: reading the aggregate index first types `N` as
+        // String and refuses a legal program behind a non-overridable error.
+        Assert.Empty(TypeMismatches("""
+            module Test.Value
+            shape V { N: String }
+            union U { V(N: Integer), W }
+            pure Pick(u: U): Integer {
+              return match u {
+                V { N: 1 } => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void APayloadFieldWhoseTypeCannotBeRead_Declines()
+    {
+        // The position types come from the binder's indexes; a variant it cannot
+        // answer for descends with no domain, and no domain declines. This is
+        // the direction that matters — a guess here is a non-overridable error
+        // on a field the analyzer never resolved.
+        Assert.Empty(TypeMismatches("""
+            module Test.Value
+            pure Pick(u: Unknown): Integer {
+              return match u {
+                Nowhere { N: true } => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
     // A name is not an identity
     // -----------------------------------------------------------------------
 

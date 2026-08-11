@@ -423,6 +423,76 @@ public class LiteralPatternTypingGridTests
         return data;
     }
 
+    /// <summary>
+    /// THE POSITION DIMENSION. Every other axis puts the literal at the arm's
+    /// top level, so none of them can ask whether the rule reaches a literal
+    /// INSIDE a destructuring pattern — and the emitter lowers those to constant
+    /// patterns just the same.
+    /// <para>
+    /// The subject axis is the payload field's type rather than the match
+    /// subject's, so the same 5 literal kinds cross the same host types one
+    /// level down. Decision-table rows are not here: <c>table</c> is a different
+    /// construct with its own column resolution, and this is a <c>match</c>
+    /// rule.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(PositionCells))]
+    public void ALiteralInsideADestructuringPattern_AgreesWithRoslyn(
+        string fieldType, string sample, string literalKind, string literal, string shape)
+    {
+        var pattern = shape == "named" ? $"V {{ N: {literal} }}" : $"V({literal})";
+        var source = $$"""
+            module Test.Grid
+            union U { V(N: {{fieldType}}), W }
+            pure Pick(u: U): Integer
+              verify "the wildcard" {
+                (U.V({{sample}})) == 2
+              }
+            {
+              return match u {
+                {{pattern}} => 1
+                _ => 2
+              };
+            }
+            """;
+
+        var module = TrulicParser.Parse(source);
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
+        var refused = diagnostics.Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+
+        var otherErrors = diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Where(d => d.Code != DiagnosticCodes.LiteralPatternTypeMismatch)
+            .ToList();
+        Assert.True(otherErrors.Count == 0,
+            $"{literalKind} in a {shape} payload of {fieldType}: unrelated error(s) "
+            + string.Join(", ", otherErrors.Select(d => d.Code)));
+
+        var roslynErrors = RoslynErrors(module);
+
+        Assert.True(
+            refused == (roslynErrors.Length > 0),
+            $"{literalKind} literal {literal} in a {shape} payload of {fieldType}: "
+            + $"TRULIC2101 {(refused ? "fired" : "declined")}, Roslyn reported "
+            + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
+    }
+
+    public static TheoryData<string, string, string, string, string> PositionCells()
+    {
+        var data = new TheoryData<string, string, string, string, string>();
+        // The payload types with a C# lowering that a payload position can carry.
+        foreach (var (type, sample) in Subjects.Where(s => s.Type != "Bytes"))
+        {
+            foreach (var (kind, literal) in Literals)
+            {
+                data.Add(type, sample, kind, literal, "named");
+                data.Add(type, sample, kind, literal, "positional");
+            }
+        }
+        return data;
+    }
+
     [Fact]
     public void TheGrid_CoversEveryLiteralKindTheParserBuilds()
     {
