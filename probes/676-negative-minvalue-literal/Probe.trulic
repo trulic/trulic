@@ -12,7 +12,7 @@ module Probe.NegativeMinValueLiteral
 // range, so TRULIC2101's range check correctly says nothing about it.
 pure Smallest(): Int32
   verify "the minimum" {
-    () == -2147483647
+    () == -2147483648
   }
 {
   return -2147483648;
