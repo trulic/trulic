@@ -47,9 +47,9 @@ class. A guard and a wildcard compile for EVERY class and are not
 enumerated here; this is only what a class adds to them.
 
 The remedy is a property of the class, so it lives beside the
-classification rather than as a branch in the analyzer: a class added to
-ScalarClass has no row here and fails, instead of inheriting advice
-nobody measured.
+classification rather than as a branch in the analyzer. RemediesFor ends
+in a catch-all, so a class added to ScalarClass inherits NoLiteral
+unmeasured and no gate fails — measured, #688.
 
 - **`LiteralOrComparison`**
 - **`LiteralOnly`**
@@ -245,8 +245,8 @@ Unclassified reaches NoLiteral but is unreachable in practice:
 ClassifyLiteralPattern answers Undetermined for it, so no diagnostic is
 produced and no advice is asked for.
 
-LiteralPatternRemedyTests compiles the remedy each message actually
-names, per class, so this table cannot drift from what Roslyn accepts.
+Nothing re-takes that measurement: no gate compiles the remedy a message
+names, so this table can drift from what Roslyn accepts (#688).
 
 **Verified behaviors:**
 

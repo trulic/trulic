@@ -14,9 +14,9 @@ namespace Trulic.Compiler.Analysis.MatchPatternPolicy;
 /// enumerated here; this is only what a class adds to them.
 /// 
 /// The remedy is a property of the class, so it lives beside the
-/// classification rather than as a branch in the analyzer: a class added to
-/// ScalarClass has no row here and fails, instead of inheriting advice
-/// nobody measured.
+/// classification rather than as a branch in the analyzer. RemediesFor ends
+/// in a catch-all, so a class added to ScalarClass inherits NoLiteral
+/// unmeasured and no gate fails — measured, #688.
 /// </summary>
 /// <remarks>
 /// <para><strong>Variants:</strong></para>

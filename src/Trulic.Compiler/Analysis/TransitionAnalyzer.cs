@@ -1739,10 +1739,9 @@ public static class TransitionAnalyzer
 
     /// <summary>
     /// The remedies a TRULIC2101 message may name, taken from
-    /// <c>MatchPatternPolicy.RemediesFor</c> rather than decided here. Which
+    /// <c>MatchPatternPolicy.RemediesFor</c> rather than decided here: which
     /// constructs actually compile is a property of the subject's scalar class,
-    /// so it lives beside the classification; a class added later has no row
-    /// there and fails, instead of inheriting advice nobody measured.
+    /// so it lives beside the classification.
     /// <para>
     /// Destructuring compiles for an Opaque subject and is deliberately not
     /// named: it works only through the unchecked built-in member access

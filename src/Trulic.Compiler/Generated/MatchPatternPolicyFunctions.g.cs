@@ -276,8 +276,8 @@ public static class MatchPatternPolicyFunctions
     /// ClassifyLiteralPattern answers Undetermined for it, so no diagnostic is
     /// produced and no advice is asked for.
     /// 
-    /// LiteralPatternRemedyTests compiles the remedy each message actually
-    /// names, per class, so this table cannot drift from what Roslyn accepts.
+    /// Nothing re-takes that measurement: no gate compiles the remedy a message
+    /// names, so this table can drift from what Roslyn accepts (#688).
     /// </summary>
     /// <remarks>
     /// <para><strong>Verified behavior:</strong></para>

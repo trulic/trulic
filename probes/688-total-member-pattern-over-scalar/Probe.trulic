@@ -1,0 +1,25 @@
+module Probe.TotalMemberPatternOverScalar
+
+// #688. A member pattern with no subpatterns is TOTAL: `long { }` matches every
+// value of a non-nullable value type, so the fallback ExpressionEmitter
+// synthesises is unreachable and Roslyn refuses it (CS8510). TRULIC2102 fires
+// here anyway, and all three of its claims are false — no uncovered value
+// exists, the throw it names is unreachable, and the wildcard it advises lands
+// on the same CS8510.
+//
+// The review shape was `match u { Uuid { } => 1 }`, and the subject here is
+// `Integer` DELIBERATELY. `ProbeCorpusTests` compiles the verification
+// manifest, so the `Uuid("…")` input a happy-path verify would need contributes
+// a CS0103 of its own (#677) — measured — and this probe's CS id set would have
+// two causes. The defect is the pattern's totality over a value-type host, not
+// the type: the whole Trulic-name axis is measured on #688, where `String` and
+// `Bytes` compile clean because a member pattern does not match null.
+pure Era(n: Integer): Integer
+  verify "the only arm" {
+    (1) == 1
+  }
+{
+  return match n {
+    Integer { } => 1
+  };
+}
