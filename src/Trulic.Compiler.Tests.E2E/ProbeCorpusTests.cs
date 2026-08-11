@@ -391,9 +391,9 @@ internal static class InvariantClassifier
         // Warnings are carried alongside the status rather than folded into it:
         // a WARNING-severity rule leaves the program legal, so "clean" stays the
         // right status, but a matrix cell that exists to pin such a rule has
-        // nothing to assert without them. TRULIC2102 (#599) is the first —
-        // before this, a warning-severity diagnostic was inexpressible in the
-        // matrix and every cell for one had to claim the wrong intent.
+        // nothing to assert without them. TRULIC2102 (#599) is the first such
+        // code; folding it into the status would make every cell that pins it
+        // claim the wrong intent for a program that stays legal.
         var warningCodes = analysis
             .Where(d => d.Severity == Diagnostics.DiagnosticSeverity.Warning)
             .Select(d => d.Code).Distinct().OrderBy(c => c, StringComparer.Ordinal).ToList();

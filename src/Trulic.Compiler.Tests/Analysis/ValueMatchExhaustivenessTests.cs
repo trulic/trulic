@@ -14,8 +14,8 @@ namespace Trulic.Compiler.Tests.Analysis;
 ///   rule already reported. Band-2 overridable warning.</description></item>
 /// </list>
 /// <para>
-/// The corpus supplies NO evidence for either (AGENTS.md): it holds only code
-/// written before the rules, so a clean sweep says nothing. The over-fire cases
+/// The corpus supplies NO evidence for either (AGENTS.md): nothing in it is
+/// written to exercise these rules, so a clean sweep says nothing. The over-fire cases
 /// are therefore written out explicitly here, and the emit-and-execute twins
 /// live in <c>Trulic.Compiler.Tests.E2E.ValueMatchExhaustivenessE2ETests</c>.
 /// </para>
@@ -60,9 +60,11 @@ public class ValueMatchExhaustivenessTests
     [Fact]
     public void UnguardedLiteralMatch_NoCatchAll_ProducesTRULIC2102()
     {
-        // #599's exact repro. Measured before the fix: `compile check` reported
-        // nothing and `Name(3)` threw
-        // InvalidOperationException("Non-exhaustive match").
+        // #599's exact repro. The failure TRULIC2102 warns about is a run-time
+        // one: `Name(3)` reaches the fallback the emitter synthesises and throws
+        // InvalidOperationException("Non-exhaustive match"). The warning is
+        // overridable, so that throw stays reachable by choice rather than by
+        // silence.
         var diag = Assert.Single(Unclosed("""
             module Test.Value
             pure Name(n: Integer): String {
@@ -278,9 +280,9 @@ public class ValueMatchExhaustivenessTests
     [Fact]
     public void BooleanLiteralOverIntegerSubject_ProducesTRULIC2101()
     {
-        // #642's exact repro. Measured before the fix: `compile check` passed
-        // and `compile verify` reported two CS0029 conversion errors over
-        // generated C# the author never wrote.
+        // #642's exact repro. The failure TRULIC2101 replaces is two CS0029
+        // conversion errors over generated C# the author never wrote — one per
+        // arm, which is why both are asserted here.
         var diags = TypeMismatches("""
             module Test.Value
             pure Pick(n: Integer): Integer {

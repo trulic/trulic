@@ -1067,10 +1067,9 @@ public static class DiagnosticCodes
     /// <summary>
     /// A <c>match</c> arm's LITERAL pattern belongs to a different scalar class
     /// than the subject (#642) — <c>match n { true =&gt; … }</c> over an
-    /// <c>Integer</c>. The arm can never match. Before this code the program
-    /// passed <c>compile check</c> and failed only as a Roslyn conversion error
-    /// over generated C# the author never wrote (CS0029), which is not a
-    /// diagnostic anyone can map back to the arm.
+    /// <c>Integer</c>. The arm can never match, and its only other report is a
+    /// Roslyn conversion error (CS0029) over generated C# the author never
+    /// wrote, which does not name the arm.
     /// <para>
     /// SCOPE: positively determined on both sides. The subject contributes the
     /// terminal type name its alias chain ends at — the same positive typing
@@ -1095,8 +1094,10 @@ public static class DiagnosticCodes
     /// pattern or a wildcard, since the language has no literal to offer.
     /// </para>
     /// <para>
-    /// Hard error, band-2 non-overridable: the alternative is uncompilable host
-    /// code, so a severity knob would only choose which compiler reports it.
+    /// Hard error, band-2 non-overridable: membership is by numeric range, and
+    /// only the four deliberately-overridable band-2 codes are named in
+    /// <c>ConfigSeverityPolicy.trulic</c>. A severity knob would ship
+    /// uncompilable host code.
     /// </para>
     /// </summary>
     public const string LiteralPatternTypeMismatch = "TRULIC2101";

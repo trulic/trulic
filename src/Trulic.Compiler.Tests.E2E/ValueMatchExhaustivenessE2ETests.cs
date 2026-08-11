@@ -195,11 +195,11 @@ public class ValueMatchExhaustivenessE2ETests
     [Fact]
     public void IllTypedLiteralArm_IsRefusedAtAnalysis_BeforeAnyCSharpIsEmitted()
     {
-        // #642's repro. Measured before the fix: `compile check` passed and
-        // `compile verify` reported two CS0029 conversion errors against
-        // generated C#. The refusal belongs in Trulic's own vocabulary, so this
-        // asserts the ANALYSIS refusal AND that the Roslyn error it replaces
-        // never reaches the author.
+        // #642's repro. The failure TRULIC2101 replaces is a pair of CS0029
+        // conversion errors against generated C# — a report in the wrong
+        // language, at the wrong stage. The refusal belongs in Trulic's own
+        // vocabulary, so this asserts the ANALYSIS refusal AND that no Roslyn
+        // error reaches the author.
         var module = TrulicParser.Parse("""
             module Test.IllTyped
 
