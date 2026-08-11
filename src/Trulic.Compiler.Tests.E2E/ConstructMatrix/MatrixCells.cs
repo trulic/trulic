@@ -2528,9 +2528,9 @@ internal static class MatrixCells
             """, expectLegal: true);
 
         // The OPAQUE subject family — a built-in scalar with a lowering and no
-        // literal spelling. Every classified literal over one
-        // is refused, and the advice names a comparison pattern rather than a
-        // literal type the language cannot spell.
+        // literal spelling. Every classified literal over one is refused, and
+        // the advice names a guard or a wildcard: the two remedies that compile
+        // for such a subject, where a comparison pattern is CS9135.
         yield return new MatrixCell("exhaustive/integer-literal/date-subject", """
             module Matrix.Cell
 

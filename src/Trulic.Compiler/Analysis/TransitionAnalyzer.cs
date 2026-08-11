@@ -1702,8 +1702,9 @@ public static class TransitionAnalyzer
     /// <para>
     /// The <c>Opaque</c> domains (<c>Date</c>, <c>Time</c>, <c>DateTime</c>,
     /// <c>Uuid</c>, <c>Bytes</c>) are HANDLED, not declined:
-    /// every classified literal over one is refused, with advice naming a
-    /// comparison pattern rather than a literal type the language cannot spell.
+    /// every classified literal over one is refused, with advice naming a guard
+    /// or a wildcard rather than a literal type the language cannot spell — the
+    /// two remedies measured to compile for such a subject.
     /// What is declined is a union-typed subject and the built-in names with no
     /// scalar ABI row; the policy table states each decline and its reason.
     /// </para>
@@ -1780,11 +1781,21 @@ public static class TransitionAnalyzer
                 continue;
             }
 
-            // The advice depends on the DOMAIN, not just the mismatch: an
-            // Opaque terminal has no literal spelling at all, so "use a literal
-            // of type Date" would be advice the language cannot follow.
+            // The advice depends on the DOMAIN, not just the mismatch, and each
+            // branch names only remedies MEASURED to compile for that domain.
+            // An Opaque terminal has no literal spelling, so "use a literal of
+            // type Date" is advice the language cannot follow — and a
+            // comparison pattern is advice the EMITTER cannot follow: every
+            // relational form over an Opaque subject lowers to a relational C#
+            // pattern against a non-primitive and is CS9135, with or without a
+            // closing wildcard. What compiles is a guard, which discriminates
+            // through ordinary expression code, and a wildcard, which closes.
+            // Destructuring compiles too and is deliberately NOT advised: it
+            // only works through the unchecked built-in member access recorded
+            // on #680, so advising it would spend a non-overridable error's
+            // advice on an open gap.
             var advice = siteClass is MatchPatternPolicy.ScalarClass.Variants.Opaque
-                ? $"{terminal} has no literal spelling — use a comparison pattern or a wildcard (_)."
+                ? $"{terminal} has no literal spelling — use a guard (_ when …) or a wildcard (_)."
                 : $"Use a literal of type {terminal}, a comparison pattern, or a wildcard (_).";
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.LiteralPatternTypeMismatch,

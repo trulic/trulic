@@ -239,6 +239,25 @@ public class ValueMatchExhaustivenessE2ETests
     }
 
     /// <summary>
+    /// The host value each <c>Opaque</c> name's member takes, for the covered
+    /// and uncovered cases. Kept beside the theory rather than in
+    /// <c>InlineData</c> because none of these types has a constant form — and
+    /// that is the same fact the theory is about, one level down.
+    /// </summary>
+    private static (object Covered, object Uncovered) Values(string subjectType) => subjectType switch
+    {
+        "Date" => (new DateOnly(1, 5, 20), new DateOnly(2026, 5, 20)),
+        "Time" => (new TimeOnly(1, 0), new TimeOnly(2, 0)),
+        "DateTime" => (new DateTimeOffset(new DateTime(1, 5, 20), TimeSpan.Zero),
+                       new DateTimeOffset(new DateTime(2026, 5, 20), TimeSpan.Zero)),
+        // Guid.Variant reads the variant field, not a whole byte: this pair is
+        // 1 and 0, checked in the assertion below rather than assumed.
+        "Uuid" => (Guid.Parse("11111111-1111-1111-1111-111111111111"), Guid.Empty),
+        "Bytes" => (new byte[1], new byte[3]),
+        _ => throw new ArgumentOutOfRangeException(nameof(subjectType), subjectType, null),
+    };
+
+    /// <summary>
     /// TRULIC2102 over an <c>Opaque</c> subject, taken all the way to the
     /// throw. The rule owns that domain because an <c>Opaque</c> value can
     /// carry a destructuring arm, and the claim it makes there — an uncovered
@@ -266,31 +285,13 @@ public class ValueMatchExhaustivenessE2ETests
     /// <para>
     /// EVERY <c>Opaque</c> name runs here, not just <c>Date</c>. The analyzer
     /// tier asserts that TRULIC2102 fires for each; only this tier can assert
-    /// that the program it fires on compiles and throws. A member that stopped
-    /// resolving would leave the analyzer theory green while the warning
-    /// promised a fallback in code Roslyn rejects — the same instrument defect
-    /// that let M9's red count be read as proof its fixture was sound.
+    /// that the program it fires on compiles and throws. An analyzer-tier
+    /// assertion cannot see its own program fail to compile, so a member that
+    /// stopped resolving would leave that theory green while the warning
+    /// promised a fallback in code Roslyn rejects. That is why the claim lives
+    /// here and not there.
     /// </para>
     /// </summary>
-    /// <summary>
-    /// The host value each <c>Opaque</c> name's member takes, for the covered
-    /// and uncovered cases. Kept beside the theory rather than in
-    /// <c>InlineData</c> because none of these types has a constant form — and
-    /// that is the same fact the theory is about, one level down.
-    /// </summary>
-    private static (object Covered, object Uncovered) Values(string subjectType) => subjectType switch
-    {
-        "Date" => (new DateOnly(1, 5, 20), new DateOnly(2026, 5, 20)),
-        "Time" => (new TimeOnly(1, 0), new TimeOnly(2, 0)),
-        "DateTime" => (new DateTimeOffset(new DateTime(1, 5, 20), TimeSpan.Zero),
-                       new DateTimeOffset(new DateTime(2026, 5, 20), TimeSpan.Zero)),
-        // Guid.Variant reads the variant field, not a whole byte: this pair is
-        // 1 and 0, checked in the assertion below rather than assumed.
-        "Uuid" => (Guid.Parse("11111111-1111-1111-1111-111111111111"), Guid.Empty),
-        "Bytes" => (new byte[1], new byte[3]),
-        _ => throw new ArgumentOutOfRangeException(nameof(subjectType), subjectType, null),
-    };
-
     [Theory]
     // EVERY Opaque name, not `Date` with four names asserted elsewhere by an
     // analyzer-only theory. A per-name member is required because the host
