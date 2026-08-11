@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Numerics;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -1374,17 +1376,25 @@ public static class TransitionAnalyzer
     /// runs the rules that each own a specific shape (comparison patterns,
     /// variant cover, guarded arms) and hands back the memoized THUNK that
     /// resolves the subject's domain; the RESIDUAL rule (TRULIC2102, #599) then
-    /// fires only for a match none of them claimed. The thunk, not the value:
-    /// a wildcard-closed match with no literal arm must never pay for
-    /// resolution, and returning the value forced it on exactly that path.
+    /// fires only for a match <b>nothing above said anything about</b>. The
+    /// thunk, not the value: a wildcard-closed match with no literal arm must
+    /// never pay for resolution, and returning the value forced it on exactly
+    /// that path.
     /// <para>
-    /// The residual is measured, not enumerated: "did an owner already report
-    /// this match's non-totality" is answered by comparing
-    /// <c>diagnostics.Count</c> across the inner call, so a rule added later
-    /// suppresses the residual automatically instead of needing a new clause
-    /// here. An enumerated list of owning codes is exactly the shape that goes
-    /// stale — and going stale here means double-reporting one defect in two
-    /// vocabularies.
+    /// The residual is measured, not enumerated: "did anything already report
+    /// this match" is answered by comparing <c>diagnostics.Count</c> across the
+    /// inner call, so a rule added later suppresses the residual automatically
+    /// instead of needing a new clause here. An enumerated list of owning codes
+    /// is exactly the shape that goes stale — and going stale here means
+    /// double-reporting one defect in two vocabularies.
+    /// </para>
+    /// <para>
+    /// The question is "any diagnostic", NOT "any totality diagnostic", and the
+    /// difference is observable: the reachability and collision codes suppress
+    /// it too. Describing it as the four totality codes was wrong on three
+    /// surfaces at once (Codex, PR #673) — see
+    /// <see cref="CheckUnclosedOpenDomainMatch"/> for why the wider rule is the
+    /// intended one.
     /// </para>
     /// </summary>
     private static void CheckMatch(
@@ -1761,7 +1771,27 @@ public static class TransitionAnalyzer
             var fit = MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(
                 MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral(kind.ToString()), subjectClass);
             if (fit is not MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible)
+            {
+                // The class agreed; the WIDTH still may not. Same defect the
+                // class check exists for and the same message shape, because
+                // "a Byte is never 256" is the same claim as "a Byte is never
+                // true" — the arm can never match, and the emitted constant
+                // pattern is a Roslyn error (CS0031 / CS0266, measured).
+                if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
+                    && IntegralBounds(terminal) is var (lo, hi)
+                    && LiteralPatternValue(arm.Pattern) is { } value
+                    && (value < lo || value > hi))
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.LiteralPatternTypeMismatch,
+                        $"Match arm {i + 1} uses the literal pattern {value}, but '{subjectText}' " +
+                        $"has type {terminal}, whose values run {lo} to {hi} — the arm can never " +
+                        "match. Use a value in range, a comparison pattern, or a wildcard (_).",
+                        DiagnosticSeverity.Error,
+                        arm.Location));
+                }
                 continue;
+            }
 
             // The advice depends on the DOMAIN, not just the mismatch: an
             // Opaque terminal (Date, Duration, Uuid, Bytes, …) has no literal spelling at
@@ -1832,6 +1862,105 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
+    /// The value range the subject's terminal can hold, or null when the
+    /// terminal is not an integral one. Both sides are READ rather than typed
+    /// out: the C# type comes from the dogfooded ABI table
+    /// (<c>TypeMappingPolicy.CsType</c>, the single owner of what a Trulic
+    /// scalar lowers to) and the bounds come from that CLR type's own limits.
+    /// There is no second name list to drift from <c>ClassOfType</c>'s —
+    /// <c>BuiltInScalarClassTests</c> asserts the two agree on exactly which
+    /// built-ins are integral.
+    /// <para>
+    /// WHY THIS EXISTS AT ALL: <c>Integral</c>-over-<c>Integral</c> is
+    /// unconditionally <c>Compatible</c> in the class table, which is right —
+    /// the classes do agree — and was harmless while the integral subjects were
+    /// <c>Integer</c>/<c>Int64</c>/<c>Int32</c>, whose range a literal rarely
+    /// leaves. Round 2 of #673 classified <c>Byte</c>, and 256 over a
+    /// <c>Byte</c> is CS0031 in the emitted switch (measured). Width is a
+    /// second question from class, so it gets a second answer rather than a
+    /// widened class vocabulary that would blow up the 36-cell cross the class
+    /// table pins.
+    /// </para>
+    /// <para>
+    /// The <b>Fractional</b> subjects are deliberately absent: an integral
+    /// literal over a <c>Decimal</c> widens, and 2^63 as a decimal constant
+    /// pattern compiles (measured). Only an integral SUBJECT has a width to
+    /// overflow.
+    /// </para>
+    /// </summary>
+    private static (BigInteger Lo, BigInteger Hi)? IntegralBounds(string terminal) =>
+        CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(terminal) switch
+        {
+            "Byte" => (new BigInteger(byte.MinValue), new BigInteger(byte.MaxValue)),
+            "int" => (new BigInteger(int.MinValue), new BigInteger(int.MaxValue)),
+            "long" => (new BigInteger(long.MinValue), new BigInteger(long.MaxValue)),
+            _ => null,
+        };
+
+    /// <summary>
+    /// The integer a match-arm pattern denotes, or null when it is not an
+    /// integral literal. Decimal and hexadecimal spellings both reduce to a
+    /// value and the sign is folded exactly as <see cref="LiteralPatternKind"/>
+    /// folds it. <see cref="BigInteger"/> rather than <c>long</c> because the
+    /// values that matter are exactly the ones no fixed width holds.
+    /// <para>
+    /// DIGIT SEPARATORS ARE NOT HANDLED HERE, and that is a decision. A strip
+    /// was written first and removed after mutation testing scored it zero:
+    /// the LEXER normalises them at token construction (<c>Lexer.cs</c> builds
+    /// every numeric token's value through <c>Replace("_", "")</c>), so
+    /// <c>RawValue</c> never carries one and the strip could not be made to
+    /// bite. One owner for the normalisation, or the gate measures nothing —
+    /// the same conclusion the duplicate <c>Unclassified</c> guard reached.
+    /// <c>1_000_000</c> over a <c>Byte</c> is in the fire corpus, so the
+    /// property is still asserted; it is asserted of the lexer.
+    /// </para>
+    /// </summary>
+    private static BigInteger? LiteralPatternValue(AstNode pattern)
+    {
+        var node = pattern;
+        var negative = false;
+        if (node is UnaryExpr { Operator: "-" or "+" } u && u.Operand is LiteralExpr)
+        {
+            negative = u.Operator == "-";
+            node = u.Operand;
+        }
+
+        if (node is not LiteralExpr lit)
+            return null;
+
+        if (lit.RawValue is not { Length: > 0 } raw)
+            return null;
+
+        BigInteger value;
+        if (lit.Kind == LiteralKind.HexByte)
+        {
+            if (!raw.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
+                return null;
+            // A leading zero keeps BigInteger's hex parse UNSIGNED: without it
+            // `0xFF` reads as -1 and every hex literal with a high top bit
+            // reports out of range.
+            if (!BigInteger.TryParse(
+                    "0" + raw.Substring(2),
+                    NumberStyles.HexNumber,
+                    CultureInfo.InvariantCulture,
+                    out value))
+                return null;
+        }
+        else if (lit.Kind == LiteralKind.Integer)
+        {
+            if (!BigInteger.TryParse(
+                    raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
+                return null;
+        }
+        else
+        {
+            return null;
+        }
+
+        return negative ? -value : value;
+    }
+
+    /// <summary>
     /// The <see cref="LiteralKind"/> a match-arm pattern is a literal of, or
     /// null when the pattern is not a literal. The sign is folded exactly as
     /// <see cref="AsCollidableLiteral"/> folds it, so <c>-1</c> is an Integer
@@ -1862,12 +1991,22 @@ public static class TransitionAnalyzer
     /// </para>
     /// <para>
     /// A RESIDUAL, not a rule with its own scope: it fires only when
-    /// <see cref="CheckMatchRules"/> added no diagnostic of its own, so the
-    /// comparison-pattern rule (TRULIC2030), the variant-cover rule
-    /// (TRULIC2077), the guarded-arm rule (TRULIC2097) and the ill-typed-literal
-    /// rule (TRULIC2101) each keep sole ownership of the shapes they name. That
-    /// suppression is MEASURED from the diagnostic list rather than enumerated
-    /// as a list of codes, so a rule added later cannot fall out of it.
+    /// <see cref="CheckMatchRules"/> added <b>no diagnostic at all</b> for this
+    /// match. Not a list of owning codes — the suppression is MEASURED from the
+    /// diagnostic list, so a rule added later joins it without an edit here, and
+    /// an enumerated list would go stale exactly where going stale means
+    /// reporting one defect twice in two vocabularies.
+    /// </para>
+    /// <para>
+    /// "Any diagnostic" is WIDER than the totality rules, deliberately and
+    /// beyond them: the reachability and collision codes suppress it too. An arm
+    /// set with a dead arm (TRULIC2049), a duplicate variant (TRULIC2086) or
+    /// colliding literals (TRULIC2087) is one the author must edit anyway, and
+    /// the edit may well close the match — stacking a totality warning on top
+    /// reports one repair as two defects. Measured: <c>match s { "a"  "a" }</c>
+    /// over an open <c>String</c> domain reports TRULIC2087 alone. Three
+    /// surfaces described this as a four-code list and were wrong (Codex,
+    /// PR #673).
     /// </para>
     /// <para>
     /// SCOPE is the same positive typing TRULIC2097 requires: a subject the

@@ -946,11 +946,11 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassOfLiteral"),
         new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case1",
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 154,
+            Line: 170,
             Column: 5,
-            Block: "Literal pattern fit",
+            Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
             Run: ctx =>
             {
@@ -976,131 +976,11 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
         new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case2",
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 155,
+            Line: 171,
             Column: 5,
-            Block: "Literal pattern fit",
-            LogicHash: 5091769698662656571UL,
-            Run: ctx =>
-            {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Integral, ScalarClass.Integral);
-                    var __actual = __result;
-                    var __expected = LiteralPatternFit.Compatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
-                }
-                catch (Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
-        new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case3",
-            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 156,
-            Column: 5,
-            Block: "Literal pattern fit",
-            LogicHash: 5091769698662656571UL,
-            Run: ctx =>
-            {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Integral, ScalarClass.Fractional);
-                    var __actual = __result;
-                    var __expected = LiteralPatternFit.Compatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
-                }
-                catch (Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
-        new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case4",
-            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 157,
-            Column: 5,
-            Block: "Literal pattern fit",
-            LogicHash: 5091769698662656571UL,
-            Run: ctx =>
-            {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Fractional, ScalarClass.Fractional);
-                    var __actual = __result;
-                    var __expected = LiteralPatternFit.Compatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
-                }
-                catch (Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
-        new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case5",
-            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 158,
-            Column: 5,
-            Block: "Literal pattern fit",
-            LogicHash: 5091769698662656571UL,
-            Run: ctx =>
-            {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Text, ScalarClass.Text);
-                    var __actual = __result;
-                    var __expected = LiteralPatternFit.Compatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
-                }
-                catch (Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
-        new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case6",
-            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 159,
-            Column: 5,
-            Block: "Literal pattern fit",
+            Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
             Run: ctx =>
             {
@@ -1126,221 +1006,11 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
         new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case7",
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 160,
+            Line: 172,
             Column: 5,
-            Block: "Literal pattern fit",
-            LogicHash: 5091769698662656571UL,
-            Run: ctx =>
-            {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Integral, ScalarClass.Bool);
-                    var __actual = __result;
-                    var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
-                }
-                catch (Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
-        new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case8",
-            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 161,
-            Column: 5,
-            Block: "Literal pattern fit",
-            LogicHash: 5091769698662656571UL,
-            Run: ctx =>
-            {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Text, ScalarClass.Integral);
-                    var __actual = __result;
-                    var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
-                }
-                catch (Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
-        new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case9",
-            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 162,
-            Column: 5,
-            Block: "Literal pattern fit",
-            LogicHash: 5091769698662656571UL,
-            Run: ctx =>
-            {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Integral, ScalarClass.Text);
-                    var __actual = __result;
-                    var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
-                }
-                catch (Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
-        new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case10",
-            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 163,
-            Column: 5,
-            Block: "Literal pattern fit",
-            LogicHash: 5091769698662656571UL,
-            Run: ctx =>
-            {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Fractional, ScalarClass.Integral);
-                    var __actual = __result;
-                    var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
-                }
-                catch (Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
-        new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case11",
-            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 164,
-            Column: 5,
-            Block: "Literal pattern fit",
-            LogicHash: 5091769698662656571UL,
-            Run: ctx =>
-            {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Fractional, ScalarClass.Text);
-                    var __actual = __result;
-                    var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
-                }
-                catch (Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
-        new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case12",
-            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 165,
-            Column: 5,
-            Block: "Literal pattern fit",
-            LogicHash: 5091769698662656571UL,
-            Run: ctx =>
-            {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Text, ScalarClass.Fractional);
-                    var __actual = __result;
-                    var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
-                }
-                catch (Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
-        new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case13",
-            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 166,
-            Column: 5,
-            Block: "Literal pattern fit",
-            LogicHash: 5091769698662656571UL,
-            Run: ctx =>
-            {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Text, ScalarClass.Bool);
-                    var __actual = __result;
-                    var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
-                }
-                catch (Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
-        new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case14",
-            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 167,
-            Column: 5,
-            Block: "Literal pattern fit",
+            Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
             Run: ctx =>
             {
@@ -1366,11 +1036,11 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
         new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case15",
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 168,
+            Line: 173,
             Column: 5,
-            Block: "Literal pattern fit",
+            Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
             Run: ctx =>
             {
@@ -1396,101 +1066,11 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
         new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case16",
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 169,
+            Line: 174,
             Column: 5,
-            Block: "Literal pattern fit",
-            LogicHash: 5091769698662656571UL,
-            Run: ctx =>
-            {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Fractional, ScalarClass.Bool);
-                    var __actual = __result;
-                    var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
-                }
-                catch (Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
-        new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case17",
-            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 170,
-            Column: 5,
-            Block: "Literal pattern fit",
-            LogicHash: 5091769698662656571UL,
-            Run: ctx =>
-            {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Integral, ScalarClass.Opaque);
-                    var __actual = __result;
-                    var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
-                }
-                catch (Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
-        new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case18",
-            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 171,
-            Column: 5,
-            Block: "Literal pattern fit",
-            LogicHash: 5091769698662656571UL,
-            Run: ctx =>
-            {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Text, ScalarClass.Opaque);
-                    var __actual = __result;
-                    var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
-                }
-                catch (Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
-        new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case19",
-            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 172,
-            Column: 5,
-            Block: "Literal pattern fit",
+            Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
             Run: ctx =>
             {
@@ -1516,71 +1096,191 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
         new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case20",
-            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 173,
-            Column: 5,
-            Block: "Literal pattern fit",
-            LogicHash: 5091769698662656571UL,
-            Run: ctx =>
-            {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Fractional, ScalarClass.Opaque);
-                    var __actual = __result;
-                    var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
-                }
-                catch (Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
-        new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case21",
-            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 174,
-            Column: 5,
-            Block: "Literal pattern fit",
-            LogicHash: 5091769698662656571UL,
-            Run: ctx =>
-            {
-                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
-                try
-                {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Opaque, ScalarClass.Opaque);
-                    var __actual = __result;
-                    var __expected = LiteralPatternFit.Incompatible;
-                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
-                        ctx.Pass();
-                    else
-                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
-                }
-                catch (Exception __ex)
-                {
-                    ctx.Unverified(__ex.Message);
-                }
-                finally
-                {
-                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
-                }
-            },
-            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
-        new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case22",
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
             Line: 175,
             Column: 5,
-            Block: "Literal pattern fit",
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Bool, ScalarClass.Unclassified);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Undetermined;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case7",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 176,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Integral, ScalarClass.Bool);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Incompatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case8",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 177,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Integral, ScalarClass.Integral);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Compatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case9",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 178,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Integral, ScalarClass.Fractional);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Compatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case10",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 179,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Integral, ScalarClass.Text);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Incompatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case11",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 180,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Integral, ScalarClass.Opaque);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Incompatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case12",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 181,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
             Run: ctx =>
             {
@@ -1606,18 +1306,168 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
         new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case23",
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case13",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 176,
+            Line: 182,
             Column: 5,
-            Block: "Literal pattern fit",
+            Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Unclassified, ScalarClass.Integral);
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Fractional, ScalarClass.Bool);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Incompatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case14",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 183,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Fractional, ScalarClass.Integral);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Incompatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case15",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 184,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Fractional, ScalarClass.Fractional);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Compatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case16",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 185,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Fractional, ScalarClass.Text);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Incompatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case17",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 186,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Fractional, ScalarClass.Opaque);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Incompatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case18",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 187,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Fractional, ScalarClass.Unclassified);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Undetermined;
                     if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
@@ -1636,18 +1486,168 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
         new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case24",
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case19",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 177,
+            Line: 188,
             Column: 5,
-            Block: "Literal pattern fit",
+            Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
             Run: ctx =>
             {
                 Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
                 try
                 {
-                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Unclassified, ScalarClass.Opaque);
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Text, ScalarClass.Bool);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Incompatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case20",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 189,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Text, ScalarClass.Integral);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Incompatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case21",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 190,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Text, ScalarClass.Fractional);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Incompatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case22",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 191,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Text, ScalarClass.Text);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Compatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case23",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 192,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Text, ScalarClass.Opaque);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Incompatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case24",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 193,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Text, ScalarClass.Unclassified);
                     var __actual = __result;
                     var __expected = LiteralPatternFit.Undetermined;
                     if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
@@ -1666,11 +1666,161 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
         new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case25",
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case25",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 178,
+            Line: 194,
             Column: 5,
-            Block: "Literal pattern fit",
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Opaque, ScalarClass.Bool);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Incompatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case26",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 195,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Opaque, ScalarClass.Integral);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Incompatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case27",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 196,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Opaque, ScalarClass.Fractional);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Incompatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case28",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 197,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Opaque, ScalarClass.Text);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Incompatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case29",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 198,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Opaque, ScalarClass.Opaque);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Incompatible;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case30",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 199,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
             Run: ctx =>
             {
@@ -1696,11 +1846,161 @@ internal static class __TrulicVerificationManifest
             },
             TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
         new VerifyEntry(
-            Name: "ClassifyLiteralPattern_Literal_pattern_fit_Case26",
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case31",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 179,
+            Line: 200,
             Column: 5,
-            Block: "Literal pattern fit",
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Unclassified, ScalarClass.Bool);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Undetermined;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case32",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 201,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Unclassified, ScalarClass.Integral);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Undetermined;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case33",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 202,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Unclassified, ScalarClass.Fractional);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Undetermined;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case34",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 203,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Unclassified, ScalarClass.Text);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Undetermined;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case35",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 204,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
+            LogicHash: 5091769698662656571UL,
+            Run: ctx =>
+            {
+                Trulic.Runtime.Verification.VerificationContext.SetCurrent(ctx);
+                try
+                {
+                    var __result = MatchPatternPolicyFunctions.ClassifyLiteralPattern(ScalarClass.Unclassified, ScalarClass.Opaque);
+                    var __actual = __result;
+                    var __expected = LiteralPatternFit.Undetermined;
+                    if (System.Collections.Generic.EqualityComparer<object?>.Default.Equals((object?)__actual, (object?)__expected))
+                        ctx.Pass();
+                    else
+                        ctx.Fail(((object?)__actual)?.ToString() ?? "null", ((object?)__expected)?.ToString() ?? "null");
+                }
+                catch (Exception __ex)
+                {
+                    ctx.Unverified(__ex.Message);
+                }
+                finally
+                {
+                    Trulic.Runtime.Verification.VerificationContext.SetCurrent(null);
+                }
+            },
+            TargetFunction: "Trulic.Compiler.Analysis.MatchPatternPolicy.ClassifyLiteralPattern"),
+        new VerifyEntry(
+            Name: "ClassifyLiteralPattern_Literal_pattern_fit_all_36_pairs_Case36",
+            SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
+            Line: 205,
+            Column: 5,
+            Block: "Literal pattern fit, all 36 pairs",
             LogicHash: 5091769698662656571UL,
             Run: ctx =>
             {
@@ -1728,7 +2028,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 213,
+            Line: 239,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
@@ -1758,7 +2058,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 214,
+            Line: 240,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
@@ -1788,7 +2088,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 215,
+            Line: 241,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
@@ -1818,7 +2118,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 216,
+            Line: 242,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
@@ -1848,7 +2148,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 217,
+            Line: 243,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
@@ -1878,7 +2178,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 218,
+            Line: 244,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,

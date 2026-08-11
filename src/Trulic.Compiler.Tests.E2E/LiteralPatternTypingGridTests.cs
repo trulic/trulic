@@ -248,6 +248,110 @@ public class LiteralPatternTypingGridTests
         return data;
     }
 
+    /// <summary>
+    /// THE RANGE DIMENSION. Every cell above uses an in-range value, so no cell
+    /// could ask whether an integral literal FITS its subject — the classes
+    /// agree for every integral pair, and that was harmless until `Byte` joined
+    /// the vocabulary (Codex, PR #673).
+    /// <para>
+    /// The axis is derived from each integral subject's own lowering: `Lo+1`,
+    /// `Hi`, `Hi+1`, `Lo-1`, plus a hexadecimal spelling of an over-wide value
+    /// and a digit-separated in-range one. The biconditional holds on all of
+    /// them.
+    /// </para>
+    /// <para>
+    /// THE SUB-CUBE THIS DOES NOT COVER, stated rather than dropped: the exact
+    /// `Lo` of a signed width. `-2147483648` is IN range, so the analyzer is
+    /// correctly silent, but the emitted `checked(-(2147483648))` is CS0266 —
+    /// a negative-literal lowering defect that is not match-specific (a
+    /// `return` and a `let` fail identically) and is filed as <b>#676</b> with
+    /// `probes/676-negative-minvalue-literal`. Including the cell here would
+    /// assert #676's bug as this rule's contract.
+    /// </para>
+    /// </summary>
+    [Theory]
+    // subject, literal, expected-to-be-refused
+    [InlineData("Byte", "0", false)]
+    [InlineData("Byte", "255", false)]
+    [InlineData("Byte", "256", true)]
+    [InlineData("Byte", "-1", true)]
+    [InlineData("Byte", "0xFF", false)]
+    [InlineData("Byte", "0x100", true)]
+    [InlineData("Byte", "-0x1", true)]
+    [InlineData("Int32", "-2147483647", false)]
+    [InlineData("Int32", "2147483647", false)]
+    [InlineData("Int32", "2147483648", true)]
+    [InlineData("Int32", "-2147483649", true)]
+    [InlineData("Int32", "0xFFFFFFFF", true)]
+    [InlineData("Int32", "1_000", false)]
+    [InlineData("Int64", "-9223372036854775807", false)]
+    [InlineData("Int64", "9223372036854775807", false)]
+    [InlineData("Int64", "9223372036854775808", true)]
+    [InlineData("Integer", "-9223372036854775807", false)]
+    [InlineData("Integer", "9223372036854775807", false)]
+    [InlineData("Integer", "9223372036854775808", true)]
+    [InlineData("Integer", "-9223372036854775809", true)]
+    [InlineData("Integer", "0xFFFFFFFFFFFFFFFF", true)]
+    // A Fractional subject has no width to overflow, so the same value that
+    // overflows Integer is legal here. Without this row the check could have
+    // been keyed on the literal alone and looked correct.
+    [InlineData("Decimal", "9223372036854775808", false)]
+    public void AnIntegralLiteralsRange_AgreesWithRoslyn(
+        string subjectType, string literal, bool expectedRefused)
+    {
+        var source = $$"""
+            module Test.Grid
+            pure Pick(v: {{subjectType}}): Integer {
+              return match v {
+                {{literal}} => 1
+                _ => 2
+              };
+            }
+            """;
+
+        var module = TrulicParser.Parse(source);
+        var refused = SemanticAnalyzer.Analyze([module]).Diagnostics
+            .Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+        var roslynErrors = RoslynErrors(module);
+
+        // Expected AND measured, so a cell cannot be quietly re-baselined by
+        // whichever side moves: the committed expectation says what the rule
+        // should do, Roslyn says whether that is right.
+        Assert.Equal(expectedRefused, refused);
+        Assert.True(
+            refused == roslynErrors.Length > 0,
+            $"{literal} over {subjectType}: TRULIC2101 {(refused ? "fired" : "declined")}, "
+            + "Roslyn reported "
+            + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
+    }
+
+    [Theory]
+    // #676's cell, asserted as it IS rather than as it should be, so the day it
+    // is fixed this fails and points at the grid row waiting for it.
+    [InlineData("Int32", "-2147483648", "CS0266")]
+    [InlineData("Int64", "-9223372036854775808", "CS0023")]
+    public void TheExactMinimumOfASignedWidth_IsInRangeAndStillMisEmitted(
+        string subjectType, string literal, string expectedRoslyn)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Grid
+            pure Pick(v: {{subjectType}}): Integer {
+              return match v {
+                {{literal}} => 1
+                _ => 2
+              };
+            }
+            """);
+
+        // The value is in range, so this rule is right to say nothing.
+        Assert.DoesNotContain(
+            SemanticAnalyzer.Analyze([module]).Diagnostics,
+            d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+
+        // …and the emitted C# is broken for a reason that belongs to #676.
+        Assert.Equal([expectedRoslyn], RoslynErrors(module));
+    }
+
     [Fact]
     public void TheGrid_CoversEveryLiteralKindTheParserBuilds()
     {

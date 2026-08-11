@@ -468,6 +468,181 @@ public class ValueMatchExhaustivenessTests
     }
 
     // -----------------------------------------------------------------------
+    // Width, not just class (#673 review, Codex P1)
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    // Integral-over-Integral is unconditionally Compatible — the CLASSES agree —
+    // and that was harmless while the integral subjects were Integer/Int64/Int32.
+    // Classifying `Byte` made width live: every row here is CS0031 or CS0266 in
+    // the emitted switch (measured), and every one passed analysis before.
+    [InlineData("Byte", "256")]
+    [InlineData("Byte", "-1")]
+    [InlineData("Byte", "1000000")]
+    // With SEPARATORS, and out of range: the strip has to happen before the
+    // parse or the value is unreadable and the check declines — a silence-only
+    // fixture cannot tell those apart, so this row is the one that pins it.
+    [InlineData("Byte", "1_000_000")]
+    [InlineData("Byte", "0x1_00")]
+    [InlineData("Byte", "0x100")]
+    [InlineData("Byte", "-0x1")]
+    [InlineData("Int32", "2147483648")]
+    [InlineData("Int32", "-2147483649")]
+    [InlineData("Int32", "0xFFFFFFFF")]
+    [InlineData("Int64", "9223372036854775808")]
+    [InlineData("Integer", "9223372036854775808")]
+    [InlineData("Integer", "-9223372036854775809")]
+    [InlineData("Integer", "0xFFFFFFFFFFFFFFFF")]
+    public void IntegralLiteralOutsideTheSubjectsWidth_Fires(string subjectType, string literal)
+    {
+        var diag = Assert.Single(TypeMismatches($$"""
+            module Test.Value
+            pure Pick(v: {{subjectType}}): Integer {
+              return match v {
+                {{literal}} => 1
+                _ => 0
+              };
+            }
+            """));
+
+        // Names the value, the type and the range, so the author can act.
+        Assert.Contains(subjectType, diag.Message, StringComparison.Ordinal);
+        Assert.Contains("whose values run", diag.Message, StringComparison.Ordinal);
+        Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
+    }
+
+    [Theory]
+    // THE SILENCE HALF, at the boundaries — this is a non-overridable error, so
+    // an off-by-one here refuses a legal program unsuppressably. Digit
+    // separators are legal in both languages and must not read as out of range.
+    [InlineData("Byte", "0")]
+    [InlineData("Byte", "255")]
+    [InlineData("Byte", "0xFF")]
+    [InlineData("Int32", "2147483647")]
+    [InlineData("Int32", "-2147483647")]
+    [InlineData("Int32", "1_000")]
+    [InlineData("Int32", "0xFF_FF")]
+    [InlineData("Int64", "9223372036854775807")]
+    [InlineData("Integer", "-9223372036854775807")]
+    // A Fractional subject has no width to overflow: 2^63 as a decimal constant
+    // pattern compiles, so the check must not reach it.
+    [InlineData("Decimal", "9223372036854775808")]
+    [InlineData("Money", "9223372036854775808")]
+    public void IntegralLiteralInsideTheSubjectsWidth_IsSilent(string subjectType, string literal)
+    {
+        Assert.Empty(TypeMismatches($$"""
+            module Test.Value
+            pure Pick(v: {{subjectType}}): Integer {
+              return match v {
+                {{literal}} => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void WidthIsReadThroughTheAliasTerminal_NotTheAliasName()
+    {
+        // The range comes from what the terminal LOWERS to, so a refined alias
+        // over Byte is bounded like a Byte — the same route the class takes.
+        Assert.Single(TypeMismatches("""
+            module Test.Value
+            type Small: Byte
+            pure Pick(v: Small): Integer {
+              return match v {
+                256 => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void AnOutOfRangeLiteralOnADeadArm_IsNotReported()
+    {
+        // The range check rides the same live-arm scope as the class check —
+        // it must, or it reintroduces the over-fire round 3 removed.
+        Assert.Empty(TypeMismatches("""
+            module Test.Value
+            pure Pick(v: Byte): Integer {
+              return match v {
+                _ => 0
+                256 => 1
+              };
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
+    // What suppresses the residual (#673 review, Codex P3)
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    // The suppression is "any diagnostic for this match", not "any totality
+    // diagnostic" — three surfaces described it as the four totality codes.
+    // Each of these is an OPEN domain with nothing closing it, so TRULIC2102
+    // would fire on its own; the reachability/collision code takes precedence.
+    // TRULIC2087's own domain is String and Decimal literals, so those are the
+    // two collision rows there are; an INTEGER collision is not refused and the
+    // residual does fire, which the control below asserts rather than leaving
+    // to inference.
+    [InlineData("s: String", "s", "\"a\" => 1\n    \"a\" => 2", "TRULIC2087")]
+    [InlineData("d: Decimal", "d", "1.0 => 1\n    1.0 => 2", "TRULIC2087")]
+    public void AReachabilityOrCollisionCode_AlsoSuppressesTheResidual(
+        string param, string subject, string arms, string expected)
+    {
+        var source = $$"""
+            module Test.Value
+            pure Pick({{param}}): Integer {
+              return match {{subject}} {
+                {{arms}}
+              };
+            }
+            """;
+
+        Assert.Empty(Unclosed(source));
+        Assert.Contains(Analyze(source), d => d.Code == expected);
+    }
+
+    [Fact]
+    public void AnIntegerCollision_IsOutsideTRULIC2087_SoTheResidualStillFires()
+    {
+        // Measured, and worth pinning because it is the boundary of the
+        // suppression: TRULIC2087 admits String and Decimal literals only, so
+        // `match n { 1  1 }` over an Integer produces no collision diagnostic
+        // and the residual is what reports the open domain.
+        var diag = Assert.Single(Unclosed("""
+            module Test.Value
+            pure Pick(n: Integer): Integer {
+              return match n {
+                1 => 1
+                1 => 2
+              };
+            }
+            """));
+        Assert.Equal("TRULIC2102", diag.Code);
+    }
+
+    [Fact]
+    public void TheSameArmSetWithoutTheCollision_DoesReportTheResidual()
+    {
+        // The control: remove the collision and the residual is exactly what
+        // fires, so the suppression above is the reason for the silence and not
+        // some other property of the fixture.
+        var diag = Assert.Single(Unclosed("""
+            module Test.Value
+            pure Pick(s: String): Integer {
+              return match s {
+                "a" => 1
+                "b" => 2
+              };
+            }
+            """));
+        Assert.Equal("TRULIC2102", diag.Code);
+    }
+
+    // -----------------------------------------------------------------------
     // A name is not an identity (#673 review, Codex P1)
     // -----------------------------------------------------------------------
 

@@ -381,7 +381,7 @@
         },
         {
           "name": "ClassifyLiteralPattern",
-          "docs": "The verdict for a literal pattern of class `literal` against a subject\nof class `subject`. Undetermined whenever either side is Unclassified —\nthe decline is total on both axes, so widening the vocabulary can only\nturn declines into answers, never flip an answer. An Integral literal\nover a Fractional subject is Compatible: `match d { 1 => … }` over a\nDecimal is a legal constant pattern. An Opaque subject admits no literal\nat all: Date, Time, DateTime, Duration, Uuid and Bytes have no\nconstant-pattern spelling, so every classified literal over one can\nnever match.",
+          "docs": "The verdict for a literal pattern of class `literal` against a subject\nof class `subject`. Undetermined whenever either side is Unclassified —\nthe decline is total on both axes, so widening the vocabulary can only\nturn declines into answers, never flip an answer. An Integral literal\nover a Fractional subject is Compatible: `match d { 1 => … }` over a\nDecimal is a legal constant pattern. An Opaque subject admits no literal\nat all: Date, Time, DateTime, Duration, Uuid and Bytes have no\nconstant-pattern spelling, so every classified literal over one can\nnever match.\n\nThe verify block below is the WHOLE 6x6 cross, not a sample. An earlier\nrevision listed 26 of the 36 pairs — enough to look thorough and not\nenough to notice a catch-all row moving a bucket, which is the same\nincomplete-enumeration defect the subject vocabulary had one level down\n(Codex, PR #673). Exact per-outcome counts (5 Compatible, 20\nIncompatible, 11 Undetermined) are pinned in C# by\nScalarClassCrossProductTests, which DERIVES the axis from the union's\nown variants, so a case added to ScalarClass fails rather than landing\nsilently in the `(_, _)` row.\n\nCompatible does not mean the arm will match — only that the CLASSES\nagree. An integral literal outside the subject's width is refused\nseparately (TransitionAnalyzer.IntegralBounds); width is a second\nquestion and gets a second answer, rather than splitting Integral into\nper-width cases and squaring this table.",
           "kind": "pure",
           "returns": "LiteralPatternFit",
           "params": [
@@ -396,7 +396,7 @@
           ],
           "verifications": [
             {
-              "name": "Literal pattern fit",
+              "name": "Literal pattern fit, all 36 pairs",
               "status": "verified",
               "assertions": [
                 {
@@ -411,52 +411,52 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Integral",
-                    "ScalarClass.Integral"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LiteralPatternFit.Compatible"
-                  }
-                },
-                {
-                  "inputs": [
-                    "ScalarClass.Integral",
-                    "ScalarClass.Fractional"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LiteralPatternFit.Compatible"
-                  }
-                },
-                {
-                  "inputs": [
-                    "ScalarClass.Fractional",
-                    "ScalarClass.Fractional"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LiteralPatternFit.Compatible"
-                  }
-                },
-                {
-                  "inputs": [
-                    "ScalarClass.Text",
-                    "ScalarClass.Text"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LiteralPatternFit.Compatible"
-                  }
-                },
-                {
-                  "inputs": [
                     "ScalarClass.Bool",
                     "ScalarClass.Integral"
                   ],
                   "expected": {
                     "kind": "equality",
                     "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Bool",
+                    "ScalarClass.Fractional"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Bool",
+                    "ScalarClass.Text"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Bool",
+                    "ScalarClass.Opaque"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Bool",
+                    "ScalarClass.Unclassified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Undetermined"
                   }
                 },
                 {
@@ -471,12 +471,22 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Text",
+                    "ScalarClass.Integral",
                     "ScalarClass.Integral"
                   ],
                   "expected": {
                     "kind": "equality",
-                    "value": "LiteralPatternFit.Incompatible"
+                    "value": "LiteralPatternFit.Compatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Integral",
+                    "ScalarClass.Fractional"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Compatible"
                   }
                 },
                 {
@@ -491,117 +501,7 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Fractional",
-                    "ScalarClass.Integral"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LiteralPatternFit.Incompatible"
-                  }
-                },
-                {
-                  "inputs": [
-                    "ScalarClass.Fractional",
-                    "ScalarClass.Text"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LiteralPatternFit.Incompatible"
-                  }
-                },
-                {
-                  "inputs": [
-                    "ScalarClass.Text",
-                    "ScalarClass.Fractional"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LiteralPatternFit.Incompatible"
-                  }
-                },
-                {
-                  "inputs": [
-                    "ScalarClass.Text",
-                    "ScalarClass.Bool"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LiteralPatternFit.Incompatible"
-                  }
-                },
-                {
-                  "inputs": [
-                    "ScalarClass.Bool",
-                    "ScalarClass.Fractional"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LiteralPatternFit.Incompatible"
-                  }
-                },
-                {
-                  "inputs": [
-                    "ScalarClass.Bool",
-                    "ScalarClass.Text"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LiteralPatternFit.Incompatible"
-                  }
-                },
-                {
-                  "inputs": [
-                    "ScalarClass.Fractional",
-                    "ScalarClass.Bool"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LiteralPatternFit.Incompatible"
-                  }
-                },
-                {
-                  "inputs": [
                     "ScalarClass.Integral",
-                    "ScalarClass.Opaque"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LiteralPatternFit.Incompatible"
-                  }
-                },
-                {
-                  "inputs": [
-                    "ScalarClass.Text",
-                    "ScalarClass.Opaque"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LiteralPatternFit.Incompatible"
-                  }
-                },
-                {
-                  "inputs": [
-                    "ScalarClass.Bool",
-                    "ScalarClass.Opaque"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LiteralPatternFit.Incompatible"
-                  }
-                },
-                {
-                  "inputs": [
-                    "ScalarClass.Fractional",
-                    "ScalarClass.Opaque"
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "LiteralPatternFit.Incompatible"
-                  }
-                },
-                {
-                  "inputs": [
-                    "ScalarClass.Opaque",
                     "ScalarClass.Opaque"
                   ],
                   "expected": {
@@ -621,6 +521,196 @@
                 },
                 {
                   "inputs": [
+                    "ScalarClass.Fractional",
+                    "ScalarClass.Bool"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Fractional",
+                    "ScalarClass.Integral"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Fractional",
+                    "ScalarClass.Fractional"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Compatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Fractional",
+                    "ScalarClass.Text"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Fractional",
+                    "ScalarClass.Opaque"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Fractional",
+                    "ScalarClass.Unclassified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Undetermined"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Text",
+                    "ScalarClass.Bool"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Text",
+                    "ScalarClass.Integral"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Text",
+                    "ScalarClass.Fractional"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Text",
+                    "ScalarClass.Text"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Compatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Text",
+                    "ScalarClass.Opaque"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Text",
+                    "ScalarClass.Unclassified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Undetermined"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Opaque",
+                    "ScalarClass.Bool"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Opaque",
+                    "ScalarClass.Integral"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Opaque",
+                    "ScalarClass.Fractional"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Opaque",
+                    "ScalarClass.Text"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Opaque",
+                    "ScalarClass.Opaque"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Incompatible"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Opaque",
+                    "ScalarClass.Unclassified"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Undetermined"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Unclassified",
+                    "ScalarClass.Bool"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Undetermined"
+                  }
+                },
+                {
+                  "inputs": [
                     "ScalarClass.Unclassified",
                     "ScalarClass.Integral"
                   ],
@@ -632,7 +722,7 @@
                 {
                   "inputs": [
                     "ScalarClass.Unclassified",
-                    "ScalarClass.Opaque"
+                    "ScalarClass.Fractional"
                   ],
                   "expected": {
                     "kind": "equality",
@@ -641,8 +731,18 @@
                 },
                 {
                   "inputs": [
-                    "ScalarClass.Opaque",
-                    "ScalarClass.Unclassified"
+                    "ScalarClass.Unclassified",
+                    "ScalarClass.Text"
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "LiteralPatternFit.Undetermined"
+                  }
+                },
+                {
+                  "inputs": [
+                    "ScalarClass.Unclassified",
+                    "ScalarClass.Opaque"
                   ],
                   "expected": {
                     "kind": "equality",

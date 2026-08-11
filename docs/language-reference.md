@@ -2459,7 +2459,7 @@ match n {
 }
 ```
 
-`TRULIC2102` is a **residual**: it reports only a match that `TRULIC2030`, `TRULIC2077`, `TRULIC2097` and `TRULIC2101` left unreported, so one non-total match is never described twice in two vocabularies. It reads the same positively-typed subject `TRULIC2097` does (the two tables below), and declines on the same subjects.
+`TRULIC2102` is a **residual**: it reports only a match that **nothing else reported at all**, so one match is never described twice in two vocabularies. That is wider than the other totality rules (`TRULIC2030`, `TRULIC2077`, `TRULIC2097`, `TRULIC2101`) — the reachability and collision codes suppress it too, because an arm set with a dead arm (`TRULIC2049`), a duplicate variant (`TRULIC2086`) or colliding literals (`TRULIC2087`) is one you must edit anyway, and the edit may close the match. So `match s { "a" => 1  "a" => 2 }` over an open `String` domain reports `TRULIC2087` alone. It reads the same positively-typed subject `TRULIC2097` does (the two tables below), and declines on the same subjects.
 
 `TRULIC2097` is a hard error while `TRULIC2077` stays a warning, because they answer different questions: `TRULIC2077` reports *which* variant is missing and applies only where a variant list exists; `TRULIC2097` is the totality verdict and holds for primitive subjects too. A guarded variant match trips both.
 

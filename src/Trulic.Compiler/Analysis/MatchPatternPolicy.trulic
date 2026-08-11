@@ -149,33 +149,59 @@ pure ClassOfLiteral(kind: String): ScalarClass
 /// at all: Date, Time, DateTime, Duration, Uuid and Bytes have no
 /// constant-pattern spelling, so every classified literal over one can
 /// never match.
+///
+/// The verify block below is the WHOLE 6x6 cross, not a sample. An earlier
+/// revision listed 26 of the 36 pairs — enough to look thorough and not
+/// enough to notice a catch-all row moving a bucket, which is the same
+/// incomplete-enumeration defect the subject vocabulary had one level down
+/// (Codex, PR #673). Exact per-outcome counts (5 Compatible, 20
+/// Incompatible, 11 Undetermined) are pinned in C# by
+/// ScalarClassCrossProductTests, which DERIVES the axis from the union's
+/// own variants, so a case added to ScalarClass fails rather than landing
+/// silently in the `(_, _)` row.
+///
+/// Compatible does not mean the arm will match — only that the CLASSES
+/// agree. An integral literal outside the subject's width is refused
+/// separately (TransitionAnalyzer.IntegralBounds); width is a second
+/// question and gets a second answer, rather than splitting Integral into
+/// per-width cases and squaring this table.
 pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): LiteralPatternFit
-  verify "Literal pattern fit" {
+  verify "Literal pattern fit, all 36 pairs" {
     (ScalarClass.Bool, ScalarClass.Bool) == LiteralPatternFit.Compatible
-    (ScalarClass.Integral, ScalarClass.Integral) == LiteralPatternFit.Compatible
-    (ScalarClass.Integral, ScalarClass.Fractional) == LiteralPatternFit.Compatible
-    (ScalarClass.Fractional, ScalarClass.Fractional) == LiteralPatternFit.Compatible
-    (ScalarClass.Text, ScalarClass.Text) == LiteralPatternFit.Compatible
     (ScalarClass.Bool, ScalarClass.Integral) == LiteralPatternFit.Incompatible
-    (ScalarClass.Integral, ScalarClass.Bool) == LiteralPatternFit.Incompatible
-    (ScalarClass.Text, ScalarClass.Integral) == LiteralPatternFit.Incompatible
-    (ScalarClass.Integral, ScalarClass.Text) == LiteralPatternFit.Incompatible
-    (ScalarClass.Fractional, ScalarClass.Integral) == LiteralPatternFit.Incompatible
-    (ScalarClass.Fractional, ScalarClass.Text) == LiteralPatternFit.Incompatible
-    (ScalarClass.Text, ScalarClass.Fractional) == LiteralPatternFit.Incompatible
-    (ScalarClass.Text, ScalarClass.Bool) == LiteralPatternFit.Incompatible
     (ScalarClass.Bool, ScalarClass.Fractional) == LiteralPatternFit.Incompatible
     (ScalarClass.Bool, ScalarClass.Text) == LiteralPatternFit.Incompatible
-    (ScalarClass.Fractional, ScalarClass.Bool) == LiteralPatternFit.Incompatible
-    (ScalarClass.Integral, ScalarClass.Opaque) == LiteralPatternFit.Incompatible
-    (ScalarClass.Text, ScalarClass.Opaque) == LiteralPatternFit.Incompatible
     (ScalarClass.Bool, ScalarClass.Opaque) == LiteralPatternFit.Incompatible
-    (ScalarClass.Fractional, ScalarClass.Opaque) == LiteralPatternFit.Incompatible
-    (ScalarClass.Opaque, ScalarClass.Opaque) == LiteralPatternFit.Incompatible
+    (ScalarClass.Bool, ScalarClass.Unclassified) == LiteralPatternFit.Undetermined
+    (ScalarClass.Integral, ScalarClass.Bool) == LiteralPatternFit.Incompatible
+    (ScalarClass.Integral, ScalarClass.Integral) == LiteralPatternFit.Compatible
+    (ScalarClass.Integral, ScalarClass.Fractional) == LiteralPatternFit.Compatible
+    (ScalarClass.Integral, ScalarClass.Text) == LiteralPatternFit.Incompatible
+    (ScalarClass.Integral, ScalarClass.Opaque) == LiteralPatternFit.Incompatible
     (ScalarClass.Integral, ScalarClass.Unclassified) == LiteralPatternFit.Undetermined
-    (ScalarClass.Unclassified, ScalarClass.Integral) == LiteralPatternFit.Undetermined
-    (ScalarClass.Unclassified, ScalarClass.Opaque) == LiteralPatternFit.Undetermined
+    (ScalarClass.Fractional, ScalarClass.Bool) == LiteralPatternFit.Incompatible
+    (ScalarClass.Fractional, ScalarClass.Integral) == LiteralPatternFit.Incompatible
+    (ScalarClass.Fractional, ScalarClass.Fractional) == LiteralPatternFit.Compatible
+    (ScalarClass.Fractional, ScalarClass.Text) == LiteralPatternFit.Incompatible
+    (ScalarClass.Fractional, ScalarClass.Opaque) == LiteralPatternFit.Incompatible
+    (ScalarClass.Fractional, ScalarClass.Unclassified) == LiteralPatternFit.Undetermined
+    (ScalarClass.Text, ScalarClass.Bool) == LiteralPatternFit.Incompatible
+    (ScalarClass.Text, ScalarClass.Integral) == LiteralPatternFit.Incompatible
+    (ScalarClass.Text, ScalarClass.Fractional) == LiteralPatternFit.Incompatible
+    (ScalarClass.Text, ScalarClass.Text) == LiteralPatternFit.Compatible
+    (ScalarClass.Text, ScalarClass.Opaque) == LiteralPatternFit.Incompatible
+    (ScalarClass.Text, ScalarClass.Unclassified) == LiteralPatternFit.Undetermined
+    (ScalarClass.Opaque, ScalarClass.Bool) == LiteralPatternFit.Incompatible
+    (ScalarClass.Opaque, ScalarClass.Integral) == LiteralPatternFit.Incompatible
+    (ScalarClass.Opaque, ScalarClass.Fractional) == LiteralPatternFit.Incompatible
+    (ScalarClass.Opaque, ScalarClass.Text) == LiteralPatternFit.Incompatible
+    (ScalarClass.Opaque, ScalarClass.Opaque) == LiteralPatternFit.Incompatible
     (ScalarClass.Opaque, ScalarClass.Unclassified) == LiteralPatternFit.Undetermined
+    (ScalarClass.Unclassified, ScalarClass.Bool) == LiteralPatternFit.Undetermined
+    (ScalarClass.Unclassified, ScalarClass.Integral) == LiteralPatternFit.Undetermined
+    (ScalarClass.Unclassified, ScalarClass.Fractional) == LiteralPatternFit.Undetermined
+    (ScalarClass.Unclassified, ScalarClass.Text) == LiteralPatternFit.Undetermined
+    (ScalarClass.Unclassified, ScalarClass.Opaque) == LiteralPatternFit.Undetermined
     (ScalarClass.Unclassified, ScalarClass.Unclassified) == LiteralPatternFit.Undetermined
   }
 {

@@ -1,0 +1,18 @@
+module Probe.IntegralLiteralOutOfWidth
+
+// #673 review (Codex P1). Integral-over-Integral is unconditionally Compatible
+// in the scalar-class table — the classes DO agree — and that was harmless
+// while the integral subjects were Integer/Int64/Int32, whose range a literal
+// rarely leaves. Round 2 classified `Byte`, and 256 over a Byte reached Roslyn
+// as CS0031 on a program `compile check` accepted. Width is a second question
+// from class, so TRULIC2101 now asks it against the subject's own lowering.
+pure Pick(b: Byte): Integer
+  verify "in range" {
+    (1) == 0
+  }
+{
+  return match b {
+    256 => 1
+    _ => 0
+  };
+}

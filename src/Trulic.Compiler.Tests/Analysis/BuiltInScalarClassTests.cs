@@ -1,6 +1,7 @@
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Analysis.MatchPatternPolicy;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Diagnostics;
 
 namespace Trulic.Compiler.Tests.Analysis;
 
@@ -114,6 +115,65 @@ public class BuiltInScalarClassTests
                 actual.Equals(entry.Class),
                 $"{name} ({entry.Why}): expected {entry.Class}, policy said {actual}");
         }
+    }
+
+    [Theory]
+    // The WIDTH table and the CLASS table must agree on which built-ins are
+    // integral, or the range check silently applies to the wrong set. Derived
+    // from the same accessor and asked through the analyzer's own behaviour
+    // rather than by reflecting on a private helper: a subject that is
+    // `Integral` must refuse an obviously over-wide literal, and one that is
+    // not must say nothing about it. `9223372036854775808` is 2^63 — outside
+    // every signed width the ABI maps, and inside `Decimal`.
+    [InlineData(true)]
+    [InlineData(false)]
+    public void TheWidthTableAndTheClassTable_AgreeOnWhichBuiltInsAreIntegral(bool integral)
+    {
+        var names = Axis()
+            .Where(n => Expected.TryGetValue(n, out var e)
+                        && (e.Class is ScalarClass.Variants.Integral) == integral)
+            // Only names a subject position can actually carry a literal over:
+            // the generic containers take type arguments, and the declined
+            // no-ABI names emit as undeclared C# types.
+            .Where(n => Expected[n].Class is not ScalarClass.Variants.Unclassified)
+            .ToArray();
+
+        Assert.NotEmpty(names);
+
+        foreach (var name in names)
+        {
+            // The WIDTH diagnostic specifically, not the class one — over a
+            // Bool/Text/Opaque subject this literal is refused for its CLASS,
+            // and counting that would make every row pass for the wrong reason.
+            var refused = TransitionAnalyzer.CheckMatchExhaustiveness(
+                    Parse(name, "9223372036854775808"), Symbols(name))
+                .Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch
+                          && d.Message.Contains("whose values run", StringComparison.Ordinal));
+
+            Assert.True(
+                refused == integral,
+                $"{name}: ClassOfType says {(integral ? "Integral" : "not Integral")}, "
+                + $"but the width check {(refused ? "fired" : "declined")}.");
+        }
+    }
+
+    private static Trulic.Compiler.Ast.ModuleDecl Parse(string subjectType, string literal) =>
+        Trulic.Compiler.Syntax.TrulicParser.Parse($$"""
+            module Test.Width
+            pure Pick(v: {{subjectType}}): Integer {
+              return match v {
+                {{literal}} => 1
+                _ => 0
+              };
+            }
+            """);
+
+    private static SymbolTable Symbols(string subjectType)
+    {
+        var module = Parse(subjectType, "1");
+        var symbols = new SymbolTable(module.Name);
+        symbols.Register(module);
+        return symbols;
     }
 
     [Fact]

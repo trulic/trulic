@@ -1112,9 +1112,13 @@ public static class DiagnosticCodes
     /// it in <c>trulic.json</c>.
     /// </para>
     /// <para>
-    /// A RESIDUAL: it fires only for a match TRULIC2030 / TRULIC2077 /
-    /// TRULIC2097 / TRULIC2101 did not already report, measured from the
-    /// diagnostic list rather than enumerated as a list of codes.
+    /// A RESIDUAL: it fires only for a match <b>no other diagnostic reported at
+    /// all</b> — measured from the diagnostic list, never enumerated as a list
+    /// of codes. That is wider than the totality rules (TRULIC2030 / TRULIC2077
+    /// / TRULIC2097 / TRULIC2101) and includes the reachability and collision
+    /// codes: an arm set with a dead arm, a duplicate variant or colliding
+    /// literals is one the author must edit anyway, and the edit may close the
+    /// match.
     /// </para>
     /// </summary>
     public const string NonExhaustiveValueMatch = "TRULIC2102";

@@ -2658,6 +2658,58 @@ internal static class MatrixCells
               };
             }
             """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // #673 review: the WIDTH axis. The classes agree — both integral — and
+        // the emitted `case 256:` against a byte is CS0031.
+        yield return new MatrixCell("exhaustive/oversized-integer-literal/byte-subject", """
+            module Matrix.Cell
+
+            pure F(b: Byte): Integer
+              verify "smoke" {
+                (1) == 3
+              }
+            {
+              return match b {
+                256 => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // SILENCE at the boundary, so the range is not off by one on a
+        // non-overridable error.
+        yield return new MatrixCell("exhaustive/boundary-integer-literal/byte-subject", """
+            module Matrix.Cell
+
+            pure F(b: Byte): Integer
+              verify "smoke" {
+                (1) == 3
+              }
+            {
+              return match b {
+                255 => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: true);
+
+        // #673 review: the residual is suppressed by ANY diagnostic for the
+        // match, not only the totality ones. Colliding literals over an open
+        // domain report TRULIC2087 and no TRULIC2102.
+        yield return new MatrixCell("exhaustive/colliding-literals/no-catch-all", """
+            module Matrix.Cell
+
+            pure F(s: String): Integer
+              verify "smoke" {
+                ("a") == 1
+              }
+            {
+              return match s {
+                "a" => 1
+                "a" => 2
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2087");
     }
 
     // ---------------------------------------------------------------------
