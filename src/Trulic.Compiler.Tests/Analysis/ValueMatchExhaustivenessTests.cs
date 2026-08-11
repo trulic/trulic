@@ -734,20 +734,83 @@ public class ValueMatchExhaustivenessTests
             """));
     }
 
-    [Fact]
-    public void APayloadPosition_IsTypedByTheVariant_NotBySameNamedAggregate()
+    /// <summary>
+    /// ONE fixture in which a shape and a union variant share a name, so
+    /// <c>(V, N)</c> keys two declarations with two different types. Every cell
+    /// spells the same pattern head and the same field; the only thing that
+    /// differs is the subject, and the verdict follows it.
+    /// <para>
+    /// This is what a precedence between the two indexes cannot express. Either
+    /// fixed order gets one row of this table right and its mirror wrong:
+    /// variant-first accepts row 1 and then refuses row 3 — a legal program,
+    /// behind a non-overridable error — and aggregate-first does the mirror. The
+    /// rule is not an order; it is that the matched value's identity says which
+    /// index owns the position.
+    /// </para>
+    /// </summary>
+    [Theory]
+    // A union value: the head names one of ITS variants, so `N` is Integer.
+    [InlineData("u: U", "1", false)]
+    [InlineData("u: U", "\"s\"", true)]
+    // An aggregate value: the head names the shape, so `N` is String.
+    [InlineData("v: V", "\"s\"", false)]
+    [InlineData("v: V", "1", true)]
+    public void TheMatchedValuesIdentity_DecidesWhichIndexOwnsAPosition(
+        string param, string literal, bool refused)
     {
-        // A shape and a union variant may share a name, and then the SAME
-        // (name, field) key answers differently in the two indexes. The variant
-        // owns this position: reading the aggregate index first types `N` as
-        // String and refuses a legal program behind a non-overridable error.
+        var mismatches = TypeMismatches($$"""
+            module Test.Value
+            shape V { N: String }
+            union U { V(N: Integer), W }
+            pure Pick({{param}}): Integer {
+              return match {{param.Split(':')[0].Trim()}} {
+                V { N: {{literal}} } => 1
+                _ => 0
+              };
+            }
+            """);
+
+        Assert.Equal(refused, mismatches.Count > 0);
+    }
+
+    [Fact]
+    public void APositionWhoseOwningIndexIsUnknown_Declines()
+    {
+        // The identity chooses the index, so with no identity the choice itself
+        // is unavailable — and picking one anyway is the guess this rule exists
+        // not to make. Both indexes could answer `(V, N)` here; the subject says
+        // nothing about which.
         Assert.Empty(TypeMismatches("""
             module Test.Value
             shape V { N: String }
             union U { V(N: Integer), W }
-            pure Pick(u: U): Integer {
-              return match u {
+            pure Pick(x: Unknown): Integer {
+              return match x {
                 V { N: 1 } => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void APositionalPatternOverAnAggregate_IsNotTypedByASameNamedVariant()
+    {
+        // Only a union value carries POSITIONAL payloads, so a positional
+        // pattern over an aggregate has no position for this rule to read — and
+        // reading the same-named variant's anyway would report a literal-type
+        // mismatch as the reason a pattern fails, when the reason is the HEAD:
+        // `V(...)` lowers to the union's backing record, which a shape value can
+        // never be (measured: CS8121, with or without a well-typed literal).
+        // A non-overridable error carrying the wrong reason is worse than
+        // silence, and the head is not this rule's question.
+        Assert.Empty(TypeMismatches("""
+            module Test.Value
+            shape V { N: String }
+            union U { V(N: Integer), W }
+            pure Pick(v: V): Integer {
+              return match v {
+                V("s") => 1
                 _ => 0
               };
             }

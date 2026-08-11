@@ -1856,16 +1856,31 @@ public static class TransitionAnalyzer
     /// them to constant patterns, so all of them are the conversion error this
     /// rule replaces.
     /// <para>
-    /// Position types are READ from the binder's indexes — the variant payload
-    /// tables for a destructuring arm, the aggregate member index for a shape or
-    /// entity — never re-derived from the pattern's shape. A position whose type
-    /// those cannot answer descends with a null domain, which
+    /// Position types are READ from the binder's indexes, never re-derived from
+    /// the pattern's shape, and WHICH index is chosen by the matched value's
+    /// identity rather than by an order — see
+    /// <see cref="NamedPositionType"/>. The domain threaded through the
+    /// recursion is that identity, so a nested position is decided by the type
+    /// of the value it destructures, not by the outermost subject. A position
+    /// whose type the indexes cannot answer descends with a null domain, which
     /// <see cref="ScalarTerminal"/> turns into a decline, so an unresolvable
     /// field costs a diagnostic rather than producing a guess.
     /// </para>
     /// <para>
     /// A comparison operand takes the SUBJECT's domain: it is compared against
     /// the subject, not against a field.
+    /// </para>
+    /// <para>
+    /// The position's declared type is resolved THROUGH its alias chain, which
+    /// is what the language means and not what the emitter currently lowers: a
+    /// refined alias keeps its wrapper at a subpattern position, so a
+    /// class-matching literal there is CS9135 (#679, with
+    /// <c>probes/679-alias-typed-subpattern</c>). Refusing those arms is not
+    /// this rule's to do — measured by execution, the same literal matches the
+    /// same alias at the SUBJECT position, so the claim "the arm can never
+    /// match" would be false. The alias axis of
+    /// <c>LiteralPatternTypingGridTests</c> carries the exemption, scoped to
+    /// that one Roslyn code so it expires when the emitter unwraps.
     /// </para>
     /// <para>
     /// Decision-table rows are NOT here. <c>table (n) { (true) =&gt; … }</c> is a
@@ -1896,17 +1911,14 @@ public static class TransitionAnalyzer
 
             case CallExpr call:
             {
-                var (owner, variant) = QualifiedVariant(call.Target);
+                var (owner, head) = QualifiedVariant(call.Target);
                 for (var i = 0; i < call.Arguments.Count; i++)
                 {
-                    var declared = variant is null || analysis is null
-                        ? null
-                        : owner is null
-                            ? analysis.VariantPayloadTypeName(variant, i)
-                            : analysis.VariantPayloadTypeName(owner, variant, i)
-                              ?? analysis.VariantPayloadTypeName(variant, i);
                     CollectLiteralSites(
-                        call.Arguments[i], DomainOfPosition(declared, symbols),
+                        call.Arguments[i],
+                        DomainOfPosition(
+                            PositionalPayloadType(domain, owner, head, i, analysis),
+                            symbols),
                         analysis, symbols, sites);
                 }
                 return;
@@ -1914,32 +1926,85 @@ public static class TransitionAnalyzer
 
             case ConstructExpr ctor:
             {
-                var (owner, variant) = QualifiedVariant(ctor.Type.Name);
+                var (owner, head) = QualifiedVariant(ctor.Type.Name);
                 foreach (var assignment in ctor.Assignments)
                 {
                     // A destructuring field is a single-segment path; a longer
                     // one is not a payload position this rule can read.
                     if (assignment is not FieldAssignment field || field.Path.Count != 1)
                         continue;
-                    var fieldName = field.Path[0];
 
-                    // The VARIANT index first, then the aggregate one: a variant
-                    // payload field and a same-named shape field are different
-                    // declarations, and the variant owns this position.
-                    var declared = analysis is null || variant is null
-                        ? null
-                        : (owner is null
-                            ? null
-                            : analysis.VariantNamedFieldTypeName(owner, variant, fieldName))
-                          ?? analysis.VariantNamedFieldTypeName(variant, fieldName)
-                          ?? analysis.MemberDeclaredTypeName(variant, fieldName);
                     CollectLiteralSites(
-                        field.Value, DomainOfPosition(declared, symbols),
+                        field.Value,
+                        DomainOfPosition(
+                            NamedPositionType(domain, owner, head, field.Path[0], analysis),
+                            symbols),
                         analysis, symbols, sites);
                 }
                 return;
             }
         }
+    }
+
+    /// <summary>
+    /// The declared type of a NAMED destructuring position — <c>V { N: … }</c> —
+    /// read from the index the matched value's identity owns.
+    /// <para>
+    /// WHICH INDEX IS A QUESTION ABOUT THE VALUE, NOT ABOUT AN ORDER. A shape and
+    /// a union variant may legally share a name, and then <c>(head, field)</c>
+    /// names two different declarations with two different types; no precedence
+    /// between the indexes can be right, because each is right for one subject
+    /// and wrong for the other. <paramref name="matched"/> is what separates
+    /// them: a union value's pattern head names one of ITS variants, so the
+    /// variant payload index owns the position; an aggregate value's head names
+    /// the aggregate itself, so its member index does. Reversing the precedence
+    /// does not fix the mirror case, it moves it.
+    /// </para>
+    /// <para>
+    /// The aggregate is keyed by the RESOLVED terminal rather than the spelling,
+    /// so an alias-typed subject reads its base's members. With no identity in
+    /// hand the owning index is exactly what is unknown, so this declines rather
+    /// than picking one. Pinned in both directions by
+    /// <c>ValueMatchExhaustivenessTests.AUnionSubjectsPayload_IsTypedByTheVariant</c>
+    /// and <c>AnAggregateSubjectsField_IsTypedByTheAggregate</c>, and crossed as
+    /// the owner axis of <c>LiteralPatternTypingGridTests</c>.
+    /// </para>
+    /// </summary>
+    private static string? NamedPositionType(
+        SubjectDomain? matched, string? owner, string? head, string field, ModuleAnalysis? analysis)
+    {
+        if (analysis is null || head is null)
+            return null;
+
+        if (matched?.VariantNames is not null)
+        {
+            return (owner is null
+                       ? null
+                       : analysis.VariantNamedFieldTypeName(owner, head, field))
+                   ?? analysis.VariantNamedFieldTypeName(head, field);
+        }
+
+        return matched?.TerminalTypeName is { } aggregate
+            ? analysis.MemberDeclaredTypeName(aggregate, field)
+            : null;
+    }
+
+    /// <summary>
+    /// The declared type of a POSITIONAL destructuring position — <c>V(…)</c> —
+    /// under the same identity rule as <see cref="NamedPositionType"/>. Only a
+    /// union value carries positional payloads, so a non-union identity has no
+    /// index to read and declines.
+    /// </summary>
+    private static string? PositionalPayloadType(
+        SubjectDomain? matched, string? owner, string? head, int index, ModuleAnalysis? analysis)
+    {
+        if (analysis is null || head is null || matched?.VariantNames is null)
+            return null;
+
+        return (owner is null
+                   ? null
+                   : analysis.VariantPayloadTypeName(owner, head, index))
+               ?? analysis.VariantPayloadTypeName(head, index);
     }
 
     /// <summary>The domain a payload or member position denotes, or null when

@@ -86,3 +86,4 @@
 676-negative-minvalue-literal
 677-builtin-type-name-as-call-head
 678-table-cell-literal-typing
+679-alias-typed-subpattern

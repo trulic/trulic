@@ -493,6 +493,260 @@ public class LiteralPatternTypingGridTests
         return data;
     }
 
+    /// <summary>
+    /// THE OWNER DIMENSION. Every position cell above matches a UNION value, so
+    /// none of them can ask whether an AGGREGATE value's field pattern is typed
+    /// by the aggregate. It is the same literal in the same syntactic place,
+    /// read out of a different index.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(AggregateFieldCells))]
+    public void ALiteralInsideAnAggregateFieldPattern_AgreesWithRoslyn(
+        string fieldType, string sample, string literalKind, string literal)
+    {
+        var source = $$"""
+            module Test.Grid
+            shape S { N: {{fieldType}} }
+            pure Pick(s: S): Integer
+              verify "the wildcard" {
+                (S { N: {{sample}} }) == 2
+              }
+            {
+              return match s {
+                S { N: {{literal}} } => 1
+                _ => 2
+              };
+            }
+            """;
+
+        AssertBiconditional(
+            source, $"{literalKind} in an {fieldType} field of a shape");
+    }
+
+    public static TheoryData<string, string, string, string> AggregateFieldCells()
+    {
+        var data = new TheoryData<string, string, string, string>();
+        foreach (var (type, sample) in Subjects.Where(s => s.Type != "Bytes"))
+        {
+            foreach (var (kind, literal) in Literals)
+                data.Add(type, sample, kind, literal);
+        }
+        return data;
+    }
+
+    /// <summary>
+    /// THE COLLISION DIMENSION, crossed with the owner. A shape and a union
+    /// variant may legally share a name, so <c>(V, N)</c> keys two declarations
+    /// with two different types — and every cell here spells the identical
+    /// pattern. Only the subject differs.
+    /// <para>
+    /// No precedence between the two indexes can pass this grid: whichever index
+    /// is read first is right for one subject and wrong for the other, and being
+    /// wrong here means a non-overridable error on a program Roslyn compiles.
+    /// The biconditional is what makes that unmissable — both halves of the
+    /// table are measured, neither is an expectation list.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(CollisionCells))]
+    public void ASharedNamesPosition_IsTypedByTheSubject_NotByAnIndexOrder(
+        string param, string sample, string literalKind, string literal)
+    {
+        var subject = param.Split(':')[0].Trim();
+        var source = $$"""
+            module Test.Grid
+            shape V { N: String }
+            union U { V(N: Integer), W }
+            pure Pick({{param}}): Integer
+              verify "the wildcard" {
+                ({{sample}}) == 2
+              }
+            {
+              return match {{subject}} {
+                V { N: {{literal}} } => 1
+                _ => 2
+              };
+            }
+            """;
+
+        AssertBiconditional(source, $"{literalKind} at (V, N) over {param}");
+    }
+
+    public static TheoryData<string, string, string, string> CollisionCells()
+    {
+        var data = new TheoryData<string, string, string, string>();
+        foreach (var (param, sample) in new[]
+                 {
+                     ("u: U", "U.V(1)"),
+                     ("v: V", "V { N: \"x\" }"),
+                 })
+        {
+            foreach (var (kind, literal) in Literals)
+                data.Add(param, sample, kind, literal);
+        }
+        return data;
+    }
+
+    /// <summary>
+    /// THE ALIAS DIMENSION. A refined alias is a distinct type whose values a
+    /// literal of its base still matches — measured by execution at the SUBJECT
+    /// position, where the rewriter unwraps to the primitive. One level down it
+    /// does not: the emitter leaves the field as the wrapper record struct and
+    /// emits a constant pattern against it, which is <b>CS9135</b> on a program
+    /// analysis accepts.
+    /// <para>
+    /// That is codegen's, not this rule's — <b>#679</b> — and the exemption below
+    /// is written to expire with it. A cell is exempt only when Roslyn's errors
+    /// are EXACTLY <c>CS9135</c> and the analyzer was silent; every other
+    /// disagreement, in either direction, fails. When the emitter unwraps, those
+    /// cells go clean on both sides and the biconditional simply holds.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(AliasPositionCells))]
+    public void AnAliasTypedPosition_AgreesWithRoslyn_ExceptWhereTheEmitterLeavesTheWrapper(
+        string declarations, string fieldType, string sample, string shape,
+        string literalKind, string literal)
+    {
+        var pattern = shape == "named" ? $"V {{ N: {literal} }}" : $"V({literal})";
+        var source = $$"""
+            module Test.Grid
+            {{declarations}}
+            union U { V(N: {{fieldType}}), W }
+            pure Pick(u: U): Integer
+              verify "the wildcard" {
+                (U.V({{sample}})) == 2
+              }
+            {
+              return match u {
+                {{pattern}} => 1
+                _ => 2
+              };
+            }
+            """;
+
+        var module = TrulicParser.Parse(source);
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
+        var refused = diagnostics.Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+
+        var otherErrors = diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Where(d => d.Code != DiagnosticCodes.LiteralPatternTypeMismatch)
+            .ToList();
+        Assert.True(otherErrors.Count == 0,
+            $"{literalKind} in a {shape} {fieldType} payload: unrelated error(s) "
+            + string.Join(", ", otherErrors.Select(d => d.Code)));
+
+        var roslynErrors = RoslynErrors(module);
+        var where = $"{literalKind} literal {literal} in a {shape} {fieldType} payload";
+
+        // #679: the emitter did not unwrap the alias, so the ONLY error is the
+        // constant-pattern-against-a-wrapper one. Nothing about the literal's
+        // type is in dispute, and this rule has no claim to make.
+        if (!refused && roslynErrors is ["CS9135"])
+            return;
+
+        Assert.True(
+            refused == (roslynErrors.Length > 0),
+            $"{where}: TRULIC2101 {(refused ? "fired" : "declined")}, Roslyn reported "
+            + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
+    }
+
+    /// <summary>
+    /// The SIZE of #679's gap, pinned. An exemption nobody counts is an
+    /// exemption that silently widens — and one that silently narrows never
+    /// gets removed. Ten of the thirty alias cells take it today: the two
+    /// integral spellings over each of the two Integer-based aliases, and the
+    /// String spelling over the String-based one, each in both the named and
+    /// positional shape. Every other cell is a class mismatch, which fires and
+    /// agrees with Roslyn regardless of the wrapper.
+    /// <para>
+    /// When the emitter unwraps, this count goes to zero and this test fails —
+    /// which is the point. Delete it together with the exemption.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void TheAliasExemption_CoversExactlyTheCellsWhereOnlyTheWrapperIsWrong()
+    {
+        var exempt = 0;
+        foreach (var row in AliasPositionCells())
+        {
+            var (declarations, fieldType, sample, shape, _, literal) =
+                ((string)row[0], (string)row[1], (string)row[2],
+                 (string)row[3], (string)row[4], (string)row[5]);
+            var pattern = shape == "named" ? $"V {{ N: {literal} }}" : $"V({literal})";
+            var module = TrulicParser.Parse($$"""
+                module Test.Grid
+                {{declarations}}
+                union U { V(N: {{fieldType}}), W }
+                pure Pick(u: U): Integer
+                  verify "the wildcard" {
+                    (U.V({{sample}})) == 2
+                  }
+                {
+                  return match u {
+                    {{pattern}} => 1
+                    _ => 2
+                  };
+                }
+                """);
+            var refused = SemanticAnalyzer.Analyze([module]).Diagnostics
+                .Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+            if (!refused && RoslynErrors(module) is ["CS9135"])
+                exempt++;
+        }
+
+        Assert.Equal(10, exempt);
+    }
+
+    public static TheoryData<string, string, string, string, string, string> AliasPositionCells()
+    {
+        var data = new TheoryData<string, string, string, string, string, string>();
+        // A direct alias, an alias CHAIN (two `.Value` hops), and one over a
+        // non-numeric base, so the axis is not read as an Integer story.
+        var aliases = new (string Declarations, string Type, string Sample)[]
+        {
+            ("type Count: Integer", "Count", "1"),
+            ("type Base: Integer\ntype Tally: Base", "Tally", "1"),
+            ("type Name: String", "Name", "\"x\""),
+        };
+        foreach (var (declarations, type, sample) in aliases)
+        {
+            foreach (var (kind, literal) in Literals)
+            {
+                data.Add(declarations, type, sample, "named", kind, literal);
+                data.Add(declarations, type, sample, "positional", kind, literal);
+            }
+        }
+        return data;
+    }
+
+    /// <summary>
+    /// The biconditional, with no cell-specific exemption: TRULIC2101 fires
+    /// exactly when Roslyn rejects the emitted C#, and any other analysis error
+    /// disqualifies the cell rather than deciding it.
+    /// </summary>
+    private static void AssertBiconditional(string source, string where)
+    {
+        var module = TrulicParser.Parse(source);
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
+        var refused = diagnostics.Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+
+        var otherErrors = diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Where(d => d.Code != DiagnosticCodes.LiteralPatternTypeMismatch)
+            .ToList();
+        Assert.True(otherErrors.Count == 0,
+            $"{where}: unrelated error(s) " + string.Join(", ", otherErrors.Select(d => d.Code)));
+
+        var roslynErrors = RoslynErrors(module);
+
+        Assert.True(
+            refused == (roslynErrors.Length > 0),
+            $"{where}: TRULIC2101 {(refused ? "fired" : "declined")}, Roslyn reported "
+            + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
+    }
+
     [Fact]
     public void TheGrid_CoversEveryLiteralKindTheParserBuilds()
     {

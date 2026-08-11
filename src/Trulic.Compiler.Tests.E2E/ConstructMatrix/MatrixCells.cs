@@ -2714,6 +2714,86 @@ internal static class MatrixCells
             }
             """, expectLegal: true);
 
+        // The OWNER axis. A shape and a union variant share the name `V`, so
+        // `(V, N)` keys two declarations with two different types and the same
+        // pattern text means different things over the two subjects. Both
+        // legal cells and the refusal are here, because either fixed precedence
+        // passes one and fails the other.
+        yield return new MatrixCell("exhaustive/shared-name-position/union-subject", """
+            module Matrix.Cell
+
+            shape V { N: String }
+            union U { V(N: Integer), W }
+
+            pure F(u: U): Integer
+              verify "smoke" {
+                (U.W) == 3
+              }
+            {
+              return match u {
+                V { N: 1 } => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/shared-name-position/aggregate-subject", """
+            module Matrix.Cell
+
+            shape V { N: String }
+            union U { V(N: Integer), W }
+
+            pure F(v: V): Integer
+              verify "smoke" {
+                (V { N: "x" }) == 3
+              }
+            {
+              return match v {
+                V { N: "s" } => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/shared-name-position/aggregate-wrong-type", """
+            module Matrix.Cell
+
+            shape V { N: String }
+            union U { V(N: Integer), W }
+
+            pure F(v: V): Integer
+              verify "smoke" {
+                (V { N: "x" }) == 3
+              }
+            {
+              return match v {
+                V { N: 1 } => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // The ALIAS axis. The position resolves through the chain, so the class
+        // question is answered against the base. This cell is the REFUSAL, which
+        // #679's emitter gap does not touch — the classes disagree either way.
+        yield return new MatrixCell("exhaustive/alias-payload-literal/wrong-type", """
+            module Matrix.Cell
+
+            type Count: Integer
+            union U { V(N: Count), W }
+
+            pure F(u: U): Integer
+              verify "smoke" {
+                (U.W) == 3
+              }
+            {
+              return match u {
+                V { N: true } => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
         // The same axis over a FRACTIONAL subject: decimal has a bound too, and
         // the classes agree just as they do for the integral widths.
         yield return new MatrixCell("exhaustive/oversized-decimal-literal/decimal-subject", """
