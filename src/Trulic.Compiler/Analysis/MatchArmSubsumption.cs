@@ -40,9 +40,37 @@ internal static class MatchArmSubsumption
     /// all — its boundary is the unguarded wildcard.
     /// </summary>
     public static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
-        LiveArms(match, match.SubjectIsBoolean);
+        LiveArmsUnder(match, match.SubjectIsBoolean);
 
-    private static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match, bool subjectIsBoolean)
+    /// <summary>
+    /// The same arm set, for a caller that has POSITIVELY typed the subject
+    /// itself. Two determinations of one fact, unioned here exactly as
+    /// <see cref="ClosedByUnguardedArms"/> unions them: the rewriter's
+    /// annotation, present on the tree the emitter lowers, and the caller's own
+    /// resolution, which is all the analyzer has before that rewrite runs.
+    /// Neither ever asserts "not Boolean", so the union is sound whenever either
+    /// answers.
+    /// <para>
+    /// Without it the two entry points disagree about which arms exist:
+    /// <c>match b { true  false  "a" }</c> drops its third arm at emit time and
+    /// kept it under the module-level analyzer, so a rule scoped to the emitted
+    /// arms reported an error on a pattern the output does not contain
+    /// (measured, #673 review). The private overload stays unioned-free because
+    /// <see cref="BooleanClosureUndetermined"/> asks it under BOTH typings
+    /// deliberately, to compute their difference.
+    /// </para>
+    /// </summary>
+    public static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match, bool subjectIsBoolean)
+    {
+        if (match is null) throw new System.ArgumentNullException(nameof(match));
+        return LiveArmsUnder(match, subjectIsBoolean || match.SubjectIsBoolean);
+    }
+
+    /// <summary>The arm set UNDER a given Boolean typing, taken literally — no
+    /// union with the tree's annotation, because
+    /// <see cref="BooleanClosureUndetermined"/> asks it under both typings to
+    /// compute their difference.</summary>
+    private static List<(MatchArm Arm, int Index)> LiveArmsUnder(MatchExpr match, bool subjectIsBoolean)
     {
         var live = new List<(MatchArm Arm, int Index)>();
         var closingIndex = ClosingArmIndex(match, subjectIsBoolean);
@@ -167,8 +195,8 @@ internal static class MatchArmSubsumption
     {
         if (match.SubjectIsBoolean) return false;
 
-        var asBoolean = LiveArms(match, subjectIsBoolean: true);
-        var asUntyped = LiveArms(match, subjectIsBoolean: false);
+        var asBoolean = LiveArmsUnder(match, subjectIsBoolean: true);
+        var asUntyped = LiveArmsUnder(match, subjectIsBoolean: false);
         if (asBoolean.Count != asUntyped.Count) return true;
 
         // Arm INDICES, not just the count: the count recurses into each live

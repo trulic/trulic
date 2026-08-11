@@ -160,6 +160,40 @@ public class ValueMatchExhaustivenessE2ETests
     }
 
     [Fact]
+    public void DeadIllTypedArm_StaysLegal_AndTheProgramRuns()
+    {
+        // #673 review (Codex P1). The arm past the unguarded wildcard is dropped
+        // by codegen, so there is no emitted pattern to be ill-typed and the
+        // program must stay buildable. Executed rather than merely compiled: the
+        // claim is that the dropped arm changes nothing observable, and only
+        // running it says so. Before the fix this fixture was refused by a
+        // non-overridable TRULIC2101.
+        var (functions, diagnostics) = CompileAndLoad("""
+            module Test.DeadArm
+
+            pure Pick(n: Integer): Integer
+              verify "the wildcard answers everything" {
+                (1) == 1
+                (7) == 1
+              }
+            {
+              return match n {
+                _ => 1
+                true => 2
+              };
+            }
+            """, "Test.DeadArm.DeadArmFunctions");
+
+        Assert.DoesNotContain(diagnostics,
+            d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+        // Still reported dead — one diagnostic removed, not two.
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UnreachableMatchArm);
+
+        Assert.Equal(1L, Call(functions, "Pick", 1L));
+        Assert.Equal(1L, Call(functions, "Pick", 7L));
+    }
+
+    [Fact]
     public void IllTypedLiteralArm_IsRefusedAtAnalysis_BeforeAnyCSharpIsEmitted()
     {
         // #642's repro. Measured before the fix: `compile check` passed and

@@ -75,6 +75,8 @@
 655-capability-qualified-variant-silence
 655-capability-variant-name-collision
 658-trait-shadows-scalar
+673-dead-ill-typed-arm
 673-hex-literal-pattern-typing
 673-identifier-arm-over-scalar-subject
+673-shape-shadowing-builtin-name
 675-builtin-scalar-without-abi-row

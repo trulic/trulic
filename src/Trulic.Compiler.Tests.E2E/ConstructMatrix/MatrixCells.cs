@@ -2597,6 +2597,67 @@ internal static class MatrixCells
               };
             }
             """, expectLegal: true);
+
+        // #673 review: an ill-typed literal on a DEAD arm. Codegen drops the
+        // arm, so there is nothing to refuse — legal, with TRULIC2049 naming the
+        // dead arm. The mirror of exhaustive/boolean-literals/integer-subject:
+        // same two arms, opposite order, opposite verdict.
+        yield return new MatrixCell("exhaustive/dead-boolean-literal/integer-subject", """
+            module Matrix.Cell
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 3
+              }
+            {
+              return match n {
+                _ => 3
+                true => 1
+              };
+            }
+            """, expectLegal: true);
+
+        // #673 review: a user declaration SHADOWING a built-in name. The scalar
+        // table is a vocabulary of built-ins, and this name is not one here, so
+        // both rules decline rather than reading the spelling. Legal to this
+        // matrix — the residual Roslyn error is #661's shadowed-name gap, pinned
+        // by probes/673-shape-shadowing-builtin-name.
+        yield return new MatrixCell("exhaustive/integer-literal/shape-named-money", """
+            module Matrix.Cell
+
+            shape Money { X: Integer }
+
+            pure F(m: Money): Integer
+              verify "smoke" {
+                (Money { X: 1 }) == 3
+              }
+            {
+              return match m {
+                1 => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: true);
+
+        // The ALIAS half of the same axis, so the decline above is not a blunt
+        // "any shadowed name is skipped": an alias HAS a chain, it is walked to
+        // a terminal that really is the built-in, and the arm is refused.
+        yield return new MatrixCell("exhaustive/integer-literal/alias-named-money", """
+            module Matrix.Cell
+
+            type Money: String
+
+            pure F(m: Money): Integer
+              verify "smoke" {
+                ("a") == 3
+              }
+            {
+              return match m {
+                1 => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
     }
 
     // ---------------------------------------------------------------------

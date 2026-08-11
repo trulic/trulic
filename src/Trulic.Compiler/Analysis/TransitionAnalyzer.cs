@@ -1700,12 +1700,26 @@ public static class TransitionAnalyzer
     /// states each decline and its reason.
     /// </para>
     /// <para>
-    /// The whole match is scanned, not <see cref="MatchArmSubsumption.ReachablePrefix"/>:
-    /// a post-wildcard arm is dead (TRULIC2049, a warning) but its literal is
-    /// still emitted as a <c>case</c> label, so the C# conversion error this
-    /// code replaces fires there too. Reporting an ill-typed pattern that
-    /// codegen will still lower is not double-diagnosis — the two codes name
-    /// different defects in the same arm.
+    /// SCOPE IS THE EMISSION BOUNDARY: only the arms
+    /// <see cref="MatchArmSubsumption.LiveArms"/> keeps. This code exists to
+    /// replace a Roslyn conversion error over an emitted <c>case</c> label, so
+    /// an arm codegen never lowers has no error to replace — and refusing it
+    /// spends a NON-OVERRIDABLE error on a pattern that does not exist in the
+    /// output. An earlier revision scanned every arm on the stated grounds that
+    /// "its literal is still emitted as a case label"; measured, it is not:
+    /// <c>match n { _ =&gt; 1  true =&gt; 2 }</c> over an <c>Integer</c> emits
+    /// <c>n switch { _ =&gt; 1 }</c> and compiles clean, while analysis reported
+    /// TRULIC2049 (a warning) AND TRULIC2101 (a hard error) — a legal program
+    /// turned unbuildable (Codex, PR #673).
+    /// </para>
+    /// <para>
+    /// The owner is <c>LiveArms</c> and not
+    /// <see cref="MatchArmSubsumption.ReachablePrefix"/>, which stops at the
+    /// unguarded wildcard only. The emitter drops more than that — everything
+    /// past the Boolean closer, and a variant an earlier unguarded total arm
+    /// already covers — and each of those drops takes an ill-typed literal with
+    /// it: <c>match b { true  false  "a" }</c> also compiles clean. Reading the
+    /// diagnostic boundary here would leave the second family over-firing.
     /// </para>
     /// </summary>
     private static void CheckLiteralPatternTyping(
@@ -1715,22 +1729,32 @@ public static class TransitionAnalyzer
     {
         // Nothing to type-check unless some arm carries a literal pattern. Asked
         // BEFORE the domain resolves so the common `_`-terminated variant match
-        // pays nothing.
+        // pays nothing. Deliberately over ALL arms and not the live ones: the
+        // live set needs the subject's Boolean answer, which is what resolution
+        // produces, so asking it here would spend the fast path to save it. A
+        // match whose only literal is dead therefore resolves and then reports
+        // nothing — the rare shape, and the cheap direction to be wrong in.
         var anyLiteral = false;
         for (var i = 0; i < match.Arms.Count && !anyLiteral; i++)
             anyLiteral = LiteralPatternKind(match.Arms[i].Pattern) is not null;
         if (!anyLiteral)
             return;
 
-        var (terminal, subjectClass) = ScalarTerminal(resolveDomain());
+        var domain = resolveDomain();
+        var (terminal, subjectClass) = ScalarTerminal(domain);
         if (subjectClass is null)
             return;
 
         var subjectText = DescribeSubject(match.Subject);
 
-        for (var i = 0; i < match.Arms.Count; i++)
+        // The arms codegen retains. The subject's typing is handed to the owner
+        // rather than left to the rewriter's annotation, which this entry point
+        // runs before: without it the module-level analyzer and the pipeline
+        // disagree about the Boolean closer, and the module-level one reported
+        // an arm the emitter drops (measured, #673 review).
+        foreach (var (arm, i) in MatchArmSubsumption.LiveArms(
+                     match, domain?.IsBoolean ?? false))
         {
-            var arm = match.Arms[i];
             if (LiteralPatternKind(arm.Pattern) is not { } kind)
                 continue;
 
@@ -1770,16 +1794,24 @@ public static class TransitionAnalyzer
     /// gate measures nothing.
     /// </para>
     /// <para>
-    /// There is deliberately NO second decline for a name that SHADOWS a
-    /// built-in (<c>type Boolean: Integer</c>, #661). One was written and then
-    /// REMOVED after measurement: <see cref="ResolveSubjectDomain"/> already
-    /// follows such a chain to its real terminal (<c>Integer</c>) on both the
-    /// pipeline and the single-table path, so the guard could not be made to
-    /// bite on any configuration — probes/638-builtin-name-shadowed-by-alias is
-    /// clean with it and without it. "Does this name really denote the built-in"
-    /// is <c>VariantDomains.DomainThroughAliases</c>'s question and it already
-    /// answers it; re-deriving it here would be construct-specific logic inside
-    /// a consumer, and an unpinnable one at that.
+    /// SHADOWING SPLITS INTO TWO SHAPES, and an earlier revision measured one
+    /// and claimed both. For an ALIAS over a built-in (<c>type Boolean: Integer</c>,
+    /// #661) there is nothing to add: the chain is walked to its real terminal
+    /// (<c>Integer</c>, a genuine built-in) on both the pipeline and the
+    /// single-table path, so classifying that terminal is correct and
+    /// probes/638-builtin-name-shadowed-by-alias is clean either way. That half
+    /// of the old note holds.
+    /// </para>
+    /// <para>
+    /// For a NON-ALIAS declaration (<c>shape Money { X: Integer }</c>) there is
+    /// no chain to follow — the declared name IS the terminal — so the walk
+    /// hands back <c>Money</c> and the spelling alone reads as the built-in.
+    /// Measured: the shape's numeric literal arms were accepted and reached
+    /// Roslyn as CS0029, and TRULIC2102 reported "specific values of Money" over
+    /// a shape (Codex, PR #673). The guard the old note called unpinnable was
+    /// the wrong guard — asking "does this name really denote the built-in" of
+    /// the SPELLING cannot bite, because both shapes spell the same. Asking it
+    /// of the RESOLVER can, which is what the decline above does.
     /// </para>
     /// </summary>
     private static (string Terminal, MatchPatternPolicy.ScalarClass? Class) ScalarTerminal(
@@ -1787,6 +1819,14 @@ public static class TransitionAnalyzer
     {
         if (domain?.TerminalTypeName is not { } terminal)
             return (string.Empty, null);
+
+        // PROVENANCE, not spelling. The policy table is a vocabulary of BUILT-IN
+        // names, and a module may declare any of them (`shape Money`,
+        // `union Date`) — the declaration shadows the built-in everywhere else,
+        // so reading the name as if it were the built-in is a re-binding. The
+        // resolver already answered; this only refuses to overrule it.
+        if (!domain.TerminalIsBuiltIn)
+            return (terminal, null);
 
         return (terminal, MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType(terminal));
     }
@@ -1903,17 +1943,43 @@ public static class TransitionAnalyzer
     /// the open-domain totality warning (TRULIC2102) prints it. Collapsing it
     /// was what made both questions unanswerable at this seam.
     /// </para>
+    /// <para>
+    /// <paramref name="TerminalIsBuiltIn"/> travels beside the name because the
+    /// name alone is a SPELLING, and both consumers above read it as an
+    /// identity. <c>shape Money { X: Integer }</c> shadows the built-in and ends
+    /// the chain at the terminal <c>Money</c>; without this flag the scalar
+    /// table answers <c>Fractional</c>, TRULIC2101 accepts a numeric literal
+    /// arm over a SHAPE, and TRULIC2102 reports "specific values of Money" for a
+    /// domain that has no values in that sense (Codex, PR #673). Only the
+    /// resolver knows — a declaration shadows a same-named built-in, and in a
+    /// foreign scope the answer belongs to that module.
+    /// </para>
+    /// <para>
+    /// <paramref name="IsBoolean"/> is deliberately NOT gated on it, and the
+    /// asymmetry is a choice rather than an oversight. It feeds only
+    /// <see cref="MatchArmSubsumption.ClosedByUnguardedArms"/>, so gating it
+    /// would make <c>shape Boolean</c>'s <c>true</c>/<c>false</c> arms stop
+    /// closing a match and fire TRULIC2097 — a NON-OVERRIDABLE error — on a
+    /// program that already cannot compile for an unrelated reason (#661's
+    /// shadowed-name gap). Ungated it is a false negative on that same program.
+    /// Between a false negative and an unsuppressable false positive on
+    /// uncompilable code, this takes the former; moving it belongs to #661.
+    /// </para>
     /// </summary>
     private sealed record SubjectDomain(
         IReadOnlyCollection<string>? VariantNames,
         bool IsBoolean,
-        string? TerminalTypeName = null)
+        string? TerminalTypeName = null,
+        bool TerminalIsBuiltIn = false)
     {
-        /// <summary>The non-union domain, or null when the subject is a union.</summary>
-        public static SubjectDomain Terminal(string? terminalTypeName) =>
+        /// <summary>The non-union domain, or null when the subject is a union.
+        /// <paramref name="terminalIsBuiltIn"/> is the resolver's answer, never
+        /// a re-derivation from the spelling.</summary>
+        public static SubjectDomain Terminal(string? terminalTypeName, bool terminalIsBuiltIn) =>
             new(VariantNames: null,
                 IsBoolean: string.Equals(terminalTypeName, "Boolean", StringComparison.Ordinal),
-                TerminalTypeName: terminalTypeName);
+                TerminalTypeName: terminalTypeName,
+                TerminalIsBuiltIn: terminalIsBuiltIn);
 
         /// <summary>A union (or alias-over-union) domain.</summary>
         public static SubjectDomain Union(IReadOnlyCollection<string> variantNames) =>
@@ -2011,9 +2077,9 @@ public static class TransitionAnalyzer
             // in production, strictly worse than the false positive round 23 fixed.
             //
             // A terminal of null still means "could not follow", which declines.
-            return scopedTerminal is null
+            return scopedTerminal is not { } terminal
                 ? null
-                : SubjectDomain.Terminal(scopedTerminal);
+                : SubjectDomain.Terminal(terminal.Name, terminal.IsBuiltIn);
         }
 
         // NO MODULE SET: the consumer's table is the whole scope available, and
@@ -2064,7 +2130,11 @@ public static class TransitionAnalyzer
                 aliasedDomain.EffectiveVariants.Select(v => v.Name).ToList());
         }
 
-        return SubjectDomain.Terminal(baseName);
+        // The single-table path reads the same provenance from the entry it
+        // already resolved: SymbolTable.ResolveType synthesises a BuiltInMarker
+        // only when NOTHING declares the name, so a shadowing shape arrives here
+        // as its own declaration and is reported as one.
+        return SubjectDomain.Terminal(baseName, entry.Declaration is BuiltInMarker);
     }
 
     /// <summary>

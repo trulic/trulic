@@ -285,6 +285,23 @@ internal sealed class ImportBindings
 /// variants there would be the opposite bug. <c>VariantOwnershipRatchetTests</c>
 /// freezes both populations.
 /// </summary>
+/// <summary>
+/// The type name an alias chain ends at, together with WHERE that name got its
+/// meaning: a genuine built-in, or a declaration that shadows one. Two facts in
+/// one value because a caller handed only the name has no sound way to recover
+/// the second — a user declaration wins over a same-named built-in, and in a
+/// foreign scope the answer depends on what that module binds, which the
+/// consumer's table cannot see.
+/// <para>
+/// A name is not an identity. Classifying <c>shape Money { X: Integer }</c>
+/// from its spelling gave a shape the Real-sorted built-in's scalar class and
+/// accepted its numeric literal arms (Codex, PR #673) — the same rule the
+/// union/alias identity work (#639) and the occurrence-keyed field index (#638)
+/// each reached from their own direction.
+/// </para>
+/// </summary>
+internal readonly record struct TerminalType(string Name, bool IsBuiltIn);
+
 internal static class VariantDomains
 {
     /// <summary>The declaring-module name every built-in domain carries — the
@@ -621,16 +638,29 @@ internal static class VariantDomains
     /// built-in name there. A name that simply fails to resolve leaves it null,
     /// so "could not follow" stays distinguishable from "ended here".
     /// </para>
+    /// <para>
+    /// WHICH of those two it was travels with the name, as
+    /// <see cref="TerminalType.IsBuiltIn"/>. The walk is the only place that
+    /// knows: a user declaration SHADOWS a same-named built-in
+    /// (<c>SymbolTable.ResolveType</c> answers the declaration and only
+    /// synthesises a <c>BuiltInMarker</c> when nothing declares the name), and
+    /// in a foreign scope the answer depends on what THAT module binds, which
+    /// the consumer's table cannot see. A caller handed the name alone can only
+    /// re-derive it in a weaker scope — the #592 round-24 failure — or read it
+    /// as a spelling, which is how <c>shape Money { X: Integer }</c> came to be
+    /// classified as the Real-sorted built-in and its literal arms accepted
+    /// (Codex, PR #673).
+    /// </para>
     /// </summary>
     internal static VariantDomain? DomainThroughAliases(
         string typeName,
         SymbolTable symbols,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         string consumingModule,
-        out string? terminalName)
+        out TerminalType? terminalName)
     {
         var indexCache = new Dictionary<string, VariantDomainIndex>(StringComparer.Ordinal);
-        string? terminal = null;
+        TerminalType? terminal = null;
 
         var domain = ResolveThroughAliases<VariantDomain>(
             typeName,
@@ -644,8 +674,11 @@ internal static class VariantDomains
                 if (entry?.Declaration is TypeAliasDecl alias)
                     return (null, alias.BaseType, entry.ModuleName);
                 // Resolvable here and not an alias: this is where the chain ends.
+                // A BuiltInMarker means nothing declared the name, so it really
+                // is the built-in; anything else is a declaration that shadows
+                // one, and the two must not be confused downstream.
                 if (entry is not null)
-                    terminal = name;
+                    terminal = new TerminalType(name, entry.Declaration is BuiltInMarker);
                 return (null, null, null);
             },
             stepInDeclaringModule: (name, scopeModuleName) =>
@@ -675,10 +708,17 @@ internal static class VariantDomains
                 // in a sibling set — and round 24 had just removed the retry
                 // that used to mask it, so the gap became a production false
                 // negative rather than a harmless omission.
-                if (BindsTypeName(owner, name, moduleLookup)
-                    || SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
+                // Order is the precedence: a declaration in that scope wins
+                // over a same-named built-in, exactly as SymbolTable.ResolveType
+                // orders them at home. Keeping the two branches apart is what
+                // lets the caller tell a shadowing declaration from a built-in.
+                if (BindsTypeName(owner, name, moduleLookup))
                 {
-                    terminal = name;
+                    terminal = new TerminalType(name, IsBuiltIn: false);
+                }
+                else if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
+                {
+                    terminal = new TerminalType(name, IsBuiltIn: true);
                 }
                 return (null, null, null);
             },

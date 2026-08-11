@@ -1,0 +1,26 @@
+module Probe.ShapeShadowingBuiltinName
+
+// #673 review (Codex P1). A module may declare a built-in name, and the
+// declaration shadows the built-in. Classifying the subject's terminal by its
+// SPELLING gave this shape the Real-sorted built-in's scalar class and accepted
+// the numeric literal arm; TRULIC2102 likewise reported "specific values of
+// Money" over a shape. Both decline now — the resolver reports whether the
+// terminal is a built-in, and this one is not.
+//
+// COMMITTED BROKEN, and deliberately so: the residual CS0029 is #661's
+// shadowed-name gap, which this rule never owned. The probe pins that the
+// decline did not silently take the Roslyn error with it.
+shape Money {
+  X: Integer
+}
+
+pure Pick(m: Money): Integer
+  verify "smoke" {
+    (Money { X: 1 }) == 0
+  }
+{
+  return match m {
+    1 => 1
+    _ => 0
+  };
+}

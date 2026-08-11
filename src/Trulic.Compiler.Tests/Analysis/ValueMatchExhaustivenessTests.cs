@@ -418,18 +418,162 @@ public class ValueMatchExhaustivenessTests
             """));
     }
 
-    [Fact]
-    public void DeadArmPastTheWildcard_IsStillTypeChecked()
+    [Theory]
+    // #673 review (Codex P1). An arm codegen DROPS has no emitted pattern to be
+    // ill-typed, so refusing it spends a non-overridable error on something that
+    // does not exist in the output — measured, both of these compile clean while
+    // the first revision reported TRULIC2101 on them. The scope is the emission
+    // boundary (`MatchArmSubsumption.LiveArms`), which drops more than the
+    // wildcard: the second row is past the BOOLEAN closer, and reading the
+    // diagnostic boundary (`ReachablePrefix`) would have left it over-firing.
+    [InlineData("n: Integer", "n", "_ => 2\n    true => 1")]
+    [InlineData("b: Boolean", "b", "true => 1\n    false => 2\n    \"a\" => 3")]
+    public void DeadArm_IsNotTypeChecked(string param, string subject, string arms)
     {
-        // TRULIC2049 reports the arm as dead — a warning — but codegen still
-        // lowers its `case` label, so the type error is real. The two codes name
-        // different defects in the same arm.
+        var source = $$"""
+            module Test.Value
+            pure Pick({{param}}): Integer {
+              return match {{subject}} {
+                {{arms}}
+              };
+            }
+            """;
+
+        Assert.Empty(TypeMismatches(source));
+
+        // The arm is still reported DEAD — this removes one diagnostic, not
+        // two. Asked of the PIPELINE, because the Boolean closer is one of the
+        // things the rewriter's annotation supplies: TRULIC2049 reads it from
+        // the tree, so the module-level entry point above cannot see the second
+        // row's dead arm at all. TRULIC2101 no longer depends on that, which is
+        // why its half of this test is asked at both altitudes.
+        Assert.NotEmpty(PipelineOf(source, DiagnosticCodes.UnreachableMatchArm));
+        Assert.Empty(PipelineOf(source, DiagnosticCodes.LiteralPatternTypeMismatch));
+    }
+
+    [Fact]
+    public void LiveArmBeforeTheWildcard_IsStillTypeChecked()
+    {
+        // The silence above must not have been bought by disabling the rule:
+        // the same two arms in the other order are live, and still refused.
         Assert.Single(TypeMismatches("""
             module Test.Value
             pure Pick(n: Integer): Integer {
               return match n {
-                _ => 2
                 true => 1
+                _ => 2
+              };
+            }
+            """));
+    }
+
+    // -----------------------------------------------------------------------
+    // A name is not an identity (#673 review, Codex P1)
+    // -----------------------------------------------------------------------
+
+    [Theory]
+    // A module may declare any built-in name, and the declaration shadows the
+    // built-in everywhere else. Classifying the terminal by its SPELLING gave a
+    // shape the built-in's scalar class: `shape Money` was read as the
+    // Real-sorted built-in and its numeric literal arms accepted, `shape Date`
+    // was refused with advice about a domain it does not have. Both rules now
+    // decline, because the resolver — not the spelling — says what the name
+    // denotes. (The emitted C# is still CS0029: that is #661's shadowed-name
+    // gap, which this rule never owned.)
+    [InlineData("shape Money { X: Integer }", "Money", "1")]
+    [InlineData("shape Money { X: Integer }", "Money", "\"a\"")]
+    [InlineData("shape Date { X: Integer }", "Date", "1")]
+    [InlineData("shape String { X: Integer }", "String", "1")]
+    [InlineData("shape Byte { X: Integer }", "Byte", "true")]
+    [InlineData("shape Boolean { X: Integer }", "Boolean", "1")]
+    public void UserDeclarationShadowingABuiltIn_Declines(string decl, string name, string literal)
+    {
+        Assert.Empty(TypeMismatches($$"""
+            module Test.Value
+            {{decl}}
+            pure Pick(m: {{name}}): Integer {
+              return match m {
+                {{literal}} => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Theory]
+    // The residual reads the same terminal, so it declined by the same route —
+    // it was reporting "specific values of Money" over a SHAPE.
+    [InlineData("1 => 1")]
+    [InlineData("x => 1")]
+    public void UserDeclarationShadowingABuiltIn_IsNotAScalarDomain(string arm)
+    {
+        Assert.Empty(Unclosed($$"""
+            module Test.Value
+            shape Money { X: Integer }
+            pure Pick(m: Money): Integer {
+              return match m {
+                {{arm}}
+              };
+            }
+            """));
+    }
+
+    [Theory]
+    // THE FOREIGN SCOPE, which is the only place the answer cannot be
+    // re-derived: `App` imports the alias `M` alone, so its own table has never
+    // heard of `Money` and cannot say whether that name is a declaration or the
+    // built-in. The walk continues in `Lib`, where it is one or the other, and
+    // reports which. Committed because mutating that branch to always answer
+    // "built-in" scored ZERO red until this test existed — every other fixture
+    // resolves the terminal at home.
+    [InlineData("shape Money { X: Integer }", false)]
+    [InlineData("", true)]
+    public void ForeignScopeDecides_WhetherAShadowedNameIsTheBuiltIn(
+        string libDeclaration, bool classified)
+    {
+        var lib = TrulicParser.Parse($$"""
+            module Lib
+            {{libDeclaration}}
+            type M: Money
+            """);
+        var app = TrulicParser.Parse("""
+            module App
+            import Lib { M }
+            pure Pick(m: M): Integer {
+              return match m {
+                "a" => 1
+                _ => 0
+              };
+            }
+            """);
+
+        var mismatches = SemanticAnalyzer.Analyze([lib, app]).Diagnostics
+            .Where(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch)
+            .ToList();
+
+        // With the shape, `Money` is a DECLARATION in Lib and nothing can be
+        // said about a String literal over it. Without it, the chain really does
+        // end at the built-in and the arm is refused.
+        Assert.Equal(classified ? 1 : 0, mismatches.Count);
+    }
+
+    [Theory]
+    // THE OTHER SHADOWING SHAPE, and the half the old note measured: an ALIAS
+    // over a built-in has a chain, and it is walked to a terminal that really is
+    // the built-in. Classifying THAT is correct, so these must still fire —
+    // otherwise the decline above was a blunt "any shadowed name is skipped".
+    [InlineData("type Money: String", "Money", "1")]
+    [InlineData("type Boolean: Integer", "Boolean", "\"a\"")]
+    [InlineData("type Date: Integer", "Date", "true")]
+    public void AliasOverABuiltIn_IsStillTypedByItsTerminal(string decl, string name, string literal)
+    {
+        Assert.Single(TypeMismatches($$"""
+            module Test.Value
+            {{decl}}
+            pure Pick(m: {{name}}): Integer {
+              return match m {
+                {{literal}} => 1
+                _ => 0
               };
             }
             """));

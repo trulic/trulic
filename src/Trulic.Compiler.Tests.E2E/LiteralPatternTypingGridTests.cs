@@ -144,6 +144,110 @@ public class LiteralPatternTypingGridTests
             .ToArray();
     }
 
+
+    /// <summary>
+    /// THE SAME GRID WITH THE ARMS SWAPPED — the axis the first revision was
+    /// missing. Every cell above puts the literal BEFORE the wildcard, so every
+    /// arm is live and the question "does the rule respect the emission
+    /// boundary" could not be asked. Here the literal follows an unguarded
+    /// wildcard: codegen drops it (<c>MatchArmSubsumption.LiveArms</c>), so
+    /// Roslyn is clean in all 60 cells and the biconditional demands silence.
+    /// Before the fix, 48 of them reported a non-overridable TRULIC2101 on a
+    /// pattern the output does not contain (Codex, PR #673).
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(Cells))]
+    public void ADeadArmsVerdict_AlsoAgreesWithRoslyn(
+        string subjectType, string sample, string literalKind, string literal)
+    {
+        var source = $$"""
+            module Test.Grid
+            pure Pick(v: {{subjectType}}): Integer
+              verify "the wildcard" {
+                ({{sample}}) == 2
+              }
+            {
+              return match v {
+                _ => 2
+                {{literal}} => 1
+              };
+            }
+            """;
+
+        var module = TrulicParser.Parse(source);
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
+        var refused = diagnostics.Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+
+        var otherErrors = diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Where(d => d.Code != DiagnosticCodes.LiteralPatternTypeMismatch)
+            .ToList();
+        Assert.True(otherErrors.Count == 0,
+            $"{literalKind} over {subjectType}: unrelated error(s) "
+            + string.Join(", ", otherErrors.Select(d => d.Code)));
+
+        var roslynErrors = RoslynErrors(module);
+
+        // The dead arm is still reported dead — the fix removes one diagnostic,
+        // not two — and that is what makes the silence a scope decision rather
+        // than the rule having been switched off.
+        Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UnreachableMatchArm);
+
+        Assert.True(
+            refused == roslynErrors.Length > 0,
+            $"dead {literalKind} literal {literal} over {subjectType}: "
+            + $"TRULIC2101 {(refused ? "fired" : "declined")}, Roslyn reported "
+            + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
+    }
+
+    /// <summary>
+    /// The provenance axis is NOT expressible as this biconditional, and saying
+    /// why is the point. A module may declare any built-in name
+    /// (<c>shape Money { X: Integer }</c>); the declaration shadows the built-in,
+    /// so the scalar table must decline — but the emitted C# still switches a
+    /// <c>Money</c> shape against a constant and Roslyn still reports CS0029.
+    /// Analyzer silent, Roslyn erroring: the biconditional is knowingly false
+    /// there, and that residual belongs to #661's shadowed-name gap, not to
+    /// TRULIC2101.
+    /// <para>
+    /// So the axis is pinned by its own claim instead: the analyzer must be
+    /// SILENT on every shadowing declaration, and the Roslyn error must still be
+    /// the CS0029 that #661 owns rather than something this rule introduced.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ShadowingCells))]
+    public void AUserDeclarationShadowingABuiltIn_IsDeclined(string subjectType, string literal)
+    {
+        var source = $$"""
+            module Test.Grid
+            shape {{subjectType}} { X: Integer }
+            pure Pick(v: {{subjectType}}): Integer {
+              return match v {
+                {{literal}} => 1
+                _ => 2
+              };
+            }
+            """;
+
+        var module = TrulicParser.Parse(source);
+        var diagnostics = SemanticAnalyzer.Analyze([module]).Diagnostics;
+
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+        Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.NonExhaustiveValueMatch);
+    }
+
+    public static TheoryData<string, string> ShadowingCells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var (type, _) in Subjects)
+        {
+            foreach (var (_, literal) in Literals)
+                data.Add(type, literal);
+        }
+        return data;
+    }
+
     [Fact]
     public void TheGrid_CoversEveryLiteralKindTheParserBuilds()
     {
