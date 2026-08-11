@@ -2028,7 +2028,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case1",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 236,
+            Line: 243,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
@@ -2058,7 +2058,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case2",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 237,
+            Line: 244,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
@@ -2088,7 +2088,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case3",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 238,
+            Line: 245,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
@@ -2118,7 +2118,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case4",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 239,
+            Line: 246,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
@@ -2148,7 +2148,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case5",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 240,
+            Line: 247,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,
@@ -2178,7 +2178,7 @@ internal static class __TrulicVerificationManifest
         new VerifyEntry(
             Name: "ClosableByWildcard_Which_domains_the_valuematch_rule_owns_Case6",
             SourceFile: "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic",
-            Line: 241,
+            Line: 248,
             Column: 5,
             Block: "Which domains the value-match rule owns",
             LogicHash: 10648885116471290265UL,

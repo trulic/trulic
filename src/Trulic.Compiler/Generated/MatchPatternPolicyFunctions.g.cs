@@ -235,11 +235,18 @@ public static class MatchPatternPolicyFunctions
     /// domain; the analyzer keeps no second guard of its own, so mutating a
     /// row here is observable.
     /// 
-    /// The Opaque row is true and REACHED, not aspirational: a literal arm
-    /// over such a subject is spellable (TRULIC2101 refuses it first, which is
-    /// what keeps it off this rule&apos;s path) and a bare-identifier arm is
-    /// spellable and lands here. Pinned by
-    /// ValueMatchExhaustivenessTests.OpaqueSubject_UnclosedMatch_IsOwnedByTheRule.
+    /// The Opaque row is true and REACHED by a program that COMPILES, which is
+    /// the only kind that can support a claim about a run-time throw. The route
+    /// is a destructuring arm over the subject&apos;s own members —
+    /// `match d { Date { Year: 1 } =&gt; 1 }` — which lands on this rule and emits
+    /// a valid C# property pattern; a literal arm is spellable but TRULIC2101
+    /// refuses it first, a comparison arm is TRULIC2030&apos;s, and a guarded
+    /// wildcard is TRULIC2097&apos;s. Every Opaque name has such a route, measured
+    /// per name because the host types share no member. Emitted, compiled and
+    /// EXECUTED by
+    /// ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow,
+    /// because an analyzer-only assertion cannot settle what the emitted code
+    /// does at run time.
     /// </summary>
     /// <remarks>
     /// <para><strong>Verified behavior:</strong></para>
@@ -257,7 +264,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "subject", subject);
-        #line 244 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 251 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return subject switch
         {
             ScalarClass.Variants.Unclassified => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 0, false),
