@@ -1,0 +1,21 @@
+# Generated artifacts.
+#
+# GitHub collapses these in diffs and drops them from language statistics.
+#
+# A file is listed here only when the source it was generated FROM is reviewed
+# in the same change. A golden whose content IS the assertion — emitted C#, AST
+# dumps, message snapshots, expected diagnostics, probe classifications — stays
+# visible, because there is nothing else to read instead.
+
+# Bootstrap stage-0 snapshot (ADR-0018). Source: the .trulic modules beside it.
+src/Trulic.Compiler/Generated/** linguist-generated=true
+
+# Rendered toolchain and stdlib docs. Source: the .trulic modules.
+docs/generated/** linguist-generated=true
+
+# Published diagnostic list. Source: DiagnosticCodes.cs.
+docs/diagnostic-codes.md linguist-generated=true
+src/Trulic.Compiler.Tests/Diagnostics/DiagnosticCodes.Snapshot.txt linguist-generated=true
+
+# Probe directory listing. Source: the probes/ directories themselves.
+probes/probes-index.txt linguist-generated=true
