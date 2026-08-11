@@ -1871,7 +1871,8 @@ public static class TransitionAnalyzer
     /// Decision-table rows are NOT here. <c>table (n) { (true) =&gt; … }</c> is a
     /// different construct with its own column resolution
     /// (<c>DecisionTableGenerator.ResolveColumn</c>), and this rule is a
-    /// <c>match</c> rule.
+    /// <c>match</c> rule. The same three sub-cases are open there and tracked as
+    /// #678, with <c>probes/678-table-cell-literal-typing</c>.
     /// </para>
     /// </summary>
     private static void CollectLiteralSites(
