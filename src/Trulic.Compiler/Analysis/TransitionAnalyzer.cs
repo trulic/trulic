@@ -1840,7 +1840,6 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// <summary>
     /// Whether any position in this pattern carries a literal — the cheap
     /// pre-scan, over the same shapes <see cref="CollectLiteralSites"/> descends
     /// into, so the fast path and the report can never disagree about whether

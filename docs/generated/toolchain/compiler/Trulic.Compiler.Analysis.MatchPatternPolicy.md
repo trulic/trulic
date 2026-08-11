@@ -58,12 +58,8 @@ compiles; Date is Opaque because CsType emits DateOnly, which has no
 constant-pattern spelling. Note Bytes (byte[]) and Byte (the 8-bit
 scalar) are one letter apart and a different class.
 
-CsType is the only table whose answer this policy may use. Other
-tables describe the same names for other purposes —
-SmtEncodingPolicy.SortFamily calls Money a Real, §3.1 documents
-Duration as a TimeSpan — and neither decides what the emitter writes,
-so a row read from one of those is a claim about emission taken from
-something that does not govern it.
+CsType is the only table this policy consults, because it is the one
+that decides what the emitter writes.
 
 The DECLINES are decisions, each for a stated reason. Money, Duration,
 Quantity, Sku, Email, Weight, Length and Volume have no CsType row, so
