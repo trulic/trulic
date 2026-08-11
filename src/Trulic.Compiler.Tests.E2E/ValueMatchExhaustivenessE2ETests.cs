@@ -254,19 +254,57 @@ public class ValueMatchExhaustivenessE2ETests
     /// </para>
     /// <para>
     /// WHAT THIS ROUTE RESTS ON, so a successor does not read it as more solid
-    /// than it is: <c>Year</c> is not a member Trulic declares. Nothing types
-    /// member access on a built-in — <c>d.Nope</c> is equally analysis-clean and
-    /// fails only as CS1061 — so the name reaches <c>DateOnly.Year</c> unchecked,
-    /// the same family as #677. This fixture compiles BECAUSE of that gap.
-    /// Closing it would leave TRULIC2102's <c>Opaque</c> row with no compilable
-    /// route at all, which is the point at which the row has to be re-decided
-    /// rather than re-fixtured. Measured and recorded on #680.
+    /// than it is: <c>Year</c>, <c>Hour</c>, <c>Variant</c> and <c>Length</c>
+    /// are not members Trulic declares. Nothing types member access on a
+    /// built-in — <c>d.Nope</c> is equally analysis-clean and fails only as
+    /// CS1061 — so each name reaches its host member unchecked, the same family
+    /// as #677. These fixtures compile BECAUSE of that gap. Closing it would
+    /// leave TRULIC2102's <c>Opaque</c> row with no compilable route at all,
+    /// which is the point at which the row has to be re-decided rather than
+    /// re-fixtured. Measured and recorded on #680.
+    /// </para>
+    /// <para>
+    /// EVERY <c>Opaque</c> name runs here, not just <c>Date</c>. The analyzer
+    /// tier asserts that TRULIC2102 fires for each; only this tier can assert
+    /// that the program it fires on compiles and throws. A member that stopped
+    /// resolving would leave the analyzer theory green while the warning
+    /// promised a fallback in code Roslyn rejects — the same instrument defect
+    /// that let M9's red count be read as proof its fixture was sound.
     /// </para>
     /// </summary>
-    [Fact]
-    public void OpaqueSubject_ReachesTheSynthesisedThrow()
+    /// <summary>
+    /// The host value each <c>Opaque</c> name's member takes, for the covered
+    /// and uncovered cases. Kept beside the theory rather than in
+    /// <c>InlineData</c> because none of these types has a constant form — and
+    /// that is the same fact the theory is about, one level down.
+    /// </summary>
+    private static (object Covered, object Uncovered) Values(string subjectType) => subjectType switch
     {
-        var (functions, diagnostics) = CompileAndLoad("""
+        "Date" => (new DateOnly(1, 5, 20), new DateOnly(2026, 5, 20)),
+        "Time" => (new TimeOnly(1, 0), new TimeOnly(2, 0)),
+        "DateTime" => (new DateTimeOffset(new DateTime(1, 5, 20), TimeSpan.Zero),
+                       new DateTimeOffset(new DateTime(2026, 5, 20), TimeSpan.Zero)),
+        // Guid.Variant reads the variant field, not a whole byte: this pair is
+        // 1 and 0, checked in the assertion below rather than assumed.
+        "Uuid" => (Guid.Parse("11111111-1111-1111-1111-111111111111"), Guid.Empty),
+        "Bytes" => (new byte[1], new byte[3]),
+        _ => throw new ArgumentOutOfRangeException(nameof(subjectType), subjectType, null),
+    };
+
+    [Theory]
+    // EVERY Opaque name, not `Date` with four names asserted elsewhere by an
+    // analyzer-only theory. A per-name member is required because the host
+    // types share none, and a member that stopped resolving would otherwise
+    // leave TRULIC2102 promising a fallback in code that does not compile —
+    // which the analyzer tier cannot see.
+    [InlineData("Date", "Year")]
+    [InlineData("Time", "Hour")]
+    [InlineData("DateTime", "Year")]
+    [InlineData("Uuid", "Variant")]
+    [InlineData("Bytes", "Length")]
+    public void OpaqueSubject_ReachesTheSynthesisedThrow(string subjectType, string member)
+    {
+        var (functions, diagnostics) = CompileAndLoad($$"""
             module Test.OpaqueExh
 
             // Warned, legal, and emitted: the switch ends in the fallback the
@@ -275,17 +313,17 @@ public class ValueMatchExhaustivenessE2ETests
             // with — the same property that puts this domain on this rule's
             // path. Both are therefore driven from the host side below, which
             // is the only way the claim can be checked at all.
-            pure Era(d: Date): Integer {
+            pure Era(d: {{subjectType}}): Integer {
               return match d {
-                Date { Year: 1 } => 1
+                {{subjectType}} { {{member}}: 1 } => 1
               };
             }
 
             // The silence twin: the same match with a catch-all draws no
             // warning and no throw.
-            pure SafeEra(d: Date): Integer {
+            pure SafeEra(d: {{subjectType}}): Integer {
               return match d {
-                Date { Year: 1 } => 1
+                {{subjectType}} { {{member}}: 1 } => 1
                 _ => 0
               };
             }
@@ -295,20 +333,25 @@ public class ValueMatchExhaustivenessE2ETests
             .Where(d => d.Code == DiagnosticCodes.NonExhaustiveValueMatch)
             .ToList();
         Assert.Single(warnings);
-        Assert.Contains("values of Date", warnings[0].Message, StringComparison.Ordinal);
+        Assert.Contains($"values of {subjectType}", warnings[0].Message, StringComparison.Ordinal);
 
-        // Compiled — which is the half the bare-identifier fixture could not
-        // supply — and the covered value still computes.
-        Assert.Equal(1L, Call(functions, "Era", new DateOnly(1, 5, 20)));
+        var (covered, uncovered) = Values(subjectType);
 
-        // The uncovered value throws precisely what the warning promises.
+        // Compiled — which is the half an analyzer-only assertion cannot supply
+        // — and the covered value still computes.
+        Assert.Equal(1L, Call(functions, "Era", covered));
+
+        // The uncovered value throws precisely what the warning promises. This
+        // is the claim TRULIC2102 makes, so it is RUN rather than asserted.
         var ex = Assert.Throws<TargetInvocationException>(
-            () => Call(functions, "Era", new DateOnly(2026, 5, 20)));
+            () => Call(functions, "Era", uncovered));
         var inner = Assert.IsType<InvalidOperationException>(ex.InnerException);
         Assert.Equal("Non-exhaustive match", inner.Message);
 
-        // The twin: silent, and right.
-        Assert.Equal(1L, Call(functions, "SafeEra", new DateOnly(1, 5, 20)));
-        Assert.Equal(0L, Call(functions, "SafeEra", new DateOnly(2026, 5, 20)));
+        // The twin: silent, and right. Also the check that `covered` and
+        // `uncovered` really differ at the matched member — otherwise both
+        // rows above could pass against a fixture that matches nothing.
+        Assert.Equal(1L, Call(functions, "SafeEra", covered));
+        Assert.Equal(0L, Call(functions, "SafeEra", uncovered));
     }
 }

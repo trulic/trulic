@@ -1355,9 +1355,12 @@ public class ValueMatchExhaustivenessTests
 
     [Theory]
     // Every Opaque name, so the row is pinned across the family and not on
-    // Date alone. Each names a member the emitted host type really carries, so
-    // every row is a program that compiles as well as one that warns —
-    // measured per name, since the host types do not share a member.
+    // Date alone. This tier asserts only that TRULIC2102 FIRES. That each of
+    // these programs also COMPILES and reaches the throw is asserted where it
+    // can be — the same five names run through emit, compile and execute in
+    // ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
+    // Neither half is sufficient alone, and this is the half that cannot see
+    // its own program failing to compile.
     [InlineData("Time", "Hour")]
     [InlineData("DateTime", "Year")]
     [InlineData("Uuid", "Variant")]
