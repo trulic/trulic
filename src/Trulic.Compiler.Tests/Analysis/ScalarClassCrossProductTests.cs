@@ -4,14 +4,12 @@ using Trulic.Compiler.Analysis.MatchPatternPolicy;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// #673 review (Codex P1) — <c>ClassifyLiteralPattern</c>'s <c>verify</c> block
-/// listed 26 of the 36 <c>ScalarClass × ScalarClass</c> pairs. Enough to look
-/// thorough; not enough to notice a catch-all row moving a bucket, and blind by
-/// construction to a case added to the union, which would land silently in
-/// <c>(_, _)</c>. That is the same incomplete-enumeration defect the subject
-/// vocabulary had one level down, one level up.
+/// <c>ClassifyLiteralPattern</c>'s <c>verify</c> block lists all 36
+/// <c>ScalarClass × ScalarClass</c> pairs, because a partial listing cannot
+/// notice a catch-all row moving a bucket and is blind by construction to a
+/// case added to the union, which would land silently in <c>(_, _)</c>.
 /// <para>
-/// The block now lists all 36. This is the half a `verify` block cannot state:
+/// This is the half a `verify` block cannot state:
 /// the axis is DERIVED from the union's own variants by reflection, so a new
 /// case makes the cross 49 and fails here; and the per-outcome totals are
 /// asserted as EXACT counts, so a row that moves a pair from one bucket to

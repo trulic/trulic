@@ -162,12 +162,11 @@ public class ValueMatchExhaustivenessE2ETests
     [Fact]
     public void DeadIllTypedArm_StaysLegal_AndTheProgramRuns()
     {
-        // #673 review (Codex P1). The arm past the unguarded wildcard is dropped
-        // by codegen, so there is no emitted pattern to be ill-typed and the
-        // program must stay buildable. Executed rather than merely compiled: the
-        // claim is that the dropped arm changes nothing observable, and only
-        // running it says so. Before the fix this fixture was refused by a
-        // non-overridable TRULIC2101.
+        // The arm past the unguarded wildcard is dropped by codegen, so there is
+        // no emitted pattern to be ill-typed and the program must stay
+        // buildable. Executed rather than merely compiled: the claim is that
+        // the dropped arm changes nothing observable, and only running it says
+        // so.
         var (functions, diagnostics) = CompileAndLoad("""
             module Test.DeadArm
 

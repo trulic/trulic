@@ -291,14 +291,7 @@ internal sealed class ImportBindings
 /// one value because a caller handed only the name has no sound way to recover
 /// the second — a user declaration wins over a same-named built-in, and in a
 /// foreign scope the answer depends on what that module binds, which the
-/// consumer's table cannot see.
-/// <para>
-/// A name is not an identity. Classifying <c>shape Money { X: Integer }</c>
-/// from its spelling gave a shape the Real-sorted built-in's scalar class and
-/// accepted its numeric literal arms (Codex, PR #673) — the same rule the
-/// union/alias identity work (#639) and the occurrence-keyed field index (#638)
-/// each reached from their own direction.
-/// </para>
+/// consumer's table cannot see. A name is not an identity (#638, #639).
 /// </summary>
 internal readonly record struct TerminalType(string Name, bool IsBuiltIn);
 
@@ -640,16 +633,12 @@ internal static class VariantDomains
     /// </para>
     /// <para>
     /// WHICH of those two it was travels with the name, as
-    /// <see cref="TerminalType.IsBuiltIn"/>. The walk is the only place that
-    /// knows: a user declaration SHADOWS a same-named built-in
-    /// (<c>SymbolTable.ResolveType</c> answers the declaration and only
-    /// synthesises a <c>BuiltInMarker</c> when nothing declares the name), and
-    /// in a foreign scope the answer depends on what THAT module binds, which
-    /// the consumer's table cannot see. A caller handed the name alone can only
-    /// re-derive it in a weaker scope — the #592 round-24 failure — or read it
-    /// as a spelling, which is how <c>shape Money { X: Integer }</c> came to be
-    /// classified as the Real-sorted built-in and its literal arms accepted
-    /// (Codex, PR #673).
+    /// <see cref="TerminalType.IsBuiltIn"/>, because the walk is the only place
+    /// that knows: a user declaration SHADOWS a same-named built-in
+    /// (<c>SymbolTable.ResolveType</c> synthesises a <c>BuiltInMarker</c> only
+    /// when nothing declares the name), and in a foreign scope the answer
+    /// belongs to that module. A caller handed the name alone can only
+    /// re-derive it in a weaker scope, or read it as a spelling.
     /// </para>
     /// </summary>
     internal static VariantDomain? DomainThroughAliases(
@@ -673,10 +662,9 @@ internal static class VariantDomains
                     return (found, null, null);
                 if (entry?.Declaration is TypeAliasDecl alias)
                     return (null, alias.BaseType, entry.ModuleName);
-                // Resolvable here and not an alias: this is where the chain ends.
-                // A BuiltInMarker means nothing declared the name, so it really
-                // is the built-in; anything else is a declaration that shadows
-                // one, and the two must not be confused downstream.
+                // Resolvable here and not an alias: the chain ends. A
+                // BuiltInMarker means nothing declared the name, so it really is
+                // the built-in; anything else shadows one.
                 if (entry is not null)
                     terminal = new TerminalType(name, entry.Declaration is BuiltInMarker);
                 return (null, null, null);
@@ -708,10 +696,9 @@ internal static class VariantDomains
                 // in a sibling set — and round 24 had just removed the retry
                 // that used to mask it, so the gap became a production false
                 // negative rather than a harmless omission.
-                // Order is the precedence: a declaration in that scope wins
-                // over a same-named built-in, exactly as SymbolTable.ResolveType
-                // orders them at home. Keeping the two branches apart is what
-                // lets the caller tell a shadowing declaration from a built-in.
+                // Order is the precedence: a declaration in that scope wins over
+                // a same-named built-in, as SymbolTable.ResolveType orders them
+                // at home. Two branches, so the caller can tell them apart.
                 if (BindsTypeName(owner, name, moduleLookup))
                 {
                     terminal = new TerminalType(name, IsBuiltIn: false);

@@ -1,11 +1,10 @@
 module Probe.ShapeShadowingBuiltinName
 
-// #673 review (Codex P1). A module may declare a built-in name, and the
-// declaration shadows the built-in. Classifying the subject's terminal by its
-// SPELLING gave this shape the Real-sorted built-in's scalar class and accepted
-// the numeric literal arm; TRULIC2102 likewise reported "specific values of
-// Money" over a shape. Both decline now — the resolver reports whether the
-// terminal is a built-in, and this one is not.
+// #642. A module may declare a built-in name, and the declaration shadows the
+// built-in. Read by SPELLING, this shape takes the Real-sorted built-in's
+// scalar class and its numeric literal arm is accepted, and TRULIC2102 reports
+// "specific values of Money" over a shape. Both decline instead: the resolver
+// reports whether the terminal is a built-in, and this one is not.
 //
 // COMMITTED BROKEN, and deliberately so: the residual CS0029 is #661's
 // shadowed-name gap, which this rule never owned. The probe pins that the

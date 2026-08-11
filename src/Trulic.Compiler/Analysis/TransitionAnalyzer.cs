@@ -1377,24 +1377,19 @@ public static class TransitionAnalyzer
     /// variant cover, guarded arms) and hands back the memoized THUNK that
     /// resolves the subject's domain; the RESIDUAL rule (TRULIC2102, #599) then
     /// fires only for a match <b>nothing above said anything about</b>. The
-    /// thunk, not the value: a wildcard-closed match with no literal arm must
-    /// never pay for resolution, and returning the value forced it on exactly
-    /// that path.
+    /// thunk rather than the value, so a wildcard-closed match with no literal
+    /// arm never pays for resolution.
     /// <para>
     /// The residual is measured, not enumerated: "did anything already report
     /// this match" is answered by comparing <c>diagnostics.Count</c> across the
-    /// inner call, so a rule added later suppresses the residual automatically
-    /// instead of needing a new clause here. An enumerated list of owning codes
-    /// is exactly the shape that goes stale — and going stale here means
-    /// double-reporting one defect in two vocabularies.
+    /// inner call, so a rule added later suppresses the residual without an
+    /// edit here. An enumerated list of owning codes goes stale, and going
+    /// stale here means double-reporting one defect in two vocabularies.
     /// </para>
     /// <para>
-    /// The question is "any diagnostic", NOT "any totality diagnostic", and the
-    /// difference is observable: the reachability and collision codes suppress
-    /// it too. Describing it as the four totality codes was wrong on three
-    /// surfaces at once (Codex, PR #673) — see
-    /// <see cref="CheckUnclosedOpenDomainMatch"/> for why the wider rule is the
-    /// intended one.
+    /// The question is "any diagnostic", NOT "any totality diagnostic" — the
+    /// reachability and collision codes suppress it too; see
+    /// <see cref="CheckUnclosedOpenDomainMatch"/> for why.
     /// </para>
     /// </summary>
     private static void CheckMatch(
@@ -1470,20 +1465,16 @@ public static class TransitionAnalyzer
 
         // The subject's domain, resolved AT MOST ONCE and shared by every rule
         // below plus the residual — as a THUNK, so a rule that does not need it
-        // never pays. Two rules need it, and they need it in different shapes:
-        // TRULIC2101 reads the terminal type name whether or not a wildcard
-        // closes the match (`match n { true  false  _ }` is #642's repro and it
-        // HAS a wildcard), while the residual needs it only on an unclosed
-        // match.
+        // never pays. The two consumers need it in different shapes: TRULIC2101
+        // reads the terminal whether or not a wildcard closes the match
+        // (`match n { true  false  _ }` is #642's repro and it HAS a wildcard),
+        // while the residual needs it only on an unclosed match.
         //
-        // The `_`-terminated fast path survives END TO END: this method returns
-        // the thunk rather than forcing it, and the residual asks the totality
-        // owner before forcing (Copilot, PR #673 — the eager `return Domain()`
-        // that stood here defeated the fast path for every wildcard-closed match
-        // with no literal arm). `subject` is null on that path by construction,
-        // which only costs the pinned-union shortcut — and the pinned union
-        // answers a question (variant cover) the literal check declines on
-        // anyway.
+        // This method returns the thunk unforced and the residual asks the
+        // totality owner before forcing, so the `_`-terminated fast path holds
+        // end to end. `subject` is null on that path by construction, costing
+        // only the pinned-union shortcut — and the pinned union answers a
+        // question (variant cover) the literal check declines on anyway.
         SubjectDomain? domain = null;
         var domainResolved = false;
         SubjectDomain? Domain()
@@ -1675,61 +1666,45 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// #642: emits TRULIC2101 for a match arm whose LITERAL pattern belongs to a
-    /// different scalar class than the subject — <c>match n { true =&gt; … }</c>
-    /// over an <c>Integer</c>. The arm can never match; before this the program
-    /// passed <c>compile check</c> and failed only as a Roslyn conversion error
-    /// over generated C# the author never wrote (CS0029, measured).
+    /// #642: emits TRULIC2101 for a match arm whose literal pattern can never
+    /// match the subject — <c>match n { true =&gt; … }</c> over an
+    /// <c>Integer</c>, or <c>256</c> over a <c>Byte</c>. Without it the program
+    /// passes <c>compile check</c> and fails as a Roslyn conversion error over
+    /// generated C#.
     /// <para>
-    /// POSITIVELY DETERMINED on both sides, and the decline is total on both
-    /// axes. The subject contributes the terminal type name its alias chain ends
-    /// at — the same <see cref="ResolveSubjectDomain"/> TRULIC2097 requires, so
-    /// an untypable subject is skipped, never guessed at — and the arm
-    /// contributes its lexed <see cref="LiteralKind"/>. Both reduce to a
-    /// <c>ScalarClass</c> through the dogfooded
-    /// <c>MatchPatternPolicy</c> table, which answers <c>Undetermined</c>
-    /// whenever either side falls outside its closed vocabulary. Widening that
-    /// vocabulary can therefore only turn a decline into an answer; it can never
-    /// flip an existing answer.
+    /// Two questions, asked in order. CLASS: both sides reduce to a
+    /// <c>ScalarClass</c> through the dogfooded <c>MatchPatternPolicy</c> table,
+    /// which answers <c>Undetermined</c> whenever either side is outside its
+    /// vocabulary — so widening that vocabulary can only turn a decline into an
+    /// answer, never flip one. REPRESENTABILITY: when the classes agree, the
+    /// subject's host type may still not hold the value, which is a separate
+    /// question and gets a separate answer rather than per-width scalar classes
+    /// (<see cref="LiteralOutsideHostRange"/>).
     /// </para>
     /// <para>
-    /// The <c>Date</c>/<c>Time</c>/<c>DateTime</c>/<c>Duration</c>/<c>Uuid</c>/<c>Bytes</c>
-    /// domains are HANDLED, not skipped: they classify as <c>Opaque</c> — a
-    /// built-in scalar with a known lowering and no literal spelling — so every
-    /// classified literal over one is <c>Incompatible</c> and refused here, with
-    /// the advice below saying so rather than naming a literal type the language
-    /// cannot spell (Copilot, PR #673).
+    /// Both sides are DETERMINED: the subject contributes the terminal its alias
+    /// chain ends at, the arm its lexed <see cref="LiteralKind"/>. An untypable
+    /// subject is skipped, never guessed at.
     /// </para>
     /// <para>
-    /// GAPS, deliberate and asserted by test: a union-typed subject (a literal
-    /// arm over a union is refused by TRULIC2100 as an unknown variant only when
-    /// it is a NAME — a bare <c>1</c> over a union declines here), and the
-    /// built-in names <c>Quantity</c>/<c>Sku</c>/<c>Email</c>/<c>Weight</c>/<c>Length</c>/<c>Volume</c>,
-    /// which have no row in the emitter's scalar ABI at all, so nothing
-    /// determines whether a literal could ever match one — the policy table
-    /// states each decline and its reason.
+    /// The <c>Opaque</c> domains (<c>Date</c>, <c>Time</c>, <c>DateTime</c>,
+    /// <c>Duration</c>, <c>Uuid</c>, <c>Bytes</c>) are HANDLED, not declined:
+    /// every classified literal over one is refused, with advice naming a
+    /// comparison pattern rather than a literal type the language cannot spell.
+    /// What is declined is a union-typed subject and the built-in names with no
+    /// scalar ABI row; the policy table states each decline and its reason.
     /// </para>
     /// <para>
-    /// SCOPE IS THE EMISSION BOUNDARY: only the arms
-    /// <see cref="MatchArmSubsumption.LiveArms"/> keeps. This code exists to
-    /// replace a Roslyn conversion error over an emitted <c>case</c> label, so
-    /// an arm codegen never lowers has no error to replace — and refusing it
-    /// spends a NON-OVERRIDABLE error on a pattern that does not exist in the
-    /// output. An earlier revision scanned every arm on the stated grounds that
-    /// "its literal is still emitted as a case label"; measured, it is not:
-    /// <c>match n { _ =&gt; 1  true =&gt; 2 }</c> over an <c>Integer</c> emits
-    /// <c>n switch { _ =&gt; 1 }</c> and compiles clean, while analysis reported
-    /// TRULIC2049 (a warning) AND TRULIC2101 (a hard error) — a legal program
-    /// turned unbuildable (Codex, PR #673).
-    /// </para>
-    /// <para>
-    /// The owner is <c>LiveArms</c> and not
-    /// <see cref="MatchArmSubsumption.ReachablePrefix"/>, which stops at the
-    /// unguarded wildcard only. The emitter drops more than that — everything
-    /// past the Boolean closer, and a variant an earlier unguarded total arm
-    /// already covers — and each of those drops takes an ill-typed literal with
-    /// it: <c>match b { true  false  "a" }</c> also compiles clean. Reading the
-    /// diagnostic boundary here would leave the second family over-firing.
+    /// SCOPE IS THE EMISSION BOUNDARY — the arms
+    /// <see cref="MatchArmSubsumption.LiveArms"/> keeps, not the diagnostic
+    /// boundary <see cref="MatchArmSubsumption.ReachablePrefix"/>. This code
+    /// replaces a Roslyn error over an emitted <c>case</c> label, so an arm
+    /// codegen drops has no error to replace and refusing it would spend a
+    /// non-overridable error on a pattern the output does not contain. The two
+    /// boundaries differ: the emitter also drops past the Boolean closer and
+    /// past a covered variant, which <c>ReachablePrefix</c> does not.
+    /// Pinned by <c>ValueMatchExhaustivenessTests.DeadArm_IsNotTypeChecked</c>
+    /// and the dead-arm axis of <c>LiteralPatternTypingGridTests</c>.
     /// </para>
     /// </summary>
     private static void CheckLiteralPatternTyping(
@@ -1737,13 +1712,10 @@ public static class TransitionAnalyzer
         Func<SubjectDomain?> resolveDomain,
         List<Diagnostic> diagnostics)
     {
-        // Nothing to type-check unless some arm carries a literal pattern. Asked
-        // BEFORE the domain resolves so the common `_`-terminated variant match
-        // pays nothing. Deliberately over ALL arms and not the live ones: the
-        // live set needs the subject's Boolean answer, which is what resolution
-        // produces, so asking it here would spend the fast path to save it. A
-        // match whose only literal is dead therefore resolves and then reports
-        // nothing — the rare shape, and the cheap direction to be wrong in.
+        // Asked before the domain resolves, so a `_`-terminated variant match
+        // pays nothing. Over ALL arms rather than the live ones: the live set
+        // needs the subject's Boolean answer, which resolution is what produces,
+        // so narrowing here would spend the fast path to save it.
         var anyLiteral = false;
         for (var i = 0; i < match.Arms.Count && !anyLiteral; i++)
             anyLiteral = LiteralPatternKind(match.Arms[i].Pattern) is not null;
@@ -1759,9 +1731,8 @@ public static class TransitionAnalyzer
 
         // The arms codegen retains. The subject's typing is handed to the owner
         // rather than left to the rewriter's annotation, which this entry point
-        // runs before: without it the module-level analyzer and the pipeline
-        // disagree about the Boolean closer, and the module-level one reported
-        // an arm the emitter drops (measured, #673 review).
+        // runs before — otherwise the two entry points disagree about the
+        // Boolean closer and this one reports an arm the emitter drops.
         foreach (var (arm, i) in MatchArmSubsumption.LiveArms(
                      match, domain?.IsBoolean ?? false))
         {
@@ -1772,21 +1743,16 @@ public static class TransitionAnalyzer
                 MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral(kind.ToString()), subjectClass);
             if (fit is not MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible)
             {
-                // The class agreed; the WIDTH still may not. Same defect the
-                // class check exists for and the same message shape, because
-                // "a Byte is never 256" is the same claim as "a Byte is never
-                // true" — the arm can never match, and the emitted constant
-                // pattern is a Roslyn error (CS0031 / CS0266, measured).
+                // The classes agree; the subject's host type may still not hold
+                // the value. Same claim, same code: the arm can never match.
                 if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
-                    && IntegralBounds(terminal) is var (lo, hi)
-                    && LiteralPatternValue(arm.Pattern) is { } value
-                    && (value < lo || value > hi))
+                    && LiteralOutsideHostRange(terminal, arm.Pattern, out var range))
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.LiteralPatternTypeMismatch,
-                        $"Match arm {i + 1} uses the literal pattern {value}, but '{subjectText}' " +
-                        $"has type {terminal}, whose values run {lo} to {hi} — the arm can never " +
-                        "match. Use a value in range, a comparison pattern, or a wildcard (_).",
+                        $"Match arm {i + 1} uses a literal outside the range of '{subjectText}', " +
+                        $"which has type {terminal} and holds {range} — the arm can never match. " +
+                        "Use a value in range, a comparison pattern, or a wildcard (_).",
                         DiagnosticSeverity.Error,
                         arm.Location));
                 }
@@ -1794,9 +1760,8 @@ public static class TransitionAnalyzer
             }
 
             // The advice depends on the DOMAIN, not just the mismatch: an
-            // Opaque terminal (Date, Duration, Uuid, Bytes, …) has no literal spelling at
-            // all, so "use a literal of type Date" would be advice the language
-            // cannot follow.
+            // Opaque terminal has no literal spelling at all, so "use a literal
+            // of type Date" would be advice the language cannot follow.
             var advice = subjectClass is MatchPatternPolicy.ScalarClass.Variants.Opaque
                 ? $"{terminal} has no literal spelling — use a comparison pattern or a wildcard (_)."
                 : $"Use a literal of type {terminal}, a comparison pattern, or a wildcard (_).";
@@ -1817,31 +1782,21 @@ public static class TransitionAnalyzer
     /// It makes NO decline of its own — <c>Unclassified</c> is returned as an
     /// answer, and each consumer asks the dogfooded policy what to do with it:
     /// <c>ClassifyLiteralPattern</c> yields <c>Undetermined</c>,
-    /// <c>ClosableByWildcard</c> yields <c>false</c>. A duplicate
-    /// <c>Unclassified</c> guard here was written first and removed after
-    /// mutation testing: it MASKED both policy rows, so mutating either scored
-    /// zero red and neither was actually pinned. One owner per decline, or the
-    /// gate measures nothing.
+    /// <c>ClosableByWildcard</c> yields <c>false</c>. One owner per decline: a
+    /// duplicate guard here masks both policy rows, and a masked row is an
+    /// unpinned one.
     /// </para>
     /// <para>
-    /// SHADOWING SPLITS INTO TWO SHAPES, and an earlier revision measured one
-    /// and claimed both. For an ALIAS over a built-in (<c>type Boolean: Integer</c>,
-    /// #661) there is nothing to add: the chain is walked to its real terminal
-    /// (<c>Integer</c>, a genuine built-in) on both the pipeline and the
-    /// single-table path, so classifying that terminal is correct and
-    /// probes/638-builtin-name-shadowed-by-alias is clean either way. That half
-    /// of the old note holds.
-    /// </para>
-    /// <para>
-    /// For a NON-ALIAS declaration (<c>shape Money { X: Integer }</c>) there is
-    /// no chain to follow — the declared name IS the terminal — so the walk
-    /// hands back <c>Money</c> and the spelling alone reads as the built-in.
-    /// Measured: the shape's numeric literal arms were accepted and reached
-    /// Roslyn as CS0029, and TRULIC2102 reported "specific values of Money" over
-    /// a shape (Codex, PR #673). The guard the old note called unpinnable was
-    /// the wrong guard — asking "does this name really denote the built-in" of
-    /// the SPELLING cannot bite, because both shapes spell the same. Asking it
-    /// of the RESOLVER can, which is what the decline above does.
+    /// SHADOWING SPLITS INTO TWO SHAPES and only one needs the decline. An
+    /// ALIAS over a built-in (<c>type Boolean: Integer</c>, #661) has a chain,
+    /// walked to a terminal that really is the built-in, so classifying that
+    /// terminal is correct. A NON-ALIAS declaration
+    /// (<c>shape Money { X: Integer }</c>) has no chain — the declared name IS
+    /// the terminal — so the spelling alone would read as the built-in and give
+    /// a shape a scalar class. Asking that question of the SPELLING cannot
+    /// separate the two, because both spell the same; asking the RESOLVER can.
+    /// Pinned by <c>ValueMatchExhaustivenessTests.UserDeclarationShadowingABuiltIn_Declines</c>
+    /// and <c>AliasOverABuiltIn_IsStillTypedByItsTerminal</c>.
     /// </para>
     /// </summary>
     private static (string Terminal, MatchPatternPolicy.ScalarClass? Class) ScalarTerminal(
@@ -1862,61 +1817,44 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// The value range the subject's terminal can hold, or null when the
-    /// terminal is not an integral one. Both sides are READ rather than typed
-    /// out: the C# type comes from the dogfooded ABI table
-    /// (<c>TypeMappingPolicy.CsType</c>, the single owner of what a Trulic
-    /// scalar lowers to) and the bounds come from that CLR type's own limits.
-    /// There is no second name list to drift from <c>ClassOfType</c>'s —
-    /// <c>BuiltInScalarClassTests</c> asserts the two agree on exactly which
-    /// built-ins are integral.
-    /// <para>
-    /// WHY THIS EXISTS AT ALL: <c>Integral</c>-over-<c>Integral</c> is
-    /// unconditionally <c>Compatible</c> in the class table, which is right —
-    /// the classes do agree — and was harmless while the integral subjects were
-    /// <c>Integer</c>/<c>Int64</c>/<c>Int32</c>, whose range a literal rarely
-    /// leaves. Round 2 of #673 classified <c>Byte</c>, and 256 over a
-    /// <c>Byte</c> is CS0031 in the emitted switch (measured). Width is a
-    /// second question from class, so it gets a second answer rather than a
-    /// widened class vocabulary that would blow up the 36-cell cross the class
-    /// table pins.
-    /// </para>
-    /// <para>
-    /// The <b>Fractional</b> subjects are deliberately absent: an integral
-    /// literal over a <c>Decimal</c> widens, and 2^63 as a decimal constant
-    /// pattern compiles (measured). Only an integral SUBJECT has a width to
-    /// overflow.
-    /// </para>
-    /// </summary>
-    private static (BigInteger Lo, BigInteger Hi)? IntegralBounds(string terminal) =>
-        CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(terminal) switch
-        {
-            "Byte" => (new BigInteger(byte.MinValue), new BigInteger(byte.MaxValue)),
-            "int" => (new BigInteger(int.MinValue), new BigInteger(int.MaxValue)),
-            "long" => (new BigInteger(long.MinValue), new BigInteger(long.MaxValue)),
-            _ => null,
-        };
-
     /// <summary>
-    /// The integer a match-arm pattern denotes, or null when it is not an
-    /// integral literal. Decimal and hexadecimal spellings both reduce to a
-    /// value and the sign is folded exactly as <see cref="LiteralPatternKind"/>
-    /// folds it. <see cref="BigInteger"/> rather than <c>long</c> because the
-    /// values that matter are exactly the ones no fixed width holds.
+    /// Whether the subject's host type cannot hold this literal's value, with
+    /// the range for the message. False when the terminal has no bounded host
+    /// type, when the pattern is not a numeric literal, or when the value fits.
     /// <para>
-    /// DIGIT SEPARATORS ARE NOT HANDLED HERE, and that is a decision. A strip
-    /// was written first and removed after mutation testing scored it zero:
-    /// the LEXER normalises them at token construction (<c>Lexer.cs</c> builds
-    /// every numeric token's value through <c>Replace("_", "")</c>), so
-    /// <c>RawValue</c> never carries one and the strip could not be made to
-    /// bite. One owner for the normalisation, or the gate measures nothing —
-    /// the same conclusion the duplicate <c>Unclassified</c> guard reached.
-    /// <c>1_000_000</c> over a <c>Byte</c> is in the fire corpus, so the
-    /// property is still asserted; it is asserted of the lexer.
+    /// Both sides are READ. The host type comes from the dogfooded ABI table
+    /// (<c>TypeMappingPolicy.CsType</c>, the single owner of what a Trulic
+    /// scalar lowers to) and the limits from that CLR type itself, so there is
+    /// no second name list to drift from <c>ClassOfType</c>'s;
+    /// <c>BuiltInScalarClassTests</c> asserts the two agree on which built-ins
+    /// are numeric.
+    /// </para>
+    /// <para>
+    /// An integral literal is compared as a <see cref="BigInteger"/> — the
+    /// values that matter are exactly the ones no fixed width holds — and a
+    /// fractional one by asking <c>decimal</c> whether it can parse the
+    /// spelling, which is the only instrument that agrees with Roslyn at the
+    /// boundary: <c>79228162514264337593543950335.9</c> is three digits inside
+    /// <c>decimal.MaxValue</c> and still unrepresentable.
+    /// </para>
+    /// <para>
+    /// A hexadecimal literal over a fractional subject is compared as an
+    /// integer, not handed to <c>decimal.TryParse</c>, which cannot read
+    /// <c>0x</c>.
+    /// </para>
+    /// <para>
+    /// GAP: an integer literal that decimal CAN hold but whose emitted form
+    /// exceeds <c>ulong</c> (<c>20000000000000000000</c>) is left alone here and
+    /// is CS1021 in the output — the emitter chooses an integer literal's suffix
+    /// from its own magnitude rather than the target's, tracked as #676.
+    /// Refusing it would be a false positive on a representable value.
     /// </para>
     /// </summary>
-    private static BigInteger? LiteralPatternValue(AstNode pattern)
+    private static bool LiteralOutsideHostRange(string terminal, AstNode pattern, out string range)
     {
+        range = string.Empty;
+        var described = string.Empty;
+
         var node = pattern;
         var negative = false;
         if (node is UnaryExpr { Operator: "-" or "+" } u && u.Operand is LiteralExpr)
@@ -1925,31 +1863,76 @@ public static class TransitionAnalyzer
             node = u.Operand;
         }
 
-        if (node is not LiteralExpr lit)
-            return null;
+        if (node is not LiteralExpr lit || lit.RawValue is not { Length: > 0 } raw)
+            return false;
 
-        if (lit.RawValue is not { Length: > 0 } raw)
-            return null;
+        switch (CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(terminal))
+        {
+            case "Byte":
+            {
+                var outside = OutsideIntegerBounds(byte.MinValue, byte.MaxValue);
+                range = described;
+                return outside;
+            }
+            case "int":
+            {
+                var outside = OutsideIntegerBounds(int.MinValue, int.MaxValue);
+                range = described;
+                return outside;
+            }
+            case "long":
+            {
+                var outside = OutsideIntegerBounds(long.MinValue, long.MaxValue);
+                range = described;
+                return outside;
+            }
+            case "decimal":
+                described = $"{decimal.MinValue} to {decimal.MaxValue}";
+                range = described;
+                // The sign is not passed on: decimal's range is symmetric, so it
+                // cannot change representability. It is load-bearing only on
+                // the integral branch, whose bounds are not (long.MinValue has
+                // no positive twin).
+                return lit.Kind == LiteralKind.Decimal
+                    ? !decimal.TryParse(
+                        raw, NumberStyles.Number, CultureInfo.InvariantCulture, out _)
+                    : OutsideIntegerBounds(
+                        new BigInteger(decimal.MinValue), new BigInteger(decimal.MaxValue));
+            default:
+                return false;
+        }
 
+        bool OutsideIntegerBounds(BigInteger lo, BigInteger hi)
+        {
+            if (described.Length == 0)
+                described = $"{lo} to {hi}";
+            if (IntegerLiteralValue(lit, negative, raw) is not { } value)
+                return false;
+            return value < lo || value > hi;
+        }
+    }
+
+    /// <summary>
+    /// The integer a decimal or hexadecimal literal spelling denotes, or null
+    /// when the kind is neither. Digit separators are the lexer's to remove and
+    /// it removes them, so no spelling reaching here carries one.
+    /// </summary>
+    private static BigInteger? IntegerLiteralValue(LiteralExpr lit, bool negative, string raw)
+    {
         BigInteger value;
         if (lit.Kind == LiteralKind.HexByte)
         {
-            if (!raw.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
-                return null;
-            // A leading zero keeps BigInteger's hex parse UNSIGNED: without it
+            // The leading zero keeps BigInteger's hex parse UNSIGNED: without it
             // `0xFF` reads as -1 and every hex literal with a high top bit
             // reports out of range.
-            if (!BigInteger.TryParse(
-                    "0" + raw.Substring(2),
-                    NumberStyles.HexNumber,
-                    CultureInfo.InvariantCulture,
-                    out value))
+            if (!raw.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                || !BigInteger.TryParse(
+                    "0" + raw.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value))
                 return null;
         }
         else if (lit.Kind == LiteralKind.Integer)
         {
-            if (!BigInteger.TryParse(
-                    raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
+            if (!BigInteger.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
                 return null;
         }
         else
@@ -1998,15 +1981,13 @@ public static class TransitionAnalyzer
     /// reporting one defect twice in two vocabularies.
     /// </para>
     /// <para>
-    /// "Any diagnostic" is WIDER than the totality rules, deliberately and
-    /// beyond them: the reachability and collision codes suppress it too. An arm
-    /// set with a dead arm (TRULIC2049), a duplicate variant (TRULIC2086) or
-    /// colliding literals (TRULIC2087) is one the author must edit anyway, and
-    /// the edit may well close the match — stacking a totality warning on top
-    /// reports one repair as two defects. Measured: <c>match s { "a"  "a" }</c>
-    /// over an open <c>String</c> domain reports TRULIC2087 alone. Three
-    /// surfaces described this as a four-code list and were wrong (Codex,
-    /// PR #673).
+    /// "Any diagnostic" is WIDER than the totality rules, deliberately: the
+    /// reachability and collision codes suppress it too. An arm set with a dead
+    /// arm (TRULIC2049), a duplicate variant (TRULIC2086) or colliding literals
+    /// (TRULIC2087) is one the author must edit anyway, and the edit may close
+    /// the match — stacking a totality warning on top reports one repair as two
+    /// defects. Pinned by
+    /// <c>ValueMatchExhaustivenessTests.AReachabilityOrCollisionCode_AlsoSuppressesTheResidual</c>.
     /// </para>
     /// <para>
     /// SCOPE is the same positive typing TRULIC2097 requires: a subject the
@@ -2032,10 +2013,7 @@ public static class TransitionAnalyzer
         // ask the owner BEFORE paying for resolution — the same shortcut
         // CheckGuardedArmTotality takes, and sound for the same reason: the
         // owner's answer is monotone in what it is told, so withholding the
-        // domain can only turn a `true` into a `false`, never the reverse. This
-        // is what keeps the `_`-terminated fast path intact END TO END; the
-        // eager force that stood at CheckMatchRules' wildcard return spent it
-        // for every wildcard-closed match with no literal arm (Copilot, PR #673).
+        // domain can only turn a `true` into a `false`, never the reverse.
         if (MatchArmSubsumption.ClosedByUnguardedArms(match, null, subjectIsBoolean: false))
             return;
 
@@ -2084,25 +2062,17 @@ public static class TransitionAnalyzer
     /// </para>
     /// <para>
     /// <paramref name="TerminalIsBuiltIn"/> travels beside the name because the
-    /// name alone is a SPELLING, and both consumers above read it as an
-    /// identity. <c>shape Money { X: Integer }</c> shadows the built-in and ends
-    /// the chain at the terminal <c>Money</c>; without this flag the scalar
-    /// table answers <c>Fractional</c>, TRULIC2101 accepts a numeric literal
-    /// arm over a SHAPE, and TRULIC2102 reports "specific values of Money" for a
-    /// domain that has no values in that sense (Codex, PR #673). Only the
-    /// resolver knows — a declaration shadows a same-named built-in, and in a
-    /// foreign scope the answer belongs to that module.
+    /// name alone is a SPELLING and both consumers read it as an identity. Only
+    /// the resolver can tell them apart: a declaration shadows a same-named
+    /// built-in, and in a foreign scope the answer belongs to that module.
     /// </para>
     /// <para>
-    /// <paramref name="IsBoolean"/> is deliberately NOT gated on it, and the
-    /// asymmetry is a choice rather than an oversight. It feeds only
-    /// <see cref="MatchArmSubsumption.ClosedByUnguardedArms"/>, so gating it
-    /// would make <c>shape Boolean</c>'s <c>true</c>/<c>false</c> arms stop
-    /// closing a match and fire TRULIC2097 — a NON-OVERRIDABLE error — on a
-    /// program that already cannot compile for an unrelated reason (#661's
-    /// shadowed-name gap). Ungated it is a false negative on that same program.
-    /// Between a false negative and an unsuppressable false positive on
-    /// uncompilable code, this takes the former; moving it belongs to #661.
+    /// <paramref name="IsBoolean"/> is deliberately NOT gated on it. It feeds
+    /// only <see cref="MatchArmSubsumption.ClosedByUnguardedArms"/>, so gating
+    /// it would stop <c>shape Boolean</c>'s <c>true</c>/<c>false</c> arms
+    /// closing a match and fire TRULIC2097 — a non-overridable error — on a
+    /// program that already cannot compile (#661). Ungated it is a false
+    /// negative on that same program, which is the cheaper way to be wrong.
     /// </para>
     /// </summary>
     private sealed record SubjectDomain(
@@ -2111,9 +2081,8 @@ public static class TransitionAnalyzer
         string? TerminalTypeName = null,
         bool TerminalIsBuiltIn = false)
     {
-        /// <summary>The non-union domain, or null when the subject is a union.
-        /// <paramref name="terminalIsBuiltIn"/> is the resolver's answer, never
-        /// a re-derivation from the spelling.</summary>
+        /// <summary>The non-union domain. <paramref name="terminalIsBuiltIn"/>
+        /// is the resolver's answer, never re-derived from the spelling.</summary>
         public static SubjectDomain Terminal(string? terminalTypeName, bool terminalIsBuiltIn) =>
             new(VariantNames: null,
                 IsBoolean: string.Equals(terminalTypeName, "Boolean", StringComparison.Ordinal),
@@ -2269,10 +2238,9 @@ public static class TransitionAnalyzer
                 aliasedDomain.EffectiveVariants.Select(v => v.Name).ToList());
         }
 
-        // The single-table path reads the same provenance from the entry it
-        // already resolved: SymbolTable.ResolveType synthesises a BuiltInMarker
-        // only when NOTHING declares the name, so a shadowing shape arrives here
-        // as its own declaration and is reported as one.
+        // Same provenance, read from the entry already resolved: ResolveType
+        // synthesises a BuiltInMarker only when NOTHING declares the name, so a
+        // shadowing declaration arrives as itself.
         return SubjectDomain.Terminal(baseName, entry.Declaration is BuiltInMarker);
     }
 

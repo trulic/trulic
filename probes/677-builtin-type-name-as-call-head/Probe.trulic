@@ -8,8 +8,7 @@ module Probe.BuiltinTypeNameAsCallHead
 // BuiltInMarker for any built-in name, so the two are indistinguishable at
 // that call site.
 //
-// Found while auditing #673's grid samples: `Date("2026-01-01")` appears in
-// several fixtures as though it were a Date literal. It is not — it is a call
+// `Date("2026-01-01")` reads like a Date literal and is not one: it is a call
 // to a function nothing declares.
 pure Today(): Date
   verify "the constructor" {

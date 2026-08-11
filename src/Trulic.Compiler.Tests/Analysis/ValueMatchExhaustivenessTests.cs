@@ -419,13 +419,12 @@ public class ValueMatchExhaustivenessTests
     }
 
     [Theory]
-    // #673 review (Codex P1). An arm codegen DROPS has no emitted pattern to be
-    // ill-typed, so refusing it spends a non-overridable error on something that
-    // does not exist in the output — measured, both of these compile clean while
-    // the first revision reported TRULIC2101 on them. The scope is the emission
-    // boundary (`MatchArmSubsumption.LiveArms`), which drops more than the
-    // wildcard: the second row is past the BOOLEAN closer, and reading the
-    // diagnostic boundary (`ReachablePrefix`) would have left it over-firing.
+    // An arm codegen DROPS has no emitted pattern to be ill-typed, so refusing
+    // it would spend a non-overridable error on something the output does not
+    // contain — both of these compile clean. The scope is the emission boundary
+    // (`MatchArmSubsumption.LiveArms`), which drops more than the wildcard: the
+    // second row is past the BOOLEAN closer, which the diagnostic boundary
+    // (`ReachablePrefix`) does not reach.
     [InlineData("n: Integer", "n", "_ => 2\n    true => 1")]
     [InlineData("b: Boolean", "b", "true => 1\n    false => 2\n    \"a\" => 3")]
     public void DeadArm_IsNotTypeChecked(string param, string subject, string arms)
@@ -468,14 +467,14 @@ public class ValueMatchExhaustivenessTests
     }
 
     // -----------------------------------------------------------------------
-    // Width, not just class (#673 review, Codex P1)
+    // Representability, not just class
     // -----------------------------------------------------------------------
 
     [Theory]
-    // Integral-over-Integral is unconditionally Compatible — the CLASSES agree —
-    // and that was harmless while the integral subjects were Integer/Int64/Int32.
-    // Classifying `Byte` made width live: every row here is CS0031 or CS0266 in
-    // the emitted switch (measured), and every one passed analysis before.
+    // The classes agree on every row here — both numeric — and the subject's
+    // host type still cannot hold the value. Each is a Roslyn error in the
+    // emitted switch: CS0031/CS0266 for the integral widths, CS0594 for
+    // decimal's.
     [InlineData("Byte", "256")]
     [InlineData("Byte", "-1")]
     [InlineData("Byte", "1000000")]
@@ -493,7 +492,15 @@ public class ValueMatchExhaustivenessTests
     [InlineData("Integer", "9223372036854775808")]
     [InlineData("Integer", "-9223372036854775809")]
     [InlineData("Integer", "0xFFFFFFFFFFFFFFFF")]
-    public void IntegralLiteralOutsideTheSubjectsWidth_Fires(string subjectType, string literal)
+    // Decimal's bound is representability, not a digit count:
+    // 79228162514264337593543950335.9 is inside MaxValue's leading digits and
+    // still unrepresentable, so a check that compared magnitudes would pass it.
+    [InlineData("Decimal", "79228162514264337593543950336.0")]
+    [InlineData("Decimal", "-79228162514264337593543950336.0")]
+    [InlineData("Decimal", "79228162514264337593543950335.9")]
+    [InlineData("Decimal", "792281625142643375935439503350000.0")]
+    [InlineData("Decimal", "79228162514264337593543950336")]
+    public void NumericLiteralOutsideTheSubjectsHostRange_Fires(string subjectType, string literal)
     {
         var diag = Assert.Single(TypeMismatches($$"""
             module Test.Value
@@ -507,7 +514,7 @@ public class ValueMatchExhaustivenessTests
 
         // Names the value, the type and the range, so the author can act.
         Assert.Contains(subjectType, diag.Message, StringComparison.Ordinal);
-        Assert.Contains("whose values run", diag.Message, StringComparison.Ordinal);
+        Assert.Contains("and holds", diag.Message, StringComparison.Ordinal);
         Assert.Equal(DiagnosticSeverity.Error, diag.Severity);
     }
 
@@ -524,11 +531,18 @@ public class ValueMatchExhaustivenessTests
     [InlineData("Int32", "0xFF_FF")]
     [InlineData("Int64", "9223372036854775807")]
     [InlineData("Integer", "-9223372036854775807")]
-    // A Fractional subject has no width to overflow: 2^63 as a decimal constant
-    // pattern compiles, so the check must not reach it.
+    // An integral literal well inside decimal's range, so the integral widths'
+    // bounds must not be the ones consulted for a Fractional subject.
     [InlineData("Decimal", "9223372036854775808")]
     [InlineData("Money", "9223372036854775808")]
-    public void IntegralLiteralInsideTheSubjectsWidth_IsSilent(string subjectType, string literal)
+    // Decimal's own boundary, and the small-scale value that rounds rather than
+    // overflows — both compile.
+    [InlineData("Decimal", "79228162514264337593543950335.0")]
+    [InlineData("Decimal", "-79228162514264337593543950335.0")]
+    [InlineData("Decimal", "0.00000000000000000000000000001")]
+    [InlineData("Decimal", "1.5")]
+    [InlineData("Decimal", "0xFF")]
+    public void NumericLiteralInsideTheSubjectsHostRange_IsSilent(string subjectType, string literal)
     {
         Assert.Empty(TypeMismatches($$"""
             module Test.Value
@@ -575,14 +589,13 @@ public class ValueMatchExhaustivenessTests
     }
 
     // -----------------------------------------------------------------------
-    // What suppresses the residual (#673 review, Codex P3)
+    // What suppresses the residual
     // -----------------------------------------------------------------------
 
     [Theory]
     // The suppression is "any diagnostic for this match", not "any totality
-    // diagnostic" — three surfaces described it as the four totality codes.
-    // Each of these is an OPEN domain with nothing closing it, so TRULIC2102
-    // would fire on its own; the reachability/collision code takes precedence.
+    // diagnostic". Each of these is an OPEN domain with nothing closing it, so
+    // TRULIC2102 would fire on its own; the collision code takes precedence.
     // TRULIC2087's own domain is String and Decimal literals, so those are the
     // two collision rows there are; an INTEGER collision is not refused and the
     // residual does fire, which the control below asserts rather than leaving
@@ -643,18 +656,17 @@ public class ValueMatchExhaustivenessTests
     }
 
     // -----------------------------------------------------------------------
-    // A name is not an identity (#673 review, Codex P1)
+    // A name is not an identity
     // -----------------------------------------------------------------------
 
     [Theory]
     // A module may declare any built-in name, and the declaration shadows the
-    // built-in everywhere else. Classifying the terminal by its SPELLING gave a
-    // shape the built-in's scalar class: `shape Money` was read as the
-    // Real-sorted built-in and its numeric literal arms accepted, `shape Date`
-    // was refused with advice about a domain it does not have. Both rules now
-    // decline, because the resolver — not the spelling — says what the name
-    // denotes. (The emitted C# is still CS0029: that is #661's shadowed-name
-    // gap, which this rule never owned.)
+    // built-in everywhere else. Read by SPELLING, `shape Money` takes the
+    // Real-sorted built-in's class and accepts numeric literal arms, and
+    // `shape Date` is refused with advice about a domain it does not have. Both
+    // rules decline instead, because the resolver says what the name denotes.
+    // The emitted C# is still CS0029 — #661's shadowed-name gap, never this
+    // rule's.
     [InlineData("shape Money { X: Integer }", "Money", "1")]
     [InlineData("shape Money { X: Integer }", "Money", "\"a\"")]
     [InlineData("shape Date { X: Integer }", "Date", "1")]
@@ -694,13 +706,12 @@ public class ValueMatchExhaustivenessTests
     }
 
     [Theory]
-    // THE FOREIGN SCOPE, which is the only place the answer cannot be
-    // re-derived: `App` imports the alias `M` alone, so its own table has never
-    // heard of `Money` and cannot say whether that name is a declaration or the
-    // built-in. The walk continues in `Lib`, where it is one or the other, and
-    // reports which. Committed because mutating that branch to always answer
-    // "built-in" scored ZERO red until this test existed — every other fixture
-    // resolves the terminal at home.
+    // THE FOREIGN SCOPE, the only place the answer cannot be re-derived: `App`
+    // imports the alias `M` alone, so its own table has never heard of `Money`
+    // and cannot say whether that name is a declaration or the built-in. The
+    // walk continues in `Lib`, where it is one or the other, and reports which.
+    // Every other fixture resolves its terminal at home, so this is the only
+    // one that exercises that branch.
     [InlineData("shape Money { X: Integer }", false)]
     [InlineData("", true)]
     public void ForeignScopeDecides_WhetherAShadowedNameIsTheBuiltIn(
@@ -733,10 +744,10 @@ public class ValueMatchExhaustivenessTests
     }
 
     [Theory]
-    // THE OTHER SHADOWING SHAPE, and the half the old note measured: an ALIAS
-    // over a built-in has a chain, and it is walked to a terminal that really is
-    // the built-in. Classifying THAT is correct, so these must still fire —
-    // otherwise the decline above was a blunt "any shadowed name is skipped".
+    // THE OTHER SHADOWING SHAPE: an ALIAS over a built-in has a chain, walked to
+    // a terminal that really is the built-in. Classifying THAT is correct, so
+    // these must still fire — otherwise the decline above would be a blunt "any
+    // shadowed name is skipped".
     [InlineData("type Money: String", "Money", "1")]
     [InlineData("type Boolean: Integer", "Boolean", "\"a\"")]
     [InlineData("type Date: Integer", "Date", "true")]
@@ -847,14 +858,13 @@ public class ValueMatchExhaustivenessTests
     }
 
     // -----------------------------------------------------------------------
-    // The hexadecimal literal kind (#673 review, Codex P1)
+    // The hexadecimal literal kind
     // -----------------------------------------------------------------------
 
     [Theory]
-    // `0xFF` parses in pattern position as LiteralKind.HexByte and the emitter
-    // lowers it to the C# literal `0xFF`. Classifying it Unclassified made the
-    // rule decline on exactly the arms it exists for: each of these reached
-    // Roslyn as CS0029 over generated C# (measured at 8c910b1).
+    // `0xFF` parses in pattern position as LiteralKind.HexByte and lowers to the
+    // C# literal `0xFF`, so it fits exactly where an Integer literal does. Each
+    // of these is CS0029 in the emitted switch.
     [InlineData("Boolean")]
     [InlineData("String")]
     [InlineData("Bytes")]
@@ -894,14 +904,13 @@ public class ValueMatchExhaustivenessTests
     }
 
     // -----------------------------------------------------------------------
-    // The subject vocabulary, name by name (#673 review, Codex P1)
+    // The subject vocabulary, name by name
     // -----------------------------------------------------------------------
 
     [Theory]
-    // The built-ins the first revision left falling through `_ => Unclassified`
-    // and that now carry a row. `Byte` is one letter from `Bytes` and a
-    // different class; `Money` is Real-sorted; `Duration` has a lowering with
-    // no literal spelling, so it joins the Opaque family.
+    // `Byte` is one letter from `Bytes` and a different class; `Money` is
+    // Real-sorted; `Duration` has a lowering with no literal spelling, so it
+    // joins the Opaque family.
     [InlineData("Byte", "true")]
     [InlineData("Byte", "\"a\"")]
     [InlineData("Money", "\"a\"")]
@@ -942,11 +951,10 @@ public class ValueMatchExhaustivenessTests
 
     [Theory]
     // The DECLINED built-ins, asserted as declines rather than left to chance.
-    // None of them has a row in the emitter's scalar ABI — each emits as an
-    // undeclared C# name (measured: CS0246) — so nothing determines whether a
-    // literal could ever match, and a non-overridable error would be spent on
-    // invented semantics. `BuiltInScalarClassTests` is what keeps this list
-    // and the policy's from drifting apart.
+    // None has a row in the emitter's scalar ABI — each emits as an undeclared
+    // C# name (#675) — so nothing determines whether a literal could match, and
+    // a non-overridable error would be spent on invented semantics.
+    // `BuiltInScalarClassTests` keeps this list and the policy's together.
     [InlineData("Quantity")]
     [InlineData("Sku")]
     [InlineData("Email")]
@@ -971,8 +979,8 @@ public class ValueMatchExhaustivenessTests
     [Fact]
     public void ByteSubject_UnclosedLiteralMatch_ProducesTRULIC2102()
     {
-        // The other half of the same fall-through: with `Byte` unclassified,
-        // the residual declined too, and the run-time throw went unreported.
+        // The residual reads the same terminal, so an unclassified `Byte` would
+        // leave the run-time throw unreported here too.
         var diag = Assert.Single(Unclosed("""
             module Test.Value
             pure Pick(v: Byte): Integer {
@@ -986,18 +994,16 @@ public class ValueMatchExhaustivenessTests
     }
 
     // -----------------------------------------------------------------------
-    // The Opaque domain is REACHED (#673 review — the M9 disclosure, corrected)
+    // The Opaque domain is REACHED
     // -----------------------------------------------------------------------
 
     [Fact]
     public void OpaqueSubject_UnclosedMatch_IsOwnedByTheRule()
     {
-        // The M9 mutation ("an Opaque subject is no longer closable by
-        // wildcard") was disclosed as unpinnable on the grounds that such a
-        // match can carry only a wildcard or a comparison pattern. Both halves
-        // are false: a literal arm is spellable (TRULIC2101 refuses it, which
-        // is what keeps it off THIS rule's path) and a bare-identifier arm is
-        // spellable and lands here. The emitted switch for this exact source
+        // An Opaque subject can carry more than a wildcard or a comparison
+        // pattern: a literal arm is spellable (TRULIC2101 refuses it first,
+        // which is what keeps it off this rule's path) and a bare-identifier
+        // arm is spellable and lands here. The emitted switch for this source
         // ends `_ => throw new InvalidOperationException("Non-exhaustive
         // match")`, so the warning describes a real throw.
         var diag = Assert.Single(Unclosed("""
@@ -1033,17 +1039,17 @@ public class ValueMatchExhaustivenessTests
     }
 
     // -----------------------------------------------------------------------
-    // What makes the `_`-terminated fast path safe (#673 review, Copilot)
+    // What makes the `_`-terminated fast path safe
     // -----------------------------------------------------------------------
 
     [Fact]
     public void LiteralTyping_StillFires_WhenAnUnguardedWildcardClosesTheMatch()
     {
-        // CheckMatchRules no longer forces domain resolution on the wildcard
-        // path, and the residual asks the totality owner before forcing. Both
-        // are only safe because TRULIC2101 resolves the domain ITSELF, on both
-        // sides of that return — #642's own repro has a wildcard. If the
-        // laziness ever swallowed the literal check, this goes red.
+        // Neither CheckMatchRules nor the residual forces domain resolution on
+        // the wildcard path. That is only safe because TRULIC2101 resolves the
+        // domain ITSELF, on both sides of that return — #642's own repro has a
+        // wildcard. If the laziness ever swallowed the literal check, this goes
+        // red.
         Assert.Equal(2, TypeMismatches("""
             module Test.Value
             pure Pick(n: Integer): Integer {

@@ -17,13 +17,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// emitter lowers — a constant pattern of the wrong type is CS0029 — so the two
 /// answers must agree, cell for cell.
 /// <para>
-/// This grid asserts the BICONDITIONAL over the two axes, and neither side is
-/// an expectation table: the analyzer supplies one answer and Roslyn the other.
-/// A false positive (refusing a cell Roslyn accepts) and a false negative
-/// (passing a cell Roslyn rejects) both fail here, which is what a
-/// hand-enumerated cell list cannot do — #673's review found the hexadecimal
-/// literal kind declining on four subject types, every one of them CS0029, and
-/// no committed test could see it because <c>0xFF</c> was in nobody's list.
+/// This grid asserts the BICONDITIONAL over its axes, and neither side is an
+/// expectation table: the analyzer supplies one answer and Roslyn the other. A
+/// false positive (refusing a cell Roslyn accepts) and a false negative
+/// (passing one Roslyn rejects) both fail here, which is what a hand-enumerated
+/// cell list cannot do — a literal kind nobody thought to list is exactly what
+/// such a list misses.
 /// </para>
 /// <para>
 /// The subject axis is the built-in scalars that have a row in
@@ -51,31 +50,19 @@ public class LiteralPatternTypingGridTests
     /// The built-in scalars with a C# lowering, and a value of each for the
     /// verify row so every fixture is a program the pipeline would run.
     /// <para>
-    /// The <c>Bytes</c> sample was <c>0xFF</c> until #673 round 4 (Copilot, in
-    /// the suppressed section). A hex literal is an INTEGER — this PR measured
-    /// that and corrected §3.1's claim to the contrary — so the fixture carried
-    /// a value its own column proved ill-typed. It could not contaminate the
-    /// measurement (see
-    /// <see cref="TheSampleValue_CannotInfluenceTheMeasurement"/>, which is now
-    /// asserted rather than assumed), but a test fixture asserting something
-    /// this PR disproved is exactly the class of claim the round has been
-    /// retiring.
+    /// A sample must be a value of its column's type: a hex literal is an
+    /// INTEGER, so <c>0xFF</c> is not a <c>Bytes</c> value and does not belong
+    /// here even though it cannot move the measurement
+    /// (<see cref="TheSampleValue_CannotInfluenceTheMeasurement"/>).
     /// </para>
     /// <para>
-    /// THE OTHER SAMPLES ARE NOT AUDITABLE BY EMIT-COMPILING THEM, and the
-    /// reason is worth recording so the next reader does not try. Measured:
-    /// <c>Date("2026-01-01")</c>, <c>Time(…)</c> and <c>Uuid(…)</c> in a
-    /// <c>return</c> position emit CS0103 and <c>DateTime(…)</c> emits CS1955 —
-    /// a call whose head is a built-in TYPE NAME passes analysis and is emitted
-    /// verbatim, because <c>UndefinedReferenceAnalyzer</c> cannot tell an alias
-    /// constructor (<c>Quantity(5)</c>, legal) from a built-in that has none.
-    /// That is <b>#677</b>, general and not an artifact of this harness — both
-    /// emit paths agree — and it means those spellings are calls to nothing,
-    /// not literals. A "every sample must emit-compile" gate would therefore
-    /// fail for a reason that has nothing to do with whether the sample is a
-    /// well-typed value of its column. The differential below answers the
-    /// question this grid actually needs — can the sample move the answer —
-    /// uniformly, without needing each sample independently vouched for.
+    /// The samples are NOT auditable by emit-compiling them, and the reason is
+    /// worth recording so the next reader does not try: <c>Date("2026-01-01")</c>
+    /// and its siblings are calls whose head is a built-in TYPE NAME, which
+    /// analysis accepts and the emitter lowers verbatim (<b>#677</b>). Such a
+    /// gate would fail for a reason unrelated to whether the sample is a
+    /// well-typed value. The differential below answers the question this grid
+    /// actually needs — can the sample move the answer — uniformly.
     /// </para>
     /// </summary>
     private static readonly (string Type, string Sample)[] Subjects =
@@ -175,14 +162,11 @@ public class LiteralPatternTypingGridTests
 
 
     /// <summary>
-    /// THE SAME GRID WITH THE ARMS SWAPPED — the axis the first revision was
-    /// missing. Every cell above puts the literal BEFORE the wildcard, so every
-    /// arm is live and the question "does the rule respect the emission
-    /// boundary" could not be asked. Here the literal follows an unguarded
-    /// wildcard: codegen drops it (<c>MatchArmSubsumption.LiveArms</c>), so
-    /// Roslyn is clean in all 60 cells and the biconditional demands silence.
-    /// Before the fix, 48 of them reported a non-overridable TRULIC2101 on a
-    /// pattern the output does not contain (Codex, PR #673).
+    /// THE SAME GRID WITH THE ARMS SWAPPED. Every cell above puts the literal
+    /// BEFORE the wildcard, so every arm is live and "does the rule respect the
+    /// emission boundary" cannot be asked. Here the literal follows an unguarded
+    /// wildcard, so codegen drops it (<c>MatchArmSubsumption.LiveArms</c>),
+    /// Roslyn is clean in all 60 cells, and the biconditional demands silence.
     /// </summary>
     [Theory]
     [MemberData(nameof(Cells))]
@@ -230,19 +214,13 @@ public class LiteralPatternTypingGridTests
     }
 
     /// <summary>
-    /// The provenance axis is NOT expressible as this biconditional, and saying
-    /// why is the point. A module may declare any built-in name
-    /// (<c>shape Money { X: Integer }</c>); the declaration shadows the built-in,
-    /// so the scalar table must decline — but the emitted C# still switches a
-    /// <c>Money</c> shape against a constant and Roslyn still reports CS0029.
-    /// Analyzer silent, Roslyn erroring: the biconditional is knowingly false
-    /// there, and that residual belongs to #661's shadowed-name gap, not to
-    /// TRULIC2101.
-    /// <para>
-    /// So the axis is pinned by its own claim instead: the analyzer must be
-    /// SILENT on every shadowing declaration, and the Roslyn error must still be
-    /// the CS0029 that #661 owns rather than something this rule introduced.
-    /// </para>
+    /// The provenance axis is NOT expressible as the biconditional, and saying
+    /// why is the point. A declaration shadowing a built-in
+    /// (<c>shape Money { X: Integer }</c>) must be declined by the scalar table,
+    /// but the emitted C# still switches a <c>Money</c> shape against a constant
+    /// and Roslyn still reports CS0029 — analyzer silent, Roslyn erroring. That
+    /// residual is #661's, not TRULIC2101's, so the axis is pinned by its own
+    /// claim instead: silence on every shadowing declaration.
     /// </summary>
     [Theory]
     [MemberData(nameof(ShadowingCells))]
@@ -278,24 +256,22 @@ public class LiteralPatternTypingGridTests
     }
 
     /// <summary>
-    /// THE RANGE DIMENSION. Every cell above uses an in-range value, so no cell
-    /// could ask whether an integral literal FITS its subject — the classes
-    /// agree for every integral pair, and that was harmless until `Byte` joined
-    /// the vocabulary (Codex, PR #673).
+    /// THE RANGE DIMENSION. The other axes use in-range values throughout, so
+    /// none of them can ask whether a numeric literal FITS its subject — the
+    /// classes agree for every numeric pair.
     /// <para>
-    /// The axis is derived from each integral subject's own lowering: `Lo+1`,
-    /// `Hi`, `Hi+1`, `Lo-1`, plus a hexadecimal spelling of an over-wide value
-    /// and a digit-separated in-range one. The biconditional holds on all of
-    /// them.
+    /// Boundary values per subject, read from its own lowering: `Lo-1`, `Lo+1`,
+    /// `Hi`, `Hi+1`, plus a hexadecimal spelling and a digit-separated one.
     /// </para>
     /// <para>
-    /// THE SUB-CUBE THIS DOES NOT COVER, stated rather than dropped: the exact
-    /// `Lo` of a signed width. `-2147483648` is IN range, so the analyzer is
-    /// correctly silent, but the emitted `checked(-(2147483648))` is CS0266 —
-    /// a negative-literal lowering defect that is not match-specific (a
-    /// `return` and a `let` fail identically) and is filed as <b>#676</b> with
-    /// `probes/676-negative-minvalue-literal`. Including the cell here would
-    /// assert #676's bug as this rule's contract.
+    /// SUB-CUBES NOT COVERED, named rather than dropped, both belonging to
+    /// <b>#676</b> — the emitter picks an integer literal's suffix from its own
+    /// magnitude rather than the target's:
+    /// the exact `Lo` of a signed width (`-2147483648` is in range and emits
+    /// CS0266), and an integer literal decimal can hold whose emitted form
+    /// exceeds `ulong` (`20000000000000000000`, CS1021). The analyzer is
+    /// correctly silent on both; asserting them here would make #676's bug this
+    /// rule's contract.
     /// </para>
     /// </summary>
     [Theory]
@@ -321,11 +297,25 @@ public class LiteralPatternTypingGridTests
     [InlineData("Integer", "9223372036854775808", true)]
     [InlineData("Integer", "-9223372036854775809", true)]
     [InlineData("Integer", "0xFFFFFFFFFFFFFFFF", true)]
-    // A Fractional subject has no width to overflow, so the same value that
-    // overflows Integer is legal here. Without this row the check could have
-    // been keyed on the literal alone and looked correct.
+    // Decimal is a BOUND, not an exemption. An in-range Decimal row alone is a
+    // control for "the check is not keyed on the literal", which is a real
+    // question — but it exercises only the silent side and so cannot see a
+    // missing bound. These are decimal's own boundary values, and the .9 row is
+    // the one a magnitude comparison would pass: three digits inside MaxValue's
+    // leading digits and still unrepresentable.
     [InlineData("Decimal", "9223372036854775808", false)]
-    public void AnIntegralLiteralsRange_AgreesWithRoslyn(
+    [InlineData("Decimal", "1.5", false)]
+    [InlineData("Decimal", "-1.5", false)]
+    [InlineData("Decimal", "0.00000000000000000000000000001", false)]
+    [InlineData("Decimal", "79228162514264337593543950335.0", false)]
+    [InlineData("Decimal", "-79228162514264337593543950335.0", false)]
+    [InlineData("Decimal", "79228162514264337593543950335.9", true)]
+    [InlineData("Decimal", "79228162514264337593543950336.0", true)]
+    [InlineData("Decimal", "-79228162514264337593543950336.0", true)]
+    [InlineData("Decimal", "792281625142643375935439503350000.0", true)]
+    [InlineData("Decimal", "79228162514264337593543950336", true)]
+    [InlineData("Decimal", "0xFF", false)]
+    public void ANumericLiteralsRange_AgreesWithRoslyn(
         string subjectType, string literal, bool expectedRefused)
     {
         var source = $$"""
@@ -355,8 +345,8 @@ public class LiteralPatternTypingGridTests
     }
 
     [Theory]
-    // #676's cell, asserted as it IS rather than as it should be, so the day it
-    // is fixed this fails and points at the grid row waiting for it.
+    // #676's cells, asserted as they ARE rather than as they should be, so the
+    // day it is fixed this fails and points at the grid rows waiting for them.
     [InlineData("Int32", "-2147483648", "CS0266")]
     [InlineData("Int64", "-9223372036854775808", "CS0023")]
     public void TheExactMinimumOfASignedWidth_IsInRangeAndStillMisEmitted(
@@ -383,19 +373,18 @@ public class LiteralPatternTypingGridTests
 
     /// <summary>
     /// The instrument's own provenance. Every cell asks "does Roslyn error?",
-    /// so the answer is only about the pattern if nothing ELSE in the fixture
+    /// so the answer is about the pattern only if nothing ELSE in the fixture
     /// can produce an error — and the fixture carries one other author-supplied
-    /// value, the <c>verify</c> row's sample.
+    /// value, the <c>verify</c> row's sample. It cannot, because
+    /// <c>CSharpEmitter.Emit</c> emits the functions file alone and a verify
+    /// row's value is lowered only into the verification manifest, which is not
+    /// compiled here.
     /// <para>
-    /// Measured today: it cannot, because <c>CSharpEmitter.Emit</c> emits the
-    /// functions file alone and the verification manifest — the only place a
-    /// verify row's value is lowered — is not compiled here. That is a property
-    /// of the harness, not of the samples, and it was holding this gate up
-    /// silently. Asserted by DIFFERENCE rather than by reading the emitter:
-    /// each subject's cell is measured with its real sample and with a
-    /// deliberately foreign one, and the Roslyn error set must be identical.
-    /// If the manifest ever joins the compilation, this fails and the sample
-    /// question is re-opened before a column can go quietly vacuous.
+    /// That is a property of the HARNESS, not of the samples, so it is asserted
+    /// by difference rather than read off the emitter: each cell is measured
+    /// with its real sample and with a foreign one, and the Roslyn error sets
+    /// must match. If the manifest ever joins the compilation this fails, and
+    /// the sample question re-opens before a column can go vacuously green.
     /// </para>
     /// </summary>
     [Theory]

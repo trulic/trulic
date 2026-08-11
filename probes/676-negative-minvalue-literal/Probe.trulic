@@ -1,7 +1,7 @@
 module Probe.NegativeMinValueLiteral
 
-// #676, found while adding TRULIC2101's range check (#673 round 4). A negative
-// integer literal lowers as `checked(-(<raw>))`, and C# types the bare operand
+// #676. A negative integer literal lowers as `checked(-(<raw>))`, and C# types
+// the bare operand
 // as the narrowest of int/uint/long that fits — so at the exact minimum of a
 // signed width the magnitude does not fit the signed type, freezes as uint (or
 // ulong), and negating it yields a wider constant the target cannot hold.

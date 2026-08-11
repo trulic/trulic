@@ -46,18 +46,15 @@ internal static class MatchArmSubsumption
     /// The same arm set, for a caller that has POSITIVELY typed the subject
     /// itself. Two determinations of one fact, unioned here exactly as
     /// <see cref="ClosedByUnguardedArms"/> unions them: the rewriter's
-    /// annotation, present on the tree the emitter lowers, and the caller's own
-    /// resolution, which is all the analyzer has before that rewrite runs.
-    /// Neither ever asserts "not Boolean", so the union is sound whenever either
-    /// answers.
+    /// annotation, present only on the tree the emitter lowers, and the
+    /// caller's own resolution, which is all an analyzer has before that
+    /// rewrite runs. Neither ever asserts "not Boolean", so the union is sound
+    /// whenever either answers — and without it the two entry points disagree
+    /// about which arms exist for <c>match b { true  false  "a" }</c>.
     /// <para>
-    /// Without it the two entry points disagree about which arms exist:
-    /// <c>match b { true  false  "a" }</c> drops its third arm at emit time and
-    /// kept it under the module-level analyzer, so a rule scoped to the emitted
-    /// arms reported an error on a pattern the output does not contain
-    /// (measured, #673 review). The private overload stays unioned-free because
-    /// <see cref="BooleanClosureUndetermined"/> asks it under BOTH typings
-    /// deliberately, to compute their difference.
+    /// <see cref="LiveArmsUnder"/> stays union-free because
+    /// <see cref="BooleanClosureUndetermined"/> asks it under BOTH typings, to
+    /// compute their difference.
     /// </para>
     /// </summary>
     public static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match, bool subjectIsBoolean)

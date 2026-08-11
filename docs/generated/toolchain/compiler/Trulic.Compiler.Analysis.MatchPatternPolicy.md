@@ -54,19 +54,17 @@ through rather than by being enumerated.
 Each row is READ from what the name lowers to, never taken from the
 name: Byte is Integral because CsType emits `Byte` and a numeric
 constant pattern against it compiles; Money is Fractional because
-SmtEncodingPolicy.SortFamily discharges it as Real and the binder's
-arithmetic widening treats it as a Real base; Duration is Opaque
-because its documented lowering (TimeSpan) has no literal spelling.
+SmtEncodingPolicy.SortFamily discharges it as Real; Duration is Opaque
+because its lowering (TimeSpan) has no literal spelling. Note Bytes
+(byte[]) and Byte (the 8-bit scalar) are one letter apart and a
+different class.
 
-The built-ins DELIBERATELY DECLINED, each for a stated reason —
-Quantity, Sku, Email, Weight, Length and Volume have no row in
-CsType, so they emit as an undeclared C# name (measured: CS0246) and
-nothing determines whether a literal could ever match one; ExternFault
-is an error record with fields, not a scalar. Declining costs a
-diagnostic on a program that cannot compile anyway, where guessing a
-class would spend a non-overridable error on invented semantics.
-Note Bytes (byte[]) is classified while Byte (the 8-bit scalar) is a
-different name with a different class — the two are one letter apart.
+The DECLINES are decisions, each for a stated reason. Quantity, Sku,
+Email, Weight, Length and Volume have no CsType row, so they emit as an
+undeclared C# name (#675) and nothing determines whether a literal
+could match one; ExternFault is an error record with fields, not a
+scalar. Guessing a class for them would spend a non-overridable error
+on invented semantics, on a program that cannot compile anyway.
 BuiltInScalarClassTests derives its axis from
 SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
 through unnoticed.
@@ -104,13 +102,11 @@ through unnoticed.
 ### `pure ClassOfLiteral(kind: String): ScalarClass`
 
 The scalar class a lexed literal kind denotes. HexByte is Integral:
-`0xFF` parses in pattern position and the emitter lowers it to the C#
-literal `0xFF`, which is a numeric constant pattern — measured against
-Roslyn, it compiles over Integer / Int32 / Int64 / Byte / Decimal and
-is CS0029 over Boolean, String, Bytes and Date, which is exactly the
-Integral row of ClassifyLiteralPattern. None declines because the
-parser never builds one: `none` lexes to its own token and parses to
-NoneExpr, so LiteralKind.None reaches no arm.
+`0xFF` parses in pattern position and lowers to the C# literal `0xFF`,
+a numeric constant pattern, so it fits exactly where an Integer literal
+does. None declines because the parser never builds one — `none` lexes
+to its own token and parses to NoneExpr, so LiteralKind.None reaches no
+arm.
 
 **Verified behaviors:**
 
@@ -134,21 +130,18 @@ at all: Date, Time, DateTime, Duration, Uuid and Bytes have no
 constant-pattern spelling, so every classified literal over one can
 never match.
 
-The verify block below is the WHOLE 6x6 cross, not a sample. An earlier
-revision listed 26 of the 36 pairs — enough to look thorough and not
-enough to notice a catch-all row moving a bucket, which is the same
-incomplete-enumeration defect the subject vocabulary had one level down
-(Codex, PR #673). Exact per-outcome counts (5 Compatible, 20
-Incompatible, 11 Undetermined) are pinned in C# by
+The verify block below is the WHOLE 6x6 cross, not a sample: a partial
+listing cannot notice a catch-all row moving a bucket. Exact per-outcome
+counts (5 Compatible, 20 Incompatible, 11 Undetermined) are pinned by
 ScalarClassCrossProductTests, which DERIVES the axis from the union's
 own variants, so a case added to ScalarClass fails rather than landing
 silently in the `(_, _)` row.
 
 Compatible does not mean the arm will match — only that the CLASSES
-agree. An integral literal outside the subject's width is refused
-separately (TransitionAnalyzer.IntegralBounds); width is a second
-question and gets a second answer, rather than splitting Integral into
-per-width cases and squaring this table.
+agree. A literal outside the subject's host range is refused separately
+(TransitionAnalyzer.LiteralOutsideHostRange); representability is a
+second question and gets a second answer, rather than per-width scalar
+classes squaring this table.
 
 **Verified behaviors:**
 
@@ -201,13 +194,10 @@ arms this rule cannot read. This is the SOLE gate on that rule's
 domain; the analyzer keeps no second guard of its own, so mutating a
 row here is observable.
 
-The Opaque row is true and REACHED. An earlier revision claimed it was
-unreachable because such a subject admits no literal arm; that is
-false twice over — a literal arm is spellable (TRULIC2101 refuses it,
-which is what keeps it away from THIS rule) and a bare-identifier arm
-is spellable and reaches here. Measured: `match d { x => 1 }` over a
-`Date` reports TRULIC2102, and the emitted switch really does carry
-the throwing fallback the message names. Pinned by
+The Opaque row is true and REACHED, not aspirational: a literal arm
+over such a subject is spellable (TRULIC2101 refuses it first, which is
+what keeps it off this rule's path) and a bare-identifier arm is
+spellable and lands here. Pinned by
 ValueMatchExhaustivenessTests.OpaqueSubject_UnclosedMatch_IsOwnedByTheRule.
 
 **Verified behaviors:**

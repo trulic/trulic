@@ -76,6 +76,7 @@
 655-capability-variant-name-collision
 658-trait-shadows-scalar
 673-dead-ill-typed-arm
+673-decimal-literal-out-of-range
 673-hex-literal-pattern-typing
 673-identifier-arm-over-scalar-subject
 673-integral-literal-out-of-width

@@ -1,12 +1,10 @@
 module Probe.HexLiteralPatternTyping
 
-// #673 review (Codex P1). `0xFF` lexes to a hex literal and parses in
-// match-pattern position as LiteralKind.HexByte, which the first revision of
-// the scalar-class table mapped to Unclassified — beside a comment asserting
-// that no hex literal ever reaches an arm. It does: this module passed
-// `compile check` and failed only as a Roslyn CS0029 over `x switch { 0xFF =>
-// ... }` against a `bool`. HexByte is Integral now, and this is refused in
-// Trulic's own vocabulary instead.
+// #642. `0xFF` lexes to a hex literal and parses in match-pattern position as
+// LiteralKind.HexByte. Left unclassified, the scalar table declines and this
+// module passes `compile check`, failing only as a Roslyn CS0029 over
+// `x switch { 0xFF => ... }` against a `bool`. HexByte is Integral, so the
+// refusal happens in Trulic's own vocabulary.
 pure Pick(b: Boolean): Integer
   verify "the wildcard" {
     (true) == 0

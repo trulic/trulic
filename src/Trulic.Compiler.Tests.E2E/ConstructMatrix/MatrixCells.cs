@@ -2492,9 +2492,8 @@ internal static class MatrixCells
             }
             """, expectLegal: false, requiredCode: "TRULIC2097");
 
-        // #673 review: the HEXADECIMAL literal kind, which the first revision
-        // left unclassified — so this exact cell passed analysis and reached
-        // Roslyn as CS0029.
+        // The HEXADECIMAL literal kind: unclassified, this cell passes analysis
+        // and reaches Roslyn as CS0029.
         yield return new MatrixCell("exhaustive/hex-literal/boolean-subject", """
             module Matrix.Cell
 
@@ -2528,8 +2527,8 @@ internal static class MatrixCells
             }
             """, expectLegal: true);
 
-        // #673 review: the OPAQUE subject family — a built-in scalar with a
-        // lowering and no literal spelling. Every classified literal over one
+        // The OPAQUE subject family — a built-in scalar with a lowering and no
+        // literal spelling. Every classified literal over one
         // is refused, and the advice names a comparison pattern rather than a
         // literal type the language cannot spell.
         yield return new MatrixCell("exhaustive/integer-literal/date-subject", """
@@ -2547,8 +2546,8 @@ internal static class MatrixCells
             }
             """, expectLegal: false, requiredCode: "TRULIC2101");
 
-        // #673 review: `Byte` fell through the subject vocabulary, so BOTH
-        // rules declined on it. The literal half.
+        // `Byte` outside the subject vocabulary leaves BOTH rules declining.
+        // The literal half.
         yield return new MatrixCell("exhaustive/boolean-literal/byte-subject", """
             module Matrix.Cell
 
@@ -2598,10 +2597,10 @@ internal static class MatrixCells
             }
             """, expectLegal: true);
 
-        // #673 review: an ill-typed literal on a DEAD arm. Codegen drops the
-        // arm, so there is nothing to refuse — legal, with TRULIC2049 naming the
-        // dead arm. The mirror of exhaustive/boolean-literals/integer-subject:
-        // same two arms, opposite order, opposite verdict.
+        // An ill-typed literal on a DEAD arm. Codegen drops the arm, so there is
+        // nothing to refuse — legal, with TRULIC2049 naming it. The mirror of
+        // exhaustive/boolean-literals/integer-subject: same arms, opposite order,
+        // opposite verdict.
         yield return new MatrixCell("exhaustive/dead-boolean-literal/integer-subject", """
             module Matrix.Cell
 
@@ -2617,11 +2616,11 @@ internal static class MatrixCells
             }
             """, expectLegal: true);
 
-        // #673 review: a user declaration SHADOWING a built-in name. The scalar
-        // table is a vocabulary of built-ins, and this name is not one here, so
-        // both rules decline rather than reading the spelling. Legal to this
-        // matrix — the residual Roslyn error is #661's shadowed-name gap, pinned
-        // by probes/673-shape-shadowing-builtin-name.
+        // A user declaration SHADOWING a built-in name. The scalar table is a
+        // vocabulary of built-ins and this name is not one here, so both rules
+        // decline rather than read the spelling. Legal to this matrix — the
+        // residual Roslyn error is #661's, pinned by
+        // probes/673-shape-shadowing-builtin-name.
         yield return new MatrixCell("exhaustive/integer-literal/shape-named-money", """
             module Matrix.Cell
 
@@ -2659,8 +2658,8 @@ internal static class MatrixCells
             }
             """, expectLegal: false, requiredCode: "TRULIC2101");
 
-        // #673 review: the WIDTH axis. The classes agree — both integral — and
-        // the emitted `case 256:` against a byte is CS0031.
+        // The WIDTH axis. The classes agree — both integral — and the emitted
+        // `case 256:` against a byte is CS0031.
         yield return new MatrixCell("exhaustive/oversized-integer-literal/byte-subject", """
             module Matrix.Cell
 
@@ -2671,6 +2670,23 @@ internal static class MatrixCells
             {
               return match b {
                 256 => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // The same axis over a FRACTIONAL subject: decimal has a bound too, and
+        // the classes agree just as they do for the integral widths.
+        yield return new MatrixCell("exhaustive/oversized-decimal-literal/decimal-subject", """
+            module Matrix.Cell
+
+            pure F(d: Decimal): Integer
+              verify "smoke" {
+                (1.5) == 3
+              }
+            {
+              return match d {
+                79228162514264337593543950336.0 => 1
                 _ => 3
               };
             }
@@ -2693,9 +2709,9 @@ internal static class MatrixCells
             }
             """, expectLegal: true);
 
-        // #673 review: the residual is suppressed by ANY diagnostic for the
-        // match, not only the totality ones. Colliding literals over an open
-        // domain report TRULIC2087 and no TRULIC2102.
+        // The residual is suppressed by ANY diagnostic for the match, not only
+        // the totality ones: colliding literals over an open domain report
+        // TRULIC2087 and no TRULIC2102.
         yield return new MatrixCell("exhaustive/colliding-literals/no-catch-all", """
             module Matrix.Cell
 

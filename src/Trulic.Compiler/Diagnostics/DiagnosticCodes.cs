@@ -1083,11 +1083,15 @@ public static class DiagnosticCodes
     /// only turn a decline into an answer.
     /// </para>
     /// <para>
+    /// It also fires when the classes agree but the subject's host type cannot
+    /// hold the value — <c>256</c> over a <c>Byte</c>, a decimal literal past
+    /// <c>decimal.MaxValue</c>. Same claim: the arm can never match.
+    /// </para>
+    /// <para>
     /// The <c>Date</c>/<c>Time</c>/<c>DateTime</c>/<c>Duration</c>/<c>Uuid</c>/<c>Bytes</c>
-    /// domains are NOT among the declines: they classify as <c>Opaque</c>, and
-    /// every classified literal over one is refused here with advice that names
-    /// a comparison pattern or a wildcard, since the language has no literal to
-    /// offer instead (Copilot, PR #673).
+    /// domains are NOT declines: they classify as <c>Opaque</c>, and every
+    /// classified literal over one is refused with advice naming a comparison
+    /// pattern or a wildcard, since the language has no literal to offer.
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable: the alternative is uncompilable host
@@ -1113,9 +1117,9 @@ public static class DiagnosticCodes
     /// </para>
     /// <para>
     /// A RESIDUAL: it fires only for a match <b>no other diagnostic reported at
-    /// all</b> — measured from the diagnostic list, never enumerated as a list
-    /// of codes. That is wider than the totality rules (TRULIC2030 / TRULIC2077
-    /// / TRULIC2097 / TRULIC2101) and includes the reachability and collision
+    /// all</b> — measured from the diagnostic list, never enumerated as codes.
+    /// That is wider than the totality rules (TRULIC2030 / TRULIC2077 /
+    /// TRULIC2097 / TRULIC2101) and includes the reachability and collision
     /// codes: an arm set with a dead arm, a duplicate variant or colliding
     /// literals is one the author must edit anyway, and the edit may close the
     /// match.

@@ -6,12 +6,10 @@ using Trulic.Compiler.Diagnostics;
 namespace Trulic.Compiler.Tests.Analysis;
 
 /// <summary>
-/// #673 review (Codex P1) — <c>MatchPatternPolicy.ClassOfType</c> is an
-/// allow-list, and an allow-list written by hand is complete only by accident.
-/// Eleven of the twenty-one names in <see cref="SymbolTable"/>'s built-in table
-/// carried a row; the other ten fell through <c>_ =&gt; Unclassified</c>, so
-/// TRULIC2101 and TRULIC2102 both declined on a <c>Byte</c> subject with no
-/// record that anyone had decided to.
+/// <c>MatchPatternPolicy.ClassOfType</c> is an allow-list, and an allow-list
+/// written by hand is complete only by accident: a name that falls through
+/// <c>_ =&gt; Unclassified</c> makes TRULIC2101 and TRULIC2102 both decline,
+/// with no record that anyone decided they should.
 /// <para>
 /// The axis is DERIVED — it comes from <c>SymbolTable.AllBuiltInTypeNames</c>,
 /// the same accessor the compiler resolves types through — and the expectation
@@ -19,8 +17,8 @@ namespace Trulic.Compiler.Tests.Analysis;
 /// places. A built-in added later has no entry below and fails, rather than
 /// silently joining the fall-through; a policy row deleted later disagrees with
 /// its entry and fails. Reading the accessor on both sides would shrink both
-/// together, which is exactly the vacuous derivation
-/// <c>SymbolTable.AllBuiltInTypeNames</c>'s own remarks record (#592 round 25).
+/// together — the vacuous derivation
+/// <c>SymbolTable.AllBuiltInTypeNames</c>'s own remarks record.
 /// </para>
 /// <para>
 /// Every <c>Unclassified</c> expectation carries a REASON string. A decline is
@@ -117,45 +115,75 @@ public class BuiltInScalarClassTests
         }
     }
 
+    /// <summary>
+    /// The numeric built-ins whose host type the range check has no bounds for.
+    /// `Money` is `Fractional` and has no `CsType` row at all (#675), so there
+    /// is nothing to read a range from; every other numeric name must have one,
+    /// or the check silently applies to the wrong set.
+    /// </summary>
+    private static readonly HashSet<string> NoHostRange =
+        new(StringComparer.Ordinal) { "Money" };
+
     [Theory]
-    // The WIDTH table and the CLASS table must agree on which built-ins are
-    // integral, or the range check silently applies to the wrong set. Derived
-    // from the same accessor and asked through the analyzer's own behaviour
-    // rather than by reflecting on a private helper: a subject that is
-    // `Integral` must refuse an obviously over-wide literal, and one that is
-    // not must say nothing about it. `9223372036854775808` is 2^63 — outside
-    // every signed width the ABI maps, and inside `Decimal`.
+    // The RANGE check and the CLASS table must agree on which built-ins are
+    // numeric. Asked through the analyzer's own behaviour rather than by
+    // reflecting on a private helper, and keyed on the range message so a
+    // refusal for the wrong reason cannot pass: a numeric subject must refuse a
+    // literal no numeric host type holds, and a non-numeric one must say
+    // nothing about its range.
     [InlineData(true)]
     [InlineData(false)]
-    public void TheWidthTableAndTheClassTable_AgreeOnWhichBuiltInsAreIntegral(bool integral)
+    public void TheRangeCheckAndTheClassTable_AgreeOnWhichBuiltInsAreNumeric(bool numeric)
     {
         var names = Axis()
             .Where(n => Expected.TryGetValue(n, out var e)
-                        && (e.Class is ScalarClass.Variants.Integral) == integral)
-            // Only names a subject position can actually carry a literal over:
-            // the generic containers take type arguments, and the declined
-            // no-ABI names emit as undeclared C# types.
-            .Where(n => Expected[n].Class is not ScalarClass.Variants.Unclassified)
+                        && IsNumeric(e.Class) == numeric
+                        // Only names a subject position can carry a literal
+                        // over: the containers take type arguments, and the
+                        // declined no-ABI names emit as undeclared C# types.
+                        && e.Class is not ScalarClass.Variants.Unclassified)
+            .Where(n => !NoHostRange.Contains(n))
             .ToArray();
 
         Assert.NotEmpty(names);
 
         foreach (var name in names)
         {
-            // The WIDTH diagnostic specifically, not the class one — over a
-            // Bool/Text/Opaque subject this literal is refused for its CLASS,
-            // and counting that would make every row pass for the wrong reason.
+            // Beyond every integral width AND beyond decimal, so one literal
+            // exercises every numeric host the ABI maps.
             var refused = TransitionAnalyzer.CheckMatchExhaustiveness(
-                    Parse(name, "9223372036854775808"), Symbols(name))
+                    Parse(name, "792281625142643375935439503350000"), Symbols(name))
                 .Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch
-                          && d.Message.Contains("whose values run", StringComparison.Ordinal));
+                          && d.Message.Contains("and holds", StringComparison.Ordinal));
 
             Assert.True(
-                refused == integral,
-                $"{name}: ClassOfType says {(integral ? "Integral" : "not Integral")}, "
-                + $"but the width check {(refused ? "fired" : "declined")}.");
+                refused == numeric,
+                $"{name}: ClassOfType says {(numeric ? "numeric" : "not numeric")}, "
+                + $"but the range check {(refused ? "fired" : "declined")}.");
         }
     }
+
+    [Fact]
+    public void EveryNumericBuiltInWithoutAHostRange_IsRecordedAsOne()
+    {
+        // The exception list is a claim, so it is checked in both directions:
+        // a name on it must really lack a range, and one that gains a `CsType`
+        // row must come off it.
+        foreach (var name in NoHostRange)
+        {
+            Assert.True(Expected.ContainsKey(name), $"{name} is not a built-in.");
+            Assert.True(IsNumeric(Expected[name].Class), $"{name} is not numeric.");
+
+            var refused = TransitionAnalyzer.CheckMatchExhaustiveness(
+                    Parse(name, "792281625142643375935439503350000"), Symbols(name))
+                .Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch
+                          && d.Message.Contains("and holds", StringComparison.Ordinal));
+            Assert.False(refused, $"{name} now has a host range — take it off the list.");
+        }
+    }
+
+    private static bool IsNumeric(ScalarClass cls) =>
+        cls is ScalarClass.Variants.Integral or ScalarClass.Variants.Fractional;
 
     private static Trulic.Compiler.Ast.ModuleDecl Parse(string subjectType, string literal) =>
         Trulic.Compiler.Syntax.TrulicParser.Parse($$"""
