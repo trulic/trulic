@@ -1,9 +1,9 @@
 module Probe.LiteralPatternWrongType
 
-// #642. A Boolean literal pattern over an Integer subject passed
-// `compile check` and failed only in the emitted C# — two CS0029 conversion
-// errors over code the author never wrote. Now refused in Trulic's own
-// vocabulary, naming the arm and both types.
+// #642. A Boolean literal pattern over an Integer subject is refused by
+// TRULIC2101 in Trulic's own vocabulary, naming the arm and both types. The
+// failure it replaces is two CS0029 conversion errors in the emitted C#, over
+// code the author never wrote.
 pure Pick(n: Integer): Integer
   verify "rows" {
     (1) == 3

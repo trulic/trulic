@@ -2275,8 +2275,8 @@ internal static class MatrixCells
 
         // The closer reads the ARMS, not the subject's type, so this cell is
         // what keeps that sound: a Boolean literal pattern over an Integer
-        // subject must be REFUSED — and since #642 it is, in Trulic's own
-        // vocabulary, before Roslyn ever sees the `case true:`.
+        // subject is REFUSED (TRULIC2101, #642) in Trulic's own vocabulary,
+        // before Roslyn ever sees the `case true:`.
         yield return new MatrixCell("exhaustive/boolean-literals/integer-subject", """
             module Matrix.Cell
 

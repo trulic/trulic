@@ -1279,17 +1279,20 @@ public class ValueMatchExhaustivenessTests
     [Fact]
     public void OpaqueSubject_UnclosedMatch_IsOwnedByTheRule()
     {
-        // An Opaque subject can carry more than a wildcard or a comparison
-        // pattern: a literal arm is spellable (TRULIC2101 refuses it first,
-        // which is what keeps it off this rule's path) and a bare-identifier
-        // arm is spellable and lands here. The emitted switch for this source
-        // ends `_ => throw new InvalidOperationException("Non-exhaustive
-        // match")`, so the warning describes a real throw.
+        // The arm DESTRUCTURES the subject's own members, which is the route
+        // that both reaches this rule and COMPILES. A literal arm is spellable
+        // but TRULIC2101 refuses it first, which is what keeps it off this
+        // rule's path; a bare-identifier arm reaches here too but emits an
+        // undefined C# name (#674), so a warning about its run-time behaviour
+        // would describe a program that never runs. The compilable route is
+        // emitted, compiled and EXECUTED in
+        // ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow;
+        // this rule's claim is only as good as that measurement.
         var diag = Assert.Single(Unclosed("""
             module Test.Value
             pure Pick(d: Date): Integer {
               return match d {
-                x => 1
+                Date { Year: 1 } => 1
               };
             }
             """));
@@ -1299,18 +1302,21 @@ public class ValueMatchExhaustivenessTests
 
     [Theory]
     // Every Opaque name, so the row is pinned across the family and not on
-    // Date alone.
-    [InlineData("Time")]
-    [InlineData("DateTime")]
-    [InlineData("Uuid")]
-    [InlineData("Bytes")]
-    public void OpaqueSubject_UnclosedMatch_FiresForEveryOpaqueName(string subjectType)
+    // Date alone. Each names a member the emitted host type really carries, so
+    // every row is a program that compiles as well as one that warns —
+    // measured per name, since the host types do not share a member.
+    [InlineData("Time", "Hour")]
+    [InlineData("DateTime", "Year")]
+    [InlineData("Uuid", "Variant")]
+    [InlineData("Bytes", "Length")]
+    public void OpaqueSubject_UnclosedMatch_FiresForEveryOpaqueName(
+        string subjectType, string member)
     {
         Assert.Single(Unclosed($$"""
             module Test.Value
             pure Pick(v: {{subjectType}}): Integer {
               return match v {
-                x => 1
+                {{subjectType}} { {{member}}: 1 } => 1
               };
             }
             """));

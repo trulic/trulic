@@ -83,13 +83,22 @@ public class ValueMatchExhaustivenessE2ETests
         }
         """;
 
+    /// <param name="allowedErrorCode">
+    /// A single diagnostic code the fixture may carry, named explicitly rather
+    /// than waived by severity. Exactly one caller uses it: an <c>Opaque</c>
+    /// subject has no literal spelling, so no <c>verify</c> row can supply an
+    /// input for it and TRULIC3001 is unavoidable for such a fixture — the same
+    /// property that puts the domain on TRULIC2102's path in the first place.
+    /// Every other code still fails the fixture.
+    /// </param>
     private static (Type Functions, System.Collections.Generic.IReadOnlyList<Trulic.Compiler.Diagnostics.Diagnostic> Diagnostics)
-        CompileAndLoad(string source, string typeName)
+        CompileAndLoad(string source, string typeName, string? allowedErrorCode = null)
     {
         var module = TrulicParser.Parse(source);
         var analysis = SemanticAnalyzer.Analyze([module]);
         var errors = analysis.Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Where(d => d.Code != allowedErrorCode)
             .ToList();
         Assert.True(errors.Count == 0,
             "The fixture must be analysis-clean before it is emitted — production aborts on "
@@ -227,5 +236,73 @@ public class ValueMatchExhaustivenessE2ETests
         // The pipeline aborts here, so no C# is emitted for it — the CS0029
         // this code replaces is unreachable by construction.
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.GeneratedCodeCompileFailure);
+    }
+
+    /// <summary>
+    /// TRULIC2102 over an <c>Opaque</c> subject, taken all the way to the
+    /// throw. The rule owns that domain because an <c>Opaque</c> value can
+    /// carry a destructuring arm, and the claim it makes there — an uncovered
+    /// value reaches the synthesised fallback — is only true if such a program
+    /// COMPILES. It does, and it throws.
+    /// <para>
+    /// The route matters, and this test exists because the first one chosen
+    /// did not have it. A bare-identifier arm (<c>x =&gt; 1</c>) also reaches
+    /// this rule, but the emitter writes the name verbatim and Roslyn reports
+    /// CS0103 (#674) — so pinning the row on that program would have asserted
+    /// a run-time behaviour for code that never reaches run time. Every
+    /// pattern shape spellable over an <c>Opaque</c> subject was emitted and
+    /// compiled to find one that does: literal arms are refused by TRULIC2101
+    /// first, comparison arms are TRULIC2030's and emit CS9135, a guarded
+    /// wildcard is TRULIC2097's, and the destructuring arm below is the one
+    /// that lands here and compiles.
+    /// </para>
+    /// </summary>
+    [Fact]
+    public void OpaqueSubject_ReachesTheSynthesisedThrow()
+    {
+        var (functions, diagnostics) = CompileAndLoad("""
+            module Test.OpaqueExh
+
+            // Warned, legal, and emitted: the switch ends in the fallback the
+            // warning is about. Neither function carries a `verify` row,
+            // because an Opaque subject has no literal spelling to write one
+            // with — the same property that puts this domain on this rule's
+            // path. Both are therefore driven from the host side below, which
+            // is the only way the claim can be checked at all.
+            pure Era(d: Date): Integer {
+              return match d {
+                Date { Year: 1 } => 1
+              };
+            }
+
+            // The silence twin: the same match with a catch-all draws no
+            // warning and no throw.
+            pure SafeEra(d: Date): Integer {
+              return match d {
+                Date { Year: 1 } => 1
+                _ => 0
+              };
+            }
+            """, "Test.OpaqueExh.OpaqueExhFunctions", DiagnosticCodes.MissingHappyPathVerification);
+
+        var warnings = diagnostics
+            .Where(d => d.Code == DiagnosticCodes.NonExhaustiveValueMatch)
+            .ToList();
+        Assert.Single(warnings);
+        Assert.Contains("values of Date", warnings[0].Message, StringComparison.Ordinal);
+
+        // Compiled — which is the half the bare-identifier fixture could not
+        // supply — and the covered value still computes.
+        Assert.Equal(1L, Call(functions, "Era", new DateOnly(1, 5, 20)));
+
+        // The uncovered value throws precisely what the warning promises.
+        var ex = Assert.Throws<TargetInvocationException>(
+            () => Call(functions, "Era", new DateOnly(2026, 5, 20)));
+        var inner = Assert.IsType<InvalidOperationException>(ex.InnerException);
+        Assert.Equal("Non-exhaustive match", inner.Message);
+
+        // The twin: silent, and right.
+        Assert.Equal(1L, Call(functions, "SafeEra", new DateOnly(1, 5, 20)));
+        Assert.Equal(0L, Call(functions, "SafeEra", new DateOnly(2026, 5, 20)));
     }
 }
