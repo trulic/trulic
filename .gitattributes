@@ -1,17 +1,20 @@
 # Generated artifacts.
 #
-# GitHub collapses these in diffs and drops them from language statistics.
+# GitHub collapses these in diffs. It also drops them from language statistics.
 #
-# A file is listed here only when the source it was generated FROM is reviewed
-# in the same change. A golden whose content IS the assertion — emitted C#, AST
-# dumps, message snapshots, expected diagnostics, probe classifications — stays
-# visible, because there is nothing else to read instead.
+# A file is listed here only when its source is reviewed in the same change.
+# A golden whose content IS the assertion stays visible. Examples: emitted C#,
+# AST dumps, message snapshots, expected diagnostics, probe classifications.
+# For those there is nothing else to read.
 
 # Bootstrap stage-0 snapshot (ADR-0018). Source: the .trulic modules beside it.
 src/Trulic.Compiler/Generated/** linguist-generated=true
 
 # Rendered toolchain and stdlib docs. Source: the .trulic modules.
 docs/generated/** linguist-generated=true
+
+# This README is hand-authored. It has no generated source.
+docs/generated/README.md -linguist-generated
 
 # Published diagnostic list. Source: DiagnosticCodes.cs.
 docs/diagnostic-codes.md linguist-generated=true
