@@ -7,14 +7,15 @@
 # AST dumps, message snapshots, expected diagnostics, probe classifications.
 # For those there is nothing else to read.
 
-# Bootstrap stage-0 snapshot (ADR-0018). Source: the .trulic modules beside it.
+# Bootstrap stage-0 snapshot (ADR-0018).
+# Source: the .trulic modules under src/Trulic.Compiler/.
 src/Trulic.Compiler/Generated/** linguist-generated=true
 
 # Rendered toolchain and stdlib docs. Source: the .trulic modules.
 docs/generated/** linguist-generated=true
 
 # This README is hand-authored. It has no generated source.
-docs/generated/README.md -linguist-generated
+docs/generated/README.md linguist-generated=false
 
 # Published diagnostic list. Source: DiagnosticCodes.cs.
 docs/diagnostic-codes.md linguist-generated=true
