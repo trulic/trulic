@@ -906,7 +906,7 @@ public static class DiagnosticCodes
     /// </para>
     /// <para>
     /// Band-2 membership is by numeric range, not by an explicit list — only
-    /// the three deliberately-overridable band-2 codes are named in
+    /// the four deliberately-overridable band-2 codes are named in
     /// <c>ConfigSeverityPolicy.trulic</c>, and everything else in the band
     /// falls through its <c>(2, _) =&gt; false</c> row. So this code is
     /// non-overridable without any policy change.
@@ -936,7 +936,7 @@ public static class DiagnosticCodes
     /// </para>
     /// <para>
     /// Band-2 membership is by numeric range, not by an explicit list — only
-    /// the three deliberately-overridable band-2 codes are named in
+    /// the four deliberately-overridable band-2 codes are named in
     /// <c>ConfigSeverityPolicy.trulic</c>, and everything else in the band
     /// falls through its <c>(2, _) =&gt; false</c> row. So this code is
     /// non-overridable without any policy change.
@@ -970,7 +970,7 @@ public static class DiagnosticCodes
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable: membership is by numeric range, and
-    /// only the three deliberately-overridable band-2 codes are named in
+    /// only the four deliberately-overridable band-2 codes are named in
     /// <c>ConfigSeverityPolicy.trulic</c> — everything else in the band falls
     /// through its <c>(2, _) =&gt; false</c> row. A severity knob would let a
     /// vacuous <c>Verified</c> be reinstated.
@@ -1026,7 +1026,7 @@ public static class DiagnosticCodes
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable: membership is by numeric range, and
-    /// only the three deliberately-overridable band-2 codes are named in
+    /// only the four deliberately-overridable band-2 codes are named in
     /// <c>ConfigSeverityPolicy.trulic</c> — everything else in the band falls
     /// through its <c>(2, _) =&gt; false</c> row. A severity knob would ship
     /// uncompilable host code.
@@ -1056,7 +1056,7 @@ public static class DiagnosticCodes
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable: membership is by numeric range, and
-    /// only the three deliberately-overridable band-2 codes are named in
+    /// only the four deliberately-overridable band-2 codes are named in
     /// <c>ConfigSeverityPolicy.trulic</c> — everything else in the band falls
     /// through its <c>(2, _) =&gt; false</c> row. A severity knob would ship
     /// uncompilable host code.

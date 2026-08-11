@@ -1701,7 +1701,7 @@ public static class TransitionAnalyzer
     /// </para>
     /// <para>
     /// The <c>Opaque</c> domains (<c>Date</c>, <c>Time</c>, <c>DateTime</c>,
-    /// <c>Duration</c>, <c>Uuid</c>, <c>Bytes</c>) are HANDLED, not declined:
+    /// <c>Uuid</c>, <c>Bytes</c>) are HANDLED, not declined:
     /// every classified literal over one is refused, with advice naming a
     /// comparison pattern rather than a literal type the language cannot spell.
     /// What is declined is a union-typed subject and the built-in names with no

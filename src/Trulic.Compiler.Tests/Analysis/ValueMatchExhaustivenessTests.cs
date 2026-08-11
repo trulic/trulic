@@ -534,7 +534,6 @@ public class ValueMatchExhaustivenessTests
     // An integral literal well inside decimal's range, so the integral widths'
     // bounds must not be the ones consulted for a Fractional subject.
     [InlineData("Decimal", "9223372036854775808")]
-    [InlineData("Money", "9223372036854775808")]
     // Decimal's own boundary, and the small-scale value that rounds rather than
     // overflows — both compile.
     [InlineData("Decimal", "79228162514264337593543950335.0")]
@@ -990,7 +989,11 @@ public class ValueMatchExhaustivenessTests
     // walk continues in `Lib`, where it is one or the other, and reports which.
     // Every other fixture resolves its terminal at home, so this is the only
     // one that exercises that branch.
-    [InlineData("shape Money { X: Integer }", false)]
+    // The vehicle is `Decimal` rather than `Money`: this branch is about
+    // PROVENANCE, so it needs a name whose built-in reading is classified —
+    // `Money` has no ABI row and declines either way, which would make both
+    // rows agree for the wrong reason.
+    [InlineData("shape Decimal { X: Integer }", false)]
     [InlineData("", true)]
     public void ForeignScopeDecides_WhetherAShadowedNameIsTheBuiltIn(
         string libDeclaration, bool classified)
@@ -998,7 +1001,7 @@ public class ValueMatchExhaustivenessTests
         var lib = TrulicParser.Parse($$"""
             module Lib
             {{libDeclaration}}
-            type M: Money
+            type M: Decimal
             """);
         var app = TrulicParser.Parse("""
             module App
@@ -1015,7 +1018,7 @@ public class ValueMatchExhaustivenessTests
             .Where(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch)
             .ToList();
 
-        // With the shape, `Money` is a DECLARATION in Lib and nothing can be
+        // With the shape, `Decimal` is a DECLARATION in Lib and nothing can be
         // said about a String literal over it. Without it, the chain really does
         // end at the built-in and the arm is refused.
         Assert.Equal(classified ? 1 : 0, mismatches.Count);
@@ -1186,13 +1189,12 @@ public class ValueMatchExhaustivenessTests
     // -----------------------------------------------------------------------
 
     [Theory]
-    // `Byte` is one letter from `Bytes` and a different class; `Money` is
-    // Real-sorted. `Duration` is NOT here: it has no ABI row, so it declines
-    // with the other unmapped names (see BuiltInScalarClassTests).
+    // `Byte` is one letter from `Bytes` and a different class, and it is the
+    // one of round 2's three whose justification came from the ABI table.
+    // `Money` and `Duration` are NOT here: neither has a CsType row, so both
+    // decline with the other unmapped names (see BuiltInScalarClassTests).
     [InlineData("Byte", "true")]
     [InlineData("Byte", "\"a\"")]
-    [InlineData("Money", "\"a\"")]
-    [InlineData("Money", "true")]
     public void NewlyClassifiedBuiltIn_RefusesTheWrongLiteral(string subjectType, string literal)
     {
         Assert.Single(TypeMismatches($$"""

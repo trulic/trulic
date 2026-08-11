@@ -20,23 +20,30 @@ public static class MatchPatternPolicyFunctions
     /// through rather than by being enumerated.
     /// 
     /// Each row is READ from what the name lowers to, never taken from the
-    /// name: Byte is Integral because CsType emits `Byte` and a numeric
-    /// constant pattern against it compiles; Money is Fractional because
-    /// SmtEncodingPolicy.SortFamily discharges it as Real; Date is Opaque
-    /// because CsType emits DateOnly, which has no constant-pattern spelling.
-    /// Note Bytes (byte[]) and Byte (the 8-bit scalar) are one letter apart
-    /// and a different class.
+    /// name, AND from the table that governs EMISSION. Byte is Integral
+    /// because CsType emits `Byte` and a numeric constant pattern against it
+    /// compiles; Date is Opaque because CsType emits DateOnly, which has no
+    /// constant-pattern spelling. Note Bytes (byte[]) and Byte (the 8-bit
+    /// scalar) are one letter apart and a different class.
     /// 
-    /// The DECLINES are decisions, each for a stated reason. Duration,
+    /// A row justified from any OTHER table is a guess about emission read
+    /// from something that does not decide it. SmtEncodingPolicy.SortFamily
+    /// calls Money a Real and §3.1 documents Duration as TimeSpan; CsType has
+    /// a row for neither, so both emit as undeclared C# names and both now
+    /// decline. CsType is the only table whose answer this policy may use.
+    /// 
+    /// The DECLINES are decisions, each for a stated reason. Money, Duration,
     /// Quantity, Sku, Email, Weight, Length and Volume have no CsType row, so
     /// they emit as an undeclared C# name (#675) and nothing determines
     /// whether a literal could match one; ExternFault is an error record with
-    /// fields, not a scalar. Duration is documented as lowering to TimeSpan
-    /// and does not: a `Duration` subject is CS0246 with a WILDCARD-ONLY
-    /// match, before any literal is involved, so refusing its literal arms
-    /// would give a false reason for a program broken elsewhere. Date is the
-    /// control — wildcard-only compiles clean, and only its literal arms
-    /// fail. Guessing a class for them would spend a non-overridable error
+    /// fields, not a scalar.
+    /// 
+    /// The test for all eight is the WILDCARD-ONLY match: `match m { _ =&gt; 0 }`
+    /// over a Money or a Duration is CS0246 before any literal is involved, so
+    /// refusing a literal arm there gives a false reason for a program broken
+    /// elsewhere, and reporting an unclosed match promises a runtime the code
+    /// never reaches. Decimal and Date are the controls — wildcard-only
+    /// compiles clean, and only their literal arms fail. Guessing a class for them would spend a non-overridable error
     /// on invented semantics, on a program that cannot compile anyway.
     /// BuiltInScalarClassTests derives its axis from
     /// SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
@@ -51,7 +58,6 @@ public static class MatchPatternPolicyFunctions
     ///   <item><description>Scalar classes of type names: &quot;Int32&quot; == ScalarClass.Integral</description></item>
     ///   <item><description>Scalar classes of type names: &quot;Byte&quot; == ScalarClass.Integral</description></item>
     ///   <item><description>Scalar classes of type names: &quot;Decimal&quot; == ScalarClass.Fractional</description></item>
-    ///   <item><description>Scalar classes of type names: &quot;Money&quot; == ScalarClass.Fractional</description></item>
     ///   <item><description>Scalar classes of type names: &quot;String&quot; == ScalarClass.Text</description></item>
     ///   <item><description>Scalar classes of type names: &quot;Date&quot; == ScalarClass.Opaque</description></item>
     ///   <item><description>Scalar classes of type names: &quot;Time&quot; == ScalarClass.Opaque</description></item>
@@ -62,6 +68,7 @@ public static class MatchPatternPolicyFunctions
     ///   <item><description>Scalar classes of type names: &quot;Option&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>Scalar classes of type names: &quot;List&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>Scalar classes of type names: &quot;Invoice&quot; == ScalarClass.Unclassified</description></item>
+    ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Money&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Duration&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Quantity&quot; == ScalarClass.Unclassified</description></item>
     ///   <item><description>The declined built-ins, so a decline is a decision: &quot;Sku&quot; == ScalarClass.Unclassified</description></item>
@@ -77,7 +84,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "name", name);
-        #line 99 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 106 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return name switch
         {
             "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 0, ScalarClass.Bool),
@@ -86,14 +93,13 @@ public static class MatchPatternPolicyFunctions
             "Int32" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 3, ScalarClass.Integral),
             "Byte" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 4, ScalarClass.Integral),
             "Decimal" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 5, ScalarClass.Fractional),
-            "Money" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 6, ScalarClass.Fractional),
-            "String" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 7, ScalarClass.Text),
-            "Date" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 8, ScalarClass.Opaque),
-            "Time" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 9, ScalarClass.Opaque),
-            "DateTime" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 10, ScalarClass.Opaque),
-            "Uuid" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 11, ScalarClass.Opaque),
-            "Bytes" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 12, ScalarClass.Opaque),
-            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 13, ScalarClass.Unclassified),
+            "String" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 6, ScalarClass.Text),
+            "Date" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 7, ScalarClass.Opaque),
+            "Time" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 8, ScalarClass.Opaque),
+            "DateTime" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 9, ScalarClass.Opaque),
+            "Uuid" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 10, ScalarClass.Opaque),
+            "Bytes" => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 11, ScalarClass.Opaque),
+            _ => Trulic.Runtime.Verification.VerificationContext.WithBranch(0, 12, ScalarClass.Unclassified),
         };
         #line default
     }
@@ -122,7 +128,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "kind", kind);
-        #line 133 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 139 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return kind switch
         {
             "Boolean" => Trulic.Runtime.Verification.VerificationContext.WithBranch(1, 0, ScalarClass.Bool),
@@ -207,7 +213,7 @@ public static class MatchPatternPolicyFunctions
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "literal", literal);
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(1, "subject", subject);
-        #line 205 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 211 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return (literal, subject) switch
         {
             (ScalarClass.Variants.Unclassified, _) => Trulic.Runtime.Verification.VerificationContext.WithBranch(2, 0, LiteralPatternFit.Undetermined),
@@ -254,7 +260,7 @@ public static class MatchPatternPolicyFunctions
         #line default
         #line default
         Trulic.Runtime.Verification.VerificationContext.RecordBinding(0, "subject", subject);
-        #line 241 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
+        #line 247 "src/Trulic.Compiler/Analysis/MatchPatternPolicy.trulic"
         return subject switch
         {
             ScalarClass.Variants.Unclassified => Trulic.Runtime.Verification.VerificationContext.WithBranch(3, 0, false),

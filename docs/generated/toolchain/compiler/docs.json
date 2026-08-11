@@ -56,7 +56,7 @@
       "functions": [
         {
           "name": "ClassOfType",
-          "docs": "The scalar class a Trulic type name denotes. The name is the terminal\nof the subject's alias chain, so a refined alias over Integer arrives\nhere as \"Integer\". An ALLOW-LIST, never a residual: every name outside\nthe built-in scalar vocabulary is Unclassified, so a shape, an entity,\na union, a trait and a generic instantiation all decline by falling\nthrough rather than by being enumerated.\n\nEach row is READ from what the name lowers to, never taken from the\nname: Byte is Integral because CsType emits `Byte` and a numeric\nconstant pattern against it compiles; Money is Fractional because\nSmtEncodingPolicy.SortFamily discharges it as Real; Date is Opaque\nbecause CsType emits DateOnly, which has no constant-pattern spelling.\nNote Bytes (byte[]) and Byte (the 8-bit scalar) are one letter apart\nand a different class.\n\nThe DECLINES are decisions, each for a stated reason. Duration,\nQuantity, Sku, Email, Weight, Length and Volume have no CsType row, so\nthey emit as an undeclared C# name (#675) and nothing determines\nwhether a literal could match one; ExternFault is an error record with\nfields, not a scalar. Duration is documented as lowering to TimeSpan\nand does not: a `Duration` subject is CS0246 with a WILDCARD-ONLY\nmatch, before any literal is involved, so refusing its literal arms\nwould give a false reason for a program broken elsewhere. Date is the\ncontrol — wildcard-only compiles clean, and only its literal arms\nfail. Guessing a class for them would spend a non-overridable error\non invented semantics, on a program that cannot compile anyway.\nBuiltInScalarClassTests derives its axis from\nSymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall\nthrough unnoticed.",
+          "docs": "The scalar class a Trulic type name denotes. The name is the terminal\nof the subject's alias chain, so a refined alias over Integer arrives\nhere as \"Integer\". An ALLOW-LIST, never a residual: every name outside\nthe built-in scalar vocabulary is Unclassified, so a shape, an entity,\na union, a trait and a generic instantiation all decline by falling\nthrough rather than by being enumerated.\n\nEach row is READ from what the name lowers to, never taken from the\nname, AND from the table that governs EMISSION. Byte is Integral\nbecause CsType emits `Byte` and a numeric constant pattern against it\ncompiles; Date is Opaque because CsType emits DateOnly, which has no\nconstant-pattern spelling. Note Bytes (byte[]) and Byte (the 8-bit\nscalar) are one letter apart and a different class.\n\nA row justified from any OTHER table is a guess about emission read\nfrom something that does not decide it. SmtEncodingPolicy.SortFamily\ncalls Money a Real and §3.1 documents Duration as TimeSpan; CsType has\na row for neither, so both emit as undeclared C# names and both now\ndecline. CsType is the only table whose answer this policy may use.\n\nThe DECLINES are decisions, each for a stated reason. Money, Duration,\nQuantity, Sku, Email, Weight, Length and Volume have no CsType row, so\nthey emit as an undeclared C# name (#675) and nothing determines\nwhether a literal could match one; ExternFault is an error record with\nfields, not a scalar.\n\nThe test for all eight is the WILDCARD-ONLY match: `match m { _ => 0 }`\nover a Money or a Duration is CS0246 before any literal is involved, so\nrefusing a literal arm there gives a false reason for a program broken\nelsewhere, and reporting an unclosed match promises a runtime the code\nnever reaches. Decimal and Date are the controls — wildcard-only\ncompiles clean, and only their literal arms fail. Guessing a class for them would spend a non-overridable error\non invented semantics, on a program that cannot compile anyway.\nBuiltInScalarClassTests derives its axis from\nSymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall\nthrough unnoticed.",
           "kind": "pure",
           "returns": "ScalarClass",
           "params": [
@@ -118,15 +118,6 @@
                 {
                   "inputs": [
                     "\"Decimal\""
-                  ],
-                  "expected": {
-                    "kind": "equality",
-                    "value": "ScalarClass.Fractional"
-                  }
-                },
-                {
-                  "inputs": [
-                    "\"Money\""
                   ],
                   "expected": {
                     "kind": "equality",
@@ -229,6 +220,15 @@
               "name": "The declined built-ins, so a decline is a decision",
               "status": "verified",
               "assertions": [
+                {
+                  "inputs": [
+                    "\"Money\""
+                  ],
+                  "expected": {
+                    "kind": "equality",
+                    "value": "ScalarClass.Unclassified"
+                  }
+                },
                 {
                   "inputs": [
                     "\"Duration\""

@@ -30,7 +30,9 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <c>Sku</c>, <c>Email</c>, <c>Weight</c>, <c>Length</c>, <c>Volume</c>,
 /// <c>Duration</c>) emit as an undeclared C# name — CS0246 for every literal
 /// alike — so Roslyn has no opinion to compare against and the policy declines
-/// them; <c>BuiltInScalarClassTests</c> is where that decline is pinned.
+/// them. That correspondence is checked in both directions by
+/// <see cref="ClassifiedExactlyWhenTheSubjectCompiles"/>, so this list cannot
+/// drift from the policy's.
 /// </para>
 /// </summary>
 public class LiteralPatternTypingGridTests
@@ -956,6 +958,73 @@ public class LiteralPatternTypingGridTests
             $"head `{head}`, literal `{literal}`: TRULIC2101 "
             + $"{(refused ? "fired" : "declined")}, expected "
             + (expectedFire ? "fired" : "declined"));
+    }
+
+    /// <summary>
+    /// THE PRECONDITION UNDER EVERY OTHER AXIS: a name this policy classifies
+    /// must denote a subject that COMPILES. Classifying one that does not says
+    /// something about code no program can contain — a mismatched literal gets
+    /// a non-overridable error for an invented cause, and an unclosed match
+    /// promises a runtime the code never reaches.
+    /// <para>
+    /// The fixture carries no literal at all, only a wildcard, so nothing here
+    /// can fail for a pattern reason. That is what separates "the subject type
+    /// does not exist" from "the literal cannot match", and it is what
+    /// disqualified <c>Money</c> and <c>Duration</c> — both classified from a
+    /// real table that does not govern emission (<c>SortFamily</c>, §3.1) while
+    /// <c>CsType</c> has no row for either.
+    /// </para>
+    /// <para>
+    /// This also turns the subject axis's exclusion list from prose into data
+    /// and checks it BOTH ways: a name the grid measures must classify and
+    /// compile, and a name it excludes must do neither. Asking Roslyn rather
+    /// than asking whether <c>CsType</c> has a ROW, because those differ —
+    /// <c>CsType</c> falls through to the name itself, and for <c>Byte</c> that
+    /// lands on a real BCL type. Presence of a row is not the invariant;
+    /// emitting something that exists is.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(SubjectVocabularyCells))]
+    public void ClassifiedExactlyWhenTheSubjectCompiles(string name, bool expectedClassified)
+    {
+        var module = TrulicParser.Parse($$"""
+            module Test.Grid
+            pure Pick(v: {{name}}): Integer {
+              return match v {
+                _ => 0
+              };
+            }
+            """);
+
+        var classified = Trulic.Compiler.Analysis.MatchPatternPolicy.MatchPatternPolicyFunctions
+                .ClassOfType(name)
+            is not Trulic.Compiler.Analysis.MatchPatternPolicy.ScalarClass.Variants.Unclassified;
+        var compiles = RoslynErrors(module).Length == 0;
+
+        Assert.True(classified == expectedClassified,
+            $"{name}: policy {(classified ? "classifies" : "declines")} it, "
+            + $"expected {(expectedClassified ? "classified" : "declined")}.");
+        Assert.True(compiles == expectedClassified,
+            $"{name}: a wildcard-only subject {(compiles ? "compiles" : "does not compile")}, "
+            + $"so it must {(compiles ? "be classified" : "decline")}.");
+    }
+
+    public static TheoryData<string, bool> SubjectVocabularyCells()
+    {
+        var data = new TheoryData<string, bool>();
+        foreach (var (type, _) in Subjects)
+            data.Add(type, true);
+        // The names the subject axis excludes, as data rather than prose.
+        foreach (var name in new[]
+                 {
+                     "Money", "Duration", "Quantity", "Sku",
+                     "Email", "Weight", "Length", "Volume",
+                 })
+        {
+            data.Add(name, false);
+        }
+        return data;
     }
 
     /// <summary>

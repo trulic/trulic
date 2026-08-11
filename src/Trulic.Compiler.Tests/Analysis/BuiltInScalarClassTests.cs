@@ -29,19 +29,20 @@ public class BuiltInScalarClassTests
 {
     /// <summary>
     /// What each built-in classifies as, and why the declines decline. Read
-    /// from what the name LOWERS to, never from the name: `Byte` because
-    /// <c>TypeMappingPolicy.CsType</c> emits <c>Byte</c> and a numeric constant
-    /// pattern against it compiles; `Money` because
-    /// <c>SmtEncodingPolicy.SortFamily</c> discharges it as Real and the
-    /// binder's arithmetic widening treats it as a Real base; `Date` because
-    /// <c>CsType</c> emits <c>DateOnly</c>, which no constant pattern can spell.
+    /// from what the name LOWERS to, and specifically from
+    /// <c>TypeMappingPolicy.CsType</c> — the table that governs EMISSION:
+    /// `Byte` because <c>CsType</c> emits <c>Byte</c> and a numeric constant
+    /// pattern against it compiles; `Date` because it emits <c>DateOnly</c>,
+    /// which no constant pattern can spell.
     /// <para>
-    /// `Duration` is the name that shows why the source must be the ABI table
-    /// and not the documentation. §3.1 lists it as lowering to <c>TimeSpan</c>;
-    /// <c>CsType</c> has no row for it, so it falls through to its own name and
-    /// a <c>Duration</c> subject is CS0246 with a WILDCARD-ONLY match — broken
-    /// before any literal is involved. It declines with the other unmapped
-    /// names rather than joining the Opaque family it is documented into.
+    /// `Money` and `Duration` are why the source has to be that table and not
+    /// another one. `Duration` was justified from §3.1's documented
+    /// <c>TimeSpan</c>; `Money` from <c>SmtEncodingPolicy.SortFamily</c>'s
+    /// <c>RealSort</c>. Both are real tables and neither decides emission —
+    /// <c>CsType</c> has a row for neither name, so both fall through to their
+    /// own spelling and a subject of either is CS0246 with a WILDCARD-ONLY
+    /// match, broken before any literal is involved. They decline with the
+    /// other unmapped names.
     /// </para>
     /// </summary>
     private static readonly Dictionary<string, (ScalarClass Class, string Why)> Expected =
@@ -53,7 +54,6 @@ public class BuiltInScalarClassTests
             ["Int64"] = (ScalarClass.Integral, "long"),
             ["Byte"] = (ScalarClass.Integral, "System.Byte — 8-bit unsigned, §3.1"),
             ["Decimal"] = (ScalarClass.Fractional, "decimal"),
-            ["Money"] = (ScalarClass.Fractional, "Real-sorted; IsRealBase groups it with Decimal"),
             ["String"] = (ScalarClass.Text, "string"),
             ["Date"] = (ScalarClass.Opaque, "DateOnly — no literal spelling"),
             ["Time"] = (ScalarClass.Opaque, "TimeOnly — no literal spelling"),
@@ -62,6 +62,7 @@ public class BuiltInScalarClassTests
             ["Bytes"] = (ScalarClass.Opaque, "byte[] — one letter from Byte, and a different class"),
 
             // The declines, each with the reason the policy states.
+            ["Money"] = (ScalarClass.Unclassified, "no CsType row: emits as an undeclared C# name (CS0246)"),
             ["Duration"] = (ScalarClass.Unclassified, "no CsType row: emits as an undeclared C# name (CS0246)"),
             ["Quantity"] = (ScalarClass.Unclassified, "no CsType row: emits as an undeclared C# name (CS0246)"),
             ["Sku"] = (ScalarClass.Unclassified, "no CsType row: emits as an undeclared C# name (CS0246)"),
@@ -123,15 +124,6 @@ public class BuiltInScalarClassTests
         }
     }
 
-    /// <summary>
-    /// The numeric built-ins whose host type the range check has no bounds for.
-    /// `Money` is `Fractional` and has no `CsType` row at all (#675), so there
-    /// is nothing to read a range from; every other numeric name must have one,
-    /// or the check silently applies to the wrong set.
-    /// </summary>
-    private static readonly HashSet<string> NoHostRange =
-        new(StringComparer.Ordinal) { "Money" };
-
     [Theory]
     // The RANGE check and the CLASS table must agree on which built-ins are
     // numeric. Asked through the analyzer's own behaviour rather than by
@@ -150,7 +142,6 @@ public class BuiltInScalarClassTests
                         // over: the containers take type arguments, and the
                         // declined no-ABI names emit as undeclared C# types.
                         && e.Class is not ScalarClass.Variants.Unclassified)
-            .Where(n => !NoHostRange.Contains(n))
             .ToArray();
 
         Assert.NotEmpty(names);
@@ -168,25 +159,6 @@ public class BuiltInScalarClassTests
                 refused == numeric,
                 $"{name}: ClassOfType says {(numeric ? "numeric" : "not numeric")}, "
                 + $"but the range check {(refused ? "fired" : "declined")}.");
-        }
-    }
-
-    [Fact]
-    public void EveryNumericBuiltInWithoutAHostRange_IsRecordedAsOne()
-    {
-        // The exception list is a claim, so it is checked in both directions:
-        // a name on it must really lack a range, and one that gains a `CsType`
-        // row must come off it.
-        foreach (var name in NoHostRange)
-        {
-            Assert.True(Expected.ContainsKey(name), $"{name} is not a built-in.");
-            Assert.True(IsNumeric(Expected[name].Class), $"{name} is not numeric.");
-
-            var refused = TransitionAnalyzer.CheckMatchExhaustiveness(
-                    Parse(name, "792281625142643375935439503350000"), Symbols(name))
-                .Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch
-                          && d.Message.Contains("and holds", StringComparison.Ordinal));
-            Assert.False(refused, $"{name} now has a host range — take it off the list.");
         }
     }
 

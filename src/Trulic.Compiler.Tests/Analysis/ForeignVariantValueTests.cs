@@ -254,7 +254,7 @@ public class ForeignVariantValueTests
     public void ForeignUnionVariantValue_IsNonOverridable()
     {
         // Band membership is by numeric RANGE, not an explicit code list: only
-        // the three deliberately-overridable band-2 codes are named in the
+        // the four deliberately-overridable band-2 codes are named in the
         // dogfooded ConfigSeverityPolicy, and everything else in band 2 falls
         // through its `(2, _) => false` row. Pinned through the policy function
         // itself because a renumber is exactly the edit that can silently move

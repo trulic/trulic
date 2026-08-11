@@ -419,7 +419,7 @@ public class TrulicProjectConfigLoaderTests
     public void Load_NonOverridableCode_TRULIC2098_ForeignVariantPattern_EmitsWarning()
     {
         // #597: band-2 membership is by numeric RANGE — the dogfooded
-        // ConfigSeverityPolicy names only the three deliberately-overridable
+        // ConfigSeverityPolicy names only the four deliberately-overridable
         // band-2 codes and falls through `(2, _) => false` for everything else.
         // Pinned here so a future policy edit cannot quietly hand this code a
         // severity knob, which would let a vacuous `Verified` be reinstated.

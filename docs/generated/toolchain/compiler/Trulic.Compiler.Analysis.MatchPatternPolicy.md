@@ -52,23 +52,30 @@ a union, a trait and a generic instantiation all decline by falling
 through rather than by being enumerated.
 
 Each row is READ from what the name lowers to, never taken from the
-name: Byte is Integral because CsType emits `Byte` and a numeric
-constant pattern against it compiles; Money is Fractional because
-SmtEncodingPolicy.SortFamily discharges it as Real; Date is Opaque
-because CsType emits DateOnly, which has no constant-pattern spelling.
-Note Bytes (byte[]) and Byte (the 8-bit scalar) are one letter apart
-and a different class.
+name, AND from the table that governs EMISSION. Byte is Integral
+because CsType emits `Byte` and a numeric constant pattern against it
+compiles; Date is Opaque because CsType emits DateOnly, which has no
+constant-pattern spelling. Note Bytes (byte[]) and Byte (the 8-bit
+scalar) are one letter apart and a different class.
 
-The DECLINES are decisions, each for a stated reason. Duration,
+A row justified from any OTHER table is a guess about emission read
+from something that does not decide it. SmtEncodingPolicy.SortFamily
+calls Money a Real and §3.1 documents Duration as TimeSpan; CsType has
+a row for neither, so both emit as undeclared C# names and both now
+decline. CsType is the only table whose answer this policy may use.
+
+The DECLINES are decisions, each for a stated reason. Money, Duration,
 Quantity, Sku, Email, Weight, Length and Volume have no CsType row, so
 they emit as an undeclared C# name (#675) and nothing determines
 whether a literal could match one; ExternFault is an error record with
-fields, not a scalar. Duration is documented as lowering to TimeSpan
-and does not: a `Duration` subject is CS0246 with a WILDCARD-ONLY
-match, before any literal is involved, so refusing its literal arms
-would give a false reason for a program broken elsewhere. Date is the
-control — wildcard-only compiles clean, and only its literal arms
-fail. Guessing a class for them would spend a non-overridable error
+fields, not a scalar.
+
+The test for all eight is the WILDCARD-ONLY match: `match m { _ => 0 }`
+over a Money or a Duration is CS0246 before any literal is involved, so
+refusing a literal arm there gives a false reason for a program broken
+elsewhere, and reporting an unclosed match promises a runtime the code
+never reaches. Decimal and Date are the controls — wildcard-only
+compiles clean, and only their literal arms fail. Guessing a class for them would spend a non-overridable error
 on invented semantics, on a program that cannot compile anyway.
 BuiltInScalarClassTests derives its axis from
 SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
@@ -83,7 +90,6 @@ through unnoticed.
   - `"Int32"` == ScalarClass.Integral
   - `"Byte"` == ScalarClass.Integral
   - `"Decimal"` == ScalarClass.Fractional
-  - `"Money"` == ScalarClass.Fractional
   - `"String"` == ScalarClass.Text
   - `"Date"` == ScalarClass.Opaque
   - `"Time"` == ScalarClass.Opaque
@@ -95,6 +101,7 @@ through unnoticed.
   - `"List"` == ScalarClass.Unclassified
   - `"Invoice"` == ScalarClass.Unclassified
 - **The declined built-ins, so a decline is a decision** _[verified]_
+  - `"Money"` == ScalarClass.Unclassified
   - `"Duration"` == ScalarClass.Unclassified
   - `"Quantity"` == ScalarClass.Unclassified
   - `"Sku"` == ScalarClass.Unclassified
