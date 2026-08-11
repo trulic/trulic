@@ -266,12 +266,11 @@ internal sealed class ImportBindings
 }
 
 /// <summary>
-/// The type name an alias chain ends at, together with WHERE that name got its
-/// meaning: a genuine built-in, or a declaration that shadows one. Two facts in
-/// one value because a caller handed only the name has no sound way to recover
-/// the second — a user declaration wins over a same-named built-in, and in a
-/// foreign scope the answer depends on what that module binds, which the
-/// consumer's table cannot see. A name is not an identity (#638, #639).
+/// The type name an alias chain ends at, and WHERE that name got its meaning:
+/// a genuine built-in, or a declaration that shadows one. Two facts in one
+/// value because a caller handed only the name cannot recover the second — in a
+/// foreign scope the answer depends on what that module binds. A name is not an
+/// identity (#638, #639).
 /// </summary>
 internal readonly record struct TerminalType(string Name, bool IsBuiltIn);
 
@@ -632,13 +631,9 @@ internal static class VariantDomains
     /// so "could not follow" stays distinguishable from "ended here".
     /// </para>
     /// <para>
-    /// WHICH of those two it was travels with the name, as
-    /// <see cref="TerminalType.IsBuiltIn"/>, because the walk is the only place
-    /// that knows: a user declaration SHADOWS a same-named built-in
-    /// (<c>SymbolTable.ResolveType</c> synthesises a <c>BuiltInMarker</c> only
-    /// when nothing declares the name), and in a foreign scope the answer
-    /// belongs to that module. A caller handed the name alone can only
-    /// re-derive it in a weaker scope, or read it as a spelling.
+    /// <see cref="TerminalType.IsBuiltIn"/> travels with the name because this
+    /// walk is the only place that knows: <c>SymbolTable.ResolveType</c>
+    /// synthesises a <c>BuiltInMarker</c> only when nothing declares the name.
     /// </para>
     /// </summary>
     internal static VariantDomain? DomainThroughAliases(
@@ -662,9 +657,8 @@ internal static class VariantDomains
                     return (found, null, null);
                 if (entry?.Declaration is TypeAliasDecl alias)
                     return (null, alias.BaseType, entry.ModuleName);
-                // Resolvable here and not an alias: the chain ends. A
-                // BuiltInMarker means nothing declared the name, so it really is
-                // the built-in; anything else shadows one.
+                // A BuiltInMarker means nothing declared the name, so it really
+                // is the built-in; anything else shadows one.
                 if (entry is not null)
                     terminal = new TerminalType(name, entry.Declaration is BuiltInMarker);
                 return (null, null, null);

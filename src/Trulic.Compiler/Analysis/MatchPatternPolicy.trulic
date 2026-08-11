@@ -38,36 +38,29 @@ union LiteralPatternFit {
 
 /// The scalar class a Trulic type name denotes. The name is the terminal
 /// of the subject's alias chain, so a refined alias over Integer arrives
-/// here as "Integer". An ALLOW-LIST, never a residual: every name outside
-/// the built-in scalar vocabulary is Unclassified, so a shape, an entity,
-/// a union, a trait and a generic instantiation all decline by falling
-/// through rather than by being enumerated.
+/// here as "Integer". An ALLOW-LIST: every name outside the built-in
+/// scalar vocabulary falls through to Unclassified rather than being
+/// enumerated as a decline.
 ///
-/// Each row is READ from what the name lowers to, never taken from the
-/// name, AND from the table that governs EMISSION. Byte is Integral
-/// because CsType emits `Byte` and a numeric constant pattern against it
-/// compiles; Date is Opaque because CsType emits DateOnly, which has no
-/// constant-pattern spelling. Note Bytes (byte[]) and Byte (the 8-bit
-/// scalar) are one letter apart and a different class.
+/// Each row is READ from what the name lowers to, and specifically from
+/// CsType, the only table this policy consults because it is the one that
+/// decides what the emitter writes. Byte is Integral because CsType emits
+/// `Byte` and a numeric constant pattern against it compiles; Date is
+/// Opaque because CsType emits DateOnly, which has no constant-pattern
+/// spelling. Bytes (byte[]) and Byte (the 8-bit scalar) are one letter
+/// apart and a different class.
 ///
-/// CsType is the only table this policy consults, because it is the one
-/// that decides what the emitter writes.
+/// The DECLINES are decisions. Money, Duration, Quantity, Sku, Email,
+/// Weight, Length and Volume have no CsType row, so they emit as an
+/// undeclared C# name (#675) and nothing determines whether a literal
+/// could match one; ExternFault is an error record, not a scalar.
 ///
-/// The DECLINES are decisions, each for a stated reason. Money, Duration,
-/// Quantity, Sku, Email, Weight, Length and Volume have no CsType row, so
-/// they emit as an undeclared C# name (#675) and nothing determines
-/// whether a literal could match one; ExternFault is an error record with
-/// fields, not a scalar.
-///
-/// The test for all eight is the WILDCARD-ONLY match: `match m { _ => 0 }`
-/// over a Money or a Duration is CS0246 before any literal is involved, so
-/// refusing a literal arm there gives a false reason for a program broken
-/// elsewhere, and reporting an unclosed match promises a runtime the code
-/// never reaches. Guessing a class for one of the eight would spend a
-/// non-overridable error on invented semantics, for a program that cannot
-/// compile anyway. Decimal and Date are the controls — their wildcard-only
-/// programs compile clean and only their literal arms fail, which is why
-/// this function classifies both.
+/// The test for all eight is the WILDCARD-ONLY match: a Money subject is
+/// CS0246 with `match m { _ => 0 }` alone, before any literal is involved,
+/// so refusing its literal arms would give a false reason for a program
+/// broken elsewhere. Decimal and Date are the controls — their
+/// wildcard-only programs compile clean and only their literal arms fail,
+/// which is why this function classifies both.
 /// BuiltInScalarClassTests derives its axis from
 /// SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
 /// through unnoticed.
@@ -120,11 +113,9 @@ pure ClassOfType(name: String): ScalarClass
 }
 
 /// The scalar class a lexed literal kind denotes. HexByte is Integral:
-/// `0xFF` parses in pattern position and lowers to the C# literal `0xFF`,
-/// a numeric constant pattern, so it fits exactly where an Integer literal
-/// does. None declines because the parser never builds one — `none` lexes
-/// to its own token and parses to NoneExpr, so LiteralKind.None reaches no
-/// arm.
+/// `0xFF` lowers to the C# literal `0xFF`, so it fits exactly where an
+/// Integer literal does. None declines because the parser never builds one:
+/// `none` parses to NoneExpr, so LiteralKind.None reaches no arm.
 pure ClassOfLiteral(kind: String): ScalarClass
   verify "Scalar classes of literal kinds" {
     ("Boolean") == ScalarClass.Bool
@@ -156,17 +147,13 @@ pure ClassOfLiteral(kind: String): ScalarClass
 /// never match.
 ///
 /// The verify block below is the WHOLE 6x6 cross, not a sample: a partial
-/// listing cannot notice a catch-all row moving a bucket. Exact per-outcome
-/// counts (5 Compatible, 20 Incompatible, 11 Undetermined) are pinned by
-/// ScalarClassCrossProductTests, which DERIVES the axis from the union's
-/// own variants, so a case added to ScalarClass fails rather than landing
-/// silently in the `(_, _)` row.
+/// listing cannot notice a catch-all row moving a bucket.
+/// ScalarClassCrossProductTests derives the axis from the union's own
+/// variants and pins the per-outcome counts.
 ///
-/// Compatible does not mean the arm will match — only that the CLASSES
-/// agree. A literal outside the subject's host range is refused separately
-/// (TransitionAnalyzer.LiteralOutsideHostRange); representability is a
-/// second question and gets a second answer, rather than per-width scalar
-/// classes squaring this table.
+/// Compatible means the CLASSES agree, not that the arm will match. A
+/// literal outside the subject's host range is a second question with a
+/// second answer, rather than per-width classes squaring this table.
 pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): LiteralPatternFit
   verify "Literal pattern fit, all 36 pairs" {
     (ScalarClass.Bool, ScalarClass.Bool) == LiteralPatternFit.Compatible
@@ -229,17 +216,10 @@ pure ClassifyLiteralPattern(literal: ScalarClass, subject: ScalarClass): Literal
 /// row here is observable.
 ///
 /// The Opaque row is true and REACHED by a program that COMPILES, which is
-/// the only kind that can support a claim about a run-time throw. The route
-/// is a destructuring arm over the subject's own members —
-/// `match d { Date { Year: 1 } => 1 }` — which lands on this rule and emits
-/// a valid C# property pattern; a literal arm is spellable but TRULIC2101
-/// refuses it first, a comparison arm is TRULIC2030's, and a guarded
-/// wildcard is TRULIC2097's. Every Opaque name has such a route, measured
-/// per name because the host types share no member. Emitted, compiled and
-/// EXECUTED by
-/// ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow,
-/// because an analyzer-only assertion cannot settle what the emitted code
-/// does at run time.
+/// the only kind that can support a claim about a run-time throw: a
+/// destructuring arm over the subject's own members, for every Opaque name.
+/// Emitted, compiled and EXECUTED by
+/// ValueMatchExhaustivenessE2ETests.OpaqueSubject_ReachesTheSynthesisedThrow.
 pure ClosableByWildcard(subject: ScalarClass): Boolean
   verify "Which domains the value-match rule owns" {
     (ScalarClass.Bool) == true

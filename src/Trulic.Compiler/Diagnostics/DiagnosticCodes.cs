@@ -1071,27 +1071,17 @@ public static class DiagnosticCodes
     /// Roslyn conversion error (CS0029) over generated C# the author never
     /// wrote, which does not name the arm.
     /// <para>
-    /// SCOPE: positively determined on both sides. The subject contributes the
-    /// terminal type name its alias chain ends at — the same positive typing
-    /// TRULIC2097 requires — and the arm contributes its lexed literal kind.
-    /// Both reduce to a scalar class through the dogfooded
-    /// <c>MatchPatternPolicy</c> table, which declines whenever either side is
-    /// outside its closed vocabulary — a union-typed subject, or a built-in with
-    /// no scalar ABI row to read (<c>Money</c>, <c>Duration</c>,
-    /// <c>Quantity</c>, <c>Sku</c>, <c>Email</c>, <c>Weight</c>, <c>Length</c>,
-    /// <c>Volume</c>). Widening the vocabulary can
-    /// only turn a decline into an answer.
+    /// Both sides are positively determined and reduce to a scalar class through
+    /// the dogfooded <c>MatchPatternPolicy</c> table, which declines whenever
+    /// either is outside its closed vocabulary — so widening that vocabulary can
+    /// only turn a decline into an answer. It also fires when the classes agree
+    /// but the host type cannot hold the value (<c>256</c> over a <c>Byte</c>).
     /// </para>
     /// <para>
-    /// It also fires when the classes agree but the subject's host type cannot
-    /// hold the value — <c>256</c> over a <c>Byte</c>, a decimal literal past
-    /// <c>decimal.MaxValue</c>. Same claim: the arm can never match.
-    /// </para>
-    /// <para>
-    /// The <c>Date</c>/<c>Time</c>/<c>DateTime</c>/<c>Uuid</c>/<c>Bytes</c>
-    /// domains are NOT declines: they classify as <c>Opaque</c>, and every
-    /// classified literal over one is refused with advice naming a comparison
-    /// pattern or a wildcard, since the language has no literal to offer.
+    /// <c>Date</c>, <c>Time</c>, <c>DateTime</c>, <c>Uuid</c> and <c>Bytes</c>
+    /// are NOT declines: they classify as <c>Opaque</c> and every literal over
+    /// one is refused, with advice naming a guard or a wildcard — a relational
+    /// pattern over such a subject is itself CS9135.
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable: membership is by numeric range, and
@@ -1110,21 +1100,15 @@ public static class DiagnosticCodes
     /// synthesises and throws
     /// <c>InvalidOperationException("Non-exhaustive match")</c> at run time.
     /// <para>
-    /// WARNING, band-2 OVERRIDABLE — the fourth such code, and deliberately
-    /// shaped like TRULIC2030 rather than TRULIC2097. An author may know the
-    /// domain is narrowed by an upstream <c>check</c>; Trulic cannot express
-    /// that, so the <c>_</c> arm this asks for can be genuinely dead code, and a
-    /// hard error would refuse the program unsuppressably. Strict teams escalate
-    /// it in <c>trulic.json</c>.
+    /// WARNING, band-2 OVERRIDABLE, shaped like TRULIC2030 rather than
+    /// TRULIC2097: an author may know the domain is narrowed by an upstream
+    /// <c>check</c>, which Trulic cannot express, so the <c>_</c> arm this asks
+    /// for can be genuinely dead code.
     /// </para>
     /// <para>
     /// A RESIDUAL: it fires only for a match <b>no other diagnostic reported at
-    /// all</b> — measured from the diagnostic list, never enumerated as codes.
-    /// That is wider than the totality rules (TRULIC2030 / TRULIC2077 /
-    /// TRULIC2097 / TRULIC2101) and includes the reachability and collision
-    /// codes: an arm set with a dead arm, a duplicate variant or colliding
-    /// literals is one the author must edit anyway, and the edit may close the
-    /// match.
+    /// all</b> — measured from the diagnostic list, never enumerated as codes,
+    /// so a rule added later joins the suppression without an edit here.
     /// </para>
     /// </summary>
     public const string NonExhaustiveValueMatch = "TRULIC2102";

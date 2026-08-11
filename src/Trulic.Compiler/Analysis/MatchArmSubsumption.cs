@@ -43,19 +43,12 @@ internal static class MatchArmSubsumption
         LiveArmsUnder(match, match.SubjectIsBoolean);
 
     /// <summary>
-    /// The same arm set, for a caller that has POSITIVELY typed the subject
-    /// itself. Two determinations of one fact, unioned here exactly as
-    /// <see cref="ClosedByUnguardedArms"/> unions them: the rewriter's
-    /// annotation, present only on the tree the emitter lowers, and the
-    /// caller's own resolution, which is all an analyzer has before that
-    /// rewrite runs. Neither ever asserts "not Boolean", so the union is sound
-    /// whenever either answers — and without it the two entry points disagree
-    /// about which arms exist for <c>match b { true  false  "a" }</c>.
-    /// <para>
-    /// <see cref="LiveArmsUnder"/> stays union-free because
-    /// <see cref="BooleanClosureUndetermined"/> asks it under BOTH typings, to
-    /// compute their difference.
-    /// </para>
+    /// The same arm set for a caller that has POSITIVELY typed the subject
+    /// itself. The rewriter's annotation and the caller's resolution are two
+    /// determinations of one fact, unioned here: neither ever asserts "not
+    /// Boolean", so the union is sound whenever either answers. Without it the
+    /// two entry points disagree about which arms exist for
+    /// <c>match b { true  false  "a" }</c>.
     /// </summary>
     public static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match, bool subjectIsBoolean)
     {
@@ -63,9 +56,8 @@ internal static class MatchArmSubsumption
         return LiveArmsUnder(match, subjectIsBoolean || match.SubjectIsBoolean);
     }
 
-    /// <summary>The arm set UNDER a given Boolean typing, taken literally — no
-    /// union with the tree's annotation, because
-    /// <see cref="BooleanClosureUndetermined"/> asks it under both typings to
+    /// <summary>Taken literally, with no union against the tree's annotation:
+    /// <see cref="BooleanClosureUndetermined"/> asks this under both typings to
     /// compute their difference.</summary>
     private static List<(MatchArm Arm, int Index)> LiveArmsUnder(MatchExpr match, bool subjectIsBoolean)
     {
