@@ -252,6 +252,16 @@ public class ValueMatchExhaustivenessE2ETests
     /// fixture must destructure: on any other route the assertion below would
     /// describe code that never runs.
     /// </para>
+    /// <para>
+    /// WHAT THIS ROUTE RESTS ON, so a successor does not read it as more solid
+    /// than it is: <c>Year</c> is not a member Trulic declares. Nothing types
+    /// member access on a built-in — <c>d.Nope</c> is equally analysis-clean and
+    /// fails only as CS1061 — so the name reaches <c>DateOnly.Year</c> unchecked,
+    /// the same family as #677. This fixture compiles BECAUSE of that gap.
+    /// Closing it would leave TRULIC2102's <c>Opaque</c> row with no compilable
+    /// route at all, which is the point at which the row has to be re-decided
+    /// rather than re-fixtured. Measured and recorded on #680.
+    /// </para>
     /// </summary>
     [Fact]
     public void OpaqueSubject_ReachesTheSynthesisedThrow()

@@ -2471,7 +2471,7 @@ match n {
 | `Boolean` (including an alias of it, `type Flag: Boolean`) | unguarded `true` **and** `false` |
 | any other resolved type — `Integer`, `String`, `Decimal`, a shape or entity, and fields thereof | an unguarded `_` only; literal arms cannot cover an open domain |
 
-**Literal arms are typed against the subject.** A literal pattern whose scalar class differs from the subject's can never match, and is refused with `TRULIC2101` (error, non-overridable), naming the arm and both types:
+**Literal arms are typed against the subject.** A literal pattern whose scalar class the subject's cannot admit can never match, and is refused with `TRULIC2101` (error, non-overridable), naming the arm and both types:
 
 ```trulic ignore
 match n {              // n: Integer
@@ -2480,7 +2480,18 @@ match n {              // n: Integer
 }
 ```
 
-Both sides are read, never inferred: the subject contributes the type its alias chain terminates at, and the arm contributes its lexed literal kind. Numeric literals share one class, so an `Integer` literal over a `Decimal` subject is accepted — `1` is a legal constant pattern for a decimal — and a hexadecimal literal is an integer literal like any other (`0xFF` over an `Integer` or a `Byte` fits; over a `Boolean` or a `String` it is refused). `Date`, `Time`, `DateTime`, `Uuid` and `Bytes` have no literal spelling, so every literal over one is refused, and the message asks for a comparison pattern or a wildcard rather than for a literal the language cannot write. Anything outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, and the built-in names with no host mapping in the scalar ABI — `Money`, `Duration`, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` have nothing to read a literal spelling from. `Money` and `Duration` are the two §3.1 above documents a host type for; the ABI table carries a row for neither, so a subject of either fails to compile before any pattern is considered. The rule reads the ABI table, because that is the table emission uses.
+Both sides are read, never inferred: the subject contributes the type its alias chain terminates at, and the arm contributes its lexed literal kind.
+
+**The two numeric classes are separate, and compatibility between them runs ONE WAY.** An integer literal over a `Decimal` subject is accepted — `1` is a legal constant pattern for a decimal, and the value widens — but a decimal literal over an integral subject is **refused**, because it does not:
+
+| arm | subject | verdict |
+| :--- | :--- | :--- |
+| `1` | `Decimal` | accepted — widens |
+| `0xFF` | `Decimal` | accepted — a hexadecimal literal is an integer literal like any other |
+| `1.5` | `Integer` | **`TRULIC2101`** — a decimal literal can never match an integral subject |
+| `1.5` | `Byte` | **`TRULIC2101`** |
+
+So "differs" is not the test; *admits* is. A hexadecimal literal fits wherever an integer literal does (`0xFF` over an `Integer` or a `Byte`; over a `Boolean` or a `String` it is refused). `Date`, `Time`, `DateTime`, `Uuid` and `Bytes` have no literal spelling, so every literal over one is refused, and the message asks for a comparison pattern or a wildcard rather than for a literal the language cannot write. Anything outside that scalar vocabulary is skipped rather than guessed at, exactly as `TRULIC2097` skips a subject it cannot type: a union-typed subject, a generic instantiation such as `Option<T>`, and the built-in names with no host mapping in the scalar ABI — `Money`, `Duration`, `Quantity`, `Sku`, `Email`, `Weight`, `Length` and `Volume` have nothing to read a literal spelling from. `Money` and `Duration` are the two §3.1 above documents a host type for; the ABI table carries a row for neither, so a subject of either fails to compile before any pattern is considered. The rule reads the ABI table, because that is the table emission uses.
 
 A subject's declared type propagates through the constructs that carry one, so all of these are typed and checked:
 
