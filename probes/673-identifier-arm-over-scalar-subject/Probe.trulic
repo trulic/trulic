@@ -1,18 +1,26 @@
 module Probe.IdentifierArmOverScalarSubject
 
-// #673 review. A bare identifier arm is read as a union VARIANT name wherever
-// it appears, so over a scalar subject the emitter lowers `x =>` to a C#
-// constant pattern naming nothing (CS0103) on a program `compile check`
-// accepts. Captured here because it is what disproved the claim that an Opaque
-// subject can only carry a wildcard or a comparison pattern: TRULIC2102 fires
-// on this module, which is the pin the Opaque row of ClosableByWildcard was
-// disclosed as not having.
-pure Pick(d: Date): Integer
+// #674. A bare identifier arm is read as a union VARIANT name wherever it
+// appears, so over a scalar subject the emitter lowers `x =>` to a C# constant
+// pattern naming nothing (CS0103) on a program `compile check` accepts.
+// Captured here because it is what disproved the claim that an Opaque subject
+// can only carry a wildcard or a comparison pattern: TRULIC2102 fires on this
+// module, which is the pin the Opaque row of ClosableByWildcard was disclosed
+// as not having.
+//
+// The subject is `Integer` and the verify input a plain literal, DELIBERATELY.
+// The first revision used a `Date` subject with `Date("2026-01-01")` as its
+// verify input — and `ProbeCorpusTests` compiles the verification manifest, so
+// that input contributed a CS0103 of its own (#677, a built-in type name used
+// as a call head). The probe's single CS id had two independent causes and the
+// comment named one. The defect is not Date-specific (measured over Integer,
+// String and Date alike), so the subject that isolates it is the one to use.
+pure Pick(n: Integer): Integer
   verify "the only arm" {
-    (Date("2026-01-01")) == 1
+    (1) == 1
   }
 {
-  return match d {
+  return match n {
     x => 1
   };
 }

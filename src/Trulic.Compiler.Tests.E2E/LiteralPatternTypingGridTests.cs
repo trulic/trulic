@@ -61,6 +61,22 @@ public class LiteralPatternTypingGridTests
     /// this PR disproved is exactly the class of claim the round has been
     /// retiring.
     /// </para>
+    /// <para>
+    /// THE OTHER SAMPLES ARE NOT AUDITABLE BY EMIT-COMPILING THEM, and the
+    /// reason is worth recording so the next reader does not try. Measured:
+    /// <c>Date("2026-01-01")</c>, <c>Time(…)</c> and <c>Uuid(…)</c> in a
+    /// <c>return</c> position emit CS0103 and <c>DateTime(…)</c> emits CS1955 —
+    /// a call whose head is a built-in TYPE NAME passes analysis and is emitted
+    /// verbatim, because <c>UndefinedReferenceAnalyzer</c> cannot tell an alias
+    /// constructor (<c>Quantity(5)</c>, legal) from a built-in that has none.
+    /// That is <b>#677</b>, general and not an artifact of this harness — both
+    /// emit paths agree — and it means those spellings are calls to nothing,
+    /// not literals. A "every sample must emit-compile" gate would therefore
+    /// fail for a reason that has nothing to do with whether the sample is a
+    /// well-typed value of its column. The differential below answers the
+    /// question this grid actually needs — can the sample move the answer —
+    /// uniformly, without needing each sample independently vouched for.
+    /// </para>
     /// </summary>
     private static readonly (string Type, string Sample)[] Subjects =
     [

@@ -82,3 +82,4 @@
 673-shape-shadowing-builtin-name
 675-builtin-scalar-without-abi-row
 676-negative-minvalue-literal
+677-builtin-type-name-as-call-head

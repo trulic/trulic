@@ -1,0 +1,2 @@
+status: invariant-violation CS0103 CS1955
+issue: #677

@@ -1,0 +1,31 @@
+module Probe.BuiltinTypeNameAsCallHead
+
+// #677. A call whose head is a BUILT-IN type name passes semantic analysis and
+// is emitted verbatim. `UndefinedReferenceAnalyzer` accepts a bare call target
+// that `IsTypeName` resolves — which is right for an alias constructor
+// (`type Quantity: Integer` gives you `Quantity(5)`) and wrong for a built-in,
+// which has no constructor. `SymbolTable.ResolveType` synthesises a
+// BuiltInMarker for any built-in name, so the two are indistinguishable at
+// that call site.
+//
+// Found while auditing #673's grid samples: `Date("2026-01-01")` appears in
+// several fixtures as though it were a Date literal. It is not — it is a call
+// to a function nothing declares.
+pure Today(): Date
+  verify "the constructor" {
+    () == Date("2026-01-01")
+  }
+{
+  return Date("2026-01-01");
+}
+
+// The other lowering of the same defect: `DateTime` resolves to System.DateTime
+// through the emitted `using System;`, so the call is not undefined but
+// non-invocable.
+pure Epoch(): DateTime
+  verify "the constructor" {
+    () == DateTime("2026-01-01T00:00:00Z")
+  }
+{
+  return DateTime("2026-01-01T00:00:00Z");
+}
