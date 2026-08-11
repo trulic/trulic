@@ -5,6 +5,7 @@ Trulic generates always up to date documentation from the source.
 
 - The repository includes a VS Code syntax-highlighting extension in `vscode-extension/`; keep it up to date with language and grammar changes
 - When you add or extend a language construct that's user-visible (a new AST field, declaration kind, or modifier — e.g. `module.IsExtern`), also surface it in (a) the doc emitters in `src/Trulic.Compiler/CodeGen/` (`DocumentationMarkdownEmitter`, `DocumentationJsonEmitter`) and (b) the JSON artifact schema at `docs/spec/doc-artifact.schema.json`. Otherwise the construct ships invisible to anyone reading the generated docs.
+- Write all prose in ASD-STE100 (Simplified Technical English): approved words, active voice, simple tenses, one instruction in each sentence, and a maximum of 20 words in each sentence. This applies to all agent-written text — chat replies, commit messages, PR and issue bodies, code comments, and Markdown docs. Code, identifiers, and compiler diagnostic messages keep their current words.
 - Keep descriptions concise, avoid verbosity
 - Do not create examples for everything, prefer fewer examples with better descriptions
 - Do not mention older versions or iterations
