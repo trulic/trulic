@@ -793,6 +793,102 @@ public class ValueMatchExhaustivenessTests
             """));
     }
 
+    /// <summary>
+    /// TWO UNIONS DECLARING THE SAME VARIANT NAME. The variant set alone cannot
+    /// say which declaration <c>V</c> is — both contain it — so the identity has
+    /// to carry the union's own NAME. With it, the owner-qualified index answers
+    /// and the bare key that two declarations poison is never consulted.
+    /// </summary>
+    [Theory]
+    [InlineData("\"s\"", false)]
+    [InlineData("true", true)]
+    [InlineData("1", true)]
+    public void AVariantNameTwoUnionsShare_IsTypedByTheSubjectsUnion(
+        string literal, bool refused)
+    {
+        var mismatches = TypeMismatches($$"""
+            module Test.Value
+            union A { V(N: Integer), X }
+            union B { V(N: String), Y }
+            pure Pick(b: B): Integer {
+              return match b {
+                V { N: {{literal}} } => 1
+                _ => 0
+              };
+            }
+            """);
+
+        Assert.Equal(refused, mismatches.Count > 0);
+    }
+
+    [Theory]
+    // A head naming a shape the subject is not.
+    [InlineData("shape S { M: Integer }\nshape T { M: Boolean }", "s: S", "T { M: true }")]
+    [InlineData("shape S { M: Integer }\nshape T { M: Boolean }", "s: S", "T { M: 1 }")]
+    // A head naming a variant no union of the subject declares.
+    [InlineData("union A { V(N: Integer), X }\nunion B { W(N: String), Y }", "b: B", "V { N: true }")]
+    // An explicit qualifier naming a different union than the subject's.
+    [InlineData("union A { V(N: Integer), X }\nunion B { V(N: String), Y }", "b: B", "A.V { N: true }")]
+    public void APatternHeadThatDoesNotAgreeWithTheSubject_Declines(
+        string declarations, string param, string pattern)
+    {
+        // The head is the failure here, not the literal — measured, C# reports
+        // CS8121 / CS0426 about the PATTERN TYPE, and TRULIC2098 or #674 owns
+        // that. Typing the field against the subject's same-named member would
+        // put a wrong reason behind a non-overridable error: `T { M: true }`
+        // over an `S` blames a Boolean that is correctly typed for `T`.
+        Assert.Empty(TypeMismatches($$"""
+            module Test.Value
+            {{declarations}}
+            pure Pick({{param}}): Integer {
+              return match {{param.Split(':')[0].Trim()}} {
+                {{pattern}} => 1
+                _ => 0
+              };
+            }
+            """));
+    }
+
+    [Fact]
+    public void ANestedSite_NamesThePositionAndPointsAtTheLiteral()
+    {
+        // The message must describe the thing it typed. Saying the SUBJECT has
+        // the payload's type is a false statement about the program, and this
+        // error cannot be suppressed.
+        var d = Assert.Single(TypeMismatches("""
+            module Test.Value
+            union U { V(N: Integer), W }
+            pure Pick(u: U): Integer {
+              return match u {
+                V { N: true } => 1
+                _ => 0
+              };
+            }
+            """));
+
+        Assert.Contains("'V.N' has type Integer", d.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("'u' has type", d.Message, StringComparison.Ordinal);
+        // The literal, not the arm: column 12 is `true`, column 5 is `V`.
+        Assert.Equal(5, d.Location.Line);
+        Assert.Equal(12, d.Location.Column);
+    }
+
+    [Fact]
+    public void ATopLevelSite_StillNamesTheSubject()
+    {
+        var d = Assert.Single(TypeMismatches("""
+            module Test.Value
+            pure Pick(n: Integer): Integer {
+              return match n {
+                true => 1
+                _ => 0
+              };
+            }
+            """));
+
+        Assert.Contains("'n' has type Integer", d.Message, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void APositionalPatternOverAnAggregate_IsNotTypedByASameNamedVariant()
     {

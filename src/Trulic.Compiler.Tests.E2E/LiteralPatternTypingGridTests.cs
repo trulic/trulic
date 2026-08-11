@@ -722,6 +722,103 @@ public class LiteralPatternTypingGridTests
     }
 
     /// <summary>
+    /// THE SCOPE DIMENSION. A payload's declared type is a name the LIBRARY
+    /// author wrote, in the library's scope. Every other axis here is
+    /// single-module, so none of them can ask whether the CONSUMING module
+    /// resolves that name to the same declaration.
+    /// <para>
+    /// The rule types a position only when it does. Where the consumer can name
+    /// the same declaration — locally, or through an import that selects it —
+    /// the ill-typed literal is refused. Where it cannot, the position declines
+    /// and the ill-typed literal goes unreported: that is <b>#680</b>, asserted
+    /// here as a decline rather than left looking like coverage.
+    /// </para>
+    /// <para>
+    /// Every well-typed row is asserted SILENT, in all four scopes. That is the
+    /// half that matters: answering in the `shadowed` scope was a measured false
+    /// fire on a legal program, from a declaration in a different module.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ScopeCells))]
+    public void APositionsTypeIsResolvedInItsDeclaringScope(
+        string scope, string ownerShape, string literal, bool expectedFire)
+    {
+        var isAggregate = ownerShape == "aggregate";
+        var param = isAggregate ? "s: S" : "u: U";
+        var sample = isAggregate ? "S { N: 2 }" : "U.W";
+        var pattern = ownerShape switch
+        {
+            "aggregate" => $"S {{ N: {literal} }}",
+            "positional" => $"V({literal})",
+            _ => $"V {{ N: {literal} }}",
+        };
+        const string Declarations = "union U { V(N: Count), W }\nshape S { N: Count }";
+
+        var sources = scope == "local"
+            ? [$"module Test.Grid\ntype Count: Integer\n{Declarations}\n"
+               + Consumer(param, sample, pattern)]
+            : new[]
+            {
+                $"module Lib.Types\ntype Count: Integer\n{Declarations}",
+                "module Test.Grid\n"
+                + (scope == "imported-open"
+                    ? "import Lib.Types { U, S, Count }\n"
+                    : "import Lib.Types { U, S }\n")
+                + (scope == "shadowed" ? "type Count: String\n" : "")
+                + Consumer(param, sample, pattern),
+            };
+
+        var modules = sources.Select(TrulicParser.Parse).ToList();
+        var diagnostics = SemanticAnalyzer.Analyze(modules).Diagnostics;
+        var refused = diagnostics.Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+
+        var otherErrors = diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Where(d => d.Code != DiagnosticCodes.LiteralPatternTypeMismatch)
+            .ToList();
+        Assert.True(otherErrors.Count == 0,
+            $"{scope}/{ownerShape}/{literal}: unrelated error(s) "
+            + string.Join(", ", otherErrors.Select(d => d.Code)));
+
+        Assert.True(refused == expectedFire,
+            $"{scope}/{ownerShape}/{literal}: TRULIC2101 "
+            + $"{(refused ? "fired" : "declined")}, expected "
+            + (expectedFire ? "fired" : "declined"));
+    }
+
+    private static string Consumer(string param, string sample, string pattern) => $$"""
+        pure Pick({{param}}): Integer
+          verify "the wildcard" {
+            ({{sample}}) == 2
+          }
+        {
+          return match {{param.Split(':')[0].Trim()}} {
+            {{pattern}} => 1
+            _ => 2
+          };
+        }
+        """;
+
+    public static TheoryData<string, string, string, bool> ScopeCells()
+    {
+        var data = new TheoryData<string, string, string, bool>();
+        foreach (var scope in new[] { "local", "imported-open", "imported-private", "shadowed" })
+        {
+            // Only where the consumer resolves the SAME `Count` may the rule
+            // answer. `imported-private` cannot name it at all; `shadowed` names
+            // a different one, and answering there was a measured false fire.
+            var resolvable = scope is "local" or "imported-open";
+            foreach (var ownerShape in new[] { "named", "positional", "aggregate" })
+            {
+                data.Add(scope, ownerShape, "true", resolvable);
+                data.Add(scope, ownerShape, "1", false);
+            }
+        }
+        return data;
+    }
+
+    /// <summary>
     /// The biconditional, with no cell-specific exemption: TRULIC2101 fires
     /// exactly when Roslyn rejects the emitted C#, and any other analysis error
     /// disqualifies the cell rather than deciding it.

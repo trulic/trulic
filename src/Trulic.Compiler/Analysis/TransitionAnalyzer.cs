@@ -1734,10 +1734,10 @@ public static class TransitionAnalyzer
         foreach (var (arm, i) in MatchArmSubsumption.LiveArms(
                      match, domain?.IsBoolean ?? false))
         {
-            var sites = new List<(AstNode Node, SubjectDomain? Domain)>();
-            CollectLiteralSites(arm.Pattern, domain, analysis, symbols, sites);
+            var sites = new List<(AstNode Node, SubjectDomain? Domain, string? Describes)>();
+            CollectLiteralSites(arm.Pattern, domain, null, analysis, symbols, sites);
 
-            foreach (var (node, siteDomain) in sites)
+            foreach (var (node, siteDomain, describes) in sites)
             {
             if (LiteralPatternKind(node) is not { } kind)
                 continue;
@@ -1757,11 +1757,12 @@ public static class TransitionAnalyzer
                 {
                     diagnostics.Add(new Diagnostic(
                         DiagnosticCodes.LiteralPatternTypeMismatch,
-                        $"Match arm {i + 1} uses a literal outside the range of '{subjectText}', " +
-                        $"which has type {terminal} and holds {range} — the arm can never match. " +
+                        $"Match arm {i + 1} uses a literal outside the range of " +
+                        $"'{describes ?? subjectText}', which has type {terminal} and holds " +
+                        $"{range} — the arm can never match. " +
                         "Use a value in range, a comparison pattern, or a wildcard (_).",
                         DiagnosticSeverity.Error,
-                        arm.Location));
+                        node.Location));
                 }
                 continue;
             }
@@ -1774,10 +1775,11 @@ public static class TransitionAnalyzer
                 : $"Use a literal of type {terminal}, a comparison pattern, or a wildcard (_).";
             diagnostics.Add(new Diagnostic(
                 DiagnosticCodes.LiteralPatternTypeMismatch,
-                $"Match arm {i + 1} uses a {kind} literal pattern, but '{subjectText}' " +
-                $"has type {terminal} — the arm can never match. {advice}",
+                $"Match arm {i + 1} uses a {kind} literal pattern, but " +
+                $"'{describes ?? subjectText}' has type {terminal} — the arm can never " +
+                $"match. {advice}",
                 DiagnosticSeverity.Error,
-                arm.Location));
+                node.Location));
             }
         }
     }
@@ -1893,32 +1895,36 @@ public static class TransitionAnalyzer
     private static void CollectLiteralSites(
         AstNode pattern,
         SubjectDomain? domain,
+        string? describes,
         ModuleAnalysis? analysis,
         SymbolTable symbols,
-        List<(AstNode Node, SubjectDomain? Domain)> sites)
+        List<(AstNode Node, SubjectDomain? Domain, string? Describes)> sites)
     {
         if (LiteralPatternKind(pattern) is not null)
         {
-            sites.Add((pattern, domain));
+            sites.Add((pattern, domain, describes));
             return;
         }
 
         switch (pattern)
         {
             case BinaryExpr { Operator: ">" or ">=" or "<" or "<=" } cmp:
-                CollectLiteralSites(cmp.Right, domain, analysis, symbols, sites);
+                CollectLiteralSites(cmp.Right, domain, describes, analysis, symbols, sites);
                 return;
 
             case CallExpr call:
             {
-                var (owner, head) = QualifiedVariant(call.Target);
+                var (qualifier, head) = QualifiedVariant(call.Target);
+                var owner = PositionOwner(domain, qualifier, head, analysis);
                 for (var i = 0; i < call.Arguments.Count; i++)
                 {
+                    var declared = owner is { } o
+                        ? PositionalPayloadType(o, head, i, analysis!)
+                        : null;
                     CollectLiteralSites(
                         call.Arguments[i],
-                        DomainOfPosition(
-                            PositionalPayloadType(domain, owner, head, i, analysis),
-                            symbols),
+                        PositionDomain(owner, declared, symbols),
+                        declared is null ? null : $"{head}({i + 1})",
                         analysis, symbols, sites);
                 }
                 return;
@@ -1926,7 +1932,8 @@ public static class TransitionAnalyzer
 
             case ConstructExpr ctor:
             {
-                var (owner, head) = QualifiedVariant(ctor.Type.Name);
+                var (qualifier, head) = QualifiedVariant(ctor.Type.Name);
+                var owner = PositionOwner(domain, qualifier, head, analysis);
                 foreach (var assignment in ctor.Assignments)
                 {
                     // A destructuring field is a single-segment path; a longer
@@ -1934,11 +1941,13 @@ public static class TransitionAnalyzer
                     if (assignment is not FieldAssignment field || field.Path.Count != 1)
                         continue;
 
+                    var declared = owner is { } o
+                        ? NamedPositionType(o, head, field.Path[0], analysis!)
+                        : null;
                     CollectLiteralSites(
                         field.Value,
-                        DomainOfPosition(
-                            NamedPositionType(domain, owner, head, field.Path[0], analysis),
-                            symbols),
+                        PositionDomain(owner, declared, symbols),
+                        declared is null ? null : $"{head}.{field.Path[0]}",
                         analysis, symbols, sites);
                 }
                 return;
@@ -1947,64 +1956,152 @@ public static class TransitionAnalyzer
     }
 
     /// <summary>
-    /// The declared type of a NAMED destructuring position — <c>V { N: … }</c> —
-    /// read from the index the matched value's identity owns.
+    /// The domain a position denotes, or null when any of
+    /// <see cref="PositionOwner"/>'s conditions failed, the index had no answer,
+    /// or the type name does not mean the same thing in both scopes — each of
+    /// which declines rather than guessing.
+    /// </summary>
+    private static SubjectDomain? PositionDomain(
+        (string Owner, bool IsUnion)? owner, string? declared, SymbolTable symbols) =>
+        owner is not { } o || declared is null || !ResolvesTheSameInBothScopes(o.Owner, declared)
+            ? null
+            : DomainOfDeclaredType(declared, subject: null, symbols);
+
+    /// <summary>
+    /// The type owner a destructuring position belongs to, or null when the rule
+    /// must decline — the ONE place the four preconditions on typing a
+    /// subpattern position are asked, so no caller can satisfy three of them.
     /// <para>
-    /// WHICH INDEX IS A QUESTION ABOUT THE VALUE, NOT ABOUT AN ORDER. A shape and
-    /// a union variant may legally share a name, and then <c>(head, field)</c>
-    /// names two different declarations with two different types; no precedence
-    /// between the indexes can be right, because each is right for one subject
-    /// and wrong for the other. <paramref name="matched"/> is what separates
-    /// them: a union value's pattern head names one of ITS variants, so the
-    /// variant payload index owns the position; an aggregate value's head names
-    /// the aggregate itself, so its member index does. Reversing the precedence
-    /// does not fix the mirror case, it moves it.
+    /// A subpattern position is typed only when all four hold:
     /// </para>
+    /// <list type="number">
+    ///   <item><description><b>Owner.</b> The matched value's identity is
+    ///     positively resolved AND names its type — the union's own name, not
+    ///     just its variant set. Two unions may declare the same variant name
+    ///     with different payloads, so the extension does not identify the
+    ///     declaration.</description></item>
+    ///   <item><description><b>Head.</b> The pattern head positively agrees with
+    ///     that identity — a variant of the owning union, or the aggregate
+    ///     itself, and never a different union named by an explicit qualifier.
+    ///     A head that disagrees cannot match the subject at all, and typing its
+    ///     field against the subject's would report the LITERAL as the reason an
+    ///     arm fails when the reason is the head. For a union this is enforced by
+    ///     the key rather than by a separate lookup — see below.</description></item>
+    ///   <item><description><b>Key.</b> The lookup is owner-qualified, so an
+    ///     ambiguity-poisoned bare key is never consulted. A poisoned key is not
+    ///     an answer.</description></item>
+    ///   <item><description><b>Scope.</b> The position's declared type resolves
+    ///     to the same declaration from the owner's declaring module and from
+    ///     the consuming one — see <see cref="ResolvesTheSameInBothScopes"/>.
+    ///     </description></item>
+    /// </list>
     /// <para>
-    /// The aggregate is keyed by the RESOLVED terminal rather than the spelling,
-    /// so an alias-typed subject reads its base's members. With no identity in
-    /// hand the owning index is exactly what is unknown, so this declines rather
-    /// than picking one. Pinned in both directions by
-    /// <c>ValueMatchExhaustivenessTests.AUnionSubjectsPayload_IsTypedByTheVariant</c>
-    /// and <c>AnAggregateSubjectsField_IsTypedByTheAggregate</c>, and crossed as
-    /// the owner axis of <c>LiteralPatternTypingGridTests</c>.
+    /// Each was a measured wrong answer before it was a condition, and three of
+    /// the four were wrong in the FIRING direction on a non-overridable error.
+    /// What the conditions decline instead is real coverage and is tracked as
+    /// #680; a decline costs a true positive, and only a positive answer can be
+    /// false. Pinned by the owner axis of <c>LiteralPatternTypingGridTests</c>
+    /// and by <c>ValueMatchExhaustivenessTests</c>' decline tests.
     /// </para>
     /// </summary>
-    private static string? NamedPositionType(
-        SubjectDomain? matched, string? owner, string? head, string field, ModuleAnalysis? analysis)
+    private static (string Owner, bool IsUnion)? PositionOwner(
+        SubjectDomain? matched, string? qualifier, string? head, ModuleAnalysis? analysis)
     {
         if (analysis is null || head is null)
             return null;
 
         if (matched?.VariantNames is not null)
         {
-            return (owner is null
-                       ? null
-                       : analysis.VariantNamedFieldTypeName(owner, head, field))
-                   ?? analysis.VariantNamedFieldTypeName(head, field);
+            // Owner. An alias over a union reports the UNION's name, so the
+            // index is keyed by the declaration rather than by the spelling.
+            if (matched.UnionName is not { } union)
+                return null;
+
+            // Head. An explicit qualifier that names a different union does not
+            // agree with the subject, whatever its final segment says.
+            //
+            // There is deliberately no second check that the union declares the
+            // head: the owner-qualified lookups below read the SAME
+            // `(union, variant)` index `VisibleUnionDeclaresVariant` does, so a
+            // head this union does not declare already has no answer there.
+            // Asking twice scored 0 red, and a duplicate guard masks the row it
+            // duplicates rather than adding a decline.
+            if (qualifier is not null && !string.Equals(qualifier, union, StringComparison.Ordinal))
+                return null;
+
+            return (union, true);
         }
 
+        // An aggregate value: the head names the aggregate itself, and the
+        // identity is the RESOLVED terminal so an alias-typed subject reads its
+        // base's members.
         return matched?.TerminalTypeName is { } aggregate
-            ? analysis.MemberDeclaredTypeName(aggregate, field)
+               && string.Equals(head, aggregate, StringComparison.Ordinal)
+            ? (aggregate, false)
             : null;
     }
 
     /// <summary>
-    /// The declared type of a POSITIONAL destructuring position — <c>V(…)</c> —
-    /// under the same identity rule as <see cref="NamedPositionType"/>. Only a
-    /// union value carries positional payloads, so a non-union identity has no
-    /// index to read and declines.
+    /// The declared type of a NAMED destructuring position — <c>V { N: … }</c> —
+    /// read from the index <paramref name="owner"/> identifies, owner-qualified
+    /// so a bare key two declarations poison is never consulted.
+    /// </summary>
+    private static string? NamedPositionType(
+        (string Owner, bool IsUnion) owner, string? head, string field, ModuleAnalysis analysis) =>
+        owner.IsUnion
+            ? analysis.VariantNamedFieldTypeName(owner.Owner, head!, field)
+            : analysis.MemberDeclaredTypeName(owner.Owner, field);
+
+    /// <summary>
+    /// The declared type of a POSITIONAL destructuring position — <c>V(…)</c>.
+    /// Only a union value carries positional payloads.
     /// </summary>
     private static string? PositionalPayloadType(
-        SubjectDomain? matched, string? owner, string? head, int index, ModuleAnalysis? analysis)
-    {
-        if (analysis is null || head is null || matched?.VariantNames is null)
-            return null;
+        (string Owner, bool IsUnion) owner, string? head, int index, ModuleAnalysis analysis) =>
+        owner.IsUnion
+            ? analysis.VariantPayloadTypeName(owner.Owner, head!, index)
+            : null;
 
-        return (owner is null
-                   ? null
-                   : analysis.VariantPayloadTypeName(owner, head, index))
-               ?? analysis.VariantPayloadTypeName(head, index);
+    /// <summary>
+    /// Whether <paramref name="typeName"/> names the same declaration in the
+    /// module that declared <paramref name="ownerTypeName"/> and in the module
+    /// being analysed — the scope condition.
+    /// <para>
+    /// A payload's declared type is a name the LIBRARY author wrote, in the
+    /// library's scope. Resolving it in the consumer's is the #592 round-24
+    /// mistake: measured, a library-private <c>type Count: Integer</c> under a
+    /// consumer that declares its own <c>type Count: String</c> made
+    /// <c>V { N: 1 }</c> — a legal program — report TRULIC2101, a
+    /// non-overridable error, from a declaration in a different module. The same
+    /// name absent from the consumer merely declines, which is the cheap half.
+    /// </para>
+    /// <para>
+    /// Both sides come from one body (<c>VariantDomains.TypeDeclaringModule</c>,
+    /// which honours selective import lists), so the two scopes cannot disagree
+    /// about what "declares" means. A built-in binds in neither and agrees
+    /// trivially, which is why the common case pays nothing.
+    /// </para>
+    /// </summary>
+    private static bool ResolvesTheSameInBothScopes(string ownerTypeName, string typeName)
+    {
+        if (_moduleLookup is null || _consumingModule is null
+            || !_moduleLookup.TryGetValue(_consumingModule, out var consumer))
+        {
+            // No module set: the consumer's table is the whole scope available
+            // here, so there is no second scope for it to disagree with.
+            return true;
+        }
+
+        // Where the owner is declared is where its fields' type names were
+        // written. A scope that binds no such owner cannot be asked.
+        var declaringOwner = VariantDomains.TypeDeclaringModule(
+            consumer, ownerTypeName, _moduleLookup);
+        if (declaringOwner is null)
+            return true;
+
+        return ReferenceEquals(
+            VariantDomains.TypeDeclaringModule(declaringOwner, typeName, _moduleLookup),
+            VariantDomains.TypeDeclaringModule(consumer, typeName, _moduleLookup));
     }
 
     /// <summary>The domain a payload or member position denotes, or null when
@@ -2014,10 +2111,24 @@ public static class TransitionAnalyzer
         declared is null ? null : DomainOfDeclaredType(declared, subject: null, symbols);
 
     /// <summary>
-    /// The union and variant a destructuring pattern's head names. The owner is
-    /// present only when the pattern is qualified — the rewriter writes
-    /// <c>Union.Variants.Variant</c> — and, when it is, disambiguates a variant
-    /// name two unions share.
+    /// The qualifier and variant a destructuring pattern's head names — the
+    /// qualifier being whatever the author wrote before the final segment, or
+    /// null for a bare head.
+    /// <para>
+    /// TWO SPELLINGS REACH HERE and both must be read. The rewriter writes
+    /// <c>Union.Variants.Variant</c>, but this analyzer runs BEFORE the
+    /// rewriter, so the ordinary spelling is the author's own
+    /// <c>Union.Variant</c>. Reading only the three-segment form left a foreign
+    /// qualifier invisible: <c>A.V { N: true }</c> over a <c>B</c> subject was
+    /// typed as <c>B.V</c> and reported the literal, when the pattern names a
+    /// variant of a union the subject is not (measured: CS0426, and TRULIC2098
+    /// already owns it).
+    /// </para>
+    /// <para>
+    /// The qualifier is used only to ask whether the head AGREES with the
+    /// subject's identity, never to key a lookup — so reading one where the
+    /// author meant a module prefix costs a decline, not a wrong answer.
+    /// </para>
     /// </summary>
     private static (string? Owner, string? Variant) QualifiedVariant(AstNode target) =>
         target switch
@@ -2031,12 +2142,22 @@ public static class TransitionAnalyzer
     private static (string? Owner, string? Variant) QualifiedVariant(string dotted) =>
         QualifiedVariant(dotted.Split('.'));
 
-    private static (string? Owner, string? Variant) QualifiedVariant(IReadOnlyList<string> parts) =>
-        parts.Count >= 3
-            ? ((string?)parts[parts.Count - 3], (string?)parts[parts.Count - 1])
-            : parts.Count >= 1
-                ? (null, (string?)parts[parts.Count - 1])
-                : (null, null);
+    private static (string? Owner, string? Variant) QualifiedVariant(IReadOnlyList<string> parts)
+    {
+        if (parts.Count == 0)
+            return (null, null);
+
+        var variant = parts[parts.Count - 1];
+        if (parts.Count == 1)
+            return (null, (string?)variant);
+
+        // The rewriter's `Union.Variants.Variant` puts the owner one further
+        // back; every other spelling has it immediately before the variant.
+        var previous = parts[parts.Count - 2];
+        return string.Equals(previous, "Variants", StringComparison.Ordinal)
+            ? (parts.Count >= 3 ? (string?)parts[parts.Count - 3] : null, (string?)variant)
+            : ((string?)previous, (string?)variant);
+    }
 
     /// <summary>
     /// Whether the subject's host type cannot hold this literal's value, with
@@ -2300,7 +2421,8 @@ public static class TransitionAnalyzer
         IReadOnlyCollection<string>? VariantNames,
         bool IsBoolean,
         string? TerminalTypeName = null,
-        bool TerminalIsBuiltIn = false)
+        bool TerminalIsBuiltIn = false,
+        string? UnionName = null)
     {
         /// <summary>The non-union domain. <paramref name="terminalIsBuiltIn"/>
         /// is the resolver's answer, never re-derived from the spelling.</summary>
@@ -2310,9 +2432,16 @@ public static class TransitionAnalyzer
                 TerminalTypeName: terminalTypeName,
                 TerminalIsBuiltIn: terminalIsBuiltIn);
 
-        /// <summary>A union (or alias-over-union) domain.</summary>
-        public static SubjectDomain Union(IReadOnlyCollection<string> variantNames) =>
-            new(variantNames, IsBoolean: false);
+        /// <summary>
+        /// A union (or alias-over-union) domain. <paramref name="unionName"/> is
+        /// the union's OWN name, not the alias's — the identity, where the
+        /// variant set is only its extension. Two unions may declare the same
+        /// variant name with different payloads, and then the variant set alone
+        /// cannot say which declaration a pattern head denotes; the name can.
+        /// </summary>
+        public static SubjectDomain Union(
+            string? unionName, IReadOnlyCollection<string> variantNames) =>
+            new(variantNames, IsBoolean: false, UnionName: unionName);
     }
 
     /// <summary>
@@ -2429,6 +2558,7 @@ public static class TransitionAnalyzer
             if (viaOwner is not null)
             {
                 return SubjectDomain.Union(
+                    viaOwner.Name,
                     viaOwner.EffectiveVariants.Select(v => v.Name).ToList());
             }
 
@@ -2445,7 +2575,8 @@ public static class TransitionAnalyzer
         // EFFECTIVE error variants (extern faults, the injected InvalidState),
         // which the raw declaration does not.
         if (subject is not null && string.Equals(subject.Name, baseName, StringComparison.Ordinal))
-            return SubjectDomain.Union(subject.EffectiveVariants.Select(v => v.Name).ToList());
+            return SubjectDomain.Union(
+                subject.Name, subject.EffectiveVariants.Select(v => v.Name).ToList());
 
         var entry = symbols.ResolveType(baseName, includeErrorTypes: true);
         if (entry is null)
@@ -2473,6 +2604,7 @@ public static class TransitionAnalyzer
         if (VariantDomains.DomainOf(entry, symbols) is { } aliasedDomain)
         {
             return SubjectDomain.Union(
+                aliasedDomain.Name,
                 aliasedDomain.EffectiveVariants.Select(v => v.Name).ToList());
         }
 
