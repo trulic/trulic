@@ -1,13 +1,14 @@
 module Probe.BuiltinScalarWithoutAbiRow
 
-// #675. Six names in SymbolTable.BuiltInTypeNames — Quantity, Sku, Email,
-// Weight, Length, Volume — have no row in TypeMappingPolicy.CsType, so the
-// emitter passes the name straight through and Roslyn reports CS0246 on a
-// type nothing declares. The language advertises them and no program using
-// one can be compiled. Measured while re-deriving #673's subject vocabulary;
-// Weight/Length/Volume are #368's three, Quantity/Sku/Email are #675's.
-// Duration is the same shape with a documented target (TimeSpan) that the
-// emitter does not implement.
+// #675. Seven names in SymbolTable.BuiltInTypeNames — Quantity, Sku, Email,
+// Weight, Length, Volume and Duration — have no row in
+// TypeMappingPolicy.CsType, so the emitter passes the name straight through
+// and Roslyn reports CS0246 on a type nothing declares. The language
+// advertises them and no program using one can be compiled. Measured while
+// re-deriving #673's subject vocabulary; Weight/Length/Volume are #368's
+// three, Quantity/Sku/Email are #675's. Duration is the one §3.1 documents a
+// target for (TimeSpan) that the ABI table does not carry, which is why it is
+// the one that read as mapped.
 pure Restock(q: Quantity, s: Sku, e: Email): Integer
   verify "the shape of the signature, not its values" {
     (1, 1, 1) == 0

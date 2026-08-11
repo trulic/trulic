@@ -2134,8 +2134,8 @@ public static class TransitionAnalyzer
     /// being analysed — the scope condition.
     /// <para>
     /// A payload's declared type is a name the LIBRARY author wrote, in the
-    /// library's scope. Resolving it in the consumer's is the #592 round-24
-    /// mistake: a library-private <c>type Count: Integer</c> under a consumer
+    /// library's scope, and resolving it in the consumer's asks a different
+    /// module what it means: a library-private <c>type Count: Integer</c> under a consumer
     /// that declares its own <c>type Count: String</c> would make
     /// <c>V { N: 1 }</c> — a legal program — report TRULIC2101, a
     /// non-overridable error, from a declaration in a different module. The same

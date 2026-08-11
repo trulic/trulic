@@ -266,6 +266,16 @@ internal sealed class ImportBindings
 }
 
 /// <summary>
+/// The type name an alias chain ends at, together with WHERE that name got its
+/// meaning: a genuine built-in, or a declaration that shadows one. Two facts in
+/// one value because a caller handed only the name has no sound way to recover
+/// the second — a user declaration wins over a same-named built-in, and in a
+/// foreign scope the answer depends on what that module binds, which the
+/// consumer's table cannot see. A name is not an identity (#638, #639).
+/// </summary>
+internal readonly record struct TerminalType(string Name, bool IsBuiltIn);
+
+/// <summary>
 /// The single owner of "does this variant name exist / who owns it / what is
 /// its payload" (#613). Three PRs in a row fixed a consumer that answered that
 /// question from raw declarations where it needed the effective set, or from
@@ -285,16 +295,6 @@ internal sealed class ImportBindings
 /// variants there would be the opposite bug. <c>VariantOwnershipRatchetTests</c>
 /// freezes both populations.
 /// </summary>
-/// <summary>
-/// The type name an alias chain ends at, together with WHERE that name got its
-/// meaning: a genuine built-in, or a declaration that shadows one. Two facts in
-/// one value because a caller handed only the name has no sound way to recover
-/// the second — a user declaration wins over a same-named built-in, and in a
-/// foreign scope the answer depends on what that module binds, which the
-/// consumer's table cannot see. A name is not an identity (#638, #639).
-/// </summary>
-internal readonly record struct TerminalType(string Name, bool IsBuiltIn);
-
 internal static class VariantDomains
 {
     /// <summary>The declaring-module name every built-in domain carries — the

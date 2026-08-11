@@ -1088,7 +1088,7 @@ public static class DiagnosticCodes
     /// <c>decimal.MaxValue</c>. Same claim: the arm can never match.
     /// </para>
     /// <para>
-    /// The <c>Date</c>/<c>Time</c>/<c>DateTime</c>/<c>Duration</c>/<c>Uuid</c>/<c>Bytes</c>
+    /// The <c>Date</c>/<c>Time</c>/<c>DateTime</c>/<c>Uuid</c>/<c>Bytes</c>
     /// domains are NOT declines: they classify as <c>Opaque</c>, and every
     /// classified literal over one is refused with advice naming a comparison
     /// pattern or a wildcard, since the language has no literal to offer.

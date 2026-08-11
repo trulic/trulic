@@ -823,7 +823,9 @@ public class LiteralPatternTypingGridTests
     /// declaration owns a position; this asks whether the pattern's head names
     /// that declaration — including its MODULE PREFIX, which is the half a
     /// spelling can carry silently. `Gamma.Other.Ev.Started` and a local
-    /// `Ev.Started` share every segment the round-8 check compared.
+    /// `Ev.Started` are different declarations that agree on every segment
+    /// except the prefix, so a check that stops at the owner segment cannot
+    /// tell them apart.
     /// <para>
     /// Two fixtures, same four spellings. When the subject's union is LOCAL and
     /// a same-named foreign one exists, a prefixed head names the foreign

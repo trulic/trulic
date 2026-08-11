@@ -24,9 +24,9 @@ namespace Trulic.Compiler.Tests.E2E;
 ///   <item><description>The program TRULIC2102 stays silent on is EXECUTED to the
 ///   right values, so "silent" is not confused with "silently
 ///   broken".</description></item>
-///   <item><description>TRULIC2101 replaces a Roslyn CS0029; the fixture that
-///   used to produce it is asserted to be refused at ANALYSIS, before any C# is
-///   emitted.</description></item>
+///   <item><description>TRULIC2101 replaces a Roslyn CS0029; the fixture whose
+///   emitted C# carries that error is asserted to be refused at ANALYSIS,
+///   before any C# is emitted.</description></item>
 /// </list>
 /// </summary>
 public class ValueMatchExhaustivenessE2ETests
@@ -197,9 +197,9 @@ public class ValueMatchExhaustivenessE2ETests
     {
         // #642's repro. Measured before the fix: `compile check` passed and
         // `compile verify` reported two CS0029 conversion errors against
-        // generated C#. The fix moves the refusal into Trulic's own vocabulary —
-        // so this asserts the ANALYSIS refusal, and asserts that the Roslyn
-        // error it replaces is no longer how the author finds out.
+        // generated C#. The refusal belongs in Trulic's own vocabulary, so this
+        // asserts the ANALYSIS refusal AND that the Roslyn error it replaces
+        // never reaches the author.
         var module = TrulicParser.Parse("""
             module Test.IllTyped
 
@@ -224,8 +224,8 @@ public class ValueMatchExhaustivenessE2ETests
         Assert.All(errors, d => Assert.Equal(DiagnosticCodes.LiteralPatternTypeMismatch, d.Code));
         Assert.Equal(2, errors.Count);
 
-        // The pipeline aborts here, so no C# is emitted for it — the CS0029 the
-        // author used to see is unreachable by construction now.
+        // The pipeline aborts here, so no C# is emitted for it — the CS0029
+        // this code replaces is unreachable by construction.
         Assert.DoesNotContain(diagnostics, d => d.Code == DiagnosticCodes.GeneratedCodeCompileFailure);
     }
 }

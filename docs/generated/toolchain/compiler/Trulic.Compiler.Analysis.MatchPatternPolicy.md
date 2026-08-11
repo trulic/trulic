@@ -18,7 +18,7 @@
 
 The scalar class a literal pattern or a subject type belongs to.
 Opaque is the built-in scalar family with a known lowering and no
-literal spelling at all (Date, Time, DateTime, Duration, Uuid, Bytes):
+literal spelling at all (Date, Time, DateTime, Uuid, Bytes):
 open domains a match must still close, and domains no literal pattern
 can ever hit. Unclassified is the decline: outside the closed
 vocabulary this table reasons over — a union, a shape, an entity, a
@@ -54,16 +54,21 @@ through rather than by being enumerated.
 Each row is READ from what the name lowers to, never taken from the
 name: Byte is Integral because CsType emits `Byte` and a numeric
 constant pattern against it compiles; Money is Fractional because
-SmtEncodingPolicy.SortFamily discharges it as Real; Duration is Opaque
-because its lowering (TimeSpan) has no literal spelling. Note Bytes
-(byte[]) and Byte (the 8-bit scalar) are one letter apart and a
-different class.
+SmtEncodingPolicy.SortFamily discharges it as Real; Date is Opaque
+because CsType emits DateOnly, which has no constant-pattern spelling.
+Note Bytes (byte[]) and Byte (the 8-bit scalar) are one letter apart
+and a different class.
 
-The DECLINES are decisions, each for a stated reason. Quantity, Sku,
-Email, Weight, Length and Volume have no CsType row, so they emit as an
-undeclared C# name (#675) and nothing determines whether a literal
-could match one; ExternFault is an error record with fields, not a
-scalar. Guessing a class for them would spend a non-overridable error
+The DECLINES are decisions, each for a stated reason. Duration,
+Quantity, Sku, Email, Weight, Length and Volume have no CsType row, so
+they emit as an undeclared C# name (#675) and nothing determines
+whether a literal could match one; ExternFault is an error record with
+fields, not a scalar. Duration is documented as lowering to TimeSpan
+and does not: a `Duration` subject is CS0246 with a WILDCARD-ONLY
+match, before any literal is involved, so refusing its literal arms
+would give a false reason for a program broken elsewhere. Date is the
+control — wildcard-only compiles clean, and only its literal arms
+fail. Guessing a class for them would spend a non-overridable error
 on invented semantics, on a program that cannot compile anyway.
 BuiltInScalarClassTests derives its axis from
 SymbolTable.AllBuiltInTypeNames, so a built-in added later cannot fall
@@ -83,7 +88,6 @@ through unnoticed.
   - `"Date"` == ScalarClass.Opaque
   - `"Time"` == ScalarClass.Opaque
   - `"DateTime"` == ScalarClass.Opaque
-  - `"Duration"` == ScalarClass.Opaque
   - `"Uuid"` == ScalarClass.Opaque
   - `"Bytes"` == ScalarClass.Opaque
   - `"Void"` == ScalarClass.Unclassified
@@ -91,6 +95,7 @@ through unnoticed.
   - `"List"` == ScalarClass.Unclassified
   - `"Invoice"` == ScalarClass.Unclassified
 - **The declined built-ins, so a decline is a decision** _[verified]_
+  - `"Duration"` == ScalarClass.Unclassified
   - `"Quantity"` == ScalarClass.Unclassified
   - `"Sku"` == ScalarClass.Unclassified
   - `"Email"` == ScalarClass.Unclassified
@@ -126,7 +131,7 @@ the decline is total on both axes, so widening the vocabulary can only
 turn declines into answers, never flip an answer. An Integral literal
 over a Fractional subject is Compatible: `match d { 1 => … }` over a
 Decimal is a legal constant pattern. An Opaque subject admits no literal
-at all: Date, Time, DateTime, Duration, Uuid and Bytes have no
+at all: Date, Time, DateTime, Uuid and Bytes have no
 constant-pattern spelling, so every classified literal over one can
 never match.
 

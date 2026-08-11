@@ -33,8 +33,16 @@ public class BuiltInScalarClassTests
     /// <c>TypeMappingPolicy.CsType</c> emits <c>Byte</c> and a numeric constant
     /// pattern against it compiles; `Money` because
     /// <c>SmtEncodingPolicy.SortFamily</c> discharges it as Real and the
-    /// binder's arithmetic widening treats it as a Real base; `Duration`
-    /// because its documented lowering (TimeSpan) has no literal spelling.
+    /// binder's arithmetic widening treats it as a Real base; `Date` because
+    /// <c>CsType</c> emits <c>DateOnly</c>, which no constant pattern can spell.
+    /// <para>
+    /// `Duration` is the name that shows why the source must be the ABI table
+    /// and not the documentation. §3.1 lists it as lowering to <c>TimeSpan</c>;
+    /// <c>CsType</c> has no row for it, so it falls through to its own name and
+    /// a <c>Duration</c> subject is CS0246 with a WILDCARD-ONLY match — broken
+    /// before any literal is involved. It declines with the other unmapped
+    /// names rather than joining the Opaque family it is documented into.
+    /// </para>
     /// </summary>
     private static readonly Dictionary<string, (ScalarClass Class, string Why)> Expected =
         new(StringComparer.Ordinal)
@@ -50,11 +58,11 @@ public class BuiltInScalarClassTests
             ["Date"] = (ScalarClass.Opaque, "DateOnly — no literal spelling"),
             ["Time"] = (ScalarClass.Opaque, "TimeOnly — no literal spelling"),
             ["DateTime"] = (ScalarClass.Opaque, "DateTimeOffset — no literal spelling"),
-            ["Duration"] = (ScalarClass.Opaque, "TimeSpan — no literal spelling"),
             ["Uuid"] = (ScalarClass.Opaque, "Guid — no literal spelling"),
             ["Bytes"] = (ScalarClass.Opaque, "byte[] — one letter from Byte, and a different class"),
 
             // The declines, each with the reason the policy states.
+            ["Duration"] = (ScalarClass.Unclassified, "no CsType row: emits as an undeclared C# name (CS0246)"),
             ["Quantity"] = (ScalarClass.Unclassified, "no CsType row: emits as an undeclared C# name (CS0246)"),
             ["Sku"] = (ScalarClass.Unclassified, "no CsType row: emits as an undeclared C# name (CS0246)"),
             ["Email"] = (ScalarClass.Unclassified, "no CsType row: emits as an undeclared C# name (CS0246)"),
@@ -208,8 +216,9 @@ public class BuiltInScalarClassTests
     public void EveryLiteralKind_HasAClassification()
     {
         // The other axis of the same table, derived from the AST enum the
-        // parser builds — Codex's finding was a literal KIND with no row, not a
-        // type name. `None` is the one kind the parser never constructs
+        // parser builds, because a literal KIND with no row declines just as
+        // silently as a type name with none. `None` is the one kind the parser
+        // never constructs
         // (`none` parses to NoneExpr), so it declines; every other kind
         // reaches an arm.
         var expected = new Dictionary<LiteralKind, ScalarClass>

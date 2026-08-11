@@ -444,8 +444,8 @@ public class ValueMatchExhaustivenessTests
         // two. Asked of the PIPELINE, because the Boolean closer is one of the
         // things the rewriter's annotation supplies: TRULIC2049 reads it from
         // the tree, so the module-level entry point above cannot see the second
-        // row's dead arm at all. TRULIC2101 no longer depends on that, which is
-        // why its half of this test is asked at both altitudes.
+        // row's dead arm at all. TRULIC2101 does not depend on that annotation,
+        // which is why its half of this test is asked at both altitudes.
         Assert.NotEmpty(PipelineOf(source, DiagnosticCodes.UnreachableMatchArm));
         Assert.Empty(PipelineOf(source, DiagnosticCodes.LiteralPatternTypeMismatch));
     }
@@ -575,8 +575,10 @@ public class ValueMatchExhaustivenessTests
     [Fact]
     public void AnOutOfRangeLiteralOnADeadArm_IsNotReported()
     {
-        // The range check rides the same live-arm scope as the class check —
-        // it must, or it reintroduces the over-fire round 3 removed.
+        // The range check rides the same live-arm scope as the class check.
+        // It must: an arm codegen drops has no emitted constant to be out of
+        // range, so refusing it would spend a non-overridable error on a
+        // pattern the output does not contain.
         Assert.Empty(TypeMismatches("""
             module Test.Value
             pure Pick(v: Byte): Integer {
@@ -1115,8 +1117,8 @@ public class ValueMatchExhaustivenessTests
     // shape, an entity. Each reaches the policy table with a real name and is
     // declined there, by the `Unclassified` rows rather than by any guard the
     // analyzer keeps. Without those rows every literal over one of these would
-    // be refused (mutation-checked: dropping them scored zero red until this
-    // test existed, because no other fixture reaches the table Unclassified).
+    // be refused. No other fixture reaches the table with an Unclassified
+    // terminal, so these rows are the only cover those policy rows have.
     [InlineData("o: Option<Integer>", "o")]
     [InlineData("d: Doc", "d")]
     public void NonScalarTerminal_DeclinesAtThePolicyTable(string param, string subject)
@@ -1185,14 +1187,12 @@ public class ValueMatchExhaustivenessTests
 
     [Theory]
     // `Byte` is one letter from `Bytes` and a different class; `Money` is
-    // Real-sorted; `Duration` has a lowering with no literal spelling, so it
-    // joins the Opaque family.
+    // Real-sorted. `Duration` is NOT here: it has no ABI row, so it declines
+    // with the other unmapped names (see BuiltInScalarClassTests).
     [InlineData("Byte", "true")]
     [InlineData("Byte", "\"a\"")]
     [InlineData("Money", "\"a\"")]
     [InlineData("Money", "true")]
-    [InlineData("Duration", "1")]
-    [InlineData("Duration", "\"a\"")]
     public void NewlyClassifiedBuiltIn_RefusesTheWrongLiteral(string subjectType, string literal)
     {
         Assert.Single(TypeMismatches($$"""
@@ -1299,7 +1299,6 @@ public class ValueMatchExhaustivenessTests
     // Date alone.
     [InlineData("Time")]
     [InlineData("DateTime")]
-    [InlineData("Duration")]
     [InlineData("Uuid")]
     [InlineData("Bytes")]
     public void OpaqueSubject_UnclosedMatch_FiresForEveryOpaqueName(string subjectType)

@@ -7,10 +7,10 @@ module Probe.PayloadAliasOutOfScope
 // Boolean goes unreported.
 //
 // The decline is the deliberate half of a narrowing, not an oversight: the
-// alternative measured worse. A consumer that declares its own `type Count:
-// String` used to make the WELL-typed `V { N: 1 }` report TRULIC2101 — a
-// non-overridable error on a legal program, drawn from a declaration in a
-// different module.
+// alternative is worse. Resolving the name in the CONSUMER's scope, where a
+// consumer that declares its own `type Count: String` would make the
+// WELL-typed `V { N: 1 }` report TRULIC2101 — a non-overridable error on a
+// legal program, drawn from a declaration in a different module.
 
 import Lib.Types { U }
 
