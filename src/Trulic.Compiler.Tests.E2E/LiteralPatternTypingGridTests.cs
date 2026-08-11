@@ -819,6 +819,144 @@ public class LiteralPatternTypingGridTests
     }
 
     /// <summary>
+    /// THE SPELLING DIMENSION of owner agreement. The owner axis asks WHICH
+    /// declaration owns a position; this asks whether the pattern's head names
+    /// that declaration — including its MODULE PREFIX, which is the half a
+    /// spelling can carry silently. `Gamma.Other.Ev.Started` and a local
+    /// `Ev.Started` share every segment the round-8 check compared.
+    /// <para>
+    /// Two fixtures, same four spellings. When the subject's union is LOCAL and
+    /// a same-named foreign one exists, a prefixed head names the foreign
+    /// declaration and the rule must decline — measured, Roslyn's errors there
+    /// are about the HEAD (CS0426, CS0246, CS8121), never about the literal, and
+    /// firing meant a non-overridable error blaming a correctly-typed literal.
+    /// When the subject's union is the IMPORTED one, the same prefixes name its
+    /// declaring module and the rule must still answer, so this is not a blanket
+    /// refusal of qualified spellings.
+    /// </para>
+    /// <para>
+    /// The prefix is validated through `ImportBindings.PrefixNames` — the same
+    /// object the foreign-variant rule and the emitter's re-rooting check ask —
+    /// so the implicit alias a plain `import Gamma.Other` creates (`Other`) and
+    /// the full dotted path are both spellable without this test enumerating
+    /// them.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(QualifiedHeadCells))]
+    public void OwnerAgreementIncludesTheModulePrefix(
+        string subjectOwner, string head, string literal, bool expectedFire)
+    {
+        var local = subjectOwner == "local";
+        var sources = new[]
+        {
+            local
+                ? "module Gamma.Other\nshape Helper { H: Integer }\nunion Ev { Started(N: Boolean), Done }"
+                : "module Gamma.Other\nunion Ev { Started(N: Integer), Done }",
+            $$"""
+            module Test.Grid
+            import Gamma.Other { {{(local ? "Helper" : "Ev")}} }
+            {{(local ? "union Ev { Started(N: Integer), Done }" : "")}}
+            pure Pick(e: Ev): Integer
+              verify "the wildcard" {
+                (Ev.Done) == 2
+              }
+            {
+              return match e {
+                {{head}} { N: {{literal}} } => 1
+                _ => 2
+              };
+            }
+            """,
+        };
+
+        var modules = sources.Select(TrulicParser.Parse).ToList();
+        var diagnostics = SemanticAnalyzer.Analyze(modules).Diagnostics;
+        var refused = diagnostics.Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+
+        var otherErrors = diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .Where(d => d.Code != DiagnosticCodes.LiteralPatternTypeMismatch)
+            .ToList();
+        Assert.True(otherErrors.Count == 0,
+            $"{subjectOwner}/{head}/{literal}: unrelated error(s) "
+            + string.Join(", ", otherErrors.Select(d => d.Code)));
+
+        Assert.True(refused == expectedFire,
+            $"{subjectOwner} subject, head `{head}`, literal `{literal}`: TRULIC2101 "
+            + $"{(refused ? "fired" : "declined")}, expected "
+            + (expectedFire ? "fired" : "declined"));
+    }
+
+    public static TheoryData<string, string, string, bool> QualifiedHeadCells()
+    {
+        var data = new TheoryData<string, string, string, bool>();
+        foreach (var head in new[]
+                 {
+                     "Started", "Ev.Started", "Other.Ev.Started", "Gamma.Other.Ev.Started",
+                 })
+        {
+            // The subject's union is LOCAL: only an unprefixed head names it.
+            var prefixed = head.Contains('.', StringComparison.Ordinal)
+                && !head.StartsWith("Ev.", StringComparison.Ordinal);
+            data.Add("local", head, "true", !prefixed);
+            data.Add("local", head, "1", false);
+
+            // The subject's union is the IMPORTED one: every prefix here names
+            // its declaring module, so all four spellings are answered.
+            data.Add("imported", head, "true", true);
+            data.Add("imported", head, "1", false);
+        }
+        return data;
+    }
+
+    /// <summary>
+    /// A QUALIFIED AGGREGATE head declines. `PatternOwnerPrefix` decomposes the
+    /// union shape `Prefix.Owner.Variant`, so it splits `Gamma.Other.S` — where
+    /// the whole prefix is the module — in the wrong place; only a bare head is
+    /// positively determined. Measured, the qualified spellings are CS8121 or
+    /// CS0246 about the head, and firing blamed a literal correctly typed for
+    /// the aggregate the author named. Tracked as part of #680.
+    /// </summary>
+    [Theory]
+    [InlineData("S", "true", true)]
+    [InlineData("S", "1", false)]
+    [InlineData("Other.S", "true", false)]
+    [InlineData("Other.S", "1", false)]
+    [InlineData("Gamma.Other.S", "true", false)]
+    [InlineData("Gamma.Other.S", "1", false)]
+    public void AQualifiedAggregateHead_Declines(string head, string literal, bool expectedFire)
+    {
+        var modules = new[]
+        {
+            "module Gamma.Other\nshape Helper { H: Integer }\nshape S { N: Boolean }",
+            $$"""
+            module Test.Grid
+            import Gamma.Other { Helper }
+            shape S { N: Integer }
+            pure Pick(s: S): Integer
+              verify "the wildcard" {
+                (S { N: 2 }) == 2
+              }
+            {
+              return match s {
+                {{head}} { N: {{literal}} } => 1
+                _ => 2
+              };
+            }
+            """,
+        }.Select(TrulicParser.Parse).ToList();
+
+        var diagnostics = SemanticAnalyzer.Analyze(modules).Diagnostics;
+        var refused = diagnostics.Any(d => d.Code == DiagnosticCodes.LiteralPatternTypeMismatch);
+
+        Assert.True(refused == expectedFire,
+            $"head `{head}`, literal `{literal}`: TRULIC2101 "
+            + $"{(refused ? "fired" : "declined")}, expected "
+            + (expectedFire ? "fired" : "declined"));
+    }
+
+    /// <summary>
     /// The biconditional, with no cell-specific exemption: TRULIC2101 fires
     /// exactly when Roslyn rejects the emitted C#, and any other analysis error
     /// disqualifies the cell rather than deciding it.

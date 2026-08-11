@@ -32,6 +32,15 @@ public static class TransitionAnalyzer
     private static string? _consumingModule;
 
     /// <summary>
+    /// The consuming module's import bindings, built once per analysis context —
+    /// the one object that answers "does this module prefix name that module",
+    /// shared with <c>ForeignVariantPatternAnalyzer</c> and the emitter's
+    /// re-rooting check so the three cannot disagree about a spelling.
+    /// </summary>
+    [ThreadStatic]
+    private static ImportBindings? _importBindings;
+
+    /// <summary>
     /// Establishes the alias walk's context for one analysis and restores
     /// whatever was there before. EVERY public entry point that can reach
     /// <see cref="ResolveSubjectDomain"/> opens one — the module overload with
@@ -44,19 +53,23 @@ public static class TransitionAnalyzer
     {
         private readonly IReadOnlyDictionary<string, ModuleDecl>? _previousLookup;
         private readonly string? _previousModule;
+        private readonly ImportBindings? _previousBindings;
 
         internal AliasContext(IReadOnlyDictionary<string, ModuleDecl>? lookup, string? consumingModule)
         {
             _previousLookup = _moduleLookup;
             _previousModule = _consumingModule;
+            _previousBindings = _importBindings;
             _moduleLookup = lookup;
             _consumingModule = consumingModule;
+            _importBindings = null;
         }
 
         public void Dispose()
         {
             _moduleLookup = _previousLookup;
             _consumingModule = _previousModule;
+            _importBindings = _previousBindings;
         }
     }
 
@@ -1914,8 +1927,8 @@ public static class TransitionAnalyzer
 
             case CallExpr call:
             {
-                var (qualifier, head) = QualifiedVariant(call.Target);
-                var owner = PositionOwner(domain, qualifier, head, analysis);
+                var (_, head) = QualifiedVariant(call.Target);
+                var owner = PositionOwner(domain, call, head, analysis);
                 for (var i = 0; i < call.Arguments.Count; i++)
                 {
                     var declared = owner is { } o
@@ -1932,8 +1945,8 @@ public static class TransitionAnalyzer
 
             case ConstructExpr ctor:
             {
-                var (qualifier, head) = QualifiedVariant(ctor.Type.Name);
-                var owner = PositionOwner(domain, qualifier, head, analysis);
+                var (_, head) = QualifiedVariant(ctor.Type.Name);
+                var owner = PositionOwner(domain, ctor, head, analysis);
                 foreach (var assignment in ctor.Assignments)
                 {
                     // A destructuring field is a single-segment path; a longer
@@ -1981,12 +1994,12 @@ public static class TransitionAnalyzer
     ///     with different payloads, so the extension does not identify the
     ///     declaration.</description></item>
     ///   <item><description><b>Head.</b> The pattern head positively agrees with
-    ///     that identity — a variant of the owning union, or the aggregate
-    ///     itself, and never a different union named by an explicit qualifier.
-    ///     A head that disagrees cannot match the subject at all, and typing its
-    ///     field against the subject's would report the LITERAL as the reason an
-    ///     arm fails when the reason is the head. For a union this is enforced by
-    ///     the key rather than by a separate lookup — see below.</description></item>
+    ///     that identity, COMPLETE owner included: a variant of the owning union
+    ///     or the aggregate itself, under an owner segment and a module prefix
+    ///     that both name that same declaration. A head that disagrees cannot
+    ///     match the subject at all, so typing its field against the subject's
+    ///     reports the LITERAL as the reason an arm fails when the reason is the
+    ///     head.</description></item>
     ///   <item><description><b>Key.</b> The lookup is owner-qualified, so an
     ///     ambiguity-poisoned bare key is never consulted. A poisoned key is not
     ///     an answer.</description></item>
@@ -1996,16 +2009,16 @@ public static class TransitionAnalyzer
     ///     </description></item>
     /// </list>
     /// <para>
-    /// Each was a measured wrong answer before it was a condition, and three of
-    /// the four were wrong in the FIRING direction on a non-overridable error.
-    /// What the conditions decline instead is real coverage and is tracked as
-    /// #680; a decline costs a true positive, and only a positive answer can be
-    /// false. Pinned by the owner axis of <c>LiteralPatternTypingGridTests</c>
-    /// and by <c>ValueMatchExhaustivenessTests</c>' decline tests.
+    /// Anything short of all four declines. That direction is not a preference:
+    /// a decline costs a true positive, while a positive answer here can be
+    /// false, and this code is a non-overridable error. The coverage the
+    /// conditions give up is real and is tracked as #680. Pinned by the owner,
+    /// spelling and scope axes of <c>LiteralPatternTypingGridTests</c> and by
+    /// <c>ValueMatchExhaustivenessTests</c>' decline tests.
     /// </para>
     /// </summary>
     private static (string Owner, bool IsUnion)? PositionOwner(
-        SubjectDomain? matched, string? qualifier, string? head, ModuleAnalysis? analysis)
+        SubjectDomain? matched, AstNode pattern, string? head, ModuleAnalysis? analysis)
     {
         if (analysis is null || head is null)
             return null;
@@ -2017,28 +2030,81 @@ public static class TransitionAnalyzer
             if (matched.UnionName is not { } union)
                 return null;
 
-            // Head. An explicit qualifier that names a different union does not
-            // agree with the subject, whatever its final segment says.
+            // Head, and the owner is the COMPLETE one — module prefix included.
+            // An owner segment naming another union does not agree, and neither
+            // does a prefix naming another module: `Gamma.Other.Ev.Started` and
+            // a local `Ev.Started` agree on every segment but the prefix, while
+            // naming different declarations with different payload types.
             //
-            // There is deliberately no second check that the union declares the
-            // head: the owner-qualified lookups below read the SAME
-            // `(union, variant)` index `VisibleUnionDeclaresVariant` does, so a
+            // Both halves are asked of the shared readers rather than re-split
+            // here: `PatternUnionOwner` / `PatternOwnerPrefix` decompose the
+            // spelling, and `ImportBindings.PrefixNames` decides whether the
+            // prefix names the module that DECLARED the union — the same object
+            // the foreign-variant rule and the emitter's re-rooting check ask,
+            // so the three cannot disagree about a spelling. A prefix that binds
+            // nothing is refused there, which is the answer this rule wants.
+            //
+            // The union's own membership is not asked separately: the
+            // owner-qualified lookups read the SAME (union, variant) index, so a
             // head this union does not declare already has no answer there.
-            // Asking twice scored 0 red, and a duplicate guard masks the row it
-            // duplicates rather than adding a decline.
-            if (qualifier is not null && !string.Equals(qualifier, union, StringComparison.Ordinal))
+            var spelledOwner = Binding.ExpressionTypes.PatternUnionOwner(pattern);
+            if (spelledOwner is not null
+                && !string.Equals(spelledOwner, union, StringComparison.Ordinal))
+            {
                 return null;
+            }
 
-            return (union, true);
+            return Bindings()?.PrefixNames(
+                       Binding.ExpressionTypes.PatternOwnerPrefix(pattern),
+                       union,
+                       matched.UnionDeclaringModule) is false
+                ? null
+                : (union, true);
         }
 
         // An aggregate value: the head names the aggregate itself, and the
         // identity is the RESOLVED terminal so an alias-typed subject reads its
         // base's members.
+        //
+        // A QUALIFIED aggregate head declines outright. `PatternOwnerPrefix`
+        // decomposes the union shape `Prefix.Owner.Variant`, so asking it about
+        // `Gamma.Other.S` — where the whole prefix is the module and `S` is the
+        // type — would split in the wrong place, and splitting it here instead
+        // is the hand-rolled comparison the shared reader exists to prevent.
+        // Only a bare head is positively determined, and the qualified spellings
+        // measured are Roslyn errors about the HEAD (CS8121, CS0246), never
+        // about the literal.
         return matched?.TerminalTypeName is { } aggregate
+               && HeadIsBare(pattern)
                && string.Equals(head, aggregate, StringComparison.Ordinal)
             ? (aggregate, false)
             : null;
+    }
+
+    /// <summary>Whether a destructuring pattern's head is a single segment —
+    /// the only spelling for which an aggregate owner is positively
+    /// determined.</summary>
+    private static bool HeadIsBare(AstNode pattern) => pattern switch
+    {
+        CallExpr { Target: { } target } => HeadIsBare(target),
+        ConstructExpr ctor => !ctor.Type.Name.Contains('.'),
+        QualifiedIdentifierExpr q => q.Parts.Count <= 1,
+        _ => true,
+    };
+
+    /// <summary>The consuming module's import bindings, built once per analysis
+    /// context. Null off the module path, where there are no imports to
+    /// contradict a prefix and every prefix is therefore accepted.</summary>
+    private static ImportBindings? Bindings()
+    {
+        if (_importBindings is not null)
+            return _importBindings;
+        if (_moduleLookup is null || _consumingModule is null
+            || !_moduleLookup.TryGetValue(_consumingModule, out var consumer))
+        {
+            return null;
+        }
+        return _importBindings = ImportBindings.For(consumer, _moduleLookup);
     }
 
     /// <summary>
@@ -2069,11 +2135,11 @@ public static class TransitionAnalyzer
     /// <para>
     /// A payload's declared type is a name the LIBRARY author wrote, in the
     /// library's scope. Resolving it in the consumer's is the #592 round-24
-    /// mistake: measured, a library-private <c>type Count: Integer</c> under a
-    /// consumer that declares its own <c>type Count: String</c> made
+    /// mistake: a library-private <c>type Count: Integer</c> under a consumer
+    /// that declares its own <c>type Count: String</c> would make
     /// <c>V { N: 1 }</c> — a legal program — report TRULIC2101, a
     /// non-overridable error, from a declaration in a different module. The same
-    /// name absent from the consumer merely declines, which is the cheap half.
+    /// name merely absent from the consumer costs only a decline.
     /// </para>
     /// <para>
     /// Both sides come from one body (<c>VariantDomains.TypeDeclaringModule</c>,
@@ -2422,7 +2488,8 @@ public static class TransitionAnalyzer
         bool IsBoolean,
         string? TerminalTypeName = null,
         bool TerminalIsBuiltIn = false,
-        string? UnionName = null)
+        string? UnionName = null,
+        string? UnionDeclaringModule = null)
     {
         /// <summary>The non-union domain. <paramref name="terminalIsBuiltIn"/>
         /// is the resolver's answer, never re-derived from the spelling.</summary>
@@ -2440,8 +2507,11 @@ public static class TransitionAnalyzer
         /// cannot say which declaration a pattern head denotes; the name can.
         /// </summary>
         public static SubjectDomain Union(
-            string? unionName, IReadOnlyCollection<string> variantNames) =>
-            new(variantNames, IsBoolean: false, UnionName: unionName);
+            string? unionName,
+            IReadOnlyCollection<string> variantNames,
+            string? declaringModule = null) =>
+            new(variantNames, IsBoolean: false,
+                UnionName: unionName, UnionDeclaringModule: declaringModule);
     }
 
     /// <summary>
@@ -2559,7 +2629,8 @@ public static class TransitionAnalyzer
             {
                 return SubjectDomain.Union(
                     viaOwner.Name,
-                    viaOwner.EffectiveVariants.Select(v => v.Name).ToList());
+                    viaOwner.EffectiveVariants.Select(v => v.Name).ToList(),
+                    viaOwner.DeclaringModule);
             }
 
             return scopedTerminal is not { } scoped
@@ -2576,7 +2647,8 @@ public static class TransitionAnalyzer
         // which the raw declaration does not.
         if (subject is not null && string.Equals(subject.Name, baseName, StringComparison.Ordinal))
             return SubjectDomain.Union(
-                subject.Name, subject.EffectiveVariants.Select(v => v.Name).ToList());
+                subject.Name, subject.EffectiveVariants.Select(v => v.Name).ToList(),
+                subject.DeclaringModule);
 
         var entry = symbols.ResolveType(baseName, includeErrorTypes: true);
         if (entry is null)
@@ -2605,7 +2677,8 @@ public static class TransitionAnalyzer
         {
             return SubjectDomain.Union(
                 aliasedDomain.Name,
-                aliasedDomain.EffectiveVariants.Select(v => v.Name).ToList());
+                aliasedDomain.EffectiveVariants.Select(v => v.Name).ToList(),
+                aliasedDomain.DeclaringModule);
         }
 
         // Same provenance, read from the entry already resolved: ResolveType
