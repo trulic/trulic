@@ -47,8 +47,21 @@ public class LiteralPatternTypingGridTests
         ("String", "\"s\""),
     ];
 
-    /// <summary>The built-in scalars with a C# lowering, and a value of each for
-    /// the verify row so every fixture is a program the pipeline would run.</summary>
+    /// <summary>
+    /// The built-in scalars with a C# lowering, and a value of each for the
+    /// verify row so every fixture is a program the pipeline would run.
+    /// <para>
+    /// The <c>Bytes</c> sample was <c>0xFF</c> until #673 round 4 (Copilot, in
+    /// the suppressed section). A hex literal is an INTEGER — this PR measured
+    /// that and corrected §3.1's claim to the contrary — so the fixture carried
+    /// a value its own column proved ill-typed. It could not contaminate the
+    /// measurement (see
+    /// <see cref="TheSampleValue_CannotInfluenceTheMeasurement"/>, which is now
+    /// asserted rather than assumed), but a test fixture asserting something
+    /// this PR disproved is exactly the class of claim the round has been
+    /// retiring.
+    /// </para>
+    /// </summary>
     private static readonly (string Type, string Sample)[] Subjects =
     [
         ("Boolean", "true"),
@@ -62,7 +75,7 @@ public class LiteralPatternTypingGridTests
         ("Time", "Time(\"10:00:00\")"),
         ("DateTime", "DateTime(\"2026-01-01T00:00:00Z\")"),
         ("Uuid", "Uuid(\"00000000-0000-0000-0000-000000000000\")"),
-        ("Bytes", "0xFF"),
+        ("Bytes", "Bytes.Empty"),
     ];
 
     public static TheoryData<string, string, string, string> Cells()
@@ -112,7 +125,7 @@ public class LiteralPatternTypingGridTests
         var roslynErrors = RoslynErrors(module);
 
         Assert.True(
-            refused == roslynErrors.Length > 0,
+            refused == (roslynErrors.Length > 0),
             $"{literalKind} literal {literal} over {subjectType}: "
             + $"TRULIC2101 {(refused ? "fired" : "declined")}, Roslyn reported "
             + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
@@ -194,7 +207,7 @@ public class LiteralPatternTypingGridTests
         Assert.Contains(diagnostics, d => d.Code == DiagnosticCodes.UnreachableMatchArm);
 
         Assert.True(
-            refused == roslynErrors.Length > 0,
+            refused == (roslynErrors.Length > 0),
             $"dead {literalKind} literal {literal} over {subjectType}: "
             + $"TRULIC2101 {(refused ? "fired" : "declined")}, Roslyn reported "
             + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
@@ -319,7 +332,7 @@ public class LiteralPatternTypingGridTests
         // should do, Roslyn says whether that is right.
         Assert.Equal(expectedRefused, refused);
         Assert.True(
-            refused == roslynErrors.Length > 0,
+            refused == (roslynErrors.Length > 0),
             $"{literal} over {subjectType}: TRULIC2101 {(refused ? "fired" : "declined")}, "
             + "Roslyn reported "
             + (roslynErrors.Length == 0 ? "nothing" : string.Join(",", roslynErrors)));
@@ -350,6 +363,59 @@ public class LiteralPatternTypingGridTests
 
         // …and the emitted C# is broken for a reason that belongs to #676.
         Assert.Equal([expectedRoslyn], RoslynErrors(module));
+    }
+
+    /// <summary>
+    /// The instrument's own provenance. Every cell asks "does Roslyn error?",
+    /// so the answer is only about the pattern if nothing ELSE in the fixture
+    /// can produce an error — and the fixture carries one other author-supplied
+    /// value, the <c>verify</c> row's sample.
+    /// <para>
+    /// Measured today: it cannot, because <c>CSharpEmitter.Emit</c> emits the
+    /// functions file alone and the verification manifest — the only place a
+    /// verify row's value is lowered — is not compiled here. That is a property
+    /// of the harness, not of the samples, and it was holding this gate up
+    /// silently. Asserted by DIFFERENCE rather than by reading the emitter:
+    /// each subject's cell is measured with its real sample and with a
+    /// deliberately foreign one, and the Roslyn error set must be identical.
+    /// If the manifest ever joins the compilation, this fails and the sample
+    /// question is re-opened before a column can go quietly vacuous.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(SubjectsOnly))]
+    public void TheSampleValue_CannotInfluenceTheMeasurement(string subjectType, string sample)
+    {
+        // One literal is enough: the claim is about the sample, and it is the
+        // same claim in every column.
+        string Source(string s) => $$"""
+            module Test.Grid
+            pure Pick(v: {{subjectType}}): Integer
+              verify "the wildcard" {
+                ({{s}}) == 2
+              }
+            {
+              return match v {
+                "s" => 1
+                _ => 2
+              };
+            }
+            """;
+
+        var withReal = RoslynErrors(TrulicParser.Parse(Source(sample)));
+        // Foreign on purpose, and ill-typed for every column in the table —
+        // if the sample reached the compilation, this would not match.
+        var withForeign = RoslynErrors(TrulicParser.Parse(Source("\"a foreign sample\"")));
+
+        Assert.Equal(withReal, withForeign);
+    }
+
+    public static TheoryData<string, string> SubjectsOnly()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var (type, sample) in Subjects)
+            data.Add(type, sample);
+        return data;
     }
 
     [Fact]
