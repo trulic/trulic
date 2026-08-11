@@ -40,9 +40,26 @@ internal static class MatchArmSubsumption
     /// all — its boundary is the unguarded wildcard.
     /// </summary>
     public static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match) =>
-        LiveArms(match, match.SubjectIsBoolean);
+        LiveArmsUnder(match, match.SubjectIsBoolean);
 
-    private static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match, bool subjectIsBoolean)
+    /// <summary>
+    /// The same arm set for a caller that has POSITIVELY typed the subject
+    /// itself. The rewriter's annotation and the caller's resolution are two
+    /// determinations of one fact, unioned here: neither ever asserts "not
+    /// Boolean", so the union is sound whenever either answers. Without it the
+    /// two entry points disagree about which arms exist for
+    /// <c>match b { true  false  "a" }</c>.
+    /// </summary>
+    public static List<(MatchArm Arm, int Index)> LiveArms(MatchExpr match, bool subjectIsBoolean)
+    {
+        if (match is null) throw new System.ArgumentNullException(nameof(match));
+        return LiveArmsUnder(match, subjectIsBoolean || match.SubjectIsBoolean);
+    }
+
+    /// <summary>Taken literally, with no union against the tree's annotation:
+    /// <see cref="BooleanClosureUndetermined"/> asks this under both typings to
+    /// compute their difference.</summary>
+    private static List<(MatchArm Arm, int Index)> LiveArmsUnder(MatchExpr match, bool subjectIsBoolean)
     {
         var live = new List<(MatchArm Arm, int Index)>();
         var closingIndex = ClosingArmIndex(match, subjectIsBoolean);
@@ -167,8 +184,8 @@ internal static class MatchArmSubsumption
     {
         if (match.SubjectIsBoolean) return false;
 
-        var asBoolean = LiveArms(match, subjectIsBoolean: true);
-        var asUntyped = LiveArms(match, subjectIsBoolean: false);
+        var asBoolean = LiveArmsUnder(match, subjectIsBoolean: true);
+        var asUntyped = LiveArmsUnder(match, subjectIsBoolean: false);
         if (asBoolean.Count != asUntyped.Count) return true;
 
         // Arm INDICES, not just the count: the count recurses into each live

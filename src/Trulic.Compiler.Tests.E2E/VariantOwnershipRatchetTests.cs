@@ -208,6 +208,7 @@ public class VariantOwnershipRatchetTests
     [
         "LspSymbolKind", "LspCompletionKind", "TraceObligation", "RejectionDischarge",
         "SmtSort", "ConfigSeverity", "ProofEngineOutcome", "PolicyState", "EqualityEncoding",
+        "ScalarClass", "LiteralPatternFit", "LiteralRemedy",
     ];
 
     [Fact]

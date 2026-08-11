@@ -906,7 +906,7 @@ public static class DiagnosticCodes
     /// </para>
     /// <para>
     /// Band-2 membership is by numeric range, not by an explicit list — only
-    /// the three deliberately-overridable band-2 codes are named in
+    /// the four deliberately-overridable band-2 codes are named in
     /// <c>ConfigSeverityPolicy.trulic</c>, and everything else in the band
     /// falls through its <c>(2, _) =&gt; false</c> row. So this code is
     /// non-overridable without any policy change.
@@ -936,7 +936,7 @@ public static class DiagnosticCodes
     /// </para>
     /// <para>
     /// Band-2 membership is by numeric range, not by an explicit list — only
-    /// the three deliberately-overridable band-2 codes are named in
+    /// the four deliberately-overridable band-2 codes are named in
     /// <c>ConfigSeverityPolicy.trulic</c>, and everything else in the band
     /// falls through its <c>(2, _) =&gt; false</c> row. So this code is
     /// non-overridable without any policy change.
@@ -970,7 +970,7 @@ public static class DiagnosticCodes
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable: membership is by numeric range, and
-    /// only the three deliberately-overridable band-2 codes are named in
+    /// only the four deliberately-overridable band-2 codes are named in
     /// <c>ConfigSeverityPolicy.trulic</c> — everything else in the band falls
     /// through its <c>(2, _) =&gt; false</c> row. A severity knob would let a
     /// vacuous <c>Verified</c> be reinstated.
@@ -1026,7 +1026,7 @@ public static class DiagnosticCodes
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable: membership is by numeric range, and
-    /// only the three deliberately-overridable band-2 codes are named in
+    /// only the four deliberately-overridable band-2 codes are named in
     /// <c>ConfigSeverityPolicy.trulic</c> — everything else in the band falls
     /// through its <c>(2, _) =&gt; false</c> row. A severity knob would ship
     /// uncompilable host code.
@@ -1056,13 +1056,62 @@ public static class DiagnosticCodes
     /// </para>
     /// <para>
     /// Hard error, band-2 non-overridable: membership is by numeric range, and
-    /// only the three deliberately-overridable band-2 codes are named in
+    /// only the four deliberately-overridable band-2 codes are named in
     /// <c>ConfigSeverityPolicy.trulic</c> — everything else in the band falls
     /// through its <c>(2, _) =&gt; false</c> row. A severity knob would ship
     /// uncompilable host code.
     /// </para>
     /// </summary>
     public const string UnknownVariantPattern = "TRULIC2100";
+
+    /// <summary>
+    /// A <c>match</c> arm's LITERAL pattern belongs to a different scalar class
+    /// than the subject (#642) — <c>match n { true =&gt; … }</c> over an
+    /// <c>Integer</c>. The arm can never match, and its only other report is a
+    /// Roslyn conversion error (CS0029) over generated C# the author never
+    /// wrote, which does not name the arm.
+    /// <para>
+    /// Both sides are positively determined and reduce to a scalar class through
+    /// the dogfooded <c>MatchPatternPolicy</c> table, which declines whenever
+    /// either is outside its closed vocabulary — so widening that vocabulary can
+    /// only turn a decline into an answer. It also fires when the classes agree
+    /// but the host type cannot hold the value (<c>256</c> over a <c>Byte</c>).
+    /// </para>
+    /// <para>
+    /// <c>Date</c>, <c>Time</c>, <c>DateTime</c>, <c>Uuid</c> and <c>Bytes</c>
+    /// are NOT declines: they classify as <c>Opaque</c> and every literal over
+    /// one is refused, with advice naming a guard or a wildcard — a relational
+    /// pattern over such a subject is itself CS9135.
+    /// </para>
+    /// <para>
+    /// Hard error, band-2 non-overridable: membership is by numeric range, and
+    /// only the four deliberately-overridable band-2 codes are named in
+    /// <c>ConfigSeverityPolicy.trulic</c>. A severity knob would ship
+    /// uncompilable host code.
+    /// </para>
+    /// </summary>
+    public const string LiteralPatternTypeMismatch = "TRULIC2101";
+
+    /// <summary>
+    /// A <c>match</c> that nothing closes and that no other rule reported (#599):
+    /// an unguarded literal match over an open domain
+    /// (<c>match n { 1 =&gt; …  2 =&gt; … }</c>), or a Boolean subject missing one
+    /// of its two values. An uncovered value reaches the fallback the emitter
+    /// synthesises and throws
+    /// <c>InvalidOperationException("Non-exhaustive match")</c> at run time.
+    /// <para>
+    /// WARNING, band-2 OVERRIDABLE, shaped like TRULIC2030 rather than
+    /// TRULIC2097: an author may know the domain is narrowed by an upstream
+    /// <c>check</c>, which Trulic cannot express, so the <c>_</c> arm this asks
+    /// for can be genuinely dead code.
+    /// </para>
+    /// <para>
+    /// A RESIDUAL: it fires only for a match <b>no other diagnostic reported at
+    /// all</b> — measured from the diagnostic list, never enumerated as codes,
+    /// so a rule added later joins the suppression without an edit here.
+    /// </para>
+    /// </summary>
+    public const string NonExhaustiveValueMatch = "TRULIC2102";
 
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";

@@ -400,8 +400,13 @@ public class BooleanMatchExhaustionTests
         // subject is not Boolean. The analyzer must stay silent — a warning here
         // told the author, in the editor, to delete an arm that is the only one
         // that can ever fire — and the emitter must keep the arm. The program's
-        // real error (a Boolean pattern over an Integer subject, #642) is
-        // elsewhere, and being broken elsewhere never made this claim true.
+        // real error is elsewhere — a Boolean pattern over an Integer subject —
+        // and being broken elsewhere never made this claim true. That error is
+        // reported by TRULIC2101 (#642), and declaring it here pins the
+        // separation: the ill-typed arm draws the type diagnostic and the
+        // unreachability claim stays empty. `alsoExpected` is asserted in both
+        // directions by the helper, so this is a retirement of #642's gap on
+        // this exact fixture, not a filter over it.
         var source = """
             module Test.IllTyped
             pure F(n: Integer): Integer {
@@ -412,7 +417,8 @@ public class BooleanMatchExhaustionTests
               };
             }
             """;
-        Assert.Empty(UnreachableArmWarnings(source));
+        Assert.Empty(UnreachableArmWarnings(
+            source, alsoExpected: DiagnosticCodes.LiteralPatternTypeMismatch));
 
         var rewritten = UfcsRewriter.RewriteModule(TrulicParser.Parse(source));
         var match = FindMatches(

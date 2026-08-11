@@ -266,6 +266,15 @@ internal sealed class ImportBindings
 }
 
 /// <summary>
+/// The type name an alias chain ends at, and WHERE that name got its meaning:
+/// a genuine built-in, or a declaration that shadows one. Two facts in one
+/// value because a caller handed only the name cannot recover the second — in a
+/// foreign scope the answer depends on what that module binds. A name is not an
+/// identity (#638, #639).
+/// </summary>
+internal readonly record struct TerminalType(string Name, bool IsBuiltIn);
+
+/// <summary>
 /// The single owner of "does this variant name exist / who owns it / what is
 /// its payload" (#613). Three PRs in a row fixed a consumer that answered that
 /// question from raw declarations where it needed the effective set, or from
@@ -621,16 +630,21 @@ internal static class VariantDomains
     /// built-in name there. A name that simply fails to resolve leaves it null,
     /// so "could not follow" stays distinguishable from "ended here".
     /// </para>
+    /// <para>
+    /// <see cref="TerminalType.IsBuiltIn"/> travels with the name because this
+    /// walk is the only place that knows: <c>SymbolTable.ResolveType</c>
+    /// synthesises a <c>BuiltInMarker</c> only when nothing declares the name.
+    /// </para>
     /// </summary>
     internal static VariantDomain? DomainThroughAliases(
         string typeName,
         SymbolTable symbols,
         IReadOnlyDictionary<string, ModuleDecl> moduleLookup,
         string consumingModule,
-        out string? terminalName)
+        out TerminalType? terminalName)
     {
         var indexCache = new Dictionary<string, VariantDomainIndex>(StringComparer.Ordinal);
-        string? terminal = null;
+        TerminalType? terminal = null;
 
         var domain = ResolveThroughAliases<VariantDomain>(
             typeName,
@@ -643,9 +657,10 @@ internal static class VariantDomains
                     return (found, null, null);
                 if (entry?.Declaration is TypeAliasDecl alias)
                     return (null, alias.BaseType, entry.ModuleName);
-                // Resolvable here and not an alias: this is where the chain ends.
+                // A BuiltInMarker means nothing declared the name, so it really
+                // is the built-in; anything else shadows one.
                 if (entry is not null)
-                    terminal = name;
+                    terminal = new TerminalType(name, entry.Declaration is BuiltInMarker);
                 return (null, null, null);
             },
             stepInDeclaringModule: (name, scopeModuleName) =>
@@ -675,10 +690,16 @@ internal static class VariantDomains
                 // in a sibling set — and round 24 had just removed the retry
                 // that used to mask it, so the gap became a production false
                 // negative rather than a harmless omission.
-                if (BindsTypeName(owner, name, moduleLookup)
-                    || SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
+                // Order is the precedence: a declaration in that scope wins over
+                // a same-named built-in, as SymbolTable.ResolveType orders them
+                // at home. Two branches, so the caller can tell them apart.
+                if (BindsTypeName(owner, name, moduleLookup))
                 {
-                    terminal = name;
+                    terminal = new TerminalType(name, IsBuiltIn: false);
+                }
+                else if (SymbolTable.IsBuiltInTypeName(name, includeErrorTypes: true))
+                {
+                    terminal = new TerminalType(name, IsBuiltIn: true);
                 }
                 return (null, null, null);
             },

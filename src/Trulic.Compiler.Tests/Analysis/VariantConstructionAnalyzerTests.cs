@@ -516,7 +516,7 @@ public class VariantConstructionAnalyzerTests
     public void PositionalVariantArity_IsNonOverridable()
     {
         // Band membership is by numeric RANGE, not an explicit code list: only
-        // the three deliberately-overridable band-2 codes are named in the
+        // the four deliberately-overridable band-2 codes are named in the
         // dogfooded ConfigSeverityPolicy, and everything else in band 2 falls
         // through its `(2, _) => false` row. Pinned here because the whole
         // point of the diagnostic is that uncompilable host code cannot be

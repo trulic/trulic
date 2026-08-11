@@ -1,0 +1,21 @@
+module Probe.BuiltinScalarWithoutAbiRow
+
+// #675. Eight names in SymbolTable.BuiltInTypeNames — Quantity, Sku, Email,
+// Weight, Length, Volume, Duration and Money — have no row in
+// TypeMappingPolicy.CsType, so the emitter passes the name straight through
+// and Roslyn reports CS0246 on a type nothing declares. The language
+// advertises them and no program using one can be compiled. Measured while
+// re-deriving #673's subject vocabulary; Weight/Length/Volume are #368's
+// three, Quantity/Sku/Email are #675's.
+//
+// Money and Duration are the two §3.1 documents a host type for (decimal-like
+// and TimeSpan), which is why both read as mapped and were classified from
+// other tables — SmtEncodingPolicy.SortFamily and §3.1 respectively — before
+// the ABI table was asked.
+pure Restock(q: Quantity, s: Sku, e: Email): Integer
+  verify "the shape of the signature, not its values" {
+    (1, 1, 1) == 0
+  }
+{
+  return 0;
+}

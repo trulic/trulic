@@ -277,8 +277,8 @@ public static class UndefinedReferenceAnalyzer
                     entry.Name, symbols, moduleLookup, module.Name, out var terminal);
                 if (domain is not null)
                     heads.Add(domain.Name);
-                else if (terminal is not null)
-                    heads.Add(terminal);
+                else if (terminal is { } ended)
+                    heads.Add(ended.Name);
             }
 
             void Collect(TypeRef type) =>

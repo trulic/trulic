@@ -1,3 +1,5 @@
+using System.Globalization;
+using System.Numerics;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Diagnostics;
 
@@ -30,6 +32,14 @@ public static class TransitionAnalyzer
     private static string? _consumingModule;
 
     /// <summary>
+    /// The one object answering "does this module prefix name that module",
+    /// shared with <c>ForeignVariantPatternAnalyzer</c> and the emitter's
+    /// re-rooting check so the three cannot disagree about a spelling.
+    /// </summary>
+    [ThreadStatic]
+    private static ImportBindings? _importBindings;
+
+    /// <summary>
     /// Establishes the alias walk's context for one analysis and restores
     /// whatever was there before. EVERY public entry point that can reach
     /// <see cref="ResolveSubjectDomain"/> opens one — the module overload with
@@ -42,19 +52,23 @@ public static class TransitionAnalyzer
     {
         private readonly IReadOnlyDictionary<string, ModuleDecl>? _previousLookup;
         private readonly string? _previousModule;
+        private readonly ImportBindings? _previousBindings;
 
         internal AliasContext(IReadOnlyDictionary<string, ModuleDecl>? lookup, string? consumingModule)
         {
             _previousLookup = _moduleLookup;
             _previousModule = _consumingModule;
+            _previousBindings = _importBindings;
             _moduleLookup = lookup;
             _consumingModule = consumingModule;
+            _importBindings = null;
         }
 
         public void Dispose()
         {
             _moduleLookup = _previousLookup;
             _consumingModule = _previousModule;
+            _importBindings = _previousBindings;
         }
     }
 
@@ -1369,6 +1383,17 @@ public static class TransitionAnalyzer
         return scope;
     }
 
+    /// <summary>
+    /// Every per-match rule, in two layers: the shape-owning rules, then the
+    /// RESIDUAL (TRULIC2102) for a match nothing above reported.
+    /// <para>
+    /// "Did anything already report this match" is MEASURED by comparing
+    /// <c>diagnostics.Count</c> across the inner call, so a rule added later
+    /// suppresses the residual without an edit here. An enumerated list of
+    /// owning codes would go stale, and going stale here means reporting one
+    /// defect twice in two vocabularies.
+    /// </para>
+    /// </summary>
     private static void CheckMatch(
         MatchExpr match,
         IReadOnlyDictionary<string, string> paramTypes,
@@ -1376,6 +1401,19 @@ public static class TransitionAnalyzer
         List<Diagnostic> diagnostics,
         ModuleAnalysis? analysis = null,
         IReadOnlyDictionary<string, string>? binderScope = null)
+    {
+        var diagnosticsBefore = diagnostics.Count;
+        var domain = CheckMatchRules(match, paramTypes, symbols, diagnostics, analysis, binderScope);
+        CheckUnclosedOpenDomainMatch(match, domain, diagnostics, diagnosticsBefore);
+    }
+
+    private static Func<SubjectDomain?> CheckMatchRules(
+        MatchExpr match,
+        IReadOnlyDictionary<string, string> paramTypes,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics,
+        ModuleAnalysis? analysis,
+        IReadOnlyDictionary<string, string>? binderScope)
     {
         // Reachability runs first — it must fire even when an (early) unguarded
         // wildcard makes the match exhaustive, because that very wildcard is
@@ -1427,6 +1465,22 @@ public static class TransitionAnalyzer
             ? null
             : ResolveMatchSubject(match, paramTypes, symbols);
 
+        // Resolved AT MOST ONCE, and handed on as a THUNK so the
+        // `_`-terminated fast path never pays for it: the residual asks the
+        // totality owner before forcing.
+        SubjectDomain? domain = null;
+        var domainResolved = false;
+        SubjectDomain? Domain()
+        {
+            if (!domainResolved)
+            {
+                domainResolved = true;
+                domain = ResolveSubjectDomain(
+                    match, subject, paramTypes, symbols, analysis, binderScope);
+            }
+            return domain;
+        }
+
         // #587: a guarded arm cannot close a match. Runs whether or not the
         // subject resolves to a union, because the defect is the guard, not the
         // subject: `match n { true => 1  _ when p => 0 }` over a Boolean has no
@@ -1439,12 +1493,16 @@ public static class TransitionAnalyzer
         // shadowed — an owner in name only, with the real decision duplicated
         // here (#598 review). Now the owner decides, and the duplicate guard
         // governs only what it actually owns.
-        CheckGuardedArmTotality(match, subject, paramTypes, symbols, analysis, binderScope, diagnostics);
+        CheckGuardedArmTotality(match, Domain, diagnostics);
+
+        // Runs on both sides of the wildcard return: the defect is the ARM's
+        // type, which a catch-all does not repair.
+        CheckLiteralPatternTyping(match, Domain, analysis, symbols, diagnostics);
 
         if (hasUnguardedWildcard)
-            return;
+            return Domain;
 
-        if (subject is null) return;
+        if (subject is null) return Domain;
 
         // A variant is structurally covered only when at least one arm
         // names it AND that arm is unguarded. A guarded arm `Active when c`
@@ -1475,6 +1533,8 @@ public static class TransitionAnalyzer
                     match.Location));
             }
         }
+
+        return Domain;
     }
 
     /// <summary>
@@ -1551,11 +1611,7 @@ public static class TransitionAnalyzer
     /// </summary>
     private static void CheckGuardedArmTotality(
         MatchExpr match,
-        VariantDomain? subject,
-        IReadOnlyDictionary<string, string> paramTypes,
-        SymbolTable symbols,
-        ModuleAnalysis? analysis,
-        IReadOnlyDictionary<string, string>? binderScope,
+        Func<SubjectDomain?> resolveDomain,
         List<Diagnostic> diagnostics)
     {
         // Every arm, not ReachablePrefix: the prefix boundary is an unguarded
@@ -1580,7 +1636,7 @@ public static class TransitionAnalyzer
         // The subject must be POSITIVELY typed. When it is not, there is no
         // sound answer available and the check is skipped entirely — see the
         // remarks on this method.
-        var domain = ResolveSubjectDomain(match, subject, paramTypes, symbols, analysis, binderScope);
+        var domain = resolveDomain();
         if (domain is null)
             return;
 
@@ -1601,8 +1657,686 @@ public static class TransitionAnalyzer
         }
     }
 
-    /// <summary>The subject's domain, once positively typed.</summary>
-    private sealed record SubjectDomain(IReadOnlyCollection<string>? VariantNames, bool IsBoolean);
+    /// <summary>
+    /// TRULIC2101 (#642): a literal arm that can never match its subject.
+    /// <para>
+    /// Scope is the EMISSION boundary — <see cref="MatchArmSubsumption.LiveArms"/>,
+    /// not <see cref="MatchArmSubsumption.ReachablePrefix"/>. This code replaces
+    /// a Roslyn error over an emitted <c>case</c> label, so an arm codegen drops
+    /// has no error to replace. The two boundaries genuinely differ: the emitter
+    /// also drops past the Boolean closer and past a covered variant.
+    /// </para>
+    /// <para>
+    /// Agreement with Roslyn is asserted in both directions by
+    /// <c>LiteralPatternTypingGridTests</c>.
+    /// </para>
+    /// </summary>
+    private static void CheckLiteralPatternTyping(
+        MatchExpr match,
+        Func<SubjectDomain?> resolveDomain,
+        ModuleAnalysis? analysis,
+        SymbolTable symbols,
+        List<Diagnostic> diagnostics)
+    {
+        // Over ALL arms, not the live ones: the live set needs the subject's
+        // Boolean answer, which resolving is what produces.
+        var anyLiteral = false;
+        for (var i = 0; i < match.Arms.Count && !anyLiteral; i++)
+            anyLiteral = PatternCarriesALiteral(match.Arms[i].Pattern);
+        if (!anyLiteral)
+            return;
+
+        var domain = resolveDomain();
+        var subjectText = DescribeSubject(match.Subject);
+
+        // The caller supplies the Boolean typing rather than the rewriter's
+        // annotation, which this entry point runs before.
+        foreach (var (arm, i) in MatchArmSubsumption.LiveArms(
+                     match, domain?.IsBoolean ?? false))
+        {
+            var sites = new List<(AstNode Node, SubjectDomain? Domain, string? Describes)>();
+            CollectLiteralSites(arm.Pattern, domain, null, analysis, symbols, sites);
+
+            foreach (var (node, siteDomain, describes) in sites)
+            {
+            if (LiteralPatternKind(node) is not { } kind)
+                continue;
+
+            var (terminal, siteClass) = ScalarTerminal(siteDomain);
+            if (siteClass is null)
+                continue;
+
+            var fit = MatchPatternPolicy.MatchPatternPolicyFunctions.ClassifyLiteralPattern(
+                MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfLiteral(kind.ToString()), siteClass);
+            if (fit is not MatchPatternPolicy.LiteralPatternFit.Variants.Incompatible)
+            {
+                    if (fit is MatchPatternPolicy.LiteralPatternFit.Variants.Compatible
+                    && LiteralOutsideHostRange(terminal, node, out var range))
+                {
+                    diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.LiteralPatternTypeMismatch,
+                        $"Match arm {i + 1} uses a literal outside the range of " +
+                        $"'{describes ?? subjectText}', which has type {terminal} and holds " +
+                        $"{range} — the arm can never match. " +
+                        $"Use a value in range, {RemedyTail(siteClass)}",
+                        DiagnosticSeverity.Error,
+                        node.Location));
+                }
+                continue;
+            }
+
+            var advice = RemedyAdvice(siteClass, terminal);
+            diagnostics.Add(new Diagnostic(
+                DiagnosticCodes.LiteralPatternTypeMismatch,
+                $"Match arm {i + 1} uses a {kind} literal pattern, but " +
+                $"'{describes ?? subjectText}' has type {terminal} — the arm can never " +
+                $"match. {advice}",
+                DiagnosticSeverity.Error,
+                node.Location));
+            }
+        }
+    }
+
+    /// <summary>
+    /// The remedies a TRULIC2101 message may name, taken from
+    /// <c>MatchPatternPolicy.RemediesFor</c> rather than decided here: which
+    /// constructs actually compile is a property of the subject's scalar class,
+    /// so it lives beside the classification.
+    /// <para>
+    /// Destructuring compiles for an Opaque subject and is deliberately not
+    /// named: it works only through the unchecked built-in member access
+    /// recorded on #680, and a non-overridable error must not point at a
+    /// construct that depends on an open gap.
+    /// </para>
+    /// </summary>
+    private static string RemedyAdvice(
+        MatchPatternPolicy.ScalarClass siteClass, string terminal) =>
+        MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(siteClass)
+            is MatchPatternPolicy.LiteralRemedy.Variants.NoLiteral
+            ? $"{terminal} has no literal spelling — use a guard (_ when …) or a wildcard (_)."
+            : $"Use a literal of type {terminal}, {RemedyTail(siteClass)}";
+
+    /// <summary>
+    /// The tail shared by both messages: the remedies that are not a literal.
+    /// A guard and a wildcard compile for every class; a comparison pattern
+    /// only where the policy says so, because a relational C# pattern applies
+    /// to ordered primitives alone (CS8781 over <c>bool</c>/<c>string</c>,
+    /// CS9135 over an Opaque host type).
+    /// </summary>
+    private static string RemedyTail(MatchPatternPolicy.ScalarClass siteClass) =>
+        MatchPatternPolicy.MatchPatternPolicyFunctions.RemediesFor(siteClass)
+            is MatchPatternPolicy.LiteralRemedy.Variants.LiteralOrComparison
+            ? "a comparison pattern, a guard (_ when …), or a wildcard (_)."
+            : "a guard (_ when …), or a wildcard (_).";
+
+    /// <summary>
+    /// The subject's terminal type name and the scalar class it denotes.
+    /// <para>
+    /// Makes no decline of its own: <c>Unclassified</c> is an answer, and each
+    /// consumer asks the policy what to do with it. A duplicate guard here
+    /// would mask both policy rows, leaving them unpinned.
+    /// </para>
+    /// <para>
+    /// Shadowing splits in two and only one half declines. An ALIAS over a
+    /// built-in (<c>type Boolean: Integer</c>, #661) has a chain ending at the
+    /// real built-in, so classifying its terminal is correct; a NON-ALIAS
+    /// declaration (<c>shape Money { X: Integer }</c>) IS the terminal. The two
+    /// spell the same, so the question goes to the resolver, never the
+    /// spelling.
+    /// </para>
+    /// </summary>
+    private static (string Terminal, MatchPatternPolicy.ScalarClass? Class) ScalarTerminal(
+        SubjectDomain? domain)
+    {
+        if (domain?.TerminalTypeName is not { } terminal)
+            return (string.Empty, null);
+
+        // PROVENANCE, not spelling. The policy table is a vocabulary of BUILT-IN
+        // names, and a module may declare any of them (`shape Money`,
+        // `union Date`) — the declaration shadows the built-in everywhere else,
+        // so reading the name as if it were the built-in is a re-binding. The
+        // resolver already answered; this only refuses to overrule it.
+        if (!domain.TerminalIsBuiltIn)
+            return (terminal, null);
+
+        return (terminal, MatchPatternPolicy.MatchPatternPolicyFunctions.ClassOfType(terminal));
+    }
+
+    /// <summary>
+    /// The pre-scan. Must descend into the same shapes as
+    /// <see cref="CollectLiteralSites"/>, or it silences the report. Both walks
+    /// are private to this consumer and outside the binder convergence gate,
+    /// which is #683.
+    /// </summary>
+    private static bool PatternCarriesALiteral(AstNode pattern)
+    {
+        if (LiteralPatternKind(pattern) is not null)
+            return true;
+
+        return pattern switch
+        {
+            BinaryExpr { Operator: ">" or ">=" or "<" or "<=" } cmp
+                => PatternCarriesALiteral(cmp.Right),
+            CallExpr call => call.Arguments.Any(PatternCarriesALiteral),
+            ConstructExpr ctor => ctor.Assignments.Any(
+                a => a is FieldAssignment fa && PatternCarriesALiteral(fa.Value)),
+            _ => false,
+        };
+    }
+
+    /// <summary>
+    /// Every literal in a pattern, paired with the domain of the POSITION it
+    /// occupies — a payload field, a nested destructuring, a comparison operand.
+    /// <para>
+    /// Position types are READ from the binder's indexes, and WHICH index is
+    /// chosen by the matched value's identity rather than by an order. The
+    /// domain threaded through the recursion is that identity, so a nested
+    /// position is decided by the value it destructures, not by the outermost
+    /// subject. A position the indexes cannot answer descends with a null
+    /// domain, which declines. A comparison operand takes the SUBJECT's domain.
+    /// </para>
+    /// <para>
+    /// The position's declared type is resolved THROUGH its alias chain — what
+    /// the language means, not what the emitter lowers, which leaves the
+    /// wrapper on and makes a class-matching literal CS9135 (#679). Firing
+    /// there would assert a falsehood: the same literal matches the same alias
+    /// at the SUBJECT position. The alias axis of
+    /// <c>LiteralPatternTypingGridTests</c> carries the exemption, scoped to
+    /// that one Roslyn code so it expires when the emitter unwraps.
+    /// </para>
+    /// <para>
+    /// Decision-table rows are a different construct with its own column
+    /// resolution, tracked as #678.
+    /// </para>
+    /// </summary>
+    private static void CollectLiteralSites(
+        AstNode pattern,
+        SubjectDomain? domain,
+        string? describes,
+        ModuleAnalysis? analysis,
+        SymbolTable symbols,
+        List<(AstNode Node, SubjectDomain? Domain, string? Describes)> sites)
+    {
+        if (LiteralPatternKind(pattern) is not null)
+        {
+            sites.Add((pattern, domain, describes));
+            return;
+        }
+
+        switch (pattern)
+        {
+            case BinaryExpr { Operator: ">" or ">=" or "<" or "<=" } cmp:
+                CollectLiteralSites(cmp.Right, domain, describes, analysis, symbols, sites);
+                return;
+
+            case CallExpr call:
+            {
+                var (_, head) = QualifiedVariant(call.Target);
+                var owner = PositionOwner(domain, call, head, analysis);
+                for (var i = 0; i < call.Arguments.Count; i++)
+                {
+                    var declared = owner is { } o
+                        ? PositionalPayloadType(o, head, i, analysis!)
+                        : null;
+                    CollectLiteralSites(
+                        call.Arguments[i],
+                        PositionDomain(owner, declared, symbols),
+                        declared is null ? null : $"{head}({i + 1})",
+                        analysis, symbols, sites);
+                }
+                return;
+            }
+
+            case ConstructExpr ctor:
+            {
+                var (_, head) = QualifiedVariant(ctor.Type.Name);
+                var owner = PositionOwner(domain, ctor, head, analysis);
+                foreach (var assignment in ctor.Assignments)
+                {
+                    // A destructuring field is a single-segment path; a longer
+                    // one is not a payload position this rule can read.
+                    if (assignment is not FieldAssignment field || field.Path.Count != 1)
+                        continue;
+
+                    var declared = owner is { } o
+                        ? NamedPositionType(o, head, field.Path[0], analysis!)
+                        : null;
+                    CollectLiteralSites(
+                        field.Value,
+                        PositionDomain(owner, declared, symbols),
+                        declared is null ? null : $"{head}.{field.Path[0]}",
+                        analysis, symbols, sites);
+                }
+                return;
+            }
+        }
+    }
+
+    private static SubjectDomain? PositionDomain(
+        (string Owner, bool IsUnion)? owner, string? declared, SymbolTable symbols) =>
+        owner is not { } o || declared is null || !ResolvesTheSameInBothScopes(o.Owner, declared)
+            ? null
+            : DomainOfDeclaredType(declared, subject: null, symbols);
+
+    /// <summary>
+    /// The type owner a destructuring position belongs to, or null to decline.
+    /// The ONE place the four preconditions are asked, so no caller can satisfy
+    /// three of them: <b>owner</b> (the identity names its type, not just its
+    /// variant set), <b>head</b> (agrees with that identity, module prefix
+    /// included), <b>key</b> (owner-qualified, so a poisoned bare key is never
+    /// consulted), <b>scope</b> (<see cref="ResolvesTheSameInBothScopes"/>).
+    /// <para>
+    /// Anything short of all four declines, because a decline costs a true
+    /// positive while a wrong positive is a non-overridable error on legal
+    /// code. The coverage given up is #680.
+    /// </para>
+    /// </summary>
+    private static (string Owner, bool IsUnion)? PositionOwner(
+        SubjectDomain? matched, AstNode pattern, string? head, ModuleAnalysis? analysis)
+    {
+        if (analysis is null || head is null)
+            return null;
+
+        if (matched?.VariantNames is not null)
+        {
+            // An alias over a union reports the UNION's name, so the index is
+            // keyed by the declaration rather than the spelling.
+            if (matched.UnionName is not { } union)
+                return null;
+
+            // The owner is the COMPLETE one: `Gamma.Other.Ev.Started` and a
+            // local `Ev.Started` agree on every segment but the prefix while
+            // naming different declarations with different payload types.
+            // Decomposition and prefix resolution both go to the shared readers
+            // rather than being re-split here, so this rule, the foreign-variant
+            // rule and the emitter cannot disagree about a spelling.
+            //
+            // Membership is not asked separately: the
+            // owner-qualified lookups read the SAME (union, variant) index, so a
+            // head this union does not declare already has no answer there.
+            var spelledOwner = Binding.ExpressionTypes.PatternUnionOwner(pattern);
+            if (spelledOwner is not null
+                && !string.Equals(spelledOwner, union, StringComparison.Ordinal))
+            {
+                return null;
+            }
+
+            return Bindings()?.PrefixNames(
+                       Binding.ExpressionTypes.PatternOwnerPrefix(pattern),
+                       union,
+                       matched.UnionDeclaringModule) is false
+                ? null
+                : (union, true);
+        }
+
+        // An aggregate value: the head names the aggregate itself, and the
+        // identity is the RESOLVED terminal so an alias-typed subject reads its
+        // base's members.
+        //
+        // A QUALIFIED aggregate head declines outright. `PatternOwnerPrefix`
+        // decomposes the union shape `Prefix.Owner.Variant`, so `Gamma.Other.S`
+        // splits in the wrong place, and splitting it here instead is the
+        // hand-rolled comparison the shared reader exists to prevent. A
+        // qualified aggregate head is a Roslyn error about the HEAD (CS8121,
+        // CS0246), never about the literal, so declining costs nothing.
+        return matched?.TerminalTypeName is { } aggregate
+               && HeadIsBare(pattern)
+               && string.Equals(head, aggregate, StringComparison.Ordinal)
+            ? (aggregate, false)
+            : null;
+    }
+
+    private static bool HeadIsBare(AstNode pattern) => pattern switch
+    {
+        CallExpr { Target: { } target } => HeadIsBare(target),
+        ConstructExpr ctor => !ctor.Type.Name.Contains('.'),
+        QualifiedIdentifierExpr q => q.Parts.Count <= 1,
+        _ => true,
+    };
+
+    /// <summary>Null off the module path, where no import can contradict a
+    /// prefix and every prefix is therefore accepted.</summary>
+    private static ImportBindings? Bindings()
+    {
+        if (_importBindings is not null)
+            return _importBindings;
+        if (_moduleLookup is null || _consumingModule is null
+            || !_moduleLookup.TryGetValue(_consumingModule, out var consumer))
+        {
+            return null;
+        }
+        return _importBindings = ImportBindings.For(consumer, _moduleLookup);
+    }
+
+    private static string? NamedPositionType(
+        (string Owner, bool IsUnion) owner, string? head, string field, ModuleAnalysis analysis) =>
+        owner.IsUnion
+            ? analysis.VariantNamedFieldTypeName(owner.Owner, head!, field)
+            : analysis.MemberDeclaredTypeName(owner.Owner, field);
+
+    private static string? PositionalPayloadType(
+        (string Owner, bool IsUnion) owner, string? head, int index, ModuleAnalysis analysis) =>
+        owner.IsUnion
+            ? analysis.VariantPayloadTypeName(owner.Owner, head!, index)
+            : null;
+
+    /// <summary>
+    /// The scope condition. A payload's declared type is a name the LIBRARY
+    /// author wrote in the library's scope; resolving it in the consumer's asks
+    /// a different module what it means. A library-private
+    /// <c>type Count: Integer</c> under a consumer declaring its own
+    /// <c>type Count: String</c> would make the legal <c>V { N: 1 }</c> report a
+    /// non-overridable error.
+    /// <para>
+    /// Both sides come from one body, so the two scopes cannot disagree about
+    /// what "declares" means. A built-in binds in neither and agrees trivially.
+    /// </para>
+    /// </summary>
+    private static bool ResolvesTheSameInBothScopes(string ownerTypeName, string typeName)
+    {
+        if (_moduleLookup is null || _consumingModule is null
+            || !_moduleLookup.TryGetValue(_consumingModule, out var consumer))
+        {
+            // No module set: there is no second scope to disagree with.
+            return true;
+        }
+
+        // Where the owner is declared is where its fields' type names were
+        // written.
+        var declaringOwner = VariantDomains.TypeDeclaringModule(
+            consumer, ownerTypeName, _moduleLookup);
+        if (declaringOwner is null)
+            return true;
+
+        return ReferenceEquals(
+            VariantDomains.TypeDeclaringModule(declaringOwner, typeName, _moduleLookup),
+            VariantDomains.TypeDeclaringModule(consumer, typeName, _moduleLookup));
+    }
+
+    private static SubjectDomain? DomainOfPosition(string? declared, SymbolTable symbols) =>
+        declared is null ? null : DomainOfDeclaredType(declared, subject: null, symbols);
+
+    /// <summary>
+    /// The qualifier and variant a destructuring head names.
+    /// <para>
+    /// TWO SPELLINGS reach here and both must be read: the rewriter writes
+    /// <c>Union.Variants.Variant</c>, but this analyzer runs BEFORE the
+    /// rewriter, so the ordinary spelling is the author's <c>Union.Variant</c>.
+    /// The qualifier is used only to ask whether the head AGREES with the
+    /// subject, never to key a lookup, so misreading a module prefix costs a
+    /// decline rather than a wrong answer.
+    /// </para>
+    /// </summary>
+    private static (string? Owner, string? Variant) QualifiedVariant(AstNode target) =>
+        target switch
+        {
+            IdentifierExpr id when id.Name != "_" => (null, id.Name),
+            QualifiedIdentifierExpr q when q.Parts.Count >= 1 => QualifiedVariant(q.Parts),
+            CallExpr call => QualifiedVariant(call.Target),
+            _ => (null, null),
+        };
+
+    private static (string? Owner, string? Variant) QualifiedVariant(string dotted) =>
+        QualifiedVariant(dotted.Split('.'));
+
+    private static (string? Owner, string? Variant) QualifiedVariant(IReadOnlyList<string> parts)
+    {
+        if (parts.Count == 0)
+            return (null, null);
+
+        var variant = parts[parts.Count - 1];
+        if (parts.Count == 1)
+            return (null, (string?)variant);
+
+        // The rewriter's `Union.Variants.Variant` puts the owner one further
+        // back; every other spelling has it immediately before the variant.
+        var previous = parts[parts.Count - 2];
+        return string.Equals(previous, "Variants", StringComparison.Ordinal)
+            ? (parts.Count >= 3 ? (string?)parts[parts.Count - 3] : null, (string?)variant)
+            : ((string?)previous, (string?)variant);
+    }
+
+    /// <summary>
+    /// Whether the subject's host type cannot hold this literal's value.
+    /// <para>
+    /// Both sides are READ: the host type from <c>TypeMappingPolicy.CsType</c>
+    /// and the limits from that CLR type itself, so no second name list exists
+    /// to drift. <c>BuiltInScalarClassTests</c> asserts the two agree.
+    /// </para>
+    /// <para>
+    /// An integral literal is compared as a <see cref="BigInteger"/> — the
+    /// values that matter are exactly the ones no fixed width holds — and a
+    /// fractional one by asking <c>decimal</c> whether it can parse the
+    /// spelling, which is the only instrument that agrees with Roslyn at the
+    /// boundary: <c>79228162514264337593543950335.9</c> is three digits inside
+    /// <c>decimal.MaxValue</c> and still unrepresentable.
+    /// </para>
+    /// <para>
+    /// A hexadecimal literal over a fractional subject is compared as an
+    /// integer, not handed to <c>decimal.TryParse</c>, which cannot read
+    /// <c>0x</c>.
+    /// </para>
+    /// <para>
+    /// GAP: an integer literal that decimal CAN hold but whose emitted form
+    /// exceeds <c>ulong</c> (<c>20000000000000000000</c>) is left alone here and
+    /// is CS1021 in the output — the emitter chooses an integer literal's suffix
+    /// from its own magnitude rather than the target's, tracked as #676.
+    /// Refusing it would be a false positive on a representable value.
+    /// </para>
+    /// </summary>
+    private static bool LiteralOutsideHostRange(string terminal, AstNode pattern, out string range)
+    {
+        range = string.Empty;
+        var described = string.Empty;
+
+        var node = pattern;
+        var negative = false;
+        if (node is UnaryExpr { Operator: "-" or "+" } u && u.Operand is LiteralExpr)
+        {
+            negative = u.Operator == "-";
+            node = u.Operand;
+        }
+
+        if (node is not LiteralExpr lit || lit.RawValue is not { Length: > 0 } raw)
+            return false;
+
+        switch (CodeGen.TypeMappingPolicy.TypeMappingPolicyFunctions.CsType(terminal))
+        {
+            case "Byte":
+            {
+                var outside = OutsideIntegerBounds(byte.MinValue, byte.MaxValue);
+                range = described;
+                return outside;
+            }
+            case "int":
+            {
+                var outside = OutsideIntegerBounds(int.MinValue, int.MaxValue);
+                range = described;
+                return outside;
+            }
+            case "long":
+            {
+                var outside = OutsideIntegerBounds(long.MinValue, long.MaxValue);
+                range = described;
+                return outside;
+            }
+            case "decimal":
+                described = $"{decimal.MinValue} to {decimal.MaxValue}";
+                range = described;
+                // Decimal's range is symmetric, so the sign cannot change
+                // representability. It is load-bearing only on the integral
+                // branch, whose bounds are asymmetric.
+                return lit.Kind == LiteralKind.Decimal
+                    ? !decimal.TryParse(
+                        raw, NumberStyles.Number, CultureInfo.InvariantCulture, out _)
+                    : OutsideIntegerBounds(
+                        new BigInteger(decimal.MinValue), new BigInteger(decimal.MaxValue));
+            default:
+                return false;
+        }
+
+        bool OutsideIntegerBounds(BigInteger lo, BigInteger hi)
+        {
+            if (described.Length == 0)
+                described = $"{lo} to {hi}";
+            if (IntegerLiteralValue(lit, negative, raw) is not { } value)
+                return false;
+            return value < lo || value > hi;
+        }
+    }
+
+    /// <summary>Digit separators are removed by the lexer, so no spelling
+    /// reaching here carries one.</summary>
+    private static BigInteger? IntegerLiteralValue(LiteralExpr lit, bool negative, string raw)
+    {
+        BigInteger value;
+        if (lit.Kind == LiteralKind.HexByte)
+        {
+            // The leading zero keeps BigInteger's hex parse UNSIGNED: without it
+            // `0xFF` reads as -1 and every hex literal with a high top bit
+            // reports out of range.
+            if (!raw.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
+                || !BigInteger.TryParse(
+                    "0" + raw.Substring(2), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out value))
+                return null;
+        }
+        else if (lit.Kind == LiteralKind.Integer)
+        {
+            if (!BigInteger.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out value))
+                return null;
+        }
+        else
+        {
+            return null;
+        }
+
+        return negative ? -value : value;
+    }
+
+    /// <summary>
+    /// The sign is folded exactly as <see cref="AsCollidableLiteral"/> folds it,
+    /// so <c>-1</c> is an Integer pattern rather than a unary expression.
+    /// </summary>
+    private static LiteralKind? LiteralPatternKind(AstNode pattern)
+    {
+        var node = pattern;
+        if (node is UnaryExpr { Operator: "-" or "+" } u && u.Operand is LiteralExpr)
+            node = u.Operand;
+        return node is LiteralExpr lit ? lit.Kind : null;
+    }
+
+    /// <summary>
+    /// TRULIC2102 (#599): a <c>match</c> that nothing closes and that no other
+    /// rule reported. The uncovered value reaches the fallback
+    /// <c>ExpressionEmitter</c> synthesises and throws at run time — executed by
+    /// <c>ValueMatchExhaustivenessE2ETests</c>.
+    /// <para>
+    /// WARNING, band-2 OVERRIDABLE, mirroring TRULIC2030: an author may know the
+    /// domain is narrowed by an upstream <c>check</c>, which Trulic cannot
+    /// express, so the required <c>_</c> arm would be genuinely dead code.
+    /// </para>
+    /// <para>
+    /// A RESIDUAL, not a rule with its own scope: it fires only when
+    /// <see cref="CheckMatchRules"/> added <b>no diagnostic at all</b> for this
+    /// match. Not a list of owning codes — the suppression is MEASURED from the
+    /// diagnostic list, so a rule added later joins it without an edit here, and
+    /// an enumerated list would go stale exactly where going stale means
+    /// reporting one defect twice in two vocabularies.
+    /// </para>
+    /// <para>
+    /// SCOPE is the same positive typing TRULIC2097 requires. The residual gap
+    /// is a non-total match whose subject will not type, which still throws at
+    /// run time.
+    /// </para>
+    /// </summary>
+    private static void CheckUnclosedOpenDomainMatch(
+        MatchExpr match,
+        Func<SubjectDomain?> resolveDomain,
+        List<Diagnostic> diagnostics,
+        int diagnosticsBefore)
+    {
+        // Wider than the totality rules deliberately: an arm set with a dead
+        // or colliding arm is one the author must edit anyway, and the edit may
+        // close the match. Stacking a warning on top reports one repair as two.
+        if (diagnostics.Count != diagnosticsBefore)
+            return;
+
+        // Asked before resolution is paid for. Sound because the owner's answer
+        // is monotone in what it is told: withholding the domain can only turn
+        // a `true` into a `false`, never the reverse.
+        if (MatchArmSubsumption.ClosedByUnguardedArms(match, null, subjectIsBoolean: false))
+            return;
+
+        var domain = resolveDomain();
+        if (domain is null)
+            return;
+
+        // A union is TRULIC2077's; a generic instantiation is nobody's.
+        // `Option<T>` is closed by arms this rule cannot read
+        // (probes/637-option-subject-match).
+        var (terminal, subjectClass) = ScalarTerminal(domain);
+        if (subjectClass is null
+            || !MatchPatternPolicy.MatchPatternPolicyFunctions.ClosableByWildcard(subjectClass))
+            return;
+
+        if (MatchArmSubsumption.ClosedByUnguardedArms(
+                match, domain.VariantNames, domain.IsBoolean))
+            return;
+
+        diagnostics.Add(new Diagnostic(
+            DiagnosticCodes.NonExhaustiveValueMatch,
+            $"Non-exhaustive match on '{DescribeSubject(match.Subject)}': the unguarded arms " +
+            $"cover only specific values of {terminal}, and nothing closes the match — " +
+            "an uncovered value throws InvalidOperationException(\"Non-exhaustive match\") " +
+            "at run time. Add an unguarded wildcard (_) catch-all arm.",
+            DiagnosticSeverity.Warning,
+            match.Location));
+    }
+
+    /// <summary>
+    /// The subject's domain, once positively typed. Exactly one half is
+    /// populated: <paramref name="VariantNames"/> for a union,
+    /// <paramref name="TerminalTypeName"/> for everything else.
+    /// <para>
+    /// <paramref name="TerminalIsBuiltIn"/> travels beside the name because the
+    /// name alone is a SPELLING and both consumers read it as an identity. Only
+    /// the resolver can tell them apart.
+    /// </para>
+    /// <para>
+    /// <paramref name="IsBoolean"/> is deliberately NOT gated on it. Gating it
+    /// would stop <c>shape Boolean</c>'s <c>true</c>/<c>false</c> arms closing a
+    /// match and fire a non-overridable error on a program that already cannot
+    /// compile (#661). Ungated it is a false negative on that same program,
+    /// which is the cheaper way to be wrong.
+    /// </para>
+    /// </summary>
+    private sealed record SubjectDomain(
+        IReadOnlyCollection<string>? VariantNames,
+        bool IsBoolean,
+        string? TerminalTypeName = null,
+        bool TerminalIsBuiltIn = false,
+        string? UnionName = null,
+        string? UnionDeclaringModule = null)
+    {
+        public static SubjectDomain Terminal(string? terminalTypeName, bool terminalIsBuiltIn) =>
+            new(VariantNames: null,
+                IsBoolean: string.Equals(terminalTypeName, "Boolean", StringComparison.Ordinal),
+                TerminalTypeName: terminalTypeName,
+                TerminalIsBuiltIn: terminalIsBuiltIn);
+
+        /// <summary>
+        /// <paramref name="unionName"/> is the union's OWN name, not the
+        /// alias's. Two unions may declare the same variant name with different
+        /// payloads, so the variant set alone cannot say which declaration a
+        /// head denotes.
+        /// </summary>
+        public static SubjectDomain Union(
+            string? unionName,
+            IReadOnlyCollection<string> variantNames,
+            string? declaringModule = null) =>
+            new(variantNames, IsBoolean: false,
+                UnionName: unionName, UnionDeclaringModule: declaringModule);
+    }
 
     /// <summary>
     /// The subject's domain when the compiler can <b>positively</b> determine it,
@@ -1670,14 +2404,6 @@ public static class TransitionAnalyzer
         // Measured by execution, not inferred.
         if (_moduleLookup is not null && _consumingModule is not null)
         {
-            var viaOwner = VariantDomains.DomainThroughAliases(
-                declared, symbols, _moduleLookup, _consumingModule, out var scopedTerminal);
-            if (viaOwner is not null)
-            {
-                return new SubjectDomain(
-                    viaOwner.EffectiveVariants.Select(v => v.Name).ToList(), IsBoolean: false);
-            }
-
             // NEVER RESTART A WALK A STRONGER SCOPE ALREADY FINISHED. The scoped
             // walk sees each hop in the module that DECLARED it; the consumer's
             // table cannot. When it reports a terminal, the chain resolved and
@@ -1695,11 +2421,7 @@ public static class TransitionAnalyzer
             // in production, strictly worse than the false positive round 23 fixed.
             //
             // A terminal of null still means "could not follow", which declines.
-            return scopedTerminal is null
-                ? null
-                : new SubjectDomain(
-                    VariantNames: null,
-                    IsBoolean: string.Equals(scopedTerminal, "Boolean", StringComparison.Ordinal));
+            return DomainOfDeclaredType(declared, subject, symbols);
         }
 
         // NO MODULE SET: the consumer's table is the whole scope available, and
@@ -1711,6 +2433,33 @@ public static class TransitionAnalyzer
         // alias name resolves to a TypeAliasDecl, `DomainOf` returns null, and
         // the terminal below reports an OPEN non-Boolean domain, which is what
         // makes TRULIC2097 fire.
+        return DomainOfDeclaredType(declared, subject, symbols);
+    }
+
+    /// <summary>
+    /// The domain a DECLARED TYPE NAME denotes, shared by the subject and the
+    /// pattern-interior positions so both walk one alias chain.
+    /// </summary>
+    private static SubjectDomain? DomainOfDeclaredType(
+        string declared, VariantDomain? subject, SymbolTable symbols)
+    {
+        if (_moduleLookup is not null && _consumingModule is not null)
+        {
+            var viaOwner = VariantDomains.DomainThroughAliases(
+                declared, symbols, _moduleLookup, _consumingModule, out var scopedTerminal);
+            if (viaOwner is not null)
+            {
+                return SubjectDomain.Union(
+                    viaOwner.Name,
+                    viaOwner.EffectiveVariants.Select(v => v.Name).ToList(),
+                    viaOwner.DeclaringModule);
+            }
+
+            return scopedTerminal is not { } scoped
+                ? null
+                : SubjectDomain.Terminal(scoped.Name, scoped.IsBuiltIn);
+        }
+
         var baseName = ResolveAliasChain(declared, symbols);
         if (baseName is null)
             return null;
@@ -1719,7 +2468,9 @@ public static class TransitionAnalyzer
         // EFFECTIVE error variants (extern faults, the injected InvalidState),
         // which the raw declaration does not.
         if (subject is not null && string.Equals(subject.Name, baseName, StringComparison.Ordinal))
-            return new SubjectDomain(subject.EffectiveVariants.Select(v => v.Name).ToList(), IsBoolean: false);
+            return SubjectDomain.Union(
+                subject.Name, subject.EffectiveVariants.Select(v => v.Name).ToList(),
+                subject.DeclaringModule);
 
         var entry = symbols.ResolveType(baseName, includeErrorTypes: true);
         if (entry is null)
@@ -1746,13 +2497,16 @@ public static class TransitionAnalyzer
         // the guard is false, while its DIRECT union twin is refused here.
         if (VariantDomains.DomainOf(entry, symbols) is { } aliasedDomain)
         {
-            return new SubjectDomain(
-                aliasedDomain.EffectiveVariants.Select(v => v.Name).ToList(), IsBoolean: false);
+            return SubjectDomain.Union(
+                aliasedDomain.Name,
+                aliasedDomain.EffectiveVariants.Select(v => v.Name).ToList(),
+                aliasedDomain.DeclaringModule);
         }
 
-        return new SubjectDomain(
-            VariantNames: null,
-            IsBoolean: string.Equals(baseName, "Boolean", StringComparison.Ordinal));
+        // Same provenance, read from the entry already resolved: ResolveType
+        // synthesises a BuiltInMarker only when NOTHING declares the name, so a
+        // shadowing declaration arrives as itself.
+        return SubjectDomain.Terminal(baseName, entry.Declaration is BuiltInMarker);
     }
 
     /// <summary>

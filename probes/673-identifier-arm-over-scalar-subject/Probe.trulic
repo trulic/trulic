@@ -1,0 +1,22 @@
+module Probe.IdentifierArmOverScalarSubject
+
+// #674. A bare identifier arm is read as a union VARIANT name wherever it
+// appears, so over a scalar subject the emitter lowers `x =>` to a C# constant
+// pattern naming nothing (CS0103) on a program `compile check` accepts.
+// Also the shape that reaches TRULIC2102 over an Opaque subject, which is why
+// `ClosableByWildcard`'s Opaque row is exercised rather than aspirational.
+//
+// The subject is `Integer` and the verify input a plain literal, DELIBERATELY.
+// `ProbeCorpusTests` compiles the verification manifest, so a `Date("…")` input
+// would contribute a CS0103 of its own (#677) and this probe's single CS id
+// would have two causes. The defect is not Date-specific, so the subject that
+// isolates it is the one to use.
+pure Pick(n: Integer): Integer
+  verify "the only arm" {
+    (1) == 1
+  }
+{
+  return match n {
+    x => 1
+  };
+}

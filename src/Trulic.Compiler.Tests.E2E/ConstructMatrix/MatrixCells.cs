@@ -29,10 +29,16 @@ internal sealed record MatrixCell(
     string Id,
     IReadOnlyList<(string Name, string Source)> Sources,
     bool ExpectLegal,
-    string? RequiredCode = null)
+    string? RequiredCode = null,
+    string? RequiredWarningCode = null)
 {
-    public MatrixCell(string id, string source, bool expectLegal, string? requiredCode = null)
-        : this(id, [(id.Replace('/', '-') + ".trulic", source)], expectLegal, requiredCode) { }
+    public MatrixCell(
+        string id,
+        string source,
+        bool expectLegal,
+        string? requiredCode = null,
+        string? requiredWarningCode = null)
+        : this(id, [(id.Replace('/', '-') + ".trulic", source)], expectLegal, requiredCode, requiredWarningCode) { }
 }
 
 /// <summary>
@@ -2269,9 +2275,8 @@ internal static class MatrixCells
 
         // The closer reads the ARMS, not the subject's type, so this cell is
         // what keeps that sound: a Boolean literal pattern over an Integer
-        // subject must be REFUSED. It is not (#642) — the two closing arms
-        // still reach Roslyn and fail there, which is why no arm past the
-        // boundary can be reachable in a program that compiles.
+        // subject is REFUSED (TRULIC2101, #642) in Trulic's own vocabulary,
+        // before Roslyn ever sees the `case true:`.
         yield return new MatrixCell("exhaustive/boolean-literals/integer-subject", """
             module Matrix.Cell
 
@@ -2287,7 +2292,81 @@ internal static class MatrixCells
                 _ => 3
               };
             }
-            """, expectLegal: false);
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // The other direction of the same axis: an Integer literal over a
+        // Boolean subject. Crossed so the rule cannot be one-sided.
+        yield return new MatrixCell("exhaustive/integer-literal/boolean-subject", """
+            module Matrix.Cell
+
+            pure F(b: Boolean): Integer
+              verify "smoke" {
+                (true) == 3
+              }
+            {
+              return match b {
+                1 => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // A String literal over an Integer subject — the third class pair, so
+        // the classifier is crossed rather than pinned on Boolean alone.
+        yield return new MatrixCell("exhaustive/string-literal/integer-subject", """
+            module Matrix.Cell
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 3
+              }
+            {
+              return match n {
+                "a" => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // SILENCE, same axis: an Integer literal over a DECIMAL subject widens
+        // and is legal C#. A classifier that only asked "same class?" would
+        // refuse this.
+        yield return new MatrixCell("exhaustive/integer-literal/decimal-subject", """
+            module Matrix.Cell
+
+            pure F(d: Decimal): Integer
+              verify "smoke" {
+                (1.0) == 1
+                (2.0) == 3
+              }
+            {
+              return match d {
+                1 => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: true);
+
+        // SILENCE: the subject is an ALIAS over String. The terminal of the
+        // alias chain is what types the arms, so a String literal fits — the
+        // classifier must follow the chain, not read the alias name.
+        yield return new MatrixCell("exhaustive/string-literal/alias-over-string", """
+            module Matrix.Cell
+
+            type Code: String
+
+            pure F(c: Code): Integer
+              verify "smoke" {
+                ("a") == 1
+                ("b") == 3
+              }
+            {
+              return match c {
+                "a" => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: true);
 
         yield return new MatrixCell("exhaustive/option-of-boolean/some-none", """
             module Matrix.Cell
@@ -2305,6 +2384,10 @@ internal static class MatrixCells
             }
             """, expectLegal: true);
 
+        // #599: an unguarded literal match over an OPEN domain with no
+        // catch-all. Legal-with-a-warning rather than rejected: TRULIC2102 is
+        // band-2 overridable, mirroring TRULIC2030, because the catch-all it
+        // asks for can be dead code under a narrowing Trulic cannot express.
         yield return new MatrixCell("exhaustive/integer-literals/no-catch-all", """
             module Matrix.Cell
 
@@ -2319,7 +2402,80 @@ internal static class MatrixCells
                 2 => 20
               };
             }
-            """, expectLegal: false);
+            """, expectLegal: true, requiredWarningCode: "TRULIC2102");
+
+        // The same rule over the OTHER open scalar domain, so it is not pinned
+        // on Integer alone.
+        yield return new MatrixCell("exhaustive/string-literals/no-catch-all", """
+            module Matrix.Cell
+
+            pure F(s: String): Integer
+              verify "smoke" {
+                ("a") == 10
+                ("b") == 20
+              }
+            {
+              return match s {
+                "a" => 10
+                "b" => 20
+              };
+            }
+            """, expectLegal: true, requiredWarningCode: "TRULIC2102");
+
+        // A CLOSED domain left open: a Boolean subject with only `true`. The
+        // rule is not "open domains need a wildcard" — it is "nothing closes
+        // this match", and one Boolean literal closes nothing.
+        yield return new MatrixCell("exhaustive/boolean-subject/missing-false", """
+            module Matrix.Cell
+
+            pure F(b: Boolean): Integer
+              verify "smoke" {
+                (true) == 10
+              }
+            {
+              return match b {
+                true => 10
+              };
+            }
+            """, expectLegal: true, requiredWarningCode: "TRULIC2102");
+
+        // SILENCE for the same rule: the catch-all is present. A legal cell is
+        // only clean when NO analysis error fires, so this also pins that
+        // TRULIC2102 does not escalate.
+        yield return new MatrixCell("exhaustive/integer-literals/with-catch-all", """
+            module Matrix.Cell
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 10
+                (9) == 30
+              }
+            {
+              return match n {
+                1 => 10
+                2 => 20
+                _ => 30
+              };
+            }
+            """, expectLegal: true);
+
+        // SILENCE: both Boolean values present closes the match with no
+        // wildcard at all, so the rule must stay quiet.
+        yield return new MatrixCell("exhaustive/boolean-subject/both-values", """
+            module Matrix.Cell
+
+            pure F(b: Boolean): Integer
+              verify "smoke" {
+                (true) == 10
+                (false) == 20
+              }
+            {
+              return match b {
+                true => 10
+                false => 20
+              };
+            }
+            """, expectLegal: true);
 
         yield return new MatrixCell("exhaustive/integer-guarded/no-catch-all", """
             module Matrix.Cell
@@ -2335,6 +2491,359 @@ internal static class MatrixCells
               };
             }
             """, expectLegal: false, requiredCode: "TRULIC2097");
+
+        // The HEXADECIMAL literal kind is Integral, so a hex literal over a
+        // Boolean subject is refused here rather than reaching Roslyn as CS0029.
+        yield return new MatrixCell("exhaustive/hex-literal/boolean-subject", """
+            module Matrix.Cell
+
+            pure F(b: Boolean): Integer
+              verify "smoke" {
+                (true) == 3
+              }
+            {
+              return match b {
+                0xFF => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // SILENCE, same literal kind: a hex literal IS an integral constant
+        // pattern, so over an Integer subject it must stay legal.
+        yield return new MatrixCell("exhaustive/hex-literal/integer-subject", """
+            module Matrix.Cell
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (255) == 1
+                (1) == 3
+              }
+            {
+              return match n {
+                0xFF => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: true);
+
+        // The OPAQUE subject family — a built-in scalar with a lowering and no
+        // literal spelling. Every classified literal over one is refused, and
+        // the advice names a guard or a wildcard: the two remedies that compile
+        // for such a subject, where a comparison pattern is CS9135.
+        yield return new MatrixCell("exhaustive/integer-literal/date-subject", """
+            module Matrix.Cell
+
+            pure F(d: Date): Integer
+              verify "smoke" {
+                (Date("2026-01-01")) == 3
+              }
+            {
+              return match d {
+                1 => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // `Byte` is Integral, so BOTH rules reach it. The literal half.
+        yield return new MatrixCell("exhaustive/boolean-literal/byte-subject", """
+            module Matrix.Cell
+
+            pure F(b: Byte): Integer
+              verify "smoke" {
+                (1) == 3
+              }
+            {
+              return match b {
+                true => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // …and the totality half of the same name.
+        yield return new MatrixCell("exhaustive/byte-literals/no-catch-all", """
+            module Matrix.Cell
+
+            pure F(b: Byte): Integer
+              verify "smoke" {
+                (1) == 10
+                (2) == 20
+              }
+            {
+              return match b {
+                1 => 10
+                2 => 20
+              };
+            }
+            """, expectLegal: true, requiredWarningCode: "TRULIC2102");
+
+        // SILENCE on the same name, so the rows are crossed in both
+        // directions: a hex literal over a Byte is a legal constant pattern.
+        yield return new MatrixCell("exhaustive/hex-literal/byte-subject", """
+            module Matrix.Cell
+
+            pure F(b: Byte): Integer
+              verify "smoke" {
+                (1) == 3
+              }
+            {
+              return match b {
+                0xFF => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: true);
+
+        // An ill-typed literal on a DEAD arm. Codegen drops the arm, so there is
+        // nothing to refuse — legal, with TRULIC2049 naming it. The mirror of
+        // exhaustive/boolean-literals/integer-subject: same arms, opposite order,
+        // opposite verdict.
+        yield return new MatrixCell("exhaustive/dead-boolean-literal/integer-subject", """
+            module Matrix.Cell
+
+            pure F(n: Integer): Integer
+              verify "smoke" {
+                (1) == 3
+              }
+            {
+              return match n {
+                _ => 3
+                true => 1
+              };
+            }
+            """, expectLegal: true);
+
+        // A user declaration SHADOWING a built-in name. The scalar table is a
+        // vocabulary of built-ins and this name is not one here, so both rules
+        // decline rather than read the spelling. Legal to this matrix — the
+        // residual Roslyn error is #661's, pinned by
+        // probes/673-shape-shadowing-builtin-name.
+        yield return new MatrixCell("exhaustive/integer-literal/shape-named-money", """
+            module Matrix.Cell
+
+            shape Money { X: Integer }
+
+            pure F(m: Money): Integer
+              verify "smoke" {
+                (Money { X: 1 }) == 3
+              }
+            {
+              return match m {
+                1 => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: true);
+
+        // The ALIAS half of the same axis, so the decline above is not a blunt
+        // "any shadowed name is skipped": an alias HAS a chain, it is walked to
+        // a terminal that really is the built-in, and the arm is refused.
+        yield return new MatrixCell("exhaustive/integer-literal/alias-named-money", """
+            module Matrix.Cell
+
+            type Money: String
+
+            pure F(m: Money): Integer
+              verify "smoke" {
+                ("a") == 3
+              }
+            {
+              return match m {
+                1 => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // The WIDTH axis. The classes agree — both integral — and the emitted
+        // `case 256:` against a byte is CS0031.
+        yield return new MatrixCell("exhaustive/oversized-integer-literal/byte-subject", """
+            module Matrix.Cell
+
+            pure F(b: Byte): Integer
+              verify "smoke" {
+                (1) == 3
+              }
+            {
+              return match b {
+                256 => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // The POSITION axis: a literal inside a destructuring payload is lowered
+        // to a constant pattern against that field, and is checked against the
+        // field's type rather than the subject's.
+        yield return new MatrixCell("exhaustive/payload-literal/wrong-type", """
+            module Matrix.Cell
+
+            union U { V(N: Integer), W }
+
+            pure F(u: U): Integer
+              verify "smoke" {
+                (U.W) == 3
+              }
+            {
+              return match u {
+                V { N: true } => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // SILENCE on the same position, so the payload types are read and not
+        // guessed.
+        yield return new MatrixCell("exhaustive/payload-literal/right-type", """
+            module Matrix.Cell
+
+            union U { V(N: Integer), W }
+
+            pure F(u: U): Integer
+              verify "smoke" {
+                (U.W) == 3
+              }
+            {
+              return match u {
+                V { N: 1 } => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: true);
+
+        // The OWNER axis. A shape and a union variant share the name `V`, so
+        // `(V, N)` keys two declarations with two different types and the same
+        // pattern text means different things over the two subjects. Both
+        // legal cells and the refusal are here, because either fixed precedence
+        // passes one and fails the other.
+        yield return new MatrixCell("exhaustive/shared-name-position/union-subject", """
+            module Matrix.Cell
+
+            shape V { N: String }
+            union U { V(N: Integer), W }
+
+            pure F(u: U): Integer
+              verify "smoke" {
+                (U.W) == 3
+              }
+            {
+              return match u {
+                V { N: 1 } => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/shared-name-position/aggregate-subject", """
+            module Matrix.Cell
+
+            shape V { N: String }
+            union U { V(N: Integer), W }
+
+            pure F(v: V): Integer
+              verify "smoke" {
+                (V { N: "x" }) == 3
+              }
+            {
+              return match v {
+                V { N: "s" } => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: true);
+
+        yield return new MatrixCell("exhaustive/shared-name-position/aggregate-wrong-type", """
+            module Matrix.Cell
+
+            shape V { N: String }
+            union U { V(N: Integer), W }
+
+            pure F(v: V): Integer
+              verify "smoke" {
+                (V { N: "x" }) == 3
+              }
+            {
+              return match v {
+                V { N: 1 } => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // The ALIAS axis. The position resolves through the chain, so the class
+        // question is answered against the base. This cell is the REFUSAL, which
+        // #679's emitter gap does not touch — the classes disagree either way.
+        yield return new MatrixCell("exhaustive/alias-payload-literal/wrong-type", """
+            module Matrix.Cell
+
+            type Count: Integer
+            union U { V(N: Count), W }
+
+            pure F(u: U): Integer
+              verify "smoke" {
+                (U.W) == 3
+              }
+            {
+              return match u {
+                V { N: true } => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // The same axis over a FRACTIONAL subject: decimal has a bound too, and
+        // the classes agree just as they do for the integral widths.
+        yield return new MatrixCell("exhaustive/oversized-decimal-literal/decimal-subject", """
+            module Matrix.Cell
+
+            pure F(d: Decimal): Integer
+              verify "smoke" {
+                (1.5) == 3
+              }
+            {
+              return match d {
+                79228162514264337593543950336.0 => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2101");
+
+        // SILENCE at the boundary, so the range is not off by one on a
+        // non-overridable error.
+        yield return new MatrixCell("exhaustive/boundary-integer-literal/byte-subject", """
+            module Matrix.Cell
+
+            pure F(b: Byte): Integer
+              verify "smoke" {
+                (1) == 3
+              }
+            {
+              return match b {
+                255 => 1
+                _ => 3
+              };
+            }
+            """, expectLegal: true);
+
+        // The residual is suppressed by ANY diagnostic for the match, not only
+        // the totality ones: colliding literals over an open domain report
+        // TRULIC2087 and no TRULIC2102.
+        yield return new MatrixCell("exhaustive/colliding-literals/no-catch-all", """
+            module Matrix.Cell
+
+            pure F(s: String): Integer
+              verify "smoke" {
+                ("a") == 1
+              }
+            {
+              return match s {
+                "a" => 1
+                "a" => 2
+              };
+            }
+            """, expectLegal: false, requiredCode: "TRULIC2087");
     }
 
     // ---------------------------------------------------------------------

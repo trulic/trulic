@@ -106,6 +106,8 @@ TRULIC2097	GuardedArmCannotCloseMatch
 TRULIC2098	ForeignUnionVariantPattern
 TRULIC2099	ForeignUnionVariantValue
 TRULIC2100	UnknownVariantPattern
+TRULIC2101	LiteralPatternTypeMismatch
+TRULIC2102	NonExhaustiveValueMatch
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

@@ -34,6 +34,22 @@ public class ConstructMatrixTests
     }
 
     [Fact]
+    public void Matrix_RequiredWarningCodes_AreDeclaredAndOnlyOnLegalIntent()
+    {
+        foreach (var cell in MatrixCells.All().Where(c => c.RequiredWarningCode is not null))
+        {
+            Assert.True(cell.ExpectLegal,
+                $"Cell '{cell.Id}' pins a warning code but is classified rejected — " +
+                "a warning leaves the program legal, so the two claims contradict.");
+            Assert.Null(cell.RequiredCode);
+            Assert.True(ProbeManifest.KnownDiagnosticCodes.Value.Contains(cell.RequiredWarningCode!),
+                $"Cell '{cell.Id}' pins '{cell.RequiredWarningCode}', which is not a code " +
+                "DiagnosticCodes declares — a typo here could never match and would " +
+                "read as a product regression.");
+        }
+    }
+
+    [Fact]
     public void Matrix_RequiredCodes_AreDeclaredAndOnlyOnRejectedIntent()
     {
         foreach (var cell in MatrixCells.All().Where(c => c.RequiredCode is not null))
@@ -63,17 +79,27 @@ public class ConstructMatrixTests
             // PR #623, rounds 1 and 5). Retiring such an entry therefore
             // mechanically requires pinning the code of the diagnostic that
             // closed it.
+            // A legal-intent cell may additionally pin a WARNING code. That is
+            // the only way the matrix can express an advisory rule: the program
+            // stays legal (TRULIC2102 is band-2 overridable, #599), so
+            // `expectLegal: false` would be a false claim about the language,
+            // and `expectLegal: true` alone would assert nothing about the rule.
             var matchesIntent = cell.ExpectLegal
                 ? actual.Status == "clean"
+                  && (cell.RequiredWarningCode is null
+                      || actual.WarningCodes.Contains(cell.RequiredWarningCode))
                 : actual.Status == "rejected"
                   && cell.RequiredCode is not null
                   && actual.DiagnosticCodes.Contains(cell.RequiredCode);
             if (!matchesIntent)
             {
                 var expected = cell.ExpectLegal
-                    ? "legal"
+                    ? cell.RequiredWarningCode is null ? "legal" : $"legal+warn[{cell.RequiredWarningCode}]"
                     : cell.RequiredCode is null ? "rejected" : $"rejected[{cell.RequiredCode}]";
-                mismatches.Add(($"{cell.Id} | expected={expected} actual={actual.Render()}", actual.Detail));
+                var rendered = cell.RequiredWarningCode is null
+                    ? actual.Render()
+                    : actual.RenderWithWarnings();
+                mismatches.Add(($"{cell.Id} | expected={expected} actual={rendered}", actual.Detail));
             }
         }
 

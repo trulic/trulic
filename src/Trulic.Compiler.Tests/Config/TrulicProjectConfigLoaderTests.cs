@@ -419,7 +419,7 @@ public class TrulicProjectConfigLoaderTests
     public void Load_NonOverridableCode_TRULIC2098_ForeignVariantPattern_EmitsWarning()
     {
         // #597: band-2 membership is by numeric RANGE — the dogfooded
-        // ConfigSeverityPolicy names only the three deliberately-overridable
+        // ConfigSeverityPolicy names only the four deliberately-overridable
         // band-2 codes and falls through `(2, _) => false` for everything else.
         // Pinned here so a future policy edit cannot quietly hand this code a
         // severity knob, which would let a vacuous `Verified` be reinstated.
@@ -507,7 +507,7 @@ public class TrulicProjectConfigLoaderTests
     public void Load_OverridableCode_TRULIC2051_ExamplesImport_IsAccepted()
     {
         // #277: the examples-tier boundary is structural, not a soundness floor,
-        // so it is the one TRULIC2xxx code that is deliberately overridable —
+        // so it is one of the band-2 codes that is deliberately overridable —
         // the inverse of the 3011 purity carve-out. An adopter who vendors an
         // example as their own code may downgrade or silence it.
         using var tmp = TempJson("""

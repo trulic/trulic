@@ -123,6 +123,8 @@
 | TRULIC2098 | ForeignUnionVariantPattern |
 | TRULIC2099 | ForeignUnionVariantValue |
 | TRULIC2100 | UnknownVariantPattern |
+| TRULIC2101 | LiteralPatternTypeMismatch |
+| TRULIC2102 | NonExhaustiveValueMatch |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

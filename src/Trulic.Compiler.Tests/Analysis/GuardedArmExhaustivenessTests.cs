@@ -225,7 +225,7 @@ public class GuardedArmExhaustivenessTests
     public void GuardedArmCannotCloseMatch_IsNonOverridable()
     {
         // Band membership is by numeric RANGE, not an explicit code list: only
-        // the three deliberately-overridable band-2 codes are named in the
+        // the four deliberately-overridable band-2 codes are named in the
         // dogfooded ConfigSeverityPolicy, and everything else in band 2 falls
         // through its `(2, _) => false` row. Pinned through the policy function
         // itself because a renumber is exactly the edit that can silently move
@@ -1897,18 +1897,12 @@ public class GuardedArmExhaustivenessTests
     [Fact]
     public void NoGuardsAtAll_NonExhaustiveLiteralMatch_DoesNotProduceTRULIC2097()
     {
-        // TRULIC2097 is scoped to the guarded-arm defect (#587). A literal match
-        // with no guard at all is a separate, pre-existing gap and is left
-        // exactly as it was so this change cannot alter unrelated programs.
-        //
-        // That gap is real and unsound — this shape still throws
-        // InvalidOperationException("Non-exhaustive match") on any input outside
-        // the listed literals — and is tracked as #599. It is deliberately NOT
-        // fixed here: firing TRULIC2097 for it would change the verdict on
-        // programs containing no guard at all, and the right rule for it likely
-        // mirrors TRULIC2030 (warning, escalatable) rather than TRULIC2097's
-        // hard error. This test pins the boundary so the decision stays visible.
-        Assert.Empty(GuardedArmErrors("""
+        // TRULIC2097 stays scoped to the guarded-arm defect (#587). The
+        // unguarded literal match is reported too — but by TRULIC2102
+        // (#599), a band-2 OVERRIDABLE warning, not by escalating this code.
+        // The boundary is asserted in both directions so neither rule can drift
+        // into the other's shape: 2097 silent, 2102 present.
+        const string source = """
             module Test.Guarded
             pure Name(n: Integer): String {
               return match n {
@@ -1916,7 +1910,12 @@ public class GuardedArmExhaustivenessTests
                 2 => "two"
               };
             }
-            """));
+            """;
+        Assert.Empty(GuardedArmErrors(source));
+
+        var residual = Assert.Single(
+            Analyze(source), d => d.Code == DiagnosticCodes.NonExhaustiveValueMatch);
+        Assert.Equal(DiagnosticSeverity.Warning, residual.Severity);
     }
 
     [Fact]

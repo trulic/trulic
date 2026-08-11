@@ -1,0 +1,52 @@
+module Probe.TableCellLiteralTyping
+
+// #678. A decision-table input cell is a pattern and lowers to a C# constant
+// pattern exactly as a match arm does, but nothing types it against its
+// column: a cell of the wrong scalar class, or an integral cell outside the
+// column's width, passes `compile check` and fails only in the emitted C#.
+//
+// TRULIC2101 (#642) closes the same three sub-cases for `match` — class, host
+// range, and a comparison operand — and deliberately does not reach here:
+// `table` resolves its columns through DecisionTableGenerator.ResolveColumn,
+// which is a different owner, and widening a non-overridable error across
+// constructs needs its own silence corpus.
+
+// Wrong scalar class in an input cell.
+pure Classify(n: Integer): Integer
+  verify "rows" {
+    (1) == 0
+    (2) == 0
+  }
+{
+  return table (n) {
+    (true) => 1
+    (_) => 0
+  };
+}
+
+// The same defect one question over: the classes agree and the column's host
+// type cannot hold the value.
+pure Narrow(b: Byte): Integer
+  verify "rows" {
+    (1) == 0
+    (2) == 0
+  }
+{
+  return table (b) {
+    (256) => 1
+    (_) => 0
+  };
+}
+
+// And in a comparison cell, whose operand is compared against the column.
+pure Compare(n: Integer): Integer
+  verify "rows" {
+    (1) == 0
+    (2) == 0
+  }
+{
+  return table (n) {
+    (>= true) => 1
+    (_) => 0
+  };
+}

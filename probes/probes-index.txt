@@ -13,6 +13,7 @@
 595-bare-variant-projection-handler
 595-ufcs-lowering-emit-target
 596-arm-binding-shadows-let
+599-open-domain-literal-match
 602-alias-chain-intermediate-collision
 602-alias-chain-selective-import
 602-alias-collision-unwrap-depth
@@ -64,6 +65,8 @@
 638-hidden-alias-analyzer-twin
 638-samename-local-and-imported-emitter
 640-emitting-callee-match-subject
+642-literal-over-opaque-domain
+642-literal-pattern-wrong-type
 643-alias-chain-terminal-scope
 644-hidden-base-same-named-union
 646-variant-value-subject
@@ -72,3 +75,18 @@
 655-capability-qualified-variant-silence
 655-capability-variant-name-collision
 658-trait-shadows-scalar
+673-dead-ill-typed-arm
+673-decimal-literal-out-of-range
+673-hex-literal-pattern-typing
+673-identifier-arm-over-scalar-subject
+673-integral-literal-out-of-width
+673-literal-in-destructuring-payload
+673-shape-shadowing-builtin-name
+675-builtin-scalar-without-abi-row
+676-negative-minvalue-literal
+677-builtin-type-name-as-call-head
+678-table-cell-literal-typing
+679-alias-typed-subpattern
+680-pattern-head-not-the-subject
+680-payload-alias-out-of-scope
+688-total-member-pattern-over-scalar
