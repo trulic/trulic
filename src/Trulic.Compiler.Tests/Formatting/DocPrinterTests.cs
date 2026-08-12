@@ -178,9 +178,8 @@ public class DocPrinterTests
     }
 
     /// <summary>
-    /// A fill nested in a group: the group asks whether the whole fill fits on
-    /// one line, so the width measurement — not just the printing — walks the
-    /// fill's parts.
+    /// A fill nested in a group. The group asks whether the whole fill fits on
+    /// one line, thus the width measurement also walks the fill's parts.
     /// </summary>
     [Fact]
     public void Fill_InsideAGroup_IsMeasuredByTheGroupsFitCheck()

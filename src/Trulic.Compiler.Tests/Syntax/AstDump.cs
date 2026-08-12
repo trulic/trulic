@@ -17,9 +17,9 @@ internal static class AstDump
 {
     /// <summary>
     /// Renders the tree. Pass <paramref name="includeSpans"/> false to compare
-    /// two trees that say the same thing at different positions — the formatter
-    /// round-trip (<c>FormatterCorpusRoundTripTests</c>) reads the same module
-    /// before and after a reflow, where every span legitimately moves.
+    /// two trees that say the same thing at different positions. The formatter
+    /// round-trip (<c>FormatterCorpusRoundTripTests</c>) reads one module
+    /// before and after a reflow, where every span moves.
     /// </summary>
     public static string Render(AstNode root, bool includeSpans = true)
     {

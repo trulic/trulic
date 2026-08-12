@@ -100,12 +100,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`compile format` keeps the parentheses around a rounded division** (#440).
   The formatter gave `a / b rounded HalfUp to 2` the precedence of `*` and `/`.
-  It therefore dropped the parentheses in
-  `(a / b rounded HalfUp to 2) * 2` and wrote `a / b rounded HalfUp to 2 * 2`,
-  which the parser rejects. The formatter rewrote a legal file into an illegal
-  one. `rounded` is a suffix one level above `*` and `/`, so the printer now
-  keeps the parentheses in every multiplicative and unary position. No corpus
-  file was affected.
+  It therefore dropped the parentheses in `(a / b rounded HalfUp to 2) * 2`.
+  It wrote `a / b rounded HalfUp to 2 * 2`, which the parser rejects. The
+  formatter rewrote a legal file into an illegal one. `rounded` is a suffix one
+  level above `*` and `/`. The printer now keeps the parentheses in every
+  multiplicative and unary position. No corpus file was affected.
 
 - **Declared types propagate through calls, comparisons and `let` bindings, so
   a non-total `match` over one is diagnosed instead of throwing at run time**

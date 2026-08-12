@@ -8,41 +8,33 @@ using Trulic.Compiler.Tests.Syntax;
 namespace Trulic.Compiler.Tests.Formatting;
 
 /// <summary>
-/// The parenthesis grid (#440, P3). <c>DocBuilder.Expressions</c> was the one
-/// formatter partial the mutation baseline showed as mostly SURVIVED rather
-/// than NoCoverage — the code ran, and nothing checked what it printed. Its
-/// densest logic is the precedence pair: <c>Prec</c> / <c>OpPrec</c> decide
-/// which parentheses the printer keeps and which it drops, and every one of
-/// those decisions is a single integer comparison that a
+/// The parenthesis grid. <c>Prec</c> and <c>OpPrec</c> in
+/// <c>DocBuilder.Expressions</c> decide which parentheses the printer keeps and
+/// which it drops. Each decision is one integer comparison, which a
 /// <c>Contains("a + b")</c> assertion leaves free.
 /// <para>
-/// The grid crosses every binary operator with every other binary operator and
-/// with the non-binary shapes that also consult the precedence table (unary,
-/// member access, index, rounded division, call argument). Its axis is DERIVED:
-/// an operator is any text the LEXER turns into one token and the PARSER folds
-/// into a <see cref="BinaryExpr"/>, so a new operator crosses the whole grid on
-/// the day the parser accepts it rather than when someone remembers to add a
-/// case.
+/// The grid crosses every binary operator with every other binary operator. It
+/// also crosses the non-binary shapes that consult the precedence table: unary,
+/// member access, index, rounded division and call argument.
 /// </para>
 /// <para>
-/// The derivation is held to the <see cref="TokenKind"/> enum by
-/// <see cref="TheSpellingProbe_SeesEveryTokenKind"/>. Without it the probe
-/// would only be as wide as the texts it offers the lexer, and an operator it
-/// does not offer — a longer one, a word one, one over other characters — would
-/// leave the grid silently while the exact-set assertion below stayed green.
-/// That is the failure this class exists to prevent, one level up.
+/// The operator axis is DERIVED. An operator is any text the LEXER turns into
+/// one token and the PARSER folds into a <see cref="BinaryExpr"/>. A new
+/// operator thus crosses the whole grid on the day the parser accepts it.
+/// <see cref="TheSpellingProbe_SeesEveryTokenKind"/> holds that derivation to
+/// the <see cref="TokenKind"/> enum. Without it the probe is only as wide as
+/// the texts it offers the lexer. An operator the probe cannot spell then stays
+/// out of the grid, and the exact-set assertion below stays green.
 /// </para>
 /// <para>
-/// Two independent things are asserted per cell, and neither restates the
-/// precedence table:
+/// Each cell asserts two independent things. Neither restates the precedence
+/// table:
 /// <list type="number">
-///   <item>the rendered text is pinned by a committed golden — the exact
-///   characters, for every cell at once (regenerate with
-///   <c>UPDATE_GOLDENS=1</c> and read the diff);</item>
-///   <item>re-parsing the rendered text yields the SAME TREE as the source it
-///   came from. This is the assertion a golden cannot make: it fails on a
-///   dropped parenthesis even if someone regenerates the golden, because
-///   <c>a * (1 - b)</c> and <c>a * 1 - b</c> are different programs.</item>
+///   <item>a committed golden pins the rendered text, for every cell at once
+///   (regenerate with <c>UPDATE_GOLDENS=1</c> and read the diff);</item>
+///   <item>the rendered text re-parses to the SAME TREE as its source. A golden
+///   cannot make this assertion, because a person can regenerate a golden.
+///   <c>a * (1 - b)</c> and <c>a * 1 - b</c> stay different programs.</item>
 /// </list>
 /// </para>
 /// </summary>

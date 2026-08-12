@@ -7,27 +7,24 @@ using Trulic.Compiler.Formatting;
 namespace Trulic.Compiler.Tests.Formatting;
 
 /// <summary>
-/// The convergence gate behind #440. Whole node kinds were never formatted by
-/// any test, so nothing about their output could be wrong. A fixture list would
-/// fix that once; this gate fixes it for every node kind added afterwards.
+/// The convergence gate for formatter node-kind coverage. A fixture list covers
+/// the node kinds that exist today. This gate covers each node kind added
+/// afterwards.
 /// <para>
-/// The axis is DERIVED from the AST catalog: every concrete
+/// The axis is DERIVED from the AST catalog. Every concrete
 /// <see cref="AstNode"/> subtype must appear in the formatter's snapshot
 /// corpus, or carry a reason in <see cref="NotProducedByTheParser"/>. Only one
-/// side comes from reflection — the other is read out of the fixtures the
-/// parser actually builds, so the two cannot drift together. A new declaration
-/// kind, expression kind or statement kind fails this gate on the day it lands
-/// rather than joining the untested majority.
+/// side comes from reflection. The other side is read from the fixtures the
+/// parser builds, thus the two cannot drift together. A new declaration,
+/// expression or statement kind fails this gate on the day it lands.
 /// </para>
 /// <para>
-/// Presence in the corpus means the builder WALKED the node; that its output
-/// is right is pinned by the per-rule goldens
-/// (<see cref="FormatterSnapshotTests"/>) and the round-trip
-/// (<see cref="FormatterCorpusRoundTripTests"/>). The third member of the pair
-/// is <see cref="NoCorpusOutput_FallsBackToTheUnsupportedNodeMarker"/>: a kind
-/// present in the corpus but missing from the builder's switch renders as a
-/// comment marker rather than source, and that must never reach a formatted
-/// file.
+/// Presence in the corpus means the builder WALKED the node. The per-rule
+/// goldens (<see cref="FormatterSnapshotTests"/>) and the round-trip
+/// (<see cref="FormatterCorpusRoundTripTests"/>) pin that its output is right.
+/// <see cref="NoCorpusOutput_FallsBackToTheUnsupportedNodeMarker"/> covers the
+/// last case. A kind in the corpus but missing from the builder's switch
+/// renders as a comment marker, which must never reach a formatted file.
 /// </para>
 /// </summary>
 public class FormatterNodeKindCoverageTests

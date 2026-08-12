@@ -7,24 +7,22 @@ namespace Trulic.Compiler.Tests.Formatting;
 
 /// <summary>
 /// The two properties the per-rule goldens cannot state, over the whole
-/// formatter corpus (#440):
+/// formatter corpus:
 /// <list type="bullet">
-///   <item><b>Idempotence</b> — <c>format(format(x)) == format(x)</c>. A
-///   golden pins one pass; a formatter whose output re-formats differently
-///   still matches it, and the drift only surfaces the next time someone
-///   edits the file.</item>
-///   <item><b>AST preservation</b> — re-parsing the output yields the same
-///   tree, field for field, as parsing the input (spans excluded: a reflow
-///   moves every one). This is the property a <c>Contains</c> assertion cannot
-///   have: a dropped trailing comma, a lost parenthesis, or a leaked pattern
-///   placeholder changes the tree even when the text still looks plausible,
-///   and it fails here without anyone predicting the shape of the damage.</item>
+///   <item><b>Idempotence</b> — <c>format(format(x)) == format(x)</c>. A golden
+///   pins one pass only. A formatter whose output re-formats differently still
+///   matches that golden, and the drift surfaces at the next edit.</item>
+///   <item><b>AST preservation</b> — the output re-parses to the same tree,
+///   field for field, as the input. Spans are excluded, because a reflow moves
+///   every one. A <c>Contains</c> assertion cannot have this property: a
+///   dropped trailing comma, a lost parenthesis or a leaked pattern
+///   placeholder changes the tree while the text still looks correct.</item>
 /// </list>
-/// Both run under every <see cref="IndentStyle"/> and at a narrow line width as
-/// well as the default, because the printer's break decisions — not just the
-/// builder's — must round-trip: output the grammar cannot re-read is the
-/// formatter's worst failure mode, and it appears only at the width that
-/// forces the break.
+/// Both properties run under every <see cref="IndentStyle"/>, at a narrow line
+/// width as well as the default. The printer's break decisions must round-trip
+/// too, not only the builder's. Output the grammar cannot re-read is the
+/// formatter's worst failure, and it appears only at the width that forces the
+/// break.
 /// </summary>
 public partial class FormatterCorpusRoundTripTests
 {

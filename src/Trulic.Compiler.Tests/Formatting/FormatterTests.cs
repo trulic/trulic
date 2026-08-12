@@ -5,14 +5,14 @@ using Trulic.Compiler.Formatting;
 namespace Trulic.Compiler.Tests.Formatting;
 
 /// <summary>
-/// Rule-level tests for the Ast→Doc visitor and facade (#216). Each test feeds
-/// a small source through <see cref="Formatter.Format(string, FormattingOptions?)"/>
-/// and asserts a single canonical-style rule.
+/// Rule-level tests for the Ast-to-Doc visitor and facade. Each test feeds a
+/// small source through
+/// <see cref="Formatter.Format(string, FormattingOptions?)"/> and asserts one
+/// canonical-style rule.
 /// <para>
-/// Every assertion pins the WHOLE output (#440). A <c>Contains</c> on the one
-/// token a rule is about leaves every other character of the file free to
-/// mutate undetected, which is what made <c>DocBuilder.Expressions</c> the one
-/// formatter partial whose mutants mostly SURVIVED rather than went uncovered.
+/// Every assertion pins the WHOLE output. A <c>Contains</c> on the one token a
+/// rule is about leaves every other character of the file free to mutate
+/// undetected.
 /// </para>
 /// </summary>
 public class FormatterTests
