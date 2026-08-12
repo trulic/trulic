@@ -146,8 +146,12 @@ its own rules; a head that resolves to nothing at all is `TRULIC2002`. The head 
 what tells a **member path** from a module-qualified reference — `Contact.Email.length`
 reads identically whether `Contact` is a field or an imported module. When a name
 is both, the compiler does not pick a reading: it declines to reinterpret the
-path and emits it as written. Avoid the ambiguity rather than relying on it —
-give the import an `as` alias that collides with nothing.
+path and emits it as written. Avoid the ambiguity rather than relying on it.
+
+An `as` alias does not remove the ambiguity. An alias **adds** a spelling; the
+module path's last segment and the full path keep naming the same import. So
+`import Finance.Common.Rates as R` still binds `Rates`, and a field named `Rates`
+still collides. Rename the field, or write the full path.
 
 ### Emit namespace
 
@@ -1966,7 +1970,7 @@ projection PaymentLedger handles OrderEvent rejects LedgerError {
 
 **Short-circuit replay**: replay stops at the first rejection. The events after it are **never applied** and the read model is not advanced — the replay yields the error, not a partially-folded state. A partial view is not a view.
 
-**Closed set**: a handler may only reject variants of the declared union (`TRULIC3004`), and a callee rejecting a different union is `TRULIC2028` — exactly the rules a function's contract obeys. A channel is the declaration, not the name. Two modules that each declare `error E` declare two different unions. A call between the two is `TRULIC2028`.
+**Closed set**: a handler may only reject variants of the declared union (`TRULIC3004`), and a callee rejecting a different union is `TRULIC2028` — exactly the rules a function's contract obeys, including the declaration-not-name identity of the channel (§4.2).
 
 **Total `init`**: the `init` block is the fold's identity element. It takes no event, so it stays total under either regime; a reject-capable operation there is `TRULIC2095` even when a contract is declared.
 
@@ -2112,6 +2116,14 @@ public extern Sha256(data: Bytes): Bytes
 ## 4.2 Signature & Return Types
 
 Functions must explicitly declare their return type, including the error union. Type inference is intentionally **disabled** for function signatures to ensure explicit public contracts and API stability.
+
+**The rejection channel is a declaration, not a name.** A caller may propagate a
+callee's rejection only when both `rejects` clauses name the **same error
+declaration**. Two modules that each declare `error E` declare two different
+unions, and neither can carry the other's values, so a call between them is
+`TRULIC2028` — use `match` to handle the rejection instead. Each side's clause is
+resolved in its own module's scope, because imports are not transitive: a library
+may reject with a type it imported, which the caller cannot name at all.
 
 ## 4.3 Operators See Plain Values
 

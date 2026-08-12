@@ -852,10 +852,11 @@ public static class ExpressionEmitter
             if (names.Count == 0)
                 continue;
 
-            var shortName = import.ModulePath.Split('.')[^1];
-            foreach (var qualifier in import.Alias is null
-                ? new[] { shortName, import.ModulePath }
-                : [import.Alias, shortName, import.ModulePath])
+            // The spellings come from the ONE owner, so this map and the symbol
+            // table cannot answer differently about what names an import.
+            // Shadowing is applied here, after the list — it is this consumer's
+            // own question, not part of what the import binds.
+            foreach (var qualifier in Analysis.ImportBindings.QualifiersOf(import))
             {
                 // The head is what a member path would root at, so that is what
                 // shadowing is judged on — `Probe.Lib` is shadowed by a binding

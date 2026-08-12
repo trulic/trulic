@@ -764,6 +764,63 @@ public class QualifiedRejectingCallE2ETests
             ["Noise.trulic", "App.trulic"], true, [], [],
             "a union can never be an error channel, so its name cannot bear on this at all");
 
+        // The cell that makes the caller's index ORDER observable. Every other
+        // same-channel cell has the caller DECLARE its channel, and a module's
+        // own declarations come first, so first-wins hides which imports
+        // contribute at all. Here the caller's channel is IMPORTED, and an
+        // earlier import declares a namesake its type list HIDES — so the
+        // selective filter is the only thing keeping Cx.Noise.E out of the
+        // index. Drop it and the caller's `E` resolves to the namesake, one
+        // import too early, and a legal program takes a false TRULIC2028.
+        //
+        // Measured: with `honorSelectiveImports: false` in TypeChecker.DomainsOf
+        // — a one-argument slip — every other cell in this grid and both full
+        // suites stay green, and only this cell fails (PR #718 review).
+        yield return new ChannelCell("same-channel/an-earlier-import-hides-a-namesake",
+            [SharedErrorSource, NoiseSource, """
+                module Cx.Lib
+
+                import Cx.Err { E }
+
+                /// Refuses negatives.
+                pure Risky(n: Integer): Integer
+                  rejects E
+                  verify "doubles a non-negative number" {
+                    (2) == 4
+                    (-1) rejects E.Bad
+                  }
+                {
+                  if (n < 0) {
+                    reject E.Bad("negative");
+                  }
+                  return n * 2;
+                }
+                """, """
+                module Cx.App
+
+                import Cx.Noise { Marker }
+                import Cx.Err { E }
+                import Cx.Lib { Risky }
+
+                /// Adds one to a doubled number.
+                pure Bump(n: Integer): Integer
+                  rejects E
+                  verify "bumps a non-negative number" {
+                    (2) == 5
+                  }
+                {
+                  let safe = Lib.Risky(n);
+                  return safe + 1;
+                }
+                """],
+            ["Err.trulic", "Noise.trulic", "Lib.trulic", "App.trulic"], true, [],
+            ["CS0104", "CS0104", "CS0104", "CS1503"],
+            "the import list hides Cx.Noise.E, so both sides still resolve E to Cx.Err.E — "
+            + "the caller's channel is imported, so nothing of its own shadows the namesake. "
+            + "The Roslyn ids are a SEPARATE, pre-existing emitter hole, identical on this "
+            + "branch and on main: the emitted file carries a `using` per imported NAMESPACE "
+            + "and no selective list, so a namesake Trulic hides is still ambiguous in C#");
+
         // The channel neither side declares. Both name Cx.Err.E, so the
         // declaring module is a THIRD one — the shape round 5's under-fire
         // hypothesis lived in, and the one a caller-scope test cannot reach.

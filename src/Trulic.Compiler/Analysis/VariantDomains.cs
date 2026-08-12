@@ -156,13 +156,23 @@ internal sealed class ImportBindings
     /// the full dotted path. Distinct, because a single-segment path and an
     /// absent alias both collapse two spellings onto one.
     /// <para>
-    /// AN ALIAS ADDS A SPELLING. It does not replace the other two. Every
-    /// consumer that maps a written prefix to an import reads this one list, so
-    /// the analyzer and the emitter cannot bind different sets. They did: the
-    /// symbol table registered the alias alone, so <c>Lib.Risky(n)</c> under
-    /// <c>import Rq.Lib as Vendor</c> carried no rejection obligation and
-    /// `compile check` passed, while the emitter left the qualifier as written
-    /// and named a namespace member that is never emitted (#714 review).
+    /// AN ALIAS ADDS A SPELLING. It does not replace the other two.
+    /// </para>
+    /// <para>
+    /// Four consumers read this list, and no consumer builds its own:
+    /// <c>SymbolTable.ImportFrom</c>, <see cref="ImportBindings.For"/>,
+    /// <c>CSharpEmitter.BuildCrossModuleFunctionContext</c> and
+    /// <c>ExpressionEmitter.BuildImportedTypesByQualifier</c>. A fifth,
+    /// <c>UndefinedReferenceAnalyzer</c>, reads it projected to HEADS.
+    /// Consumer-specific filters — shadowing, visibility — apply AFTER the list
+    /// and never inside it.
+    /// </para>
+    /// <para>
+    /// The list is one place because two lists diverged. The symbol table
+    /// registered the alias alone, so <c>Lib.Risky(n)</c> under
+    /// <c>import Rq.Lib as Vendor</c> carried no rejection obligation.
+    /// <c>compile check</c> passed, and the emitter left the qualifier as
+    /// written, naming a member that is never emitted (#714 review).
     /// </para>
     /// </summary>
     internal static IReadOnlyList<string> QualifiersOf(ImportDecl import)

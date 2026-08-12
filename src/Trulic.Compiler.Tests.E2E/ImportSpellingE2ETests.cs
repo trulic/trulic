@@ -68,9 +68,24 @@ public class ImportSpellingE2ETests
         ("aliased-import", "Vendor"),
     ];
 
-    /// <summary>The qualifier positions, each resolved by a different owner.
-    /// A call target reads the symbol table. A variant pattern's prefix reads
-    /// the import-prefix registry.</summary>
+    /// <summary>
+    /// The qualifier positions, each resolved by a different owner. A call
+    /// target reads the symbol table. A variant pattern's prefix reads the
+    /// import-prefix registry.
+    /// <para>
+    /// A THIRD position exists and is NOT crossed here: a variant reference in
+    /// VALUE position (<c>return Vendor.Ev.Started;</c>). It is clean while the
+    /// qualifier is unshadowed, and it fails only when a module-wide binder
+    /// shadows the qualifier — the documented #593 decline, where the emitter
+    /// cannot tell a member path from a module reference and leaves the path
+    /// alone. That decline is pre-existing and orthogonal to the spelling rule.
+    /// Measured across this change: at base the shadowed case failed at BOTH
+    /// the pattern and the value position, and it now fails only at the value
+    /// position, so the spelling fix narrowed it rather than widening it. The
+    /// axis is named rather than covered, because closing it is #593's job
+    /// (PR #718 review).
+    /// </para>
+    /// </summary>
     private static readonly string[] Positions = ["call-target", "variant-pattern"];
 
     public static IEnumerable<object[]> Cells()

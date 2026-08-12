@@ -532,8 +532,8 @@ public static class CSharpEmitter
             // `<ShortName>Functions` class of the same simple name) — and
             // still correct when a namespace prefix moves the module (#306).
             var functionsClass = $"{EmitNamespaceResolver.Resolve(source, config)}.{EmittedTypeNames.FunctionsClass(import.ModulePath)}";
-            // The same spellings the symbol table binds, from the same owner —
-            // a qualifier the analyzer resolves and the emitter does not is a
+            // The same spellings the symbol table binds, from the same owner.
+            // A qualifier the analyzer resolves and the emitter does not is a
             // program `compile check` accepts and no C# compiler does (#714
             // review): `Lib.Risky(n)` under `import Rq.Lib as Vendor` reached
             // emit as written and named a namespace, not the functions class.

@@ -246,15 +246,15 @@ public sealed class SymbolTable
             if (_types.TryGetValue(name, out var existingType))
             {
                 _contestedTypeNames.Add(name);
-                // The alias-qualified spelling is undecidable for the same
-                // reason as on the function side: this import's
-                // `{alias}.{name}` is never registered (the `continue` below),
-                // so `Shared.Status` silently denotes whichever module was
-                // imported first. Reachable — a CONSTRUCT type is the one type
-                // position whose name may carry a qualifier, and TRULIC2099
-                // fired there on an undetermined declaration (Copilot,
-                // round 17). The eight declared-type positions are parse errors,
-                // so this is the whole of it.
+                // The qualified spellings are undecidable for the same reason as
+                // on the function side: the `continue` below registers none of
+                // this import's `{qualifier}.{name}` forms, so `Shared.Status`
+                // silently denotes whichever module was imported first.
+                // Reachable — a CONSTRUCT type is the one type position whose
+                // name may carry a qualifier, and TRULIC2099 fired there on an
+                // undetermined declaration (Copilot, round 17). The eight
+                // declared-type positions are parse errors, so this is the whole
+                // of it.
                 foreach (var qualifier in qualifiers)
                     _contestedTypeNames.Add($"{qualifier}.{name}");
                 _diagnostics.Add(CollisionDiagnostic(
