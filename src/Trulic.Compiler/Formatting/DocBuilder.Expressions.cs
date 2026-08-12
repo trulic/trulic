@@ -1,6 +1,7 @@
 using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Ast;
+using Trulic.Compiler.Syntax;
 
 namespace Trulic.Compiler.Formatting;
 
@@ -82,12 +83,12 @@ internal sealed partial class DocBuilder
         ItExpr => T("it"),
         QualifiedIdentifierExpr q => T(string.Join(".", q.Parts)),
         BinaryExpr b => BuildBinary(b),
-        UnaryExpr u => Doc.Concat(T(u.Operator), ParenIf(u.Operand, Prec(u.Operand) < PostfixLevel)),
+        UnaryExpr u => Doc.Concat(T(u.Operator), ParenIf(u.Operand, NeedsParenthesesAsPostfixTarget(u.Operand))),
         RoundedDivisionExpr r => BuildRoundedDivision(r),
-        CallExpr c => Doc.Concat(Expr(c.Target), ArgList(c.Arguments)),
-        MemberAccessExpr m => Doc.Concat(ParenIf(m.Object, Prec(m.Object) < PostfixLevel), T("." + m.MemberName)),
-        IndexExpr ix => Doc.Concat(ParenIf(ix.Collection, Prec(ix.Collection) < PostfixLevel), T("["), Expr(ix.Index), T("]")),
-        WithExpr w => Doc.Concat(ParenIf(w.Base, WithBaseNeedsParentheses(w.Base)), T(" with "), BraceFields(w.Assignments.Select(Expr).ToList(), w.TrailingComma)),
+        CallExpr c => Doc.Concat(ParenIf(c.Target, Prec(c.Target) < PostfixLevel), ArgList(c.Arguments)),
+        MemberAccessExpr m => Doc.Concat(ParenIf(m.Object, NeedsParenthesesAsPostfixTarget(m.Object) || AbsorbsAFollowingDot(m.Object)), T("." + m.MemberName)),
+        IndexExpr ix => Doc.Concat(ParenIf(ix.Collection, NeedsParenthesesAsPostfixTarget(ix.Collection)), T("["), Expr(ix.Index), T("]")),
+        WithExpr w => Doc.Concat(ParenIf(w.Base, Prec(w.Base) < LogicalOrLevel), T(" with "), BraceFields(w.Assignments.Select(Expr).ToList(), w.TrailingComma)),
         ConstructExpr ce => Doc.Concat(T(ce.Type.Format() + " "), BraceFields(ce.Assignments.Select(BuildFieldAssignment).ToList(), ce.TrailingComma)),
         SomeExpr s => Doc.Concat(T("Some("), Expr(s.Value), T(")")),
         NoneExpr => T("None"),
@@ -111,15 +112,15 @@ internal sealed partial class DocBuilder
     private Doc BuildBinary(BinaryExpr b)
     {
         var p = OpPrec(b.Operator);
-        var left = ParenIf(b.Left, Prec(b.Left) < p);
-        var right = ParenIf(b.Right, Prec(b.Right) <= p);
+        var left = ParenIf(b.Left, Prec(b.Left) < p || IsBlockBodied(b.Left));
+        var right = ParenIf(b.Right, Prec(b.Right) <= p || IsBlockBodied(b.Right));
         return Doc.Concat(left, T(" " + b.Operator + " "), right);
     }
 
     private Doc BuildRoundedDivision(RoundedDivisionExpr r)
     {
-        var left = ParenIf(r.Left, Prec(r.Left) < 6);
-        var right = ParenIf(r.Right, Prec(r.Right) <= 6);
+        var left = ParenIf(r.Left, Prec(r.Left) < 6 || IsBlockBodied(r.Left));
+        var right = ParenIf(r.Right, Prec(r.Right) <= 6 || IsBlockBodied(r.Right));
         var target = r.Increment is not null
             ? Doc.Concat(T($" rounded {r.RoundingMode} by "), Expr(r.Increment))
             : T($" rounded {r.RoundingMode} to {r.DecimalPlaces}");
@@ -259,25 +260,61 @@ internal sealed partial class DocBuilder
     private Doc ParenIf(AstNode node, bool parenthesize) =>
         parenthesize ? Doc.Concat(T("("), Expr(node), T(")")) : Expr(node);
 
+    /// <summary>The level <c>ParseLogicalOr</c> reads, which is the level a
+    /// <c>with</c> base holds. Only a <c>with</c> and a lambda sit below it.</summary>
+    private const int LogicalOrLevel = 1;
+
     /// <summary>
-    /// The level of a postfix target — the object of a member access, the
-    /// collection of an index, and the operand of a UNARY, which the parser
-    /// reads with <c>ParsePostfixExpr</c>, not <c>ParseUnaryOrPostfix</c>. Unary
-    /// therefore does not nest: the parentheses of <c>-(-a)</c> carry the
-    /// program.
+    /// The level of a postfix target: the target of a call, the object of a
+    /// member access, the collection of an index, and the operand of a UNARY.
+    /// The parser reads a unary operand with <c>ParsePostfixExpr</c>, not with
+    /// <c>ParseUnaryOrPostfix</c>. Unary therefore does not nest, and the
+    /// parentheses of <c>-(-a)</c> carry the program.
     /// </summary>
     private const int PostfixLevel = 100;
 
     /// <summary>
-    /// A <c>with</c> base needs parentheses exactly when it is another
-    /// <c>with</c>. <c>ParseExpr</c> reads the base with <c>ParseLogicalOr</c>
-    /// and then accepts ONE <c>with</c> suffix, thus <c>with</c> does not nest.
-    /// Every other shape the precedence table names is reachable from that
-    /// level, so a <c>Prec</c> comparison here would add parentheses that the
-    /// grammar does not need — the table reads an <c>if</c>, <c>match</c> or
-    /// <c>table</c> conservatively low, and each of the three is an atom.
+    /// A postfix target that needs parentheses. The grammar level answers most
+    /// of it. <see cref="IsBlockBodied"/> answers the rest, and the call target
+    /// is the one postfix position that does not ask.
     /// </summary>
-    private static bool WithBaseNeedsParentheses(AstNode baseExpr) => baseExpr is WithExpr;
+    private static bool NeedsParenthesesAsPostfixTarget(AstNode node) =>
+        Prec(node) < PostfixLevel || IsBlockBodied(node);
+
+    /// <summary>
+    /// An atom whose body is a brace block: <c>if</c>, <c>match</c> and
+    /// <c>table</c>. The grammar reads one bare in every operand position, so
+    /// these parentheses are a LAYOUT rule, not a precedence one. They keep the
+    /// operator visible next to the closing brace. The grid pins each position,
+    /// the call target included, where the printer writes none.
+    /// </summary>
+    private static bool IsBlockBodied(AstNode node) => node is IfExpr or MatchExpr or TableExpr;
+
+    /// <summary>
+    /// A node that prints as a bare name path. <c>ParseAtom</c> reads a type
+    /// name and every dotted segment after it as ONE qualified name. A member
+    /// access over such a path thus has exactly one spelling: <c>(S.X).A</c>.
+    /// Without the parentheses the text re-parses to a
+    /// <see cref="QualifiedIdentifierExpr"/>, which is a different node kind and
+    /// a different Logic Hash. The type-name token kinds mirror the parser's
+    /// <c>IsTypeNameStart</c>; the grid's atom axis crosses one spelling of each
+    /// token kind, so a kind added there fails the gate.
+    /// </summary>
+    private static bool AbsorbsAFollowingDot(AstNode node) => node switch
+    {
+        QualifiedIdentifierExpr => true,
+        IdentifierExpr id => StartsAQualifiedName(id.Name),
+        _ => false,
+    };
+
+    private static bool StartsAQualifiedName(string name)
+    {
+        var lexed = Lexer.Tokenize(name);
+        return lexed.Diagnostics.Count == 0
+            && lexed.Tokens.Count > 0
+            && lexed.Tokens[0].Kind is TokenKind.TypeIdentifier or TokenKind.Option
+                or TokenKind.Result or TokenKind.List or TokenKind.Map;
+    }
 
     /// <summary>
     /// The grammar level that produces a node, thus the tightest position that
@@ -298,7 +335,10 @@ internal sealed partial class DocBuilder
         //   .ParenthesisGrid_MatchesGolden_AndEveryCellReParsesToTheSameTree
         // pins each position.
         RoundedDivisionExpr => 5,
-        IfExpr or MatchExpr or WithExpr or LambdaExpr or TableExpr => 0,
+        // `ParseExpr` reads the base of a `with` with `ParseLogicalOr`, and then
+        // accepts ONE `with` suffix. A lambda is not in the chain at all:
+        // `ParseCallArg` builds one. An `if`, `match` or `table` is an ATOM.
+        WithExpr or LambdaExpr => 0,
         _ => PostfixLevel,
     };
 
