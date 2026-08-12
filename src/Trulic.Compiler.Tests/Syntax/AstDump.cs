@@ -15,24 +15,33 @@ namespace Trulic.Compiler.Tests.Syntax;
 /// </summary>
 internal static class AstDump
 {
-    public static string Render(AstNode root)
+    /// <summary>
+    /// Renders the tree. Pass <paramref name="includeSpans"/> false to compare
+    /// two trees that say the same thing at different positions — the formatter
+    /// round-trip (<c>FormatterCorpusRoundTripTests</c>) reads the same module
+    /// before and after a reflow, where every span legitimately moves.
+    /// </summary>
+    public static string Render(AstNode root, bool includeSpans = true)
     {
         var sb = new StringBuilder();
-        RenderNode(root, sb, 0);
+        RenderNode(root, sb, 0, includeSpans);
         return sb.ToString();
     }
 
-    private static void RenderNode(AstNode node, StringBuilder sb, int indent)
+    private static void RenderNode(AstNode node, StringBuilder sb, int indent, bool includeSpans)
     {
-        sb.Append(node.GetType().Name).Append(' ').Append(Span(node)).Append('\n');
+        sb.Append(node.GetType().Name);
+        if (includeSpans)
+            sb.Append(' ').Append(Span(node));
+        sb.Append('\n');
         foreach (var prop in Properties(node.GetType()))
         {
             var value = prop.GetValue(node);
-            RenderProperty(prop.Name, value, sb, indent + 1);
+            RenderProperty(prop.Name, value, sb, indent + 1, includeSpans);
         }
     }
 
-    private static void RenderProperty(string name, object? value, StringBuilder sb, int indent)
+    private static void RenderProperty(string name, object? value, StringBuilder sb, int indent, bool includeSpans)
     {
         var pad = new string(' ', indent * 2);
 
@@ -44,7 +53,7 @@ internal static class AstDump
 
             case AstNode child:
                 sb.Append(pad).Append(name).Append(": ");
-                RenderNode(child, sb, indent);
+                RenderNode(child, sb, indent, includeSpans);
                 break;
 
             case string s:
@@ -68,7 +77,7 @@ internal static class AstDump
                 for (var i = 0; i < items.Count; i++)
                 {
                     sb.Append(new string(' ', (indent + 1) * 2)).Append('[').Append(i).Append("] ");
-                    RenderNode(items[i], sb, indent + 1);
+                    RenderNode(items[i], sb, indent + 1, includeSpans);
                 }
                 break;
             }

@@ -1,0 +1,540 @@
+a != b != c  =>  a != b != c
+(a != b) != c  =>  a != b != c
+a != (b != c)  =>  a != (b != c)
+a && b != c  =>  a && b != c
+(a && b) != c  =>  (a && b) != c
+a != (b && c)  =>  a != (b && c)
+a * b != c  =>  a * b != c
+(a * b) != c  =>  a * b != c
+a != (b * c)  =>  a != b * c
+a + b != c  =>  a + b != c
+(a + b) != c  =>  a + b != c
+a != (b + c)  =>  a != b + c
+a - b != c  =>  a - b != c
+(a - b) != c  =>  a - b != c
+a != (b - c)  =>  a != b - c
+a / b != c  =>  a / b != c
+(a / b) != c  =>  a / b != c
+a != (b / c)  =>  a != b / c
+a < b != c  =>  a < b != c
+(a < b) != c  =>  a < b != c
+a != (b < c)  =>  a != b < c
+a <= b != c  =>  a <= b != c
+(a <= b) != c  =>  a <= b != c
+a != (b <= c)  =>  a != b <= c
+a == b != c  =>  a == b != c
+(a == b) != c  =>  a == b != c
+a != (b == c)  =>  a != (b == c)
+a > b != c  =>  a > b != c
+(a > b) != c  =>  a > b != c
+a != (b > c)  =>  a != b > c
+a >= b != c  =>  a >= b != c
+(a >= b) != c  =>  a >= b != c
+a != (b >= c)  =>  a != b >= c
+a || b != c  =>  a || b != c
+(a || b) != c  =>  (a || b) != c
+a != (b || c)  =>  a != (b || c)
+!(a != b)  =>  !(a != b)
+-(a != b)  =>  -(a != b)
+(a != b).Member  =>  (a != b).Member
+(a != b)[0]  =>  (a != b)[0]
+f(a != b)  =>  f(a != b)
+(a != b) / c rounded HalfUp to 2  =>  (a != b) / c rounded HalfUp to 2
+a / (b != c) rounded HalfUp by 0.05  =>  a / (b != c) rounded HalfUp by 0.05
+Some(a != b)  =>  Some(a != b)
+f(x => a != b)  =>  f(x => a != b)
+a != b && c  =>  a != b && c
+(a != b) && c  =>  a != b && c
+a && (b != c)  =>  a && b != c
+a && b && c  =>  a && b && c
+(a && b) && c  =>  a && b && c
+a && (b && c)  =>  a && (b && c)
+a * b && c  =>  a * b && c
+(a * b) && c  =>  a * b && c
+a && (b * c)  =>  a && b * c
+a + b && c  =>  a + b && c
+(a + b) && c  =>  a + b && c
+a && (b + c)  =>  a && b + c
+a - b && c  =>  a - b && c
+(a - b) && c  =>  a - b && c
+a && (b - c)  =>  a && b - c
+a / b && c  =>  a / b && c
+(a / b) && c  =>  a / b && c
+a && (b / c)  =>  a && b / c
+a < b && c  =>  a < b && c
+(a < b) && c  =>  a < b && c
+a && (b < c)  =>  a && b < c
+a <= b && c  =>  a <= b && c
+(a <= b) && c  =>  a <= b && c
+a && (b <= c)  =>  a && b <= c
+a == b && c  =>  a == b && c
+(a == b) && c  =>  a == b && c
+a && (b == c)  =>  a && b == c
+a > b && c  =>  a > b && c
+(a > b) && c  =>  a > b && c
+a && (b > c)  =>  a && b > c
+a >= b && c  =>  a >= b && c
+(a >= b) && c  =>  a >= b && c
+a && (b >= c)  =>  a && b >= c
+a || b && c  =>  a || b && c
+(a || b) && c  =>  (a || b) && c
+a && (b || c)  =>  a && (b || c)
+!(a && b)  =>  !(a && b)
+-(a && b)  =>  -(a && b)
+(a && b).Member  =>  (a && b).Member
+(a && b)[0]  =>  (a && b)[0]
+f(a && b)  =>  f(a && b)
+(a && b) / c rounded HalfUp to 2  =>  (a && b) / c rounded HalfUp to 2
+a / (b && c) rounded HalfUp by 0.05  =>  a / (b && c) rounded HalfUp by 0.05
+Some(a && b)  =>  Some(a && b)
+f(x => a && b)  =>  f(x => a && b)
+a != b * c  =>  a != b * c
+(a != b) * c  =>  (a != b) * c
+a * (b != c)  =>  a * (b != c)
+a && b * c  =>  a && b * c
+(a && b) * c  =>  (a && b) * c
+a * (b && c)  =>  a * (b && c)
+a * b * c  =>  a * b * c
+(a * b) * c  =>  a * b * c
+a * (b * c)  =>  a * (b * c)
+a + b * c  =>  a + b * c
+(a + b) * c  =>  (a + b) * c
+a * (b + c)  =>  a * (b + c)
+a - b * c  =>  a - b * c
+(a - b) * c  =>  (a - b) * c
+a * (b - c)  =>  a * (b - c)
+a / b * c  =>  a / b * c
+(a / b) * c  =>  a / b * c
+a * (b / c)  =>  a * (b / c)
+a < b * c  =>  a < b * c
+(a < b) * c  =>  (a < b) * c
+a * (b < c)  =>  a * (b < c)
+a <= b * c  =>  a <= b * c
+(a <= b) * c  =>  (a <= b) * c
+a * (b <= c)  =>  a * (b <= c)
+a == b * c  =>  a == b * c
+(a == b) * c  =>  (a == b) * c
+a * (b == c)  =>  a * (b == c)
+a > b * c  =>  a > b * c
+(a > b) * c  =>  (a > b) * c
+a * (b > c)  =>  a * (b > c)
+a >= b * c  =>  a >= b * c
+(a >= b) * c  =>  (a >= b) * c
+a * (b >= c)  =>  a * (b >= c)
+a || b * c  =>  a || b * c
+(a || b) * c  =>  (a || b) * c
+a * (b || c)  =>  a * (b || c)
+!(a * b)  =>  !(a * b)
+-(a * b)  =>  -(a * b)
+(a * b).Member  =>  (a * b).Member
+(a * b)[0]  =>  (a * b)[0]
+f(a * b)  =>  f(a * b)
+(a * b) / c rounded HalfUp to 2  =>  a * b / c rounded HalfUp to 2
+a / (b * c) rounded HalfUp by 0.05  =>  a / (b * c) rounded HalfUp by 0.05
+Some(a * b)  =>  Some(a * b)
+f(x => a * b)  =>  f(x => a * b)
+a != b + c  =>  a != b + c
+(a != b) + c  =>  (a != b) + c
+a + (b != c)  =>  a + (b != c)
+a && b + c  =>  a && b + c
+(a && b) + c  =>  (a && b) + c
+a + (b && c)  =>  a + (b && c)
+a * b + c  =>  a * b + c
+(a * b) + c  =>  a * b + c
+a + (b * c)  =>  a + b * c
+a + b + c  =>  a + b + c
+(a + b) + c  =>  a + b + c
+a + (b + c)  =>  a + (b + c)
+a - b + c  =>  a - b + c
+(a - b) + c  =>  a - b + c
+a + (b - c)  =>  a + (b - c)
+a / b + c  =>  a / b + c
+(a / b) + c  =>  a / b + c
+a + (b / c)  =>  a + b / c
+a < b + c  =>  a < b + c
+(a < b) + c  =>  (a < b) + c
+a + (b < c)  =>  a + (b < c)
+a <= b + c  =>  a <= b + c
+(a <= b) + c  =>  (a <= b) + c
+a + (b <= c)  =>  a + (b <= c)
+a == b + c  =>  a == b + c
+(a == b) + c  =>  (a == b) + c
+a + (b == c)  =>  a + (b == c)
+a > b + c  =>  a > b + c
+(a > b) + c  =>  (a > b) + c
+a + (b > c)  =>  a + (b > c)
+a >= b + c  =>  a >= b + c
+(a >= b) + c  =>  (a >= b) + c
+a + (b >= c)  =>  a + (b >= c)
+a || b + c  =>  a || b + c
+(a || b) + c  =>  (a || b) + c
+a + (b || c)  =>  a + (b || c)
+!(a + b)  =>  !(a + b)
+-(a + b)  =>  -(a + b)
+(a + b).Member  =>  (a + b).Member
+(a + b)[0]  =>  (a + b)[0]
+f(a + b)  =>  f(a + b)
+(a + b) / c rounded HalfUp to 2  =>  (a + b) / c rounded HalfUp to 2
+a / (b + c) rounded HalfUp by 0.05  =>  a / (b + c) rounded HalfUp by 0.05
+Some(a + b)  =>  Some(a + b)
+f(x => a + b)  =>  f(x => a + b)
+a != b - c  =>  a != b - c
+(a != b) - c  =>  (a != b) - c
+a - (b != c)  =>  a - (b != c)
+a && b - c  =>  a && b - c
+(a && b) - c  =>  (a && b) - c
+a - (b && c)  =>  a - (b && c)
+a * b - c  =>  a * b - c
+(a * b) - c  =>  a * b - c
+a - (b * c)  =>  a - b * c
+a + b - c  =>  a + b - c
+(a + b) - c  =>  a + b - c
+a - (b + c)  =>  a - (b + c)
+a - b - c  =>  a - b - c
+(a - b) - c  =>  a - b - c
+a - (b - c)  =>  a - (b - c)
+a / b - c  =>  a / b - c
+(a / b) - c  =>  a / b - c
+a - (b / c)  =>  a - b / c
+a < b - c  =>  a < b - c
+(a < b) - c  =>  (a < b) - c
+a - (b < c)  =>  a - (b < c)
+a <= b - c  =>  a <= b - c
+(a <= b) - c  =>  (a <= b) - c
+a - (b <= c)  =>  a - (b <= c)
+a == b - c  =>  a == b - c
+(a == b) - c  =>  (a == b) - c
+a - (b == c)  =>  a - (b == c)
+a > b - c  =>  a > b - c
+(a > b) - c  =>  (a > b) - c
+a - (b > c)  =>  a - (b > c)
+a >= b - c  =>  a >= b - c
+(a >= b) - c  =>  (a >= b) - c
+a - (b >= c)  =>  a - (b >= c)
+a || b - c  =>  a || b - c
+(a || b) - c  =>  (a || b) - c
+a - (b || c)  =>  a - (b || c)
+!(a - b)  =>  !(a - b)
+-(a - b)  =>  -(a - b)
+(a - b).Member  =>  (a - b).Member
+(a - b)[0]  =>  (a - b)[0]
+f(a - b)  =>  f(a - b)
+(a - b) / c rounded HalfUp to 2  =>  (a - b) / c rounded HalfUp to 2
+a / (b - c) rounded HalfUp by 0.05  =>  a / (b - c) rounded HalfUp by 0.05
+Some(a - b)  =>  Some(a - b)
+f(x => a - b)  =>  f(x => a - b)
+a != b / c  =>  a != b / c
+(a != b) / c  =>  (a != b) / c
+a / (b != c)  =>  a / (b != c)
+a && b / c  =>  a && b / c
+(a && b) / c  =>  (a && b) / c
+a / (b && c)  =>  a / (b && c)
+a * b / c  =>  a * b / c
+(a * b) / c  =>  a * b / c
+a / (b * c)  =>  a / (b * c)
+a + b / c  =>  a + b / c
+(a + b) / c  =>  (a + b) / c
+a / (b + c)  =>  a / (b + c)
+a - b / c  =>  a - b / c
+(a - b) / c  =>  (a - b) / c
+a / (b - c)  =>  a / (b - c)
+a / b / c  =>  a / b / c
+(a / b) / c  =>  a / b / c
+a / (b / c)  =>  a / (b / c)
+a < b / c  =>  a < b / c
+(a < b) / c  =>  (a < b) / c
+a / (b < c)  =>  a / (b < c)
+a <= b / c  =>  a <= b / c
+(a <= b) / c  =>  (a <= b) / c
+a / (b <= c)  =>  a / (b <= c)
+a == b / c  =>  a == b / c
+(a == b) / c  =>  (a == b) / c
+a / (b == c)  =>  a / (b == c)
+a > b / c  =>  a > b / c
+(a > b) / c  =>  (a > b) / c
+a / (b > c)  =>  a / (b > c)
+a >= b / c  =>  a >= b / c
+(a >= b) / c  =>  (a >= b) / c
+a / (b >= c)  =>  a / (b >= c)
+a || b / c  =>  a || b / c
+(a || b) / c  =>  (a || b) / c
+a / (b || c)  =>  a / (b || c)
+!(a / b)  =>  !(a / b)
+-(a / b)  =>  -(a / b)
+(a / b).Member  =>  (a / b).Member
+(a / b)[0]  =>  (a / b)[0]
+f(a / b)  =>  f(a / b)
+(a / b) / c rounded HalfUp to 2  =>  a / b / c rounded HalfUp to 2
+a / (b / c) rounded HalfUp by 0.05  =>  a / (b / c) rounded HalfUp by 0.05
+Some(a / b)  =>  Some(a / b)
+f(x => a / b)  =>  f(x => a / b)
+a != b < c  =>  a != b < c
+(a != b) < c  =>  (a != b) < c
+a < (b != c)  =>  a < (b != c)
+a && b < c  =>  a && b < c
+(a && b) < c  =>  (a && b) < c
+a < (b && c)  =>  a < (b && c)
+a * b < c  =>  a * b < c
+(a * b) < c  =>  a * b < c
+a < (b * c)  =>  a < b * c
+a + b < c  =>  a + b < c
+(a + b) < c  =>  a + b < c
+a < (b + c)  =>  a < b + c
+a - b < c  =>  a - b < c
+(a - b) < c  =>  a - b < c
+a < (b - c)  =>  a < b - c
+a / b < c  =>  a / b < c
+(a / b) < c  =>  a / b < c
+a < (b / c)  =>  a < b / c
+a < b < c  =>  a < b < c
+(a < b) < c  =>  a < b < c
+a < (b < c)  =>  a < (b < c)
+a <= b < c  =>  a <= b < c
+(a <= b) < c  =>  a <= b < c
+a < (b <= c)  =>  a < (b <= c)
+a == b < c  =>  a == b < c
+(a == b) < c  =>  (a == b) < c
+a < (b == c)  =>  a < (b == c)
+a > b < c  =>  a > b < c
+(a > b) < c  =>  a > b < c
+a < (b > c)  =>  a < (b > c)
+a >= b < c  =>  a >= b < c
+(a >= b) < c  =>  a >= b < c
+a < (b >= c)  =>  a < (b >= c)
+a || b < c  =>  a || b < c
+(a || b) < c  =>  (a || b) < c
+a < (b || c)  =>  a < (b || c)
+!(a < b)  =>  !(a < b)
+-(a < b)  =>  -(a < b)
+(a < b).Member  =>  (a < b).Member
+(a < b)[0]  =>  (a < b)[0]
+f(a < b)  =>  f(a < b)
+(a < b) / c rounded HalfUp to 2  =>  (a < b) / c rounded HalfUp to 2
+a / (b < c) rounded HalfUp by 0.05  =>  a / (b < c) rounded HalfUp by 0.05
+Some(a < b)  =>  Some(a < b)
+f(x => a < b)  =>  f(x => a < b)
+a != b <= c  =>  a != b <= c
+(a != b) <= c  =>  (a != b) <= c
+a <= (b != c)  =>  a <= (b != c)
+a && b <= c  =>  a && b <= c
+(a && b) <= c  =>  (a && b) <= c
+a <= (b && c)  =>  a <= (b && c)
+a * b <= c  =>  a * b <= c
+(a * b) <= c  =>  a * b <= c
+a <= (b * c)  =>  a <= b * c
+a + b <= c  =>  a + b <= c
+(a + b) <= c  =>  a + b <= c
+a <= (b + c)  =>  a <= b + c
+a - b <= c  =>  a - b <= c
+(a - b) <= c  =>  a - b <= c
+a <= (b - c)  =>  a <= b - c
+a / b <= c  =>  a / b <= c
+(a / b) <= c  =>  a / b <= c
+a <= (b / c)  =>  a <= b / c
+a < b <= c  =>  a < b <= c
+(a < b) <= c  =>  a < b <= c
+a <= (b < c)  =>  a <= (b < c)
+a <= b <= c  =>  a <= b <= c
+(a <= b) <= c  =>  a <= b <= c
+a <= (b <= c)  =>  a <= (b <= c)
+a == b <= c  =>  a == b <= c
+(a == b) <= c  =>  (a == b) <= c
+a <= (b == c)  =>  a <= (b == c)
+a > b <= c  =>  a > b <= c
+(a > b) <= c  =>  a > b <= c
+a <= (b > c)  =>  a <= (b > c)
+a >= b <= c  =>  a >= b <= c
+(a >= b) <= c  =>  a >= b <= c
+a <= (b >= c)  =>  a <= (b >= c)
+a || b <= c  =>  a || b <= c
+(a || b) <= c  =>  (a || b) <= c
+a <= (b || c)  =>  a <= (b || c)
+!(a <= b)  =>  !(a <= b)
+-(a <= b)  =>  -(a <= b)
+(a <= b).Member  =>  (a <= b).Member
+(a <= b)[0]  =>  (a <= b)[0]
+f(a <= b)  =>  f(a <= b)
+(a <= b) / c rounded HalfUp to 2  =>  (a <= b) / c rounded HalfUp to 2
+a / (b <= c) rounded HalfUp by 0.05  =>  a / (b <= c) rounded HalfUp by 0.05
+Some(a <= b)  =>  Some(a <= b)
+f(x => a <= b)  =>  f(x => a <= b)
+a != b == c  =>  a != b == c
+(a != b) == c  =>  a != b == c
+a == (b != c)  =>  a == (b != c)
+a && b == c  =>  a && b == c
+(a && b) == c  =>  (a && b) == c
+a == (b && c)  =>  a == (b && c)
+a * b == c  =>  a * b == c
+(a * b) == c  =>  a * b == c
+a == (b * c)  =>  a == b * c
+a + b == c  =>  a + b == c
+(a + b) == c  =>  a + b == c
+a == (b + c)  =>  a == b + c
+a - b == c  =>  a - b == c
+(a - b) == c  =>  a - b == c
+a == (b - c)  =>  a == b - c
+a / b == c  =>  a / b == c
+(a / b) == c  =>  a / b == c
+a == (b / c)  =>  a == b / c
+a < b == c  =>  a < b == c
+(a < b) == c  =>  a < b == c
+a == (b < c)  =>  a == b < c
+a <= b == c  =>  a <= b == c
+(a <= b) == c  =>  a <= b == c
+a == (b <= c)  =>  a == b <= c
+a == b == c  =>  a == b == c
+(a == b) == c  =>  a == b == c
+a == (b == c)  =>  a == (b == c)
+a > b == c  =>  a > b == c
+(a > b) == c  =>  a > b == c
+a == (b > c)  =>  a == b > c
+a >= b == c  =>  a >= b == c
+(a >= b) == c  =>  a >= b == c
+a == (b >= c)  =>  a == b >= c
+a || b == c  =>  a || b == c
+(a || b) == c  =>  (a || b) == c
+a == (b || c)  =>  a == (b || c)
+!(a == b)  =>  !(a == b)
+-(a == b)  =>  -(a == b)
+(a == b).Member  =>  (a == b).Member
+(a == b)[0]  =>  (a == b)[0]
+f(a == b)  =>  f(a == b)
+(a == b) / c rounded HalfUp to 2  =>  (a == b) / c rounded HalfUp to 2
+a / (b == c) rounded HalfUp by 0.05  =>  a / (b == c) rounded HalfUp by 0.05
+Some(a == b)  =>  Some(a == b)
+f(x => a == b)  =>  f(x => a == b)
+a != b > c  =>  a != b > c
+(a != b) > c  =>  (a != b) > c
+a > (b != c)  =>  a > (b != c)
+a && b > c  =>  a && b > c
+(a && b) > c  =>  (a && b) > c
+a > (b && c)  =>  a > (b && c)
+a * b > c  =>  a * b > c
+(a * b) > c  =>  a * b > c
+a > (b * c)  =>  a > b * c
+a + b > c  =>  a + b > c
+(a + b) > c  =>  a + b > c
+a > (b + c)  =>  a > b + c
+a - b > c  =>  a - b > c
+(a - b) > c  =>  a - b > c
+a > (b - c)  =>  a > b - c
+a / b > c  =>  a / b > c
+(a / b) > c  =>  a / b > c
+a > (b / c)  =>  a > b / c
+a < b > c  =>  a < b > c
+(a < b) > c  =>  a < b > c
+a > (b < c)  =>  a > (b < c)
+a <= b > c  =>  a <= b > c
+(a <= b) > c  =>  a <= b > c
+a > (b <= c)  =>  a > (b <= c)
+a == b > c  =>  a == b > c
+(a == b) > c  =>  (a == b) > c
+a > (b == c)  =>  a > (b == c)
+a > b > c  =>  a > b > c
+(a > b) > c  =>  a > b > c
+a > (b > c)  =>  a > (b > c)
+a >= b > c  =>  a >= b > c
+(a >= b) > c  =>  a >= b > c
+a > (b >= c)  =>  a > (b >= c)
+a || b > c  =>  a || b > c
+(a || b) > c  =>  (a || b) > c
+a > (b || c)  =>  a > (b || c)
+!(a > b)  =>  !(a > b)
+-(a > b)  =>  -(a > b)
+(a > b).Member  =>  (a > b).Member
+(a > b)[0]  =>  (a > b)[0]
+f(a > b)  =>  f(a > b)
+(a > b) / c rounded HalfUp to 2  =>  (a > b) / c rounded HalfUp to 2
+a / (b > c) rounded HalfUp by 0.05  =>  a / (b > c) rounded HalfUp by 0.05
+Some(a > b)  =>  Some(a > b)
+f(x => a > b)  =>  f(x => a > b)
+a != b >= c  =>  a != b >= c
+(a != b) >= c  =>  (a != b) >= c
+a >= (b != c)  =>  a >= (b != c)
+a && b >= c  =>  a && b >= c
+(a && b) >= c  =>  (a && b) >= c
+a >= (b && c)  =>  a >= (b && c)
+a * b >= c  =>  a * b >= c
+(a * b) >= c  =>  a * b >= c
+a >= (b * c)  =>  a >= b * c
+a + b >= c  =>  a + b >= c
+(a + b) >= c  =>  a + b >= c
+a >= (b + c)  =>  a >= b + c
+a - b >= c  =>  a - b >= c
+(a - b) >= c  =>  a - b >= c
+a >= (b - c)  =>  a >= b - c
+a / b >= c  =>  a / b >= c
+(a / b) >= c  =>  a / b >= c
+a >= (b / c)  =>  a >= b / c
+a < b >= c  =>  a < b >= c
+(a < b) >= c  =>  a < b >= c
+a >= (b < c)  =>  a >= (b < c)
+a <= b >= c  =>  a <= b >= c
+(a <= b) >= c  =>  a <= b >= c
+a >= (b <= c)  =>  a >= (b <= c)
+a == b >= c  =>  a == b >= c
+(a == b) >= c  =>  (a == b) >= c
+a >= (b == c)  =>  a >= (b == c)
+a > b >= c  =>  a > b >= c
+(a > b) >= c  =>  a > b >= c
+a >= (b > c)  =>  a >= (b > c)
+a >= b >= c  =>  a >= b >= c
+(a >= b) >= c  =>  a >= b >= c
+a >= (b >= c)  =>  a >= (b >= c)
+a || b >= c  =>  a || b >= c
+(a || b) >= c  =>  (a || b) >= c
+a >= (b || c)  =>  a >= (b || c)
+!(a >= b)  =>  !(a >= b)
+-(a >= b)  =>  -(a >= b)
+(a >= b).Member  =>  (a >= b).Member
+(a >= b)[0]  =>  (a >= b)[0]
+f(a >= b)  =>  f(a >= b)
+(a >= b) / c rounded HalfUp to 2  =>  (a >= b) / c rounded HalfUp to 2
+a / (b >= c) rounded HalfUp by 0.05  =>  a / (b >= c) rounded HalfUp by 0.05
+Some(a >= b)  =>  Some(a >= b)
+f(x => a >= b)  =>  f(x => a >= b)
+a != b || c  =>  a != b || c
+(a != b) || c  =>  a != b || c
+a || (b != c)  =>  a || b != c
+a && b || c  =>  a && b || c
+(a && b) || c  =>  a && b || c
+a || (b && c)  =>  a || b && c
+a * b || c  =>  a * b || c
+(a * b) || c  =>  a * b || c
+a || (b * c)  =>  a || b * c
+a + b || c  =>  a + b || c
+(a + b) || c  =>  a + b || c
+a || (b + c)  =>  a || b + c
+a - b || c  =>  a - b || c
+(a - b) || c  =>  a - b || c
+a || (b - c)  =>  a || b - c
+a / b || c  =>  a / b || c
+(a / b) || c  =>  a / b || c
+a || (b / c)  =>  a || b / c
+a < b || c  =>  a < b || c
+(a < b) || c  =>  a < b || c
+a || (b < c)  =>  a || b < c
+a <= b || c  =>  a <= b || c
+(a <= b) || c  =>  a <= b || c
+a || (b <= c)  =>  a || b <= c
+a == b || c  =>  a == b || c
+(a == b) || c  =>  a == b || c
+a || (b == c)  =>  a || b == c
+a > b || c  =>  a > b || c
+(a > b) || c  =>  a > b || c
+a || (b > c)  =>  a || b > c
+a >= b || c  =>  a >= b || c
+(a >= b) || c  =>  a >= b || c
+a || (b >= c)  =>  a || b >= c
+a || b || c  =>  a || b || c
+(a || b) || c  =>  a || b || c
+a || (b || c)  =>  a || (b || c)
+!(a || b)  =>  !(a || b)
+-(a || b)  =>  -(a || b)
+(a || b).Member  =>  (a || b).Member
+(a || b)[0]  =>  (a || b)[0]
+f(a || b)  =>  f(a || b)
+(a || b) / c rounded HalfUp to 2  =>  (a || b) / c rounded HalfUp to 2
+a / (b || c) rounded HalfUp by 0.05  =>  a / (b || c) rounded HalfUp by 0.05
+Some(a || b)  =>  Some(a || b)
+f(x => a || b)  =>  f(x => a || b)

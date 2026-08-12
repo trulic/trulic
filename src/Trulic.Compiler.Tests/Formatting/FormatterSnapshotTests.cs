@@ -12,32 +12,19 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// </summary>
 public class FormatterSnapshotTests
 {
-    private static string SnapshotsDir =>
-        Path.Combine(GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "Formatting", "Snapshots");
-
-    public static IEnumerable<object[]> Cases()
-    {
-        var dir = SnapshotsDir;
-        if (!Directory.Exists(dir))
-            yield break;
-        foreach (var input in Directory.GetFiles(dir, "*.input.trulic", SearchOption.AllDirectories)
-                     .OrderBy(f => f, System.StringComparer.Ordinal))
-        {
-            yield return new object[] { Path.GetRelativePath(dir, input) };
-        }
-    }
+    public static IEnumerable<object[]> Cases() =>
+        FormatterCorpus.RelativeInputs().Select(relative => new object[] { relative });
 
     [Theory]
     [MemberData(nameof(Cases))]
     public void Snapshot_MatchesExpected(string relativeInput)
     {
-        var inputPath = Path.Combine(SnapshotsDir, relativeInput);
-        var expectedPath = string.Concat(
-            inputPath.AsSpan(0, inputPath.Length - ".input.trulic".Length), ".expected.trulic");
-
-        var source = File.ReadAllText(inputPath);
+        var source = File.ReadAllText(FormatterCorpus.InputPath(relativeInput));
         var output = Formatter.FormatOrThrow(source, FormattingOptions.Default);
 
-        GoldenFile.AssertMatches(expectedPath, output, $"Formatter snapshot drift for {relativeInput}.");
+        GoldenFile.AssertMatches(
+            FormatterCorpus.ExpectedPath(relativeInput),
+            output,
+            $"Formatter snapshot drift for {relativeInput}.");
     }
 }

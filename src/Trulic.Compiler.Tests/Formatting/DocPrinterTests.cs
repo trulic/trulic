@@ -164,6 +164,35 @@ public class DocPrinterTests
     }
 
     [Fact]
+    public void Fill_TwoParts_KeepsTheSeparatorFlatWhenTheContentFits()
+    {
+        var parts = new[] { Doc.Text("aa"), Doc.Line };
+        Assert.Equal("aa ", Print(Doc.Fill(parts), width: 80));
+    }
+
+    [Fact]
+    public void Fill_TwoParts_BreaksTheSeparatorWhenTheContentDoesNot()
+    {
+        var parts = new[] { Doc.Text("aaaa"), Doc.Line };
+        Assert.Equal("aaaa\n", Print(Doc.Fill(parts), width: 3));
+    }
+
+    /// <summary>
+    /// A fill nested in a group: the group asks whether the whole fill fits on
+    /// one line, so the width measurement — not just the printing — walks the
+    /// fill's parts.
+    /// </summary>
+    [Fact]
+    public void Fill_InsideAGroup_IsMeasuredByTheGroupsFitCheck()
+    {
+        var fill = Doc.Fill(new[] { Doc.Text("aa"), Doc.Line, Doc.Text("bb") });
+        var doc = Doc.Group(Doc.Concat(Doc.Text("["), fill, Doc.Line, Doc.Text("]")));
+
+        Assert.Equal("[aa bb ]", Print(doc, width: 80));
+        Assert.Equal("[aa\nbb\n]", Print(doc, width: 4));
+    }
+
+    [Fact]
     public void Printer_IsDeterministic_SameInputSameOutput()
     {
         var doc = Doc.Group(Doc.Concat(

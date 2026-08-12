@@ -7,6 +7,12 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// Rule-level tests for the Ast→Doc visitor and facade (#216). Each test feeds
 /// a small source through <see cref="Formatter.Format(string, FormattingOptions?)"/>
 /// and asserts a single canonical-style rule.
+/// <para>
+/// Every assertion pins the WHOLE output (#440). A <c>Contains</c> on the one
+/// token a rule is about leaves every other character of the file free to
+/// mutate undetected, which is what made <c>DocBuilder.Expressions</c> the one
+/// formatter partial whose mutants mostly SURVIVED rather than went uncovered.
+/// </para>
 /// </summary>
 public class FormatterTests
 {
@@ -30,9 +36,9 @@ public class FormatterTests
         // at lex time — so formatting converges an NFD-saved file to the
         // canonical NFC spelling (ordinal compare: the culture-sensitive
         // default would treat the two forms as equal).
-        var src = "module M\ntype Cafe\u0301: String\n";
+        var src = "module M\ntype Café: String\n";
         var output = Fmt(src);
-        Assert.Equal("module M\n\ntype Caf\u00e9: String\n", output, StringComparer.Ordinal);
+        Assert.Equal("module M\n\ntype Café: String\n", output, StringComparer.Ordinal);
     }
 
     [Fact]
@@ -50,8 +56,10 @@ public class FormatterTests
     {
         var src = "module M\nshape S { A: Integer }\npure F(s: S): S\n  verify \"v\" { (S.X) is { A: 1, } }\n{ return s; }\n";
         var output = Fmt(src);
-        Assert.Contains("is {\n", output);
-        Assert.Contains("A: 1,\n", output);
+        Assert.Equal(
+            "module M\n\nshape S {\n  A: Integer\n}\n\npure F(s: S): S\n  verify \"v\" {\n    (S.X) is {\n      A: 1,\n    }\n  }\n{\n  return s;\n}\n",
+            output,
+            StringComparer.Ordinal);
     }
 
     [Fact]
@@ -59,7 +67,10 @@ public class FormatterTests
     {
         var src = "module M\nshape S { A: Integer }\npure F(s: S): S\n  verify \"v\" { (S.X) is { A: 1 } }\n{ return s; }\n";
         var output = Fmt(src);
-        Assert.Contains("is { A: 1 }", output);
+        Assert.Equal(
+            "module M\n\nshape S {\n  A: Integer\n}\n\npure F(s: S): S\n  verify \"v\" {\n    (S.X) is { A: 1 }\n  }\n{\n  return s;\n}\n",
+            output,
+            StringComparer.Ordinal);
     }
 
     [Fact]
@@ -67,7 +78,10 @@ public class FormatterTests
     {
         var src = "module M\npure F(a: Decimal, b: Decimal): Decimal { return a * (1.0 - b); }\n";
         var output = Fmt(src);
-        Assert.Contains("return a * (1.0 - b);", output);
+        Assert.Equal(
+            "module M\n\npure F(a: Decimal, b: Decimal): Decimal\n{\n  return a * (1.0 - b);\n}\n",
+            output,
+            StringComparer.Ordinal);
     }
 
     [Fact]
@@ -75,7 +89,10 @@ public class FormatterTests
     {
         var src = "module M\npure F(a: Integer, b: Integer): Integer { return (a + b) + 1; }\n";
         var output = Fmt(src);
-        Assert.Contains("return a + b + 1;", output);
+        Assert.Equal(
+            "module M\n\npure F(a: Integer, b: Integer): Integer\n{\n  return a + b + 1;\n}\n",
+            output,
+            StringComparer.Ordinal);
     }
 
     [Fact]
@@ -83,7 +100,7 @@ public class FormatterTests
     {
         var src = "module M\n\n// note\ntrait A { X: Integer }\n";
         var output = Fmt(src);
-        Assert.Contains("// note\ntrait A {", output);
+        Assert.Equal("module M\n\n// note\ntrait A {\n  X: Integer\n}\n", output, StringComparer.Ordinal);
     }
 
     [Fact]
@@ -91,7 +108,7 @@ public class FormatterTests
     {
         var src = "module M\nshape S {\n  A: Integer  // the field\n}\n";
         var output = Fmt(src);
-        Assert.Contains("A: Integer  // the field", output);
+        Assert.Equal("module M\n\nshape S {\n  A: Integer  // the field\n}\n", output, StringComparer.Ordinal);
     }
 
     [Fact]
@@ -99,7 +116,10 @@ public class FormatterTests
     {
         var src = "module M\n\n// ---\n// section\n// ---\n\ntrait A { X: Integer }\n";
         var output = Fmt(src);
-        Assert.Contains("// ---\n// section\n// ---\n\ntrait A {", output);
+        Assert.Equal(
+            "module M\n\n// ---\n// section\n// ---\n\ntrait A {\n  X: Integer\n}\n",
+            output,
+            StringComparer.Ordinal);
     }
 
     [Fact]
@@ -107,7 +127,7 @@ public class FormatterTests
     {
         var src = "module M\ntrait A { X: Integer }\n";
         var output = Fmt(src, IndentStyle.Tab);
-        Assert.Contains("\n\tX: Integer\n", output);
+        Assert.Equal("module M\n\ntrait A {\n\tX: Integer\n}\n", output, StringComparer.Ordinal);
     }
 
     [Fact]
@@ -115,22 +135,20 @@ public class FormatterTests
     {
         var src = "module M\ntrait A { X: Integer }\n";
         var output = Fmt(src, IndentStyle.Spaces4);
-        Assert.Contains("\n    X: Integer\n", output);
+        Assert.Equal("module M\n\ntrait A {\n    X: Integer\n}\n", output, StringComparer.Ordinal);
     }
 
     [Fact]
     public void Output_AlwaysEndsWithExactlyOneTrailingNewline()
     {
         var output = Fmt("module M\ntrait A { X: Integer }\n\n\n");
-        Assert.EndsWith("}\n", output);
-        Assert.False(output.EndsWith("\n\n"));
+        Assert.Equal("module M\n\ntrait A {\n  X: Integer\n}\n", output, StringComparer.Ordinal);
     }
 
     [Fact]
     public void EmptyBlock_RendersWithOneSpace()
     {
-        var output = Fmt("module M\nshape S { }\n");
-        Assert.Contains("shape S { }", output);
+        Assert.Equal("module M\n\nshape S { }\n", Fmt("module M\nshape S { }\n"), StringComparer.Ordinal);
     }
 
     [Fact]
@@ -138,8 +156,10 @@ public class FormatterTests
     {
         var src = "module M\npure F(x: Integer): Integer {\n  return table (x) {\n    (>= 10) => 1\n    (_) => 0\n  };\n}\n";
         var output = Fmt(src);
-        Assert.Contains("(>= 10) => 1", output);
-        Assert.Contains("(_) => 0", output);
+        Assert.Equal(
+            "module M\n\npure F(x: Integer): Integer\n{\n  return table (x) {\n    (>= 10) => 1\n    (_) => 0\n  };\n}\n",
+            output,
+            StringComparer.Ordinal);
     }
 
     [Fact]
@@ -149,16 +169,22 @@ public class FormatterTests
         // table rows; the synthetic `_` placeholder must not leak into output.
         var src = "module M\npure F(x: Integer): Integer {\n  return match x {\n    >= 10 => 1\n    _ => 0\n  };\n}\n";
         var output = Fmt(src);
-        Assert.Contains(">= 10 => 1", output);
-        Assert.DoesNotContain("_ >= 10", output);
+        Assert.Equal(
+            "module M\n\npure F(x: Integer): Integer\n{\n  return match x {\n    >= 10 => 1\n    _ => 0\n  };\n}\n",
+            output,
+            StringComparer.Ordinal);
     }
 
     [Fact]
     public void ParseError_BailsWithDiagnostic_NoOutput()
     {
         var result = Formatter.Format("module M\ntrait {{{ broken");
+
         Assert.Null(result.Output);
-        Assert.NotEmpty(result.Diagnostics);
+        var error = Assert.Single(result.Diagnostics, d => d.Severity == DiagnosticSeverity.Error);
+        Assert.Equal(DiagnosticCodes.UnexpectedToken, error.Code);
+        Assert.Equal(2, error.Location.Line);
+        Assert.True(error.Location.Column > 0);
     }
 
     [Fact]
@@ -168,43 +194,56 @@ public class FormatterTests
         var once = Fmt(src);
         var twice = Fmt(once);
         Assert.Equal(once, twice);
+        Assert.Equal(
+            "module M\n\nimport A\nimport Z\n\n// c\n"
+            + "pure F(aaaaaaaaaa: Integer, bbbbbbbbbb: Integer, cccccccccc: Integer, dddddddddd: Integer): Integer\n"
+            + "{\n  return aaaaaaaaaa;\n}\n",
+            once,
+            StringComparer.Ordinal);
     }
 
     [Fact]
     public void Format_PreservesCrlf_WhenInputUsesCrlf()
     {
         var output = Fmt("module M\r\ntrait A { X: Integer }\r\n");
-        // Every newline is part of a CRLF pair — no bare LF survives.
-        Assert.Contains("\r\n", output);
-        Assert.DoesNotContain(output.Replace("\r\n", ""), "\n");
+        Assert.Equal("module M\r\n\r\ntrait A {\r\n  X: Integer\r\n}\r\n", output, StringComparer.Ordinal);
     }
 
     [Fact]
     public void Format_PreservesLf_WhenInputUsesLf()
     {
         var output = Fmt("module M\ntrait A { X: Integer }\n");
-        Assert.DoesNotContain('\r', output);
+        Assert.Equal("module M\n\ntrait A {\n  X: Integer\n}\n", output, StringComparer.Ordinal);
     }
 
     [Fact]
     public void DecoratedDivision_ScaleTarget_IsFormatted()
     {
         var output = Fmt("module M\npure Ratio(a: Integer, b: Integer): Decimal\n{ return a / b rounded HalfUp to 2; }\n");
-        Assert.Contains("rounded HalfUp to 2", output);
+        Assert.Equal(
+            "module M\n\npure Ratio(a: Integer, b: Integer): Decimal\n{\n  return a / b rounded HalfUp to 2;\n}\n",
+            output,
+            StringComparer.Ordinal);
     }
 
     [Fact]
     public void DecoratedDivision_IncrementTarget_IsFormatted()
     {
         var output = Fmt("module M\npure Price(raw: Decimal): Decimal\n{ return raw / 1 rounded HalfUp by 0.05; }\n");
-        Assert.Contains("rounded HalfUp by 0.05", output);
+        Assert.Equal(
+            "module M\n\npure Price(raw: Decimal): Decimal\n{\n  return raw / 1 rounded HalfUp by 0.05;\n}\n",
+            output,
+            StringComparer.Ordinal);
     }
 
     [Fact]
     public void EmptyList_IsFormatted()
     {
         var output = Fmt("module M\npure Empty(): List<Integer>\n{ return []; }\n");
-        Assert.Contains("[]", output);
+        Assert.Equal(
+            "module M\n\npure Empty(): List<Integer>\n{\n  return [];\n}\n",
+            output,
+            StringComparer.Ordinal);
     }
 
     // #370: the projection header round-trips its `rejects` contract, and a
