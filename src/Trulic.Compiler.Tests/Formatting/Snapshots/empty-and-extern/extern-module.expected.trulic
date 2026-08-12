@@ -1,0 +1,33 @@
+extern module Test.Formatter.Extern impl "Extern.impl.cs", "Extra.impl.cs"
+
+rationale {
+    An extern module header carries its impl paths, re-quoted by the formatter.
+}
+
+shape Nothing { }
+
+shape Holder {
+    Value: Integer
+
+    example Blank { }
+}
+
+pure Untouched(value: Integer): Integer
+    verify "no rows" { }
+{
+    return value;
+}
+
+public extern Ping(): Integer
+
+union Beat {
+    Tick
+}
+
+projection Nothing handles Beat {
+    init { }
+
+    when Tick(evt) {
+        return state;
+    }
+}
