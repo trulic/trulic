@@ -94,44 +94,96 @@ public class ExternTaintImportSpellingTests
             + "TRULIC3013 and a docs flag that reads clean");
     }
 
+    /// <summary>The extern claimant. It declares <c>Run</c> and a union, so a
+    /// selective import can admit one without the other.</summary>
     private const string ExternAlpha = """
         extern module Alpha.Lib
 
-        /// Hashes a value on the host.
-        extern Sha(text: String): String
+        /// A union a selective import can take instead.
+        union Other {
+          A
+          B
+        }
+
+        /// Runs on the host.
+        extern Run(n: Integer): Integer
         """;
 
+    /// <summary>The safe claimant, declaring the same short name in Trulic.</summary>
     private const string PlainBeta = """
         module Beta.Lib
 
-        /// Doubles a number.
-        pure Twice(n: Integer): Integer
-          verify "doubles" {
-            (2) == 4
+        /// A union a selective import can take instead.
+        union Spare {
+          C
+          D
+        }
+
+        /// Runs in Trulic.
+        pure Run(n: Integer): Integer
+          verify "runs" {
+            (2) == 2
           }
         {
-          return n * 2;
+          return n;
         }
         """;
 
+    /// <summary>How one import admits the called name: not at all, by naming it,
+    /// or by carrying no list.</summary>
+    private static readonly (string Axis, string? Selected)[] Admissions =
+    [
+        ("hides-it", "Other"),
+        ("names-it", "Run"),
+        ("unfiltered", null),
+    ];
+
+    private static string ImportLine(string path, string alias, string? selected, string spare) =>
+        $"import {path} as {alias}"
+        + (selected is null ? "" : " { " + (selected == "Other" ? spare : selected) + " }");
+
     /// <summary>
-    /// TWO imports answer to one prefix. Every import contributes its module
-    /// path's last segment, so <c>Alpha.Lib</c> and <c>Beta.Lib as W</c> both
-    /// answer to <c>Lib</c>, and the prefix alone cannot say which is meant.
-    /// The callee's SHORT NAME is what separates them, exactly as the symbol
-    /// table separates them when it registers <c>Lib.Sha</c>.
+    /// Two imports claim the prefix <c>Lib</c>, and the axes that decide which
+    /// one a call names are crossed here: the ORDER the imports are written, and
+    /// what EACH import admits.
     /// <para>
-    /// Keyed by prefix alone and taking the last writer, the second import
-    /// evicts the first and the edge disappears — a missed TRULIC3013 and a
-    /// false <c>reachesExtern</c>, and the answer moves with the ORDER the
-    /// imports are written. Both orders are cells here for that reason.
+    /// The oracle comes from the language rule, not from the analyzer: a call
+    /// names an import only when that import admits the name. So exactly one
+    /// admitting claimant is a resolvable call, and the taint answer is whether
+    /// that claimant is the extern. Two admitting claimants make the qualified
+    /// spelling a duplicate, which the symbol table refuses upstream, and no
+    /// admitting claimant leaves the name unresolvable.
+    /// </para>
+    /// <para>
+    /// Order is crossed because a map keyed on the prefix alone answers with
+    /// whichever import was written last, and admission is crossed because a
+    /// chooser that asks only which module DECLARES the name answers for an
+    /// import that never brought it in.
     /// </para>
     /// </summary>
-    [Theory]
-    [InlineData("extern-first", "import Alpha.Lib\nimport Beta.Lib as W")]
-    [InlineData("extern-second", "import Beta.Lib as W\nimport Alpha.Lib")]
-    public void ASharedPrefix_ResolvesByTheCalleesShortName(string order, string importLines)
+    public static IEnumerable<object[]> ClaimantCells()
     {
+        foreach (var (externAxis, externSelected) in Admissions)
+            foreach (var (safeAxis, safeSelected) in Admissions)
+                foreach (var order in new[] { "extern-first", "extern-second" })
+                    yield return [externAxis, externSelected!, safeAxis, safeSelected!, order];
+    }
+
+    [Theory]
+    [MemberData(nameof(ClaimantCells))]
+    public void ASharedPrefix_ResolvesByWhatEachImportAdmits(
+        string externAxis, string externSelected, string safeAxis, string safeSelected,
+        string order)
+    {
+        var cell = $"extern-{externAxis}/safe-{safeAxis}/{order}";
+        var externLine = ImportLine(
+            "Alpha.Lib", "C", string.IsNullOrEmpty(externSelected) ? null : externSelected, "Other");
+        var safeLine = ImportLine(
+            "Beta.Lib", "W", string.IsNullOrEmpty(safeSelected) ? null : safeSelected, "Spare");
+        var imports = order == "extern-first"
+            ? externLine + "\n" + safeLine
+            : safeLine + "\n" + externLine;
+
         var modules = new List<ModuleDecl>
         {
             TrulicParser.Parse(ExternAlpha),
@@ -139,32 +191,58 @@ public class ExternTaintImportSpellingTests
             TrulicParser.Parse($$"""
                 module Sp.App
 
-                {{importLines}}
+                {{imports}}
 
-                /// Reaches the extern through a prefix two imports claim.
-                pure Use(t: String): String
+                /// Calls through a prefix two imports claim.
+                pure Use(n: Integer): Integer
                   rejects ExternFault
-                  verify "hashes" {
-                    ("a") == "a"
+                  verify "uses" {
+                    (2) == 2
                   }
                 {
-                  return Lib.Sha(t);
+                  return Lib.Run(n);
                 }
                 """),
         };
 
+        var externAdmits = externAxis != "hides-it";
+        var safeAdmits = safeAxis != "hides-it";
+        var admitting = (externAdmits ? 1 : 0) + (safeAdmits ? 1 : 0);
+
         var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
+
+        if (admitting == 2)
+        {
+            Assert.True(errors.Count > 0,
+                $"{cell}: both imports admit `Run`, so the qualified spelling is a duplicate "
+                + "and analysis must refuse it");
+            return;
+        }
+
+        // NO import admits `Run`, so the call names nothing. Analysis is silent
+        // on that — a pre-existing gap in the undefined-reference rule for a
+        // qualified head, measured identical before #714 — so the claim this
+        // grid can make is the taint one: no import brings a callee, so there is
+        // no edge, in either order.
+        if (admitting == 0)
+        {
+            Assert.False(ExternTaintAnalyzer.Analyze(modules).ReachesExtern("Sp.App.Use"),
+                $"{cell}: no import admits `Run`, so there is no callee to reach and the "
+                + "answer must not depend on which import was written first");
+            return;
+        }
+
         Assert.True(errors.Count == 0,
-            $"{order}: expected a clean analysis, got:\n"
+            $"{cell}: exactly one import admits `Run`, so this is a legal program:\n"
             + string.Join("\n", errors.Select(d => $"  {d.Code}: {d.Message}")));
 
         var taint = ExternTaintAnalyzer.Analyze(modules);
-
-        Assert.True(taint.ReachesExtern("Sp.App.Use"),
-            $"{order}: only Alpha.Lib declares `Sha`, so `Lib.Sha` names it whichever import "
-            + "is written first — a prefix-keyed map that takes the last writer loses the "
-            + "edge, and the taint gate stops firing");
+        Assert.True(taint.ReachesExtern("Sp.App.Use") == externAdmits,
+            $"{cell}: the call names the only import that admits `Run`, so the taint answer "
+            + $"is {externAdmits} whichever import is written first — a chooser that reads "
+            + "the global short-name index instead of the import's list answers for an "
+            + "import that never brought the name in");
     }
 }

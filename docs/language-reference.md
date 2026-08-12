@@ -2122,10 +2122,10 @@ Functions must explicitly declare their return type, including the error union. 
 **The rejection channel is a declaration, not a name.** A caller may propagate a
 callee's rejection only when both `rejects` clauses name the **same error
 declaration**. Two modules that each declare `error E` declare two different
-unions, and neither can carry the other's values, so a call between them is
-`TRULIC2028`. Each side's clause is resolved in its own module's scope, because
-imports are not transitive: a library may reject with a type it imported, which
-the caller cannot name at all.
+unions. Neither can carry the other's values, so a call between them is
+`TRULIC2028`. Each side's clause resolves in its own module's scope, because
+imports are not transitive. A library may reject with a type it imported, and
+the caller cannot name that type at all.
 
 The remedy is to **handle** the rejection rather than propagate it. A call whose
 result is the subject of a `match` raises no compatibility obligation. The two
