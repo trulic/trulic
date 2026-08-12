@@ -91,9 +91,14 @@ public static class TransitionEmitter
     /// <c>Result.Error</c>. It also spells the type parameters in its own
     /// parameter list and in each entry parameter type. The error union is
     /// none of these. It is the SECOND <c>Result</c> argument, and TRULIC2103
-    /// keeps it free of type parameters. <c>CheckHostScopeTests</c> crosses a
-    /// claimed name with an entry parameter that the same type parameter
-    /// types.
+    /// keeps it free of type parameters.
+    /// </para>
+    /// <para>
+    /// The two name spaces meet when ONE entry declares both.
+    /// <c>CheckHostScopeTests.EntryParamCells</c> therefore crosses a
+    /// parameter that takes a type parameter's NAME with a second parameter
+    /// that the same type parameter TYPES. The emitted type parameter must
+    /// move, and that second parameter's type must move with it.
     /// </para>
     /// </summary>
     private static Dictionary<string, string> RenamedTypeParams(
