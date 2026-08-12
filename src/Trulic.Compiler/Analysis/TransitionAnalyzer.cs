@@ -135,30 +135,19 @@ public static class TransitionAnalyzer
                 continue;
             }
 
-            // #628 review: the emitter spells the channel as
-            // `Result<Self, U>` and its fallback as `U.InvalidState`, and it
-            // injects `InvalidState` only into a declared `error`. Every other
-            // resolved kind therefore emits C# that does not compile. A plain
-            // `union` loses the fallback member (CS0117), and a GENERIC union
-            // adds the bare-name break #628 fixed for the declaring type
-            // (CS0305), because nothing supplies the type arguments — a
-            // rejection target carries none, a nullary variant has no payload
-            // to infer from, and the host's own parameters do not bind the
-            // union's. Only `error` is a legal channel, and an `error` cannot
-            // be generic (`OnlyShapesEntitiesAndUnions_CarryTypeParameters`),
-            // so this one rule closes both breaks.
-            //
-            // Fire only on a POSITIVE resolution. An unresolved name declines,
-            // because the symbol table is not guaranteed to see every import
-            // and a decline here would be a positive claim on legal code.
+            // TRULIC2103 (#628 review): every other resolved kind emits C#
+            // that does not compile, because the fallback `U.InvalidState` is
+            // injected only into a declared `error`. An UNRESOLVED name is
+            // skipped: the symbol table can miss an import, so firing on one
+            // would be a positive claim on legal code.
             if (rejected is not null and not ErrorDecl)
             {
                 diagnostics.Add(new Diagnostic(
                     DiagnosticCodes.NonErrorTransitionRejectionType,
                     $"Transition in {declKind} '{declName}' rejects '{unionName}', which is not a " +
-                    "declared error union; a transition's rejection type must be an 'error' " +
-                    "declaration, because the compiler injects the 'InvalidState' fallback only " +
-                    "into one — declare '" + unionName + "' as an 'error'",
+                    $"declared error union; a transition's rejection type must be an 'error' " +
+                    $"declaration, because the compiler injects the 'InvalidState' fallback only " +
+                    $"into one — declare '{unionName}' as an 'error'",
                     DiagnosticSeverity.Error,
                     transitions.Location));
                 continue;
