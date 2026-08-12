@@ -158,43 +158,82 @@ public class TableSiteCoverageConvergenceTests
         // An unbounded query hangs `compile verify` / the LSP instead of degrading
         // to the UNKNOWN every caller routes to Unverified.
         //
-        // The axis is DERIVED twice over. WHAT creates a solver is read off the
-        // return type — every call whose result is a Z3 Solver or Optimize — not
-        // off a list of method names, so `MkSimpleSolver`, `Tactic.Solver` and
-        // `Solver.Translate` are covered without being predicted. WHICH solver is
-        // bounded is counted per creation, not per method, so a second solver
-        // beside a bounded one cannot ride on its neighbour's Apply.
-        var unbounded = ProductionMethods()
+        // The unit is the CREATION, not the bounding call. Counting bounding
+        // calls against creations let one solver take two calls and excuse an
+        // unbounded neighbour, so `SolverBounds` now creates and bounds in one
+        // step and every other production site must come through it. WHAT
+        // creates is read off the return type — every call whose result is a Z3
+        // Solver or Optimize — so `MkSimpleSolver`, `Tactic.Solver` and
+        // `Solver.Translate` are covered without being predicted.
+        var raw = ProductionMethods()
+            .Where(m => m.DeclaringType != typeof(SolverBounds))
             .Select(m => (Method: m, Tally: TallySolverSites(m)))
-            .Where(x => x.Tally.UnboundedSolvers > 0 || x.Tally.UnboundedOptimizes > 0)
+            .Where(x => x.Tally.RawSolvers > 0 || x.Tally.RawOptimizes > 0)
             .Select(x =>
                 $"{x.Method.DeclaringType?.Name}.{x.Method.Name} "
-                + $"(solvers {x.Tally.Solvers}/{x.Tally.BoundedSolvers}, "
-                + $"optimizes {x.Tally.Optimizes}/{x.Tally.BoundedOptimizes} bounded)")
+                + $"(solvers {x.Tally.RawSolvers}, optimizes {x.Tally.RawOptimizes} "
+                + "created outside SolverBounds)")
             .OrderBy(n => n, StringComparer.Ordinal)
             .ToList();
 
-        Assert.True(unbounded.Count == 0,
-            "Every Z3 Solver/Optimize a production method creates needs its own "
-            + "SolverBounds.Apply. Unbounded: " + string.Join("; ", unbounded));
+        Assert.True(raw.Count == 0,
+            "Every Z3 Solver/Optimize a production method uses must come from "
+            + "SolverBounds.NewSolver / NewOptimize, which bound it at creation. "
+            + "Raw: " + string.Join("; ", raw));
+    }
+
+    [Fact]
+    public void SolverBounds_HoldsTheOnlyRawCreations_SoItsExemptionIsNarrow()
+    {
+        // The gate above exempts SolverBounds, which is where the raw creation
+        // has to live. The exemption is bounded here: exactly one raw Solver and
+        // one raw Optimize, so a third raw creation added beside the factories
+        // cannot hide behind the exemption. That the factories BOUND what they
+        // make is measured, not counted — see SolverBoundsTests.
+        var tally = ProductionMethods()
+            .Where(m => m.DeclaringType == typeof(SolverBounds))
+            .Select(TallySolverSites)
+            .Aggregate(default(SolverTally), (a, b) => a.Plus(b));
+
+        Assert.Equal(1, tally.RawSolvers);
+        Assert.Equal(1, tally.RawOptimizes);
     }
 
     [Fact]
     public void TheGateSeesEverySolverSite_SoItIsNotVacuous()
     {
-        // Derived on one side only: this counts creation sites found in the IL,
+        // Derived on one side only: this counts factory calls found in the IL,
         // against the count the discharge cluster is known to have. A refactor
         // that hides every site behind a helper would otherwise make the gate
         // above pass by finding nothing to check. Both kinds are counted, so
         // losing sight of the single Optimize cannot hide behind the solvers.
-        var tallies = ProductionMethods().Select(TallySolverSites).ToList();
-        var solvers = tallies.Sum(t => t.Solvers);
-        var optimizes = tallies.Sum(t => t.Optimizes);
+        var tally = ProductionMethods()
+            .Where(m => m.DeclaringType != typeof(SolverBounds))
+            .Select(TallySolverSites)
+            .Aggregate(default(SolverTally), (a, b) => a.Plus(b));
 
-        Assert.True(solvers >= 7 && optimizes >= 1,
+        Assert.True(tally.BoundedSolvers >= 7 && tally.BoundedOptimizes >= 1,
             $"Expected at least 7 Solver and 1 Optimize creation sites in the "
-            + $"discharge cluster; found {solvers} and {optimizes}. If a site moved "
-            + "behind a helper, point this count at the helper rather than lowering it.");
+            + $"discharge cluster; found {tally.BoundedSolvers} and "
+            + $"{tally.BoundedOptimizes}. If a site moved behind a helper, point "
+            + "this count at the helper rather than lowering it.");
+    }
+
+    [Fact]
+    public void TheClusterCreatesNoFixedpoint_WhichTheAxisWouldNotSee()
+    {
+        // A Fixedpoint is neither a Solver nor an Optimize, so the return-type
+        // axis is blind to it. Microsoft.Z3.Fixedpoint.Parameters is settable, so
+        // one CAN be resource-bounded — it needs a third factory, not an excuse.
+        // Nothing creates one today, and this keeps that true.
+        var fixedpoints = ProductionMethods()
+            .SelectMany(CalledMethods)
+            .OfType<MethodInfo>()
+            .Count(m => typeof(Fixedpoint).IsAssignableFrom(m.ReturnType));
+
+        Assert.True(fixedpoints == 0,
+            "The discharge cluster creates a Fixedpoint, which SolverBounds has "
+            + "no factory for. Add one before you use it.");
     }
 
     [Fact]
@@ -203,8 +242,6 @@ public class TableSiteCoverageConvergenceTests
         // The gate above is only as wide as this predicate. Z3's own surface is
         // the fixture: every method it exposes that hands back a Solver or an
         // Optimize must count as a creation, which a name list cannot promise.
-        // `MkFixedpoint` is deliberately absent — a Fixedpoint is not a Solver
-        // and takes no SolverBounds.Apply overload.
         var z3 = typeof(Microsoft.Z3.Context).Assembly;
         var creators = z3.GetTypes()
             .SelectMany(t => t.GetMembers(
@@ -220,66 +257,72 @@ public class TableSiteCoverageConvergenceTests
         Assert.Contains("Context.MkSimpleSolver", creators);
         Assert.Contains("Tactic.get_Solver", creators);
         Assert.Contains("Solver.Translate", creators);
-        Assert.DoesNotContain("Context.MkFixedpoint", creators);
     }
 
-    // Every method of the production verification assembly, whatever its
-    // namespace. Scoping this to `Trulic.Verification.Smt` would make a solver
-    // created one namespace over invisible, and the boundary is not the one that
-    // matters: Microsoft.Z3 is referenced by this assembly alone, so the
-    // assembly IS the reachable surface.
-    private static IEnumerable<MethodInfo> ProductionMethods() =>
+    // Every method AND constructor of the production verification assembly,
+    // whatever its namespace. Scoping this to `Trulic.Verification.Smt` would
+    // make a solver created one namespace over invisible, and the boundary is
+    // not the one that matters: Microsoft.Z3 is referenced by this assembly
+    // alone, so the assembly IS the reachable surface. Constructors carry field
+    // initializers, so a long-lived encoder holding a solver in a field — the
+    // natural shape — is inside the surface and not outside it.
+    private static IEnumerable<MethodBase> ProductionMethods() =>
         typeof(SolverBounds).Assembly.GetTypes()
-            .SelectMany(t => t.GetMethods(
-                BindingFlags.Public | BindingFlags.NonPublic
-                | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+            .SelectMany(t => t.GetMethods(DeclaredMembers).Cast<MethodBase>()
+                .Concat(t.GetConstructors(DeclaredMembers)));
+
+    private const BindingFlags DeclaredMembers =
+        BindingFlags.Public | BindingFlags.NonPublic
+        | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly;
 
     private readonly record struct SolverTally(
-        int Solvers, int BoundedSolvers, int Optimizes, int BoundedOptimizes)
+        int RawSolvers, int BoundedSolvers, int RawOptimizes, int BoundedOptimizes)
     {
-        public int UnboundedSolvers => Solvers - BoundedSolvers;
-        public int UnboundedOptimizes => Optimizes - BoundedOptimizes;
+        public SolverTally Plus(SolverTally other) => new(
+            RawSolvers + other.RawSolvers,
+            BoundedSolvers + other.BoundedSolvers,
+            RawOptimizes + other.RawOptimizes,
+            BoundedOptimizes + other.BoundedOptimizes);
     }
 
-    // Creations and bounds, counted per call site and separated by kind, so an
-    // Apply over an Optimize cannot excuse an unbounded Solver.
-    private static SolverTally TallySolverSites(MethodInfo method)
+    // Creations, separated by kind and by whether the creating call is a
+    // SolverBounds factory. Counting the CREATION rather than a later bounding
+    // call is what makes a second solver unable to ride on its neighbour.
+    private static SolverTally TallySolverSites(MethodBase method)
     {
-        int solvers = 0, boundedSolvers = 0, optimizes = 0, boundedOptimizes = 0;
+        int rawSolvers = 0, boundedSolvers = 0, rawOptimizes = 0, boundedOptimizes = 0;
         foreach (var called in CalledMethods(method))
         {
-            var bounds = BoundsAppliedTo(called);
-            if (bounds == typeof(Solver)) { boundedSolvers++; continue; }
-            if (bounds == typeof(Optimize)) { boundedOptimizes++; continue; }
             if (called is not MethodInfo info) continue;
-            if (typeof(Solver).IsAssignableFrom(info.ReturnType)) solvers++;
-            else if (typeof(Optimize).IsAssignableFrom(info.ReturnType)) optimizes++;
+            var bounded = info.DeclaringType == typeof(SolverBounds);
+            if (typeof(Solver).IsAssignableFrom(info.ReturnType))
+            {
+                if (bounded) boundedSolvers++; else rawSolvers++;
+            }
+            else if (typeof(Optimize).IsAssignableFrom(info.ReturnType))
+            {
+                if (bounded) boundedOptimizes++; else rawOptimizes++;
+            }
         }
-        return new SolverTally(solvers, boundedSolvers, optimizes, boundedOptimizes);
+        return new SolverTally(rawSolvers, boundedSolvers, rawOptimizes, boundedOptimizes);
     }
 
     private static bool ReturnsASolverOrOptimize(MethodInfo method) =>
         typeof(Solver).IsAssignableFrom(method.ReturnType)
         || typeof(Optimize).IsAssignableFrom(method.ReturnType);
 
-    // The kind of bound a call applies, or null when it is not a bounding call.
-    private static Type? BoundsAppliedTo(MethodBase called)
-    {
-        if (called.Name != nameof(SolverBounds.Apply)
-            || called.DeclaringType != typeof(SolverBounds)) return null;
-        var parameters = called.GetParameters();
-        return parameters.Length >= 2 ? parameters[1].ParameterType : null;
-    }
-
     // The methods a method calls, resolved from its IL call / callvirt operands.
-    private static IEnumerable<MethodBase> CalledMethods(MethodInfo method)
+    private static IEnumerable<MethodBase> CalledMethods(MethodBase method)
     {
         var body = method.GetMethodBody();
         if (body is null) yield break;
         var il = body.GetILAsByteArray() ?? Array.Empty<byte>();
         var module = method.Module;
         var typeArgs = method.DeclaringType?.GetGenericArguments();
-        var methodArgs = method.GetGenericArguments();
+        // ConstructorInfo declines GetGenericArguments; a constructor is never
+        // generic on its own, so its declaring type's arguments are the whole
+        // context ResolveMethod needs.
+        var methodArgs = method is MethodInfo generic ? generic.GetGenericArguments() : Type.EmptyTypes;
         foreach (var (op, token) in WalkIl(il))
         {
             if (op != OpCodes.Call && op != OpCodes.Callvirt) continue;

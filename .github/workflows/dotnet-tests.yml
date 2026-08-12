@@ -232,9 +232,14 @@ jobs:
         # log intact, instead of one that runs until the runner is reclaimed —
         # which reports no test results at all and is indistinguishable at a
         # glance from a superseded run (#604). It sits far above a healthy shard,
-        # so it never decides an ordinary run. Solver divergence is bounded
-        # separately and deterministically by SolverBounds, so reaching this cap
-        # means something other than Z3.
+        # so it never decides an ordinary run.
+        #
+        # Z3 is NOT excluded by it. SolverBounds bounds the metered search by
+        # rlimit, deterministically, but its wall-clock backstop covers the
+        # phases rlimit cannot meter — so one wedged query costs
+        # SolverBounds.BackstopTimeoutMs, and a few of them fill this cap. Read
+        # the crash dumps when it fires; do not lower the backstop, because a
+        # verdict the wall clock settles is load-dependent again (#649).
         timeout-minutes: 15
         run: |
           dotnet-coverage collect -f cobertura -o "coverage/verification-${{ matrix.name }}.xml" \

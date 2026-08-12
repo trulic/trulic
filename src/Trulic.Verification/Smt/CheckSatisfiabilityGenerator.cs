@@ -278,8 +278,7 @@ internal static class CheckSatisfiabilityGenerator
             _ => ctx.MkAnd(conditions.ToArray()),
         };
 
-        using var solver = ctx.MkSolver();
-        SolverBounds.Apply(ctx, solver);
+        using var solver = SolverBounds.NewSolver(ctx);
         solver.Assert(conjunction);
         var status = solver.Check();
 

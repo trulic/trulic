@@ -276,8 +276,7 @@ internal static class MatchExhaustivenessGenerator
                 _ => ctx.MkOr(disjuncts.ToArray()),
             };
 
-            using var solver = ctx.MkSolver();
-            SolverBounds.Apply(ctx, solver);
+            using var solver = SolverBounds.NewSolver(ctx);
             // #458(b) — a refined-alias subject only ranges over the values
             // its inherited `check` clauses admit. Assert them alongside the
             // negated coverage so an "uncovered input" the type excludes

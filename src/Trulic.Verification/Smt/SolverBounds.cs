@@ -6,7 +6,8 @@ namespace Trulic.Verification.Smt;
 
 /// <summary>
 /// The single owner of the bound every Z3 query in the discharge cluster runs
-/// under. A query that exceeds it returns <see cref="Status.UNKNOWN"/>, which
+/// under, and the only place the cluster makes a solver. A query that exceeds
+/// the bound returns <see cref="Status.UNKNOWN"/>, which
 /// <see cref="SolverUnknown"/> classifies as
 /// <see cref="VerificationFailureReason.TimeoutInDischarge"/>.
 /// </summary>
@@ -19,9 +20,16 @@ namespace Trulic.Verification.Smt;
 /// <see cref="BackstopTimeoutMs"/> stays as a second bound because rlimit does
 /// not meter every phase Z3 can spend time in; it must never be the bound that
 /// decides, because a verdict the wall clock settles is load-dependent again.
+/// <para>
+/// Creation and bounding are one operation on purpose. While they were two, a
+/// gate could only count bounding CALLS against creations, and two calls on one
+/// solver excused an unbounded neighbour. A caller cannot now hold a solver this
+/// type did not bound.
+/// </para>
 /// <c>SolverBoundsTests</c> re-measures the headroom under
-/// <see cref="DefaultRlimit"/>, that the bound still bites, and that the
-/// backstop stays clear of what a full rlimit costs.
+/// <see cref="DefaultRlimit"/>, that the bound still bites, that both factories
+/// install the parameters, and that the backstop stays clear of what a full
+/// rlimit costs.
 /// </remarks>
 internal static class SolverBounds
 {
@@ -29,18 +37,23 @@ internal static class SolverBounds
     /// Work units a single query may consume — a budget, not a conversion from
     /// a duration. The units a second of solving buys vary by query family, so
     /// the constant makes no promise about any program that decides close to a
-    /// wall-clock cap. <c>SolverBoundsTests</c> re-measures the headroom over
-    /// the heaviest query shape the corpus discharges.
+    /// wall-clock cap.
+    /// <c>SolverBoundsTests.TheDefaultBound_HasHeadroomOverTheHeaviestQueryShape</c>
+    /// re-measures the headroom over a synthetic pigeonhole instance, which
+    /// stands in for the corpus because it costs far more than any query the
+    /// corpus discharges.
     /// </summary>
     public const uint DefaultRlimit = 2_000_000;
 
     /// <summary>
     /// Wall-clock backstop for the phases rlimit does not meter. Reaching it
-    /// means something is wedged rather than merely slow, so it is set far
+    /// means a query is wedged rather than merely slow, so it is set far
     /// enough above the cost of a full <see cref="DefaultRlimit"/> that a
     /// contended runner still has the resource bound decide first.
     /// <c>SolverBoundsTests.TheBackstop_StaysClearOfWhatAFullRlimitCosts</c>
     /// re-measures that separation and names the contention it holds up to.
+    /// A wedged query therefore costs this much wall clock, which is what the
+    /// per-job cap in <c>dotnet-tests.yml</c> is sized against.
     /// </summary>
     public const uint BackstopTimeoutMs = 300_000;
 
@@ -76,27 +89,39 @@ internal static class SolverBounds
                 : DefaultRlimit;
     }
 
-    /// <summary>Bounds <paramref name="solver"/>.</summary>
-    public static void Apply(Context ctx, Solver solver, uint rlimitOverride = 0)
+    /// <summary>A <see cref="Solver"/> that is bounded before any caller sees it.</summary>
+    public static Solver NewSolver(Context ctx, uint rlimitOverride = 0)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        ArgumentNullException.ThrowIfNull(solver);
 
-        using var p = ctx.MkParams();
-        p.Add("rlimit", EffectiveRlimit(rlimitOverride));
-        p.Add("timeout", BackstopTimeoutMs);
+        var solver = ctx.MkSolver();
+        using var p = Bounds(ctx, rlimitOverride);
         solver.Parameters = p;
+        return solver;
     }
 
-    /// <summary>Bounds <paramref name="optimize"/>.</summary>
-    public static void Apply(Context ctx, Optimize optimize, uint rlimitOverride = 0)
+    /// <summary>An <see cref="Optimize"/> that is bounded before any caller sees it.</summary>
+    public static Optimize NewOptimize(Context ctx, uint rlimitOverride = 0)
     {
         ArgumentNullException.ThrowIfNull(ctx);
-        ArgumentNullException.ThrowIfNull(optimize);
 
-        using var p = ctx.MkParams();
+        var optimize = ctx.MkOptimize();
+        using var p = Bounds(ctx, rlimitOverride);
+        optimize.Parameters = p;
+        return optimize;
+    }
+
+    /// <summary>
+    /// Both bounds, in one parameter set. The single site that names them, so a
+    /// dropped parameter cannot survive on the other factory.
+    /// </summary>
+    internal static Params Bounds(Context ctx, uint rlimitOverride = 0)
+    {
+        ArgumentNullException.ThrowIfNull(ctx);
+
+        var p = ctx.MkParams();
         p.Add("rlimit", EffectiveRlimit(rlimitOverride));
         p.Add("timeout", BackstopTimeoutMs);
-        optimize.Parameters = p;
+        return p;
     }
 }

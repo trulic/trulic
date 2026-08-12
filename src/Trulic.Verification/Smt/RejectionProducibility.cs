@@ -220,8 +220,7 @@ internal static class RejectionProducibility
         Context ctx, IReadOnlyList<BoolExpr> assumptions, IReadOnlyList<BoolExpr> axioms,
         BoolExpr goal, uint rlimit)
     {
-        using var solver = ctx.MkSolver();
-        SolverBounds.Apply(ctx, solver, rlimit);
+        using var solver = SolverBounds.NewSolver(ctx, rlimit);
         foreach (var a in assumptions) solver.Assert(a);
         foreach (var a in axioms) solver.Assert(a);
         solver.Assert(goal);

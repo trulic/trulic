@@ -253,8 +253,7 @@ internal static class DecisionTableGenerator
             enc.Bind(columns);
             var coverage = enc.Coverage(table, columns);
 
-            using var solver = ctx.MkSolver();
-            SolverBounds.Apply(ctx, solver);
+            using var solver = SolverBounds.NewSolver(ctx);
 
             // Collect the full asserted set once — the refined domain (inherited
             // alias checks) and the reachable path (enclosing if-branch / arm /
@@ -363,10 +362,9 @@ internal static class DecisionTableGenerator
     private static GapBoundedness ColumnBoundedness(
         Context ctx, IReadOnlyList<BoolExpr> region, ArithExpr col, bool maximize)
     {
-        using var opt = ctx.MkOptimize();
         // A bounded-out max/min returns UNKNOWN, which routes to Undecided ⇒
         // Unverified / SolverIncomplete — an honest degrade, never a false verdict.
-        SolverBounds.Apply(ctx, opt);
+        using var opt = SolverBounds.NewOptimize(ctx);
         foreach (var c in region) opt.Assert(c);
         var handle = maximize ? opt.MkMaximize(col) : opt.MkMinimize(col);
         var status = opt.Check();
@@ -509,8 +507,7 @@ internal static class DecisionTableGenerator
                 _ => ctx.MkOr(priors),
             };
 
-            using var solver = ctx.MkSolver();
-            SolverBounds.Apply(ctx, solver);
+            using var solver = SolverBounds.NewSolver(ctx);
             // A row shadowed only over values the refined type excludes is
             // genuinely dead; a row reachable only for in-domain values must
             // stay reachable — so reachability discharges over the refined

@@ -41,7 +41,7 @@ The server also restarts automatically when the `trulic.lspPath` setting changes
 
 ```bash
 cd vscode-extension
-npm install
+npm ci
 ```
 
 ### Build and run

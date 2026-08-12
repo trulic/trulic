@@ -287,12 +287,11 @@ internal sealed class SmtEncoder : IDisposable
             _ => _ctx.MkImplies(_ctx.MkAnd(assumptions.ToArray()), conjunction),
         };
 
-        using var solver = _ctx.MkSolver();
         // Even after the refusal predicate prunes non-linear / rounded
         // constructs, a pathological formula can drive Z3 into a long search.
         // The bound converts that into the UNKNOWN the switch below maps to
         // Unverified, instead of hanging compilation / CI.
-        SolverBounds.Apply(_ctx, solver);
+        using var solver = SolverBounds.NewSolver(_ctx);
         solver.Assert(_ctx.MkNot(fullGoal));
         var status = solver.Check();
 
@@ -396,8 +395,7 @@ internal sealed class SmtEncoder : IDisposable
         if (start >= end) return null;
         var obligations = _exprEncoder.OverflowObligations;
 
-        using var solver = _ctx.MkSolver();
-        SolverBounds.Apply(_ctx, solver);
+        using var solver = SolverBounds.NewSolver(_ctx);
         if (antecedent.Count > 0) solver.Assert(_ctx.MkAnd(antecedent.ToArray()));
 
         // Per-scope dedup: identical terms reached under the same antecedent

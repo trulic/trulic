@@ -77,8 +77,12 @@ jobs:
 
       - name: Package VS Code extension
         working-directory: vscode-extension
+        # `ci` installs the committed lockfile exactly, which is what
+        # extension.yml validates. `install` re-resolves transitive dependencies,
+        # so the .vsix users install would be built from a tree CI never saw
+        # (#590).
         run: |
-          npm install --no-audit --no-fund
+          npm ci --no-audit --no-fund
           npm version --no-git-tag-version "${{ steps.version.outputs.version }}"
           npm run package
           mv trulic-*.vsix ../artifacts/

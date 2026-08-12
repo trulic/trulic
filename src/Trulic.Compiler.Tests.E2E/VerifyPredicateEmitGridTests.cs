@@ -19,12 +19,19 @@ namespace Trulic.Compiler.Tests.E2E;
 /// <see cref="CodeGenPipeline.EmitProject"/>, which does.
 /// </para>
 /// <para>
-/// Each cell is run twice: once over a program the predicate HOLDS on, which
-/// must report Pass, and once over the same program with the predicate's value
-/// moved off, which must report Fail. Compiling alone certifies nothing about
-/// lowering — a manifest that emits a bare <c>ctx.Pass()</c> for every row
-/// compiles, and passes. The falsified half is what fails when the predicate
-/// never reaches the emitted text.
+/// Each cell runs over a program the predicate HOLDS on, which must report
+/// Pass, and then once for each way to move the predicate off the subject,
+/// which must report Fail. Compiling alone certifies nothing about lowering — a
+/// manifest that emits a bare <c>ctx.Pass()</c> for every row compiles, and
+/// passes. The falsified halves are what fail when the predicate never reaches
+/// the emitted text.
+/// </para>
+/// <para>
+/// A form gets one falsification for each part of its predicate that must carry
+/// weight, so a conjunction is falsified from both sides. One falsification per
+/// form makes only the deciding half load-bearing: while the comparison chain
+/// moved its lower bound alone, dropping the upper bound of every <c>&amp;&amp;</c>
+/// in every verify predicate left the whole suite green.
 /// </para>
 /// <para>
 /// The axes are the two #338 records as sampled rather than covered: the verify
@@ -40,7 +47,7 @@ namespace Trulic.Compiler.Tests.E2E;
 /// both — a trait-specific member path, say — cannot pass by the trait cell only
 /// ever carrying an equality. A shape subject is not a value of that axis: the
 /// function-context cells above already carry one, and
-/// <see cref="TheTwoGrids_ShareNoFixture"/> holds the two grids apart.
+/// <see cref="EveryCell_DeclaresADifferentProgram"/> holds the two grids apart.
 /// </para>
 /// <para>
 /// Sub-cube NOT covered, named rather than dropped silently: subject kind is
@@ -127,39 +134,66 @@ public class VerifyPredicateEmitGridTests
         AssertPredicateDecides(FixtureFor(kind), form);
     }
 
-    [Fact]
-    public void EveryPredicateForm_InOneRow_LowersTogether()
+    public static TheoryData<PredicateForm, int> FormsInOneRow()
+    {
+        var data = new TheoryData<PredicateForm, int>();
+        foreach (var form in Enum.GetValues<PredicateForm>())
+            for (var i = 0; i < Falsifications(form).Count(); i++)
+                data.Add(form, i);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(FormsInOneRow))]
+    public void EveryPredicateForm_InOneRow_LowersTogether(PredicateForm form, int falsification)
     {
         // The forms above are lowered one per row. A row carrying all of them at
         // once is the composition the per-form cells cannot see: the binder
         // threading a member path and a UFCS receiver in the same `is { }` block.
+        //
+        // ONE form is moved off per cell. The emitted row short-circuits on the
+        // first mismatch, so falsifying all four at once only ever observes the
+        // first — emitting item 1 alone left every later item unpinned.
         var forms = Enum.GetValues<PredicateForm>();
         var separator = Environment.NewLine + "      ";
+        var moved = Falsifications(form).ElementAt(falsification);
 
         AssertRowsDecide(
-            FunctionModule(string.Join(separator, forms.Select(f => Predicate(f, holds: true)))),
-            FunctionModule(string.Join(separator, forms.Select(f => Predicate(f, holds: false)))));
+            FunctionModule(string.Join(separator, forms.Select(Holding))),
+            FunctionModule(string.Join(separator,
+                forms.Select(f => f == form ? moved : Holding(f)))));
     }
 
     [Fact]
-    public void TheTwoGrids_ShareNoFixture()
+    public void EveryCell_DeclaresADifferentProgram()
     {
         // The context grid's FUNCTION cell is a shape subject, so a `Shape` value
         // on the subject axis would re-run the identical program four times and
-        // read as coverage. Derived from the fixtures themselves rather than
-        // stated, so the duplicate cannot return unnoticed.
-        var contexts = Enum.GetValues<VerifyContext>()
-            .Select(c => FixtureFor(c)("Total: 5,"))
-            .ToList();
-        var subjects = Enum.GetValues<SubjectKind>()
-            .Select(k => FixtureFor(k)("Total: 5,"))
+        // read as coverage. Compared on the PARSED declaration kinds, not on the
+        // text: two fixtures a byte apart are the same measurement, and a
+        // text-identity guard passes on them.
+        var cells = Enum.GetValues<VerifyContext>()
+            .Select(c => (Cell: $"context {c}", Fixture: FixtureFor(c)))
+            .Concat(Enum.GetValues<SubjectKind>()
+                .Select(k => (Cell: $"subject {k}", Fixture: FixtureFor(k))))
+            .Select(c => (c.Cell, Shape: DeclarationShape(c.Fixture("Total: 5,"))))
             .ToList();
 
-        var shared = contexts.Intersect(subjects, StringComparer.Ordinal).ToList();
+        var shared = cells
+            .GroupBy(c => c.Shape, StringComparer.Ordinal)
+            .Where(g => g.Count() > 1)
+            .Select(g => $"{g.Key}: " + string.Join(", ", g.Select(c => c.Cell)))
+            .ToList();
+
         Assert.True(shared.Count == 0,
-            "A subject-axis cell builds the same program as a context-axis cell, so "
-            + "those cells measure nothing new:\n" + string.Join("\n---\n", shared));
+            "Two grid cells build programs of the same shape, so one of them "
+            + "measures nothing new:\n" + string.Join("\n", shared));
     }
+
+    // What a fixture DECLARES, in order and without names or whitespace. A
+    // fixture that only renames or re-indents another is the same measurement.
+    private static string DeclarationShape(string source) =>
+        string.Join("+", TrulicParser.Parse(source).Declarations.Select(d => d.GetType().Name));
 
     private static Func<string, string> FixtureFor(VerifyContext context) => context switch
     {
@@ -177,16 +211,31 @@ public class VerifyPredicateEmitGridTests
         _ => throw new ArgumentOutOfRangeException(nameof(kind)),
     };
 
-    // Every fixture states Total = 5 and Lines = [1, 2], so one falsified value
-    // moves each form off the subject without changing the program's shape.
-    private static string Predicate(PredicateForm form, bool holds) => form switch
+    // Every fixture presents the subject as Total = 5 and Lines = [1, 2] to the
+    // predicate, so one falsified value moves each form off the subject without
+    // changing the program's shape.
+    private static string Holding(PredicateForm form) => form switch
     {
-        PredicateForm.Equality => holds ? "Total: 5," : "Total: 6,",
-        PredicateForm.ComparisonChain =>
-            holds ? "Total: > 1 && < 100," : "Total: > 6 && < 100,",
-        PredicateForm.MemberPath => holds ? "Lines.length: 2," : "Lines.length: 3,",
-        PredicateForm.UfcsBareBoolean =>
-            holds ? "Lines.contains(1)," : "Lines.contains(99),",
+        PredicateForm.Equality => "Total: 5,",
+        PredicateForm.ComparisonChain => "Total: > 1 && < 100,",
+        PredicateForm.MemberPath => "Lines.length: 2,",
+        PredicateForm.UfcsBareBoolean => "Lines.contains(1),",
+        _ => throw new ArgumentOutOfRangeException(nameof(form)),
+    };
+
+    /// <summary>
+    /// Every way to move a form off the subject, one for each part of the
+    /// predicate that must carry weight. A conjunction has two, and a single
+    /// falsification decided by the left conjunct alone leaves the right one
+    /// unpinned — dropping the upper bound of every `&&` in every verify
+    /// predicate then costs nothing across the whole suite.
+    /// </summary>
+    private static IEnumerable<string> Falsifications(PredicateForm form) => form switch
+    {
+        PredicateForm.Equality => ["Total: 6,"],
+        PredicateForm.ComparisonChain => ["Total: > 6 && < 100,", "Total: > 1 && < 4,"],
+        PredicateForm.MemberPath => ["Lines.length: 3,"],
+        PredicateForm.UfcsBareBoolean => ["Lines.contains(99),"],
         _ => throw new ArgumentOutOfRangeException(nameof(form)),
     };
 
@@ -214,6 +263,9 @@ public class VerifyPredicateEmitGridTests
         }
         """;
 
+    // The transition MOVES what the predicate reads. `Ready` carries neither
+    // Total = 5 nor Lines = [1, 2], so a lowering that read the raw argument and
+    // never called `Shut` fails every form, not none of them.
     private static string TransitionModule(string predicate) => $$"""
         module Vpg.Tr
 
@@ -231,13 +283,17 @@ public class VerifyPredicateEmitGridTests
           example Ready {
             Id: 1
             Stage: Stage.Open
-            Total: 5
-            Lines: [1, 2]
+            Total: 1
+            Lines: [9]
           }
 
           transitions on Stage {
             Shut() {
               Open => Closed
+                with {
+                  Total: 5,
+                  Lines: [1, 2],
+                }
               Closed => Closed
             }
 
@@ -376,10 +432,11 @@ public class VerifyPredicateEmitGridTests
         }
         """;
 
-    private static void AssertPredicateDecides(Func<string, string> fixture, PredicateForm form) =>
-        AssertRowsDecide(
-            fixture(Predicate(form, holds: true)),
-            fixture(Predicate(form, holds: false)));
+    private static void AssertPredicateDecides(Func<string, string> fixture, PredicateForm form)
+    {
+        foreach (var falsified in Falsifications(form))
+            AssertRowsDecide(fixture(Holding(form)), fixture(falsified));
+    }
 
     /// <summary>
     /// The cell's two halves. <paramref name="holding"/> must report Pass on

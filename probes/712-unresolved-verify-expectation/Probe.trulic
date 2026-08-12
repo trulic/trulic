@@ -1,0 +1,22 @@
+module Probe.UnresolvedVerifyExpectation
+
+// A verify row's expected value is a bare identifier that names nothing.
+// `compile check` accepts it; the emitted manifest writes the name verbatim
+// and Roslyn reports CS0103 (#712).
+shape Thing {
+  Total: Integer
+
+  example Ex {
+    Total: 5
+  }
+}
+
+pure Echo(t: Thing): Thing
+  verify "an unresolved name as a row's expected value" {
+    (Thing.Ex) is {
+      Total: totallyUndefinedName,
+    }
+  }
+{
+  return t;
+}

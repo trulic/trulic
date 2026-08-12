@@ -22,7 +22,13 @@ public class SolverBoundsTests
     // A query heavier than anything the corpus discharges: an unsatisfiable
     // pigeonhole instance, whose cost grows superexponentially in the number of
     // pigeons. Sized so it decides comfortably inside the bound.
-    private static void AssertPigeonhole(Solver solver, Context ctx, int pigeons)
+    private static void AssertPigeonhole(Solver solver, Context ctx, int pigeons) =>
+        AssertPigeonhole(solver.Assert, ctx, pigeons);
+
+    private static void AssertPigeonhole(Optimize optimize, Context ctx, int pigeons) =>
+        AssertPigeonhole(optimize.Assert, ctx, pigeons);
+
+    private static void AssertPigeonhole(Action<BoolExpr[]> assert, Context ctx, int pigeons)
     {
         var holes = pigeons - 1;
         var x = new BoolExpr[pigeons, holes];
@@ -34,26 +40,25 @@ public class SolverBoundsTests
         {
             var row = new BoolExpr[holes];
             for (var j = 0; j < holes; j++) row[j] = x[i, j];
-            solver.Assert(ctx.MkOr(row));
+            assert([ctx.MkOr(row)]);
         }
 
         for (var j = 0; j < holes; j++)
             for (var a = 0; a < pigeons; a++)
                 for (var b = a + 1; b < pigeons; b++)
-                    solver.Assert(ctx.MkNot(ctx.MkAnd(x[a, j], x[b, j])));
+                    assert([ctx.MkNot(ctx.MkAnd(x[a, j], x[b, j]))]);
     }
 
     [Fact]
     public void ATightBound_NamesTheResourceLimit_ProvingRlimitIsWhatIsApplied()
     {
-        // That `Apply` really installs rlimit, and not just a shorter wall clock:
+        // That the factory really installs rlimit, and not just a shorter clock:
         // at a tight bound Z3 names the limit it hit, and only a resource abort
         // reads as a resource limit. The reason WORD is evidence here and nowhere
         // else — see the production-bound test below, which is why nothing
         // downstream may key on it.
         using var ctx = new Context();
-        using var solver = ctx.MkSolver();
-        SolverBounds.Apply(ctx, solver, rlimitOverride: 1);
+        using var solver = SolverBounds.NewSolver(ctx, rlimitOverride: 1);
         AssertPigeonhole(solver, ctx, pigeons: 11);
         solver.Check();
 
@@ -61,22 +66,63 @@ public class SolverBoundsTests
     }
 
     [Fact]
-    public void AtTheProductionBound_TheReasonIsUnnamed_SoClassificationCarriesIt()
+    public void AtTheProductionBound_TheReasonDropsTheResourceWord_SoClassificationCarriesIt()
     {
-        // Re-takes what the tight-bound test cannot say. At DefaultRlimit Z3
-        // reports an unnamed abort — the same word a wall-clock abort gets — so
-        // the two are indistinguishable by reason at the bound that actually
-        // ships. What has to hold there is the CLASSIFICATION, asserted here
-        // against the real constant rather than a test-only override.
+        // Re-takes what the tight-bound test cannot say. At a tight bound Z3
+        // names the resource limit; at DefaultRlimit it does not, so nothing
+        // downstream may key on that word. What has to hold at the bound that
+        // ships is the CLASSIFICATION, asserted here against the real constant
+        // rather than a test-only override.
         using var ctx = new Context();
-        using var solver = ctx.MkSolver();
-        SolverBounds.Apply(ctx, solver);
+        using var solver = SolverBounds.NewSolver(ctx);
         AssertPigeonhole(solver, ctx, pigeons: 13);
 
         Assert.Equal(Status.UNKNOWN, solver.Check());
+        Assert.DoesNotContain("resource", solver.ReasonUnknown, StringComparison.OrdinalIgnoreCase);
         Assert.True(SolverUnknown.IsTransient(solver.ReasonUnknown),
             $"Z3 reported '{solver.ReasonUnknown}' at the production bound; "
             + "SolverUnknown.IsTransient must recognise it.");
+    }
+
+    [Fact]
+    public void BothBounds_RideOnOneParameterSet_SoNeitherCanBeDroppedAlone()
+    {
+        // The backstop was a second `p.Add` in each of two near-identical
+        // methods, and nothing read the solver's parameters back, so deleting it
+        // from one or both left the suite green. There is one parameter set now,
+        // and this pins the WHOLE of it: an added, removed or renamed parameter
+        // fails. The rlimit side is derived from the argument, not from the same
+        // accessor the production code reads.
+        using var ctx = new Context();
+        using var overridden = SolverBounds.Bounds(ctx, rlimitOverride: 4242);
+        using var shipped = SolverBounds.Bounds(ctx);
+
+        Assert.Equal(
+            $"(params rlimit 4242 timeout {SolverBounds.BackstopTimeoutMs})",
+            overridden.ToString());
+        Assert.Equal(
+            $"(params rlimit {SolverBounds.DefaultRlimit} timeout {SolverBounds.BackstopTimeoutMs})",
+            shipped.ToString());
+    }
+
+    [Fact]
+    public void NewOptimize_InstallsTheParameterSet_NotOnlyNewSolver()
+    {
+        // The two factories are separate methods, so the Optimize one needs its
+        // own evidence that it assigns what `Bounds` builds. The instance is
+        // smaller than the Solver tests use, because the Optimize engine spends
+        // far more rlimit on the same query.
+        using var ctx = new Context();
+        using var bounded = SolverBounds.NewOptimize(ctx, rlimitOverride: 1);
+        AssertPigeonhole(bounded, ctx, pigeons: 8);
+        using var roomy = SolverBounds.NewOptimize(ctx);
+        AssertPigeonhole(roomy, ctx, pigeons: 8);
+
+        // The second half is what makes the first non-vacuous: the same query
+        // decides inside the shipped bound, so the UNKNOWN comes from the
+        // parameters the factory installed.
+        Assert.Equal(Status.UNKNOWN, bounded.Check());
+        Assert.Equal(Status.UNSATISFIABLE, roomy.Check());
     }
 
     [Fact]
@@ -90,8 +136,7 @@ public class SolverBoundsTests
         // load the runner has, so it goes red exactly when the wall clock is
         // about to start deciding.
         using var ctx = new Context();
-        using var solver = ctx.MkSolver();
-        SolverBounds.Apply(ctx, solver);
+        using var solver = SolverBounds.NewSolver(ctx);
         AssertPigeonhole(solver, ctx, pigeons: 13);
 
         var clock = Stopwatch.StartNew();
@@ -115,8 +160,7 @@ public class SolverBoundsTests
         // generous and needs re-deriving, rather than the suite going red in
         // scattered places with UNKNOWN verdicts.
         using var ctx = new Context();
-        using var solver = ctx.MkSolver();
-        SolverBounds.Apply(ctx, solver, SolverBounds.DefaultRlimit / 4);
+        using var solver = SolverBounds.NewSolver(ctx, SolverBounds.DefaultRlimit / 4);
         AssertPigeonhole(solver, ctx, pigeons: 9);
 
         Assert.Equal(Status.UNSATISFIABLE, solver.Check());
@@ -130,8 +174,7 @@ public class SolverBoundsTests
         // claim. Pairs with the headroom test above: without this one, a bound
         // so large it never fires would pass that test vacuously.
         using var ctx = new Context();
-        using var solver = ctx.MkSolver();
-        SolverBounds.Apply(ctx, solver, rlimitOverride: 1);
+        using var solver = SolverBounds.NewSolver(ctx, rlimitOverride: 1);
         AssertPigeonhole(solver, ctx, pigeons: 11);
 
         Assert.Equal(Status.UNKNOWN, solver.Check());
@@ -144,8 +187,7 @@ public class SolverBoundsTests
         // Misclassifying the first as the second would freeze a transient miss
         // into the proof cache.
         using var ctx = new Context();
-        using var solver = ctx.MkSolver();
-        SolverBounds.Apply(ctx, solver, rlimitOverride: 1);
+        using var solver = SolverBounds.NewSolver(ctx, rlimitOverride: 1);
         AssertPigeonhole(solver, ctx, pigeons: 11);
         solver.Check();
 
