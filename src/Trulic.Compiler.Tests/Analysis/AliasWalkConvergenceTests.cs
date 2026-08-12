@@ -243,6 +243,17 @@ public class AliasWalkConvergenceTests
                     + "the import filter hid (#641 review; probe 636-hidden-alias-chain-head). "
                     + "The domain lookup is a single DomainOf per entry building the "
                     + "known-variant-name set"),
+            ["src/Trulic.Compiler/CodeGen/ExpressionEmitter.cs"] =
+                (1, 2, "two SEPARATE questions in one file, and the domain side walks no chain: the "
+                    + "alias mention builds the ONE-HOP base map AliasChain reads for coercion "
+                    + "hops (#645), while the two domain lookups are the ENDPOINTS of one "
+                    + "comparison — which declaration each side's `rejects` clause names, the "
+                    + "callee's resolved in its own module's index and the caller's in the "
+                    + "emitting module's (#634). Each is a single first-wins DomainOf, which is "
+                    + "the scope order the type checker resolves that clause by; a second rule "
+                    + "here would answer differently from the analyzer. An ALIAS-named error type "
+                    + "is simply not found, and the propagation declines — the conservative "
+                    + "answer, and the reason this side must not grow a walk of its own"),
         };
 
     // `ManifestEmitter.cs` was listed here for one `.BaseType` mention beside

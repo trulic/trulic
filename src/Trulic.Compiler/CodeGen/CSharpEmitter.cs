@@ -130,10 +130,12 @@ public static class CSharpEmitter
         // projection handlers make the same calls function bodies do. The
         // visibility walk is the one the capability registry uses, handed the
         // lookup this method already computed.
+        // The declaring module rides along: a callee's `rejects` clause names a
+        // type in ITS module's scope, and only that scope can say which
+        // declaration a shared spelling means (#634).
         ExpressionEmitter.SetCalleeParams(ExpressionEmitter.BuildCalleeParams(
-            UfcsRewriter.VisibleDeclarations(module, allModules, lookupForNamespaces)
-                .Select(v => v.Decl)
-                .OfType<FunctionDecl>()));
+            UfcsRewriter.VisibleDeclarations(module, allModules, lookupForNamespaces),
+            module, allModules, lookupForNamespaces));
 
         // The emit namespace (#306, ADR-0006): file-level `namespace` clause,
         // else trulic.json namespace_prefix, else the module name unchanged.
