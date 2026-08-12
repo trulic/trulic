@@ -1966,7 +1966,7 @@ projection PaymentLedger handles OrderEvent rejects LedgerError {
 
 **Short-circuit replay**: replay stops at the first rejection. The events after it are **never applied** and the read model is not advanced — the replay yields the error, not a partially-folded state. A partial view is not a view.
 
-**Closed set**: a handler may only reject variants of the declared union (`TRULIC3004`), and a callee rejecting a different union is `TRULIC2028` — exactly the rules a function's contract obeys.
+**Closed set**: a handler may only reject variants of the declared union (`TRULIC3004`), and a callee rejecting a different union is `TRULIC2028` — exactly the rules a function's contract obeys. A channel is the declaration, not the name. Two modules that each declare `error E` declare two different unions. A call between the two is `TRULIC2028`.
 
 **Total `init`**: the `init` block is the fold's identity element. It takes no event, so it stays total under either regime; a reject-capable operation there is `TRULIC2095` even when a contract is declared.
 
