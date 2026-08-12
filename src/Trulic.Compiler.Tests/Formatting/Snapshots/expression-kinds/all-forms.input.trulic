@@ -80,6 +80,7 @@ pure Constructions(box: Box, cart: Cart, width: Integer): Cart {
     (0) => 1
     (_) => 2
   }) + 4;
+  let scaled = (box.Width / 2 rounded HalfUp to 2) * 2;
   let shifted = (box.Width / 2 rounded HalfUp to 2) + 1;
   return cart with { Owner: box };
 }

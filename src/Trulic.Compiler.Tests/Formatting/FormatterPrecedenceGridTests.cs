@@ -162,6 +162,11 @@ public class FormatterPrecedenceGridTests
             yield return $"f(a {outer} b)";
             yield return $"(a {outer} b) / c rounded HalfUp to 2";
             yield return $"a / (b {outer} c) rounded HalfUp by 0.05";
+            // A rounded division is a SUFFIX production: it is legal
+            // unparenthesized only where the grammar reaches it, so its
+            // parentheses are load-bearing in the tighter positions (#440).
+            yield return $"(a / b rounded HalfUp to 2) {outer} c";
+            yield return $"c {outer} (a / b rounded HalfUp to 2)";
             yield return $"Some(a {outer} b)";
             yield return $"f(x => a {outer} b)";
         }
