@@ -115,6 +115,15 @@ to weigh.
   (phase 3): subscribe, request the bots, poll CI, and only spawn or resume an
   agent **when a fix is actually needed**. Never open a fresh branch for a PR
   that already exists; that duplicates work and leaves the user's PR unmanaged.
+- **Group by cause before you sequence.** A list of issues is a list of
+  *symptoms*, and one PR per symptom is the most expensive shape available.
+  Read the whole list first and ask, for each item, which single wrong decision
+  produces it. Then make each work item a **cause**, and record the issues it
+  closes. A cause-level item costs one gate and closes several issues; an
+  instance-level item costs one gate and closes one. Where two items genuinely
+  resist grouping, they are separate — say so and sequence them normally. This
+  pass also finds the causes *nobody filed*: a symptom list has holes exactly
+  where no one happened to look, and those holes are invisible until you group.
 - **Classify by priority.** Blockers first, polish last. This is the order you
   merge in and how you separate release-critical from nice-to-have.
 - **Group / split by PR.** Bundle related items into one PR when it cuts gate
@@ -183,6 +192,13 @@ When a PR opens:
   reviews, but a PR *going green* arrives only when you poll. (GitHub's
   `check_run`/`check_suite` webhooks can carry success in general; this is about
   what the harness surfaces.) So build a poll into your reconciles (below).
+- **Scope every review to the diff.** A reviewer told to find anything wrong
+  *nearby* returns an audit, and an audit's findings become tracker entries
+  rather than fixes — the change under review cannot absorb them. Point each
+  review at the diff, and say in the brief that **"no findings" is an expected,
+  good outcome**, so the reviewer has no incentive to manufacture one. Widening
+  the question from "is this change correct" to "what else is wrong here" is
+  what turns a gate into a defect generator.
 - **Triage every finding.** For each review comment, verify against the *actual
   code* — don't reflexively forward a bot's output, and don't reflexively
   dismiss it either:
@@ -308,6 +324,13 @@ When a PR opens:
   as CI-green evidence (a probe-corpus entry where the repo has a mechanism for
   that defect class, a skipped test naming the issue otherwise), not an
   intention.
+  **Keep the ledger, because the rule above fails silently.** Every filing is
+  defensible *on its own* — that is exactly why the exception gets used a dozen
+  times without anyone noticing. Count filings and closures in the tracking
+  file. A run that files more than it closes is a failed strategy, not a
+  productive one, however good each individual decision looked. When filings
+  pull ahead, stop hunting for new defects and re-group what is already open by
+  cause — the fix rate only moves when the work items become causes.
 - **Your thinking time is cheap; a wrong merge is expensive.** Take the time to
   triage properly rather than rubber-stamping green.
 
