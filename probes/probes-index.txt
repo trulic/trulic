@@ -94,4 +94,6 @@
 698-trait-argument-conformance
 712-unresolved-example-value
 712-unresolved-verify-expectation
+714-aliased-import-spellings
 716-unbounded-high-degree-polynomial
+718-namespace-using-ignores-import-list

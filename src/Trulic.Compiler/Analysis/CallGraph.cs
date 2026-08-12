@@ -78,7 +78,52 @@ public sealed class CallGraph
 
     private readonly record struct ModuleImports(
         HashSet<string> Modules,
-        Dictionary<string, string> Aliases);
+        Dictionary<string, List<Claimant>> Aliases,
+        Dictionary<string, string> TypeQualifiers);
+
+    /// <summary>
+    /// One import a written prefix can name: the module it names, and the names
+    /// that import ADMITS — empty for an unfiltered import, which admits all.
+    /// <para>
+    /// The admitted set travels with the module because a prefix may be claimed
+    /// by several imports, and a selective list is what separates them. Asking
+    /// only which module DECLARES a name answers for an import that does not
+    /// bring it in.
+    /// </para>
+    /// </summary>
+    private readonly record struct Claimant(
+        string Module, bool AdmitsEverything, IReadOnlyList<string> Admitted)
+    {
+        public bool Offers(string name) =>
+            AdmitsEverything || Admitted.Contains(name, StringComparer.Ordinal);
+
+        /// <summary>
+        /// One module imported twice admits the UNION of the two lists, and an
+        /// unfiltered import admits everything — which is what
+        /// <c>SymbolTable.ImportFrom</c> arrives at by registering each import
+        /// separately. Keeping only the first list dropped names the second one
+        /// brought in.
+        /// <para>
+        /// No clean program reaches the unfiltered branch: pairing an unfiltered
+        /// import with a selective one re-binds a bare name the selective import
+        /// already bound, which is TRULIC2003. It stays because it takes the
+        /// over-approximate side and matches what <c>ImportFrom</c> would do.
+        /// </para>
+        /// </summary>
+        public Claimant Merge(ImportDecl import) =>
+            import.TypeList.Count == 0
+                ? this with { AdmitsEverything = true }
+                : this with
+                {
+                    Admitted = Admitted
+                        .Concat(import.TypeList)
+                        .Distinct(StringComparer.Ordinal)
+                        .ToList(),
+                };
+
+        public static Claimant Of(ImportDecl import) =>
+            new(import.ModulePath, import.TypeList.Count == 0, import.TypeList);
+    }
 
     /// <summary>Whether the given FQN is an <c>extern</c> declaration node.</summary>
     public bool IsExtern(string fqn) => _externNodes.Contains(fqn);
@@ -94,7 +139,10 @@ public sealed class CallGraph
     {
         var imports = _importsByModule.TryGetValue(callerModule, out var mi)
             ? mi
-            : new ModuleImports(new HashSet<string>(StringComparer.Ordinal), new Dictionary<string, string>(StringComparer.Ordinal));
+            : new ModuleImports(
+                new HashSet<string>(StringComparer.Ordinal),
+                new Dictionary<string, List<Claimant>>(StringComparer.Ordinal),
+                new Dictionary<string, string>(StringComparer.Ordinal));
         var resolved = ResolveCallee(qualifier, shortName, callerModule, imports.Modules, imports.Aliases, _byShortName);
         return resolved is not null && Edges.ContainsKey(resolved) ? resolved : null;
     }
@@ -185,18 +233,40 @@ public sealed class CallGraph
                 module.Imports.Select(i => i.ModulePath),
                 StringComparer.Ordinal);
 
-            // Import aliases: every import implicitly aliases to the last
-            // segment of its module path (matching SymbolTable.ImportFrom);
-            // `import X as Y` overrides that with an explicit alias.
-            var importAliases = new Dictionary<string, string>(StringComparer.Ordinal);
+            // Every spelling that names an import, from the one owner, mapped to
+            // EVERY import it can name — `Alpha.Lib` and `Beta.Lib as W` both
+            // answer to `Lib`, so one writer per key would answer for whichever
+            // import came last. Each claimant carries what its import ADMITS,
+            // which is what separates two claimants of one prefix.
+            // `ExternTaintImportSpellingTests` covers both.
+            var importAliases = new Dictionary<string, List<Claimant>>(StringComparer.Ordinal);
+            foreach (var imp in module.Imports)
+                foreach (var qualifier in ImportBindings.QualifiersOf(imp))
+                {
+                    if (!importAliases.TryGetValue(qualifier, out var claimed))
+                    {
+                        claimed = new List<Claimant>(1);
+                        importAliases[qualifier] = claimed;
+                    }
+                    var seen = claimed.FindIndex(c => string.Equals(
+                        c.Module, imp.ModulePath, StringComparison.Ordinal));
+                    if (seen < 0)
+                        claimed.Add(Claimant.Of(imp));
+                    else
+                        claimed[seen] = claimed[seen].Merge(imp);
+                }
+
+            // The type path keeps the ONE-spelling map it had before #714 — see
+            // ResolveConstrainedType.
+            var typeQualifiers = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var imp in module.Imports)
             {
                 var alias = string.IsNullOrEmpty(imp.Alias)
                     ? imp.ModulePath.Split('.').Last()
                     : imp.Alias!;
-                importAliases[alias] = imp.ModulePath;
+                typeQualifiers[alias] = imp.ModulePath;
             }
-            importsByModule[module.Name] = new ModuleImports(importedModules, importAliases);
+            importsByModule[module.Name] = new ModuleImports(importedModules, importAliases, typeQualifiers);
 
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
             {
@@ -207,11 +277,11 @@ public sealed class CallGraph
 
                 // Construction edges: a function that constructs a constrained
                 // type T runs T's checks, so it depends on T's check node.
-                CollectConstructionEdges(func.Body, qualified, module.Name, importedModules, importAliases, typeByShortName, graph);
+                CollectConstructionEdges(func.Body, qualified, module.Name, importedModules, typeQualifiers, typeByShortName, graph);
                 foreach (var check in func.Checks)
                 {
-                    CollectConstructionEdges(check.Condition, qualified, module.Name, importedModules, importAliases, typeByShortName, graph);
-                    CollectConstructionEdges(check.RejectsExpr, qualified, module.Name, importedModules, importAliases, typeByShortName, graph);
+                    CollectConstructionEdges(check.Condition, qualified, module.Name, importedModules, typeQualifiers, typeByShortName, graph);
+                    CollectConstructionEdges(check.RejectsExpr, qualified, module.Name, importedModules, typeQualifiers, typeByShortName, graph);
                 }
             }
         }
@@ -227,8 +297,8 @@ public sealed class CallGraph
             {
                 CollectCallEdges(check.Condition, key, typeModule, imports.Modules, imports.Aliases, byShortName, graph, alsoInto: null);
                 CollectCallEdges(check.RejectsExpr, key, typeModule, imports.Modules, imports.Aliases, byShortName, graph, alsoInto: null);
-                CollectConstructionEdges(check.Condition, key, typeModule, imports.Modules, imports.Aliases, typeByShortName, graph);
-                CollectConstructionEdges(check.RejectsExpr, key, typeModule, imports.Modules, imports.Aliases, typeByShortName, graph);
+                CollectConstructionEdges(check.Condition, key, typeModule, imports.Modules, imports.TypeQualifiers, typeByShortName, graph);
+                CollectConstructionEdges(check.RejectsExpr, key, typeModule, imports.Modules, imports.TypeQualifiers, typeByShortName, graph);
             }
         }
 
@@ -248,7 +318,7 @@ public sealed class CallGraph
         string callerQualified,
         string callerModule,
         HashSet<string> importedModules,
-        Dictionary<string, string> importAliases,
+        Dictionary<string, List<Claimant>> importAliases,
         Dictionary<string, List<string>> byShortName,
         Dictionary<string, HashSet<string>> graph,
         Dictionary<string, HashSet<string>> bodyGraph)
@@ -320,7 +390,7 @@ public sealed class CallGraph
         string callerQualified,
         string callerModule,
         HashSet<string> importedModules,
-        Dictionary<string, string> importAliases,
+        Dictionary<string, string> typeQualifiers,
         Dictionary<string, List<string>> typeByShortName,
         Dictionary<string, HashSet<string>> graph)
     {
@@ -328,7 +398,7 @@ public sealed class CallGraph
         foreach (var (qualifier, typeName) in CollectConstructedTypeRefs(node))
         {
             var owner = ResolveConstrainedType(
-                qualifier, typeName, callerModule, importedModules, importAliases, typeByShortName);
+                qualifier, typeName, callerModule, importedModules, typeQualifiers, typeByShortName);
             if (owner is null) continue;
             var key = CheckNodeKey(owner, typeName);
             if (graph.ContainsKey(key))
@@ -340,17 +410,24 @@ public sealed class CallGraph
     /// Resolve a constructed type to the module that declares it as a
     /// constrained type. A qualified construction (<c>Mod.T.Create(...)</c>)
     /// resolves <paramref name="qualifier"/> through the import aliases / module
-    /// paths first — the same discipline as <see cref="ResolveCallee"/> — so a
-    /// type name shared across modules is attributed to the right one rather
-    /// than first-wins. An unqualified construction falls through to the
-    /// caller's own module, then its imports.
+    /// paths first, then requires that module to declare the type. An
+    /// unqualified construction falls through to the caller's own module, then
+    /// its imports.
+    /// <para>
+    /// This path reads <paramref name="typeQualifiers"/>, the ONE-spelling map:
+    /// the written alias, or the module path's last segment when none is
+    /// written. It is deliberately not the claimant map <see cref="ResolveCallee"/>
+    /// uses. The import-spelling work in #714 is about what a CALL can name, and
+    /// widening the type path is a separate change with its own axis to cross —
+    /// so it keeps the behaviour it had, and #719's follow-up owns it.
+    /// </para>
     /// </summary>
     private static string? ResolveConstrainedType(
         string? qualifier,
         string typeName,
         string callerModule,
         HashSet<string> importedModules,
-        Dictionary<string, string> importAliases,
+        Dictionary<string, string> typeQualifiers,
         Dictionary<string, List<string>> typeByShortName)
     {
         if (!typeByShortName.TryGetValue(typeName, out var owners) || owners.Count == 0)
@@ -358,11 +435,9 @@ public sealed class CallGraph
 
         if (qualifier is not null)
         {
-            // Resolve the qualifier to a concrete module (alias → module, or a
-            // direct module path / the caller's own module), then require that
-            // module to actually declare the constrained type.
-            string? module = importAliases.TryGetValue(qualifier, out var aliased) ? aliased
-                : (importedModules.Contains(qualifier) || string.Equals(qualifier, callerModule, StringComparison.Ordinal)) ? qualifier
+            var module = typeQualifiers.TryGetValue(qualifier, out var aliased) ? aliased
+                : (importedModules.Contains(qualifier)
+                    || string.Equals(qualifier, callerModule, StringComparison.Ordinal)) ? qualifier
                 : null;
             return module is not null && owners.Contains(module) ? module : null;
         }
@@ -433,7 +508,7 @@ public sealed class CallGraph
         string callerQualified,
         string callerModule,
         HashSet<string> importedModules,
-        Dictionary<string, string> importAliases,
+        Dictionary<string, List<Claimant>> importAliases,
         Dictionary<string, List<string>> byShortName,
         Dictionary<string, HashSet<string>> graph,
         Dictionary<string, HashSet<string>>? alsoInto)
@@ -460,14 +535,35 @@ public sealed class CallGraph
         string shortName,
         string callerModule,
         HashSet<string> importedModules,
-        Dictionary<string, string> importAliases,
+        Dictionary<string, List<Claimant>> importAliases,
         Dictionary<string, List<string>> byShortName)
     {
         if (qualifier is not null)
         {
-            // Aliased import: qualifier is the alias, resolve to underlying module.
-            if (importAliases.TryGetValue(qualifier, out var aliased))
-                return aliased + "." + shortName;
+            // A prefix names one or more imports. Where several claim it, the
+            // callee's SHORT NAME separates them, and an import ADMITS that name
+            // only when its type list carries it — the same two conditions
+            // `SymbolTable.ImportFrom` applies when it registers `Lib.Sha` for
+            // exactly one of them.
+            if (importAliases.TryGetValue(qualifier, out var claimed))
+            {
+                // No shortcut for a single claimant: one import that HIDES the
+                // name admits it no more than one of several does, and asking
+                // the question two ways is what let a merged list go unnoticed.
+                byShortName.TryGetValue(shortName, out var declaring);
+                foreach (var candidate in claimed)
+                    if (candidate.Offers(shortName)
+                        && declaring is not null && declaring.Contains(candidate.Module))
+                    {
+                        return candidate.Module + "." + shortName;
+                    }
+                // No claimant admits the name, so no import brings a function to
+                // call and there is no edge to draw. Declining is the answer
+                // that does not depend on which import was written first;
+                // naming a claimant that declares but does not admit would
+                // invent a call the scope cannot make.
+                return null;
+            }
 
             // Direct module path (e.g. `Test.B.F()`).
             if (importedModules.Contains(qualifier) || string.Equals(qualifier, callerModule, StringComparison.Ordinal))

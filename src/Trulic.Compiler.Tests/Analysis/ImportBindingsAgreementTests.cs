@@ -193,34 +193,39 @@ public class ImportBindingsAgreementTests
         AssertAgree(table, bindings, spelling);
     }
 
-    [Fact]
-    public void FullModulePath_IsAModuleReference_NotARegisteredTypeSpelling()
+    [Theory]
+    // Every spelling of one import, with an alias written and without. The
+    // table and the registry read the SAME list (`ImportBindings.QualifiersOf`),
+    // so the module-path spelling this test once recorded as a difference is a
+    // difference no longer (#714 review).
+    [InlineData("import Qc.Shared as L", "L.Status")]
+    [InlineData("import Qc.Shared as L", "Shared.Status")]
+    [InlineData("import Qc.Shared as L", "Qc.Shared.Status")]
+    [InlineData("import Qc.Shared", "Shared.Status")]
+    [InlineData("import Qc.Shared", "Qc.Shared.Status")]
+    public void EverySpellingOfAnImport_Resolves_AndAgrees(string importLine, string spelling)
     {
-        // The second DOCUMENTED DIFFERENCE, found by this oracle rather than by
-        // review. `SymbolTable.AddImportedTypes` registers qualified TYPE names
-        // under the ALIAS only — `L.Status`, never `Qc.Shared.Status` — so the
-        // table does not resolve the module-path spelling at all.
-        //
-        // The registry still binds it, and that is correct for the question it
-        // answers: a pattern's prefix is a MODULE reference, not a type
-        // spelling, and the emitter has accepted the module path there since
-        // #624. It cannot name anything invisible, because the member must
-        // still be declared by that module AND admitted by the import — so the
-        // extra spelling is permissive about SYNTAX, never about VISIBILITY.
-        var (table, bindings, _) = Build(QcShared, """
+        var (table, bindings, _) = Build(QcShared, $"""
             module P.C
-            import Qc.Shared as L
+            {importLine}
             """);
 
-        Assert.Null(table.ResolveType("Qc.Shared.Status"));
-        Assert.Equal("Qc.Shared", bindings.Bind("Qc.Shared", "Status"));
-        // …and the visibility half still holds: a member the import hides is
-        // not bound through the module path either.
-        var (_, filtered, _) = Build(QcShared, """
+        AssertAgree(table, bindings, spelling);
+        Assert.NotNull(table.ResolveType(spelling));
+    }
+
+    [Fact]
+    public void TheModulePathSpelling_IsStillBoundedByVisibility()
+    {
+        // Widening the spellings is permissive about SYNTAX, never about
+        // VISIBILITY: a member the import hides is bound through none of them.
+        var (table, filtered, _) = Build(QcShared, """
             module P.C
             import Qc.Shared { Status }
             """);
+
         Assert.Null(filtered.Bind("Qc.Shared", "Holder"));
+        Assert.Null(table.ResolveType("Qc.Shared.Holder"));
     }
 
     [Fact]

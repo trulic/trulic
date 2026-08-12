@@ -243,6 +243,18 @@ public class AliasWalkConvergenceTests
                     + "the import filter hid (#641 review; probe 636-hidden-alias-chain-head). "
                     + "The domain lookup is a single DomainOf per entry building the "
                     + "known-variant-name set"),
+            ["src/Trulic.Compiler/Analysis/TypeChecker.cs"] =
+                (1, 2, "two SEPARATE questions in one file, and the domain side walks no chain: the "
+                    + "alias mention is a type-alias declaration's own base handed to CheckTypeRef "
+                    + "(TRULIC2001 resolves ONE name), while the two domain lookups are the "
+                    + "ENDPOINTS of the rejection-channel comparison — which declaration each "
+                    + "side's `rejects` clause names, the callee's resolved in its own module's "
+                    + "index and the caller's in the checked module's (#714). Each is a single "
+                    + "first-wins DomainOf, the same endpoints and the same scope order the "
+                    + "emitter's half of the comparison uses; the two halves must agree, so "
+                    + "neither may grow a walk the other lacks. An ALIAS-named error channel is "
+                    + "simply not found, and the refusal declines — the conservative answer here, "
+                    + "because a refusal of a SHARED channel would reject a program that compiles"),
             ["src/Trulic.Compiler/CodeGen/ExpressionEmitter.cs"] =
                 (1, 2, "two SEPARATE questions in one file, and the domain side walks no chain: the "
                     + "alias mention builds the ONE-HOP base map AliasChain reads for coercion "
