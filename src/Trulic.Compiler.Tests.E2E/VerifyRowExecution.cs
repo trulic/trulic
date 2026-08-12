@@ -1,0 +1,64 @@
+using System.Reflection;
+using System.Threading;
+using Trulic.Runtime.Verification;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>The outcome a verify row reports through its run context.</summary>
+internal enum VerifyOutcome { None, Pass, Fail, Unverified, Refused }
+
+/// <summary>
+/// The verify rows an emitted assembly carries. A test that only compiles the
+/// manifest proves the rows are legal C#; running them proves the predicate
+/// reached the emitted text and still decides.
+/// </summary>
+internal static class EmittedManifest
+{
+    public static IReadOnlyList<VerifyEntry> EntriesIn(Assembly assembly)
+    {
+        var manifestType = assembly.GetTypes()
+            .Single(t => t.Name == "__TrulicVerificationManifest");
+        var field = manifestType.GetField("VerifyEntries", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(field);
+        var entries = (IReadOnlyList<VerifyEntry>)field!.GetValue(null)!;
+        Assert.NotNull(entries);
+        return entries;
+    }
+}
+
+/// <summary>
+/// Captures the single outcome each verify <c>Run</c> delegate reports. Verify
+/// inputs are synthetic and deterministic, so the capability defaults are fixed
+/// constants.
+/// </summary>
+internal sealed class RecordingRunContext : IVerificationRunContext
+{
+    public VerifyOutcome Outcome { get; private set; } = VerifyOutcome.None;
+    public string? Actual { get; private set; }
+    public string? Expected { get; private set; }
+    public string? Message { get; private set; }
+
+    public DateTimeOffset Now => DateTimeOffset.UnixEpoch;
+    public Guid CauseId => Guid.Empty;
+    public ulong Seed => 0;
+    public CancellationToken CancellationToken => default;
+    public bool CapturesBindings => false;
+
+    public void Pass() => Outcome = VerifyOutcome.Pass;
+
+    public void Fail(string actual, string expected, string? message = null)
+    {
+        Outcome = VerifyOutcome.Fail;
+        Actual = actual;
+        Expected = expected;
+        Message = message;
+    }
+
+    public void Unverified(string reason) { Outcome = VerifyOutcome.Unverified; Message = reason; }
+    public void Refused(string reason) { Outcome = VerifyOutcome.Refused; Message = reason; }
+    public void RecordBranch(int branchId, int outcomeId) { }
+    public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) { }
+
+    public override string ToString() =>
+        $"{Outcome} (actual={Actual}, expected={Expected}, message={Message})";
+}

@@ -228,6 +228,22 @@ jobs:
         run: dotnet build src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-restore -c Release
 
       - name: Verification Tests (${{ matrix.name }})
+        # The cap turns a wedge into a step that fails at a known point with the
+        # log intact, instead of one that runs until the runner is reclaimed —
+        # which reports no test results at all and is indistinguishable at a
+        # glance from a superseded run (#604). It sits far above a healthy shard,
+        # so it never decides an ordinary run.
+        #
+        # Z3 is NOT excluded by it. SolverBounds bounds the metered search by
+        # rlimit, deterministically, and its wall-clock backstop covers phases
+        # rlimit cannot meter — but Z3 tests both at the same checkpoints, so a
+        # phase that reaches no checkpoint escapes both and the query never
+        # returns (#716). One such query alone reaches this cap. It is the only
+        # thing that ends the run, which is why the cap exists (#604). Read the
+        # crash dumps when it fires; do not lower the backstop, because it does
+        # not fire on that family and a lower value returns verdicts to the wall
+        # clock (#649).
+        timeout-minutes: 15
         run: |
           dotnet-coverage collect -f cobertura -o "coverage/verification-${{ matrix.name }}.xml" \
             "dotnet test src/Trulic.Verification.Tests/Trulic.Verification.Tests.csproj --no-build -c Release --filter \"${{ matrix.filter }}\""

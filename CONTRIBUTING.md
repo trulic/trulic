@@ -232,7 +232,7 @@ Quick start:
 
 ```bash
 cd vscode-extension
-npm install
+npm ci
 # Press F5 in VS Code to launch the Extension Development Host
 ```
 

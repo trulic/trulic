@@ -319,9 +319,11 @@ admission rule that preserves the four-state model's honesty.
   human-readable rendering of the witness tree (for CLI diagnostics,
   hover tooltips). The structural shape is fixed here; the
   pretty-printer is decided in implementation.
-- **Per-VC discharge timeout default.** Inherits ADR-0002's
-  per-`proof` timeout; whether module VCs default to a different value
-  is decided at implementation, based on benchmark data.
+- **Per-VC discharge bound.** Decided: module VCs share ADR-0002's
+  bound rather than taking their own. One resource bound, owned by
+  `Trulic.Verification.Smt.SolverBounds`, applies to every query in the
+  discharge cluster, so no claim family can drift into a laxer or
+  stricter budget than its siblings.
 - **Consumed-symbol hashing algorithm.** xxHash64 (already used for
   trace fingerprinting) is the strong default. Decided at
   implementation; the field shape is what's locked here.

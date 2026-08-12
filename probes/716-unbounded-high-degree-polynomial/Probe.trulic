@@ -1,0 +1,17 @@
+module Probe.UnboundedHighDegreePolynomial
+
+/// A degree-40 monomial against a large constant. `compile check` accepts it;
+/// `compile verify` does not return, because Z3 tests both `rlimit` and the
+/// wall-clock backstop at checkpoints this query never reaches (#716).
+/// `ProbeCorpusTests` classifies with `compile check` plus Roslyn only, so the
+/// sweep records that the program is legal without discharging it.
+pure PowN(x: Integer): Boolean
+  verify "a concrete case" {
+    (2) == false
+  }
+  proof "no integer in the band hits that value" forall (x) where x > 101 && x < 200 {
+    (x) == false
+  }
+{
+  return x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x * x == 10000000001;
+}

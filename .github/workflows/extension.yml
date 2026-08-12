@@ -22,7 +22,11 @@ jobs:
           node-version: '22'
 
       - name: Install dependencies
-        run: npm install --no-audit --no-fund
+        # `ci` installs the committed lockfile exactly. `install` re-resolved
+        # transitive dependencies against the registry on every run, so a green
+        # run was no evidence the same commit would be green tomorrow, and a
+        # failure need not reproduce locally (#590).
+        run: npm ci --no-audit --no-fund
 
       - name: Type-check
         run: npm run lint

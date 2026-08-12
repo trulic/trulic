@@ -278,14 +278,7 @@ internal static class CheckSatisfiabilityGenerator
             _ => ctx.MkAnd(conditions.ToArray()),
         };
 
-        using var solver = ctx.MkSolver();
-        using (var p = ctx.MkParams())
-        {
-            // 5s timeout mirrors SmtEncoder's discharge cap; long-running
-            // solver calls flip to Unverified instead of hanging the runtime.
-            p.Add("timeout", 5000U);
-            solver.Parameters = p;
-        }
+        using var solver = SolverBounds.NewSolver(ctx);
         solver.Assert(conjunction);
         var status = solver.Check();
 

@@ -1,0 +1,23 @@
+module Probe.UnresolvedExampleValue
+
+// The same break through the example-value path: `none` names nothing, and the
+// Option field's example assignment lowers it verbatim (#712).
+shape Thing {
+  Total: Integer
+  Note: Option<String>
+
+  example Ex {
+    Total: 5
+    Note: none
+  }
+}
+
+pure Echo(t: Thing): Thing
+  verify "the example value decides the row" {
+    (Thing.Ex) is {
+      Total: 5,
+    }
+  }
+{
+  return t;
+}
