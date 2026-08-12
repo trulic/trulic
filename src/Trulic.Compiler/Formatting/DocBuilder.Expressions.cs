@@ -181,9 +181,32 @@ internal sealed partial class DocBuilder
     private Doc BuildPattern(AstNode pattern)
     {
         if (ComparisonPatterns.IsLeadingOperatorPattern(pattern) && pattern is BinaryExpr cmp)
-            return Doc.Concat(T(cmp.Operator + " "), Expr(cmp.Right));
+            return Doc.Concat(T(cmp.Operator + " "), ParenIf(cmp.Right, NeedsParenthesesAsPrimaryAtom(cmp.Right)));
         return Expr(pattern);
     }
+
+    /// <summary>
+    /// A comparison pattern's operand that needs parentheses.
+    /// <c>ParseComparisonPattern</c> reads the operand with
+    /// <c>ParsePrimaryAtom</c>, which is TIGHTER than every level
+    /// <see cref="Prec"/> names. It reads a literal, a plain name, a type name
+    /// with the constructor and call forms after it. It also reads a
+    /// parenthesized expression. Nothing else. The grid's
+    /// comparison-pattern-operand position crosses each shape and atom here.
+    /// </summary>
+    private static bool NeedsParenthesesAsPrimaryAtom(AstNode operand) => operand switch
+    {
+        // `None` prints as a word `ParsePrimaryAtom` has no case for.
+        LiteralExpr l => l.Kind is LiteralKind.None,
+        IdentifierExpr id => !ReadsAsAPlainOrTypeName(id.Name),
+        QualifiedIdentifierExpr => false,
+        ConstructExpr => false,
+        // The call form belongs to ParseTypeIdentExpr, thus a type-name head
+        // only. `ParsePrimaryAtom` answers a lower-case name with the name
+        // alone, and leaves the argument list unread.
+        CallExpr c => !AbsorbsAFollowingDot(c.Target),
+        _ => true,
+    };
 
     private Doc BuildFieldAssignment(FieldAssignment fa) =>
         Doc.Concat(T(string.Join(".", fa.Path) + ": "), Expr(fa.Value));
@@ -260,6 +283,10 @@ internal sealed partial class DocBuilder
     private Doc ParenIf(AstNode node, bool parenthesize) =>
         parenthesize ? Doc.Concat(T("("), Expr(node), T(")")) : Expr(node);
 
+    /// <summary>The level <c>ParseAddSub</c> reads. A colon-bound comparison in
+    /// a <c>verify</c> expectation reads its operand there.</summary>
+    private const int AdditiveLevel = 5;
+
     /// <summary>The level <c>ParseLogicalOr</c> reads, which is the level a
     /// <c>with</c> base holds. Only a <c>with</c> and a lambda sit below it.</summary>
     private const int LogicalOrLevel = 1;
@@ -307,13 +334,34 @@ internal sealed partial class DocBuilder
         _ => false,
     };
 
-    private static bool StartsAQualifiedName(string name)
+    /// <summary>
+    /// A name the parser reads as the head of a qualified name. A lower-case or
+    /// <c>_</c> initial answers NO without the lexer: no type name and no
+    /// type-name keyword starts that way. A caseless or titlecase initial is
+    /// neither lower-case nor <c>_</c>, so the lexer answers for it.
+    /// </summary>
+    private static bool StartsAQualifiedName(string name) =>
+        name.Length > 0
+        && !char.IsLower(name[0]) && name[0] != '_'
+        && FirstTokenKind(name) is TokenKind.TypeIdentifier or TokenKind.Option
+            or TokenKind.Result or TokenKind.List or TokenKind.Map;
+
+    /// <summary>
+    /// A name <c>ParsePrimaryAtom</c> reads whole: a plain identifier, or a type
+    /// name. It asks the lexer for both. A lower-case initial does NOT decide
+    /// this one: every lower-case keyword also starts that way. And <c>_</c> is
+    /// its own token kind, which <c>ParsePrimaryAtom</c> has no case for.
+    /// </summary>
+    private static bool ReadsAsAPlainOrTypeName(string name) =>
+        FirstTokenKind(name) is TokenKind.Identifier or TokenKind.TypeIdentifier
+            or TokenKind.Option or TokenKind.Result or TokenKind.List or TokenKind.Map;
+
+    private static TokenKind FirstTokenKind(string name)
     {
         var lexed = Lexer.Tokenize(name);
-        return lexed.Diagnostics.Count == 0
-            && lexed.Tokens.Count > 0
-            && lexed.Tokens[0].Kind is TokenKind.TypeIdentifier or TokenKind.Option
-                or TokenKind.Result or TokenKind.List or TokenKind.Map;
+        return lexed.Diagnostics.Count == 0 && lexed.Tokens.Count > 0
+            ? lexed.Tokens[0].Kind
+            : TokenKind.Eof;
     }
 
     /// <summary>

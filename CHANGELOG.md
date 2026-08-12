@@ -115,6 +115,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
     type name and every dotted segment after it as one qualified name.
     `(S.X).A` printed `S.X.A`, which is a qualified name and a different Logic
     Hash.
+  - the operand of a comparison pattern in a `match` arm or a `table` row.
+    `ParseComparisonPattern` reads that operand with `ParsePrimaryAtom`, which
+    is tighter than every other position. `<= (-100.00)` printed `<= -100.00`,
+    which no parse reads back. `>= (100.00 + bonus)` printed
+    `>= 100.00 + bonus`, which is a different program and passes `compile
+    check` both before and after.
+  - the operand of a colon-bound comparison in a `verify` expectation.
+    `Flag: > (a && b)` printed `> a && b`, which the chain reads as
+    `(Flag > a) && b`.
 
   No corpus file was affected at any line width.
 

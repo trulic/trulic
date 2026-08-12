@@ -154,8 +154,13 @@ internal sealed partial class DocBuilder
     {
         if (predicate is BinaryExpr { Operator: "&&" or "||" } chain)
             return Doc.Concat(FieldRelative(chain.Left, path), T(" " + chain.Operator + " "), FieldRelative(chain.Right, path));
+        // ParseOneFieldComparison reads the operand with ParseAddSub, thus an
+        // operand below the additive level needs its parentheses:
+        // `Flag: > (a && b)` prints `> a && b`, which the chain loop reads as
+        // `(Flag > a) && b`. Snapshots/precedence-parens/bound-field-chain pins
+        // each form.
         if (predicate is BinaryExpr cmp)
-            return Doc.Concat(T(cmp.Operator + " "), Expr(cmp.Right));
+            return Doc.Concat(T(cmp.Operator + " "), ParenIf(cmp.Right, Prec(cmp.Right) < AdditiveLevel));
         // Defensive: a shape the parser never produces for a bound path.
         return Expr(predicate);
     }

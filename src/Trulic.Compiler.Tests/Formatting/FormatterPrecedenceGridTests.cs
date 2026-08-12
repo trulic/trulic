@@ -1049,7 +1049,7 @@ public class FormatterPrecedenceGridTests
 
     /// <summary>
     /// Every printer must be reached by a cell, or say why no cell reaches it.
-    /// A printer no cell reaches takes its decisions unmeasured, which is how
+    /// A printer no cell reaches takes its decisions unmeasured.
     /// <c>BuildPattern</c> and <c>FieldRelative</c> each printed an operand with
     /// no parenthesis decision at all.
     /// </summary>

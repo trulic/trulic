@@ -1300,6 +1300,106 @@ match (a || b) { _ => 1 }
   =>     _ => 1
   => }
 
+# BinaryExpr in match arm pattern
+match s { (a != b) => 1 }
+  => match s {
+  =>     a != b => 1
+  => }
+match s { (a && b) => 1 }
+  => match s {
+  =>     a && b => 1
+  => }
+match s { (a * b) => 1 }
+  => match s {
+  =>     a * b => 1
+  => }
+match s { (a + b) => 1 }
+  => match s {
+  =>     a + b => 1
+  => }
+match s { (a - b) => 1 }
+  => match s {
+  =>     a - b => 1
+  => }
+match s { (a / b) => 1 }
+  => match s {
+  =>     a / b => 1
+  => }
+match s { (a < b) => 1 }
+  => match s {
+  =>     a < b => 1
+  => }
+match s { (a <= b) => 1 }
+  => match s {
+  =>     a <= b => 1
+  => }
+match s { (a == b) => 1 }
+  => match s {
+  =>     a == b => 1
+  => }
+match s { (a > b) => 1 }
+  => match s {
+  =>     a > b => 1
+  => }
+match s { (a >= b) => 1 }
+  => match s {
+  =>     a >= b => 1
+  => }
+match s { (a || b) => 1 }
+  => match s {
+  =>     a || b => 1
+  => }
+
+# BinaryExpr in match arm guard
+match s { _ when (a != b) => 1 }
+  => match s {
+  =>     _ when a != b => 1
+  => }
+match s { _ when (a && b) => 1 }
+  => match s {
+  =>     _ when a && b => 1
+  => }
+match s { _ when (a * b) => 1 }
+  => match s {
+  =>     _ when a * b => 1
+  => }
+match s { _ when (a + b) => 1 }
+  => match s {
+  =>     _ when a + b => 1
+  => }
+match s { _ when (a - b) => 1 }
+  => match s {
+  =>     _ when a - b => 1
+  => }
+match s { _ when (a / b) => 1 }
+  => match s {
+  =>     _ when a / b => 1
+  => }
+match s { _ when (a < b) => 1 }
+  => match s {
+  =>     _ when a < b => 1
+  => }
+match s { _ when (a <= b) => 1 }
+  => match s {
+  =>     _ when a <= b => 1
+  => }
+match s { _ when (a == b) => 1 }
+  => match s {
+  =>     _ when a == b => 1
+  => }
+match s { _ when (a > b) => 1 }
+  => match s {
+  =>     _ when a > b => 1
+  => }
+match s { _ when (a >= b) => 1 }
+  => match s {
+  =>     _ when a >= b => 1
+  => }
+match s { _ when (a || b) => 1 }
+  => match s {
+  =>     _ when a || b => 1
+  => }
+
 # BinaryExpr in match arm body
 match s { _ => (a != b) }
   => match s {
@@ -1348,6 +1448,718 @@ match s { _ => (a >= b) }
 match s { _ => (a || b) }
   => match s {
   =>     _ => a || b
+  => }
+
+# BinaryExpr in match arm return
+match s { _ => { return (a != b); } }
+  => match s {
+  =>     _ => {
+  =>         return a != b;
+  =>     }
+  => }
+match s { _ => { return (a && b); } }
+  => match s {
+  =>     _ => {
+  =>         return a && b;
+  =>     }
+  => }
+match s { _ => { return (a * b); } }
+  => match s {
+  =>     _ => {
+  =>         return a * b;
+  =>     }
+  => }
+match s { _ => { return (a + b); } }
+  => match s {
+  =>     _ => {
+  =>         return a + b;
+  =>     }
+  => }
+match s { _ => { return (a - b); } }
+  => match s {
+  =>     _ => {
+  =>         return a - b;
+  =>     }
+  => }
+match s { _ => { return (a / b); } }
+  => match s {
+  =>     _ => {
+  =>         return a / b;
+  =>     }
+  => }
+match s { _ => { return (a < b); } }
+  => match s {
+  =>     _ => {
+  =>         return a < b;
+  =>     }
+  => }
+match s { _ => { return (a <= b); } }
+  => match s {
+  =>     _ => {
+  =>         return a <= b;
+  =>     }
+  => }
+match s { _ => { return (a == b); } }
+  => match s {
+  =>     _ => {
+  =>         return a == b;
+  =>     }
+  => }
+match s { _ => { return (a > b); } }
+  => match s {
+  =>     _ => {
+  =>         return a > b;
+  =>     }
+  => }
+match s { _ => { return (a >= b); } }
+  => match s {
+  =>     _ => {
+  =>         return a >= b;
+  =>     }
+  => }
+match s { _ => { return (a || b); } }
+  => match s {
+  =>     _ => {
+  =>         return a || b;
+  =>     }
+  => }
+
+# BinaryExpr in match arm let
+match s { _ => { let x = (a != b); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = a != b;
+  =>         x;
+  =>     }
+  => }
+match s { _ => { let x = (a && b); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = a && b;
+  =>         x;
+  =>     }
+  => }
+match s { _ => { let x = (a * b); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = a * b;
+  =>         x;
+  =>     }
+  => }
+match s { _ => { let x = (a + b); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = a + b;
+  =>         x;
+  =>     }
+  => }
+match s { _ => { let x = (a - b); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = a - b;
+  =>         x;
+  =>     }
+  => }
+match s { _ => { let x = (a / b); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = a / b;
+  =>         x;
+  =>     }
+  => }
+match s { _ => { let x = (a < b); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = a < b;
+  =>         x;
+  =>     }
+  => }
+match s { _ => { let x = (a <= b); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = a <= b;
+  =>         x;
+  =>     }
+  => }
+match s { _ => { let x = (a == b); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = a == b;
+  =>         x;
+  =>     }
+  => }
+match s { _ => { let x = (a > b); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = a > b;
+  =>         x;
+  =>     }
+  => }
+match s { _ => { let x = (a >= b); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = a >= b;
+  =>         x;
+  =>     }
+  => }
+match s { _ => { let x = (a || b); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = a || b;
+  =>         x;
+  =>     }
+  => }
+
+# BinaryExpr in match arm emit
+match s { _ => { emit (a != b); } }
+  => match s {
+  =>     _ => {
+  =>         emit a != b;
+  =>     }
+  => }
+match s { _ => { emit (a && b); } }
+  => match s {
+  =>     _ => {
+  =>         emit a && b;
+  =>     }
+  => }
+match s { _ => { emit (a * b); } }
+  => match s {
+  =>     _ => {
+  =>         emit a * b;
+  =>     }
+  => }
+match s { _ => { emit (a + b); } }
+  => match s {
+  =>     _ => {
+  =>         emit a + b;
+  =>     }
+  => }
+match s { _ => { emit (a - b); } }
+  => match s {
+  =>     _ => {
+  =>         emit a - b;
+  =>     }
+  => }
+match s { _ => { emit (a / b); } }
+  => match s {
+  =>     _ => {
+  =>         emit a / b;
+  =>     }
+  => }
+match s { _ => { emit (a < b); } }
+  => match s {
+  =>     _ => {
+  =>         emit a < b;
+  =>     }
+  => }
+match s { _ => { emit (a <= b); } }
+  => match s {
+  =>     _ => {
+  =>         emit a <= b;
+  =>     }
+  => }
+match s { _ => { emit (a == b); } }
+  => match s {
+  =>     _ => {
+  =>         emit a == b;
+  =>     }
+  => }
+match s { _ => { emit (a > b); } }
+  => match s {
+  =>     _ => {
+  =>         emit a > b;
+  =>     }
+  => }
+match s { _ => { emit (a >= b); } }
+  => match s {
+  =>     _ => {
+  =>         emit a >= b;
+  =>     }
+  => }
+match s { _ => { emit (a || b); } }
+  => match s {
+  =>     _ => {
+  =>         emit a || b;
+  =>     }
+  => }
+
+# BinaryExpr in match arm reject
+match s { _ => { reject (a != b); } }
+  => match s {
+  =>     _ => {
+  =>         reject a != b;
+  =>     }
+  => }
+match s { _ => { reject (a && b); } }
+  => match s {
+  =>     _ => {
+  =>         reject a && b;
+  =>     }
+  => }
+match s { _ => { reject (a * b); } }
+  => match s {
+  =>     _ => {
+  =>         reject a * b;
+  =>     }
+  => }
+match s { _ => { reject (a + b); } }
+  => match s {
+  =>     _ => {
+  =>         reject a + b;
+  =>     }
+  => }
+match s { _ => { reject (a - b); } }
+  => match s {
+  =>     _ => {
+  =>         reject a - b;
+  =>     }
+  => }
+match s { _ => { reject (a / b); } }
+  => match s {
+  =>     _ => {
+  =>         reject a / b;
+  =>     }
+  => }
+match s { _ => { reject (a < b); } }
+  => match s {
+  =>     _ => {
+  =>         reject a < b;
+  =>     }
+  => }
+match s { _ => { reject (a <= b); } }
+  => match s {
+  =>     _ => {
+  =>         reject a <= b;
+  =>     }
+  => }
+match s { _ => { reject (a == b); } }
+  => match s {
+  =>     _ => {
+  =>         reject a == b;
+  =>     }
+  => }
+match s { _ => { reject (a > b); } }
+  => match s {
+  =>     _ => {
+  =>         reject a > b;
+  =>     }
+  => }
+match s { _ => { reject (a >= b); } }
+  => match s {
+  =>     _ => {
+  =>         reject a >= b;
+  =>     }
+  => }
+match s { _ => { reject (a || b); } }
+  => match s {
+  =>     _ => {
+  =>         reject a || b;
+  =>     }
+  => }
+
+# BinaryExpr in match arm if condition
+match s { _ => { if ((a != b)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (a != b) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if ((a && b)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (a && b) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if ((a * b)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (a * b) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if ((a + b)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (a + b) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if ((a - b)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (a - b) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if ((a / b)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (a / b) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if ((a < b)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (a < b) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if ((a <= b)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (a <= b) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if ((a == b)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (a == b) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if ((a > b)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (a > b) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if ((a >= b)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (a >= b) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if ((a || b)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (a || b) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# BinaryExpr in match arm if then
+match s { _ => { if (c) { (a != b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             a != b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { (a && b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             a && b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { (a * b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             a * b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { (a + b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             a + b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { (a - b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             a - b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { (a / b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             a / b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { (a < b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             a < b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { (a <= b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             a <= b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { (a == b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             a == b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { (a > b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             a > b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { (a >= b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             a >= b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { (a || b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             a || b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# BinaryExpr in match arm if else
+match s { _ => { if (c) { 1; } else { (a != b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             a != b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { 1; } else { (a && b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             a && b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { 1; } else { (a * b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             a * b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { 1; } else { (a + b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             a + b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { 1; } else { (a - b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             a - b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { 1; } else { (a / b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             a / b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { 1; } else { (a < b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             a < b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { 1; } else { (a <= b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             a <= b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { 1; } else { (a == b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             a == b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { 1; } else { (a > b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             a > b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { 1; } else { (a >= b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             a >= b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { 1; } else { (a || b); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             a || b;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# BinaryExpr in comparison pattern operand
+match s { >= (a != b) => 1 }
+  => match s {
+  =>     >= (a != b) => 1
+  => }
+match s { >= (a && b) => 1 }
+  => match s {
+  =>     >= (a && b) => 1
+  => }
+match s { >= (a * b) => 1 }
+  => match s {
+  =>     >= (a * b) => 1
+  => }
+match s { >= (a + b) => 1 }
+  => match s {
+  =>     >= (a + b) => 1
+  => }
+match s { >= (a - b) => 1 }
+  => match s {
+  =>     >= (a - b) => 1
+  => }
+match s { >= (a / b) => 1 }
+  => match s {
+  =>     >= (a / b) => 1
+  => }
+match s { >= (a < b) => 1 }
+  => match s {
+  =>     >= (a < b) => 1
+  => }
+match s { >= (a <= b) => 1 }
+  => match s {
+  =>     >= (a <= b) => 1
+  => }
+match s { >= (a == b) => 1 }
+  => match s {
+  =>     >= (a == b) => 1
+  => }
+match s { >= (a > b) => 1 }
+  => match s {
+  =>     >= (a > b) => 1
+  => }
+match s { >= (a >= b) => 1 }
+  => match s {
+  =>     >= (a >= b) => 1
+  => }
+match s { >= (a || b) => 1 }
+  => match s {
+  =>     >= (a || b) => 1
   => }
 
 # BinaryExpr in member object
@@ -1453,6 +2265,56 @@ Some((a >= b))
   => Some(a >= b)
 Some((a || b))
   => Some(a || b)
+
+# BinaryExpr in table row pattern
+table (p) { ((a != b)) => 1 }
+  => table (p) {
+  =>     (a != b) => 1
+  => }
+table (p) { ((a && b)) => 1 }
+  => table (p) {
+  =>     (a && b) => 1
+  => }
+table (p) { ((a * b)) => 1 }
+  => table (p) {
+  =>     (a * b) => 1
+  => }
+table (p) { ((a + b)) => 1 }
+  => table (p) {
+  =>     (a + b) => 1
+  => }
+table (p) { ((a - b)) => 1 }
+  => table (p) {
+  =>     (a - b) => 1
+  => }
+table (p) { ((a / b)) => 1 }
+  => table (p) {
+  =>     (a / b) => 1
+  => }
+table (p) { ((a < b)) => 1 }
+  => table (p) {
+  =>     (a < b) => 1
+  => }
+table (p) { ((a <= b)) => 1 }
+  => table (p) {
+  =>     (a <= b) => 1
+  => }
+table (p) { ((a == b)) => 1 }
+  => table (p) {
+  =>     (a == b) => 1
+  => }
+table (p) { ((a > b)) => 1 }
+  => table (p) {
+  =>     (a > b) => 1
+  => }
+table (p) { ((a >= b)) => 1 }
+  => table (p) {
+  =>     (a >= b) => 1
+  => }
+table (p) { ((a || b)) => 1 }
+  => table (p) {
+  =>     (a || b) => 1
+  => }
 
 # BinaryExpr in table row result
 table (p) { (_) => (a != b) }
@@ -1736,10 +2598,96 @@ match (f(1)) { _ => 1 }
   =>     _ => 1
   => }
 
+# CallExpr in match arm pattern
+match s { (f(1)) => 1 }
+  => match s {
+  =>     f(1) => 1
+  => }
+
+# CallExpr in match arm guard
+match s { _ when (f(1)) => 1 }
+  => match s {
+  =>     _ when f(1) => 1
+  => }
+
 # CallExpr in match arm body
 match s { _ => (f(1)) }
   => match s {
   =>     _ => f(1)
+  => }
+
+# CallExpr in match arm return
+match s { _ => { return (f(1)); } }
+  => match s {
+  =>     _ => {
+  =>         return f(1);
+  =>     }
+  => }
+
+# CallExpr in match arm let
+match s { _ => { let x = (f(1)); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = f(1);
+  =>         x;
+  =>     }
+  => }
+
+# CallExpr in match arm emit
+match s { _ => { emit (f(1)); } }
+  => match s {
+  =>     _ => {
+  =>         emit f(1);
+  =>     }
+  => }
+
+# CallExpr in match arm reject
+match s { _ => { reject (f(1)); } }
+  => match s {
+  =>     _ => {
+  =>         reject f(1);
+  =>     }
+  => }
+
+# CallExpr in match arm if condition
+match s { _ => { if ((f(1))) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (f(1)) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# CallExpr in match arm if then
+match s { _ => { if (c) { (f(1)); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             f(1);
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# CallExpr in match arm if else
+match s { _ => { if (c) { 1; } else { (f(1)); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             f(1);
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# CallExpr in comparison pattern operand
+match s { >= (f(1)) => 1 }
+  => match s {
+  =>     >= (f(1)) => 1
   => }
 
 # CallExpr in member object
@@ -1757,6 +2705,12 @@ a / (f(1)) rounded HalfUp by 0.05
 # CallExpr in Some value
 Some((f(1)))
   => Some(f(1))
+
+# CallExpr in table row pattern
+table (p) { ((f(1))) => 1 }
+  => table (p) {
+  =>     (f(1)) => 1
+  => }
 
 # CallExpr in table row result
 table (p) { (_) => (f(1)) }
@@ -1930,10 +2884,96 @@ match (Box { W: 1 }) { _ => 1 }
   =>     _ => 1
   => }
 
+# ConstructExpr in match arm pattern
+match s { (Box { W: 1 }) => 1 }
+  => match s {
+  =>     Box { W: 1 } => 1
+  => }
+
+# ConstructExpr in match arm guard
+match s { _ when (Box { W: 1 }) => 1 }
+  => match s {
+  =>     _ when Box { W: 1 } => 1
+  => }
+
 # ConstructExpr in match arm body
 match s { _ => (Box { W: 1 }) }
   => match s {
   =>     _ => Box { W: 1 }
+  => }
+
+# ConstructExpr in match arm return
+match s { _ => { return (Box { W: 1 }); } }
+  => match s {
+  =>     _ => {
+  =>         return Box { W: 1 };
+  =>     }
+  => }
+
+# ConstructExpr in match arm let
+match s { _ => { let x = (Box { W: 1 }); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = Box { W: 1 };
+  =>         x;
+  =>     }
+  => }
+
+# ConstructExpr in match arm emit
+match s { _ => { emit (Box { W: 1 }); } }
+  => match s {
+  =>     _ => {
+  =>         emit Box { W: 1 };
+  =>     }
+  => }
+
+# ConstructExpr in match arm reject
+match s { _ => { reject (Box { W: 1 }); } }
+  => match s {
+  =>     _ => {
+  =>         reject Box { W: 1 };
+  =>     }
+  => }
+
+# ConstructExpr in match arm if condition
+match s { _ => { if ((Box { W: 1 })) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (Box { W: 1 }) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# ConstructExpr in match arm if then
+match s { _ => { if (c) { (Box { W: 1 }); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             Box { W: 1 };
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# ConstructExpr in match arm if else
+match s { _ => { if (c) { 1; } else { (Box { W: 1 }); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             Box { W: 1 };
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# ConstructExpr in comparison pattern operand
+match s { >= (Box { W: 1 }) => 1 }
+  => match s {
+  =>     >= Box { W: 1 } => 1
   => }
 
 # ConstructExpr in member object
@@ -1951,6 +2991,12 @@ a / (Box { W: 1 }) rounded HalfUp by 0.05
 # ConstructExpr in Some value
 Some((Box { W: 1 }))
   => Some(Box { W: 1 })
+
+# ConstructExpr in table row pattern
+table (p) { ((Box { W: 1 })) => 1 }
+  => table (p) {
+  =>     (Box { W: 1 }) => 1
+  => }
 
 # ConstructExpr in table row result
 table (p) { (_) => (Box { W: 1 }) }
@@ -2132,10 +3178,96 @@ match (a) { _ => 1 }
   =>     _ => 1
   => }
 
+# IdentifierExpr in match arm pattern
+match s { (a) => 1 }
+  => match s {
+  =>     a => 1
+  => }
+
+# IdentifierExpr in match arm guard
+match s { _ when (a) => 1 }
+  => match s {
+  =>     _ when a => 1
+  => }
+
 # IdentifierExpr in match arm body
 match s { _ => (a) }
   => match s {
   =>     _ => a
+  => }
+
+# IdentifierExpr in match arm return
+match s { _ => { return (a); } }
+  => match s {
+  =>     _ => {
+  =>         return a;
+  =>     }
+  => }
+
+# IdentifierExpr in match arm let
+match s { _ => { let x = (a); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = a;
+  =>         x;
+  =>     }
+  => }
+
+# IdentifierExpr in match arm emit
+match s { _ => { emit (a); } }
+  => match s {
+  =>     _ => {
+  =>         emit a;
+  =>     }
+  => }
+
+# IdentifierExpr in match arm reject
+match s { _ => { reject (a); } }
+  => match s {
+  =>     _ => {
+  =>         reject a;
+  =>     }
+  => }
+
+# IdentifierExpr in match arm if condition
+match s { _ => { if ((a)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (a) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# IdentifierExpr in match arm if then
+match s { _ => { if (c) { (a); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             a;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# IdentifierExpr in match arm if else
+match s { _ => { if (c) { 1; } else { (a); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             a;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# IdentifierExpr in comparison pattern operand
+match s { >= (a) => 1 }
+  => match s {
+  =>     >= a => 1
   => }
 
 # IdentifierExpr in member object
@@ -2153,6 +3285,12 @@ a / (a) rounded HalfUp by 0.05
 # IdentifierExpr in Some value
 Some((a))
   => Some(a)
+
+# IdentifierExpr in table row pattern
+table (p) { ((a)) => 1 }
+  => table (p) {
+  =>     (a) => 1
+  => }
 
 # IdentifierExpr in table row result
 table (p) { (_) => (a) }
@@ -2326,10 +3464,96 @@ match (if (c) { a } else { b }) { _ => 1 }
   =>     _ => 1
   => }
 
+# IfExpr in match arm pattern
+match s { (if (c) { a } else { b }) => 1 }
+  => match s {
+  =>     if (c) { a } else { b } => 1
+  => }
+
+# IfExpr in match arm guard
+match s { _ when (if (c) { a } else { b }) => 1 }
+  => match s {
+  =>     _ when if (c) { a } else { b } => 1
+  => }
+
 # IfExpr in match arm body
 match s { _ => (if (c) { a } else { b }) }
   => match s {
   =>     _ => if (c) { a } else { b }
+  => }
+
+# IfExpr in match arm return
+match s { _ => { return (if (c) { a } else { b }); } }
+  => match s {
+  =>     _ => {
+  =>         return if (c) { a } else { b };
+  =>     }
+  => }
+
+# IfExpr in match arm let
+match s { _ => { let x = (if (c) { a } else { b }); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = if (c) { a } else { b };
+  =>         x;
+  =>     }
+  => }
+
+# IfExpr in match arm emit
+match s { _ => { emit (if (c) { a } else { b }); } }
+  => match s {
+  =>     _ => {
+  =>         emit if (c) { a } else { b };
+  =>     }
+  => }
+
+# IfExpr in match arm reject
+match s { _ => { reject (if (c) { a } else { b }); } }
+  => match s {
+  =>     _ => {
+  =>         reject if (c) { a } else { b };
+  =>     }
+  => }
+
+# IfExpr in match arm if condition
+match s { _ => { if ((if (c) { a } else { b })) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (if (c) { a } else { b }) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# IfExpr in match arm if then
+match s { _ => { if (c) { (if (c) { a } else { b }); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             if (c) { a } else { b };
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# IfExpr in match arm if else
+match s { _ => { if (c) { 1; } else { (if (c) { a } else { b }); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             if (c) { a } else { b };
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# IfExpr in comparison pattern operand
+match s { >= (if (c) { a } else { b }) => 1 }
+  => match s {
+  =>     >= (if (c) { a } else { b }) => 1
   => }
 
 # IfExpr in member object
@@ -2347,6 +3571,12 @@ a / (if (c) { a } else { b }) rounded HalfUp by 0.05
 # IfExpr in Some value
 Some((if (c) { a } else { b }))
   => Some(if (c) { a } else { b })
+
+# IfExpr in table row pattern
+table (p) { ((if (c) { a } else { b })) => 1 }
+  => table (p) {
+  =>     (if (c) { a } else { b }) => 1
+  => }
 
 # IfExpr in table row result
 table (p) { (_) => (if (c) { a } else { b }) }
@@ -2520,10 +3750,96 @@ match (a[0]) { _ => 1 }
   =>     _ => 1
   => }
 
+# IndexExpr in match arm pattern
+match s { (a[0]) => 1 }
+  => match s {
+  =>     a[0] => 1
+  => }
+
+# IndexExpr in match arm guard
+match s { _ when (a[0]) => 1 }
+  => match s {
+  =>     _ when a[0] => 1
+  => }
+
 # IndexExpr in match arm body
 match s { _ => (a[0]) }
   => match s {
   =>     _ => a[0]
+  => }
+
+# IndexExpr in match arm return
+match s { _ => { return (a[0]); } }
+  => match s {
+  =>     _ => {
+  =>         return a[0];
+  =>     }
+  => }
+
+# IndexExpr in match arm let
+match s { _ => { let x = (a[0]); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = a[0];
+  =>         x;
+  =>     }
+  => }
+
+# IndexExpr in match arm emit
+match s { _ => { emit (a[0]); } }
+  => match s {
+  =>     _ => {
+  =>         emit a[0];
+  =>     }
+  => }
+
+# IndexExpr in match arm reject
+match s { _ => { reject (a[0]); } }
+  => match s {
+  =>     _ => {
+  =>         reject a[0];
+  =>     }
+  => }
+
+# IndexExpr in match arm if condition
+match s { _ => { if ((a[0])) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (a[0]) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# IndexExpr in match arm if then
+match s { _ => { if (c) { (a[0]); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             a[0];
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# IndexExpr in match arm if else
+match s { _ => { if (c) { 1; } else { (a[0]); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             a[0];
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# IndexExpr in comparison pattern operand
+match s { >= (a[0]) => 1 }
+  => match s {
+  =>     >= (a[0]) => 1
   => }
 
 # IndexExpr in member object
@@ -2541,6 +3857,12 @@ a / (a[0]) rounded HalfUp by 0.05
 # IndexExpr in Some value
 Some((a[0]))
   => Some(a[0])
+
+# IndexExpr in table row pattern
+table (p) { ((a[0])) => 1 }
+  => table (p) {
+  =>     (a[0]) => 1
+  => }
 
 # IndexExpr in table row result
 table (p) { (_) => (a[0]) }
@@ -2718,10 +4040,96 @@ match (it) { _ => 1 }
   =>     _ => 1
   => }
 
+# ItExpr in match arm pattern
+match s { (it) => 1 }
+  => match s {
+  =>     it => 1
+  => }
+
+# ItExpr in match arm guard
+match s { _ when (it) => 1 }
+  => match s {
+  =>     _ when it => 1
+  => }
+
 # ItExpr in match arm body
 match s { _ => (it) }
   => match s {
   =>     _ => it
+  => }
+
+# ItExpr in match arm return
+match s { _ => { return (it); } }
+  => match s {
+  =>     _ => {
+  =>         return it;
+  =>     }
+  => }
+
+# ItExpr in match arm let
+match s { _ => { let x = (it); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = it;
+  =>         x;
+  =>     }
+  => }
+
+# ItExpr in match arm emit
+match s { _ => { emit (it); } }
+  => match s {
+  =>     _ => {
+  =>         emit it;
+  =>     }
+  => }
+
+# ItExpr in match arm reject
+match s { _ => { reject (it); } }
+  => match s {
+  =>     _ => {
+  =>         reject it;
+  =>     }
+  => }
+
+# ItExpr in match arm if condition
+match s { _ => { if ((it)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (it) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# ItExpr in match arm if then
+match s { _ => { if (c) { (it); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             it;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# ItExpr in match arm if else
+match s { _ => { if (c) { 1; } else { (it); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             it;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# ItExpr in comparison pattern operand
+match s { >= (it) => 1 }
+  => match s {
+  =>     >= (it) => 1
   => }
 
 # ItExpr in member object
@@ -2739,6 +4147,12 @@ a / (it) rounded HalfUp by 0.05
 # ItExpr in Some value
 Some((it))
   => Some(it)
+
+# ItExpr in table row pattern
+table (p) { ((it)) => 1 }
+  => table (p) {
+  =>     (it) => 1
+  => }
 
 # ItExpr in table row result
 table (p) { (_) => (it) }
@@ -2920,10 +4334,96 @@ match ([1]) { _ => 1 }
   =>     _ => 1
   => }
 
+# ListExpr in match arm pattern
+match s { ([1]) => 1 }
+  => match s {
+  =>     [1] => 1
+  => }
+
+# ListExpr in match arm guard
+match s { _ when ([1]) => 1 }
+  => match s {
+  =>     _ when [1] => 1
+  => }
+
 # ListExpr in match arm body
 match s { _ => ([1]) }
   => match s {
   =>     _ => [1]
+  => }
+
+# ListExpr in match arm return
+match s { _ => { return ([1]); } }
+  => match s {
+  =>     _ => {
+  =>         return [1];
+  =>     }
+  => }
+
+# ListExpr in match arm let
+match s { _ => { let x = ([1]); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = [1];
+  =>         x;
+  =>     }
+  => }
+
+# ListExpr in match arm emit
+match s { _ => { emit ([1]); } }
+  => match s {
+  =>     _ => {
+  =>         emit [1];
+  =>     }
+  => }
+
+# ListExpr in match arm reject
+match s { _ => { reject ([1]); } }
+  => match s {
+  =>     _ => {
+  =>         reject [1];
+  =>     }
+  => }
+
+# ListExpr in match arm if condition
+match s { _ => { if (([1])) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if ([1]) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# ListExpr in match arm if then
+match s { _ => { if (c) { ([1]); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             [1];
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# ListExpr in match arm if else
+match s { _ => { if (c) { 1; } else { ([1]); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             [1];
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# ListExpr in comparison pattern operand
+match s { >= ([1]) => 1 }
+  => match s {
+  =>     >= ([1]) => 1
   => }
 
 # ListExpr in member object
@@ -2941,6 +4441,12 @@ a / ([1]) rounded HalfUp by 0.05
 # ListExpr in Some value
 Some(([1]))
   => Some([1])
+
+# ListExpr in table row pattern
+table (p) { (([1])) => 1 }
+  => table (p) {
+  =>     ([1]) => 1
+  => }
 
 # ListExpr in table row result
 table (p) { (_) => ([1]) }
@@ -3114,10 +4620,96 @@ match (1) { _ => 1 }
   =>     _ => 1
   => }
 
+# LiteralExpr in match arm pattern
+match s { (1) => 1 }
+  => match s {
+  =>     1 => 1
+  => }
+
+# LiteralExpr in match arm guard
+match s { _ when (1) => 1 }
+  => match s {
+  =>     _ when 1 => 1
+  => }
+
 # LiteralExpr in match arm body
 match s { _ => (1) }
   => match s {
   =>     _ => 1
+  => }
+
+# LiteralExpr in match arm return
+match s { _ => { return (1); } }
+  => match s {
+  =>     _ => {
+  =>         return 1;
+  =>     }
+  => }
+
+# LiteralExpr in match arm let
+match s { _ => { let x = (1); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = 1;
+  =>         x;
+  =>     }
+  => }
+
+# LiteralExpr in match arm emit
+match s { _ => { emit (1); } }
+  => match s {
+  =>     _ => {
+  =>         emit 1;
+  =>     }
+  => }
+
+# LiteralExpr in match arm reject
+match s { _ => { reject (1); } }
+  => match s {
+  =>     _ => {
+  =>         reject 1;
+  =>     }
+  => }
+
+# LiteralExpr in match arm if condition
+match s { _ => { if ((1)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (1) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# LiteralExpr in match arm if then
+match s { _ => { if (c) { (1); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# LiteralExpr in match arm if else
+match s { _ => { if (c) { 1; } else { (1); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# LiteralExpr in comparison pattern operand
+match s { >= (1) => 1 }
+  => match s {
+  =>     >= 1 => 1
   => }
 
 # LiteralExpr in member object
@@ -3135,6 +4727,12 @@ a / (1) rounded HalfUp by 0.05
 # LiteralExpr in Some value
 Some((1))
   => Some(1)
+
+# LiteralExpr in table row pattern
+table (p) { ((1)) => 1 }
+  => table (p) {
+  =>     (1) => 1
+  => }
 
 # LiteralExpr in table row result
 table (p) { (_) => (1) }
@@ -3392,12 +4990,118 @@ match (match s { _ => 1 }) { _ => 1 }
   =>     _ => 1
   => }
 
+# MatchExpr in match arm pattern
+match s { (match s { _ => 1 }) => 1 }
+  => match s {
+  =>     match s {
+  =>         _ => 1
+  =>     } => 1
+  => }
+
+# MatchExpr in match arm guard
+match s { _ when (match s { _ => 1 }) => 1 }
+  => match s {
+  =>     _ when match s {
+  =>         _ => 1
+  =>     } => 1
+  => }
+
 # MatchExpr in match arm body
 match s { _ => (match s { _ => 1 }) }
   => match s {
   =>     _ => match s {
   =>         _ => 1
   =>     }
+  => }
+
+# MatchExpr in match arm return
+match s { _ => { return (match s { _ => 1 }); } }
+  => match s {
+  =>     _ => {
+  =>         return match s {
+  =>             _ => 1
+  =>         };
+  =>     }
+  => }
+
+# MatchExpr in match arm let
+match s { _ => { let x = (match s { _ => 1 }); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = match s {
+  =>             _ => 1
+  =>         };
+  =>         x;
+  =>     }
+  => }
+
+# MatchExpr in match arm emit
+match s { _ => { emit (match s { _ => 1 }); } }
+  => match s {
+  =>     _ => {
+  =>         emit match s {
+  =>             _ => 1
+  =>         };
+  =>     }
+  => }
+
+# MatchExpr in match arm reject
+match s { _ => { reject (match s { _ => 1 }); } }
+  => match s {
+  =>     _ => {
+  =>         reject match s {
+  =>             _ => 1
+  =>         };
+  =>     }
+  => }
+
+# MatchExpr in match arm if condition
+match s { _ => { if ((match s { _ => 1 })) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (match s {
+  =>             _ => 1
+  =>         }) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# MatchExpr in match arm if then
+match s { _ => { if (c) { (match s { _ => 1 }); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             match s {
+  =>                 _ => 1
+  =>             };
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# MatchExpr in match arm if else
+match s { _ => { if (c) { 1; } else { (match s { _ => 1 }); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             match s {
+  =>                 _ => 1
+  =>             };
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# MatchExpr in comparison pattern operand
+match s { >= (match s { _ => 1 }) => 1 }
+  => match s {
+  =>     >= (match s {
+  =>         _ => 1
+  =>     }) => 1
   => }
 
 # MatchExpr in member object
@@ -3423,6 +5127,14 @@ Some((match s { _ => 1 }))
   => Some(match s {
   =>     _ => 1
   => })
+
+# MatchExpr in table row pattern
+table (p) { ((match s { _ => 1 })) => 1 }
+  => table (p) {
+  =>     (match s {
+  =>         _ => 1
+  =>     }) => 1
+  => }
 
 # MatchExpr in table row result
 table (p) { (_) => (match s { _ => 1 }) }
@@ -3604,10 +5316,96 @@ match (a.M) { _ => 1 }
   =>     _ => 1
   => }
 
+# MemberAccessExpr in match arm pattern
+match s { (a.M) => 1 }
+  => match s {
+  =>     a.M => 1
+  => }
+
+# MemberAccessExpr in match arm guard
+match s { _ when (a.M) => 1 }
+  => match s {
+  =>     _ when a.M => 1
+  => }
+
 # MemberAccessExpr in match arm body
 match s { _ => (a.M) }
   => match s {
   =>     _ => a.M
+  => }
+
+# MemberAccessExpr in match arm return
+match s { _ => { return (a.M); } }
+  => match s {
+  =>     _ => {
+  =>         return a.M;
+  =>     }
+  => }
+
+# MemberAccessExpr in match arm let
+match s { _ => { let x = (a.M); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = a.M;
+  =>         x;
+  =>     }
+  => }
+
+# MemberAccessExpr in match arm emit
+match s { _ => { emit (a.M); } }
+  => match s {
+  =>     _ => {
+  =>         emit a.M;
+  =>     }
+  => }
+
+# MemberAccessExpr in match arm reject
+match s { _ => { reject (a.M); } }
+  => match s {
+  =>     _ => {
+  =>         reject a.M;
+  =>     }
+  => }
+
+# MemberAccessExpr in match arm if condition
+match s { _ => { if ((a.M)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (a.M) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# MemberAccessExpr in match arm if then
+match s { _ => { if (c) { (a.M); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             a.M;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# MemberAccessExpr in match arm if else
+match s { _ => { if (c) { 1; } else { (a.M); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             a.M;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# MemberAccessExpr in comparison pattern operand
+match s { >= (a.M) => 1 }
+  => match s {
+  =>     >= (a.M) => 1
   => }
 
 # MemberAccessExpr in member object
@@ -3625,6 +5423,12 @@ a / (a.M) rounded HalfUp by 0.05
 # MemberAccessExpr in Some value
 Some((a.M))
   => Some(a.M)
+
+# MemberAccessExpr in table row pattern
+table (p) { ((a.M)) => 1 }
+  => table (p) {
+  =>     (a.M) => 1
+  => }
 
 # MemberAccessExpr in table row result
 table (p) { (_) => (a.M) }
@@ -3798,10 +5602,96 @@ match (None) { _ => 1 }
   =>     _ => 1
   => }
 
+# NoneExpr in match arm pattern
+match s { (None) => 1 }
+  => match s {
+  =>     None => 1
+  => }
+
+# NoneExpr in match arm guard
+match s { _ when (None) => 1 }
+  => match s {
+  =>     _ when None => 1
+  => }
+
 # NoneExpr in match arm body
 match s { _ => (None) }
   => match s {
   =>     _ => None
+  => }
+
+# NoneExpr in match arm return
+match s { _ => { return (None); } }
+  => match s {
+  =>     _ => {
+  =>         return None;
+  =>     }
+  => }
+
+# NoneExpr in match arm let
+match s { _ => { let x = (None); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = None;
+  =>         x;
+  =>     }
+  => }
+
+# NoneExpr in match arm emit
+match s { _ => { emit (None); } }
+  => match s {
+  =>     _ => {
+  =>         emit None;
+  =>     }
+  => }
+
+# NoneExpr in match arm reject
+match s { _ => { reject (None); } }
+  => match s {
+  =>     _ => {
+  =>         reject None;
+  =>     }
+  => }
+
+# NoneExpr in match arm if condition
+match s { _ => { if ((None)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (None) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# NoneExpr in match arm if then
+match s { _ => { if (c) { (None); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             None;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# NoneExpr in match arm if else
+match s { _ => { if (c) { 1; } else { (None); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             None;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# NoneExpr in comparison pattern operand
+match s { >= (None) => 1 }
+  => match s {
+  =>     >= (None) => 1
   => }
 
 # NoneExpr in member object
@@ -3819,6 +5709,12 @@ a / (None) rounded HalfUp by 0.05
 # NoneExpr in Some value
 Some((None))
   => Some(None)
+
+# NoneExpr in table row pattern
+table (p) { ((None)) => 1 }
+  => table (p) {
+  =>     (None) => 1
+  => }
 
 # NoneExpr in table row result
 table (p) { (_) => (None) }
@@ -3992,10 +5888,96 @@ match (S.X) { _ => 1 }
   =>     _ => 1
   => }
 
+# QualifiedIdentifierExpr in match arm pattern
+match s { (S.X) => 1 }
+  => match s {
+  =>     S.X => 1
+  => }
+
+# QualifiedIdentifierExpr in match arm guard
+match s { _ when (S.X) => 1 }
+  => match s {
+  =>     _ when S.X => 1
+  => }
+
 # QualifiedIdentifierExpr in match arm body
 match s { _ => (S.X) }
   => match s {
   =>     _ => S.X
+  => }
+
+# QualifiedIdentifierExpr in match arm return
+match s { _ => { return (S.X); } }
+  => match s {
+  =>     _ => {
+  =>         return S.X;
+  =>     }
+  => }
+
+# QualifiedIdentifierExpr in match arm let
+match s { _ => { let x = (S.X); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = S.X;
+  =>         x;
+  =>     }
+  => }
+
+# QualifiedIdentifierExpr in match arm emit
+match s { _ => { emit (S.X); } }
+  => match s {
+  =>     _ => {
+  =>         emit S.X;
+  =>     }
+  => }
+
+# QualifiedIdentifierExpr in match arm reject
+match s { _ => { reject (S.X); } }
+  => match s {
+  =>     _ => {
+  =>         reject S.X;
+  =>     }
+  => }
+
+# QualifiedIdentifierExpr in match arm if condition
+match s { _ => { if ((S.X)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (S.X) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# QualifiedIdentifierExpr in match arm if then
+match s { _ => { if (c) { (S.X); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             S.X;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# QualifiedIdentifierExpr in match arm if else
+match s { _ => { if (c) { 1; } else { (S.X); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             S.X;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# QualifiedIdentifierExpr in comparison pattern operand
+match s { >= (S.X) => 1 }
+  => match s {
+  =>     >= S.X => 1
   => }
 
 # QualifiedIdentifierExpr in member object
@@ -4013,6 +5995,12 @@ a / (S.X) rounded HalfUp by 0.05
 # QualifiedIdentifierExpr in Some value
 Some((S.X))
   => Some(S.X)
+
+# QualifiedIdentifierExpr in table row pattern
+table (p) { ((S.X)) => 1 }
+  => table (p) {
+  =>     (S.X) => 1
+  => }
 
 # QualifiedIdentifierExpr in table row result
 table (p) { (_) => (S.X) }
@@ -4186,10 +6174,96 @@ match (a / b rounded HalfUp to 2) { _ => 1 }
   =>     _ => 1
   => }
 
+# RoundedDivisionExpr in match arm pattern
+match s { (a / b rounded HalfUp to 2) => 1 }
+  => match s {
+  =>     a / b rounded HalfUp to 2 => 1
+  => }
+
+# RoundedDivisionExpr in match arm guard
+match s { _ when (a / b rounded HalfUp to 2) => 1 }
+  => match s {
+  =>     _ when a / b rounded HalfUp to 2 => 1
+  => }
+
 # RoundedDivisionExpr in match arm body
 match s { _ => (a / b rounded HalfUp to 2) }
   => match s {
   =>     _ => a / b rounded HalfUp to 2
+  => }
+
+# RoundedDivisionExpr in match arm return
+match s { _ => { return (a / b rounded HalfUp to 2); } }
+  => match s {
+  =>     _ => {
+  =>         return a / b rounded HalfUp to 2;
+  =>     }
+  => }
+
+# RoundedDivisionExpr in match arm let
+match s { _ => { let x = (a / b rounded HalfUp to 2); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = a / b rounded HalfUp to 2;
+  =>         x;
+  =>     }
+  => }
+
+# RoundedDivisionExpr in match arm emit
+match s { _ => { emit (a / b rounded HalfUp to 2); } }
+  => match s {
+  =>     _ => {
+  =>         emit a / b rounded HalfUp to 2;
+  =>     }
+  => }
+
+# RoundedDivisionExpr in match arm reject
+match s { _ => { reject (a / b rounded HalfUp to 2); } }
+  => match s {
+  =>     _ => {
+  =>         reject a / b rounded HalfUp to 2;
+  =>     }
+  => }
+
+# RoundedDivisionExpr in match arm if condition
+match s { _ => { if ((a / b rounded HalfUp to 2)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (a / b rounded HalfUp to 2) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# RoundedDivisionExpr in match arm if then
+match s { _ => { if (c) { (a / b rounded HalfUp to 2); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             a / b rounded HalfUp to 2;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# RoundedDivisionExpr in match arm if else
+match s { _ => { if (c) { 1; } else { (a / b rounded HalfUp to 2); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             a / b rounded HalfUp to 2;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# RoundedDivisionExpr in comparison pattern operand
+match s { >= (a / b rounded HalfUp to 2) => 1 }
+  => match s {
+  =>     >= (a / b rounded HalfUp to 2) => 1
   => }
 
 # RoundedDivisionExpr in member object
@@ -4207,6 +6281,12 @@ a / (a / b rounded HalfUp to 2) rounded HalfUp by 0.05
 # RoundedDivisionExpr in Some value
 Some((a / b rounded HalfUp to 2))
   => Some(a / b rounded HalfUp to 2)
+
+# RoundedDivisionExpr in table row pattern
+table (p) { ((a / b rounded HalfUp to 2)) => 1 }
+  => table (p) {
+  =>     (a / b rounded HalfUp to 2) => 1
+  => }
 
 # RoundedDivisionExpr in table row result
 table (p) { (_) => (a / b rounded HalfUp to 2) }
@@ -4380,10 +6460,96 @@ match (Some(1)) { _ => 1 }
   =>     _ => 1
   => }
 
+# SomeExpr in match arm pattern
+match s { (Some(1)) => 1 }
+  => match s {
+  =>     Some(1) => 1
+  => }
+
+# SomeExpr in match arm guard
+match s { _ when (Some(1)) => 1 }
+  => match s {
+  =>     _ when Some(1) => 1
+  => }
+
 # SomeExpr in match arm body
 match s { _ => (Some(1)) }
   => match s {
   =>     _ => Some(1)
+  => }
+
+# SomeExpr in match arm return
+match s { _ => { return (Some(1)); } }
+  => match s {
+  =>     _ => {
+  =>         return Some(1);
+  =>     }
+  => }
+
+# SomeExpr in match arm let
+match s { _ => { let x = (Some(1)); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = Some(1);
+  =>         x;
+  =>     }
+  => }
+
+# SomeExpr in match arm emit
+match s { _ => { emit (Some(1)); } }
+  => match s {
+  =>     _ => {
+  =>         emit Some(1);
+  =>     }
+  => }
+
+# SomeExpr in match arm reject
+match s { _ => { reject (Some(1)); } }
+  => match s {
+  =>     _ => {
+  =>         reject Some(1);
+  =>     }
+  => }
+
+# SomeExpr in match arm if condition
+match s { _ => { if ((Some(1))) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (Some(1)) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# SomeExpr in match arm if then
+match s { _ => { if (c) { (Some(1)); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             Some(1);
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# SomeExpr in match arm if else
+match s { _ => { if (c) { 1; } else { (Some(1)); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             Some(1);
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# SomeExpr in comparison pattern operand
+match s { >= (Some(1)) => 1 }
+  => match s {
+  =>     >= (Some(1)) => 1
   => }
 
 # SomeExpr in member object
@@ -4401,6 +6567,12 @@ a / (Some(1)) rounded HalfUp by 0.05
 # SomeExpr in Some value
 Some((Some(1)))
   => Some(Some(1))
+
+# SomeExpr in table row pattern
+table (p) { ((Some(1))) => 1 }
+  => table (p) {
+  =>     (Some(1)) => 1
+  => }
 
 # SomeExpr in table row result
 table (p) { (_) => (Some(1)) }
@@ -4658,12 +6830,118 @@ match (table (p) { (_) => 1 }) { _ => 1 }
   =>     _ => 1
   => }
 
+# TableExpr in match arm pattern
+match s { (table (p) { (_) => 1 }) => 1 }
+  => match s {
+  =>     table (p) {
+  =>         (_) => 1
+  =>     } => 1
+  => }
+
+# TableExpr in match arm guard
+match s { _ when (table (p) { (_) => 1 }) => 1 }
+  => match s {
+  =>     _ when table (p) {
+  =>         (_) => 1
+  =>     } => 1
+  => }
+
 # TableExpr in match arm body
 match s { _ => (table (p) { (_) => 1 }) }
   => match s {
   =>     _ => table (p) {
   =>         (_) => 1
   =>     }
+  => }
+
+# TableExpr in match arm return
+match s { _ => { return (table (p) { (_) => 1 }); } }
+  => match s {
+  =>     _ => {
+  =>         return table (p) {
+  =>             (_) => 1
+  =>         };
+  =>     }
+  => }
+
+# TableExpr in match arm let
+match s { _ => { let x = (table (p) { (_) => 1 }); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = table (p) {
+  =>             (_) => 1
+  =>         };
+  =>         x;
+  =>     }
+  => }
+
+# TableExpr in match arm emit
+match s { _ => { emit (table (p) { (_) => 1 }); } }
+  => match s {
+  =>     _ => {
+  =>         emit table (p) {
+  =>             (_) => 1
+  =>         };
+  =>     }
+  => }
+
+# TableExpr in match arm reject
+match s { _ => { reject (table (p) { (_) => 1 }); } }
+  => match s {
+  =>     _ => {
+  =>         reject table (p) {
+  =>             (_) => 1
+  =>         };
+  =>     }
+  => }
+
+# TableExpr in match arm if condition
+match s { _ => { if ((table (p) { (_) => 1 })) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (table (p) {
+  =>             (_) => 1
+  =>         }) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# TableExpr in match arm if then
+match s { _ => { if (c) { (table (p) { (_) => 1 }); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             table (p) {
+  =>                 (_) => 1
+  =>             };
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# TableExpr in match arm if else
+match s { _ => { if (c) { 1; } else { (table (p) { (_) => 1 }); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             table (p) {
+  =>                 (_) => 1
+  =>             };
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# TableExpr in comparison pattern operand
+match s { >= (table (p) { (_) => 1 }) => 1 }
+  => match s {
+  =>     >= (table (p) {
+  =>         (_) => 1
+  =>     }) => 1
   => }
 
 # TableExpr in member object
@@ -4689,6 +6967,14 @@ Some((table (p) { (_) => 1 }))
   => Some(table (p) {
   =>     (_) => 1
   => })
+
+# TableExpr in table row pattern
+table (p) { ((table (p) { (_) => 1 })) => 1 }
+  => table (p) {
+  =>     (table (p) {
+  =>         (_) => 1
+  =>     }) => 1
+  => }
 
 # TableExpr in table row result
 table (p) { (_) => (table (p) { (_) => 1 }) }
@@ -4948,6 +7234,26 @@ match (!flag) { _ => 1 }
   =>     _ => 1
   => }
 
+# UnaryExpr in match arm pattern
+match s { (-a) => 1 }
+  => match s {
+  =>     -a => 1
+  => }
+match s { (!flag) => 1 }
+  => match s {
+  =>     !flag => 1
+  => }
+
+# UnaryExpr in match arm guard
+match s { _ when (-a) => 1 }
+  => match s {
+  =>     _ when -a => 1
+  => }
+match s { _ when (!flag) => 1 }
+  => match s {
+  =>     _ when !flag => 1
+  => }
+
 # UnaryExpr in match arm body
 match s { _ => (-a) }
   => match s {
@@ -4956,6 +7262,138 @@ match s { _ => (-a) }
 match s { _ => (!flag) }
   => match s {
   =>     _ => !flag
+  => }
+
+# UnaryExpr in match arm return
+match s { _ => { return (-a); } }
+  => match s {
+  =>     _ => {
+  =>         return -a;
+  =>     }
+  => }
+match s { _ => { return (!flag); } }
+  => match s {
+  =>     _ => {
+  =>         return !flag;
+  =>     }
+  => }
+
+# UnaryExpr in match arm let
+match s { _ => { let x = (-a); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = -a;
+  =>         x;
+  =>     }
+  => }
+match s { _ => { let x = (!flag); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = !flag;
+  =>         x;
+  =>     }
+  => }
+
+# UnaryExpr in match arm emit
+match s { _ => { emit (-a); } }
+  => match s {
+  =>     _ => {
+  =>         emit -a;
+  =>     }
+  => }
+match s { _ => { emit (!flag); } }
+  => match s {
+  =>     _ => {
+  =>         emit !flag;
+  =>     }
+  => }
+
+# UnaryExpr in match arm reject
+match s { _ => { reject (-a); } }
+  => match s {
+  =>     _ => {
+  =>         reject -a;
+  =>     }
+  => }
+match s { _ => { reject (!flag); } }
+  => match s {
+  =>     _ => {
+  =>         reject !flag;
+  =>     }
+  => }
+
+# UnaryExpr in match arm if condition
+match s { _ => { if ((-a)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (-a) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if ((!flag)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (!flag) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# UnaryExpr in match arm if then
+match s { _ => { if (c) { (-a); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             -a;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { (!flag); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             !flag;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# UnaryExpr in match arm if else
+match s { _ => { if (c) { 1; } else { (-a); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             -a;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+match s { _ => { if (c) { 1; } else { (!flag); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             !flag;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# UnaryExpr in comparison pattern operand
+match s { >= (-a) => 1 }
+  => match s {
+  =>     >= (-a) => 1
+  => }
+match s { >= (!flag) => 1 }
+  => match s {
+  =>     >= (!flag) => 1
   => }
 
 # UnaryExpr in member object
@@ -4981,6 +7419,16 @@ Some((-a))
   => Some(-a)
 Some((!flag))
   => Some(!flag)
+
+# UnaryExpr in table row pattern
+table (p) { ((-a)) => 1 }
+  => table (p) {
+  =>     (-a) => 1
+  => }
+table (p) { ((!flag)) => 1 }
+  => table (p) {
+  =>     (!flag) => 1
+  => }
 
 # UnaryExpr in table row result
 table (p) { (_) => (-a) }
@@ -5164,10 +7612,96 @@ match (a with { X: 1 }) { _ => 1 }
   =>     _ => 1
   => }
 
+# WithExpr in match arm pattern
+match s { (a with { X: 1 }) => 1 }
+  => match s {
+  =>     a with { X: 1 } => 1
+  => }
+
+# WithExpr in match arm guard
+match s { _ when (a with { X: 1 }) => 1 }
+  => match s {
+  =>     _ when a with { X: 1 } => 1
+  => }
+
 # WithExpr in match arm body
 match s { _ => (a with { X: 1 }) }
   => match s {
   =>     _ => a with { X: 1 }
+  => }
+
+# WithExpr in match arm return
+match s { _ => { return (a with { X: 1 }); } }
+  => match s {
+  =>     _ => {
+  =>         return a with { X: 1 };
+  =>     }
+  => }
+
+# WithExpr in match arm let
+match s { _ => { let x = (a with { X: 1 }); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = a with { X: 1 };
+  =>         x;
+  =>     }
+  => }
+
+# WithExpr in match arm emit
+match s { _ => { emit (a with { X: 1 }); } }
+  => match s {
+  =>     _ => {
+  =>         emit a with { X: 1 };
+  =>     }
+  => }
+
+# WithExpr in match arm reject
+match s { _ => { reject (a with { X: 1 }); } }
+  => match s {
+  =>     _ => {
+  =>         reject a with { X: 1 };
+  =>     }
+  => }
+
+# WithExpr in match arm if condition
+match s { _ => { if ((a with { X: 1 })) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (a with { X: 1 }) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# WithExpr in match arm if then
+match s { _ => { if (c) { (a with { X: 1 }); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             a with { X: 1 };
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# WithExpr in match arm if else
+match s { _ => { if (c) { 1; } else { (a with { X: 1 }); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             a with { X: 1 };
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# WithExpr in comparison pattern operand
+match s { >= (a with { X: 1 }) => 1 }
+  => match s {
+  =>     >= (a with { X: 1 }) => 1
   => }
 
 # WithExpr in member object
@@ -5185,6 +7719,12 @@ a / (a with { X: 1 }) rounded HalfUp by 0.05
 # WithExpr in Some value
 Some((a with { X: 1 }))
   => Some(a with { X: 1 })
+
+# WithExpr in table row pattern
+table (p) { ((a with { X: 1 })) => 1 }
+  => table (p) {
+  =>     (a with { X: 1 }) => 1
+  => }
 
 # WithExpr in table row result
 table (p) { (_) => (a with { X: 1 }) }
@@ -5358,10 +7898,96 @@ match (None) { _ => 1 }
   =>     _ => 1
   => }
 
+# atom `None` in match arm pattern
+match s { (None) => 1 }
+  => match s {
+  =>     None => 1
+  => }
+
+# atom `None` in match arm guard
+match s { _ when (None) => 1 }
+  => match s {
+  =>     _ when None => 1
+  => }
+
 # atom `None` in match arm body
 match s { _ => (None) }
   => match s {
   =>     _ => None
+  => }
+
+# atom `None` in match arm return
+match s { _ => { return (None); } }
+  => match s {
+  =>     _ => {
+  =>         return None;
+  =>     }
+  => }
+
+# atom `None` in match arm let
+match s { _ => { let x = (None); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = None;
+  =>         x;
+  =>     }
+  => }
+
+# atom `None` in match arm emit
+match s { _ => { emit (None); } }
+  => match s {
+  =>     _ => {
+  =>         emit None;
+  =>     }
+  => }
+
+# atom `None` in match arm reject
+match s { _ => { reject (None); } }
+  => match s {
+  =>     _ => {
+  =>         reject None;
+  =>     }
+  => }
+
+# atom `None` in match arm if condition
+match s { _ => { if ((None)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (None) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `None` in match arm if then
+match s { _ => { if (c) { (None); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             None;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `None` in match arm if else
+match s { _ => { if (c) { 1; } else { (None); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             None;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `None` in comparison pattern operand
+match s { >= (None) => 1 }
+  => match s {
+  =>     >= (None) => 1
   => }
 
 # atom `None` in member object
@@ -5379,6 +8005,12 @@ a / (None) rounded HalfUp by 0.05
 # atom `None` in Some value
 Some((None))
   => Some(None)
+
+# atom `None` in table row pattern
+table (p) { ((None)) => 1 }
+  => table (p) {
+  =>     (None) => 1
+  => }
 
 # atom `None` in table row result
 table (p) { (_) => (None) }
@@ -5552,10 +8184,96 @@ match (true) { _ => 1 }
   =>     _ => 1
   => }
 
+# atom `true` in match arm pattern
+match s { (true) => 1 }
+  => match s {
+  =>     true => 1
+  => }
+
+# atom `true` in match arm guard
+match s { _ when (true) => 1 }
+  => match s {
+  =>     _ when true => 1
+  => }
+
 # atom `true` in match arm body
 match s { _ => (true) }
   => match s {
   =>     _ => true
+  => }
+
+# atom `true` in match arm return
+match s { _ => { return (true); } }
+  => match s {
+  =>     _ => {
+  =>         return true;
+  =>     }
+  => }
+
+# atom `true` in match arm let
+match s { _ => { let x = (true); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = true;
+  =>         x;
+  =>     }
+  => }
+
+# atom `true` in match arm emit
+match s { _ => { emit (true); } }
+  => match s {
+  =>     _ => {
+  =>         emit true;
+  =>     }
+  => }
+
+# atom `true` in match arm reject
+match s { _ => { reject (true); } }
+  => match s {
+  =>     _ => {
+  =>         reject true;
+  =>     }
+  => }
+
+# atom `true` in match arm if condition
+match s { _ => { if ((true)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (true) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `true` in match arm if then
+match s { _ => { if (c) { (true); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             true;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `true` in match arm if else
+match s { _ => { if (c) { 1; } else { (true); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             true;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `true` in comparison pattern operand
+match s { >= (true) => 1 }
+  => match s {
+  =>     >= true => 1
   => }
 
 # atom `true` in member object
@@ -5573,6 +8291,12 @@ a / (true) rounded HalfUp by 0.05
 # atom `true` in Some value
 Some((true))
   => Some(true)
+
+# atom `true` in table row pattern
+table (p) { ((true)) => 1 }
+  => table (p) {
+  =>     (true) => 1
+  => }
 
 # atom `true` in table row result
 table (p) { (_) => (true) }
@@ -5746,10 +8470,96 @@ match (false) { _ => 1 }
   =>     _ => 1
   => }
 
+# atom `false` in match arm pattern
+match s { (false) => 1 }
+  => match s {
+  =>     false => 1
+  => }
+
+# atom `false` in match arm guard
+match s { _ when (false) => 1 }
+  => match s {
+  =>     _ when false => 1
+  => }
+
 # atom `false` in match arm body
 match s { _ => (false) }
   => match s {
   =>     _ => false
+  => }
+
+# atom `false` in match arm return
+match s { _ => { return (false); } }
+  => match s {
+  =>     _ => {
+  =>         return false;
+  =>     }
+  => }
+
+# atom `false` in match arm let
+match s { _ => { let x = (false); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = false;
+  =>         x;
+  =>     }
+  => }
+
+# atom `false` in match arm emit
+match s { _ => { emit (false); } }
+  => match s {
+  =>     _ => {
+  =>         emit false;
+  =>     }
+  => }
+
+# atom `false` in match arm reject
+match s { _ => { reject (false); } }
+  => match s {
+  =>     _ => {
+  =>         reject false;
+  =>     }
+  => }
+
+# atom `false` in match arm if condition
+match s { _ => { if ((false)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (false) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `false` in match arm if then
+match s { _ => { if (c) { (false); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             false;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `false` in match arm if else
+match s { _ => { if (c) { 1; } else { (false); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             false;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `false` in comparison pattern operand
+match s { >= (false) => 1 }
+  => match s {
+  =>     >= false => 1
   => }
 
 # atom `false` in member object
@@ -5767,6 +8577,12 @@ a / (false) rounded HalfUp by 0.05
 # atom `false` in Some value
 Some((false))
   => Some(false)
+
+# atom `false` in table row pattern
+table (p) { ((false)) => 1 }
+  => table (p) {
+  =>     (false) => 1
+  => }
 
 # atom `false` in table row result
 table (p) { (_) => (false) }
@@ -5940,10 +8756,96 @@ match (Option) { _ => 1 }
   =>     _ => 1
   => }
 
+# atom `Option` in match arm pattern
+match s { (Option) => 1 }
+  => match s {
+  =>     Option => 1
+  => }
+
+# atom `Option` in match arm guard
+match s { _ when (Option) => 1 }
+  => match s {
+  =>     _ when Option => 1
+  => }
+
 # atom `Option` in match arm body
 match s { _ => (Option) }
   => match s {
   =>     _ => Option
+  => }
+
+# atom `Option` in match arm return
+match s { _ => { return (Option); } }
+  => match s {
+  =>     _ => {
+  =>         return Option;
+  =>     }
+  => }
+
+# atom `Option` in match arm let
+match s { _ => { let x = (Option); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = Option;
+  =>         x;
+  =>     }
+  => }
+
+# atom `Option` in match arm emit
+match s { _ => { emit (Option); } }
+  => match s {
+  =>     _ => {
+  =>         emit Option;
+  =>     }
+  => }
+
+# atom `Option` in match arm reject
+match s { _ => { reject (Option); } }
+  => match s {
+  =>     _ => {
+  =>         reject Option;
+  =>     }
+  => }
+
+# atom `Option` in match arm if condition
+match s { _ => { if ((Option)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (Option) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `Option` in match arm if then
+match s { _ => { if (c) { (Option); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             Option;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `Option` in match arm if else
+match s { _ => { if (c) { 1; } else { (Option); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             Option;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `Option` in comparison pattern operand
+match s { >= (Option) => 1 }
+  => match s {
+  =>     >= Option => 1
   => }
 
 # atom `Option` in member object
@@ -5961,6 +8863,12 @@ a / (Option) rounded HalfUp by 0.05
 # atom `Option` in Some value
 Some((Option))
   => Some(Option)
+
+# atom `Option` in table row pattern
+table (p) { ((Option)) => 1 }
+  => table (p) {
+  =>     (Option) => 1
+  => }
 
 # atom `Option` in table row result
 table (p) { (_) => (Option) }
@@ -6134,10 +9042,96 @@ match (Result) { _ => 1 }
   =>     _ => 1
   => }
 
+# atom `Result` in match arm pattern
+match s { (Result) => 1 }
+  => match s {
+  =>     Result => 1
+  => }
+
+# atom `Result` in match arm guard
+match s { _ when (Result) => 1 }
+  => match s {
+  =>     _ when Result => 1
+  => }
+
 # atom `Result` in match arm body
 match s { _ => (Result) }
   => match s {
   =>     _ => Result
+  => }
+
+# atom `Result` in match arm return
+match s { _ => { return (Result); } }
+  => match s {
+  =>     _ => {
+  =>         return Result;
+  =>     }
+  => }
+
+# atom `Result` in match arm let
+match s { _ => { let x = (Result); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = Result;
+  =>         x;
+  =>     }
+  => }
+
+# atom `Result` in match arm emit
+match s { _ => { emit (Result); } }
+  => match s {
+  =>     _ => {
+  =>         emit Result;
+  =>     }
+  => }
+
+# atom `Result` in match arm reject
+match s { _ => { reject (Result); } }
+  => match s {
+  =>     _ => {
+  =>         reject Result;
+  =>     }
+  => }
+
+# atom `Result` in match arm if condition
+match s { _ => { if ((Result)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (Result) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `Result` in match arm if then
+match s { _ => { if (c) { (Result); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             Result;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `Result` in match arm if else
+match s { _ => { if (c) { 1; } else { (Result); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             Result;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `Result` in comparison pattern operand
+match s { >= (Result) => 1 }
+  => match s {
+  =>     >= Result => 1
   => }
 
 # atom `Result` in member object
@@ -6155,6 +9149,12 @@ a / (Result) rounded HalfUp by 0.05
 # atom `Result` in Some value
 Some((Result))
   => Some(Result)
+
+# atom `Result` in table row pattern
+table (p) { ((Result)) => 1 }
+  => table (p) {
+  =>     (Result) => 1
+  => }
 
 # atom `Result` in table row result
 table (p) { (_) => (Result) }
@@ -6328,10 +9328,96 @@ match (List) { _ => 1 }
   =>     _ => 1
   => }
 
+# atom `List` in match arm pattern
+match s { (List) => 1 }
+  => match s {
+  =>     List => 1
+  => }
+
+# atom `List` in match arm guard
+match s { _ when (List) => 1 }
+  => match s {
+  =>     _ when List => 1
+  => }
+
 # atom `List` in match arm body
 match s { _ => (List) }
   => match s {
   =>     _ => List
+  => }
+
+# atom `List` in match arm return
+match s { _ => { return (List); } }
+  => match s {
+  =>     _ => {
+  =>         return List;
+  =>     }
+  => }
+
+# atom `List` in match arm let
+match s { _ => { let x = (List); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = List;
+  =>         x;
+  =>     }
+  => }
+
+# atom `List` in match arm emit
+match s { _ => { emit (List); } }
+  => match s {
+  =>     _ => {
+  =>         emit List;
+  =>     }
+  => }
+
+# atom `List` in match arm reject
+match s { _ => { reject (List); } }
+  => match s {
+  =>     _ => {
+  =>         reject List;
+  =>     }
+  => }
+
+# atom `List` in match arm if condition
+match s { _ => { if ((List)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (List) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `List` in match arm if then
+match s { _ => { if (c) { (List); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             List;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `List` in match arm if else
+match s { _ => { if (c) { 1; } else { (List); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             List;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `List` in comparison pattern operand
+match s { >= (List) => 1 }
+  => match s {
+  =>     >= List => 1
   => }
 
 # atom `List` in member object
@@ -6349,6 +9435,12 @@ a / (List) rounded HalfUp by 0.05
 # atom `List` in Some value
 Some((List))
   => Some(List)
+
+# atom `List` in table row pattern
+table (p) { ((List)) => 1 }
+  => table (p) {
+  =>     (List) => 1
+  => }
 
 # atom `List` in table row result
 table (p) { (_) => (List) }
@@ -6522,10 +9614,96 @@ match (Map) { _ => 1 }
   =>     _ => 1
   => }
 
+# atom `Map` in match arm pattern
+match s { (Map) => 1 }
+  => match s {
+  =>     Map => 1
+  => }
+
+# atom `Map` in match arm guard
+match s { _ when (Map) => 1 }
+  => match s {
+  =>     _ when Map => 1
+  => }
+
 # atom `Map` in match arm body
 match s { _ => (Map) }
   => match s {
   =>     _ => Map
+  => }
+
+# atom `Map` in match arm return
+match s { _ => { return (Map); } }
+  => match s {
+  =>     _ => {
+  =>         return Map;
+  =>     }
+  => }
+
+# atom `Map` in match arm let
+match s { _ => { let x = (Map); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = Map;
+  =>         x;
+  =>     }
+  => }
+
+# atom `Map` in match arm emit
+match s { _ => { emit (Map); } }
+  => match s {
+  =>     _ => {
+  =>         emit Map;
+  =>     }
+  => }
+
+# atom `Map` in match arm reject
+match s { _ => { reject (Map); } }
+  => match s {
+  =>     _ => {
+  =>         reject Map;
+  =>     }
+  => }
+
+# atom `Map` in match arm if condition
+match s { _ => { if ((Map)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (Map) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `Map` in match arm if then
+match s { _ => { if (c) { (Map); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             Map;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `Map` in match arm if else
+match s { _ => { if (c) { 1; } else { (Map); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             Map;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `Map` in comparison pattern operand
+match s { >= (Map) => 1 }
+  => match s {
+  =>     >= Map => 1
   => }
 
 # atom `Map` in member object
@@ -6543,6 +9721,12 @@ a / (Map) rounded HalfUp by 0.05
 # atom `Map` in Some value
 Some((Map))
   => Some(Map)
+
+# atom `Map` in table row pattern
+table (p) { ((Map)) => 1 }
+  => table (p) {
+  =>     (Map) => 1
+  => }
 
 # atom `Map` in table row result
 table (p) { (_) => (Map) }
@@ -6716,10 +9900,96 @@ match (it) { _ => 1 }
   =>     _ => 1
   => }
 
+# atom `it` in match arm pattern
+match s { (it) => 1 }
+  => match s {
+  =>     it => 1
+  => }
+
+# atom `it` in match arm guard
+match s { _ when (it) => 1 }
+  => match s {
+  =>     _ when it => 1
+  => }
+
 # atom `it` in match arm body
 match s { _ => (it) }
   => match s {
   =>     _ => it
+  => }
+
+# atom `it` in match arm return
+match s { _ => { return (it); } }
+  => match s {
+  =>     _ => {
+  =>         return it;
+  =>     }
+  => }
+
+# atom `it` in match arm let
+match s { _ => { let x = (it); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = it;
+  =>         x;
+  =>     }
+  => }
+
+# atom `it` in match arm emit
+match s { _ => { emit (it); } }
+  => match s {
+  =>     _ => {
+  =>         emit it;
+  =>     }
+  => }
+
+# atom `it` in match arm reject
+match s { _ => { reject (it); } }
+  => match s {
+  =>     _ => {
+  =>         reject it;
+  =>     }
+  => }
+
+# atom `it` in match arm if condition
+match s { _ => { if ((it)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (it) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `it` in match arm if then
+match s { _ => { if (c) { (it); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             it;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `it` in match arm if else
+match s { _ => { if (c) { 1; } else { (it); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             it;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `it` in comparison pattern operand
+match s { >= (it) => 1 }
+  => match s {
+  =>     >= (it) => 1
   => }
 
 # atom `it` in member object
@@ -6737,6 +10007,12 @@ a / (it) rounded HalfUp by 0.05
 # atom `it` in Some value
 Some((it))
   => Some(it)
+
+# atom `it` in table row pattern
+table (p) { ((it)) => 1 }
+  => table (p) {
+  =>     (it) => 1
+  => }
 
 # atom `it` in table row result
 table (p) { (_) => (it) }
@@ -6910,10 +10186,96 @@ match (0) { _ => 1 }
   =>     _ => 1
   => }
 
+# atom `0` in match arm pattern
+match s { (0) => 1 }
+  => match s {
+  =>     0 => 1
+  => }
+
+# atom `0` in match arm guard
+match s { _ when (0) => 1 }
+  => match s {
+  =>     _ when 0 => 1
+  => }
+
 # atom `0` in match arm body
 match s { _ => (0) }
   => match s {
   =>     _ => 0
+  => }
+
+# atom `0` in match arm return
+match s { _ => { return (0); } }
+  => match s {
+  =>     _ => {
+  =>         return 0;
+  =>     }
+  => }
+
+# atom `0` in match arm let
+match s { _ => { let x = (0); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = 0;
+  =>         x;
+  =>     }
+  => }
+
+# atom `0` in match arm emit
+match s { _ => { emit (0); } }
+  => match s {
+  =>     _ => {
+  =>         emit 0;
+  =>     }
+  => }
+
+# atom `0` in match arm reject
+match s { _ => { reject (0); } }
+  => match s {
+  =>     _ => {
+  =>         reject 0;
+  =>     }
+  => }
+
+# atom `0` in match arm if condition
+match s { _ => { if ((0)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (0) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `0` in match arm if then
+match s { _ => { if (c) { (0); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             0;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `0` in match arm if else
+match s { _ => { if (c) { 1; } else { (0); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             0;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `0` in comparison pattern operand
+match s { >= (0) => 1 }
+  => match s {
+  =>     >= 0 => 1
   => }
 
 # atom `0` in member object
@@ -6931,6 +10293,12 @@ a / (0) rounded HalfUp by 0.05
 # atom `0` in Some value
 Some((0))
   => Some(0)
+
+# atom `0` in table row pattern
+table (p) { ((0)) => 1 }
+  => table (p) {
+  =>     (0) => 1
+  => }
 
 # atom `0` in table row result
 table (p) { (_) => (0) }
@@ -7104,10 +10472,96 @@ match (_0) { _ => 1 }
   =>     _ => 1
   => }
 
+# atom `_0` in match arm pattern
+match s { (_0) => 1 }
+  => match s {
+  =>     _0 => 1
+  => }
+
+# atom `_0` in match arm guard
+match s { _ when (_0) => 1 }
+  => match s {
+  =>     _ when _0 => 1
+  => }
+
 # atom `_0` in match arm body
 match s { _ => (_0) }
   => match s {
   =>     _ => _0
+  => }
+
+# atom `_0` in match arm return
+match s { _ => { return (_0); } }
+  => match s {
+  =>     _ => {
+  =>         return _0;
+  =>     }
+  => }
+
+# atom `_0` in match arm let
+match s { _ => { let x = (_0); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = _0;
+  =>         x;
+  =>     }
+  => }
+
+# atom `_0` in match arm emit
+match s { _ => { emit (_0); } }
+  => match s {
+  =>     _ => {
+  =>         emit _0;
+  =>     }
+  => }
+
+# atom `_0` in match arm reject
+match s { _ => { reject (_0); } }
+  => match s {
+  =>     _ => {
+  =>         reject _0;
+  =>     }
+  => }
+
+# atom `_0` in match arm if condition
+match s { _ => { if ((_0)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (_0) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `_0` in match arm if then
+match s { _ => { if (c) { (_0); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             _0;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `_0` in match arm if else
+match s { _ => { if (c) { 1; } else { (_0); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             _0;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `_0` in comparison pattern operand
+match s { >= (_0) => 1 }
+  => match s {
+  =>     >= _0 => 1
   => }
 
 # atom `_0` in member object
@@ -7125,6 +10579,12 @@ a / (_0) rounded HalfUp by 0.05
 # atom `_0` in Some value
 Some((_0))
   => Some(_0)
+
+# atom `_0` in table row pattern
+table (p) { ((_0)) => 1 }
+  => table (p) {
+  =>     (_0) => 1
+  => }
 
 # atom `_0` in table row result
 table (p) { (_) => (_0) }
@@ -7298,10 +10758,96 @@ match (A) { _ => 1 }
   =>     _ => 1
   => }
 
+# atom `A` in match arm pattern
+match s { (A) => 1 }
+  => match s {
+  =>     A => 1
+  => }
+
+# atom `A` in match arm guard
+match s { _ when (A) => 1 }
+  => match s {
+  =>     _ when A => 1
+  => }
+
 # atom `A` in match arm body
 match s { _ => (A) }
   => match s {
   =>     _ => A
+  => }
+
+# atom `A` in match arm return
+match s { _ => { return (A); } }
+  => match s {
+  =>     _ => {
+  =>         return A;
+  =>     }
+  => }
+
+# atom `A` in match arm let
+match s { _ => { let x = (A); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = A;
+  =>         x;
+  =>     }
+  => }
+
+# atom `A` in match arm emit
+match s { _ => { emit (A); } }
+  => match s {
+  =>     _ => {
+  =>         emit A;
+  =>     }
+  => }
+
+# atom `A` in match arm reject
+match s { _ => { reject (A); } }
+  => match s {
+  =>     _ => {
+  =>         reject A;
+  =>     }
+  => }
+
+# atom `A` in match arm if condition
+match s { _ => { if ((A)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (A) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `A` in match arm if then
+match s { _ => { if (c) { (A); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             A;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `A` in match arm if else
+match s { _ => { if (c) { 1; } else { (A); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             A;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `A` in comparison pattern operand
+match s { >= (A) => 1 }
+  => match s {
+  =>     >= A => 1
   => }
 
 # atom `A` in member object
@@ -7319,6 +10865,12 @@ a / (A) rounded HalfUp by 0.05
 # atom `A` in Some value
 Some((A))
   => Some(A)
+
+# atom `A` in table row pattern
+table (p) { ((A)) => 1 }
+  => table (p) {
+  =>     (A) => 1
+  => }
 
 # atom `A` in table row result
 table (p) { (_) => (A) }
@@ -7492,10 +11044,96 @@ match (_) { _ => 1 }
   =>     _ => 1
   => }
 
+# atom `_` in match arm pattern
+match s { (_) => 1 }
+  => match s {
+  =>     _ => 1
+  => }
+
+# atom `_` in match arm guard
+match s { _ when (_) => 1 }
+  => match s {
+  =>     _ when _ => 1
+  => }
+
 # atom `_` in match arm body
 match s { _ => (_) }
   => match s {
   =>     _ => _
+  => }
+
+# atom `_` in match arm return
+match s { _ => { return (_); } }
+  => match s {
+  =>     _ => {
+  =>         return _;
+  =>     }
+  => }
+
+# atom `_` in match arm let
+match s { _ => { let x = (_); x; } }
+  => match s {
+  =>     _ => {
+  =>         let x = _;
+  =>         x;
+  =>     }
+  => }
+
+# atom `_` in match arm emit
+match s { _ => { emit (_); } }
+  => match s {
+  =>     _ => {
+  =>         emit _;
+  =>     }
+  => }
+
+# atom `_` in match arm reject
+match s { _ => { reject (_); } }
+  => match s {
+  =>     _ => {
+  =>         reject _;
+  =>     }
+  => }
+
+# atom `_` in match arm if condition
+match s { _ => { if ((_)) { 1; } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (_) {
+  =>             1;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `_` in match arm if then
+match s { _ => { if (c) { (_); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             _;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `_` in match arm if else
+match s { _ => { if (c) { 1; } else { (_); } 2; } }
+  => match s {
+  =>     _ => {
+  =>         if (c) {
+  =>             1;
+  =>         } else {
+  =>             _;
+  =>         }
+  =>         2;
+  =>     }
+  => }
+
+# atom `_` in comparison pattern operand
+match s { >= (_) => 1 }
+  => match s {
+  =>     >= (_) => 1
   => }
 
 # atom `_` in member object
@@ -7513,6 +11151,12 @@ a / (_) rounded HalfUp by 0.05
 # atom `_` in Some value
 Some((_))
   => Some(_)
+
+# atom `_` in table row pattern
+table (p) { ((_)) => 1 }
+  => table (p) {
+  =>     (_) => 1
+  => }
 
 # atom `_` in table row result
 table (p) { (_) => (_) }

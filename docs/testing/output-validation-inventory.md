@@ -40,7 +40,7 @@ beyond the one fragment named — treat it as unpinned.
 | AST (declarations + expressions) | `TrulicParser` | Structural dump | `AstDumpGoldenTests` (`Syntax/Snapshots/<fixture>.ast`) |
 | Formatter output | `DocBuilder` family | Golden snapshot + idempotence + AST preservation (the output re-parses to the same tree, under every indent style at a wide AND a narrow width) | `FormatterSnapshotTests`, `FormatterIdempotenceTests`, `FormatterCorpusRoundTripTests` |
 | The completeness of that corpus — every AST kind the formatter prints | `DocBuilder` family + the snapshot corpus | **Derived** convergence gate. Every concrete `AstNode` subtype must be built by a corpus fixture. A subtype no parse produces carries a staleness-checked reason. No fixture may print the unsupported-node marker at any layout | `FormatterNodeKindCoverageTests` |
-| Formatter parenthesis decisions (every site, not only `DocBuilder.Prec`) | `DocBuilder.Expressions` | Golden snapshot (`Formatting/Goldens/precedence-grid.txt`) + per-cell re-parse to the same tree. Three **derived** axes: the binary operators the lexer and parser agree on; every AST kind the expression printer has an arm for; one leaf spelling of each token kind, which carries the LEXEME. Each crosses every position, and each shape nests inside itself. The positions come from the AST edges of every printed kind | `FormatterPrecedenceGridTests` |
+| Formatter parenthesis decisions (every site, not only `DocBuilder.Prec`) | `DocBuilder.Expressions`, `DocBuilder.Functions` | Golden snapshot (`Formatting/Goldens/precedence-grid.txt`) + per-cell re-parse to the same tree. Three **derived** axes: the binary operators the lexer and parser agree on; every AST kind the expression printer has an arm for; one leaf spelling of each token kind, which carries the LEXEME. Each crosses every position, and each shape nests inside itself. The positions come from the AST edges of every kind ANY of the formatter's printers renders, and a second gate makes each printer name the position that reaches it — printer-level, not branch-level | `FormatterPrecedenceGridTests` |
 | Rendered diagnostics | diagnostic renderer | Golden snapshot | `MessageSnapshotTests` (`MessageSnapshots/*.snap`), `samples/bad/expected/` |
 | Diagnostic-code registry | `DiagnosticCodes` | Golden snapshot + contract | `DiagnosticCodeContractTests`, `DiagnosticCodes.Snapshot.txt` |
 | TRX / JUnit export | `TrxExporter`, `JUnitExporter` | Semantic (full state → outcome mapping; counters ↔ per-test outcomes) | `ResultExportersTests` (`Trx_Summary_Counters_Match_Per_Test_Outcomes`) |
@@ -76,8 +76,13 @@ is pinned only where a fixture spells it. The layout axis is partial in the same
 way. The round-trip crosses every indent style at a wide and a narrow width. A
 break the printer takes at some third width is unpinned.
 
-`compile format` is idempotent at one width, and not across widths. A `with`,
-constructor or list block that breaks gains a trailing comma. The parser reads
-that comma back as the author's explicit request to break. A file formatted at a
-narrow width thus keeps its broken blocks when it is formatted wide again. The
-program is the same, and the layout moves one way only.
+`compile format` is not idempotent across widths. A `with`, constructor or list
+block that breaks gains a trailing comma. The parser reads that comma back as
+the author's explicit request to break. A file formatted at a narrow width thus
+keeps its broken blocks when it is formatted wide again. The program is the
+same, and the layout moves one way only.
+
+Idempotence at ONE width is gated over the corpus and over the parenthesis
+grid's cells, not proved in general. A second pass differed from the first while
+a comparison pattern's operand lost its parentheses. The corpus held no such
+pattern.
