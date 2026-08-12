@@ -94,8 +94,30 @@ public class ExternTaintImportSpellingTests
             + "TRULIC3013 and a docs flag that reads clean");
     }
 
-    /// <summary>The extern claimant. It declares <c>Run</c> and a union, so a
-    /// selective import can admit one without the other.</summary>
+    // =====================================================================
+    // The claimant cross.
+    //
+    // A prefix may be claimed by several imports, and which one a call names
+    // decides whether the taint gate fires. Every dimension of that resolution
+    // is an axis here, derived rather than listed:
+    //
+    //   MODULE          which claimants are present, including one that admits
+    //                   the name without declaring it
+    //   ADMISSION       per module: unfiltered, admits the name, hides it, or
+    //                   TWICE with different lists (the union)
+    //   CLAIMANT COUNT  falls out of which modules are present, so the
+    //                   one-claimant case is a cell rather than a shortcut
+    //   ORDER           every permutation of the import lines
+    //
+    // The oracle is the language rule, not the analyzer: a call names an
+    // import only if that import ADMITS the name, and only a module that
+    // DECLARES it can answer. Exactly one such claimant is a resolvable call;
+    // two make the qualified spelling a duplicate the symbol table refuses;
+    // none leaves nothing to call.
+    // =====================================================================
+
+    /// <summary>Declares <c>Run</c> as an extern, plus a union a list can take
+    /// instead.</summary>
     private const string ExternAlpha = """
         extern module Alpha.Lib
 
@@ -109,7 +131,7 @@ public class ExternTaintImportSpellingTests
         extern Run(n: Integer): Integer
         """;
 
-    /// <summary>The safe claimant, declaring the same short name in Trulic.</summary>
+    /// <summary>Declares the same short name in Trulic.</summary>
     private const string PlainBeta = """
         module Beta.Lib
 
@@ -129,71 +151,116 @@ public class ExternTaintImportSpellingTests
         }
         """;
 
-    /// <summary>How one import admits the called name: not at all, by naming it,
-    /// or by carrying no list.</summary>
-    private static readonly (string Axis, string? Selected)[] Admissions =
-    [
-        ("hides-it", "Other"),
-        ("names-it", "Run"),
-        ("unfiltered", null),
-    ];
-
-    private static string ImportLine(string path, string alias, string? selected, string spare) =>
-        $"import {path} as {alias}"
-        + (selected is null ? "" : " { " + (selected == "Other" ? spare : selected) + " }");
-
     /// <summary>
-    /// Two imports claim the prefix <c>Lib</c>, and the axes that decide which
-    /// one a call names are crossed here: the ORDER the imports are written, and
-    /// what EACH import admits.
-    /// <para>
-    /// The oracle comes from the language rule, not from the analyzer: a call
-    /// names an import only when that import admits the name. So exactly one
-    /// admitting claimant is a resolvable call, and the taint answer is whether
-    /// that claimant is the extern. Two admitting claimants make the qualified
-    /// spelling a duplicate, which the symbol table refuses upstream, and no
-    /// admitting claimant leaves the name unresolvable.
-    /// </para>
-    /// <para>
-    /// Order is crossed because a map keyed on the prefix alone answers with
-    /// whichever import was written last, and admission is crossed because a
-    /// chooser that asks only which module DECLARES the name answers for an
-    /// import that never brought it in.
-    /// </para>
+    /// Claims the prefix and declares NO <c>Run</c>. An unfiltered import of it
+    /// ADMITS every name, including one it does not have — which is the only
+    /// way to reach "admits but does not declare", and the case the declaring
+    /// half of the conjunction exists for.
     /// </summary>
+    private const string DecoyGamma = """
+        module Deco.Lib
+
+        /// A union a selective import can take instead.
+        union Mark {
+          E
+          F
+        }
+
+        /// Something other than Run.
+        pure Decorate(n: Integer): Integer
+          verify "decorates" {
+            (2) == 2
+          }
+        {
+          return n;
+        }
+        """;
+
+    private sealed record Claimant(string Path, string Spare, bool DeclaresRun);
+
+    private static readonly Claimant Alpha = new("Alpha.Lib", "Other", DeclaresRun: true);
+    private static readonly Claimant Beta = new("Beta.Lib", "Spare", DeclaresRun: true);
+    private static readonly Claimant Deco = new("Deco.Lib", "Mark", DeclaresRun: false);
+
+    /// <summary>How one module is imported. <c>null</c> is absent; the rest are
+    /// the import lines that module contributes.</summary>
+    private static IEnumerable<(string Axis, string[]? Lists)> Admissions(Claimant c)
+    {
+        yield return ("absent", null);
+        yield return ("unfiltered", []);
+        if (c.DeclaresRun)
+            yield return ("admits", ["Run"]);
+        yield return ("hides", [c.Spare]);
+        if (c.DeclaresRun)
+            yield return ("twice-hides-then-admits", [c.Spare, "Run"]);
+    }
+
+    /// <summary>Whether the module's imports, taken together, admit
+    /// <c>Run</c> — an unfiltered import admits everything, and two imports
+    /// admit the union of their lists.</summary>
+    private static bool AdmitsRun(string[]? lists) =>
+        lists is not null
+        && (lists.Length == 0 || lists.Any(l => l.Length == 0 || l == "Run"));
+
+    private static IEnumerable<string> LinesFor(Claimant c, string[]? lists) =>
+        lists is null
+            ? []
+            : lists.Length == 0
+                ? [$"import {c.Path}"]
+                : lists.Select(l => $"import {c.Path} {{ {l} }}");
+
+    private static IEnumerable<IReadOnlyList<T>> Permutations<T>(IReadOnlyList<T> items)
+    {
+        if (items.Count <= 1) { yield return items; yield break; }
+        for (var i = 0; i < items.Count; i++)
+        {
+            var rest = items.Where((_, j) => j != i).ToList();
+            foreach (var tail in Permutations(rest))
+                yield return new[] { items[i] }.Concat(tail).ToList();
+        }
+    }
+
     public static IEnumerable<object[]> ClaimantCells()
     {
-        foreach (var (externAxis, externSelected) in Admissions)
-            foreach (var (safeAxis, safeSelected) in Admissions)
-                foreach (var order in new[] { "extern-first", "extern-second" })
-                    yield return [externAxis, externSelected!, safeAxis, safeSelected!, order];
+        foreach (var (alphaAxis, alphaLists) in Admissions(Alpha))
+            foreach (var (betaAxis, betaLists) in Admissions(Beta))
+                foreach (var (decoAxis, decoLists) in Admissions(Deco))
+                {
+                    var lines = LinesFor(Alpha, alphaLists)
+                        .Concat(LinesFor(Beta, betaLists))
+                        .Concat(LinesFor(Deco, decoLists))
+                        .ToList();
+                    if (lines.Count == 0) continue;
+                    // Every ordering while that is small; the widest shapes take
+                    // the two that bracket them, since the defect this crosses
+                    // was always first-written-wins.
+                    var orders = lines.Count <= 3
+                        ? Permutations(lines).ToList()
+                        : [lines, lines.AsEnumerable().Reverse().ToList()];
+                    for (var i = 0; i < orders.Count; i++)
+                        yield return
+                            [alphaAxis, betaAxis, decoAxis, i, string.Join("\n", orders[i])];
+                }
     }
 
     [Theory]
     [MemberData(nameof(ClaimantCells))]
-    public void ASharedPrefix_ResolvesByWhatEachImportAdmits(
-        string externAxis, string externSelected, string safeAxis, string safeSelected,
-        string order)
+    public void AClaimantIsChosenByWhatItAdmitsAndDeclares(
+        string alphaAxis, string betaAxis, string decoAxis, int order, string imports)
     {
-        var cell = $"extern-{externAxis}/safe-{safeAxis}/{order}";
-        var externLine = ImportLine(
-            "Alpha.Lib", "C", string.IsNullOrEmpty(externSelected) ? null : externSelected, "Other");
-        var safeLine = ImportLine(
-            "Beta.Lib", "W", string.IsNullOrEmpty(safeSelected) ? null : safeSelected, "Spare");
-        var imports = order == "extern-first"
-            ? externLine + "\n" + safeLine
-            : safeLine + "\n" + externLine;
+        var cell = $"alpha-{alphaAxis}/beta-{betaAxis}/deco-{decoAxis}/order-{order}";
 
         var modules = new List<ModuleDecl>
         {
             TrulicParser.Parse(ExternAlpha),
             TrulicParser.Parse(PlainBeta),
+            TrulicParser.Parse(DecoyGamma),
             TrulicParser.Parse($$"""
                 module Sp.App
 
                 {{imports}}
 
-                /// Calls through a prefix two imports claim.
+                /// Calls through a prefix the imports may share.
                 pure Use(n: Integer): Integer
                   rejects ExternFault
                   verify "uses" {
@@ -205,32 +272,37 @@ public class ExternTaintImportSpellingTests
                 """),
         };
 
-        var externAdmits = externAxis != "hides-it";
-        var safeAdmits = safeAxis != "hides-it";
-        var admitting = (externAdmits ? 1 : 0) + (safeAdmits ? 1 : 0);
+        var alphaLists = Admissions(Alpha).Single(a => a.Axis == alphaAxis).Lists;
+        var betaLists = Admissions(Beta).Single(a => a.Axis == betaAxis).Lists;
+        // A claimant can answer only when it both admits and declares the name.
+        var answerable = new List<Claimant>();
+        if (AdmitsRun(alphaLists)) answerable.Add(Alpha);
+        if (AdmitsRun(betaLists)) answerable.Add(Beta);
 
         var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
 
-        if (admitting == 2)
+        if (answerable.Count >= 2)
         {
             Assert.True(errors.Count > 0,
-                $"{cell}: both imports admit `Run`, so the qualified spelling is a duplicate "
-                + "and analysis must refuse it");
+                $"{cell}: two imports admit `Run`, so the spelling is a duplicate and "
+                + "analysis must refuse it");
             return;
         }
 
-        // NO import admits `Run`, so the call names nothing. Analysis is silent
-        // on that — a pre-existing gap in the undefined-reference rule for a
-        // qualified head, measured identical before #714 — so the claim this
-        // grid can make is the taint one: no import brings a callee, so there is
-        // no edge, in either order.
-        if (admitting == 0)
+        var taint = ExternTaintAnalyzer.Analyze(modules);
+        var reaches = taint.ReachesExtern("Sp.App.Use");
+
+        if (answerable.Count == 0)
         {
-            Assert.False(ExternTaintAnalyzer.Analyze(modules).ReachesExtern("Sp.App.Use"),
-                $"{cell}: no import admits `Run`, so there is no callee to reach and the "
-                + "answer must not depend on which import was written first");
+            // Nothing admits `Run`, so there is no callee. Analysis is silent on
+            // that and the emitted C# fails with CS0103 — recorded against #719's
+            // cause and measured identical before #714. What this grid claims is
+            // the taint answer: no callee, no edge, in every order.
+            Assert.False(reaches,
+                $"{cell}: no import admits `Run`, so there is nothing to reach and the "
+                + "answer must not move with import order");
             return;
         }
 
@@ -238,11 +310,11 @@ public class ExternTaintImportSpellingTests
             $"{cell}: exactly one import admits `Run`, so this is a legal program:\n"
             + string.Join("\n", errors.Select(d => $"  {d.Code}: {d.Message}")));
 
-        var taint = ExternTaintAnalyzer.Analyze(modules);
-        Assert.True(taint.ReachesExtern("Sp.App.Use") == externAdmits,
-            $"{cell}: the call names the only import that admits `Run`, so the taint answer "
-            + $"is {externAdmits} whichever import is written first — a chooser that reads "
-            + "the global short-name index instead of the import's list answers for an "
-            + "import that never brought the name in");
+        var expected = answerable[0] == Alpha;
+        Assert.True(reaches == expected,
+            $"{cell}: the call names the one import that admits AND declares `Run`, so the "
+            + $"taint answer is {expected} in every order. A chooser that skips the admission "
+            + "test answers for an import that never brought the name in; one that skips the "
+            + "declaring test answers for Deco.Lib, which admits every name and has no `Run`");
     }
 }
