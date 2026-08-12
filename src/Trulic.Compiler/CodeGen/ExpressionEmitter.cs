@@ -1207,15 +1207,15 @@ public static class ExpressionEmitter
             return false;
         if (value is not CallExpr call)
             return false;
-        var calleeName = RejectingCalleeName(call.Target);
+        var calleeName = RejectingCalleeName(call);
         return calleeName is not null
                && rejectingFunctions.TryGetValue(calleeName, out var calleeErrorType)
                && calleeErrorType == currentErrorType;
     }
 
     /// <summary>
-    /// The function a call target names, for the rejection-propagation lookup —
-    /// or <c>null</c> when the target does not resolve to one (#634).
+    /// The function a call names, for the rejection-propagation lookup — or
+    /// <c>null</c> when the call does not resolve to one (#634).
     /// <para>
     /// A qualified target is not the exception here, it is the common case.
     /// <c>UfcsRewriter</c> qualifies every imported callee into its emitted
@@ -1226,34 +1226,54 @@ public static class ExpressionEmitter
     /// unwrapped value belongs, which does not compile.
     /// </para>
     /// <para>
-    /// Determined positively, or declined. A qualified name is a call only when
-    /// the variant owner says the target is not a CONSTRUCTION
-    /// (<c>Status.Ready(1)</c> has identical syntax), and the callee registry —
-    /// the module's own functions plus its imports — knows the name. The
-    /// registry is what keeps a qualified INTRINSIC (<c>List.Repeat</c>,
-    /// <c>Bytes.FromHex</c>, <c>xs.map</c>) out. The rejection map is keyed by
-    /// bare name across the PROJECT, so a same-named rejecting function
-    /// anywhere in it would otherwise capture the intrinsic. Both guards are
-    /// the ones <see cref="EmitCall"/> applies to the same target for argument
-    /// coercion and capability threading.
+    /// The name alone never settles it, because the propagation map is keyed by
+    /// bare name across the whole PROJECT. Three other constructs wear the same
+    /// syntax, and each one a same-named rejecting function anywhere in the
+    /// project used to capture:
+    /// <list type="bullet">
+    ///   <item>an INTRINSIC — <c>Bytes.FromHex("00ff")</c> beside a rejecting
+    ///   <c>FromHex</c> emitted <c>.IsError</c> against a <c>byte[]</c>;</item>
+    ///   <item>a variant CONSTRUCTION — <c>Status.Ready(1)</c> parses exactly
+    ///   like a call;</item>
+    ///   <item>an alias CONSTRUCTOR — <c>Quantity(5)</c> over
+    ///   <c>type Quantity: Integer</c> emitted <c>.IsError</c> against the alias
+    ///   wrapper (CS1955).</item>
+    /// </list>
+    /// So the name must resolve to a FUNCTION the emitting module can see:
+    /// <see cref="IsIntrinsicallyLowered"/> and the variant owner rule the
+    /// construct out, and the callee registry — the module's own functions plus
+    /// its imports, the same registry <see cref="EmitCall"/> coerces arguments
+    /// through — must know the name. Every decline costs only the propagation
+    /// this call did not get before, which is the conservative branch.
+    /// </para>
+    /// <para>
+    /// One asymmetry, deliberate: with no callee registry set (an emitter test
+    /// calling <see cref="EmitBlock"/> directly) a BARE name is still taken, and
+    /// a qualified one is not. A bare name in a rejecting body is the historical
+    /// case and has no other resolution available; a qualified name has nothing
+    /// to resolve it against, and guessing there is what this method exists to
+    /// stop.
     /// </para>
     /// </summary>
-    private static string? RejectingCalleeName(AstNode target)
+    private static string? RejectingCalleeName(CallExpr call)
     {
-        switch (target)
+        var target = call.Target;
+        var name = target switch
         {
-            case IdentifierExpr id:
-                return id.Name;
-
-            case QualifiedIdentifierExpr { Parts.Count: >= 2 } qualified:
-                var name = qualified.Parts[qualified.Parts.Count - 1];
-                if (_variantCalls is not null && _variantCalls.IsVariantConstruction(qualified))
-                    return null;
-                return _calleeParams is not null && _calleeParams.ContainsKey(name) ? name : null;
-
-            default:
-                return null;
-        }
+            IdentifierExpr id => id.Name,
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } qualified
+                => qualified.Parts[qualified.Parts.Count - 1],
+            _ => null,
+        };
+        if (name is null)
+            return null;
+        if (IsIntrinsicallyLowered(call))
+            return null;
+        if (_variantCalls is not null && _variantCalls.IsVariantConstruction(target))
+            return null;
+        if (_calleeParams is not null)
+            return _calleeParams.ContainsKey(name) ? name : null;
+        return target is IdentifierExpr ? name : null;
     }
 
     private static string EmitResultOk(AstNode valueExpr, string? resultReturnType, string? resultErrorType)
@@ -1426,6 +1446,50 @@ public static class ExpressionEmitter
     private static readonly HashSet<string> OptionWrappedMethods = new()
     {
         ".head", ".firstOrNone"
+    };
+
+    /// <summary>The heads of the compile-time constructors <see cref="EmitCall"/>
+    /// lowers before it reads the target as a name.</summary>
+    private static readonly HashSet<string> IntrinsicConstructorHeads = new(StringComparer.Ordinal)
+    {
+        "List", "Bytes"
+    };
+
+    /// <summary>
+    /// Every method name <see cref="EmitCall"/> lowers as an intrinsic, READ OFF
+    /// the tables it dispatches on rather than listed again — a name added to
+    /// one of those tables is excluded here in the same edit. Declared after
+    /// them because a static initializer runs in declaration order.
+    /// </summary>
+    private static readonly HashSet<string> IntrinsicMethodNames = new(
+        NativeMethodMap.Keys
+            .Concat(CollectionLinqMap.Keys)
+            .Concat(ScalarLinqMap.Keys)
+            .Concat(OptionWrappedMethods)
+            .Select(name => name.TrimStart('.'))
+            .Concat(["split", "length"]),
+        StringComparer.Ordinal);
+
+    /// <summary>
+    /// Whether <see cref="EmitCall"/> lowers this call through an intrinsic rule
+    /// rather than as a call to a declared function (#634 review).
+    /// <para>
+    /// The suffix rules there match on the EMITTED target text, so a dotted
+    /// target ending in an intrinsic method name is lowered as that intrinsic no
+    /// matter what the segments in front of it are. A consumer reasoning about
+    /// the callee must agree with that, or it describes a call the emitter does
+    /// not make. A bare target is never intrinsic — it carries no dot for the
+    /// suffix rules to match.
+    /// </para>
+    /// </summary>
+    private static bool IsIntrinsicallyLowered(CallExpr call) => call.Target switch
+    {
+        QualifiedIdentifierExpr { Parts.Count: 2 } head
+            when IntrinsicConstructorHeads.Contains(head.Parts[0]) => true,
+        QualifiedIdentifierExpr { Parts.Count: >= 2 } dotted
+            => IntrinsicMethodNames.Contains(dotted.Parts[dotted.Parts.Count - 1]),
+        MemberAccessExpr member => IntrinsicMethodNames.Contains(member.MemberName),
+        _ => false,
     };
 
     private static string EmitCall(CallExpr call, string? foldSeedWidth = null)

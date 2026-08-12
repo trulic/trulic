@@ -186,6 +186,225 @@ public class QualifiedRejectingCallE2ETests
         Compile(modules, paths, $"{callee}/{spelling}/{host}");
     }
 
+    // -----------------------------------------------------------------
+    // What the target DENOTES — the second grid (#634 review).
+    //
+    // The propagation map is keyed by bare name across the whole project, so a
+    // name test alone claims every construct that wears call syntax. This grid
+    // enumerates those constructs, each one carrying a NAME COLLISION with a
+    // rejecting function, and asserts none of them is read as a rejecting call.
+    //
+    // The oracle is "no propagation emitted", because two of the four cells
+    // cannot be judged by compiling: an alias constructor and a bare payload
+    // variant construction do not lower at all today, with no rejecting
+    // namesake anywhere and no `rejects` context. Their pre-existing Roslyn
+    // codes are pinned in BOTH directions, so if either lowering is fixed this
+    // test fails and the cell is re-classified rather than silently absorbing
+    // the change.
+    // -----------------------------------------------------------------
+
+    /// <param name="Roslyn">The exact Roslyn error ids the cell produces today.
+    /// Empty is clean — the propagation is the only thing that could break
+    /// it.</param>
+    public sealed record Denotation(
+        string Id,
+        IReadOnlyList<string> Sources,
+        IReadOnlyList<string> Paths,
+        IReadOnlyList<string> Roslyn,
+        string Why);
+
+    private const string CollidingRejector = """
+        /// Refuses an empty marker.
+        pure Colliding(s: String): Integer
+          rejects E
+          verify "reads a marker" {
+            ("ff") == 255
+            ("") rejects E.Bad
+          }
+        {
+          if (s.length == 0) {
+            reject E.Bad("empty");
+          }
+          return 255;
+        }
+        """;
+
+    /// <summary>The intrinsic and variant cells put the colliding rejector in
+    /// the SAME module, which is the strongest form: the name is visible, so
+    /// the callee registry alone cannot decline it.</summary>
+    private static IEnumerable<Denotation> Denotations()
+    {
+        yield return new Denotation("intrinsic-constructor",
+            [$$"""
+                module Dn.App
+
+                {{ErrorDecl}}
+
+                {{CollidingRejector.Replace("Colliding", "FromHex", StringComparison.Ordinal)}}
+
+                /// Reads a fixed blob.
+                pure Blob(n: Integer): Bytes
+                  rejects E
+                  verify "reads a blob" {
+                    (1) == Bytes.FromHex("00ff")
+                  }
+                {
+                  let b = Bytes.FromHex("00ff");
+                  return b;
+                }
+                """],
+            ["App.trulic"], [],
+            "Bytes.FromHex is lowered by EmitCall as an intrinsic, not as a call to the visible FromHex");
+
+        yield return new Denotation("variant-construction",
+            [$$"""
+                module Dn.App
+
+                {{ErrorDecl}}
+
+                /// A state.
+                union U {
+                  Idle
+                  Ready(N: Integer)
+                }
+
+                {{CollidingRejector.Replace("Colliding(s: String)", "Ready(s: String)", StringComparison.Ordinal)}}
+
+                /// Wraps a number.
+                pure Wrap(n: Integer): U
+                  rejects E
+                  verify "wraps a number" {
+                    (1) == U.Ready(1)
+                  }
+                {
+                  let r = U.Ready(n);
+                  return r;
+                }
+                """],
+            ["App.trulic"], [],
+            "U.Ready(n) is a payload variant construction, though a visible rejecting Ready shares the name");
+
+        yield return new Denotation("alias-constructor",
+            [Foreign("Quantity"), $$"""
+                module Dn.App
+
+                {{ErrorDecl}}
+
+                /// A count.
+                type Quantity: Integer
+
+                /// Counts.
+                pure Count(n: Integer): Quantity
+                  rejects E
+                  verify "counts" {
+                    (5) == Quantity(5)
+                  }
+                {
+                  let q = Quantity(5);
+                  return q;
+                }
+                """],
+            ["Foreign.trulic", "App.trulic"], ["CS1955", "CS1955"],
+            "an alias constructor never lowers to `new Quantity(5)` — pre-existing, see probes/638-builtin-name-shadowed-by-alias and #661");
+
+        yield return new Denotation("bare-variant-construction",
+            [Foreign("Ready"), $$"""
+                module Dn.App
+
+                {{ErrorDecl}}
+
+                /// A state.
+                union U {
+                  Idle
+                  Ready(N: Integer)
+                }
+
+                /// Wraps a number.
+                pure Wrap(n: Integer): U
+                  rejects E
+                  verify "wraps a number" {
+                    (1) == U.Ready(1)
+                  }
+                {
+                  let r = Ready(n);
+                  return r;
+                }
+                """],
+            ["Foreign.trulic", "App.trulic"], ["CS0103"],
+            "a BARE payload variant construction emits unlowered — pre-existing, reproduces with no rejecting namesake at all");
+    }
+
+    /// <summary>A module the consumer never imports, carrying a rejecting
+    /// function that occupies <paramref name="name"/> in the project-wide
+    /// rejection map.</summary>
+    private static string Foreign(string name) => $$"""
+        module Dn.Foreign
+
+        {{ErrorDecl}}
+
+        /// Refuses negatives.
+        pure {{name}}(n: Integer): Integer
+          rejects E
+          verify "doubles a non-negative number" {
+            (2) == 4
+            (-1) rejects E.Bad
+          }
+        {
+          if (n < 0) {
+            reject E.Bad("negative");
+          }
+          return n * 2;
+        }
+        """;
+
+    public static IEnumerable<object[]> DenotationIds() =>
+        Denotations().Select(d => new object[] { d.Id });
+
+    [Theory]
+    [MemberData(nameof(DenotationIds))]
+    public void ACallShapeThatIsNotAFunctionCall_NeverGetsThePropagation(string id)
+    {
+        var cell = Denotations().Single(d => d.Id == id);
+        var modules = cell.Sources.Select(TrulicParser.Parse).ToList();
+
+        var analysis = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(analysis.Count == 0,
+            $"{id}: semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, analysis.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = CodeGenPipeline.EmitProject(modules, cell.Paths, config: null).ToList();
+
+        // The propagation's temp is the one thing that says it fired. A cell
+        // whose program does not compile for its own reason can be judged no
+        // other way, and this observable still goes red — it did, on all four,
+        // before the guards landed.
+        var propagated = emitted
+            .Where(e => e.SourceText.Contains("__trulic_r", StringComparison.Ordinal))
+            .Select(e => e.HintName)
+            .ToList();
+        Assert.True(propagated.Count == 0,
+            $"{id}: rejection propagation was emitted for a target that is not a function call "
+            + $"({cell.Why}); it appears in: {string.Join(", ", propagated)}");
+
+        var compilation = CSharpCompilation.Create(
+            "Denotation_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var roslyn = compilation.GetDiagnostics()
+            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .Select(d => d.Id)
+            .OrderBy(code => code, StringComparer.Ordinal)
+            .ToList();
+
+        // Pinned in both directions: a clean cell that breaks fails here, and a
+        // cell whose pre-existing break is fixed also fails, so the reason
+        // recorded beside it has to be revisited rather than drifting.
+        Assert.Equal(cell.Roslyn.OrderBy(code => code, StringComparer.Ordinal).ToList(), roslyn);
+    }
+
     /// <summary>
     /// Compiling is not the whole claim: a propagation that fires must actually
     /// carry the callee's rejection out of the caller, and one that must not
