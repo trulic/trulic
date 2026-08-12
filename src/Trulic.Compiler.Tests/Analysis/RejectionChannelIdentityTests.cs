@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using Trulic.Compiler.Analysis;
 using Trulic.Compiler.Ast;
@@ -133,47 +134,67 @@ public class RejectionChannelIdentityTests
         Assert.True(refusal.Location.Line > 0 && refusal.Location.Column > 0);
     }
 
+    /// <summary>The caller that imports the library's channel and calls it, with
+    /// <paramref name="rejects"/> off for the vacuity check below.</summary>
+    private static string Caller(string importLine, string call, bool rejects) => $$"""
+        module Cx.App
+
+        {{importLine}}
+
+        /// Adds one to a doubled number.
+        pure Bump(n: Integer): Integer
+        {{(rejects ? """
+            rejects E
+            verify "bumps a non-negative number" {
+              (2) == 5
+            }
+          """ : "  verify \"bumps a number\" { (2) == 5 }")}}
+        {
+          let safe = {{call}}(n);
+          return safe + 1;
+        }
+        """;
+
     /// <summary>
-    /// The silence half: one declaration reached by two different routes stays
-    /// one channel. A predicate that refuses a SHARED channel is worse than the
+    /// The silence half: one declaration reached by any import route stays one
+    /// channel. A predicate that refuses a SHARED channel is worse than the
     /// defect, because it refuses programs that compile and run today.
+    /// <para>
+    /// Silence proves nothing on its own — a call the resolver never binds is
+    /// silent too. So each route is measured TWICE: with the caller's contract,
+    /// which must be clean, and without it, which must be TRULIC2027. The second
+    /// half is what says the call site was seen at all.
+    /// </para>
     /// </summary>
     [Theory]
-    [InlineData("selective-import", "import Cx.Lib { Risky, E }")]
-    [InlineData("unfiltered-import", "import Cx.Lib")]
-    [InlineData("aliased-import", "import Cx.Lib as Vendor { Risky, E }")]
-    public void TheCalleesOwnChannel_ImportedByTheCaller_IsAccepted(string route, string importLine)
+    [InlineData("bare-call", "import Cx.Lib { Risky, E }", "Risky")]
+    [InlineData("selective-import", "import Cx.Lib { Risky, E }", "Lib.Risky")]
+    [InlineData("unfiltered-import", "import Cx.Lib", "Lib.Risky")]
+    [InlineData("aliased-import", "import Cx.Lib as Vendor { Risky, E }", "Vendor.Risky")]
+    public void TheCalleesOwnChannel_ImportedByTheCaller_IsAccepted(
+        string route, string importLine, string call)
     {
-        var app = Parse($$"""
-            module Cx.App
+        var lib = Parse(LibDeclaringItsOwnError);
 
-            {{importLine}}
-
-            /// Adds one to a doubled number.
-            pure Bump(n: Integer): Integer
-              rejects E
-              verify "bumps a non-negative number" {
-                (2) == 5
-              }
-            {
-              let safe = Lib.Risky(n);
-              return safe + 1;
-            }
-            """);
-
-        var result = SemanticAnalyzer.Analyze([Parse(LibDeclaringItsOwnError), app]);
-
-        Assert.DoesNotContain(
-            result.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error),
-            d => d.Code == DiagnosticCodes.IncompatibleRejection
-                 || d.Code == DiagnosticCodes.UnhandledRejection);
+        var accepted = SemanticAnalyzer.Analyze(
+            [lib, Parse(Caller(importLine, call, rejects: true))]).Diagnostics;
         Assert.True(
-            result.Diagnostics.All(d => d.Severity != DiagnosticSeverity.Error),
-            $"{route}: expected a clean analysis, got:\n"
-            + string.Join(
-                System.Environment.NewLine,
-                result.Diagnostics
-                    .Where(d => d.Severity == DiagnosticSeverity.Error)
-                    .Select(d => $"  {d.Code}: {d.Message}")));
+            accepted.All(d => d.Severity != DiagnosticSeverity.Error),
+            $"{route}: expected a clean analysis, got:\n" + Report(accepted));
+
+        var uncontracted = SemanticAnalyzer.Analyze(
+            [Parse(LibDeclaringItsOwnError), Parse(Caller(importLine, call, rejects: false))])
+            .Diagnostics;
+        Assert.True(
+            uncontracted.Any(d => d.Code == DiagnosticCodes.UnhandledRejection),
+            $"{route}: the call must be SEEN as a rejecting call, or the clean run above "
+            + $"says nothing. Diagnostics without the contract:\n" + Report(uncontracted));
     }
+
+    private static string Report(IEnumerable<Diagnostic> diagnostics) =>
+        string.Join(
+            System.Environment.NewLine,
+            diagnostics
+                .Where(d => d.Severity == DiagnosticSeverity.Error)
+                .Select(d => $"  {d.Code}: {d.Message}"));
 }
