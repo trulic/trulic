@@ -1,3 +1,4 @@
+using System.Text;
 using Trulic.Compiler.Diagnostics;
 using Trulic.Compiler.Formatting;
 
@@ -32,13 +33,18 @@ public class FormatterTests
     [Fact]
     public void NfdIdentifiers_AreCanonicalizedToNfc()
     {
-        // #579: the formatter prints AST names, whose values are NFC-normalized
-        // at lex time — so formatting converges an NFD-saved file to the
-        // canonical NFC spelling (ordinal compare: the culture-sensitive
-        // default would treat the two forms as equal).
-        var src = "module M\ntype Café: String\n";
+        // #579: the lexer normalizes identifier text to NFC, thus the formatter
+        // converges an NFD-saved file to the canonical spelling. Compare
+        // ordinal, because a culture compare makes the two forms equal.
+        var src = "module M\ntype Cafe\u0301: String\n";
+        Assert.False(
+            src.IsNormalized(NormalizationForm.FormC),
+            "The input identifier must stay decomposed. Write it with escapes: a literal accent lets "
+            + "a tool normalize this file, and the test then compares NFC to NFC and proves nothing.");
+
         var output = Fmt(src);
-        Assert.Equal("module M\n\ntype Café: String\n", output, StringComparer.Ordinal);
+
+        Assert.Equal("module M\n\ntype Caf\u00e9: String\n", output, StringComparer.Ordinal);
     }
 
     [Fact]
