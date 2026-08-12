@@ -498,6 +498,204 @@ public class QualifiedRejectingCallE2ETests
         Assert.Equal(-5L, Member(accepted, "Value"));
     }
 
+    // -----------------------------------------------------------------
+    // Can a built-in type name HEAD a call target that denotes a function?
+    //
+    // The propagation declines a call the emitter lowers as an intrinsic. That
+    // decline is only safe while `List.X` / `Bytes.X` cannot also name a real
+    // function — over-declining drops the propagation, which is #634 again. The
+    // constructor lookup is keyed by the whole two-segment target so a member
+    // outside the table stays an ordinary call; these cells pin the surrounding
+    // claim, which is the language's, not the emitter's.
+    //
+    // Every route measured below either fails to PARSE, or is rewritten before
+    // emit so the propagation fires. Both halves can go red: the parser
+    // admitting one of these names, or the rewriter ceasing to qualify, fails
+    // this test and puts the guard's assumption back on the table.
+    // -----------------------------------------------------------------
+
+    private const string RejectingCallee = """
+        /// A failure.
+        error E {
+          Bad(Why: String)
+        }
+
+        /// Refuses negatives.
+        pure Risky(n: Integer): Integer
+          rejects E
+          verify "doubles a non-negative number" {
+            (2) == 4
+            (-1) rejects E.Bad
+          }
+        {
+          if (n < 0) {
+            reject E.Bad("negative");
+          }
+          return n * 2;
+        }
+        """;
+
+    public static IEnumerable<object[]> ReservedNamePositions() =>
+    [
+        ["a module name", "module List\n", "expected a name to name the module"],
+        ["a module path segment", "module Hd.List\n", "expected a name after `.`"],
+        ["an import alias", "module Hd.A\n\nimport Hd.Lib as List\n", "expected a name after `as`"],
+        ["a shape name", "module Hd.A\n\nshape List {\n  N: Integer\n}\n", "expected a name after `shape`"],
+        ["a parameter name", $"module Hd.A\n\n{RejectingCallee}\n\npure F(List: Integer): Integer {{\n  return 1;\n}}\n",
+            "expected a parameter name"],
+        ["a let binding", $"module Hd.A\n\n{RejectingCallee}\n\npure F(n: Integer): Integer {{\n  let Bytes = n;\n  return Bytes;\n}}\n",
+            "expected an identifier after `let`"],
+    ];
+
+    /// <summary>
+    /// The name positions that would let a built-in type name reach emit as a
+    /// call-target head are refused by the PARSER, each with the message quoted
+    /// beside it — so the emitter never has to tell such a target apart from a
+    /// real intrinsic.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(ReservedNamePositions))]
+    public void ABuiltInTypeName_IsRefusedIn(string position, string source, string expectedMessage)
+    {
+        var thrown = Record.Exception(() => TrulicParser.Parse(source));
+        Assert.True(thrown is not null,
+            $"A built-in type name was accepted as {position}. If the language now allows it, "
+            + "the intrinsic guard in ExpressionEmitter can meet such a head at emit and must be "
+            + "re-measured against #634.");
+        Assert.True(thrown!.Message.Contains(expectedMessage, StringComparison.Ordinal),
+            $"The refusal of a built-in type name as {position} changed message; "
+            + $"expected it to contain \"{expectedMessage}\", got: {thrown.Message}");
+    }
+
+    /// <summary>
+    /// The one position a built-in type name IS accepted in — an import alias
+    /// spelled <c>Bytes</c> — never reaches emit with that head: the rewriter
+    /// qualifies the call into the imported module's functions class first, so
+    /// the propagation fires and the program compiles. Executed, because
+    /// compiling alone would not show which callee was read.
+    /// </summary>
+    [Theory]
+    [InlineData("function-body")]
+    [InlineData("projection-handler")]
+    public void AnImportAliasedToABuiltInTypeName_KeepsItsPropagation(string host)
+    {
+        var lib = $"""
+            module Hd.Lib
+
+            {RejectingCallee}
+            """;
+        var app = host == "function-body"
+            ? """
+              module Hd.App
+
+              import Hd.Lib as Bytes
+
+              /// Adds one to a doubled number.
+              pure Bump(n: Integer): Integer
+                rejects E
+                verify "bumps a non-negative number" {
+                  (2) == 5
+                }
+              {
+                let safe = Bytes.Risky(n);
+                return safe + 1;
+              }
+              """
+            : """
+              module Hd.App
+
+              import Hd.Lib as Bytes
+
+              /// A running total.
+              shape Counter {
+                Total: Integer
+              }
+
+              /// An input event.
+              union Ev {
+                Tick(G: Integer)
+              }
+
+              projection Counter handles Ev rejects E {
+                init {
+                  Total: 0,
+                }
+
+                when Tick(evt) {
+                  let safe = Bytes.Risky(evt.G);
+                  return Counter { Total: state.Total + safe };
+                }
+
+                verify "adds the doubled payload" {
+                  [
+                    Ev.Tick { G: 2 },
+                  ] is { Total: 4 }
+                }
+              }
+              """;
+
+        var modules = new[] { lib, app }.Select(TrulicParser.Parse).ToList();
+        var assembly = Load(modules, ["Lib.trulic", "App.trulic"],
+            $"a call through an import aliased to `Bytes` ({host})");
+
+        if (host == "function-body")
+        {
+            var bump = Function(assembly, "Hd.App", "AppFunctions", "Bump");
+            var rejected = bump.Invoke(null, [-1L])!;
+            Assert.True((bool)Member(rejected, "IsError"));
+            Assert.Equal("negative", Member(Member(rejected, "Error"), "Why"));
+            Assert.Equal(7L, Member(bump.Invoke(null, [3L])!, "Value"));
+            return;
+        }
+
+        var projection = Type(assembly, "Hd.App.CounterProjection");
+        var apply = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!;
+        var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
+            .GetValue(null);
+        var tick = Type(assembly, "Hd.App.Ev")
+            .GetMethod("Tick", BindingFlags.Public | BindingFlags.Static)!;
+
+        var rejectedStep = apply.Invoke(null, [initial, tick.Invoke(null, [-1L])])!;
+        Assert.True((bool)Member(rejectedStep, "IsError"));
+        Assert.Equal("negative", Member(Member(rejectedStep, "Error"), "Why"));
+
+        var acceptedStep = apply.Invoke(null, [initial, tick.Invoke(null, [3L])])!;
+        Assert.True((bool)Member(acceptedStep, "IsOk"));
+        Assert.Equal(6L, Member(Member(acceptedStep, "Value"), "Total"));
+    }
+
+    /// <summary>
+    /// A value spelled with a built-in type name reaches a call target only
+    /// through UFCS, and the rewriter lowers that to a BARE call before emit —
+    /// so it never presents as <c>Bytes.Risky</c> either.
+    /// </summary>
+    [Fact]
+    public void AParameterNamedLikeABuiltInType_KeepsItsPropagation()
+    {
+        var modules = new[] { $$"""
+            module Hd.App2
+
+            {{RejectingCallee}}
+
+            /// Adds one to a doubled number.
+            pure Bump(Bytes: Integer): Integer
+              rejects E
+              verify "bumps a non-negative number" {
+                (2) == 5
+              }
+            {
+              let safe = Bytes.Risky();
+              return safe + 1;
+            }
+            """ }.Select(TrulicParser.Parse).ToList();
+        var assembly = Load(modules, ["App2.trulic"], "a UFCS call on a parameter named `Bytes`");
+
+        var bump = Function(assembly, "Hd.App2", "App2Functions", "Bump");
+        var rejected = bump.Invoke(null, [-1L])!;
+        Assert.True((bool)Member(rejected, "IsError"));
+        Assert.Equal(7L, Member(bump.Invoke(null, [3L])!, "Value"));
+    }
+
     [Fact(Skip = "Requires #704: a BARE call reads the project-wide rejection map")]
     public void ALocalTotalCallee_IsNotWrappedByAForeignNamesakesRejection()
     {

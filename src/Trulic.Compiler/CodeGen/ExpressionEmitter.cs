@@ -1523,12 +1523,44 @@ public static class ExpressionEmitter
         ".head", ".firstOrNone"
     };
 
-    /// <summary>The heads of the compile-time constructors <see cref="EmitCall"/>
-    /// lowers before it reads the target as a name.</summary>
-    private static readonly HashSet<string> IntrinsicConstructorHeads = new(StringComparer.Ordinal)
+    /// <summary>How one compile-time constructor lowers: the argument count it
+    /// requires (<c>null</c> accepts any, keeping the pre-table behaviour of the
+    /// <c>Bytes</c> forms) and the emitted C# built from the already-emitted
+    /// arguments.</summary>
+    private sealed record IntrinsicConstructor(int? Arity, Func<IReadOnlyList<string>, string> Lower);
+
+    /// <summary>
+    /// The compile-time constructors, keyed by the exact two-segment target that
+    /// names each one — the ONE table both <see cref="EmitCall"/> and
+    /// <see cref="IsIntrinsicallyLowered"/> read, so "is this call an intrinsic"
+    /// has a single answer (#634 review round 3).
+    /// <para>
+    /// Keyed by the whole pair, never by the head. A head test says
+    /// <c>Bytes.Anything(…)</c> is an intrinsic on the strength of its first
+    /// segment, which is a claim about a member the lowering does not handle;
+    /// the propagation guard would then decline a call that resolves to a real
+    /// rejecting function, which is the defect it exists to fix.
+    /// </para>
+    /// </summary>
+    private static readonly Dictionary<(string Head, string Member), IntrinsicConstructor> IntrinsicConstructors = new()
     {
-        "List", "Bytes"
+        [("List", "Repeat")] = new(2, args => $"TrulicList.Repeat({args[0]}, {args[1]})"),
+        [("Bytes", "FromHex")] = new(null, args => $"System.Convert.FromHexString({SoleArgument(args)})"),
+        [("Bytes", "FromString")] = new(null, args => $"System.Text.Encoding.UTF8.GetBytes({SoleArgument(args)})"),
     };
+
+    /// <summary>The `Bytes` constructors take one argument; any other count
+    /// emits the empty argument list it emitted before this was a table, so a
+    /// mis-arity call keeps failing at the host compiler rather than here.</summary>
+    private static string SoleArgument(IReadOnlyList<string> args) => args.Count == 1 ? args[0] : "";
+
+    /// <summary>The compile-time constructor this call names, or <c>null</c>.</summary>
+    private static IntrinsicConstructor? IntrinsicConstructorFor(CallExpr call) =>
+        call.Target is QualifiedIdentifierExpr { Parts.Count: 2 } target
+        && IntrinsicConstructors.TryGetValue((target.Parts[0], target.Parts[1]), out var constructor)
+        && (constructor.Arity is null || constructor.Arity == call.Arguments.Count)
+            ? constructor
+            : null;
 
     /// <summary>
     /// Every method name <see cref="EmitCall"/> lowers as an intrinsic, READ OFF
@@ -1559,48 +1591,41 @@ public static class ExpressionEmitter
     /// Whether <see cref="EmitCall"/> lowers this call through an intrinsic rule
     /// rather than as a call to a declared function (#634 review).
     /// <para>
-    /// The suffix rules there match on the EMITTED target text, so a dotted
-    /// target ending in an intrinsic method name is lowered as that intrinsic no
-    /// matter what the segments in front of it are. A consumer reasoning about
-    /// the callee must agree with that, or it describes a call the emitter does
-    /// not make. A bare target is never intrinsic — it carries no dot for the
-    /// suffix rules to match.
+    /// Both halves answer from what the lowering actually does, never from the
+    /// shape of the name. A constructor is looked up by its whole two-segment
+    /// target in the table <see cref="EmitCall"/> dispatches on, so a member
+    /// that table does not carry stays an ordinary call. The suffix rules match
+    /// on the EMITTED target text, so a dotted target ending in an intrinsic
+    /// method name is lowered as that intrinsic whatever precedes it, and the
+    /// last segment is the faithful mirror of that. A bare target is never
+    /// intrinsic — it carries no dot for the suffix rules to match.
+    /// </para>
+    /// <para>
+    /// Erring either way costs a real program. Failing to exclude an intrinsic
+    /// wraps a value that is not a <c>Result</c>; excluding too much declines a
+    /// rejecting call and drops the propagation, which is #634 again. That is
+    /// why neither half is allowed to approximate.
     /// </para>
     /// </summary>
-    private static bool IsIntrinsicallyLowered(CallExpr call) => call.Target switch
-    {
-        QualifiedIdentifierExpr { Parts.Count: 2 } head
-            when IntrinsicConstructorHeads.Contains(head.Parts[0]) => true,
-        QualifiedIdentifierExpr { Parts.Count: >= 2 } dotted
-            => IntrinsicMethodNames.Contains(dotted.Parts[dotted.Parts.Count - 1]),
-        MemberAccessExpr member => IntrinsicMethodNames.Contains(member.MemberName),
-        _ => false,
-    };
+    private static bool IsIntrinsicallyLowered(CallExpr call) =>
+        IntrinsicConstructorFor(call) is not null
+        || call.Target switch
+        {
+            QualifiedIdentifierExpr { Parts.Count: >= 2 } dotted
+                => IntrinsicMethodNames.Contains(dotted.Parts[dotted.Parts.Count - 1]),
+            MemberAccessExpr member => IntrinsicMethodNames.Contains(member.MemberName),
+            _ => false,
+        };
 
     private static string EmitCall(CallExpr call, string? foldSeedWidth = null)
     {
-        // `List` compile-time constructors — total, bounded companions to the
-        // `[...]` literal (`List.Repeat(item, count)` builds a count-sized list).
-        if (call.Target is QualifiedIdentifierExpr { Parts: { Count: 2 } lp } && lp[0] == "List")
-        {
-            switch (lp[1])
-            {
-                case "Repeat" when call.Arguments.Count == 2:
-                    return $"TrulicList.Repeat({Emit(call.Arguments[0])}, {Emit(call.Arguments[1])})";
-            }
-        }
-
-        // `Bytes` compile-time constructors: total, literal-argument-only
-        // (runtime/partial decoding stays Standard.Encoding.FromHex → Result).
-        if (call.Target is QualifiedIdentifierExpr { Parts: { Count: 2 } bp } && bp[0] == "Bytes")
-        {
-            var arg = call.Arguments.Count == 1 ? Emit(call.Arguments[0]) : "";
-            switch (bp[1])
-            {
-                case "FromHex": return $"System.Convert.FromHexString({arg})";
-                case "FromString": return $"System.Text.Encoding.UTF8.GetBytes({arg})";
-            }
-        }
+        // The compile-time constructors — total, bounded companions to the
+        // `[...]` literal (`List.Repeat(item, count)` builds a count-sized list)
+        // and the literal-argument-only `Bytes` decoders (runtime/partial
+        // decoding stays Standard.Encoding.FromHex → Result). Dispatched through
+        // the shared table so the propagation guard reads the same answer.
+        if (IntrinsicConstructorFor(call) is { } intrinsic)
+            return intrinsic.Lower([.. call.Arguments.Select(Emit)]);
 
         // Property-style call syntax on the length intrinsic (`x.length()`):
         // the target already lowered to `TrulicString.Length(x)`, so appending
