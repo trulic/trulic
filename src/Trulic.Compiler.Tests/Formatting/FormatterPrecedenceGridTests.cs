@@ -18,11 +18,19 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// <para>
 /// The grid crosses every binary operator with every other binary operator and
 /// with the non-binary shapes that also consult the precedence table (unary,
-/// member access, index, rounded division, call argument). Its axis is DERIVED
-/// from the parser: an operator is any spelling over the punctuation alphabet
-/// the parser turns into a <see cref="BinaryExpr"/>, discovered by probing, so
-/// a new operator crosses the whole grid on the day the parser accepts it
-/// rather than when someone remembers to add a case.
+/// member access, index, rounded division, call argument). Its axis is DERIVED:
+/// an operator is any text the LEXER turns into one token and the PARSER folds
+/// into a <see cref="BinaryExpr"/>, so a new operator crosses the whole grid on
+/// the day the parser accepts it rather than when someone remembers to add a
+/// case.
+/// </para>
+/// <para>
+/// The derivation is held to the <see cref="TokenKind"/> enum by
+/// <see cref="TheSpellingProbe_SeesEveryTokenKind"/>. Without it the probe
+/// would only be as wide as the texts it offers the lexer, and an operator it
+/// does not offer — a longer one, a word one, one over other characters — would
+/// leave the grid silently while the exact-set assertion below stayed green.
+/// That is the failure this class exists to prevent, one level up.
 /// </para>
 /// <para>
 /// Two independent things are asserted per cell, and neither restates the
@@ -44,17 +52,92 @@ public class FormatterPrecedenceGridTests
         GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "Formatting", "Goldens", "precedence-grid.txt");
 
     /// <summary>
-    /// Every character an operator could be spelled from. The operator SET is
-    /// not listed here — it is discovered by asking the parser what it accepts,
-    /// so this stays a property of the alphabet rather than a mirror of the
-    /// grammar.
+    /// Token kinds no fixed text spells, so the probe below cannot offer one.
+    /// Each entry gives the reason, and
+    /// <see cref="TheSpellingProbe_SeesEveryTokenKind"/> asserts the reason is
+    /// still true. A kind added later is absent from this list, thus it fails
+    /// that gate instead of quietly staying out of the grid.
     /// </summary>
-    private const string PunctuationAlphabet = "!%&*+-/<=>^|~";
+    private static readonly IReadOnlyDictionary<TokenKind, string> KindsWithoutAFixedSpelling =
+        new Dictionary<TokenKind, string>
+        {
+            [TokenKind.StringLiteral] = "the text is the quoted content, which changes with each literal",
+            [TokenKind.DecimalLiteral] = "the text is a number with a decimal point, which changes",
+            [TokenKind.HexLiteral] = "the text is a hexadecimal number, which changes",
+            [TokenKind.DocComment] = "the text is comment prose, which changes",
+            [TokenKind.RationaleText] = "the text is a rationale body, which changes",
+            [TokenKind.Newline] = "the lexer makes it from a line break, not from printable text",
+            [TokenKind.Eof] = "the lexer appends it to the end of each source",
+        };
+
+    /// <summary>
+    /// Every text the lexer turns into exactly one token, mapped to that
+    /// token's kind. Word spellings come from <see cref="Token.Keywords"/>, the
+    /// lexer's own table. The other spellings are found by offering the lexer
+    /// each one- and two-character text over printable ASCII — no operator is
+    /// listed here, and the coverage gate holds this probe to the enum.
+    /// </summary>
+    private static Dictionary<string, TokenKind> SingleTokenSpellings()
+    {
+        var spellings = new Dictionary<string, TokenKind>(StringComparer.Ordinal);
+        foreach (var keyword in Token.Keywords.Keys)
+            AddIfOneToken(spellings, keyword);
+
+        for (var first = '!'; first <= '~'; first++)
+        {
+            AddIfOneToken(spellings, first.ToString());
+            for (var second = '!'; second <= '~'; second++)
+                AddIfOneToken(spellings, string.Concat(first, second));
+        }
+
+        return spellings;
+    }
+
+    private static void AddIfOneToken(Dictionary<string, TokenKind> spellings, string text)
+    {
+        var lexed = Lexer.Tokenize(text);
+        if (lexed.Diagnostics.Count > 0) return;
+
+        var tokens = lexed.Tokens
+            .Where(t => t.Kind is not (TokenKind.Eof or TokenKind.Newline))
+            .ToList();
+        if (tokens.Count != 1) return;
+        if (!string.Equals(tokens[0].Value, text, StringComparison.Ordinal)) return;
+
+        spellings[text] = tokens[0].Kind;
+    }
+
+    /// <summary>
+    /// The probe must be able to spell every token kind. One side of this
+    /// comparison is the <see cref="TokenKind"/> enum, the other is what the
+    /// lexer returns, thus the two cannot drift together. A kind the probe
+    /// cannot spell is an operator the grid can never see.
+    /// </summary>
+    [Fact]
+    public void TheSpellingProbe_SeesEveryTokenKind()
+    {
+        var spelled = SingleTokenSpellings().Values.ToHashSet();
+
+        var unspelled = Enum.GetValues<TokenKind>()
+            .Where(kind => !spelled.Contains(kind) && !KindsWithoutAFixedSpelling.ContainsKey(kind))
+            .ToArray();
+        Assert.True(unspelled.Length == 0,
+            "The spelling probe cannot spell " + string.Join(", ", unspelled)
+            + ". A binary operator of that kind would never reach the grid, and the exact-set "
+            + "assertion would stay green. Widen the probe, or give the kind a reason in "
+            + nameof(KindsWithoutAFixedSpelling) + ".");
+
+        var stale = KindsWithoutAFixedSpelling.Keys.Where(spelled.Contains).ToArray();
+        Assert.True(stale.Length == 0,
+            "The probe now spells " + string.Join(", ", stale)
+            + ", so the reason in " + nameof(KindsWithoutAFixedSpelling) + " is no longer true. "
+            + "Remove the entry.");
+    }
 
     private static List<string> BinaryOperators()
     {
         var found = new List<string>();
-        foreach (var candidate in Candidates())
+        foreach (var candidate in SingleTokenSpellings().Keys)
         {
             AstNode parsed;
             try
@@ -75,16 +158,6 @@ public class FormatterPrecedenceGridTests
             }
         }
         return found;
-    }
-
-    private static IEnumerable<string> Candidates()
-    {
-        foreach (var first in PunctuationAlphabet)
-        {
-            yield return first.ToString();
-            foreach (var second in PunctuationAlphabet)
-                yield return string.Concat(first, second);
-        }
     }
 
     /// <summary>
