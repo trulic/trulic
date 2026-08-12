@@ -140,9 +140,21 @@ public static class TransitionAnalyzer
 
             // TRULIC2103 (#628 review): every other resolved kind emits C#
             // that does not compile, because the fallback `U.InvalidState` is
-            // injected only into a declared `error`. An UNRESOLVED name is
-            // skipped: the symbol table can miss an import, so firing on one
-            // would be a positive claim on legal code.
+            // injected only into a declared `error`.
+            //
+            // An UNRESOLVED name is skipped, and the reason is the MESSAGE,
+            // not the build. This code asserts "X is not a declared error
+            // union", which only a POSITIVE resolution to another kind
+            // supports. On a null resolution the analyzer knows nothing about
+            // X, and the sentence is false in the case that matters: a module
+            // analysed on its own, which the language server does constantly,
+            // reports it for a correctly declared `error` next door and tells
+            // the author to re-declare what they already declared. A rejection
+            // target that truly names nothing does emit broken C#, and no rule
+            // reports that today — see
+            // `TransitionAnalyzerTests.TransitionRejectingAnUnresolvedName_NoTRULIC2103`
+            // and the baselined pipeline cell beside it. It needs an
+            // unresolved-reference diagnostic, not this claim.
             if (rejected is not null and not ErrorDecl)
             {
                 diagnostics.Add(new Diagnostic(

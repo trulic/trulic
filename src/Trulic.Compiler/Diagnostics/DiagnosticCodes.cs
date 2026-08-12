@@ -1135,9 +1135,17 @@ public static class DiagnosticCodes
     /// </para>
     /// <para>
     /// The sibling of <see cref="BuiltInTransitionRejectionType"/>, which keeps
-    /// the built-in types (<c>ExternFault</c>) it already names. An UNRESOLVED
-    /// target is not reported here: the symbol table is not guaranteed to see
-    /// every import, so a positive claim on it could fire on legal code.
+    /// the built-in types (<c>ExternFault</c>) it already names.
+    /// </para>
+    /// <para>
+    /// An UNRESOLVED target is not reported here. This code's message is a
+    /// claim about the target — that it resolves to something other than an
+    /// <c>error</c> — and only a positive resolution supports it. Measured: a
+    /// module analysed WITHOUT its imports, which the language server does
+    /// constantly, would draw this on a correctly declared <c>error</c> in the
+    /// module next door and tell the author to re-declare it. A target that
+    /// truly names nothing still emits broken C# and nothing reports it; that
+    /// gap wants an unresolved-reference diagnostic rather than this claim.
     /// </para>
     /// </summary>
     public const string NonErrorTransitionRejectionType = "TRULIC2103";

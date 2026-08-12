@@ -783,6 +783,51 @@ public class CheckHostScopeTests
     }
 
     [Fact]
+    public void RejectionTargetNamingNothing_IsAnUnreportedHole()
+    {
+        // BASELINED. TRULIC2103 declines an UNRESOLVED target, because its
+        // message is a claim the analyzer cannot support without a positive
+        // resolution — a module analysed without its imports would draw it on
+        // a correctly declared `error` next door. Nothing else reports this,
+        // so a target naming nothing reaches Roslyn.
+        //
+        // The cell holds the cost of that decline where CI re-checks it. It
+        // flips when an unresolved-reference rule covers the position, which
+        // is the shape the gap actually needs.
+        var outcome = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", """
+                module Test.AbsentRejectionTarget
+                union DoorState {
+                  Open
+                  Shut
+                }
+                shape Door {
+                  Limit: Integer
+                  Status: DoorState
+
+                  example Opened {
+                    Limit: 5
+                    Status: DoorState.Open
+                  }
+
+                  transitions on Status {
+                    verify "close" {
+                      Close(Door.Opened, 1) is { Status: DoorState.Shut }
+                    }
+
+                    Close(n: Integer) {
+                      Open => Shut
+                        check n >= 0 rejects Nowhere.Boom
+                    }
+                  }
+                }
+                """)]);
+
+        Assert.Equal("invariant-violation", outcome.Status);
+        Assert.Equal(["CS0103", "CS0246"], outcome.DiagnosticCodes);
+    }
+
+    [Fact]
     public void TypeParamNamedLikeAField_IsBaselinedOn709()
     {
         // BASELINED, both directions (#709). The same subject as the cells
