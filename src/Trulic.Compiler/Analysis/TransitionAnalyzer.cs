@@ -74,18 +74,24 @@ public static class TransitionAnalyzer
 
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
         ShapeDecl shape, SymbolTable symbols) =>
-        CheckExhaustivenessCore("shape", shape.Name, shape.Fields, shape.Transitions, symbols);
+        CheckExhaustivenessCore(
+            "shape", shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, symbols,
+            shape.Location);
 
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
         EntityDecl entity, SymbolTable symbols) =>
-        CheckExhaustivenessCore("entity", entity.Name, entity.Fields, entity.Transitions, symbols);
+        CheckExhaustivenessCore(
+            "entity", entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, symbols,
+            entity.Location);
 
     private static List<Diagnostic> CheckExhaustivenessCore(
         string declKind,
         string declName,
+        IReadOnlyList<string> typeParams,
         IReadOnlyList<FieldDecl> fields,
         TransitionsBlock? transitions,
-        SymbolTable symbols)
+        SymbolTable symbols,
+        SourceLocation declLocation)
     {
         var diagnostics = new List<Diagnostic>();
 
@@ -135,6 +141,36 @@ public static class TransitionAnalyzer
                 continue;
             }
 
+            // TRULIC2103 (#628 review): every other resolved kind emits C#
+            // that does not compile, because the fallback `U.InvalidState` is
+            // injected only into a declared `error`.
+            //
+            // An UNRESOLVED name is skipped, and the reason is the MESSAGE,
+            // not the build. This code asserts "X is not a declared error
+            // union", which only a POSITIVE resolution to another kind
+            // supports. On a null resolution the analyzer knows nothing about
+            // X, and the sentence is false in the case that matters: a module
+            // analysed on its own, which the language server does constantly,
+            // reports it for a correctly declared `error` next door and tells
+            // the author to re-declare what they already declared. A rejection
+            // target that truly names nothing does emit broken C#, and no rule
+            // reports that today — see
+            // `TransitionAnalyzerTests.TransitionRejectingAnUnresolvedName_NoTRULIC2103`
+            // and the baselined pipeline cell beside it. It needs an
+            // unresolved-reference diagnostic, not this claim.
+            if (rejected is not null and not ErrorDecl)
+            {
+                diagnostics.Add(new Diagnostic(
+                    DiagnosticCodes.NonErrorTransitionRejectionType,
+                    $"Transition in {declKind} '{declName}' rejects '{unionName}', which is not a " +
+                    $"declared error union; a transition's rejection type must be an 'error' " +
+                    $"declaration, because the compiler injects the 'InvalidState' fallback only " +
+                    $"into one — declare '{unionName}' as an 'error'",
+                    DiagnosticSeverity.Error,
+                    transitions.Location));
+                continue;
+            }
+
             if (rejected is not ErrorDecl rejectedError)
                 continue;
             var clash = rejectedError.Variants
@@ -169,6 +205,15 @@ public static class TransitionAnalyzer
                 transitions.Location));
             return diagnostics;
         }
+
+        // BELOW the missing-field return on purpose. TRULIC2104's message names
+        // the field the block reads its state name from, so running it above
+        // reported "field 'X' is declared 'X'" for a field the diagnostic
+        // directly above says does not exist. The state name is knowable only
+        // once the field is.
+        diagnostics.AddRange(
+            CapturedEmittedTypeNames(
+                declKind, declName, typeParams, targetField, transitions, declLocation));
 
         // Resolve the union type. An unresolvable type is already reported as
         // TRULIC2001 by the type checker, so only diagnose resolvable-but-wrong
@@ -344,6 +389,126 @@ public static class TransitionAnalyzer
             stepInDeclaringModule: (name, scopeModule) => step(name, scopeModule),
             out _);
     }
+
+    /// <summary>
+    /// TRULIC2104: the two type names the emitted entry method spells in
+    /// MEMBER position, and the names in the method's own scope that CAPTURE
+    /// them. Both names are read exactly as <c>TransitionEmitter</c> derives
+    /// them, so the rule and the emitter cannot disagree about a spelling.
+    /// <para>
+    /// A parameter whose declared type IS the name it takes is legal and must
+    /// stay legal: C# §12.8.7.1, the "Color Color" rule, keeps
+    /// <c>Name.StaticMember</c> resolving against the type. So the rule keys
+    /// on the parameter's declared TYPE, not on its name alone. An alias of
+    /// the captured type does not qualify — it emits as its own C# type,
+    /// which carries no <c>Variants</c> member.
+    /// </para>
+    /// <para>
+    /// A TYPE PARAMETER never qualifies: C# hides the type outright and offers
+    /// no such escape (CS0704). It is reported only for an entry whose method
+    /// spells it UNRENAMED — an entry that claims the name for a parameter
+    /// gets the <c>__</c> re-spelling, and the parameter arm reports that
+    /// entry instead.
+    /// </para>
+    /// <para>
+    /// The declaring type is absent by measurement, not by omission: it is
+    /// spelled only as a type argument and a parameter type, where a
+    /// same-named local does not capture it.
+    /// </para>
+    /// </summary>
+    private static IEnumerable<Diagnostic> CapturedEmittedTypeNames(
+        string declKind,
+        string declName,
+        IReadOnlyList<string> typeParams,
+        FieldDecl targetField,
+        TransitionsBlock transitions,
+        SourceLocation declLocation)
+    {
+        // The RESOLVED target field, never a fallback to the block's spelling
+        // of it. Inventing a name for a field that does not exist is what let
+        // this report contradict the missing-field diagnostic beside it.
+        var stateUnion = targetField.Type.Name;
+
+        // Each name maps to WHERE the block takes it from, never to what it is.
+        // The claimant may be shadowing that name — a type parameter called
+        // `Status` IS what `Stage: Status` resolves to — so calling it "the
+        // state union" would assert something false about the very program
+        // being reported.
+        var spelled = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [stateUnion] = $"field '{targetField.Name}' is declared '{stateUnion}'",
+        };
+        var channel = TransitionRejections.BlockErrorType(transitions);
+        spelled[channel] = $"the block returns rejections through '{channel}'";
+
+        foreach (var typeParam in typeParams)
+        {
+            if (!spelled.TryGetValue(typeParam, out var whereForParam)) continue;
+            // Only an entry PARAMETER can claim a type parameter away from the
+            // emitter's `__` re-spelling: `self` and the capability references
+            // are lower-case initial, and a type parameter always lexes as an
+            // upper-case-initial TypeIdentifier.
+            var unrenamedSomewhere = transitions.Entries
+                .Any(e => !e.Params.Any(p => string.Equals(p.Name, typeParam, StringComparison.Ordinal)));
+            if (!unrenamedSomewhere) continue;
+            yield return new Diagnostic(
+                DiagnosticCodes.TransitionNameCapturesEmittedType,
+                $"Type parameter '{typeParam}' of {declKind} '{declName}' has a name the generated " +
+                $"entry method reads members off ({whereForParam}); a type parameter hides that name " +
+                "and C# offers no way past it, so the generated code does not compile — rename the " +
+                $"type parameter, after which a field declared '{typeParam}' no longer refers to the " +
+                "parameter",
+                DiagnosticSeverity.Error,
+                declLocation);
+        }
+
+        foreach (var entry in transitions.Entries)
+            foreach (var p in entry.Params)
+            {
+                if (!spelled.TryGetValue(p.Name, out var where)) continue;
+                if (IsColorColor(p, typeParams)) continue;
+                // The Color Color escape is only an escape when the name is not
+                // also a type parameter. There it would re-report identically,
+                // and this code is not overridable, so offering it would leave
+                // the author no exit at all.
+                var orDeclare = typeParams.Contains(p.Name, StringComparer.Ordinal)
+                    ? ""
+                    : $", or declare it '{p.Name}: {p.Name}'";
+                yield return new Diagnostic(
+                    DiagnosticCodes.TransitionNameCapturesEmittedType,
+                    $"Parameter '{p.Name}' of transition '{declName}.{entry.Name}' has a name the " +
+                    $"generated entry method reads members off ({where}), and is not declared with " +
+                    "that type; the parameter hides the name, so the generated code does not " +
+                    $"compile — rename the parameter{orDeclare}",
+                    DiagnosticSeverity.Error,
+                    p.Location);
+            }
+    }
+
+    /// <summary>
+    /// Whether a parameter's declared type is the very type its name takes,
+    /// which is what C#'s Color Color rule needs. Decided on the SPELLING, with
+    /// no symbol lookup, so an unresolved name never becomes a positive claim —
+    /// an imported channel spelled <c>Close(OrderError: OrderError)</c> stays
+    /// legal in a module analysed on its own.
+    /// <para>
+    /// The spelling is sound for every kind the ANALYZER can resolve, because
+    /// each of those emits under its source name. It is not sound for a trait,
+    /// which emits as <c>I&lt;Name&gt;</c>: the emitter decides trait-ness from
+    /// a compilation-wide name set rather than from this module's import
+    /// closure, so a trait of the same name in an unrelated module makes the
+    /// exemption emit a type nothing declares. That is a property of the
+    /// emitter's trait set, not of this rule — the identical failure reaches a
+    /// plain function parameter with no transition involved — so it is left to
+    /// the owner of that set rather than guarded here.
+    /// </para>
+    /// </summary>
+    private static bool IsColorColor(ParamDecl p, IReadOnlyList<string> typeParams) =>
+        string.Equals(p.Type.Name, p.Name, StringComparison.Ordinal)
+        && p.Type.TypeArgs.Count == 0
+        // The parameter's type is the declaring type's PARAMETER, not the
+        // captured type, and the emitter may re-spell it behind `__`.
+        && !typeParams.Contains(p.Name, StringComparer.Ordinal);
 
     // -----------------------------------------------------------------------
     // Projection when-handler exhaustiveness

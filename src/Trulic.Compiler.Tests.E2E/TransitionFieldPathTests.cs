@@ -157,4 +157,49 @@ public class TransitionFieldPathTests
             + "receives as `self`. A head left unrewritten is a name the transitions class does "
             + "not have:\n" + string.Join(Environment.NewLine, errors));
     }
+
+    [Fact]
+    public void WithUpdateValueTypeMismatch_IsBaselinedOn710()
+    {
+        // BASELINED, both directions (#710). The cells above cross where a
+        // `with` value's field path is SPELLED. This one crosses the value's
+        // TYPE, and nothing compares it against the field it writes. The
+        // arrow puts a `String` parameter into an `Integer` field, analysis
+        // stays clean, and Roslyn reports the mismatch instead of Trulic.
+        // The host is not generic, so no spelling rule is involved.
+        var outcome = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", """
+                module Test.WithUpdateTypeMismatch
+                union DoorState {
+                  Open
+                  Shut
+                }
+                error DoorError {
+                  Blocked
+                }
+                shape Door {
+                  Payload: Integer
+                  Status: DoorState
+
+                  example Opened {
+                    Payload: 1
+                    Status: DoorState.Open
+                  }
+
+                  transitions on Status {
+                    verify "close" {
+                      Close(Door.Opened, "x") is { Status: DoorState.Shut }
+                    }
+
+                    Close(n: String) {
+                      Open => Shut
+                        with { Payload: n }
+                    }
+                  }
+                }
+                """)]);
+
+        Assert.Equal("invariant-violation", outcome.Status);
+        Assert.Equal(["CS0029"], outcome.DiagnosticCodes);
+    }
 }
