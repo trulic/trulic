@@ -1,4 +1,6 @@
+using System.Collections;
 using System.IO;
+using System.Reflection;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 
@@ -56,5 +58,75 @@ internal static class FormatterCorpus
             $"{what} does not parse cleanly: "
             + (diagnostics.Count > 0 ? diagnostics[0].Message : string.Empty));
         return module!;
+    }
+
+    /// <summary>
+    /// One parsed node of each AST kind the corpus contains, keyed by the
+    /// kind's type name. <see cref="FormatterNodeKindCoverageTests"/> gates that
+    /// this covers every concrete <see cref="AstNode"/> subtype, thus a caller
+    /// that needs a specimen of a kind can take it from here.
+    /// </summary>
+    public static IReadOnlyDictionary<string, AstNode> NodesByKind()
+    {
+        var specimens = new Dictionary<string, AstNode>(StringComparer.Ordinal);
+        var fixtures = RelativeInputs().ToList();
+        Assert.NotEmpty(fixtures);
+
+        foreach (var relative in fixtures)
+        {
+            var source = File.ReadAllText(InputPath(relative));
+            foreach (var node in Walk(Parse(source, relative)))
+                specimens.TryAdd(node.GetType().Name, node);
+        }
+        return specimens;
+    }
+
+    /// <summary>
+    /// Every node of a tree, the root included. A reflective walk over the
+    /// AST-typed properties, so a node reachable only through a newly added edge
+    /// is seen without teaching the caller the edge.
+    /// </summary>
+    public static IEnumerable<AstNode> Walk(AstNode root)
+    {
+        // Reference identity, not record value equality: two structurally equal
+        // nodes are two nodes, and a value-equality visited set would prune the
+        // second one's subtree.
+        var seen = new HashSet<AstNode>(ReferenceComparer.Instance);
+        var pending = new Stack<AstNode>();
+        pending.Push(root);
+
+        while (pending.Count > 0)
+        {
+            var node = pending.Pop();
+            if (!seen.Add(node))
+                continue;
+            yield return node;
+
+            foreach (var property in node.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (property.GetIndexParameters().Length != 0)
+                    continue;
+                switch (property.GetValue(node))
+                {
+                    case AstNode child:
+                        pending.Push(child);
+                        break;
+                    case IEnumerable items and not string:
+                        foreach (var item in items)
+                            if (item is AstNode element)
+                                pending.Push(element);
+                        break;
+                    default:
+                        break;
+                }
+            }
+        }
+    }
+
+    private sealed class ReferenceComparer : IEqualityComparer<AstNode>
+    {
+        public static readonly ReferenceComparer Instance = new();
+        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
+        public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
     }
 }

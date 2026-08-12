@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using System.IO;
 using System.Text;
 using Trulic.Compiler.Ast;
@@ -13,18 +14,24 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// which it drops. Each decision is one integer comparison, which a
 /// <c>Contains("a + b")</c> assertion leaves free.
 /// <para>
-/// The grid crosses every binary operator with every other binary operator. It
-/// also crosses the non-binary shapes that consult the precedence table: unary,
-/// member access, index, rounded division and call argument.
+/// The grid has two derived axes. The OPERATOR axis is any text the LEXER turns
+/// into one token and the PARSER folds into a <see cref="BinaryExpr"/>;
+/// <see cref="TheSpellingProbe_SeesEveryTokenKind"/> holds that derivation to
+/// the <see cref="TokenKind"/> enum, so an operator the probe cannot spell
+/// cannot stay out of the grid unseen. The SHAPE axis is every AST kind whose
+/// precedence level differs from an atom's — read from <c>Prec</c> itself, over
+/// a specimen of each kind the formatter's corpus builds. A shape the table
+/// names but the grid never nests is exactly the gap that hid the lost
+/// parentheses of a nested unary and of a <c>with</c> base, so
+/// <see cref="TheShapeAxis_SpellsEveryShapeThePrecedenceTableNames"/> fails when
+/// a new arm arrives without a spelling.
 /// </para>
 /// <para>
-/// The operator axis is DERIVED. An operator is any text the LEXER turns into
-/// one token and the PARSER folds into a <see cref="BinaryExpr"/>. A new
-/// operator thus crosses the whole grid on the day the parser accepts it.
-/// <see cref="TheSpellingProbe_SeesEveryTokenKind"/> holds that derivation to
-/// the <see cref="TokenKind"/> enum. Without it the probe is only as wide as
-/// the texts it offers the lexer. An operator the probe cannot spell then stays
-/// out of the grid, and the exact-set assertion below stays green.
+/// Each shape is crossed with each POSITION, its own positions included, thus a
+/// shape is also nested inside ITSELF. That crossing is what catches a
+/// non-nesting production: <c>with</c> and unary each read their operand one
+/// level TIGHTER than themselves, so the parentheses around a nested one are
+/// load-bearing.
 /// </para>
 /// <para>
 /// Each cell asserts two independent things. Neither restates the precedence
@@ -60,7 +67,7 @@ public class FormatterPrecedenceGridTests
             [TokenKind.RationaleText] = "the text is a rationale body, which changes",
             [TokenKind.Newline] = "the lexer makes it from a line break, not from printable text",
             [TokenKind.Eof] = "the lexer appends it to the end of each source",
-        };
+        }.AsReadOnly();
 
     /// <summary>
     /// Every text the lexer turns into exactly one token, mapped to that
@@ -70,19 +77,24 @@ public class FormatterPrecedenceGridTests
     /// listed here, and the coverage gate holds this probe to the enum.
     /// <para>
     /// The probe sweeps the whole printable range, thus each test in this class
-    /// would pay for it again. These two hold the result for the process. They
+    /// would pay for it again. These hold the result for the process. They
     /// memoise the probe; they do not fix its answer at authoring time.
     /// </para>
     /// </summary>
     private static readonly Lazy<IReadOnlyDictionary<string, TokenKind>> SpellingProbe =
-        new(ProbeSingleTokenSpellings);
+        new(() => ProbeSingleTokenSpellings().AsReadOnly());
 
     private static readonly Lazy<IReadOnlyList<string>> OperatorProbe =
-        new(ProbeBinaryOperators);
+        new(() => ProbeBinaryOperators().AsReadOnly());
+
+    private static readonly Lazy<IReadOnlyList<string>> ShapeProbe =
+        new(() => ProbeShapesThePrecedenceTableNames().AsReadOnly());
 
     private static IReadOnlyDictionary<string, TokenKind> SingleTokenSpellings() => SpellingProbe.Value;
 
     private static IReadOnlyList<string> BinaryOperators() => OperatorProbe.Value;
+
+    private static IReadOnlyList<string> ShapesThePrecedenceTableNames() => ShapeProbe.Value;
 
     private static Dictionary<string, TokenKind> ProbeSingleTokenSpellings()
     {
@@ -181,15 +193,273 @@ public class FormatterPrecedenceGridTests
             BinaryOperators().OrderBy(op => op, StringComparer.Ordinal).ToArray());
     }
 
+    // -------------------------------------------------------------------------
+    // The shape axis
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// The AST kinds the precedence table names, read from the table itself: a
+    /// kind whose level differs from an atom's is a kind that can need
+    /// parentheses. The specimens come from the formatter's snapshot corpus,
+    /// which <see cref="FormatterNodeKindCoverageTests"/> holds to every
+    /// concrete node kind, so a kind cannot escape by being absent.
+    /// <para>
+    /// The limit: an arm that returns the atom level is indistinguishable from
+    /// the default arm. Such an arm decides nothing, thus it moves no
+    /// parenthesis.
+    /// </para>
+    /// </summary>
+    private static List<string> ProbeShapesThePrecedenceTableNames()
+    {
+        var specimens = FormatterCorpus.NodesByKind();
+        Assert.True(specimens.TryGetValue(nameof(IdentifierExpr), out var atom),
+            "The corpus builds no IdentifierExpr, so the atom level cannot be read from the subject.");
+
+        var atomLevel = DocBuilder.Prec(atom!);
+        return specimens
+            .Where(kv => DocBuilder.Prec(kv.Value) != atomLevel)
+            .Select(kv => kv.Key)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>
+    /// The shapes the table names, pinned exactly. This makes a shape's ARRIVAL
+    /// visible in the same way the operator set does: a new arm in <c>Prec</c>
+    /// fails here, and the failure says to spell the shape and regenerate the
+    /// golden rather than leaving it uncrossed.
+    /// </summary>
+    [Fact]
+    public void ThePrecedenceTable_NamesExactlyTheseShapes()
+    {
+        Assert.Equal(
+            new[]
+            {
+                nameof(BinaryExpr), nameof(IfExpr), nameof(LambdaExpr), nameof(MatchExpr),
+                nameof(RoundedDivisionExpr), nameof(TableExpr), nameof(UnaryExpr), nameof(WithExpr),
+            },
+            ShapesThePrecedenceTableNames().ToArray());
+    }
+
+    private const string Hole = "$X$";
+
+    /// <summary>A shape's source spellings, and the positions it offers a
+    /// nested expression. Each position holds the <see cref="Hole"/> once.</summary>
+    private sealed record Spelling(IReadOnlyList<string> Instances, IReadOnlyList<Position> Positions);
+
+    private sealed record Position(string Name, string Template);
+
+    /// <summary>
+    /// One spelling for each shape the precedence table names.
+    /// <see cref="TheShapeAxis_SpellsEveryShapeThePrecedenceTableNames"/> holds
+    /// this table to the derived axis in both directions.
+    /// </summary>
+    private static Dictionary<string, Spelling> ShapeSpellings()
+    {
+        var operators = BinaryOperators();
+        return new Dictionary<string, Spelling>(StringComparer.Ordinal)
+        {
+            [nameof(BinaryExpr)] = new(
+                operators.Select(op => $"a {op} b").ToList(),
+                operators.SelectMany(op => new[]
+                {
+                    new Position($"left of {op}", $"{Hole} {op} c"),
+                    new Position($"right of {op}", $"c {op} {Hole}"),
+                }).ToList()),
+
+            [nameof(UnaryExpr)] = new(
+                ["-a", "!flag"],
+                [new Position("operand of -", $"-{Hole}"), new Position("operand of !", $"!{Hole}")]),
+
+            [nameof(RoundedDivisionExpr)] = new(
+                ["a / b rounded HalfUp to 2"],
+                [
+                    new Position("rounded dividend", $"{Hole} / c rounded HalfUp to 2"),
+                    new Position("rounded divisor", $"a / {Hole} rounded HalfUp by 0.05"),
+                ]),
+
+            [nameof(IfExpr)] = new(
+                ["if (c) { a } else { b }"],
+                [
+                    new Position("if condition", $"if ({Hole}) {{ a }} else {{ b }}"),
+                    new Position("if then branch", $"if (c) {{ {Hole} }} else {{ b }}"),
+                    new Position("if else branch", $"if (c) {{ a }} else {{ {Hole} }}"),
+                ]),
+
+            [nameof(MatchExpr)] = new(
+                ["match s { _ => 1 }"],
+                [
+                    new Position("match subject", $"match {Hole} {{ _ => 1 }}"),
+                    new Position("match arm body", $"match s {{ _ => {Hole} }}"),
+                ]),
+
+            [nameof(WithExpr)] = new(
+                ["a with { X: 1 }"],
+                [
+                    new Position("with base", $"{Hole} with {{ Y: 2 }}"),
+                    new Position("with field value", $"a with {{ Y: {Hole} }}"),
+                ]),
+
+            [nameof(TableExpr)] = new(
+                ["table (p) { (_) => 1 }"],
+                [new Position("table row result", $"table (p) {{ (_) => {Hole} }}")]),
+
+            [nameof(LambdaExpr)] = new(
+                ["x => x"],
+                [new Position("lambda body", $"f(x => {Hole})")]),
+        };
+    }
+
+    /// <summary>
+    /// Positions that consult the precedence table but are not a named shape's
+    /// own slot: the postfix targets, and the argument positions that never need
+    /// parentheses and are here as the controls that prove the grid can tell the
+    /// two apart.
+    /// </summary>
+    private static List<Position> PostfixAndArgumentPositions() =>
+    [
+        new Position("member object", $"{Hole}.Member"),
+        new Position("index collection", $"{Hole}[0]"),
+        new Position("index subscript", $"a[{Hole}]"),
+        new Position("call argument", $"f({Hole})"),
+        new Position("Some value", $"Some({Hole})"),
+        new Position("list element", $"[{Hole}]"),
+    ];
+
+    /// <summary>
+    /// A shape the grammar reaches in some positions only. The reason is
+    /// asserted in both directions by
+    /// <see cref="ConfinedShapes_ReachExactlyTheirNamedPositions"/>: the named
+    /// positions must hold the shape, and every other position must refuse it.
+    /// </summary>
+    private static readonly ReadOnlyDictionary<string, (string Reason, string[] Positions)> ConfinedShapes =
+        new Dictionary<string, (string Reason, string[] Positions)>(StringComparer.Ordinal)
+        {
+            [nameof(LambdaExpr)] = (
+                "the parser builds a lambda in ParseCallArg only, thus a call argument holds one and so "
+                + "does the body of a lambda that is itself a call argument; every other position reads "
+                + "ParseExpr, which has no lambda production",
+                ["call argument", "lambda body"]),
+        }.AsReadOnly();
+
+    private static List<Position> AllPositions() =>
+        ShapeSpellings().Values.SelectMany(s => s.Positions)
+            .Concat(PostfixAndArgumentPositions())
+            .ToList();
+
+    [Fact]
+    public void TheShapeAxis_SpellsEveryShapeThePrecedenceTableNames()
+    {
+        var spelled = ShapeSpellings();
+
+        var unspelled = ShapesThePrecedenceTableNames().Where(s => !spelled.ContainsKey(s)).ToArray();
+        Assert.True(unspelled.Length == 0,
+            "The precedence table names " + string.Join(", ", unspelled)
+            + ", and the grid has no spelling for it, thus no cell ever nests one. Add an instance and "
+            + "the position(s) that shape offers a nested expression, then regenerate the golden.");
+
+        var stale = spelled.Keys.Where(s => !ShapesThePrecedenceTableNames().Contains(s)).ToArray();
+        Assert.True(stale.Length == 0,
+            "The grid spells " + string.Join(", ", stale)
+            + ", which the precedence table no longer names. Remove the spelling.");
+    }
+
+    /// <summary>
+    /// An instance spelling must parse to the shape it claims, or every cell
+    /// built from it nests something else and the crossing is a fiction.
+    /// </summary>
+    [Fact]
+    public void EveryInstanceSpelling_ParsesToTheShapeItClaims()
+    {
+        foreach (var (shape, spelling) in ShapeSpellings())
+        {
+            Assert.NotEmpty(spelling.Instances);
+            Assert.NotEmpty(spelling.Positions);
+            foreach (var instance in spelling.Instances)
+            {
+                var tree = ReferenceTree(instance);
+                Assert.True(tree is not null && string.Equals(tree.GetType().Name, shape, StringComparison.Ordinal),
+                    $"The grid spells a {shape} as `{instance}`, which parses to "
+                    + (tree is null ? "nothing" : tree.GetType().Name) + ".");
+            }
+        }
+    }
+
+    /// <summary>
+    /// Every position must hold every shape, which is what crosses the axes.
+    /// A shape the grammar confines names the positions it reaches, and this
+    /// asserts that set exactly — a position that starts accepting a confined
+    /// shape fails here rather than staying uncrossed.
+    /// </summary>
+    [Fact]
+    public void ConfinedShapes_ReachExactlyTheirNamedPositions()
+    {
+        var positions = AllPositions();
+
+        foreach (var (shape, spelling) in ShapeSpellings())
+        {
+            var reached = positions
+                .Where(p => spelling.Instances.Any(i => Express(p.Template, i) is not null))
+                .Select(p => p.Name)
+                .ToArray();
+
+            if (!ConfinedShapes.TryGetValue(shape, out var confined))
+            {
+                var refused = positions.Select(p => p.Name).Except(reached, StringComparer.Ordinal).ToArray();
+                Assert.True(refused.Length == 0,
+                    $"No source puts a {shape} in " + string.Join(", ", refused)
+                    + ". Either the spelling is wrong, or the grammar confines the shape — in which case "
+                    + "add it to " + nameof(ConfinedShapes) + " with the reason.");
+                continue;
+            }
+
+            Assert.Equal(
+                confined.Positions.OrderBy(n => n, StringComparer.Ordinal).ToArray(),
+                reached.OrderBy(n => n, StringComparer.Ordinal).ToArray());
+        }
+    }
+
+    /// <summary>
+    /// A shape nested inside ITSELF. A production that reads its own operand at
+    /// a TIGHTER level does not nest, so the parentheses around a nested one
+    /// carry the program: <c>with</c> reads its base with ParseLogicalOr and
+    /// unary reads its operand with ParsePostfixExpr. Both dropped those
+    /// parentheses while every other cell of this grid stayed green.
+    /// </summary>
+    [Fact]
+    public void EveryShape_NestsInsideItself()
+    {
+        foreach (var (shape, spelling) in ShapeSpellings())
+        {
+            var cells = spelling.Positions
+                .SelectMany(p => spelling.Instances, (p, i) => Express(p.Template, i))
+                .Where(source => source is not null)
+                .ToArray();
+
+            Assert.True(cells.Length > 0,
+                $"No cell nests a {shape} inside a {shape}, so a non-nesting production of that shape "
+                + "would lose its parentheses undetected. Give the shape a position it can hold itself in.");
+        }
+    }
+
     [Fact]
     public void ParenthesisGrid_MatchesGolden_AndEveryCellReParsesToTheSameTree()
     {
         var operators = BinaryOperators();
         Assert.NotEmpty(operators);
+        Assert.NotEmpty(ShapesThePrecedenceTableNames());
 
         var sb = new StringBuilder();
-        foreach (var source in Cells(operators))
+        var currentGroup = string.Empty;
+        var rewritten = new List<string>();
+        foreach (var (group, source) in Cells(operators))
         {
+            if (!string.Equals(group, currentGroup, StringComparison.Ordinal))
+            {
+                sb.Append(sb.Length == 0 ? "# " : "\n# ").Append(group).Append('\n');
+                currentGroup = group;
+            }
+
             var parsed = TrulicParser.ParseExpression(source);
 
             // A cell whose text the expression grammar stops reading early
@@ -201,54 +471,121 @@ public class FormatterPrecedenceGridTests
                 + "did not read the whole template, so the cell would assert nothing.");
 
             var rendered = Formatter.FormatExpression(parsed);
-            sb.Append(source).Append("  =>  ").Append(rendered).Append('\n');
+            sb.Append(source).Append('\n');
+            foreach (var line in rendered.Split('\n'))
+                sb.Append("  => ").Append(line).Append('\n');
 
             // The semantic half: the printer may drop a redundant parenthesis,
-            // never a load-bearing one.
-            var reparsed = TrulicParser.ParseExpression(rendered);
-            Assert.Equal(
-                AstDump.Render(parsed, includeSpans: false),
-                AstDump.Render(reparsed, includeSpans: false),
-                StringComparer.Ordinal);
+            // never a load-bearing one. Every cell is measured before the
+            // failure reports, so one run names every position that lost a
+            // parenthesis rather than only the first.
+            var reparsed = ParseOrNull(rendered);
+            if (reparsed is null)
+                rewritten.Add($"{group}: `{source}` prints text no parse reads back — `{rendered}`");
+            else if (!string.Equals(Dump(parsed), Dump(reparsed), StringComparison.Ordinal))
+                rewritten.Add($"{group}: `{source}` prints a DIFFERENT program — `{rendered}`");
         }
+
+        Assert.True(rewritten.Count == 0,
+            "The printer dropped a load-bearing parenthesis in " + rewritten.Count + " cell(s):\n"
+            + string.Join("\n", rewritten));
 
         GoldenFile.AssertMatches(GoldenPath, sb.ToString(),
             "Formatter parenthesis grid drift: a precedence or parenthesis decision changed.");
     }
 
     /// <summary>
-    /// The cell templates. Each one puts a nested expression in a position that
-    /// consults the precedence table — a binary operand (both sides, since the
-    /// right operand is parenthesized at EQUAL precedence and the left is not),
-    /// a unary operand, a member/index target, a rounded-division operand, and
-    /// a call argument (which never needs parentheses). The operator pairs come
-    /// from the derived axis; the shapes are what the AST offers around them.
+    /// The cells. The operator pairs cross the derived operator axis with itself
+    /// unparenthesized, which is the associativity half. Everything else is the
+    /// shape axis crossed with every position: the instance goes in the hole
+    /// parenthesized, so the parser drops the parentheses and the cell's tree is
+    /// the nesting the position names. Where that text has no parse, the bare
+    /// instance is offered instead, and a crossing neither spelling expresses is
+    /// a confined shape — <see cref="ConfinedShapes_ReachExactlyTheirNamedPositions"/>
+    /// asserts which.
     /// </summary>
-    private static IEnumerable<string> Cells(IReadOnlyList<string> operators)
+    private static IEnumerable<(string Group, string Source)> Cells(IReadOnlyList<string> operators)
     {
         foreach (var outer in operators)
-        {
             foreach (var inner in operators)
-            {
-                yield return $"a {inner} b {outer} c";
-                yield return $"(a {inner} b) {outer} c";
-                yield return $"a {outer} (b {inner} c)";
-            }
+                yield return ("operator pairs", $"a {inner} b {outer} c");
 
-            yield return $"!(a {outer} b)";
-            yield return $"-(a {outer} b)";
-            yield return $"(a {outer} b).Member";
-            yield return $"(a {outer} b)[0]";
-            yield return $"f(a {outer} b)";
-            yield return $"(a {outer} b) / c rounded HalfUp to 2";
-            yield return $"a / (b {outer} c) rounded HalfUp by 0.05";
-            // A rounded division is a SUFFIX production: it is legal
-            // unparenthesized only where the grammar reaches it, so its
-            // parentheses are load-bearing in the tighter positions (#440).
-            yield return $"(a / b rounded HalfUp to 2) {outer} c";
-            yield return $"c {outer} (a / b rounded HalfUp to 2)";
-            yield return $"Some(a {outer} b)";
-            yield return $"f(x => a {outer} b)";
+        var positions = AllPositions();
+        foreach (var (shape, spelling) in ShapeSpellings().OrderBy(kv => kv.Key, StringComparer.Ordinal))
+        {
+            foreach (var position in positions)
+            {
+                foreach (var instance in spelling.Instances)
+                {
+                    var source = Express(position.Template, instance);
+                    if (source is not null)
+                        yield return ($"{shape} in {position.Name}", source);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// The tightest source that puts <paramref name="instance"/> in the hole:
+    /// the parenthesized instance when the grammar reads it, else the bare one.
+    /// Null when neither parses to a tree that CONTAINS the instance's own tree
+    /// below the root — a crossing the grammar cannot express, which a cell must
+    /// not silently become an assertion about something else.
+    /// </summary>
+    private static string? Express(string template, string instance)
+    {
+        var wanted = Dump(ReferenceTree(instance));
+        if (wanted is null)
+            return null;
+
+        foreach (var filled in new[]
+                 {
+                     template.Replace(Hole, "(" + instance + ")", StringComparison.Ordinal),
+                     template.Replace(Hole, instance, StringComparison.Ordinal),
+                 })
+        {
+            var parsed = ParseOrNull(filled);
+            if (parsed is null)
+                continue;
+            if (FormatterCorpus.Walk(parsed).Skip(1).Any(n => string.Equals(Dump(n), wanted, StringComparison.Ordinal)))
+                return filled;
+        }
+
+        return null;
+    }
+
+    /// <summary>
+    /// An instance's own tree, read out of a call argument. That is the widest
+    /// position the grammar has — <c>ParseCallArg</c> reads a lambda, and
+    /// everything else through <c>ParseExpr</c> — so one route parses every
+    /// shape. Parsing the instance on its own would not: the grammar has no
+    /// lambda at the top level, and <c>ParseExpression</c> would answer with the
+    /// lambda's parameter name and no error.
+    /// </summary>
+    private static AstNode? ReferenceTree(string instance) =>
+        ParseOrNull($"f({instance})") is CallExpr { Arguments.Count: 1 } call ? call.Arguments[0] : null;
+
+    /// <summary>
+    /// A tree, without the layout flags a trailing comma sets. <c>with</c>,
+    /// constructor and list blocks record whether the SOURCE ended in a comma,
+    /// and a block the printer breaks gains one. That moves no program, so the
+    /// re-parse comparison must not read it as a lost operand.
+    /// </summary>
+    private static string? Dump(AstNode? node) => node is null
+        ? null
+        : string.Join('\n', AstDump.Render(node, includeSpans: false)
+            .Split('\n')
+            .Where(line => !line.TrimStart().StartsWith("TrailingComma:", StringComparison.Ordinal)));
+
+    private static AstNode? ParseOrNull(string source)
+    {
+        try
+        {
+            return TrulicParser.ParseExpression(source);
+        }
+        catch (ParseException)
+        {
+            return null;
         }
     }
 }

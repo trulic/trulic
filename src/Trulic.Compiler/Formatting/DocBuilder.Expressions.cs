@@ -259,7 +259,15 @@ internal sealed partial class DocBuilder
     private Doc ParenIf(AstNode node, bool parenthesize) =>
         parenthesize ? Doc.Concat(T("("), Expr(node), T(")")) : Expr(node);
 
-    private static int Prec(AstNode node) => node switch
+    /// <summary>
+    /// The grammar level that produces a node, thus the tightest position that
+    /// holds it without parentheses. A level BELOW the true one is safe: it
+    /// keeps parentheses that the grammar does not need. A level above it drops
+    /// parentheses the grammar does need.
+    /// <c>FormatterPrecedenceGridTests</c> crosses each named shape with each
+    /// position, itself included.
+    /// </summary>
+    internal static int Prec(AstNode node) => node switch
     {
         BinaryExpr b => OpPrec(b.Operator),
         UnaryExpr => 7,

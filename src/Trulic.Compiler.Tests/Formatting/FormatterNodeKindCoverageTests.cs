@@ -1,6 +1,4 @@
-using System.Collections;
 using System.IO;
-using System.Reflection;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Formatting;
 
@@ -19,9 +17,10 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// expression or statement kind fails this gate on the day it lands.
 /// </para>
 /// <para>
-/// Presence in the corpus means the builder WALKED the node. The per-rule
-/// goldens (<see cref="FormatterSnapshotTests"/>) and the round-trip
-/// (<see cref="FormatterCorpusRoundTripTests"/>) pin that its output is right.
+/// Presence in the corpus means a PARSE of a fixture builds the node, thus the
+/// formatter is given one. That the builder walks it, and prints it correctly,
+/// is pinned by the per-rule goldens (<see cref="FormatterSnapshotTests"/>) and
+/// the round-trip (<see cref="FormatterCorpusRoundTripTests"/>).
 /// <see cref="NoCorpusOutput_FallsBackToTheUnsupportedNodeMarker"/> covers the
 /// last case. A kind in the corpus but missing from the builder's switch
 /// renders as a comment marker, which must never reach a formatted file.
@@ -108,63 +107,15 @@ public class FormatterNodeKindCoverageTests
 
     // ---- The corpus side: node kinds the parser builds from the fixtures ----
 
-    private static HashSet<string> CorpusNodeKinds()
-    {
-        var kinds = new HashSet<string>(StringComparer.Ordinal);
-        var fixtures = FormatterCorpus.RelativeInputs().ToList();
-        Assert.NotEmpty(fixtures);
-
-        foreach (var relative in fixtures)
-        {
-            var source = File.ReadAllText(FormatterCorpus.InputPath(relative));
-            Collect(FormatterCorpus.Parse(source, relative), kinds, new HashSet<AstNode>(ReferenceComparer.Instance));
-        }
-        return kinds;
-    }
-
-    // A reflective walk over every AST-typed property, so a node kind reachable
-    // only through a newly added edge is seen without teaching this test the
-    // edge. AstWalk.Children is deliberately not used: it enumerates the
-    // expression/statement interior a BINDER cares about, while the formatter
-    // prints declarations, trivia holders and specification blocks too.
-    private static void Collect(AstNode node, HashSet<string> kinds, HashSet<AstNode> seen)
-    {
-        if (!seen.Add(node))
-            return;
-        kinds.Add(node.GetType().Name);
-
-        foreach (var property in node.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
-        {
-            if (property.GetIndexParameters().Length != 0)
-                continue;
-            var value = property.GetValue(node);
-            switch (value)
-            {
-                case AstNode child:
-                    Collect(child, kinds, seen);
-                    break;
-                case IEnumerable items and not string:
-                    foreach (var item in items)
-                        if (item is AstNode element)
-                            Collect(element, kinds, seen);
-                    break;
-                default:
-                    break;
-            }
-        }
-    }
+    // FormatterCorpus.NodesByKind walks every AST-typed property, so a node kind
+    // reachable only through a newly added edge is seen without teaching this
+    // test the edge. AstWalk.Children is deliberately not used: it enumerates
+    // the expression/statement interior a BINDER cares about, while the
+    // formatter prints declarations, trivia holders and specification blocks too.
+    private static HashSet<string> CorpusNodeKinds() =>
+        FormatterCorpus.NodesByKind().Keys.ToHashSet(StringComparer.Ordinal);
 
     private static IEnumerable<Type> ConcreteAstNodeTypes() =>
         typeof(AstNode).Assembly.GetTypes()
             .Where(t => !t.IsAbstract && typeof(AstNode).IsAssignableFrom(t));
-
-    // Reference identity, not record value equality: two structurally equal
-    // nodes are two nodes, and a value-equality visited-set would prune the
-    // second one's subtree.
-    private sealed class ReferenceComparer : IEqualityComparer<AstNode>
-    {
-        public static readonly ReferenceComparer Instance = new();
-        public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);
-        public int GetHashCode(AstNode obj) => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(obj);
-    }
 }
