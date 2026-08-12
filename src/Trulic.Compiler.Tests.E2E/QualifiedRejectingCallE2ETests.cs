@@ -817,9 +817,10 @@ public class QualifiedRejectingCallE2ETests
             ["CS0104", "CS0104", "CS0104", "CS1503"],
             "the import list hides Cx.Noise.E, so both sides still resolve E to Cx.Err.E — "
             + "the caller's channel is imported, so nothing of its own shadows the namesake. "
-            + "The Roslyn ids are a SEPARATE, pre-existing emitter hole, identical on this "
-            + "branch and on main: the emitted file carries a `using` per imported NAMESPACE "
-            + "and no selective list, so a namesake Trulic hides is still ambiguous in C#");
+            + "The Roslyn ids are #719, a SEPARATE pre-existing emitter hole measured identical "
+            + "on this branch and on main: the emitted file carries a `using` per imported "
+            + "NAMESPACE and no selective list, so a namesake Trulic hides is still ambiguous "
+            + "in C#. Probe 718-namespace-using-ignores-import-list holds it");
 
         // The channel neither side declares. Both name Cx.Err.E, so the
         // declaring module is a THIRD one — the shape round 5's under-fire
@@ -1084,6 +1085,40 @@ public class QualifiedRejectingCallE2ETests
                 """],
             ["Lib.trulic", "App.trulic"], false, ["TRULIC2028"], ["CS0019"],
             "a handler's channel is the projection's, and Cx.Lib.E is not it");
+
+        // The REMEDY the refusal names, and the reason TRULIC2028 is a
+        // diagnostic rather than a dead end. `docs/language-reference.md` §4.2
+        // tells an author to handle the rejection with `match` instead of
+        // propagating it; this cell is what says that advice compiles. A
+        // handled call raises no compatibility obligation at all, so the two
+        // channels may differ freely.
+        yield return new ChannelCell("foreign-channel/handled-by-match-is-legal",
+            [LibWithItsOwnError, """
+                module Cx.App
+
+                import Cx.Lib { Risky }
+
+                /// A different failure that shares the name.
+                error E {
+                  Bad(Why: String)
+                }
+
+                /// Adds one to a number, handling the library's failure.
+                pure Bump(n: Integer): Integer
+                  rejects E
+                  verify "bumps a non-negative number" {
+                    (2) == 1
+                  }
+                {
+                  let safe = match Lib.Risky(n) {
+                    _ => 0
+                  };
+                  return safe + 1;
+                }
+                """],
+            ["Lib.trulic", "App.trulic"], false, [], [],
+            "the call is handled, so no channel comparison happens and the program is legal — "
+            + "the remedy TRULIC2028's message names");
     }
 
     public static IEnumerable<object[]> ChannelCellIds() =>
@@ -1128,6 +1163,13 @@ public class QualifiedRejectingCallE2ETests
         // endorsed. They stay pinned BESIDE the analysis refusal: the refusal is
         // what the author sees, and this line is what the emitter must keep
         // doing for a caller that reaches codegen without it.
+        //
+        // ONE cell pairs Roslyn ids with a CLEAN analysis rather than a refusal:
+        // `same-channel/an-earlier-import-hides-a-namesake` is a legal program
+        // whose emit does not compile. That is #719 — a namespace-wide `using`
+        // ignoring the import list — a distinct cause from anything this grid
+        // tests, filed with a probe of its own, and reachable in production
+        // until it is fixed.
         Assert.Equal(cell.Roslyn.OrderBy(code => code, StringComparer.Ordinal).ToList(), roslyn);
     }
 

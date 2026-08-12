@@ -151,7 +151,10 @@ path and emits it as written. Avoid the ambiguity rather than relying on it.
 An `as` alias does not remove the ambiguity. An alias **adds** a spelling; the
 module path's last segment and the full path keep naming the same import. So
 `import Finance.Common.Rates as R` still binds `Rates`, and a field named `Rates`
-still collides. Rename the field, or write the full path.
+still collides. The fix is to rename the field, or to write a spelling whose
+**head** is not bound — the alias (`R.Bracket.Low`) or the full path
+(`Finance.Common.Rates.Bracket.Low`) both work, because shadowing is judged on
+the head alone.
 
 ### Emit namespace
 
@@ -2121,9 +2124,13 @@ Functions must explicitly declare their return type, including the error union. 
 callee's rejection only when both `rejects` clauses name the **same error
 declaration**. Two modules that each declare `error E` declare two different
 unions, and neither can carry the other's values, so a call between them is
-`TRULIC2028` — use `match` to handle the rejection instead. Each side's clause is
-resolved in its own module's scope, because imports are not transitive: a library
-may reject with a type it imported, which the caller cannot name at all.
+`TRULIC2028`. Each side's clause is resolved in its own module's scope, because
+imports are not transitive: a library may reject with a type it imported, which
+the caller cannot name at all.
+
+The remedy is to **handle** the rejection rather than propagate it — a call whose
+result is the subject of a `match` raises no compatibility obligation, so the two
+channels may differ freely.
 
 ## 4.3 Operators See Plain Values
 

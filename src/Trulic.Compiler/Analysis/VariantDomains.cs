@@ -159,13 +159,25 @@ internal sealed class ImportBindings
     /// AN ALIAS ADDS A SPELLING. It does not replace the other two.
     /// </para>
     /// <para>
-    /// Four consumers read this list, and no consumer builds its own:
-    /// <c>SymbolTable.ImportFrom</c>, <see cref="ImportBindings.For"/>,
-    /// <c>CSharpEmitter.BuildCrossModuleFunctionContext</c> and
-    /// <c>ExpressionEmitter.BuildImportedTypesByQualifier</c>. A fifth,
-    /// <c>UndefinedReferenceAnalyzer</c>, reads it projected to HEADS.
-    /// Consumer-specific filters — shadowing, visibility — apply AFTER the list
-    /// and never inside it.
+    /// Read by <c>SymbolTable.ImportFrom</c>, <see cref="ImportBindings.For"/>,
+    /// <c>CSharpEmitter.BuildCrossModuleFunctionContext</c>,
+    /// <c>ExpressionEmitter.BuildImportedTypesByQualifier</c>,
+    /// <c>UfcsRewriter.ModuleQualifiers</c> and <c>ModuleAnalysis</c>'s
+    /// qualified-callee offers; by <c>UndefinedReferenceAnalyzer</c> projected
+    /// to HEADS. Consumer-specific filters — shadowing, visibility — apply
+    /// AFTER the list and never inside it.
+    /// </para>
+    /// <para>
+    /// TWO MAPS DELIBERATELY DO NOT READ IT, and the exclusion is stated rather
+    /// than claimed away: <c>CallGraph</c> and <c>IntentInferrer</c> each build
+    /// <c>alias = Alias ?? last segment</c>, where an alias REPLACES the short
+    /// name. That is the opposite of the rule here, and it is left alone
+    /// because those maps feed a POSITIVE claim — which module a function emits
+    /// for — where an over-approximate prefix is a wrong answer rather than a
+    /// missed refusal. Their under-approximation is not user-visible:
+    /// <c>IntentInferrer.ResolveOwningModule</c> falls through an unrecognised
+    /// qualifier to a short-name lookup over <c>unionOwners</c>, which recovers
+    /// the owning module. Widening them needs its own red test, not this list.
     /// </para>
     /// <para>
     /// The list is one place because two lists diverged. The symbol table
