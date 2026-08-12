@@ -82,12 +82,12 @@ internal sealed partial class DocBuilder
         ItExpr => T("it"),
         QualifiedIdentifierExpr q => T(string.Join(".", q.Parts)),
         BinaryExpr b => BuildBinary(b),
-        UnaryExpr u => Doc.Concat(T(u.Operator), ParenIf(u.Operand, Prec(u.Operand) < 7)),
+        UnaryExpr u => Doc.Concat(T(u.Operator), ParenIf(u.Operand, Prec(u.Operand) < PostfixLevel)),
         RoundedDivisionExpr r => BuildRoundedDivision(r),
         CallExpr c => Doc.Concat(Expr(c.Target), ArgList(c.Arguments)),
-        MemberAccessExpr m => Doc.Concat(ParenIf(m.Object, Prec(m.Object) < 100), T("." + m.MemberName)),
-        IndexExpr ix => Doc.Concat(ParenIf(ix.Collection, Prec(ix.Collection) < 100), T("["), Expr(ix.Index), T("]")),
-        WithExpr w => Doc.Concat(Expr(w.Base), T(" with "), BraceFields(w.Assignments.Select(Expr).ToList(), w.TrailingComma)),
+        MemberAccessExpr m => Doc.Concat(ParenIf(m.Object, Prec(m.Object) < PostfixLevel), T("." + m.MemberName)),
+        IndexExpr ix => Doc.Concat(ParenIf(ix.Collection, Prec(ix.Collection) < PostfixLevel), T("["), Expr(ix.Index), T("]")),
+        WithExpr w => Doc.Concat(ParenIf(w.Base, WithBaseNeedsParentheses(w.Base)), T(" with "), BraceFields(w.Assignments.Select(Expr).ToList(), w.TrailingComma)),
         ConstructExpr ce => Doc.Concat(T(ce.Type.Format() + " "), BraceFields(ce.Assignments.Select(BuildFieldAssignment).ToList(), ce.TrailingComma)),
         SomeExpr s => Doc.Concat(T("Some("), Expr(s.Value), T(")")),
         NoneExpr => T("None"),
@@ -260,6 +260,26 @@ internal sealed partial class DocBuilder
         parenthesize ? Doc.Concat(T("("), Expr(node), T(")")) : Expr(node);
 
     /// <summary>
+    /// The level of a postfix target — the object of a member access, the
+    /// collection of an index, and the operand of a UNARY, which the parser
+    /// reads with <c>ParsePostfixExpr</c>, not <c>ParseUnaryOrPostfix</c>. Unary
+    /// therefore does not nest: the parentheses of <c>-(-a)</c> carry the
+    /// program.
+    /// </summary>
+    private const int PostfixLevel = 100;
+
+    /// <summary>
+    /// A <c>with</c> base needs parentheses exactly when it is another
+    /// <c>with</c>. <c>ParseExpr</c> reads the base with <c>ParseLogicalOr</c>
+    /// and then accepts ONE <c>with</c> suffix, thus <c>with</c> does not nest.
+    /// Every other shape the precedence table names is reachable from that
+    /// level, so a <c>Prec</c> comparison here would add parentheses that the
+    /// grammar does not need — the table reads an <c>if</c>, <c>match</c> or
+    /// <c>table</c> conservatively low, and each of the three is an atom.
+    /// </summary>
+    private static bool WithBaseNeedsParentheses(AstNode baseExpr) => baseExpr is WithExpr;
+
+    /// <summary>
     /// The grammar level that produces a node, thus the tightest position that
     /// holds it without parentheses. A level BELOW the true one is safe: it
     /// keeps parentheses that the grammar does not need. A level above it drops
@@ -279,7 +299,7 @@ internal sealed partial class DocBuilder
         // pins each position.
         RoundedDivisionExpr => 5,
         IfExpr or MatchExpr or WithExpr or LambdaExpr or TableExpr => 0,
-        _ => 100,
+        _ => PostfixLevel,
     };
 
     private static int OpPrec(string op) => op switch

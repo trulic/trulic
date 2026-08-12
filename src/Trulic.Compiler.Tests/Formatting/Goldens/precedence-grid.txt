@@ -1,564 +1,2823 @@
-a != b != c  =>  a != b != c
-(a != b) != c  =>  a != b != c
-a != (b != c)  =>  a != (b != c)
-a && b != c  =>  a && b != c
-(a && b) != c  =>  (a && b) != c
-a != (b && c)  =>  a != (b && c)
-a * b != c  =>  a * b != c
-(a * b) != c  =>  a * b != c
-a != (b * c)  =>  a != b * c
-a + b != c  =>  a + b != c
-(a + b) != c  =>  a + b != c
-a != (b + c)  =>  a != b + c
-a - b != c  =>  a - b != c
-(a - b) != c  =>  a - b != c
-a != (b - c)  =>  a != b - c
-a / b != c  =>  a / b != c
-(a / b) != c  =>  a / b != c
-a != (b / c)  =>  a != b / c
-a < b != c  =>  a < b != c
-(a < b) != c  =>  a < b != c
-a != (b < c)  =>  a != b < c
-a <= b != c  =>  a <= b != c
-(a <= b) != c  =>  a <= b != c
-a != (b <= c)  =>  a != b <= c
-a == b != c  =>  a == b != c
-(a == b) != c  =>  a == b != c
-a != (b == c)  =>  a != (b == c)
-a > b != c  =>  a > b != c
-(a > b) != c  =>  a > b != c
-a != (b > c)  =>  a != b > c
-a >= b != c  =>  a >= b != c
-(a >= b) != c  =>  a >= b != c
-a != (b >= c)  =>  a != b >= c
-a || b != c  =>  a || b != c
-(a || b) != c  =>  (a || b) != c
-a != (b || c)  =>  a != (b || c)
-!(a != b)  =>  !(a != b)
--(a != b)  =>  -(a != b)
-(a != b).Member  =>  (a != b).Member
-(a != b)[0]  =>  (a != b)[0]
-f(a != b)  =>  f(a != b)
-(a != b) / c rounded HalfUp to 2  =>  (a != b) / c rounded HalfUp to 2
-a / (b != c) rounded HalfUp by 0.05  =>  a / (b != c) rounded HalfUp by 0.05
-(a / b rounded HalfUp to 2) != c  =>  a / b rounded HalfUp to 2 != c
-c != (a / b rounded HalfUp to 2)  =>  c != a / b rounded HalfUp to 2
-Some(a != b)  =>  Some(a != b)
-f(x => a != b)  =>  f(x => a != b)
-a != b && c  =>  a != b && c
-(a != b) && c  =>  a != b && c
-a && (b != c)  =>  a && b != c
-a && b && c  =>  a && b && c
-(a && b) && c  =>  a && b && c
-a && (b && c)  =>  a && (b && c)
-a * b && c  =>  a * b && c
-(a * b) && c  =>  a * b && c
-a && (b * c)  =>  a && b * c
-a + b && c  =>  a + b && c
-(a + b) && c  =>  a + b && c
-a && (b + c)  =>  a && b + c
-a - b && c  =>  a - b && c
-(a - b) && c  =>  a - b && c
-a && (b - c)  =>  a && b - c
-a / b && c  =>  a / b && c
-(a / b) && c  =>  a / b && c
-a && (b / c)  =>  a && b / c
-a < b && c  =>  a < b && c
-(a < b) && c  =>  a < b && c
-a && (b < c)  =>  a && b < c
-a <= b && c  =>  a <= b && c
-(a <= b) && c  =>  a <= b && c
-a && (b <= c)  =>  a && b <= c
-a == b && c  =>  a == b && c
-(a == b) && c  =>  a == b && c
-a && (b == c)  =>  a && b == c
-a > b && c  =>  a > b && c
-(a > b) && c  =>  a > b && c
-a && (b > c)  =>  a && b > c
-a >= b && c  =>  a >= b && c
-(a >= b) && c  =>  a >= b && c
-a && (b >= c)  =>  a && b >= c
-a || b && c  =>  a || b && c
-(a || b) && c  =>  (a || b) && c
-a && (b || c)  =>  a && (b || c)
-!(a && b)  =>  !(a && b)
--(a && b)  =>  -(a && b)
-(a && b).Member  =>  (a && b).Member
-(a && b)[0]  =>  (a && b)[0]
-f(a && b)  =>  f(a && b)
-(a && b) / c rounded HalfUp to 2  =>  (a && b) / c rounded HalfUp to 2
-a / (b && c) rounded HalfUp by 0.05  =>  a / (b && c) rounded HalfUp by 0.05
-(a / b rounded HalfUp to 2) && c  =>  a / b rounded HalfUp to 2 && c
-c && (a / b rounded HalfUp to 2)  =>  c && a / b rounded HalfUp to 2
-Some(a && b)  =>  Some(a && b)
-f(x => a && b)  =>  f(x => a && b)
-a != b * c  =>  a != b * c
-(a != b) * c  =>  (a != b) * c
-a * (b != c)  =>  a * (b != c)
-a && b * c  =>  a && b * c
-(a && b) * c  =>  (a && b) * c
-a * (b && c)  =>  a * (b && c)
-a * b * c  =>  a * b * c
-(a * b) * c  =>  a * b * c
-a * (b * c)  =>  a * (b * c)
-a + b * c  =>  a + b * c
-(a + b) * c  =>  (a + b) * c
-a * (b + c)  =>  a * (b + c)
-a - b * c  =>  a - b * c
-(a - b) * c  =>  (a - b) * c
-a * (b - c)  =>  a * (b - c)
-a / b * c  =>  a / b * c
-(a / b) * c  =>  a / b * c
-a * (b / c)  =>  a * (b / c)
-a < b * c  =>  a < b * c
-(a < b) * c  =>  (a < b) * c
-a * (b < c)  =>  a * (b < c)
-a <= b * c  =>  a <= b * c
-(a <= b) * c  =>  (a <= b) * c
-a * (b <= c)  =>  a * (b <= c)
-a == b * c  =>  a == b * c
-(a == b) * c  =>  (a == b) * c
-a * (b == c)  =>  a * (b == c)
-a > b * c  =>  a > b * c
-(a > b) * c  =>  (a > b) * c
-a * (b > c)  =>  a * (b > c)
-a >= b * c  =>  a >= b * c
-(a >= b) * c  =>  (a >= b) * c
-a * (b >= c)  =>  a * (b >= c)
-a || b * c  =>  a || b * c
-(a || b) * c  =>  (a || b) * c
-a * (b || c)  =>  a * (b || c)
-!(a * b)  =>  !(a * b)
--(a * b)  =>  -(a * b)
-(a * b).Member  =>  (a * b).Member
-(a * b)[0]  =>  (a * b)[0]
-f(a * b)  =>  f(a * b)
-(a * b) / c rounded HalfUp to 2  =>  a * b / c rounded HalfUp to 2
-a / (b * c) rounded HalfUp by 0.05  =>  a / (b * c) rounded HalfUp by 0.05
-(a / b rounded HalfUp to 2) * c  =>  (a / b rounded HalfUp to 2) * c
-c * (a / b rounded HalfUp to 2)  =>  c * (a / b rounded HalfUp to 2)
-Some(a * b)  =>  Some(a * b)
-f(x => a * b)  =>  f(x => a * b)
-a != b + c  =>  a != b + c
-(a != b) + c  =>  (a != b) + c
-a + (b != c)  =>  a + (b != c)
-a && b + c  =>  a && b + c
-(a && b) + c  =>  (a && b) + c
-a + (b && c)  =>  a + (b && c)
-a * b + c  =>  a * b + c
-(a * b) + c  =>  a * b + c
-a + (b * c)  =>  a + b * c
-a + b + c  =>  a + b + c
-(a + b) + c  =>  a + b + c
-a + (b + c)  =>  a + (b + c)
-a - b + c  =>  a - b + c
-(a - b) + c  =>  a - b + c
-a + (b - c)  =>  a + (b - c)
-a / b + c  =>  a / b + c
-(a / b) + c  =>  a / b + c
-a + (b / c)  =>  a + b / c
-a < b + c  =>  a < b + c
-(a < b) + c  =>  (a < b) + c
-a + (b < c)  =>  a + (b < c)
-a <= b + c  =>  a <= b + c
-(a <= b) + c  =>  (a <= b) + c
-a + (b <= c)  =>  a + (b <= c)
-a == b + c  =>  a == b + c
-(a == b) + c  =>  (a == b) + c
-a + (b == c)  =>  a + (b == c)
-a > b + c  =>  a > b + c
-(a > b) + c  =>  (a > b) + c
-a + (b > c)  =>  a + (b > c)
-a >= b + c  =>  a >= b + c
-(a >= b) + c  =>  (a >= b) + c
-a + (b >= c)  =>  a + (b >= c)
-a || b + c  =>  a || b + c
-(a || b) + c  =>  (a || b) + c
-a + (b || c)  =>  a + (b || c)
-!(a + b)  =>  !(a + b)
--(a + b)  =>  -(a + b)
-(a + b).Member  =>  (a + b).Member
-(a + b)[0]  =>  (a + b)[0]
-f(a + b)  =>  f(a + b)
-(a + b) / c rounded HalfUp to 2  =>  (a + b) / c rounded HalfUp to 2
-a / (b + c) rounded HalfUp by 0.05  =>  a / (b + c) rounded HalfUp by 0.05
-(a / b rounded HalfUp to 2) + c  =>  a / b rounded HalfUp to 2 + c
-c + (a / b rounded HalfUp to 2)  =>  c + (a / b rounded HalfUp to 2)
-Some(a + b)  =>  Some(a + b)
-f(x => a + b)  =>  f(x => a + b)
-a != b - c  =>  a != b - c
-(a != b) - c  =>  (a != b) - c
-a - (b != c)  =>  a - (b != c)
-a && b - c  =>  a && b - c
-(a && b) - c  =>  (a && b) - c
-a - (b && c)  =>  a - (b && c)
-a * b - c  =>  a * b - c
-(a * b) - c  =>  a * b - c
-a - (b * c)  =>  a - b * c
-a + b - c  =>  a + b - c
-(a + b) - c  =>  a + b - c
-a - (b + c)  =>  a - (b + c)
-a - b - c  =>  a - b - c
-(a - b) - c  =>  a - b - c
-a - (b - c)  =>  a - (b - c)
-a / b - c  =>  a / b - c
-(a / b) - c  =>  a / b - c
-a - (b / c)  =>  a - b / c
-a < b - c  =>  a < b - c
-(a < b) - c  =>  (a < b) - c
-a - (b < c)  =>  a - (b < c)
-a <= b - c  =>  a <= b - c
-(a <= b) - c  =>  (a <= b) - c
-a - (b <= c)  =>  a - (b <= c)
-a == b - c  =>  a == b - c
-(a == b) - c  =>  (a == b) - c
-a - (b == c)  =>  a - (b == c)
-a > b - c  =>  a > b - c
-(a > b) - c  =>  (a > b) - c
-a - (b > c)  =>  a - (b > c)
-a >= b - c  =>  a >= b - c
-(a >= b) - c  =>  (a >= b) - c
-a - (b >= c)  =>  a - (b >= c)
-a || b - c  =>  a || b - c
-(a || b) - c  =>  (a || b) - c
-a - (b || c)  =>  a - (b || c)
-!(a - b)  =>  !(a - b)
--(a - b)  =>  -(a - b)
-(a - b).Member  =>  (a - b).Member
-(a - b)[0]  =>  (a - b)[0]
-f(a - b)  =>  f(a - b)
-(a - b) / c rounded HalfUp to 2  =>  (a - b) / c rounded HalfUp to 2
-a / (b - c) rounded HalfUp by 0.05  =>  a / (b - c) rounded HalfUp by 0.05
-(a / b rounded HalfUp to 2) - c  =>  a / b rounded HalfUp to 2 - c
-c - (a / b rounded HalfUp to 2)  =>  c - (a / b rounded HalfUp to 2)
-Some(a - b)  =>  Some(a - b)
-f(x => a - b)  =>  f(x => a - b)
-a != b / c  =>  a != b / c
-(a != b) / c  =>  (a != b) / c
-a / (b != c)  =>  a / (b != c)
-a && b / c  =>  a && b / c
-(a && b) / c  =>  (a && b) / c
-a / (b && c)  =>  a / (b && c)
-a * b / c  =>  a * b / c
-(a * b) / c  =>  a * b / c
-a / (b * c)  =>  a / (b * c)
-a + b / c  =>  a + b / c
-(a + b) / c  =>  (a + b) / c
-a / (b + c)  =>  a / (b + c)
-a - b / c  =>  a - b / c
-(a - b) / c  =>  (a - b) / c
-a / (b - c)  =>  a / (b - c)
-a / b / c  =>  a / b / c
-(a / b) / c  =>  a / b / c
-a / (b / c)  =>  a / (b / c)
-a < b / c  =>  a < b / c
-(a < b) / c  =>  (a < b) / c
-a / (b < c)  =>  a / (b < c)
-a <= b / c  =>  a <= b / c
-(a <= b) / c  =>  (a <= b) / c
-a / (b <= c)  =>  a / (b <= c)
-a == b / c  =>  a == b / c
-(a == b) / c  =>  (a == b) / c
-a / (b == c)  =>  a / (b == c)
-a > b / c  =>  a > b / c
-(a > b) / c  =>  (a > b) / c
-a / (b > c)  =>  a / (b > c)
-a >= b / c  =>  a >= b / c
-(a >= b) / c  =>  (a >= b) / c
-a / (b >= c)  =>  a / (b >= c)
-a || b / c  =>  a || b / c
-(a || b) / c  =>  (a || b) / c
-a / (b || c)  =>  a / (b || c)
-!(a / b)  =>  !(a / b)
--(a / b)  =>  -(a / b)
-(a / b).Member  =>  (a / b).Member
-(a / b)[0]  =>  (a / b)[0]
-f(a / b)  =>  f(a / b)
-(a / b) / c rounded HalfUp to 2  =>  a / b / c rounded HalfUp to 2
-a / (b / c) rounded HalfUp by 0.05  =>  a / (b / c) rounded HalfUp by 0.05
-(a / b rounded HalfUp to 2) / c  =>  (a / b rounded HalfUp to 2) / c
-c / (a / b rounded HalfUp to 2)  =>  c / (a / b rounded HalfUp to 2)
-Some(a / b)  =>  Some(a / b)
-f(x => a / b)  =>  f(x => a / b)
-a != b < c  =>  a != b < c
-(a != b) < c  =>  (a != b) < c
-a < (b != c)  =>  a < (b != c)
-a && b < c  =>  a && b < c
-(a && b) < c  =>  (a && b) < c
-a < (b && c)  =>  a < (b && c)
-a * b < c  =>  a * b < c
-(a * b) < c  =>  a * b < c
-a < (b * c)  =>  a < b * c
-a + b < c  =>  a + b < c
-(a + b) < c  =>  a + b < c
-a < (b + c)  =>  a < b + c
-a - b < c  =>  a - b < c
-(a - b) < c  =>  a - b < c
-a < (b - c)  =>  a < b - c
-a / b < c  =>  a / b < c
-(a / b) < c  =>  a / b < c
-a < (b / c)  =>  a < b / c
-a < b < c  =>  a < b < c
-(a < b) < c  =>  a < b < c
-a < (b < c)  =>  a < (b < c)
-a <= b < c  =>  a <= b < c
-(a <= b) < c  =>  a <= b < c
-a < (b <= c)  =>  a < (b <= c)
-a == b < c  =>  a == b < c
-(a == b) < c  =>  (a == b) < c
-a < (b == c)  =>  a < (b == c)
-a > b < c  =>  a > b < c
-(a > b) < c  =>  a > b < c
-a < (b > c)  =>  a < (b > c)
-a >= b < c  =>  a >= b < c
-(a >= b) < c  =>  a >= b < c
-a < (b >= c)  =>  a < (b >= c)
-a || b < c  =>  a || b < c
-(a || b) < c  =>  (a || b) < c
-a < (b || c)  =>  a < (b || c)
-!(a < b)  =>  !(a < b)
--(a < b)  =>  -(a < b)
-(a < b).Member  =>  (a < b).Member
-(a < b)[0]  =>  (a < b)[0]
-f(a < b)  =>  f(a < b)
-(a < b) / c rounded HalfUp to 2  =>  (a < b) / c rounded HalfUp to 2
-a / (b < c) rounded HalfUp by 0.05  =>  a / (b < c) rounded HalfUp by 0.05
-(a / b rounded HalfUp to 2) < c  =>  a / b rounded HalfUp to 2 < c
-c < (a / b rounded HalfUp to 2)  =>  c < a / b rounded HalfUp to 2
-Some(a < b)  =>  Some(a < b)
-f(x => a < b)  =>  f(x => a < b)
-a != b <= c  =>  a != b <= c
-(a != b) <= c  =>  (a != b) <= c
-a <= (b != c)  =>  a <= (b != c)
-a && b <= c  =>  a && b <= c
-(a && b) <= c  =>  (a && b) <= c
-a <= (b && c)  =>  a <= (b && c)
-a * b <= c  =>  a * b <= c
-(a * b) <= c  =>  a * b <= c
-a <= (b * c)  =>  a <= b * c
-a + b <= c  =>  a + b <= c
-(a + b) <= c  =>  a + b <= c
-a <= (b + c)  =>  a <= b + c
-a - b <= c  =>  a - b <= c
-(a - b) <= c  =>  a - b <= c
-a <= (b - c)  =>  a <= b - c
-a / b <= c  =>  a / b <= c
-(a / b) <= c  =>  a / b <= c
-a <= (b / c)  =>  a <= b / c
-a < b <= c  =>  a < b <= c
-(a < b) <= c  =>  a < b <= c
-a <= (b < c)  =>  a <= (b < c)
-a <= b <= c  =>  a <= b <= c
-(a <= b) <= c  =>  a <= b <= c
-a <= (b <= c)  =>  a <= (b <= c)
-a == b <= c  =>  a == b <= c
-(a == b) <= c  =>  (a == b) <= c
-a <= (b == c)  =>  a <= (b == c)
-a > b <= c  =>  a > b <= c
-(a > b) <= c  =>  a > b <= c
-a <= (b > c)  =>  a <= (b > c)
-a >= b <= c  =>  a >= b <= c
-(a >= b) <= c  =>  a >= b <= c
-a <= (b >= c)  =>  a <= (b >= c)
-a || b <= c  =>  a || b <= c
-(a || b) <= c  =>  (a || b) <= c
-a <= (b || c)  =>  a <= (b || c)
-!(a <= b)  =>  !(a <= b)
--(a <= b)  =>  -(a <= b)
-(a <= b).Member  =>  (a <= b).Member
-(a <= b)[0]  =>  (a <= b)[0]
-f(a <= b)  =>  f(a <= b)
-(a <= b) / c rounded HalfUp to 2  =>  (a <= b) / c rounded HalfUp to 2
-a / (b <= c) rounded HalfUp by 0.05  =>  a / (b <= c) rounded HalfUp by 0.05
-(a / b rounded HalfUp to 2) <= c  =>  a / b rounded HalfUp to 2 <= c
-c <= (a / b rounded HalfUp to 2)  =>  c <= a / b rounded HalfUp to 2
-Some(a <= b)  =>  Some(a <= b)
-f(x => a <= b)  =>  f(x => a <= b)
-a != b == c  =>  a != b == c
-(a != b) == c  =>  a != b == c
-a == (b != c)  =>  a == (b != c)
-a && b == c  =>  a && b == c
-(a && b) == c  =>  (a && b) == c
-a == (b && c)  =>  a == (b && c)
-a * b == c  =>  a * b == c
-(a * b) == c  =>  a * b == c
-a == (b * c)  =>  a == b * c
-a + b == c  =>  a + b == c
-(a + b) == c  =>  a + b == c
-a == (b + c)  =>  a == b + c
-a - b == c  =>  a - b == c
-(a - b) == c  =>  a - b == c
-a == (b - c)  =>  a == b - c
-a / b == c  =>  a / b == c
-(a / b) == c  =>  a / b == c
-a == (b / c)  =>  a == b / c
-a < b == c  =>  a < b == c
-(a < b) == c  =>  a < b == c
-a == (b < c)  =>  a == b < c
-a <= b == c  =>  a <= b == c
-(a <= b) == c  =>  a <= b == c
-a == (b <= c)  =>  a == b <= c
-a == b == c  =>  a == b == c
-(a == b) == c  =>  a == b == c
-a == (b == c)  =>  a == (b == c)
-a > b == c  =>  a > b == c
-(a > b) == c  =>  a > b == c
-a == (b > c)  =>  a == b > c
-a >= b == c  =>  a >= b == c
-(a >= b) == c  =>  a >= b == c
-a == (b >= c)  =>  a == b >= c
-a || b == c  =>  a || b == c
-(a || b) == c  =>  (a || b) == c
-a == (b || c)  =>  a == (b || c)
-!(a == b)  =>  !(a == b)
--(a == b)  =>  -(a == b)
-(a == b).Member  =>  (a == b).Member
-(a == b)[0]  =>  (a == b)[0]
-f(a == b)  =>  f(a == b)
-(a == b) / c rounded HalfUp to 2  =>  (a == b) / c rounded HalfUp to 2
-a / (b == c) rounded HalfUp by 0.05  =>  a / (b == c) rounded HalfUp by 0.05
-(a / b rounded HalfUp to 2) == c  =>  a / b rounded HalfUp to 2 == c
-c == (a / b rounded HalfUp to 2)  =>  c == a / b rounded HalfUp to 2
-Some(a == b)  =>  Some(a == b)
-f(x => a == b)  =>  f(x => a == b)
-a != b > c  =>  a != b > c
-(a != b) > c  =>  (a != b) > c
-a > (b != c)  =>  a > (b != c)
-a && b > c  =>  a && b > c
-(a && b) > c  =>  (a && b) > c
-a > (b && c)  =>  a > (b && c)
-a * b > c  =>  a * b > c
-(a * b) > c  =>  a * b > c
-a > (b * c)  =>  a > b * c
-a + b > c  =>  a + b > c
-(a + b) > c  =>  a + b > c
-a > (b + c)  =>  a > b + c
-a - b > c  =>  a - b > c
-(a - b) > c  =>  a - b > c
-a > (b - c)  =>  a > b - c
-a / b > c  =>  a / b > c
-(a / b) > c  =>  a / b > c
-a > (b / c)  =>  a > b / c
-a < b > c  =>  a < b > c
-(a < b) > c  =>  a < b > c
-a > (b < c)  =>  a > (b < c)
-a <= b > c  =>  a <= b > c
-(a <= b) > c  =>  a <= b > c
-a > (b <= c)  =>  a > (b <= c)
-a == b > c  =>  a == b > c
-(a == b) > c  =>  (a == b) > c
-a > (b == c)  =>  a > (b == c)
-a > b > c  =>  a > b > c
-(a > b) > c  =>  a > b > c
-a > (b > c)  =>  a > (b > c)
-a >= b > c  =>  a >= b > c
-(a >= b) > c  =>  a >= b > c
-a > (b >= c)  =>  a > (b >= c)
-a || b > c  =>  a || b > c
-(a || b) > c  =>  (a || b) > c
-a > (b || c)  =>  a > (b || c)
-!(a > b)  =>  !(a > b)
--(a > b)  =>  -(a > b)
-(a > b).Member  =>  (a > b).Member
-(a > b)[0]  =>  (a > b)[0]
-f(a > b)  =>  f(a > b)
-(a > b) / c rounded HalfUp to 2  =>  (a > b) / c rounded HalfUp to 2
-a / (b > c) rounded HalfUp by 0.05  =>  a / (b > c) rounded HalfUp by 0.05
-(a / b rounded HalfUp to 2) > c  =>  a / b rounded HalfUp to 2 > c
-c > (a / b rounded HalfUp to 2)  =>  c > a / b rounded HalfUp to 2
-Some(a > b)  =>  Some(a > b)
-f(x => a > b)  =>  f(x => a > b)
-a != b >= c  =>  a != b >= c
-(a != b) >= c  =>  (a != b) >= c
-a >= (b != c)  =>  a >= (b != c)
-a && b >= c  =>  a && b >= c
-(a && b) >= c  =>  (a && b) >= c
-a >= (b && c)  =>  a >= (b && c)
-a * b >= c  =>  a * b >= c
-(a * b) >= c  =>  a * b >= c
-a >= (b * c)  =>  a >= b * c
-a + b >= c  =>  a + b >= c
-(a + b) >= c  =>  a + b >= c
-a >= (b + c)  =>  a >= b + c
-a - b >= c  =>  a - b >= c
-(a - b) >= c  =>  a - b >= c
-a >= (b - c)  =>  a >= b - c
-a / b >= c  =>  a / b >= c
-(a / b) >= c  =>  a / b >= c
-a >= (b / c)  =>  a >= b / c
-a < b >= c  =>  a < b >= c
-(a < b) >= c  =>  a < b >= c
-a >= (b < c)  =>  a >= (b < c)
-a <= b >= c  =>  a <= b >= c
-(a <= b) >= c  =>  a <= b >= c
-a >= (b <= c)  =>  a >= (b <= c)
-a == b >= c  =>  a == b >= c
-(a == b) >= c  =>  (a == b) >= c
-a >= (b == c)  =>  a >= (b == c)
-a > b >= c  =>  a > b >= c
-(a > b) >= c  =>  a > b >= c
-a >= (b > c)  =>  a >= (b > c)
-a >= b >= c  =>  a >= b >= c
-(a >= b) >= c  =>  a >= b >= c
-a >= (b >= c)  =>  a >= (b >= c)
-a || b >= c  =>  a || b >= c
-(a || b) >= c  =>  (a || b) >= c
-a >= (b || c)  =>  a >= (b || c)
-!(a >= b)  =>  !(a >= b)
--(a >= b)  =>  -(a >= b)
-(a >= b).Member  =>  (a >= b).Member
-(a >= b)[0]  =>  (a >= b)[0]
-f(a >= b)  =>  f(a >= b)
-(a >= b) / c rounded HalfUp to 2  =>  (a >= b) / c rounded HalfUp to 2
-a / (b >= c) rounded HalfUp by 0.05  =>  a / (b >= c) rounded HalfUp by 0.05
-(a / b rounded HalfUp to 2) >= c  =>  a / b rounded HalfUp to 2 >= c
-c >= (a / b rounded HalfUp to 2)  =>  c >= a / b rounded HalfUp to 2
-Some(a >= b)  =>  Some(a >= b)
-f(x => a >= b)  =>  f(x => a >= b)
-a != b || c  =>  a != b || c
-(a != b) || c  =>  a != b || c
-a || (b != c)  =>  a || b != c
-a && b || c  =>  a && b || c
-(a && b) || c  =>  a && b || c
-a || (b && c)  =>  a || b && c
-a * b || c  =>  a * b || c
-(a * b) || c  =>  a * b || c
-a || (b * c)  =>  a || b * c
-a + b || c  =>  a + b || c
-(a + b) || c  =>  a + b || c
-a || (b + c)  =>  a || b + c
-a - b || c  =>  a - b || c
-(a - b) || c  =>  a - b || c
-a || (b - c)  =>  a || b - c
-a / b || c  =>  a / b || c
-(a / b) || c  =>  a / b || c
-a || (b / c)  =>  a || b / c
-a < b || c  =>  a < b || c
-(a < b) || c  =>  a < b || c
-a || (b < c)  =>  a || b < c
-a <= b || c  =>  a <= b || c
-(a <= b) || c  =>  a <= b || c
-a || (b <= c)  =>  a || b <= c
-a == b || c  =>  a == b || c
-(a == b) || c  =>  a == b || c
-a || (b == c)  =>  a || b == c
-a > b || c  =>  a > b || c
-(a > b) || c  =>  a > b || c
-a || (b > c)  =>  a || b > c
-a >= b || c  =>  a >= b || c
-(a >= b) || c  =>  a >= b || c
-a || (b >= c)  =>  a || b >= c
-a || b || c  =>  a || b || c
-(a || b) || c  =>  a || b || c
-a || (b || c)  =>  a || (b || c)
-!(a || b)  =>  !(a || b)
--(a || b)  =>  -(a || b)
-(a || b).Member  =>  (a || b).Member
-(a || b)[0]  =>  (a || b)[0]
-f(a || b)  =>  f(a || b)
-(a || b) / c rounded HalfUp to 2  =>  (a || b) / c rounded HalfUp to 2
-a / (b || c) rounded HalfUp by 0.05  =>  a / (b || c) rounded HalfUp by 0.05
-(a / b rounded HalfUp to 2) || c  =>  a / b rounded HalfUp to 2 || c
-c || (a / b rounded HalfUp to 2)  =>  c || a / b rounded HalfUp to 2
-Some(a || b)  =>  Some(a || b)
-f(x => a || b)  =>  f(x => a || b)
+# operator pairs
+a != b != c
+  => a != b != c
+a && b != c
+  => a && b != c
+a * b != c
+  => a * b != c
+a + b != c
+  => a + b != c
+a - b != c
+  => a - b != c
+a / b != c
+  => a / b != c
+a < b != c
+  => a < b != c
+a <= b != c
+  => a <= b != c
+a == b != c
+  => a == b != c
+a > b != c
+  => a > b != c
+a >= b != c
+  => a >= b != c
+a || b != c
+  => a || b != c
+a != b && c
+  => a != b && c
+a && b && c
+  => a && b && c
+a * b && c
+  => a * b && c
+a + b && c
+  => a + b && c
+a - b && c
+  => a - b && c
+a / b && c
+  => a / b && c
+a < b && c
+  => a < b && c
+a <= b && c
+  => a <= b && c
+a == b && c
+  => a == b && c
+a > b && c
+  => a > b && c
+a >= b && c
+  => a >= b && c
+a || b && c
+  => a || b && c
+a != b * c
+  => a != b * c
+a && b * c
+  => a && b * c
+a * b * c
+  => a * b * c
+a + b * c
+  => a + b * c
+a - b * c
+  => a - b * c
+a / b * c
+  => a / b * c
+a < b * c
+  => a < b * c
+a <= b * c
+  => a <= b * c
+a == b * c
+  => a == b * c
+a > b * c
+  => a > b * c
+a >= b * c
+  => a >= b * c
+a || b * c
+  => a || b * c
+a != b + c
+  => a != b + c
+a && b + c
+  => a && b + c
+a * b + c
+  => a * b + c
+a + b + c
+  => a + b + c
+a - b + c
+  => a - b + c
+a / b + c
+  => a / b + c
+a < b + c
+  => a < b + c
+a <= b + c
+  => a <= b + c
+a == b + c
+  => a == b + c
+a > b + c
+  => a > b + c
+a >= b + c
+  => a >= b + c
+a || b + c
+  => a || b + c
+a != b - c
+  => a != b - c
+a && b - c
+  => a && b - c
+a * b - c
+  => a * b - c
+a + b - c
+  => a + b - c
+a - b - c
+  => a - b - c
+a / b - c
+  => a / b - c
+a < b - c
+  => a < b - c
+a <= b - c
+  => a <= b - c
+a == b - c
+  => a == b - c
+a > b - c
+  => a > b - c
+a >= b - c
+  => a >= b - c
+a || b - c
+  => a || b - c
+a != b / c
+  => a != b / c
+a && b / c
+  => a && b / c
+a * b / c
+  => a * b / c
+a + b / c
+  => a + b / c
+a - b / c
+  => a - b / c
+a / b / c
+  => a / b / c
+a < b / c
+  => a < b / c
+a <= b / c
+  => a <= b / c
+a == b / c
+  => a == b / c
+a > b / c
+  => a > b / c
+a >= b / c
+  => a >= b / c
+a || b / c
+  => a || b / c
+a != b < c
+  => a != b < c
+a && b < c
+  => a && b < c
+a * b < c
+  => a * b < c
+a + b < c
+  => a + b < c
+a - b < c
+  => a - b < c
+a / b < c
+  => a / b < c
+a < b < c
+  => a < b < c
+a <= b < c
+  => a <= b < c
+a == b < c
+  => a == b < c
+a > b < c
+  => a > b < c
+a >= b < c
+  => a >= b < c
+a || b < c
+  => a || b < c
+a != b <= c
+  => a != b <= c
+a && b <= c
+  => a && b <= c
+a * b <= c
+  => a * b <= c
+a + b <= c
+  => a + b <= c
+a - b <= c
+  => a - b <= c
+a / b <= c
+  => a / b <= c
+a < b <= c
+  => a < b <= c
+a <= b <= c
+  => a <= b <= c
+a == b <= c
+  => a == b <= c
+a > b <= c
+  => a > b <= c
+a >= b <= c
+  => a >= b <= c
+a || b <= c
+  => a || b <= c
+a != b == c
+  => a != b == c
+a && b == c
+  => a && b == c
+a * b == c
+  => a * b == c
+a + b == c
+  => a + b == c
+a - b == c
+  => a - b == c
+a / b == c
+  => a / b == c
+a < b == c
+  => a < b == c
+a <= b == c
+  => a <= b == c
+a == b == c
+  => a == b == c
+a > b == c
+  => a > b == c
+a >= b == c
+  => a >= b == c
+a || b == c
+  => a || b == c
+a != b > c
+  => a != b > c
+a && b > c
+  => a && b > c
+a * b > c
+  => a * b > c
+a + b > c
+  => a + b > c
+a - b > c
+  => a - b > c
+a / b > c
+  => a / b > c
+a < b > c
+  => a < b > c
+a <= b > c
+  => a <= b > c
+a == b > c
+  => a == b > c
+a > b > c
+  => a > b > c
+a >= b > c
+  => a >= b > c
+a || b > c
+  => a || b > c
+a != b >= c
+  => a != b >= c
+a && b >= c
+  => a && b >= c
+a * b >= c
+  => a * b >= c
+a + b >= c
+  => a + b >= c
+a - b >= c
+  => a - b >= c
+a / b >= c
+  => a / b >= c
+a < b >= c
+  => a < b >= c
+a <= b >= c
+  => a <= b >= c
+a == b >= c
+  => a == b >= c
+a > b >= c
+  => a > b >= c
+a >= b >= c
+  => a >= b >= c
+a || b >= c
+  => a || b >= c
+a != b || c
+  => a != b || c
+a && b || c
+  => a && b || c
+a * b || c
+  => a * b || c
+a + b || c
+  => a + b || c
+a - b || c
+  => a - b || c
+a / b || c
+  => a / b || c
+a < b || c
+  => a < b || c
+a <= b || c
+  => a <= b || c
+a == b || c
+  => a == b || c
+a > b || c
+  => a > b || c
+a >= b || c
+  => a >= b || c
+a || b || c
+  => a || b || c
+
+# BinaryExpr in left of !=
+(a != b) != c
+  => a != b != c
+(a && b) != c
+  => (a && b) != c
+(a * b) != c
+  => a * b != c
+(a + b) != c
+  => a + b != c
+(a - b) != c
+  => a - b != c
+(a / b) != c
+  => a / b != c
+(a < b) != c
+  => a < b != c
+(a <= b) != c
+  => a <= b != c
+(a == b) != c
+  => a == b != c
+(a > b) != c
+  => a > b != c
+(a >= b) != c
+  => a >= b != c
+(a || b) != c
+  => (a || b) != c
+
+# BinaryExpr in right of !=
+c != (a != b)
+  => c != (a != b)
+c != (a && b)
+  => c != (a && b)
+c != (a * b)
+  => c != a * b
+c != (a + b)
+  => c != a + b
+c != (a - b)
+  => c != a - b
+c != (a / b)
+  => c != a / b
+c != (a < b)
+  => c != a < b
+c != (a <= b)
+  => c != a <= b
+c != (a == b)
+  => c != (a == b)
+c != (a > b)
+  => c != a > b
+c != (a >= b)
+  => c != a >= b
+c != (a || b)
+  => c != (a || b)
+
+# BinaryExpr in left of &&
+(a != b) && c
+  => a != b && c
+(a && b) && c
+  => a && b && c
+(a * b) && c
+  => a * b && c
+(a + b) && c
+  => a + b && c
+(a - b) && c
+  => a - b && c
+(a / b) && c
+  => a / b && c
+(a < b) && c
+  => a < b && c
+(a <= b) && c
+  => a <= b && c
+(a == b) && c
+  => a == b && c
+(a > b) && c
+  => a > b && c
+(a >= b) && c
+  => a >= b && c
+(a || b) && c
+  => (a || b) && c
+
+# BinaryExpr in right of &&
+c && (a != b)
+  => c && a != b
+c && (a && b)
+  => c && (a && b)
+c && (a * b)
+  => c && a * b
+c && (a + b)
+  => c && a + b
+c && (a - b)
+  => c && a - b
+c && (a / b)
+  => c && a / b
+c && (a < b)
+  => c && a < b
+c && (a <= b)
+  => c && a <= b
+c && (a == b)
+  => c && a == b
+c && (a > b)
+  => c && a > b
+c && (a >= b)
+  => c && a >= b
+c && (a || b)
+  => c && (a || b)
+
+# BinaryExpr in left of *
+(a != b) * c
+  => (a != b) * c
+(a && b) * c
+  => (a && b) * c
+(a * b) * c
+  => a * b * c
+(a + b) * c
+  => (a + b) * c
+(a - b) * c
+  => (a - b) * c
+(a / b) * c
+  => a / b * c
+(a < b) * c
+  => (a < b) * c
+(a <= b) * c
+  => (a <= b) * c
+(a == b) * c
+  => (a == b) * c
+(a > b) * c
+  => (a > b) * c
+(a >= b) * c
+  => (a >= b) * c
+(a || b) * c
+  => (a || b) * c
+
+# BinaryExpr in right of *
+c * (a != b)
+  => c * (a != b)
+c * (a && b)
+  => c * (a && b)
+c * (a * b)
+  => c * (a * b)
+c * (a + b)
+  => c * (a + b)
+c * (a - b)
+  => c * (a - b)
+c * (a / b)
+  => c * (a / b)
+c * (a < b)
+  => c * (a < b)
+c * (a <= b)
+  => c * (a <= b)
+c * (a == b)
+  => c * (a == b)
+c * (a > b)
+  => c * (a > b)
+c * (a >= b)
+  => c * (a >= b)
+c * (a || b)
+  => c * (a || b)
+
+# BinaryExpr in left of +
+(a != b) + c
+  => (a != b) + c
+(a && b) + c
+  => (a && b) + c
+(a * b) + c
+  => a * b + c
+(a + b) + c
+  => a + b + c
+(a - b) + c
+  => a - b + c
+(a / b) + c
+  => a / b + c
+(a < b) + c
+  => (a < b) + c
+(a <= b) + c
+  => (a <= b) + c
+(a == b) + c
+  => (a == b) + c
+(a > b) + c
+  => (a > b) + c
+(a >= b) + c
+  => (a >= b) + c
+(a || b) + c
+  => (a || b) + c
+
+# BinaryExpr in right of +
+c + (a != b)
+  => c + (a != b)
+c + (a && b)
+  => c + (a && b)
+c + (a * b)
+  => c + a * b
+c + (a + b)
+  => c + (a + b)
+c + (a - b)
+  => c + (a - b)
+c + (a / b)
+  => c + a / b
+c + (a < b)
+  => c + (a < b)
+c + (a <= b)
+  => c + (a <= b)
+c + (a == b)
+  => c + (a == b)
+c + (a > b)
+  => c + (a > b)
+c + (a >= b)
+  => c + (a >= b)
+c + (a || b)
+  => c + (a || b)
+
+# BinaryExpr in left of -
+(a != b) - c
+  => (a != b) - c
+(a && b) - c
+  => (a && b) - c
+(a * b) - c
+  => a * b - c
+(a + b) - c
+  => a + b - c
+(a - b) - c
+  => a - b - c
+(a / b) - c
+  => a / b - c
+(a < b) - c
+  => (a < b) - c
+(a <= b) - c
+  => (a <= b) - c
+(a == b) - c
+  => (a == b) - c
+(a > b) - c
+  => (a > b) - c
+(a >= b) - c
+  => (a >= b) - c
+(a || b) - c
+  => (a || b) - c
+
+# BinaryExpr in right of -
+c - (a != b)
+  => c - (a != b)
+c - (a && b)
+  => c - (a && b)
+c - (a * b)
+  => c - a * b
+c - (a + b)
+  => c - (a + b)
+c - (a - b)
+  => c - (a - b)
+c - (a / b)
+  => c - a / b
+c - (a < b)
+  => c - (a < b)
+c - (a <= b)
+  => c - (a <= b)
+c - (a == b)
+  => c - (a == b)
+c - (a > b)
+  => c - (a > b)
+c - (a >= b)
+  => c - (a >= b)
+c - (a || b)
+  => c - (a || b)
+
+# BinaryExpr in left of /
+(a != b) / c
+  => (a != b) / c
+(a && b) / c
+  => (a && b) / c
+(a * b) / c
+  => a * b / c
+(a + b) / c
+  => (a + b) / c
+(a - b) / c
+  => (a - b) / c
+(a / b) / c
+  => a / b / c
+(a < b) / c
+  => (a < b) / c
+(a <= b) / c
+  => (a <= b) / c
+(a == b) / c
+  => (a == b) / c
+(a > b) / c
+  => (a > b) / c
+(a >= b) / c
+  => (a >= b) / c
+(a || b) / c
+  => (a || b) / c
+
+# BinaryExpr in right of /
+c / (a != b)
+  => c / (a != b)
+c / (a && b)
+  => c / (a && b)
+c / (a * b)
+  => c / (a * b)
+c / (a + b)
+  => c / (a + b)
+c / (a - b)
+  => c / (a - b)
+c / (a / b)
+  => c / (a / b)
+c / (a < b)
+  => c / (a < b)
+c / (a <= b)
+  => c / (a <= b)
+c / (a == b)
+  => c / (a == b)
+c / (a > b)
+  => c / (a > b)
+c / (a >= b)
+  => c / (a >= b)
+c / (a || b)
+  => c / (a || b)
+
+# BinaryExpr in left of <
+(a != b) < c
+  => (a != b) < c
+(a && b) < c
+  => (a && b) < c
+(a * b) < c
+  => a * b < c
+(a + b) < c
+  => a + b < c
+(a - b) < c
+  => a - b < c
+(a / b) < c
+  => a / b < c
+(a < b) < c
+  => a < b < c
+(a <= b) < c
+  => a <= b < c
+(a == b) < c
+  => (a == b) < c
+(a > b) < c
+  => a > b < c
+(a >= b) < c
+  => a >= b < c
+(a || b) < c
+  => (a || b) < c
+
+# BinaryExpr in right of <
+c < (a != b)
+  => c < (a != b)
+c < (a && b)
+  => c < (a && b)
+c < (a * b)
+  => c < a * b
+c < (a + b)
+  => c < a + b
+c < (a - b)
+  => c < a - b
+c < (a / b)
+  => c < a / b
+c < (a < b)
+  => c < (a < b)
+c < (a <= b)
+  => c < (a <= b)
+c < (a == b)
+  => c < (a == b)
+c < (a > b)
+  => c < (a > b)
+c < (a >= b)
+  => c < (a >= b)
+c < (a || b)
+  => c < (a || b)
+
+# BinaryExpr in left of <=
+(a != b) <= c
+  => (a != b) <= c
+(a && b) <= c
+  => (a && b) <= c
+(a * b) <= c
+  => a * b <= c
+(a + b) <= c
+  => a + b <= c
+(a - b) <= c
+  => a - b <= c
+(a / b) <= c
+  => a / b <= c
+(a < b) <= c
+  => a < b <= c
+(a <= b) <= c
+  => a <= b <= c
+(a == b) <= c
+  => (a == b) <= c
+(a > b) <= c
+  => a > b <= c
+(a >= b) <= c
+  => a >= b <= c
+(a || b) <= c
+  => (a || b) <= c
+
+# BinaryExpr in right of <=
+c <= (a != b)
+  => c <= (a != b)
+c <= (a && b)
+  => c <= (a && b)
+c <= (a * b)
+  => c <= a * b
+c <= (a + b)
+  => c <= a + b
+c <= (a - b)
+  => c <= a - b
+c <= (a / b)
+  => c <= a / b
+c <= (a < b)
+  => c <= (a < b)
+c <= (a <= b)
+  => c <= (a <= b)
+c <= (a == b)
+  => c <= (a == b)
+c <= (a > b)
+  => c <= (a > b)
+c <= (a >= b)
+  => c <= (a >= b)
+c <= (a || b)
+  => c <= (a || b)
+
+# BinaryExpr in left of ==
+(a != b) == c
+  => a != b == c
+(a && b) == c
+  => (a && b) == c
+(a * b) == c
+  => a * b == c
+(a + b) == c
+  => a + b == c
+(a - b) == c
+  => a - b == c
+(a / b) == c
+  => a / b == c
+(a < b) == c
+  => a < b == c
+(a <= b) == c
+  => a <= b == c
+(a == b) == c
+  => a == b == c
+(a > b) == c
+  => a > b == c
+(a >= b) == c
+  => a >= b == c
+(a || b) == c
+  => (a || b) == c
+
+# BinaryExpr in right of ==
+c == (a != b)
+  => c == (a != b)
+c == (a && b)
+  => c == (a && b)
+c == (a * b)
+  => c == a * b
+c == (a + b)
+  => c == a + b
+c == (a - b)
+  => c == a - b
+c == (a / b)
+  => c == a / b
+c == (a < b)
+  => c == a < b
+c == (a <= b)
+  => c == a <= b
+c == (a == b)
+  => c == (a == b)
+c == (a > b)
+  => c == a > b
+c == (a >= b)
+  => c == a >= b
+c == (a || b)
+  => c == (a || b)
+
+# BinaryExpr in left of >
+(a != b) > c
+  => (a != b) > c
+(a && b) > c
+  => (a && b) > c
+(a * b) > c
+  => a * b > c
+(a + b) > c
+  => a + b > c
+(a - b) > c
+  => a - b > c
+(a / b) > c
+  => a / b > c
+(a < b) > c
+  => a < b > c
+(a <= b) > c
+  => a <= b > c
+(a == b) > c
+  => (a == b) > c
+(a > b) > c
+  => a > b > c
+(a >= b) > c
+  => a >= b > c
+(a || b) > c
+  => (a || b) > c
+
+# BinaryExpr in right of >
+c > (a != b)
+  => c > (a != b)
+c > (a && b)
+  => c > (a && b)
+c > (a * b)
+  => c > a * b
+c > (a + b)
+  => c > a + b
+c > (a - b)
+  => c > a - b
+c > (a / b)
+  => c > a / b
+c > (a < b)
+  => c > (a < b)
+c > (a <= b)
+  => c > (a <= b)
+c > (a == b)
+  => c > (a == b)
+c > (a > b)
+  => c > (a > b)
+c > (a >= b)
+  => c > (a >= b)
+c > (a || b)
+  => c > (a || b)
+
+# BinaryExpr in left of >=
+(a != b) >= c
+  => (a != b) >= c
+(a && b) >= c
+  => (a && b) >= c
+(a * b) >= c
+  => a * b >= c
+(a + b) >= c
+  => a + b >= c
+(a - b) >= c
+  => a - b >= c
+(a / b) >= c
+  => a / b >= c
+(a < b) >= c
+  => a < b >= c
+(a <= b) >= c
+  => a <= b >= c
+(a == b) >= c
+  => (a == b) >= c
+(a > b) >= c
+  => a > b >= c
+(a >= b) >= c
+  => a >= b >= c
+(a || b) >= c
+  => (a || b) >= c
+
+# BinaryExpr in right of >=
+c >= (a != b)
+  => c >= (a != b)
+c >= (a && b)
+  => c >= (a && b)
+c >= (a * b)
+  => c >= a * b
+c >= (a + b)
+  => c >= a + b
+c >= (a - b)
+  => c >= a - b
+c >= (a / b)
+  => c >= a / b
+c >= (a < b)
+  => c >= (a < b)
+c >= (a <= b)
+  => c >= (a <= b)
+c >= (a == b)
+  => c >= (a == b)
+c >= (a > b)
+  => c >= (a > b)
+c >= (a >= b)
+  => c >= (a >= b)
+c >= (a || b)
+  => c >= (a || b)
+
+# BinaryExpr in left of ||
+(a != b) || c
+  => a != b || c
+(a && b) || c
+  => a && b || c
+(a * b) || c
+  => a * b || c
+(a + b) || c
+  => a + b || c
+(a - b) || c
+  => a - b || c
+(a / b) || c
+  => a / b || c
+(a < b) || c
+  => a < b || c
+(a <= b) || c
+  => a <= b || c
+(a == b) || c
+  => a == b || c
+(a > b) || c
+  => a > b || c
+(a >= b) || c
+  => a >= b || c
+(a || b) || c
+  => a || b || c
+
+# BinaryExpr in right of ||
+c || (a != b)
+  => c || a != b
+c || (a && b)
+  => c || a && b
+c || (a * b)
+  => c || a * b
+c || (a + b)
+  => c || a + b
+c || (a - b)
+  => c || a - b
+c || (a / b)
+  => c || a / b
+c || (a < b)
+  => c || a < b
+c || (a <= b)
+  => c || a <= b
+c || (a == b)
+  => c || a == b
+c || (a > b)
+  => c || a > b
+c || (a >= b)
+  => c || a >= b
+c || (a || b)
+  => c || (a || b)
+
+# BinaryExpr in operand of -
+-(a != b)
+  => -(a != b)
+-(a && b)
+  => -(a && b)
+-(a * b)
+  => -(a * b)
+-(a + b)
+  => -(a + b)
+-(a - b)
+  => -(a - b)
+-(a / b)
+  => -(a / b)
+-(a < b)
+  => -(a < b)
+-(a <= b)
+  => -(a <= b)
+-(a == b)
+  => -(a == b)
+-(a > b)
+  => -(a > b)
+-(a >= b)
+  => -(a >= b)
+-(a || b)
+  => -(a || b)
+
+# BinaryExpr in operand of !
+!(a != b)
+  => !(a != b)
+!(a && b)
+  => !(a && b)
+!(a * b)
+  => !(a * b)
+!(a + b)
+  => !(a + b)
+!(a - b)
+  => !(a - b)
+!(a / b)
+  => !(a / b)
+!(a < b)
+  => !(a < b)
+!(a <= b)
+  => !(a <= b)
+!(a == b)
+  => !(a == b)
+!(a > b)
+  => !(a > b)
+!(a >= b)
+  => !(a >= b)
+!(a || b)
+  => !(a || b)
+
+# BinaryExpr in rounded dividend
+(a != b) / c rounded HalfUp to 2
+  => (a != b) / c rounded HalfUp to 2
+(a && b) / c rounded HalfUp to 2
+  => (a && b) / c rounded HalfUp to 2
+(a * b) / c rounded HalfUp to 2
+  => a * b / c rounded HalfUp to 2
+(a + b) / c rounded HalfUp to 2
+  => (a + b) / c rounded HalfUp to 2
+(a - b) / c rounded HalfUp to 2
+  => (a - b) / c rounded HalfUp to 2
+(a / b) / c rounded HalfUp to 2
+  => a / b / c rounded HalfUp to 2
+(a < b) / c rounded HalfUp to 2
+  => (a < b) / c rounded HalfUp to 2
+(a <= b) / c rounded HalfUp to 2
+  => (a <= b) / c rounded HalfUp to 2
+(a == b) / c rounded HalfUp to 2
+  => (a == b) / c rounded HalfUp to 2
+(a > b) / c rounded HalfUp to 2
+  => (a > b) / c rounded HalfUp to 2
+(a >= b) / c rounded HalfUp to 2
+  => (a >= b) / c rounded HalfUp to 2
+(a || b) / c rounded HalfUp to 2
+  => (a || b) / c rounded HalfUp to 2
+
+# BinaryExpr in rounded divisor
+a / (a != b) rounded HalfUp by 0.05
+  => a / (a != b) rounded HalfUp by 0.05
+a / (a && b) rounded HalfUp by 0.05
+  => a / (a && b) rounded HalfUp by 0.05
+a / (a * b) rounded HalfUp by 0.05
+  => a / (a * b) rounded HalfUp by 0.05
+a / (a + b) rounded HalfUp by 0.05
+  => a / (a + b) rounded HalfUp by 0.05
+a / (a - b) rounded HalfUp by 0.05
+  => a / (a - b) rounded HalfUp by 0.05
+a / (a / b) rounded HalfUp by 0.05
+  => a / (a / b) rounded HalfUp by 0.05
+a / (a < b) rounded HalfUp by 0.05
+  => a / (a < b) rounded HalfUp by 0.05
+a / (a <= b) rounded HalfUp by 0.05
+  => a / (a <= b) rounded HalfUp by 0.05
+a / (a == b) rounded HalfUp by 0.05
+  => a / (a == b) rounded HalfUp by 0.05
+a / (a > b) rounded HalfUp by 0.05
+  => a / (a > b) rounded HalfUp by 0.05
+a / (a >= b) rounded HalfUp by 0.05
+  => a / (a >= b) rounded HalfUp by 0.05
+a / (a || b) rounded HalfUp by 0.05
+  => a / (a || b) rounded HalfUp by 0.05
+
+# BinaryExpr in if condition
+if ((a != b)) { a } else { b }
+  => if (a != b) { a } else { b }
+if ((a && b)) { a } else { b }
+  => if (a && b) { a } else { b }
+if ((a * b)) { a } else { b }
+  => if (a * b) { a } else { b }
+if ((a + b)) { a } else { b }
+  => if (a + b) { a } else { b }
+if ((a - b)) { a } else { b }
+  => if (a - b) { a } else { b }
+if ((a / b)) { a } else { b }
+  => if (a / b) { a } else { b }
+if ((a < b)) { a } else { b }
+  => if (a < b) { a } else { b }
+if ((a <= b)) { a } else { b }
+  => if (a <= b) { a } else { b }
+if ((a == b)) { a } else { b }
+  => if (a == b) { a } else { b }
+if ((a > b)) { a } else { b }
+  => if (a > b) { a } else { b }
+if ((a >= b)) { a } else { b }
+  => if (a >= b) { a } else { b }
+if ((a || b)) { a } else { b }
+  => if (a || b) { a } else { b }
+
+# BinaryExpr in if then branch
+if (c) { (a != b) } else { b }
+  => if (c) { a != b } else { b }
+if (c) { (a && b) } else { b }
+  => if (c) { a && b } else { b }
+if (c) { (a * b) } else { b }
+  => if (c) { a * b } else { b }
+if (c) { (a + b) } else { b }
+  => if (c) { a + b } else { b }
+if (c) { (a - b) } else { b }
+  => if (c) { a - b } else { b }
+if (c) { (a / b) } else { b }
+  => if (c) { a / b } else { b }
+if (c) { (a < b) } else { b }
+  => if (c) { a < b } else { b }
+if (c) { (a <= b) } else { b }
+  => if (c) { a <= b } else { b }
+if (c) { (a == b) } else { b }
+  => if (c) { a == b } else { b }
+if (c) { (a > b) } else { b }
+  => if (c) { a > b } else { b }
+if (c) { (a >= b) } else { b }
+  => if (c) { a >= b } else { b }
+if (c) { (a || b) } else { b }
+  => if (c) { a || b } else { b }
+
+# BinaryExpr in if else branch
+if (c) { a } else { (a != b) }
+  => if (c) { a } else { a != b }
+if (c) { a } else { (a && b) }
+  => if (c) { a } else { a && b }
+if (c) { a } else { (a * b) }
+  => if (c) { a } else { a * b }
+if (c) { a } else { (a + b) }
+  => if (c) { a } else { a + b }
+if (c) { a } else { (a - b) }
+  => if (c) { a } else { a - b }
+if (c) { a } else { (a / b) }
+  => if (c) { a } else { a / b }
+if (c) { a } else { (a < b) }
+  => if (c) { a } else { a < b }
+if (c) { a } else { (a <= b) }
+  => if (c) { a } else { a <= b }
+if (c) { a } else { (a == b) }
+  => if (c) { a } else { a == b }
+if (c) { a } else { (a > b) }
+  => if (c) { a } else { a > b }
+if (c) { a } else { (a >= b) }
+  => if (c) { a } else { a >= b }
+if (c) { a } else { (a || b) }
+  => if (c) { a } else { a || b }
+
+# BinaryExpr in match subject
+match (a != b) { _ => 1 }
+  => match a != b {
+  =>     _ => 1
+  => }
+match (a && b) { _ => 1 }
+  => match a && b {
+  =>     _ => 1
+  => }
+match (a * b) { _ => 1 }
+  => match a * b {
+  =>     _ => 1
+  => }
+match (a + b) { _ => 1 }
+  => match a + b {
+  =>     _ => 1
+  => }
+match (a - b) { _ => 1 }
+  => match a - b {
+  =>     _ => 1
+  => }
+match (a / b) { _ => 1 }
+  => match a / b {
+  =>     _ => 1
+  => }
+match (a < b) { _ => 1 }
+  => match a < b {
+  =>     _ => 1
+  => }
+match (a <= b) { _ => 1 }
+  => match a <= b {
+  =>     _ => 1
+  => }
+match (a == b) { _ => 1 }
+  => match a == b {
+  =>     _ => 1
+  => }
+match (a > b) { _ => 1 }
+  => match a > b {
+  =>     _ => 1
+  => }
+match (a >= b) { _ => 1 }
+  => match a >= b {
+  =>     _ => 1
+  => }
+match (a || b) { _ => 1 }
+  => match a || b {
+  =>     _ => 1
+  => }
+
+# BinaryExpr in match arm body
+match s { _ => (a != b) }
+  => match s {
+  =>     _ => a != b
+  => }
+match s { _ => (a && b) }
+  => match s {
+  =>     _ => a && b
+  => }
+match s { _ => (a * b) }
+  => match s {
+  =>     _ => a * b
+  => }
+match s { _ => (a + b) }
+  => match s {
+  =>     _ => a + b
+  => }
+match s { _ => (a - b) }
+  => match s {
+  =>     _ => a - b
+  => }
+match s { _ => (a / b) }
+  => match s {
+  =>     _ => a / b
+  => }
+match s { _ => (a < b) }
+  => match s {
+  =>     _ => a < b
+  => }
+match s { _ => (a <= b) }
+  => match s {
+  =>     _ => a <= b
+  => }
+match s { _ => (a == b) }
+  => match s {
+  =>     _ => a == b
+  => }
+match s { _ => (a > b) }
+  => match s {
+  =>     _ => a > b
+  => }
+match s { _ => (a >= b) }
+  => match s {
+  =>     _ => a >= b
+  => }
+match s { _ => (a || b) }
+  => match s {
+  =>     _ => a || b
+  => }
+
+# BinaryExpr in with base
+(a != b) with { Y: 2 }
+  => a != b with { Y: 2 }
+(a && b) with { Y: 2 }
+  => a && b with { Y: 2 }
+(a * b) with { Y: 2 }
+  => a * b with { Y: 2 }
+(a + b) with { Y: 2 }
+  => a + b with { Y: 2 }
+(a - b) with { Y: 2 }
+  => a - b with { Y: 2 }
+(a / b) with { Y: 2 }
+  => a / b with { Y: 2 }
+(a < b) with { Y: 2 }
+  => a < b with { Y: 2 }
+(a <= b) with { Y: 2 }
+  => a <= b with { Y: 2 }
+(a == b) with { Y: 2 }
+  => a == b with { Y: 2 }
+(a > b) with { Y: 2 }
+  => a > b with { Y: 2 }
+(a >= b) with { Y: 2 }
+  => a >= b with { Y: 2 }
+(a || b) with { Y: 2 }
+  => a || b with { Y: 2 }
+
+# BinaryExpr in with field value
+a with { Y: (a != b) }
+  => a with { Y: a != b }
+a with { Y: (a && b) }
+  => a with { Y: a && b }
+a with { Y: (a * b) }
+  => a with { Y: a * b }
+a with { Y: (a + b) }
+  => a with { Y: a + b }
+a with { Y: (a - b) }
+  => a with { Y: a - b }
+a with { Y: (a / b) }
+  => a with { Y: a / b }
+a with { Y: (a < b) }
+  => a with { Y: a < b }
+a with { Y: (a <= b) }
+  => a with { Y: a <= b }
+a with { Y: (a == b) }
+  => a with { Y: a == b }
+a with { Y: (a > b) }
+  => a with { Y: a > b }
+a with { Y: (a >= b) }
+  => a with { Y: a >= b }
+a with { Y: (a || b) }
+  => a with { Y: a || b }
+
+# BinaryExpr in table row result
+table (p) { (_) => (a != b) }
+  => table (p) {
+  =>     (_) => a != b
+  => }
+table (p) { (_) => (a && b) }
+  => table (p) {
+  =>     (_) => a && b
+  => }
+table (p) { (_) => (a * b) }
+  => table (p) {
+  =>     (_) => a * b
+  => }
+table (p) { (_) => (a + b) }
+  => table (p) {
+  =>     (_) => a + b
+  => }
+table (p) { (_) => (a - b) }
+  => table (p) {
+  =>     (_) => a - b
+  => }
+table (p) { (_) => (a / b) }
+  => table (p) {
+  =>     (_) => a / b
+  => }
+table (p) { (_) => (a < b) }
+  => table (p) {
+  =>     (_) => a < b
+  => }
+table (p) { (_) => (a <= b) }
+  => table (p) {
+  =>     (_) => a <= b
+  => }
+table (p) { (_) => (a == b) }
+  => table (p) {
+  =>     (_) => a == b
+  => }
+table (p) { (_) => (a > b) }
+  => table (p) {
+  =>     (_) => a > b
+  => }
+table (p) { (_) => (a >= b) }
+  => table (p) {
+  =>     (_) => a >= b
+  => }
+table (p) { (_) => (a || b) }
+  => table (p) {
+  =>     (_) => a || b
+  => }
+
+# BinaryExpr in lambda body
+f(x => (a != b))
+  => f(x => a != b)
+f(x => (a && b))
+  => f(x => a && b)
+f(x => (a * b))
+  => f(x => a * b)
+f(x => (a + b))
+  => f(x => a + b)
+f(x => (a - b))
+  => f(x => a - b)
+f(x => (a / b))
+  => f(x => a / b)
+f(x => (a < b))
+  => f(x => a < b)
+f(x => (a <= b))
+  => f(x => a <= b)
+f(x => (a == b))
+  => f(x => a == b)
+f(x => (a > b))
+  => f(x => a > b)
+f(x => (a >= b))
+  => f(x => a >= b)
+f(x => (a || b))
+  => f(x => a || b)
+
+# BinaryExpr in member object
+(a != b).Member
+  => (a != b).Member
+(a && b).Member
+  => (a && b).Member
+(a * b).Member
+  => (a * b).Member
+(a + b).Member
+  => (a + b).Member
+(a - b).Member
+  => (a - b).Member
+(a / b).Member
+  => (a / b).Member
+(a < b).Member
+  => (a < b).Member
+(a <= b).Member
+  => (a <= b).Member
+(a == b).Member
+  => (a == b).Member
+(a > b).Member
+  => (a > b).Member
+(a >= b).Member
+  => (a >= b).Member
+(a || b).Member
+  => (a || b).Member
+
+# BinaryExpr in index collection
+(a != b)[0]
+  => (a != b)[0]
+(a && b)[0]
+  => (a && b)[0]
+(a * b)[0]
+  => (a * b)[0]
+(a + b)[0]
+  => (a + b)[0]
+(a - b)[0]
+  => (a - b)[0]
+(a / b)[0]
+  => (a / b)[0]
+(a < b)[0]
+  => (a < b)[0]
+(a <= b)[0]
+  => (a <= b)[0]
+(a == b)[0]
+  => (a == b)[0]
+(a > b)[0]
+  => (a > b)[0]
+(a >= b)[0]
+  => (a >= b)[0]
+(a || b)[0]
+  => (a || b)[0]
+
+# BinaryExpr in index subscript
+a[(a != b)]
+  => a[a != b]
+a[(a && b)]
+  => a[a && b]
+a[(a * b)]
+  => a[a * b]
+a[(a + b)]
+  => a[a + b]
+a[(a - b)]
+  => a[a - b]
+a[(a / b)]
+  => a[a / b]
+a[(a < b)]
+  => a[a < b]
+a[(a <= b)]
+  => a[a <= b]
+a[(a == b)]
+  => a[a == b]
+a[(a > b)]
+  => a[a > b]
+a[(a >= b)]
+  => a[a >= b]
+a[(a || b)]
+  => a[a || b]
+
+# BinaryExpr in call argument
+f((a != b))
+  => f(a != b)
+f((a && b))
+  => f(a && b)
+f((a * b))
+  => f(a * b)
+f((a + b))
+  => f(a + b)
+f((a - b))
+  => f(a - b)
+f((a / b))
+  => f(a / b)
+f((a < b))
+  => f(a < b)
+f((a <= b))
+  => f(a <= b)
+f((a == b))
+  => f(a == b)
+f((a > b))
+  => f(a > b)
+f((a >= b))
+  => f(a >= b)
+f((a || b))
+  => f(a || b)
+
+# BinaryExpr in Some value
+Some((a != b))
+  => Some(a != b)
+Some((a && b))
+  => Some(a && b)
+Some((a * b))
+  => Some(a * b)
+Some((a + b))
+  => Some(a + b)
+Some((a - b))
+  => Some(a - b)
+Some((a / b))
+  => Some(a / b)
+Some((a < b))
+  => Some(a < b)
+Some((a <= b))
+  => Some(a <= b)
+Some((a == b))
+  => Some(a == b)
+Some((a > b))
+  => Some(a > b)
+Some((a >= b))
+  => Some(a >= b)
+Some((a || b))
+  => Some(a || b)
+
+# BinaryExpr in list element
+[(a != b)]
+  => [a != b]
+[(a && b)]
+  => [a && b]
+[(a * b)]
+  => [a * b]
+[(a + b)]
+  => [a + b]
+[(a - b)]
+  => [a - b]
+[(a / b)]
+  => [a / b]
+[(a < b)]
+  => [a < b]
+[(a <= b)]
+  => [a <= b]
+[(a == b)]
+  => [a == b]
+[(a > b)]
+  => [a > b]
+[(a >= b)]
+  => [a >= b]
+[(a || b)]
+  => [a || b]
+
+# IfExpr in left of !=
+(if (c) { a } else { b }) != c
+  => (if (c) { a } else { b }) != c
+
+# IfExpr in right of !=
+c != (if (c) { a } else { b })
+  => c != (if (c) { a } else { b })
+
+# IfExpr in left of &&
+(if (c) { a } else { b }) && c
+  => (if (c) { a } else { b }) && c
+
+# IfExpr in right of &&
+c && (if (c) { a } else { b })
+  => c && (if (c) { a } else { b })
+
+# IfExpr in left of *
+(if (c) { a } else { b }) * c
+  => (if (c) { a } else { b }) * c
+
+# IfExpr in right of *
+c * (if (c) { a } else { b })
+  => c * (if (c) { a } else { b })
+
+# IfExpr in left of +
+(if (c) { a } else { b }) + c
+  => (if (c) { a } else { b }) + c
+
+# IfExpr in right of +
+c + (if (c) { a } else { b })
+  => c + (if (c) { a } else { b })
+
+# IfExpr in left of -
+(if (c) { a } else { b }) - c
+  => (if (c) { a } else { b }) - c
+
+# IfExpr in right of -
+c - (if (c) { a } else { b })
+  => c - (if (c) { a } else { b })
+
+# IfExpr in left of /
+(if (c) { a } else { b }) / c
+  => (if (c) { a } else { b }) / c
+
+# IfExpr in right of /
+c / (if (c) { a } else { b })
+  => c / (if (c) { a } else { b })
+
+# IfExpr in left of <
+(if (c) { a } else { b }) < c
+  => (if (c) { a } else { b }) < c
+
+# IfExpr in right of <
+c < (if (c) { a } else { b })
+  => c < (if (c) { a } else { b })
+
+# IfExpr in left of <=
+(if (c) { a } else { b }) <= c
+  => (if (c) { a } else { b }) <= c
+
+# IfExpr in right of <=
+c <= (if (c) { a } else { b })
+  => c <= (if (c) { a } else { b })
+
+# IfExpr in left of ==
+(if (c) { a } else { b }) == c
+  => (if (c) { a } else { b }) == c
+
+# IfExpr in right of ==
+c == (if (c) { a } else { b })
+  => c == (if (c) { a } else { b })
+
+# IfExpr in left of >
+(if (c) { a } else { b }) > c
+  => (if (c) { a } else { b }) > c
+
+# IfExpr in right of >
+c > (if (c) { a } else { b })
+  => c > (if (c) { a } else { b })
+
+# IfExpr in left of >=
+(if (c) { a } else { b }) >= c
+  => (if (c) { a } else { b }) >= c
+
+# IfExpr in right of >=
+c >= (if (c) { a } else { b })
+  => c >= (if (c) { a } else { b })
+
+# IfExpr in left of ||
+(if (c) { a } else { b }) || c
+  => (if (c) { a } else { b }) || c
+
+# IfExpr in right of ||
+c || (if (c) { a } else { b })
+  => c || (if (c) { a } else { b })
+
+# IfExpr in operand of -
+-(if (c) { a } else { b })
+  => -(if (c) { a } else { b })
+
+# IfExpr in operand of !
+!(if (c) { a } else { b })
+  => !(if (c) { a } else { b })
+
+# IfExpr in rounded dividend
+(if (c) { a } else { b }) / c rounded HalfUp to 2
+  => (if (c) { a } else { b }) / c rounded HalfUp to 2
+
+# IfExpr in rounded divisor
+a / (if (c) { a } else { b }) rounded HalfUp by 0.05
+  => a / (if (c) { a } else { b }) rounded HalfUp by 0.05
+
+# IfExpr in if condition
+if ((if (c) { a } else { b })) { a } else { b }
+  => if (if (c) { a } else { b }) { a } else { b }
+
+# IfExpr in if then branch
+if (c) { (if (c) { a } else { b }) } else { b }
+  => if (c) { if (c) { a } else { b } } else { b }
+
+# IfExpr in if else branch
+if (c) { a } else { (if (c) { a } else { b }) }
+  => if (c) { a } else { if (c) { a } else { b } }
+
+# IfExpr in match subject
+match (if (c) { a } else { b }) { _ => 1 }
+  => match if (c) { a } else { b } {
+  =>     _ => 1
+  => }
+
+# IfExpr in match arm body
+match s { _ => (if (c) { a } else { b }) }
+  => match s {
+  =>     _ => if (c) { a } else { b }
+  => }
+
+# IfExpr in with base
+(if (c) { a } else { b }) with { Y: 2 }
+  => if (c) { a } else { b } with { Y: 2 }
+
+# IfExpr in with field value
+a with { Y: (if (c) { a } else { b }) }
+  => a with { Y: if (c) { a } else { b } }
+
+# IfExpr in table row result
+table (p) { (_) => (if (c) { a } else { b }) }
+  => table (p) {
+  =>     (_) => if (c) { a } else { b }
+  => }
+
+# IfExpr in lambda body
+f(x => (if (c) { a } else { b }))
+  => f(x => if (c) { a } else { b })
+
+# IfExpr in member object
+(if (c) { a } else { b }).Member
+  => (if (c) { a } else { b }).Member
+
+# IfExpr in index collection
+(if (c) { a } else { b })[0]
+  => (if (c) { a } else { b })[0]
+
+# IfExpr in index subscript
+a[(if (c) { a } else { b })]
+  => a[if (c) { a } else { b }]
+
+# IfExpr in call argument
+f((if (c) { a } else { b }))
+  => f(if (c) { a } else { b })
+
+# IfExpr in Some value
+Some((if (c) { a } else { b }))
+  => Some(if (c) { a } else { b })
+
+# IfExpr in list element
+[(if (c) { a } else { b })]
+  => [if (c) { a } else { b }]
+
+# LambdaExpr in lambda body
+f(x => x => x)
+  => f(x => x => x)
+
+# LambdaExpr in call argument
+f(x => x)
+  => f(x => x)
+
+# MatchExpr in left of !=
+(match s { _ => 1 }) != c
+  => (match s {
+  =>     _ => 1
+  => }) != c
+
+# MatchExpr in right of !=
+c != (match s { _ => 1 })
+  => c != (match s {
+  =>     _ => 1
+  => })
+
+# MatchExpr in left of &&
+(match s { _ => 1 }) && c
+  => (match s {
+  =>     _ => 1
+  => }) && c
+
+# MatchExpr in right of &&
+c && (match s { _ => 1 })
+  => c && (match s {
+  =>     _ => 1
+  => })
+
+# MatchExpr in left of *
+(match s { _ => 1 }) * c
+  => (match s {
+  =>     _ => 1
+  => }) * c
+
+# MatchExpr in right of *
+c * (match s { _ => 1 })
+  => c * (match s {
+  =>     _ => 1
+  => })
+
+# MatchExpr in left of +
+(match s { _ => 1 }) + c
+  => (match s {
+  =>     _ => 1
+  => }) + c
+
+# MatchExpr in right of +
+c + (match s { _ => 1 })
+  => c + (match s {
+  =>     _ => 1
+  => })
+
+# MatchExpr in left of -
+(match s { _ => 1 }) - c
+  => (match s {
+  =>     _ => 1
+  => }) - c
+
+# MatchExpr in right of -
+c - (match s { _ => 1 })
+  => c - (match s {
+  =>     _ => 1
+  => })
+
+# MatchExpr in left of /
+(match s { _ => 1 }) / c
+  => (match s {
+  =>     _ => 1
+  => }) / c
+
+# MatchExpr in right of /
+c / (match s { _ => 1 })
+  => c / (match s {
+  =>     _ => 1
+  => })
+
+# MatchExpr in left of <
+(match s { _ => 1 }) < c
+  => (match s {
+  =>     _ => 1
+  => }) < c
+
+# MatchExpr in right of <
+c < (match s { _ => 1 })
+  => c < (match s {
+  =>     _ => 1
+  => })
+
+# MatchExpr in left of <=
+(match s { _ => 1 }) <= c
+  => (match s {
+  =>     _ => 1
+  => }) <= c
+
+# MatchExpr in right of <=
+c <= (match s { _ => 1 })
+  => c <= (match s {
+  =>     _ => 1
+  => })
+
+# MatchExpr in left of ==
+(match s { _ => 1 }) == c
+  => (match s {
+  =>     _ => 1
+  => }) == c
+
+# MatchExpr in right of ==
+c == (match s { _ => 1 })
+  => c == (match s {
+  =>     _ => 1
+  => })
+
+# MatchExpr in left of >
+(match s { _ => 1 }) > c
+  => (match s {
+  =>     _ => 1
+  => }) > c
+
+# MatchExpr in right of >
+c > (match s { _ => 1 })
+  => c > (match s {
+  =>     _ => 1
+  => })
+
+# MatchExpr in left of >=
+(match s { _ => 1 }) >= c
+  => (match s {
+  =>     _ => 1
+  => }) >= c
+
+# MatchExpr in right of >=
+c >= (match s { _ => 1 })
+  => c >= (match s {
+  =>     _ => 1
+  => })
+
+# MatchExpr in left of ||
+(match s { _ => 1 }) || c
+  => (match s {
+  =>     _ => 1
+  => }) || c
+
+# MatchExpr in right of ||
+c || (match s { _ => 1 })
+  => c || (match s {
+  =>     _ => 1
+  => })
+
+# MatchExpr in operand of -
+-(match s { _ => 1 })
+  => -(match s {
+  =>     _ => 1
+  => })
+
+# MatchExpr in operand of !
+!(match s { _ => 1 })
+  => !(match s {
+  =>     _ => 1
+  => })
+
+# MatchExpr in rounded dividend
+(match s { _ => 1 }) / c rounded HalfUp to 2
+  => (match s {
+  =>     _ => 1
+  => }) / c rounded HalfUp to 2
+
+# MatchExpr in rounded divisor
+a / (match s { _ => 1 }) rounded HalfUp by 0.05
+  => a / (match s {
+  =>     _ => 1
+  => }) rounded HalfUp by 0.05
+
+# MatchExpr in if condition
+if ((match s { _ => 1 })) { a } else { b }
+  => if (match s {
+  =>     _ => 1
+  => }) { a } else { b }
+
+# MatchExpr in if then branch
+if (c) { (match s { _ => 1 }) } else { b }
+  => if (c) { match s {
+  =>     _ => 1
+  => } } else { b }
+
+# MatchExpr in if else branch
+if (c) { a } else { (match s { _ => 1 }) }
+  => if (c) { a } else { match s {
+  =>     _ => 1
+  => } }
+
+# MatchExpr in match subject
+match (match s { _ => 1 }) { _ => 1 }
+  => match match s {
+  =>     _ => 1
+  => } {
+  =>     _ => 1
+  => }
+
+# MatchExpr in match arm body
+match s { _ => (match s { _ => 1 }) }
+  => match s {
+  =>     _ => match s {
+  =>         _ => 1
+  =>     }
+  => }
+
+# MatchExpr in with base
+(match s { _ => 1 }) with { Y: 2 }
+  => match s {
+  =>     _ => 1
+  => } with { Y: 2 }
+
+# MatchExpr in with field value
+a with { Y: (match s { _ => 1 }) }
+  => a with {
+  =>     Y: match s {
+  =>         _ => 1
+  =>     },
+  => }
+
+# MatchExpr in table row result
+table (p) { (_) => (match s { _ => 1 }) }
+  => table (p) {
+  =>     (_) => match s {
+  =>         _ => 1
+  =>     }
+  => }
+
+# MatchExpr in lambda body
+f(x => (match s { _ => 1 }))
+  => f(x => match s {
+  =>     _ => 1
+  => })
+
+# MatchExpr in member object
+(match s { _ => 1 }).Member
+  => (match s {
+  =>     _ => 1
+  => }).Member
+
+# MatchExpr in index collection
+(match s { _ => 1 })[0]
+  => (match s {
+  =>     _ => 1
+  => })[0]
+
+# MatchExpr in index subscript
+a[(match s { _ => 1 })]
+  => a[match s {
+  =>     _ => 1
+  => }]
+
+# MatchExpr in call argument
+f((match s { _ => 1 }))
+  => f(match s {
+  =>     _ => 1
+  => })
+
+# MatchExpr in Some value
+Some((match s { _ => 1 }))
+  => Some(match s {
+  =>     _ => 1
+  => })
+
+# MatchExpr in list element
+[(match s { _ => 1 })]
+  => [match s {
+  =>     _ => 1
+  => }]
+
+# RoundedDivisionExpr in left of !=
+(a / b rounded HalfUp to 2) != c
+  => a / b rounded HalfUp to 2 != c
+
+# RoundedDivisionExpr in right of !=
+c != (a / b rounded HalfUp to 2)
+  => c != a / b rounded HalfUp to 2
+
+# RoundedDivisionExpr in left of &&
+(a / b rounded HalfUp to 2) && c
+  => a / b rounded HalfUp to 2 && c
+
+# RoundedDivisionExpr in right of &&
+c && (a / b rounded HalfUp to 2)
+  => c && a / b rounded HalfUp to 2
+
+# RoundedDivisionExpr in left of *
+(a / b rounded HalfUp to 2) * c
+  => (a / b rounded HalfUp to 2) * c
+
+# RoundedDivisionExpr in right of *
+c * (a / b rounded HalfUp to 2)
+  => c * (a / b rounded HalfUp to 2)
+
+# RoundedDivisionExpr in left of +
+(a / b rounded HalfUp to 2) + c
+  => a / b rounded HalfUp to 2 + c
+
+# RoundedDivisionExpr in right of +
+c + (a / b rounded HalfUp to 2)
+  => c + (a / b rounded HalfUp to 2)
+
+# RoundedDivisionExpr in left of -
+(a / b rounded HalfUp to 2) - c
+  => a / b rounded HalfUp to 2 - c
+
+# RoundedDivisionExpr in right of -
+c - (a / b rounded HalfUp to 2)
+  => c - (a / b rounded HalfUp to 2)
+
+# RoundedDivisionExpr in left of /
+(a / b rounded HalfUp to 2) / c
+  => (a / b rounded HalfUp to 2) / c
+
+# RoundedDivisionExpr in right of /
+c / (a / b rounded HalfUp to 2)
+  => c / (a / b rounded HalfUp to 2)
+
+# RoundedDivisionExpr in left of <
+(a / b rounded HalfUp to 2) < c
+  => a / b rounded HalfUp to 2 < c
+
+# RoundedDivisionExpr in right of <
+c < (a / b rounded HalfUp to 2)
+  => c < a / b rounded HalfUp to 2
+
+# RoundedDivisionExpr in left of <=
+(a / b rounded HalfUp to 2) <= c
+  => a / b rounded HalfUp to 2 <= c
+
+# RoundedDivisionExpr in right of <=
+c <= (a / b rounded HalfUp to 2)
+  => c <= a / b rounded HalfUp to 2
+
+# RoundedDivisionExpr in left of ==
+(a / b rounded HalfUp to 2) == c
+  => a / b rounded HalfUp to 2 == c
+
+# RoundedDivisionExpr in right of ==
+c == (a / b rounded HalfUp to 2)
+  => c == a / b rounded HalfUp to 2
+
+# RoundedDivisionExpr in left of >
+(a / b rounded HalfUp to 2) > c
+  => a / b rounded HalfUp to 2 > c
+
+# RoundedDivisionExpr in right of >
+c > (a / b rounded HalfUp to 2)
+  => c > a / b rounded HalfUp to 2
+
+# RoundedDivisionExpr in left of >=
+(a / b rounded HalfUp to 2) >= c
+  => a / b rounded HalfUp to 2 >= c
+
+# RoundedDivisionExpr in right of >=
+c >= (a / b rounded HalfUp to 2)
+  => c >= a / b rounded HalfUp to 2
+
+# RoundedDivisionExpr in left of ||
+(a / b rounded HalfUp to 2) || c
+  => a / b rounded HalfUp to 2 || c
+
+# RoundedDivisionExpr in right of ||
+c || (a / b rounded HalfUp to 2)
+  => c || a / b rounded HalfUp to 2
+
+# RoundedDivisionExpr in operand of -
+-(a / b rounded HalfUp to 2)
+  => -(a / b rounded HalfUp to 2)
+
+# RoundedDivisionExpr in operand of !
+!(a / b rounded HalfUp to 2)
+  => !(a / b rounded HalfUp to 2)
+
+# RoundedDivisionExpr in rounded dividend
+(a / b rounded HalfUp to 2) / c rounded HalfUp to 2
+  => (a / b rounded HalfUp to 2) / c rounded HalfUp to 2
+
+# RoundedDivisionExpr in rounded divisor
+a / (a / b rounded HalfUp to 2) rounded HalfUp by 0.05
+  => a / (a / b rounded HalfUp to 2) rounded HalfUp by 0.05
+
+# RoundedDivisionExpr in if condition
+if ((a / b rounded HalfUp to 2)) { a } else { b }
+  => if (a / b rounded HalfUp to 2) { a } else { b }
+
+# RoundedDivisionExpr in if then branch
+if (c) { (a / b rounded HalfUp to 2) } else { b }
+  => if (c) { a / b rounded HalfUp to 2 } else { b }
+
+# RoundedDivisionExpr in if else branch
+if (c) { a } else { (a / b rounded HalfUp to 2) }
+  => if (c) { a } else { a / b rounded HalfUp to 2 }
+
+# RoundedDivisionExpr in match subject
+match (a / b rounded HalfUp to 2) { _ => 1 }
+  => match a / b rounded HalfUp to 2 {
+  =>     _ => 1
+  => }
+
+# RoundedDivisionExpr in match arm body
+match s { _ => (a / b rounded HalfUp to 2) }
+  => match s {
+  =>     _ => a / b rounded HalfUp to 2
+  => }
+
+# RoundedDivisionExpr in with base
+(a / b rounded HalfUp to 2) with { Y: 2 }
+  => a / b rounded HalfUp to 2 with { Y: 2 }
+
+# RoundedDivisionExpr in with field value
+a with { Y: (a / b rounded HalfUp to 2) }
+  => a with { Y: a / b rounded HalfUp to 2 }
+
+# RoundedDivisionExpr in table row result
+table (p) { (_) => (a / b rounded HalfUp to 2) }
+  => table (p) {
+  =>     (_) => a / b rounded HalfUp to 2
+  => }
+
+# RoundedDivisionExpr in lambda body
+f(x => (a / b rounded HalfUp to 2))
+  => f(x => a / b rounded HalfUp to 2)
+
+# RoundedDivisionExpr in member object
+(a / b rounded HalfUp to 2).Member
+  => (a / b rounded HalfUp to 2).Member
+
+# RoundedDivisionExpr in index collection
+(a / b rounded HalfUp to 2)[0]
+  => (a / b rounded HalfUp to 2)[0]
+
+# RoundedDivisionExpr in index subscript
+a[(a / b rounded HalfUp to 2)]
+  => a[a / b rounded HalfUp to 2]
+
+# RoundedDivisionExpr in call argument
+f((a / b rounded HalfUp to 2))
+  => f(a / b rounded HalfUp to 2)
+
+# RoundedDivisionExpr in Some value
+Some((a / b rounded HalfUp to 2))
+  => Some(a / b rounded HalfUp to 2)
+
+# RoundedDivisionExpr in list element
+[(a / b rounded HalfUp to 2)]
+  => [a / b rounded HalfUp to 2]
+
+# TableExpr in left of !=
+(table (p) { (_) => 1 }) != c
+  => (table (p) {
+  =>     (_) => 1
+  => }) != c
+
+# TableExpr in right of !=
+c != (table (p) { (_) => 1 })
+  => c != (table (p) {
+  =>     (_) => 1
+  => })
+
+# TableExpr in left of &&
+(table (p) { (_) => 1 }) && c
+  => (table (p) {
+  =>     (_) => 1
+  => }) && c
+
+# TableExpr in right of &&
+c && (table (p) { (_) => 1 })
+  => c && (table (p) {
+  =>     (_) => 1
+  => })
+
+# TableExpr in left of *
+(table (p) { (_) => 1 }) * c
+  => (table (p) {
+  =>     (_) => 1
+  => }) * c
+
+# TableExpr in right of *
+c * (table (p) { (_) => 1 })
+  => c * (table (p) {
+  =>     (_) => 1
+  => })
+
+# TableExpr in left of +
+(table (p) { (_) => 1 }) + c
+  => (table (p) {
+  =>     (_) => 1
+  => }) + c
+
+# TableExpr in right of +
+c + (table (p) { (_) => 1 })
+  => c + (table (p) {
+  =>     (_) => 1
+  => })
+
+# TableExpr in left of -
+(table (p) { (_) => 1 }) - c
+  => (table (p) {
+  =>     (_) => 1
+  => }) - c
+
+# TableExpr in right of -
+c - (table (p) { (_) => 1 })
+  => c - (table (p) {
+  =>     (_) => 1
+  => })
+
+# TableExpr in left of /
+(table (p) { (_) => 1 }) / c
+  => (table (p) {
+  =>     (_) => 1
+  => }) / c
+
+# TableExpr in right of /
+c / (table (p) { (_) => 1 })
+  => c / (table (p) {
+  =>     (_) => 1
+  => })
+
+# TableExpr in left of <
+(table (p) { (_) => 1 }) < c
+  => (table (p) {
+  =>     (_) => 1
+  => }) < c
+
+# TableExpr in right of <
+c < (table (p) { (_) => 1 })
+  => c < (table (p) {
+  =>     (_) => 1
+  => })
+
+# TableExpr in left of <=
+(table (p) { (_) => 1 }) <= c
+  => (table (p) {
+  =>     (_) => 1
+  => }) <= c
+
+# TableExpr in right of <=
+c <= (table (p) { (_) => 1 })
+  => c <= (table (p) {
+  =>     (_) => 1
+  => })
+
+# TableExpr in left of ==
+(table (p) { (_) => 1 }) == c
+  => (table (p) {
+  =>     (_) => 1
+  => }) == c
+
+# TableExpr in right of ==
+c == (table (p) { (_) => 1 })
+  => c == (table (p) {
+  =>     (_) => 1
+  => })
+
+# TableExpr in left of >
+(table (p) { (_) => 1 }) > c
+  => (table (p) {
+  =>     (_) => 1
+  => }) > c
+
+# TableExpr in right of >
+c > (table (p) { (_) => 1 })
+  => c > (table (p) {
+  =>     (_) => 1
+  => })
+
+# TableExpr in left of >=
+(table (p) { (_) => 1 }) >= c
+  => (table (p) {
+  =>     (_) => 1
+  => }) >= c
+
+# TableExpr in right of >=
+c >= (table (p) { (_) => 1 })
+  => c >= (table (p) {
+  =>     (_) => 1
+  => })
+
+# TableExpr in left of ||
+(table (p) { (_) => 1 }) || c
+  => (table (p) {
+  =>     (_) => 1
+  => }) || c
+
+# TableExpr in right of ||
+c || (table (p) { (_) => 1 })
+  => c || (table (p) {
+  =>     (_) => 1
+  => })
+
+# TableExpr in operand of -
+-(table (p) { (_) => 1 })
+  => -(table (p) {
+  =>     (_) => 1
+  => })
+
+# TableExpr in operand of !
+!(table (p) { (_) => 1 })
+  => !(table (p) {
+  =>     (_) => 1
+  => })
+
+# TableExpr in rounded dividend
+(table (p) { (_) => 1 }) / c rounded HalfUp to 2
+  => (table (p) {
+  =>     (_) => 1
+  => }) / c rounded HalfUp to 2
+
+# TableExpr in rounded divisor
+a / (table (p) { (_) => 1 }) rounded HalfUp by 0.05
+  => a / (table (p) {
+  =>     (_) => 1
+  => }) rounded HalfUp by 0.05
+
+# TableExpr in if condition
+if ((table (p) { (_) => 1 })) { a } else { b }
+  => if (table (p) {
+  =>     (_) => 1
+  => }) { a } else { b }
+
+# TableExpr in if then branch
+if (c) { (table (p) { (_) => 1 }) } else { b }
+  => if (c) { table (p) {
+  =>     (_) => 1
+  => } } else { b }
+
+# TableExpr in if else branch
+if (c) { a } else { (table (p) { (_) => 1 }) }
+  => if (c) { a } else { table (p) {
+  =>     (_) => 1
+  => } }
+
+# TableExpr in match subject
+match (table (p) { (_) => 1 }) { _ => 1 }
+  => match table (p) {
+  =>     (_) => 1
+  => } {
+  =>     _ => 1
+  => }
+
+# TableExpr in match arm body
+match s { _ => (table (p) { (_) => 1 }) }
+  => match s {
+  =>     _ => table (p) {
+  =>         (_) => 1
+  =>     }
+  => }
+
+# TableExpr in with base
+(table (p) { (_) => 1 }) with { Y: 2 }
+  => table (p) {
+  =>     (_) => 1
+  => } with { Y: 2 }
+
+# TableExpr in with field value
+a with { Y: (table (p) { (_) => 1 }) }
+  => a with {
+  =>     Y: table (p) {
+  =>         (_) => 1
+  =>     },
+  => }
+
+# TableExpr in table row result
+table (p) { (_) => (table (p) { (_) => 1 }) }
+  => table (p) {
+  =>     (_) => table (p) {
+  =>         (_) => 1
+  =>     }
+  => }
+
+# TableExpr in lambda body
+f(x => (table (p) { (_) => 1 }))
+  => f(x => table (p) {
+  =>     (_) => 1
+  => })
+
+# TableExpr in member object
+(table (p) { (_) => 1 }).Member
+  => (table (p) {
+  =>     (_) => 1
+  => }).Member
+
+# TableExpr in index collection
+(table (p) { (_) => 1 })[0]
+  => (table (p) {
+  =>     (_) => 1
+  => })[0]
+
+# TableExpr in index subscript
+a[(table (p) { (_) => 1 })]
+  => a[table (p) {
+  =>     (_) => 1
+  => }]
+
+# TableExpr in call argument
+f((table (p) { (_) => 1 }))
+  => f(table (p) {
+  =>     (_) => 1
+  => })
+
+# TableExpr in Some value
+Some((table (p) { (_) => 1 }))
+  => Some(table (p) {
+  =>     (_) => 1
+  => })
+
+# TableExpr in list element
+[(table (p) { (_) => 1 })]
+  => [table (p) {
+  =>     (_) => 1
+  => }]
+
+# UnaryExpr in left of !=
+(-a) != c
+  => -a != c
+(!flag) != c
+  => !flag != c
+
+# UnaryExpr in right of !=
+c != (-a)
+  => c != -a
+c != (!flag)
+  => c != !flag
+
+# UnaryExpr in left of &&
+(-a) && c
+  => -a && c
+(!flag) && c
+  => !flag && c
+
+# UnaryExpr in right of &&
+c && (-a)
+  => c && -a
+c && (!flag)
+  => c && !flag
+
+# UnaryExpr in left of *
+(-a) * c
+  => -a * c
+(!flag) * c
+  => !flag * c
+
+# UnaryExpr in right of *
+c * (-a)
+  => c * -a
+c * (!flag)
+  => c * !flag
+
+# UnaryExpr in left of +
+(-a) + c
+  => -a + c
+(!flag) + c
+  => !flag + c
+
+# UnaryExpr in right of +
+c + (-a)
+  => c + -a
+c + (!flag)
+  => c + !flag
+
+# UnaryExpr in left of -
+(-a) - c
+  => -a - c
+(!flag) - c
+  => !flag - c
+
+# UnaryExpr in right of -
+c - (-a)
+  => c - -a
+c - (!flag)
+  => c - !flag
+
+# UnaryExpr in left of /
+(-a) / c
+  => -a / c
+(!flag) / c
+  => !flag / c
+
+# UnaryExpr in right of /
+c / (-a)
+  => c / -a
+c / (!flag)
+  => c / !flag
+
+# UnaryExpr in left of <
+(-a) < c
+  => -a < c
+(!flag) < c
+  => !flag < c
+
+# UnaryExpr in right of <
+c < (-a)
+  => c < -a
+c < (!flag)
+  => c < !flag
+
+# UnaryExpr in left of <=
+(-a) <= c
+  => -a <= c
+(!flag) <= c
+  => !flag <= c
+
+# UnaryExpr in right of <=
+c <= (-a)
+  => c <= -a
+c <= (!flag)
+  => c <= !flag
+
+# UnaryExpr in left of ==
+(-a) == c
+  => -a == c
+(!flag) == c
+  => !flag == c
+
+# UnaryExpr in right of ==
+c == (-a)
+  => c == -a
+c == (!flag)
+  => c == !flag
+
+# UnaryExpr in left of >
+(-a) > c
+  => -a > c
+(!flag) > c
+  => !flag > c
+
+# UnaryExpr in right of >
+c > (-a)
+  => c > -a
+c > (!flag)
+  => c > !flag
+
+# UnaryExpr in left of >=
+(-a) >= c
+  => -a >= c
+(!flag) >= c
+  => !flag >= c
+
+# UnaryExpr in right of >=
+c >= (-a)
+  => c >= -a
+c >= (!flag)
+  => c >= !flag
+
+# UnaryExpr in left of ||
+(-a) || c
+  => -a || c
+(!flag) || c
+  => !flag || c
+
+# UnaryExpr in right of ||
+c || (-a)
+  => c || -a
+c || (!flag)
+  => c || !flag
+
+# UnaryExpr in operand of -
+-(-a)
+  => -(-a)
+-(!flag)
+  => -(!flag)
+
+# UnaryExpr in operand of !
+!(-a)
+  => !(-a)
+!(!flag)
+  => !(!flag)
+
+# UnaryExpr in rounded dividend
+(-a) / c rounded HalfUp to 2
+  => -a / c rounded HalfUp to 2
+(!flag) / c rounded HalfUp to 2
+  => !flag / c rounded HalfUp to 2
+
+# UnaryExpr in rounded divisor
+a / (-a) rounded HalfUp by 0.05
+  => a / -a rounded HalfUp by 0.05
+a / (!flag) rounded HalfUp by 0.05
+  => a / !flag rounded HalfUp by 0.05
+
+# UnaryExpr in if condition
+if ((-a)) { a } else { b }
+  => if (-a) { a } else { b }
+if ((!flag)) { a } else { b }
+  => if (!flag) { a } else { b }
+
+# UnaryExpr in if then branch
+if (c) { (-a) } else { b }
+  => if (c) { -a } else { b }
+if (c) { (!flag) } else { b }
+  => if (c) { !flag } else { b }
+
+# UnaryExpr in if else branch
+if (c) { a } else { (-a) }
+  => if (c) { a } else { -a }
+if (c) { a } else { (!flag) }
+  => if (c) { a } else { !flag }
+
+# UnaryExpr in match subject
+match (-a) { _ => 1 }
+  => match -a {
+  =>     _ => 1
+  => }
+match (!flag) { _ => 1 }
+  => match !flag {
+  =>     _ => 1
+  => }
+
+# UnaryExpr in match arm body
+match s { _ => (-a) }
+  => match s {
+  =>     _ => -a
+  => }
+match s { _ => (!flag) }
+  => match s {
+  =>     _ => !flag
+  => }
+
+# UnaryExpr in with base
+(-a) with { Y: 2 }
+  => -a with { Y: 2 }
+(!flag) with { Y: 2 }
+  => !flag with { Y: 2 }
+
+# UnaryExpr in with field value
+a with { Y: (-a) }
+  => a with { Y: -a }
+a with { Y: (!flag) }
+  => a with { Y: !flag }
+
+# UnaryExpr in table row result
+table (p) { (_) => (-a) }
+  => table (p) {
+  =>     (_) => -a
+  => }
+table (p) { (_) => (!flag) }
+  => table (p) {
+  =>     (_) => !flag
+  => }
+
+# UnaryExpr in lambda body
+f(x => (-a))
+  => f(x => -a)
+f(x => (!flag))
+  => f(x => !flag)
+
+# UnaryExpr in member object
+(-a).Member
+  => (-a).Member
+(!flag).Member
+  => (!flag).Member
+
+# UnaryExpr in index collection
+(-a)[0]
+  => (-a)[0]
+(!flag)[0]
+  => (!flag)[0]
+
+# UnaryExpr in index subscript
+a[(-a)]
+  => a[-a]
+a[(!flag)]
+  => a[!flag]
+
+# UnaryExpr in call argument
+f((-a))
+  => f(-a)
+f((!flag))
+  => f(!flag)
+
+# UnaryExpr in Some value
+Some((-a))
+  => Some(-a)
+Some((!flag))
+  => Some(!flag)
+
+# UnaryExpr in list element
+[(-a)]
+  => [-a]
+[(!flag)]
+  => [!flag]
+
+# WithExpr in left of !=
+(a with { X: 1 }) != c
+  => (a with { X: 1 }) != c
+
+# WithExpr in right of !=
+c != (a with { X: 1 })
+  => c != (a with { X: 1 })
+
+# WithExpr in left of &&
+(a with { X: 1 }) && c
+  => (a with { X: 1 }) && c
+
+# WithExpr in right of &&
+c && (a with { X: 1 })
+  => c && (a with { X: 1 })
+
+# WithExpr in left of *
+(a with { X: 1 }) * c
+  => (a with { X: 1 }) * c
+
+# WithExpr in right of *
+c * (a with { X: 1 })
+  => c * (a with { X: 1 })
+
+# WithExpr in left of +
+(a with { X: 1 }) + c
+  => (a with { X: 1 }) + c
+
+# WithExpr in right of +
+c + (a with { X: 1 })
+  => c + (a with { X: 1 })
+
+# WithExpr in left of -
+(a with { X: 1 }) - c
+  => (a with { X: 1 }) - c
+
+# WithExpr in right of -
+c - (a with { X: 1 })
+  => c - (a with { X: 1 })
+
+# WithExpr in left of /
+(a with { X: 1 }) / c
+  => (a with { X: 1 }) / c
+
+# WithExpr in right of /
+c / (a with { X: 1 })
+  => c / (a with { X: 1 })
+
+# WithExpr in left of <
+(a with { X: 1 }) < c
+  => (a with { X: 1 }) < c
+
+# WithExpr in right of <
+c < (a with { X: 1 })
+  => c < (a with { X: 1 })
+
+# WithExpr in left of <=
+(a with { X: 1 }) <= c
+  => (a with { X: 1 }) <= c
+
+# WithExpr in right of <=
+c <= (a with { X: 1 })
+  => c <= (a with { X: 1 })
+
+# WithExpr in left of ==
+(a with { X: 1 }) == c
+  => (a with { X: 1 }) == c
+
+# WithExpr in right of ==
+c == (a with { X: 1 })
+  => c == (a with { X: 1 })
+
+# WithExpr in left of >
+(a with { X: 1 }) > c
+  => (a with { X: 1 }) > c
+
+# WithExpr in right of >
+c > (a with { X: 1 })
+  => c > (a with { X: 1 })
+
+# WithExpr in left of >=
+(a with { X: 1 }) >= c
+  => (a with { X: 1 }) >= c
+
+# WithExpr in right of >=
+c >= (a with { X: 1 })
+  => c >= (a with { X: 1 })
+
+# WithExpr in left of ||
+(a with { X: 1 }) || c
+  => (a with { X: 1 }) || c
+
+# WithExpr in right of ||
+c || (a with { X: 1 })
+  => c || (a with { X: 1 })
+
+# WithExpr in operand of -
+-(a with { X: 1 })
+  => -(a with { X: 1 })
+
+# WithExpr in operand of !
+!(a with { X: 1 })
+  => !(a with { X: 1 })
+
+# WithExpr in rounded dividend
+(a with { X: 1 }) / c rounded HalfUp to 2
+  => (a with { X: 1 }) / c rounded HalfUp to 2
+
+# WithExpr in rounded divisor
+a / (a with { X: 1 }) rounded HalfUp by 0.05
+  => a / (a with { X: 1 }) rounded HalfUp by 0.05
+
+# WithExpr in if condition
+if ((a with { X: 1 })) { a } else { b }
+  => if (a with { X: 1 }) { a } else { b }
+
+# WithExpr in if then branch
+if (c) { (a with { X: 1 }) } else { b }
+  => if (c) { a with { X: 1 } } else { b }
+
+# WithExpr in if else branch
+if (c) { a } else { (a with { X: 1 }) }
+  => if (c) { a } else { a with { X: 1 } }
+
+# WithExpr in match subject
+match (a with { X: 1 }) { _ => 1 }
+  => match a with { X: 1 } {
+  =>     _ => 1
+  => }
+
+# WithExpr in match arm body
+match s { _ => (a with { X: 1 }) }
+  => match s {
+  =>     _ => a with { X: 1 }
+  => }
+
+# WithExpr in with base
+(a with { X: 1 }) with { Y: 2 }
+  => (a with { X: 1 }) with { Y: 2 }
+
+# WithExpr in with field value
+a with { Y: (a with { X: 1 }) }
+  => a with { Y: a with { X: 1 } }
+
+# WithExpr in table row result
+table (p) { (_) => (a with { X: 1 }) }
+  => table (p) {
+  =>     (_) => a with { X: 1 }
+  => }
+
+# WithExpr in lambda body
+f(x => (a with { X: 1 }))
+  => f(x => a with { X: 1 })
+
+# WithExpr in member object
+(a with { X: 1 }).Member
+  => (a with { X: 1 }).Member
+
+# WithExpr in index collection
+(a with { X: 1 })[0]
+  => (a with { X: 1 })[0]
+
+# WithExpr in index subscript
+a[(a with { X: 1 })]
+  => a[a with { X: 1 }]
+
+# WithExpr in call argument
+f((a with { X: 1 }))
+  => f(a with { X: 1 })
+
+# WithExpr in Some value
+Some((a with { X: 1 }))
+  => Some(a with { X: 1 })
+
+# WithExpr in list element
+[(a with { X: 1 })]
+  => [a with { X: 1 }]
