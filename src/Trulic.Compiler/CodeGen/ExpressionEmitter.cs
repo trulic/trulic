@@ -1205,10 +1205,55 @@ public static class ExpressionEmitter
     {
         if (currentErrorType is null || rejectingFunctions is null)
             return false;
-        if (value is not CallExpr call || call.Target is not IdentifierExpr id)
+        if (value is not CallExpr call)
             return false;
-        return rejectingFunctions.TryGetValue(id.Name, out var calleeErrorType)
+        var calleeName = RejectingCalleeName(call.Target);
+        return calleeName is not null
+               && rejectingFunctions.TryGetValue(calleeName, out var calleeErrorType)
                && calleeErrorType == currentErrorType;
+    }
+
+    /// <summary>
+    /// The function a call target names, for the rejection-propagation lookup —
+    /// or <c>null</c> when the target does not resolve to one (#634).
+    /// <para>
+    /// A qualified target is not the exception here, it is the common case.
+    /// <c>UfcsRewriter</c> qualifies every imported callee into its emitted
+    /// functions class, and a same-module callee too when the host is not a
+    /// function body (a projection handler, a transition, a check). A gate on
+    /// the node kind therefore skipped the propagation for calls that only ever
+    /// reach emit qualified. Those spliced a <c>Result&lt;T,E&gt;</c> where the
+    /// unwrapped value belongs, which does not compile.
+    /// </para>
+    /// <para>
+    /// Determined positively, or declined. A qualified name is a call only when
+    /// the variant owner says the target is not a CONSTRUCTION
+    /// (<c>Status.Ready(1)</c> has identical syntax), and the callee registry —
+    /// the module's own functions plus its imports — knows the name. The
+    /// registry is what keeps a qualified INTRINSIC (<c>List.Repeat</c>,
+    /// <c>Bytes.FromHex</c>, <c>xs.map</c>) out. The rejection map is keyed by
+    /// bare name across the PROJECT, so a same-named rejecting function
+    /// anywhere in it would otherwise capture the intrinsic. Both guards are
+    /// the ones <see cref="EmitCall"/> applies to the same target for argument
+    /// coercion and capability threading.
+    /// </para>
+    /// </summary>
+    private static string? RejectingCalleeName(AstNode target)
+    {
+        switch (target)
+        {
+            case IdentifierExpr id:
+                return id.Name;
+
+            case QualifiedIdentifierExpr { Parts.Count: >= 2 } qualified:
+                var name = qualified.Parts[qualified.Parts.Count - 1];
+                if (_variantCalls is not null && _variantCalls.IsVariantConstruction(qualified))
+                    return null;
+                return _calleeParams is not null && _calleeParams.ContainsKey(name) ? name : null;
+
+            default:
+                return null;
+        }
     }
 
     private static string EmitResultOk(AstNode valueExpr, string? resultReturnType, string? resultErrorType)
