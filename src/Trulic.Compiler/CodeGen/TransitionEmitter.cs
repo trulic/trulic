@@ -47,14 +47,16 @@ public static class TransitionEmitter
 
         foreach (var entry in trans.Entries)
         {
-            // #628: the entry METHOD carries the declaring type's parameters,
-            // not the `{Name}Transitions` class. Every call site — the
-            // verification manifest's included — therefore infers them from
-            // `self` and stays a plain `{Name}Transitions.{Entry}(…)`.
+            // #628: the entry METHOD carries the declaring type's parameters.
+            // The `{Name}Transitions` class does not carry them. Each call
+            // site therefore infers them from `self`. Each call site stays a
+            // plain `{Name}Transitions.{Entry}(…)`. The verification manifest
+            // holds one of those call sites.
             var renames = RenamedTypeParams(typeParams, entry, trans.Capabilities);
-            var typeArgs = TypeArgumentList(typeParams, renames);
+            var typeParamList = TypeParameterList(typeParams, renames);
+            var selfType = declName + typeParamList;
             EmitTransitionMethod(
-                sb, declName + typeArgs, typeArgs, statusField, statusFieldType, errorType,
+                sb, selfType, typeParamList, statusField, statusFieldType, errorType,
                 entry, trans.Capabilities, renames, context);
         }
 
@@ -77,9 +79,10 @@ public static class TransitionEmitter
     /// </para>
     /// <para>
     /// The map is the one source for every mention of a type parameter. The
-    /// mentions are the type argument list, both <c>Result</c> arguments and
-    /// each entry parameter type. <c>CheckHostScopeTests</c> crosses a
-    /// claimed name with a parameter that the same type parameter types.
+    /// mentions are the method's type parameter list, the self type in both
+    /// <c>Result</c> arguments and each entry parameter type.
+    /// <c>CheckHostScopeTests</c> crosses a claimed name with a parameter
+    /// that the same type parameter types.
     /// </para>
     /// </summary>
     private static Dictionary<string, string> RenamedTypeParams(
@@ -98,7 +101,12 @@ public static class TransitionEmitter
         return renames;
     }
 
-    private static string TypeArgumentList(
+    /// <summary>
+    /// The entry method's own type parameter list, at its declaration site.
+    /// The caller appends it to the declaring name to spell the constructed
+    /// self type.
+    /// </summary>
+    private static string TypeParameterList(
         IReadOnlyList<string> typeParams, IReadOnlyDictionary<string, string> renames) =>
         typeParams.Count == 0
             ? ""
@@ -110,7 +118,7 @@ public static class TransitionEmitter
     private static void EmitTransitionMethod(
         StringBuilder sb,
         string selfType,
-        string typeArgs,
+        string typeParamList,
         string statusField,
         string statusUnionType,
         string errorType,
@@ -142,7 +150,7 @@ public static class TransitionEmitter
 
         var paramStr = string.Join(", ", parameters);
 
-        sb.AppendLine($"    public static Result<{selfType}, {errorType}> {entry.Name}{typeArgs}({paramStr})");
+        sb.AppendLine($"    public static Result<{selfType}, {errorType}> {entry.Name}{typeParamList}({paramStr})");
         sb.AppendLine("    {");
         // ADR-0011: capabilities are required host-supplied parameters; the
         // `with` updates and guards reference them directly, no default injected.
