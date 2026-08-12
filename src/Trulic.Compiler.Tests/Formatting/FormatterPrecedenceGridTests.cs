@@ -76,8 +76,23 @@ public class FormatterPrecedenceGridTests
     /// lexer's own table. The other spellings are found by offering the lexer
     /// each one- and two-character text over printable ASCII — no operator is
     /// listed here, and the coverage gate holds this probe to the enum.
+    /// <para>
+    /// The probe sweeps the whole printable range, thus each test in this class
+    /// would pay for it again. These two hold the result for the process. They
+    /// memoise the probe; they do not fix its answer at authoring time.
+    /// </para>
     /// </summary>
-    private static Dictionary<string, TokenKind> SingleTokenSpellings()
+    private static readonly Lazy<IReadOnlyDictionary<string, TokenKind>> SpellingProbe =
+        new(ProbeSingleTokenSpellings);
+
+    private static readonly Lazy<IReadOnlyList<string>> OperatorProbe =
+        new(ProbeBinaryOperators);
+
+    private static IReadOnlyDictionary<string, TokenKind> SingleTokenSpellings() => SpellingProbe.Value;
+
+    private static IReadOnlyList<string> BinaryOperators() => OperatorProbe.Value;
+
+    private static Dictionary<string, TokenKind> ProbeSingleTokenSpellings()
     {
         var spellings = new Dictionary<string, TokenKind>(StringComparer.Ordinal);
         foreach (var keyword in Token.Keywords.Keys)
@@ -134,7 +149,7 @@ public class FormatterPrecedenceGridTests
             + "Remove the entry.");
     }
 
-    private static List<string> BinaryOperators()
+    private static List<string> ProbeBinaryOperators()
     {
         var found = new List<string>();
         foreach (var candidate in SingleTokenSpellings().Keys)
@@ -217,7 +232,7 @@ public class FormatterPrecedenceGridTests
     /// a call argument (which never needs parentheses). The operator pairs come
     /// from the derived axis; the shapes are what the AST offers around them.
     /// </summary>
-    private static IEnumerable<string> Cells(List<string> operators)
+    private static IEnumerable<string> Cells(IReadOnlyList<string> operators)
     {
         foreach (var outer in operators)
         {
