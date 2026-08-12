@@ -291,6 +291,126 @@ public class CheckHostScopeTests
             """);
     }
 
+    // ---- the transition host crossed with genericity (#628) ---------------
+
+    [Theory]
+    [MemberData(nameof(GenericShapeCells))]
+    public void GenericShapeWithTransitions_Compiles(string typeParams, string binder)
+    {
+        // #628: the entry method mentions the declaring type three times — the
+        // `self` parameter and both `Result` type arguments — so an entry on a
+        // generic host only compiles when every mention carries type
+        // arguments. The binder axis rides along: the entry method is the one
+        // check host that is a GENERIC METHOD, where a local named after the
+        // method's own type parameter IS CS0412, so each cell also names a
+        // match binder after a type parameter of the declaring type.
+        AssertClean($$"""
+            module Test.HostGenericTransition
+            union Tier {
+              Gold(Points: Integer)
+              Basic
+            }
+            union DoorState {
+              Open
+              Shut
+            }
+            error DoorError {
+              Blocked
+            }
+            shape Door{{typeParams}} {
+              Payload: {{FirstParam(typeParams)}}
+              Level: Tier
+              Status: DoorState
+
+              transitions on Status {
+                verify "close" {
+                  Close(Door { Payload: 1, Level: Tier.Basic, Status: DoorState.Open }, 1)
+                    is { Status: DoorState.Shut }
+                }
+
+                Close(limit: Integer) {
+                  Open => Shut
+                    check match Level {
+                      Gold({{binder}}) => {{binder}} >= 0
+                      _ => true
+                    } rejects DoorError.Blocked
+                }
+              }
+            }
+            """);
+    }
+
+    [Theory]
+    [MemberData(nameof(GenericShapeCells))]
+    public void GenericEntityWithTransitions_EntryParamNamedLikeATypeParam_Compiles(
+        string typeParams, string binder)
+    {
+        // The entry's own PARAMETERS are locals of the same generic method,
+        // and the shadow renamer never renames them — it renames binders
+        // AGAINST them. So the entry method's type parameters must dodge the
+        // parameter names too, not only the binder names.
+        AssertClean($$"""
+            module Test.HostGenericEntityTransition
+            union DoorState {
+              Open
+              Shut
+            }
+            error DoorError {
+              Blocked
+            }
+            entity Crate{{typeParams}} {
+              Id: String
+              Payload: {{FirstParam(typeParams)}}
+              Status: DoorState
+
+              transitions on Status {
+                verify "close" {
+                  Close(Crate { Id: "c1", Payload: 1, Status: DoorState.Open }, 1, "n")
+                    is { Status: DoorState.Shut }
+                }
+
+                Close({{binder}}: Integer, note: String) {
+                  Open => Shut
+                    check {{binder}} >= 0 rejects DoorError.Blocked
+                }
+              }
+            }
+            """);
+    }
+
+    [Fact]
+    public void GenericShapeTransition_EntryParamTypedByATypeParam_Compiles()
+    {
+        // The other direction of the same name space: an entry parameter whose
+        // TYPE is the declaring type's parameter. The emitted method must
+        // declare that parameter under its source name for `T item` to
+        // resolve, which is why a collision is re-spelled one name at a time
+        // rather than every type parameter being mangled.
+        AssertClean("""
+            module Test.HostGenericTransitionParamType
+            union DoorState {
+              Open
+              Shut
+            }
+            shape Door<T> {
+              Payload: T
+              Status: DoorState
+
+              transitions on Status {
+                verify "close" {
+                  Close(Door { Payload: 1, Status: DoorState.Open }, 2)
+                    is { Status: DoorState.Shut }
+                }
+
+                Close(item: T) {
+                  Open => Shut
+                    with { Payload: item }
+                }
+              }
+            }
+            """);
+    }
+
     [Fact]
     public void OnlyShapesEntitiesAndUnions_CarryTypeParameters()
     {
@@ -308,6 +428,38 @@ public class CheckHostScopeTests
             .ToList();
 
         Assert.Equal(["EntityDecl", "ShapeDecl", "UnionDecl"], withTypeParams);
+    }
+
+    [Fact]
+    public void GenericShapeWithTransitions_IsCleanThroughTheProjectPipeline()
+    {
+        // The #628 flip, at the altitude the baselined cell below measures:
+        // the whole project pipeline — domain code AND the verification
+        // manifest, which calls `{Name}Transitions.{Entry}(…)` with no type
+        // arguments of its own. The `AssertClean` cells above stop at
+        // `CSharpEmitter`, so only this one pins that the entry method's type
+        // parameters stay INFERRED at the call site.
+        var outcome = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", """
+                module Test.GenericTransitionPipeline
+                union DoorState {
+                  Open
+                  Shut
+                }
+                shape Door<T> {
+                  Payload: T
+                  Status: DoorState
+
+                  transitions on Status {
+                    Close() {
+                      Open => Shut
+                    }
+                  }
+                }
+                """)]);
+
+        Assert.Equal("clean", outcome.Status);
+        Assert.Empty(outcome.DiagnosticCodes);
     }
 
     [Fact]
