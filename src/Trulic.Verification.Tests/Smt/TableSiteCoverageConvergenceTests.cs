@@ -165,6 +165,13 @@ public class TableSiteCoverageConvergenceTests
         // creates is read off the return type — every call whose result is a Z3
         // Solver or Optimize — so `MkSimpleSolver`, `Tactic.Solver` and
         // `Solver.Translate` are covered without being predicted.
+        //
+        // The axis is "a call returning a Solver outside SolverBounds", not "an
+        // unbounded solver", so it fails CLOSED on a production helper that
+        // returns a bounded solver: the HELPER passes and its CALLER is named,
+        // with a message that says "created outside SolverBounds" when nothing
+        // was created. No production method may hand a solver to another by
+        // return value while that holds.
         var raw = ProductionMethods()
             .Where(m => m.DeclaringType != typeof(SolverBounds))
             .Select(m => (Method: m, Tally: TallySolverSites(m)))

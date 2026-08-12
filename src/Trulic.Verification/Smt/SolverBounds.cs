@@ -20,6 +20,9 @@ namespace Trulic.Verification.Smt;
 /// <see cref="BackstopTimeoutMs"/> stays as a second bound because rlimit does
 /// not meter every phase Z3 can spend time in; it must never be the bound that
 /// decides, because a verdict the wall clock settles is load-dependent again.
+/// Neither bound is a guarantee: Z3 enforces both at the same checkpoints, so a
+/// phase that does not checkpoint escapes both, and the query does not return at
+/// all (#716).
 /// <para>
 /// Creation and bounding are one operation on purpose. While they were two, a
 /// gate could only count bounding CALLS against creations, and two calls on one
@@ -47,13 +50,20 @@ internal static class SolverBounds
 
     /// <summary>
     /// Wall-clock backstop for the phases rlimit does not meter. Reaching it
-    /// means a query is wedged rather than merely slow, so it is set far
+    /// means a query is slow rather than merely expensive, so it is set far
     /// enough above the cost of a full <see cref="DefaultRlimit"/> that a
     /// contended runner still has the resource bound decide first.
     /// <c>SolverBoundsTests.TheBackstop_StaysClearOfWhatAFullRlimitCosts</c>
-    /// re-measures that separation and names the contention it holds up to.
-    /// A wedged query therefore costs this much wall clock, which is what the
-    /// per-job cap in <c>dotnet-tests.yml</c> is sized against.
+    /// re-measures that separation on one query shape.
+    /// <para>
+    /// It is NOT a cap on how long a query can take. Z3 tests this parameter at
+    /// the same checkpoints as rlimit, so a phase that reaches no checkpoint
+    /// escapes it, and the query runs without end — a high-degree polynomial
+    /// does exactly that (#716). Bounding that needs a watchdog outside the
+    /// process, not a solver parameter. Do not lower this constant to chase it:
+    /// the backstop never fires on that family, and a lower value only returns
+    /// verdicts to the wall clock (#649).
+    /// </para>
     /// </summary>
     public const uint BackstopTimeoutMs = 300_000;
 

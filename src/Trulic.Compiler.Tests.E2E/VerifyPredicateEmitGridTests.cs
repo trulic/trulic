@@ -1,7 +1,9 @@
 using System.Reflection;
+using System.Text;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
 using Trulic.Compiler.CodeGen;
 using Trulic.Compiler.Syntax;
 
@@ -27,11 +29,22 @@ namespace Trulic.Compiler.Tests.E2E;
 /// the emitted text.
 /// </para>
 /// <para>
-/// A form gets one falsification for each part of its predicate that must carry
-/// weight, so a conjunction is falsified from both sides. One falsification per
-/// form makes only the deciding half load-bearing: while the comparison chain
-/// moved its lower bound alone, dropping the upper bound of every <c>&amp;&amp;</c>
-/// in every verify predicate left the whole suite green.
+/// The falsification set is DERIVED from the predicate's own conjunct spine:
+/// one for each leaf of its <c>&amp;&amp;</c> / <c>||</c> chain, checked by
+/// <see cref="EveryConjunctOfAPredicate_HasAFalsificationOfItsOwn"/>. A count
+/// written beside the values is the same hand-listed shape one step out — while
+/// the comparison chain moved its lower bound alone, dropping the upper bound of
+/// every <c>&amp;&amp;</c> in every verify predicate left the whole suite green,
+/// and a three-term chain against two falsifications did it again.
+/// </para>
+/// <para>
+/// Disjunction is NOT an axis value here, and the grid does not cover it. A
+/// blanket right-drop over <c>||</c> is caught, but by
+/// <c>PatternTemplatesTests</c>, not by this grid. Adding falsifications cannot
+/// fix that: this framework varies only the failing half, and pinning <c>b</c>
+/// in <c>a || b</c> needs a HOLDING program where <c>a</c> is false. The
+/// practical risk is low because <c>||</c> lowers through the same
+/// <c>EmitBinary</c> as <c>&amp;&amp;</c>.
 /// </para>
 /// <para>
 /// The axes are the two #338 records as sampled rather than covered: the verify
@@ -224,11 +237,13 @@ public class VerifyPredicateEmitGridTests
     };
 
     /// <summary>
-    /// Every way to move a form off the subject, one for each part of the
-    /// predicate that must carry weight. A conjunction has two, and a single
-    /// falsification decided by the left conjunct alone leaves the right one
-    /// unpinned — dropping the upper bound of every `&&` in every verify
-    /// predicate then costs nothing across the whole suite.
+    /// Every way to move a form off the subject, one for each leaf of its
+    /// predicate's conjunct spine. The REQUIRED set is derived from the parsed
+    /// holding predicate by
+    /// <see cref="EveryConjunctOfAPredicate_HasAFalsificationOfItsOwn"/>, so a
+    /// form that grows a conjunct fails here until its falsification arrives.
+    /// The falsified VALUES stay written out, because only the fixture knows
+    /// which value is false for its subject.
     /// </summary>
     private static IEnumerable<string> Falsifications(PredicateForm form) => form switch
     {
@@ -238,6 +253,124 @@ public class VerifyPredicateEmitGridTests
         PredicateForm.UfcsBareBoolean => ["Lines.contains(99),"],
         _ => throw new ArgumentOutOfRangeException(nameof(form)),
     };
+
+    public static TheoryData<PredicateForm> Forms()
+    {
+        var data = new TheoryData<PredicateForm>();
+        foreach (var form in Enum.GetValues<PredicateForm>()) data.Add(form);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(Forms))]
+    public void EveryConjunctOfAPredicate_HasAFalsificationOfItsOwn(PredicateForm form)
+    {
+        // The falsification SET is derived from the predicate's own `&&` / `||`
+        // spine, not from a count written beside the values. A hand-chosen count
+        // is the hand-listed-cells shape: while `ComparisonChain` held a
+        // three-term chain against two falsifications, its third leaf decided
+        // nothing and an emitter that dropped it kept the whole grid green.
+        //
+        // Each falsification must move exactly one leaf, and the leaves it
+        // moves must cover the spine. Both sides come from the parse, so a leaf
+        // added to the holding predicate has nowhere to hide.
+        var holding = SpineLeaves(Holding(form));
+        var moved = new List<int>();
+
+        foreach (var falsified in Falsifications(form))
+        {
+            var leaves = SpineLeaves(falsified);
+            Assert.True(leaves.Count == holding.Count,
+                $"'{falsified}' has {leaves.Count} spine leaves against the holding "
+                + $"predicate's {holding.Count}; a falsification must move a value, "
+                + "not reshape the predicate.");
+
+            var differing = Enumerable.Range(0, holding.Count)
+                .Where(i => !string.Equals(holding[i], leaves[i], StringComparison.Ordinal))
+                .ToList();
+            Assert.True(differing.Count == 1,
+                $"'{falsified}' differs from the holding predicate in {differing.Count} "
+                + "spine leaves; each falsification must isolate one leaf.");
+            moved.Add(differing[0]);
+        }
+
+        Assert.Equal(Enumerable.Range(0, holding.Count), moved.OrderBy(i => i));
+    }
+
+    // The leaves of a predicate's `&&` / `||` spine, each as a location-free
+    // structural key. Parsed rather than split on the operator text, so the
+    // spine is the one the emitter lowers.
+    private static List<string> SpineLeaves(string predicate)
+    {
+        var module = TrulicParser.Parse(FunctionModule(predicate));
+        var item = Descendants(module).OfType<VerifyPatternItem>().Single();
+        var leaves = new List<string>();
+        FlattenSpine(item.Predicate ?? item.Field!.Value, leaves);
+        return leaves;
+    }
+
+    private static void FlattenSpine(AstNode node, List<string> into)
+    {
+        if (node is BinaryExpr { Operator: "&&" or "||" } spine)
+        {
+            FlattenSpine(spine.Left, into);
+            FlattenSpine(spine.Right, into);
+            return;
+        }
+        into.Add(StructureOf(node));
+    }
+
+    // A structural key with SourceLocation dropped: the falsified program shifts
+    // every column after the value it changes, so location-bearing equality
+    // would report leaves as differing when only their neighbour moved.
+    private static string StructureOf(AstNode node)
+    {
+        var sb = new StringBuilder(node.GetType().Name).Append('(');
+        foreach (var prop in node.GetType()
+                     .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                     .Where(p => p.GetIndexParameters().Length == 0
+                         && p.PropertyType != typeof(SourceLocation))
+                     .OrderBy(p => p.Name, StringComparer.Ordinal))
+        {
+            sb.Append(prop.Name).Append('=');
+            switch (prop.GetValue(node))
+            {
+                case AstNode child: sb.Append(StructureOf(child)); break;
+                case string text: sb.Append(text); break;
+                case System.Collections.IEnumerable seq:
+                    sb.Append('[');
+                    foreach (var element in seq)
+                        sb.Append(element is AstNode c ? StructureOf(c) : element).Append(';');
+                    sb.Append(']');
+                    break;
+                case var other: sb.Append(other); break;
+            }
+            sb.Append(',');
+        }
+        return sb.Append(')').ToString();
+    }
+
+    private static IEnumerable<AstNode> Descendants(AstNode root)
+    {
+        yield return root;
+        foreach (var prop in root.GetType()
+                     .GetProperties(BindingFlags.Public | BindingFlags.Instance))
+        {
+            if (prop.GetIndexParameters().Length != 0) continue;
+            if (prop.PropertyType == typeof(string)) continue;
+            switch (prop.GetValue(root))
+            {
+                case AstNode child:
+                    foreach (var d in Descendants(child)) yield return d;
+                    break;
+                case System.Collections.IEnumerable seq:
+                    foreach (var element in seq)
+                        if (element is AstNode c)
+                            foreach (var d in Descendants(c)) yield return d;
+                    break;
+            }
+        }
+    }
 
     private static string FunctionModule(string predicate) => $$"""
         module Vpg.Fn

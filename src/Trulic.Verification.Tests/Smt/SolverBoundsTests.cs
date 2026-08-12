@@ -132,9 +132,13 @@ public class SolverBoundsTests
         // clock settles is load-dependent, which is the whole of #649. A query
         // that consumes the entire DefaultRlimit is timed, and the backstop must
         // stand ContentionMargin times above it — that factor is the machine
-        // contention this separation survives. This test measures under whatever
-        // load the runner has, so it goes red exactly when the wall clock is
-        // about to start deciding.
+        // contention this separation survives.
+        //
+        // ONE shape, and the margin is a property of it. A full rlimit costs far
+        // more seconds on a non-linear arithmetic query than on this pigeonhole
+        // instance, and a query that reaches no checkpoint outruns the backstop
+        // entirely (#716). This test says the separation holds here, not that
+        // the wall clock can never decide.
         using var ctx = new Context();
         using var solver = SolverBounds.NewSolver(ctx);
         AssertPigeonhole(solver, ctx, pigeons: 13);
