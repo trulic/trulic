@@ -187,10 +187,6 @@ public static class TransitionAnalyzer
             }
         }
 
-        diagnostics.AddRange(
-            CapturedEmittedTypeNames(
-                declKind, declName, typeParams, fields, transitions, declLocation));
-
         // Find the field the transitions block targets. #463: a missing field,
         // a non-union field, or a union reached only through an alias used to
         // silently disable the whole analysis — and codegen derives the emitted
@@ -209,6 +205,15 @@ public static class TransitionAnalyzer
                 transitions.Location));
             return diagnostics;
         }
+
+        // BELOW the missing-field return on purpose. TRULIC2104's message names
+        // the field the block reads its state name from, so running it above
+        // reported "field 'X' is declared 'X'" for a field the diagnostic
+        // directly above says does not exist. The state name is knowable only
+        // once the field is.
+        diagnostics.AddRange(
+            CapturedEmittedTypeNames(
+                declKind, declName, typeParams, targetField, transitions, declLocation));
 
         // Resolve the union type. An unresolvable type is already reported as
         // TRULIC2001 by the type checker, so only diagnose resolvable-but-wrong
@@ -415,13 +420,14 @@ public static class TransitionAnalyzer
         string declKind,
         string declName,
         IReadOnlyList<string> typeParams,
-        IReadOnlyList<FieldDecl> fields,
+        FieldDecl targetField,
         TransitionsBlock transitions,
         SourceLocation declLocation)
     {
-        var stateUnion = fields
-            .FirstOrDefault(f => f.Name == transitions.TargetField)?.Type.Name
-            ?? transitions.TargetField;
+        // The RESOLVED target field, never a fallback to the block's spelling
+        // of it. Inventing a name for a field that does not exist is what let
+        // this report contradict the missing-field diagnostic beside it.
+        var stateUnion = targetField.Type.Name;
 
         // Each name maps to WHERE the block takes it from, never to what it is.
         // The claimant may be shadowing that name — a type parameter called
@@ -430,7 +436,7 @@ public static class TransitionAnalyzer
         // being reported.
         var spelled = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            [stateUnion] = $"field '{transitions.TargetField}' is declared '{stateUnion}'",
+            [stateUnion] = $"field '{targetField.Name}' is declared '{stateUnion}'",
         };
         var channel = TransitionRejections.BlockErrorType(transitions);
         spelled[channel] = $"the block returns rejections through '{channel}'";

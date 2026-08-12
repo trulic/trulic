@@ -1579,6 +1579,58 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void MissingTargetField_ReportsOnlyTheMissingField()
+    {
+        // The capture scan names the field the block reads its state name
+        // from. Running it before the target field is validated reported
+        // "field 'Status' is declared 'Status'" beside a diagnostic saying
+        // that field does not exist — two errors contradicting each other on
+        // one program. The scan runs after the missing-field return, and
+        // reads the RESOLVED field rather than the block's spelling of it.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Total: Decimal
+              transitions on Status {
+                Pay(Status: Integer) {
+                  Confirmed => Paid
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionTargetField);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+    }
+
+    [Fact]
+    public void MissingTargetField_WithATypeParamClaimant_ReportsOnlyTheMissingField()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order<Status> {
+              Total: Decimal
+              transitions on Status {
+                Pay(n: Integer) {
+                  Confirmed => Paid
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        Assert.Single(diags, d => d.Code == DiagnosticCodes.InvalidTransitionTargetField);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+    }
+
+    [Fact]
     public void CaptureMessages_NameWhereTheNameComesFrom_NotWhatItIs()
     {
         // The claimant may be SHADOWING the name it takes, so neither message
