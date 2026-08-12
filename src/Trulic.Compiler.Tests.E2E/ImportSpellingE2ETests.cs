@@ -21,11 +21,12 @@ namespace Trulic.Compiler.Tests.E2E;
 /// emitted C# named something that is never emitted (#714 review).
 /// </para>
 /// <para>
-/// The axis is import form crossed with spelling and with the POSITION the
-/// qualifier appears in. Both positions reach a different resolver, and each one
-/// was broken on its own: a call target resolves through the symbol table, and a
-/// variant pattern's prefix through <c>ImportBindings</c>. Clean is the default —
-/// every cell must analyse clean AND compile under Roslyn.
+/// Five axes, all derived: import form, written spelling, the POSITION the
+/// qualifier appears in, WHICH head a module-wide binder carries, and whether
+/// the consumer's namespace encloses the library's. Each position reaches a
+/// different resolver, and each was broken on its own. Clean is the default —
+/// every cell must analyse clean AND compile under Roslyn — and
+/// <see cref="KnownDeclines"/> lists the whole of the exception.
 /// </para>
 /// </summary>
 public class ImportSpellingE2ETests
@@ -78,40 +79,54 @@ public class ImportSpellingE2ETests
         ["call-target", "variant-pattern", "variant-value"];
 
     /// <summary>
-    /// Whether a module-wide binder carries the qualifier's HEAD. This is an
-    /// axis and not a footnote: the #593 decline keys on it, so a grid without
-    /// it cannot tell "the spelling does not bind" from "the head is shadowed",
-    /// and a comment restating which cells fail cannot be re-taken by anyone.
+    /// WHICH head a module-wide binder carries, drawn from the heads of the same
+    /// documented spellings — <c>null</c> for none. Independent of the spelling
+    /// the author WRITES, which is the crossing that matters: the language
+    /// reference's remedy for a head collision is to write a different spelling,
+    /// and that is only demonstrated where the bound head and the written head
+    /// can differ.
     /// </summary>
-    private static readonly bool[] Shadows = [false, true];
+    private static IEnumerable<string?> ShadowedHeads(string modulePath, string? alias) =>
+        Qualifiers(modulePath, alias)
+            .Select(q => q.Split('.')[0])
+            .Distinct(StringComparer.Ordinal)
+            .Prepend(null);
+
+    /// <summary>
+    /// Whether the consuming module is a namespace SIBLING of the library
+    /// (<c>Sp.App</c> beside <c>Sp.Lib</c>) or unrelated to it
+    /// (<c>Other.App</c>). This is an axis because C# resolves an un-stripped
+    /// qualifier by enclosing-namespace lookup: a sibling consumer finds
+    /// <c>Lib</c> and an unrelated one does not, so the same decline is fatal in
+    /// one and invisible in the other.
+    /// </summary>
+    private static readonly (string Axis, string Module)[] ConsumerModules =
+    [
+        ("sibling-namespace", "Sp.App"),
+        ("unrelated-namespace", "Other.App"),
+    ];
 
     /// <summary>
     /// The cells that do NOT compile, with the issue that explains each. Clean
     /// is the default, so this list is the whole of the exception.
     /// <para>
-    /// One entry. The emitter's qualifier strip declines whenever a module-wide
-    /// binder carries the head — it cannot tell a member path from a module
-    /// reference — and the path is emitted as written. That is only FATAL where
-    /// the head names nothing in C#: <c>Lib</c> and <c>Sp.Lib</c> survive
-    /// because they are real emitted namespace segments, and the written alias
-    /// is not a namespace anywhere.
+    /// All of them are #593: the emitter's qualifier strip declines whenever a
+    /// module-wide binder carries the head, because it cannot tell a member path
+    /// from a module reference, and the path is emitted as written. Whether that
+    /// is FATAL depends on the consumer's namespace, which is why that is an
+    /// axis here rather than a fixture detail.
     /// </para>
     /// <para>
-    /// Pre-existing and untouched by #714: identical on this branch and on the
-    /// merge-base. The rest of the cross is what moved — at the merge-base
-    /// FOUR more cells failed, all of them `aliased-import` reached through the
-    /// module path's last segment, at the call and pattern positions, with and
-    /// without a shadow. That they failed with no shadow present is what says
-    /// they were the spelling defect rather than this decline.
+    /// The grid takes the measurement; nothing is restated here.
     /// </para>
     /// </summary>
-    private static readonly Dictionary<string, (string[] Roslyn, string Why)> KnownDeclines =
+    private static readonly Dictionary<string, string[]> KnownDeclines =
         new(StringComparer.Ordinal)
         {
-            ["aliased-import/Vendor/variant-value/shadowed"] =
-                (["CS0103"],
-                 "#593: a shadowed head makes the qualifier strip decline, and a written alias "
-                 + "is not a C# namespace, so the path it leaves resolves to nothing"),
+            ["aliased-import/Vendor/variant-value/shadow-Vendor/sibling-namespace"] = ["CS0103"],
+            ["aliased-import/Vendor/variant-value/shadow-Vendor/unrelated-namespace"] = ["CS0103"],
+            ["aliased-import/Lib/variant-value/shadow-Lib/unrelated-namespace"] = ["CS0103"],
+            ["plain-import/Lib/variant-value/shadow-Lib/unrelated-namespace"] = ["CS0103"],
         };
 
     public static IEnumerable<object[]> Cells()
@@ -119,24 +134,28 @@ public class ImportSpellingE2ETests
         foreach (var (form, alias) in ImportForms)
             foreach (var qualifier in Qualifiers(LibraryPath, alias))
                 foreach (var position in Positions)
-                    foreach (var shadow in Shadows)
-                        yield return [form, qualifier, position, shadow];
+                    foreach (var shadowedHead in ShadowedHeads(LibraryPath, alias))
+                        foreach (var (consumerAxis, _) in ConsumerModules)
+                            yield return
+                                [form, qualifier, position, shadowedHead ?? "", consumerAxis];
     }
 
-    private static string Consumer(string? alias, string qualifier, string position, bool shadow)
+    private static string Consumer(
+        string? alias, string qualifier, string position, string? shadowedHead,
+        string consumerModule)
     {
         var importLine = $"import {LibraryPath}" + (alias is null ? "" : " as " + alias);
-        // A field carrying the qualifier's HEAD is what makes the dotted name
-        // ambiguous with a member path — the head is what a member path roots
-        // at, so `Sp.Lib` is shadowed by `Sp`, not by `Lib`.
-        var shadowDecl = shadow
-            ? $$"""
-                /// Binds the qualifier's head module-wide.
+        // A field carrying a HEAD is what makes a dotted name ambiguous with a
+        // member path — the head is what a member path roots at, so `Sp.Lib` is
+        // shadowed by `Sp`, not by `Lib`.
+        var shadowDecl = shadowedHead is null
+            ? ""
+            : $$"""
+                /// Binds a spelling's head module-wide.
                 shape Holder {
-                  {{qualifier.Split('.')[0]}}: Integer
+                  {{shadowedHead}}: Integer
                 }
-                """
-            : "";
+                """;
         var body = position switch
         {
             "call-target" => $$"""
@@ -177,7 +196,7 @@ public class ImportSpellingE2ETests
         };
 
         return $"""
-            module Sp.App
+            module {consumerModule}
 
             {importLine}
 
@@ -190,11 +209,15 @@ public class ImportSpellingE2ETests
     [Theory]
     [MemberData(nameof(Cells))]
     public void EverySpellingOfAnImport_AnalysesCleanAndCompiles(
-        string form, string qualifier, string position, bool shadow)
+        string form, string qualifier, string position, string shadowedHead, string consumerAxis)
     {
-        var cell = $"{form}/{qualifier}/{position}/{(shadow ? "shadowed" : "plain-head")}";
+        var bound = string.IsNullOrEmpty(shadowedHead) ? null : shadowedHead;
+        var cell = $"{form}/{qualifier}/{position}/"
+            + $"{(bound is null ? "no-shadow" : "shadow-" + bound)}/{consumerAxis}";
         var alias = ImportForms.Single(f => f.Form == form).Alias;
-        var modules = new[] { Library, Consumer(alias, qualifier, position, shadow) }
+        var consumerModule = ConsumerModules.Single(c => c.Axis == consumerAxis).Module;
+        var modules = new[]
+            { Library, Consumer(alias, qualifier, position, bound, consumerModule) }
             .Select(TrulicParser.Parse)
             .ToList();
 
@@ -227,11 +250,11 @@ public class ImportSpellingE2ETests
         // Both directions, so a decline that gets FIXED fails here and is
         // re-classified rather than absorbed.
         var expected = KnownDeclines.TryGetValue(cell, out var known)
-            ? known.Roslyn.OrderBy(id => id, StringComparer.Ordinal).ToList()
+            ? known.OrderBy(id => id, StringComparer.Ordinal).ToList()
             : [];
         Assert.True(expected.SequenceEqual(roslyn, StringComparer.Ordinal),
             $"{cell}: expected [{string.Join(", ", expected)}] from the emitted C#, got "
-            + $"[{string.Join(", ", roslyn)}]"
-            + (known.Why is null ? "" : $"\n  on record: {known.Why}"));
+            + $"[{string.Join(", ", roslyn)}] — every non-clean cell is #593, the qualifier "
+            + "strip declining on a shadowed head");
     }
 }

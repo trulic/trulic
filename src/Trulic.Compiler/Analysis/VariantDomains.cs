@@ -168,23 +168,15 @@ internal sealed class ImportBindings
     /// AFTER the list and never inside it.
     /// </para>
     /// <para>
-    /// TWO MAPS DELIBERATELY DO NOT READ IT, and the exclusion is stated rather
-    /// than claimed away: <c>CallGraph</c> and <c>IntentInferrer</c> each build
-    /// <c>alias = Alias ?? last segment</c>, where an alias REPLACES the short
-    /// name. That is the opposite of the rule here, and it is left alone
-    /// because those maps feed a POSITIVE claim — which module a function emits
-    /// for — where an over-approximate prefix is a wrong answer rather than a
-    /// missed refusal. Their under-approximation is not user-visible:
-    /// <c>IntentInferrer.ResolveOwningModule</c> falls through an unrecognised
-    /// qualifier to a short-name lookup over <c>unionOwners</c>, which recovers
-    /// the owning module. Widening them needs its own red test, not this list.
+    /// ONE map deliberately does not read it. <c>IntentInferrer</c> builds
+    /// <c>alias = Alias ?? last segment</c>, so an alias replaces the short
+    /// name. It answers which module a function EMITS for — a positive claim,
+    /// where an over-approximate prefix is a wrong answer rather than a missed
+    /// refusal. Widening it needs its own red test.
     /// </para>
     /// <para>
-    /// The list is one place because two lists diverged. The symbol table
-    /// registered the alias alone, so <c>Lib.Risky(n)</c> under
-    /// <c>import Rq.Lib as Vendor</c> carried no rejection obligation.
-    /// <c>compile check</c> passed, and the emitter left the qualifier as
-    /// written, naming a member that is never emitted (#714 review).
+    /// The list is one place because two lists diverged, and a consumer that
+    /// re-derives it is how that recurs (#714).
     /// </para>
     /// </summary>
     internal static IReadOnlyList<string> QualifiersOf(ImportDecl import)

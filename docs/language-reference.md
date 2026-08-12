@@ -151,10 +151,9 @@ path and emits it as written. Avoid the ambiguity rather than relying on it.
 An `as` alias does not remove the ambiguity. An alias **adds** a spelling; the
 module path's last segment and the full path keep naming the same import. So
 `import Finance.Common.Rates as R` still binds `Rates`, and a field named `Rates`
-still collides. The fix is to rename the field, or to write a spelling whose
-**head** is not bound — the alias (`R.Bracket.Low`) or the full path
-(`Finance.Common.Rates.Bracket.Low`) both work, because shadowing is judged on
-the head alone.
+still collides. Shadowing is judged on the head alone. So rename the field, or
+write a spelling whose head is not bound: the alias (`R.Bracket.Low`) and the
+full path (`Finance.Common.Rates.Bracket.Low`) both work.
 
 ### Emit namespace
 
@@ -2128,9 +2127,9 @@ unions, and neither can carry the other's values, so a call between them is
 imports are not transitive: a library may reject with a type it imported, which
 the caller cannot name at all.
 
-The remedy is to **handle** the rejection rather than propagate it — a call whose
-result is the subject of a `match` raises no compatibility obligation, so the two
-channels may differ freely.
+The remedy is to **handle** the rejection rather than propagate it. A call whose
+result is the subject of a `match` raises no compatibility obligation. The two
+channels may then differ freely.
 
 ## 4.3 Operators See Plain Values
 

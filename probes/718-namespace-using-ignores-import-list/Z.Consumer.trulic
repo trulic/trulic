@@ -12,10 +12,9 @@
 // The caller's channel is IMPORTED rather than declared, which is what makes
 // the emitted name ambiguous — a locally declared E would win in C# too.
 //
-// Measured identical on this branch and on the merge-base, so the channel and
-// spelling work in #718 neither caused nor cured it. The fix is emit-namespace
-// modelling: the emitter must qualify, or emit a `using ... =` alias per
-// admitted name, rather than opening the whole namespace.
+// The fix is emit-namespace modelling: the emitter must qualify, or emit a
+// `using ... =` alias per admitted name, rather than opening the whole
+// namespace. Tracked as #719; this file holds the classification.
 module Z.Consumer
 
 import Probe.Noise { Marker }

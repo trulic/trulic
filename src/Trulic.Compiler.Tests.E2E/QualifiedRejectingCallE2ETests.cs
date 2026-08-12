@@ -817,10 +817,9 @@ public class QualifiedRejectingCallE2ETests
             ["CS0104", "CS0104", "CS0104", "CS1503"],
             "the import list hides Cx.Noise.E, so both sides still resolve E to Cx.Err.E — "
             + "the caller's channel is imported, so nothing of its own shadows the namesake. "
-            + "The Roslyn ids are #719, a SEPARATE pre-existing emitter hole measured identical "
-            + "on this branch and on main: the emitted file carries a `using` per imported "
+            + "The Roslyn ids are #719: the emitted file carries a `using` per imported "
             + "NAMESPACE and no selective list, so a namesake Trulic hides is still ambiguous "
-            + "in C#. Probe 718-namespace-using-ignores-import-list holds it");
+            + "in C#. Probe 718-namespace-using-ignores-import-list holds that classification");
 
         // The channel neither side declares. Both name Cx.Err.E, so the
         // declaring module is a THIRD one — the shape round 5's under-fire

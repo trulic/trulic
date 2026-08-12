@@ -185,17 +185,18 @@ public sealed class CallGraph
                 module.Imports.Select(i => i.ModulePath),
                 StringComparer.Ordinal);
 
-            // Import aliases: every import implicitly aliases to the last
-            // segment of its module path (matching SymbolTable.ImportFrom);
-            // `import X as Y` overrides that with an explicit alias.
+            // Every spelling that names an import, from the one owner. This map
+            // must be OVER-approximate: the graph's consumers turn a missing
+            // edge into a missing refusal — TRULIC2038 for recursion, TRULIC3013
+            // for extern taint, and the `reachesExtern` flag the docs carry — so
+            // a spelling the graph cannot see is a gate that does not fire.
+            // Treating an `as` alias as REPLACING the last segment lost exactly
+            // that: `Lib.Sha(t)` under `import Sp.Lib as Vendor` reached an
+            // extern with no edge and no TRULIC3013.
             var importAliases = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var imp in module.Imports)
-            {
-                var alias = string.IsNullOrEmpty(imp.Alias)
-                    ? imp.ModulePath.Split('.').Last()
-                    : imp.Alias!;
-                importAliases[alias] = imp.ModulePath;
-            }
+                foreach (var qualifier in ImportBindings.QualifiersOf(imp))
+                    importAliases[qualifier] = imp.ModulePath;
             importsByModule[module.Name] = new ModuleImports(importedModules, importAliases);
 
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
