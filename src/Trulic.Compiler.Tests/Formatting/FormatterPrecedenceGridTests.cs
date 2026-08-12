@@ -824,10 +824,21 @@ public class FormatterPrecedenceGridTests
     // Cell construction
     // -------------------------------------------------------------------------
 
-    /// <summary>A cell's source, and the COLUMN the instance starts at. The
-    /// column separates the node the hole placed from a node that happens to
-    /// look the same: a template's own <c>_</c> pattern dumps identically to an
-    /// <c>_</c> in the hole.</summary>
+    /// <summary>
+    /// A cell's source, and the COLUMN the instance starts at. The column
+    /// separates the node the hole placed from a node that happens to look the
+    /// same. A template's own <c>_</c> pattern dumps identically to an <c>_</c>
+    /// in the hole.
+    /// <para>
+    /// Column AND dump is strictly narrower than dump alone. A wrong answer here
+    /// therefore DROPS a crossing; it cannot pass one off as covered. A dropped
+    /// crossing fails
+    /// <see cref="EveryShapeAndPosition_Cross_OrTheGrammarSaysWhyNot"/>. An
+    /// ambiguous column would need two DIFFERENT nodes with one dump at one
+    /// column. A tree holds no such pair. Nodes at one column nest, so the
+    /// outer one dumps the inner one too.
+    /// </para>
+    /// </summary>
     private sealed record Cell(string Source, int Column);
 
     private static readonly ConcurrentDictionary<(string Template, string Instance), Cell?> ExpressCache = new();
