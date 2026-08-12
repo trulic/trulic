@@ -438,6 +438,8 @@ public static class ExpressionEmitter
         _calleeCapabilities = null;
         _enclosingCapabilities = null;
         _calleeParams = null;
+        _visibleRejects = null;
+        _calleeParamsFromBuild = null;
         _aliasBases = null;
     }
 
@@ -516,24 +518,75 @@ public static class ExpressionEmitter
     [System.ThreadStatic]
     private static IReadOnlyDictionary<string, IReadOnlyList<Ast.ParamDecl>>? _calleeParams;
 
+    /// <summary>
+    /// What each callable in <see cref="_calleeParams"/>' scope REJECTS with,
+    /// keyed by the same name and won by the same first declaration — the
+    /// companion <see cref="BuildCalleeParams"/> builds beside it (#634 review).
+    /// A total callee has no entry.
+    /// <para>
+    /// The rejection map the emitters thread through <see cref="EmitBlock"/> is
+    /// keyed by bare name across the whole PROJECT, so it answers for whichever
+    /// module declared that name first — including one the emitting module
+    /// never imports. Reading it for a call that resolves elsewhere is two
+    /// indexes built over different scopes disagreeing, and it wrapped a
+    /// TOTAL callee's value in the rejection dance (CS1061). A QUALIFIED
+    /// target is answered here instead, where "visible" means the one thing it
+    /// means for argument coercion and capability threading.
+    /// </para>
+    /// <para>
+    /// The bare spelling deliberately still reads the project-wide map (#704).
+    /// Moving it too would change what existing programs emit, which is a
+    /// semantics change on a shared registry rather than a fix to this emit
+    /// path.
+    /// </para>
+    /// </summary>
+    [System.ThreadStatic]
+    private static Dictionary<string, string>? _visibleRejects;
+
+    /// <summary>
+    /// The parameter map <see cref="BuildCalleeParams"/> last produced, so
+    /// <see cref="SetCalleeParams"/> can tell a built pair from a hand-supplied
+    /// map. The rejects companion is only true of the scope it was built from;
+    /// pairing them by identity makes that verifiable here instead of assumed
+    /// at every call site.
+    /// </summary>
+    [System.ThreadStatic]
+    private static IReadOnlyDictionary<string, IReadOnlyList<Ast.ParamDecl>>? _calleeParamsFromBuild;
+
     /// <summary>Sets (or clears) the callee parameter registry used to coerce
-    /// call arguments to the callee's declared parameter types.</summary>
+    /// call arguments to the callee's declared parameter types. A map this class
+    /// did not build carries no rejects companion, so a qualified target then
+    /// declines rather than answering from a scope nothing vouches for.</summary>
     public static void SetCalleeParams(
-        IReadOnlyDictionary<string, IReadOnlyList<Ast.ParamDecl>>? calleeParams) =>
+        IReadOnlyDictionary<string, IReadOnlyList<Ast.ParamDecl>>? calleeParams)
+    {
         _calleeParams = calleeParams;
+        if (!ReferenceEquals(calleeParams, _calleeParamsFromBuild))
+            _visibleRejects = null;
+    }
 
     /// <summary>Builds the callee parameter registry from every function in
     /// <paramref name="scope"/> (the module first, then its imports),
-    /// first-declaration-wins.</summary>
+    /// first-declaration-wins — and the rejects companion from the same
+    /// sequence in the same order, so the two can never describe different
+    /// scopes.</summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<Ast.ParamDecl>> BuildCalleeParams(
         IEnumerable<Ast.FunctionDecl> scope)
     {
         var map = new Dictionary<string, IReadOnlyList<Ast.ParamDecl>>(StringComparer.Ordinal);
+        var rejects = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var fn in scope)
         {
-            if (!map.ContainsKey(fn.Name))
-                map[fn.Name] = fn.Params;
+            if (map.ContainsKey(fn.Name))
+                continue;
+            map[fn.Name] = fn.Params;
+            // The extern-aware reader, so a declared fault contract counts
+            // exactly as the emitters count it.
+            if (Analysis.ExternContracts.GetEffectiveRejects(fn) is { } declared)
+                rejects[fn.Name] = CommonEmitter.ResolveType(declared);
         }
+        _visibleRejects = rejects;
+        _calleeParamsFromBuild = map;
         return map;
     }
 
@@ -1208,9 +1261,31 @@ public static class ExpressionEmitter
         if (value is not CallExpr call)
             return false;
         var calleeName = RejectingCalleeName(call);
-        return calleeName is not null
-               && rejectingFunctions.TryGetValue(calleeName, out var calleeErrorType)
-               && calleeErrorType == currentErrorType;
+        if (calleeName is null)
+            return false;
+        return CalleeRejects(call.Target, calleeName, rejectingFunctions) == currentErrorType;
+    }
+
+    /// <summary>
+    /// What the resolved callee rejects with, or <c>null</c> for a total one.
+    /// <para>
+    /// A QUALIFIED target is answered by <see cref="_visibleRejects"/> — the
+    /// scope that call actually resolves in. The project-wide map answers for
+    /// whichever module declared the name first, so an imported TOTAL callee
+    /// beside a same-named rejecting function in a module nobody imports came
+    /// back "rejects" and had its value wrapped (CS1061). A BARE target keeps
+    /// the project-wide map: narrowing it there would change what already-
+    /// shipping programs emit, which is not this emit path's call to make.
+    /// </para>
+    /// </summary>
+    private static string? CalleeRejects(
+        AstNode target, string calleeName, IReadOnlyDictionary<string, string> rejectingFunctions)
+    {
+        if (target is QualifiedIdentifierExpr)
+            return _visibleRejects is not null && _visibleRejects.TryGetValue(calleeName, out var visible)
+                ? visible
+                : null;
+        return rejectingFunctions.TryGetValue(calleeName, out var projectWide) ? projectWide : null;
     }
 
     /// <summary>
@@ -1457,9 +1532,19 @@ public static class ExpressionEmitter
 
     /// <summary>
     /// Every method name <see cref="EmitCall"/> lowers as an intrinsic, READ OFF
-    /// the tables it dispatches on rather than listed again — a name added to
-    /// one of those tables is excluded here in the same edit. Declared after
-    /// them because a static initializer runs in declaration order.
+    /// the tables it dispatches on rather than listed again.
+    /// <para>
+    /// Do not replace this with a written-out list, however obvious the entries
+    /// look. A classifier that enumerates its axis needs a human to predict each
+    /// new member, and the prediction is what fails: a name added to one of
+    /// those tables would keep the intrinsic lowering and lose the exclusion,
+    /// which is the same defect this guard exists to close. Deriving it means
+    /// one edit covers both.
+    /// </para>
+    /// <para>
+    /// Declared after the tables because a static initializer runs in
+    /// declaration order.
+    /// </para>
     /// </summary>
     private static readonly HashSet<string> IntrinsicMethodNames = new(
         NativeMethodMap.Keys

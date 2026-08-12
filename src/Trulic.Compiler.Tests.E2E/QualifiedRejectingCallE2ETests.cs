@@ -405,6 +405,142 @@ public class QualifiedRejectingCallE2ETests
         Assert.Equal(cell.Roslyn.OrderBy(code => code, StringComparer.Ordinal).ToList(), roslyn);
     }
 
+    // -----------------------------------------------------------------
+    // The callee is a real function, and TOTAL, but its bare name is also a
+    // rejecting function's in a module this one never imports (#634 review).
+    //
+    // The rejection map the emitters thread in is keyed by bare name across the
+    // PROJECT, so it answers for the foreign declaration. A qualified target now
+    // asks the visible-scope registry instead, which is the scope the call
+    // actually resolves in. The bare spelling still reads the project-wide map;
+    // that half is #704 and is skip-pinned below.
+    // -----------------------------------------------------------------
+
+    private const string ForeignRejectingNamesake = """
+        module Cl.Foreign
+
+        /// A failure.
+        error E {
+          Bad(Why: String)
+        }
+
+        /// Refuses negatives.
+        pure Risky(n: Integer): Integer
+          rejects E
+          verify "doubles a non-negative number" {
+            (2) == 4
+            (-1) rejects E.Bad
+          }
+        {
+          if (n < 0) {
+            reject E.Bad("negative");
+          }
+          return n * 2;
+        }
+        """;
+
+    private const string TotalLib = """
+        module Cl.Lib
+
+        /// A failure.
+        error E {
+          Bad(Why: String)
+        }
+
+        /// Doubles a number.
+        pure Risky(n: Integer): Integer
+          verify "doubles a number" {
+            (2) == 4
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    /// <summary>The consumer imports the TOTAL <c>Risky</c> and never imports
+    /// the rejecting namesake, so the call resolves to a total callee and its
+    /// value must be spliced unwrapped.</summary>
+    private static string CollisionConsumer(string call) => $$"""
+        module Cl.App
+
+        import Cl.Lib
+
+        /// Adds one to a doubled number.
+        pure Bump(n: Integer): Integer
+          rejects E
+          verify "bumps a non-negative number" {
+            (2) == 5
+          }
+        {
+          let safe = {{call}}(n);
+          return safe + 1;
+        }
+        """;
+
+    [Theory]
+    [InlineData("imported-bare", "Risky")]
+    [InlineData("imported-path-qualified", "Cl.Lib.Risky")]
+    public void AVisibleTotalCallee_IsNotWrappedByAForeignNamesakesRejection(string spelling, string call)
+    {
+        // Both spellings reach emit qualified — the rewriter qualifies every
+        // imported callee — which is why the bare one is here too, and why both
+        // were clean before this branch and broke on its first commit.
+        var modules = new[] { ForeignRejectingNamesake, TotalLib, CollisionConsumer(call) }
+            .Select(TrulicParser.Parse).ToList();
+        var assembly = Load(modules, ["Foreign.trulic", "Lib.trulic", "App.trulic"],
+            $"total callee under a foreign rejecting namesake ({spelling})");
+
+        // Executed, not only compiled: the caller still rejects, so it returns a
+        // Result either way, and only the value proves which callee was read.
+        var bump = Function(assembly, "Cl.App", "AppFunctions", "Bump");
+        var accepted = bump.Invoke(null, [-3L])!;
+        Assert.True((bool)Member(accepted, "IsOk"));
+        Assert.Equal(-5L, Member(accepted, "Value"));
+    }
+
+    [Fact(Skip = "Requires #704: a BARE call reads the project-wide rejection map")]
+    public void ALocalTotalCallee_IsNotWrappedByAForeignNamesakesRejection()
+    {
+        // Stays bare through the rewriter (a same-module callee in a function
+        // body), so it reads the project-wide map and takes the foreign
+        // namesake's rejects: CS1061 on `long`, at efb9a91 and today.
+        var modules = new[] { ForeignRejectingNamesake, """
+            module Cl.App2
+
+            /// A failure.
+            error E {
+              Bad(Why: String)
+            }
+
+            /// Doubles a number.
+            pure Risky(n: Integer): Integer
+              verify "doubles a number" {
+                (2) == 4
+              }
+            {
+              return n * 2;
+            }
+
+            /// Adds one to a doubled number.
+            pure Bump(n: Integer): Integer
+              rejects E
+              verify "bumps a non-negative number" {
+                (2) == 5
+              }
+            {
+              let safe = Risky(n);
+              return safe + 1;
+            }
+            """ }.Select(TrulicParser.Parse).ToList();
+        var assembly = Load(modules, ["Foreign.trulic", "App2.trulic"],
+            "local total callee under a foreign rejecting namesake");
+
+        var bump = Function(assembly, "Cl.App2", "App2Functions", "Bump");
+        var accepted = bump.Invoke(null, [-3L])!;
+        Assert.True((bool)Member(accepted, "IsOk"));
+        Assert.Equal(-5L, Member(accepted, "Value"));
+    }
+
     /// <summary>
     /// Compiling is not the whole claim: a propagation that fires must actually
     /// carry the callee's rejection out of the caller, and one that must not
