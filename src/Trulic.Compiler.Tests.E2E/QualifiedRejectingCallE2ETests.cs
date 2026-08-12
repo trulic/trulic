@@ -1,0 +1,319 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Reflection;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Trulic.Compiler.Analysis;
+using Trulic.Compiler.Ast;
+using Trulic.Compiler.CodeGen;
+using Trulic.Compiler.Syntax;
+
+namespace Trulic.Compiler.Tests.E2E;
+
+/// <summary>
+/// Same-type rejection auto-propagation (#370) follows the call target through
+/// every spelling it can have at emit time (#634).
+/// <para>
+/// The propagation used to require a bare <c>IdentifierExpr</c> target, so a
+/// call the lowering had QUALIFIED missed it and spliced a
+/// <c>Result&lt;T,E&gt;</c> where the unwrapped value belongs — C# that does not
+/// compile after a clean <c>compile check</c>. A qualified target reaches emit
+/// two ways: the author writes the import qualifier
+/// (<c>Rq.Lib.Risky(n)</c>), or <c>UfcsRewriter</c> qualifies the call into an
+/// emitted functions class, which it does for EVERY imported callee and for a
+/// same-module callee inside a projection handler.
+/// </para>
+/// <para>
+/// The grid below is derived from its axes — callee rejects or not, call
+/// spelling, and host — so a new value of any axis crosses the others
+/// automatically. Clean is the default: every cell must analyse clean AND
+/// compile under Roslyn. The rejects axis is what makes the grid two-sided: a
+/// total callee must NOT be wrapped, which is the over-fire the propagation
+/// could trade for the fix.
+/// </para>
+/// </summary>
+public class QualifiedRejectingCallE2ETests
+{
+    private const string ErrorDecl = """
+        /// A failure.
+        error E {
+          Bad(Why: String)
+        }
+        """;
+
+    private static string Callee(bool rejects) => rejects
+        ? """
+          /// Doubles a number, refusing negatives.
+          pure Risky(n: Integer): Integer
+            rejects E
+            verify "doubles a non-negative number" {
+              (2) == 4
+              (-1) rejects E.Bad
+            }
+          {
+            if (n < 0) {
+              reject E.Bad("negative");
+            }
+            return n * 2;
+          }
+          """
+        : """
+          /// Doubles a number.
+          pure Risky(n: Integer): Integer
+            verify "doubles a number" {
+              (2) == 4
+            }
+          {
+            return n * 2;
+          }
+          """;
+
+    /// <summary>The caller: a rejecting function body, or a rejecting
+    /// projection handler. Both lower through <c>ExpressionEmitter.EmitBlock</c>
+    /// with the same rejection context, and only the handler's same-module call
+    /// gets qualified into the functions class.</summary>
+    private static string Host(string host, string call) => host switch
+    {
+        "function-body" => $$"""
+            /// Adds one to a doubled number.
+            pure Bump(n: Integer): Integer
+              rejects E
+              verify "bumps a non-negative number" {
+                (2) == 5
+              }
+            {
+              let safe = {{call}}(n);
+              return safe + 1;
+            }
+            """,
+        "projection-handler" => $$"""
+            /// A running total.
+            shape Counter {
+              Total: Integer
+            }
+
+            /// An input event.
+            union Ev {
+              Tick(G: Integer)
+            }
+
+            projection Counter handles Ev rejects E {
+              init {
+                Total: 0,
+              }
+
+              when Tick(evt) {
+                let safe = {{call}}(evt.G);
+                return Counter { Total: state.Total + safe };
+              }
+
+              verify "adds the doubled payload" {
+                [
+                  Ev.Tick { G: 2 },
+                ] is { Total: 4 }
+              }
+            }
+            """,
+        _ => throw new ArgumentOutOfRangeException(nameof(host), host, "unknown host"),
+    };
+
+    /// <summary>
+    /// The call spellings, with the module layout each one needs. A same-module
+    /// callee has no qualified spelling to write — its qualifier appears only
+    /// after the lowering rewrites it — so that axis value carries the bare
+    /// call alone.
+    /// </summary>
+    private static readonly (string Axis, bool Imported, string Call)[] Spellings =
+    [
+        ("same-module-bare", false, "Risky"),
+        ("imported-bare", true, "Risky"),
+        ("imported-short-qualified", true, "Lib.Risky"),
+        ("imported-path-qualified", true, "Rq.Lib.Risky"),
+    ];
+
+    private static readonly string[] Hosts = ["function-body", "projection-handler"];
+
+    public static IEnumerable<object[]> Cells()
+    {
+        foreach (var rejects in new[] { true, false })
+            foreach (var (axis, _, _) in Spellings)
+                foreach (var host in Hosts)
+                    yield return [rejects ? "rejecting-callee" : "total-callee", axis, host];
+    }
+
+    private static (IReadOnlyList<ModuleDecl> Modules, IReadOnlyList<string> Paths) Program(
+        bool rejects, string spelling, string host)
+    {
+        var (_, imported, call) = Spellings.Single(s => s.Axis == spelling);
+        if (!imported)
+        {
+            var single = $"""
+                module Rq.App
+
+                {ErrorDecl}
+
+                {Callee(rejects)}
+
+                {Host(host, call)}
+                """;
+            return ([TrulicParser.Parse(single)], ["App.trulic"]);
+        }
+
+        var lib = $"""
+            module Rq.Lib
+
+            {ErrorDecl}
+
+            {Callee(rejects)}
+            """;
+        var app = $"""
+            module Rq.App
+
+            import Rq.Lib
+
+            {Host(host, call)}
+            """;
+        return ([TrulicParser.Parse(lib), TrulicParser.Parse(app)], ["Lib.trulic", "App.trulic"]);
+    }
+
+    [Theory]
+    [MemberData(nameof(Cells))]
+    public void EveryCallSpelling_EmitsCompilableCSharp(string callee, string spelling, string host)
+    {
+        var (modules, paths) = Program(callee == "rejecting-callee", spelling, host);
+        Compile(modules, paths, $"{callee}/{spelling}/{host}");
+    }
+
+    /// <summary>
+    /// Compiling is not the whole claim: a propagation that fires must actually
+    /// carry the callee's rejection out of the caller, and one that must not
+    /// fire must leave the value unwrapped. Both are executed against the
+    /// spelling the issue reports — an import-qualified call to a rejecting
+    /// callee — in each host.
+    /// </summary>
+    [Fact]
+    public void TheImportQualifiedRejection_FlowsOutOfAFunctionBody()
+    {
+        var (modules, paths) = Program(rejects: true, "imported-path-qualified", "function-body");
+        var assembly = Load(modules, paths, "rejection out of a function body");
+
+        var bump = Function(assembly, "Rq.App", "AppFunctions", "Bump");
+        var rejected = bump.Invoke(null, [-1L])!;
+        Assert.True((bool)Member(rejected, "IsError"));
+        Assert.Equal("negative", Member(Member(rejected, "Error"), "Why"));
+
+        var accepted = bump.Invoke(null, [3L])!;
+        Assert.True((bool)Member(accepted, "IsOk"));
+        Assert.Equal(7L, Member(accepted, "Value"));
+    }
+
+    [Fact]
+    public void TheImportQualifiedRejection_FlowsOutOfAProjectionHandler()
+    {
+        var (modules, paths) = Program(rejects: true, "imported-path-qualified", "projection-handler");
+        var assembly = Load(modules, paths, "rejection out of a projection handler");
+
+        var projection = Type(assembly, "Rq.App.CounterProjection");
+        var apply = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!;
+        var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
+            .GetValue(null);
+
+        var rejected = apply.Invoke(null, [initial, Tick(assembly, -1L)])!;
+        Assert.True((bool)Member(rejected, "IsError"));
+        Assert.Equal("negative", Member(Member(rejected, "Error"), "Why"));
+
+        var accepted = apply.Invoke(null, [initial, Tick(assembly, 3L)])!;
+        Assert.True((bool)Member(accepted, "IsOk"));
+        Assert.Equal(6L, Member(Member(accepted, "Value"), "Total"));
+    }
+
+    /// <summary>
+    /// The other side of the rejects axis, executed: a qualified call to a
+    /// TOTAL callee returns its value directly, so the caller must splice it
+    /// unwrapped. A propagation that fired here would not compile — this pins
+    /// the answer as well as the shape.
+    /// </summary>
+    [Fact]
+    public void AQualifiedCallToATotalCallee_KeepsItsValueUnwrapped()
+    {
+        var (modules, paths) = Program(rejects: false, "imported-path-qualified", "function-body");
+        var assembly = Load(modules, paths, "qualified call to a total callee");
+
+        var bump = Function(assembly, "Rq.App", "AppFunctions", "Bump");
+        var accepted = bump.Invoke(null, [3L])!;
+        Assert.True((bool)Member(accepted, "IsOk"));
+        Assert.Equal(7L, Member(accepted, "Value"));
+    }
+
+    // -----------------------------------------------------------------
+    // Harness
+    // -----------------------------------------------------------------
+
+    private static CSharpCompilation Compile(
+        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths, string what)
+    {
+        // The claim is "a program `compile check` accepts", so pin the premise
+        // before asserting anything about the emit.
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            $"{what}: semantic analysis reported errors:\n" + string.Join(
+                Environment.NewLine, errors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = CodeGenPipeline.EmitProject(modules, paths, config: null).ToList();
+        var compilation = CSharpCompilation.Create(
+            "QualifiedRejectingCall_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+
+        var roslyn = compilation.GetDiagnostics()
+            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(roslyn.Count == 0,
+            $"{what}: the emitted project does not compile:\n" + string.Join(
+                Environment.NewLine, roslyn.Select(d => $"  {d.Id} {d.Location}: {d.GetMessage()}")));
+        return compilation;
+    }
+
+    private static Assembly Load(
+        IReadOnlyList<ModuleDecl> modules, IReadOnlyList<string> paths, string what)
+    {
+        var compilation = Compile(modules, paths, what);
+        using var pe = new MemoryStream();
+        var result = compilation.Emit(pe);
+        Assert.True(result.Success,
+            $"{what}: emit failed:\n" + string.Join(
+                Environment.NewLine, result.Diagnostics
+                    .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+                    .Select(d => $"  {d.Id}: {d.GetMessage()}")));
+        return Assembly.Load(pe.ToArray());
+    }
+
+    private static Type Type(Assembly assembly, string fullName) =>
+        assembly.GetType(fullName)
+        ?? throw new InvalidOperationException($"Type '{fullName}' not found in the emitted assembly");
+
+    private static MethodInfo Function(
+        Assembly assembly, string ns, string className, string name) =>
+        Type(assembly, $"{ns}.{className}")
+            .GetMethod(name, BindingFlags.Public | BindingFlags.Static)
+        ?? throw new InvalidOperationException($"Method '{name}' not found on '{ns}.{className}'");
+
+    private static object Tick(Assembly assembly, long payload) =>
+        Type(assembly, "Rq.App.Ev")
+            .GetMethod("Tick", BindingFlags.Public | BindingFlags.Static)!
+            .Invoke(null, [payload])!;
+
+    private static object Member(object instance, string name)
+    {
+        var type = instance.GetType();
+        return (type.GetProperty(name)?.GetValue(instance)
+                ?? type.GetField(name)?.GetValue(instance))
+               ?? throw new InvalidOperationException(
+                   $"'{name}' is not a readable member of '{type.FullName}'");
+    }
+}
