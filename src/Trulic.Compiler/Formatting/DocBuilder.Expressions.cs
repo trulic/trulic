@@ -264,10 +264,11 @@ internal sealed partial class DocBuilder
         BinaryExpr b => OpPrec(b.Operator),
         UnaryExpr => 7,
         // `rounded` is a suffix the parser reads one level ABOVE `*` and `/`
-        // (ParseMulDivRounded), so a rounded division is only legal
-        // unparenthesized where an additive operand is: at 6 the printer
-        // dropped the parentheses of `(a / b rounded HalfUp to 2) * 2` and
-        // produced source the parser rejects.
+        // (ParseMulDivRounded), thus a rounded division is legal
+        // unparenthesized exactly where an additive operand is.
+        // FormatterPrecedenceGridTests
+        //   .ParenthesisGrid_MatchesGolden_AndEveryCellReParsesToTheSameTree
+        // pins each position.
         RoundedDivisionExpr => 5,
         IfExpr or MatchExpr or WithExpr or LambdaExpr or TableExpr => 0,
         _ => 100,

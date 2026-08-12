@@ -7,11 +7,9 @@ using Trulic.Compiler.Formatting;
 namespace Trulic.Compiler.Tests.Formatting;
 
 /// <summary>
-/// The convergence gate behind #440. The formatter's mutation shard scored
-/// 46.88% with 296 of ~400 undetected mutants classified <c>NoCoverage</c> —
-/// whole node kinds were never formatted by any test, so nothing about their
-/// output could be wrong. A fixture list would fix that once; this gate fixes
-/// it for every node kind added afterwards.
+/// The convergence gate behind #440. Whole node kinds were never formatted by
+/// any test, so nothing about their output could be wrong. A fixture list would
+/// fix that once; this gate fixes it for every node kind added afterwards.
 /// <para>
 /// The axis is DERIVED from the AST catalog: every concrete
 /// <see cref="AstNode"/> subtype must appear in the formatter's snapshot
