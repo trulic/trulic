@@ -26,14 +26,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cross-module code.
   **TRULIC2104** refuses a transition parameter, or a type parameter of the
   declaring shape or entity, that takes the name of the block's state union
-  or of its rejection channel. The entry method reads members off both
-  (`{Union}.Variants.{X}`, `{Error}.{Variant}`, `{Error}.InvalidState`), so a
-  same-named local or type parameter captured the name and the lookup landed
-  on the wrong thing (CS1061, or CS0704 for a type parameter). Neither side
-  can be re-spelled: a parameter name is the emitted host API, and a type
-  parameter that takes a type's name has already shadowed that type in
-  Trulic. The DECLARING type is deliberately not covered — it is spelled only
-  in type-argument position, where a same-named local does not capture it.
+  or of its rejection channel **without being declared with that type**. The
+  entry method reads members off both (`{Union}.Variants.{X}`,
+  `{Error}.{Variant}`, `{Error}.InvalidState`), so a same-named local or type
+  parameter captured the name and the lookup landed on the wrong thing
+  (CS1061, or CS0704 for a type parameter). A parameter declared WITH the
+  captured type stays legal under C#'s "Color Color" rule (§12.8.7.1), which
+  keeps `Name.StaticMember` resolving against the type; an alias of that type
+  does not, because it emits as its own C# type. A type parameter never
+  qualifies, because C# hides the type outright. Neither claimant is
+  re-spelled automatically: a parameter name is the emitted host API, and a
+  type parameter that takes a type's name has already shadowed that type in
+  Trulic, so moving it would change which type the host's fields resolve to.
+  The DECLARING type is not covered — it is spelled only in type-argument
+  position, where a same-named local does not capture it.
+  The rule covers the names the **emitter injects**. A type name the author
+  spells inside a guard or a `with` value can hide the same way and is not
+  covered; that gap is not transition-specific and is tracked as #717.
   Documented in `docs/language-reference.md` §3.6.1. No corpus module was
   affected: every rejection target in the gated directories already resolves
   to an `error`, and no module names a parameter after either type.

@@ -626,6 +626,14 @@ public class CheckHostScopeTests
     /// Trulic, so re-spelling it would silently choose the other meaning.
     /// TRULIC2104 refuses instead.
     /// </para>
+    /// <para>
+    /// A capture is NOT automatic for an entry parameter. C# §12.8.7.1 (the
+    /// "Color Color" rule) keeps <c>Name.StaticMember</c> resolving against
+    /// the TYPE when a parameter's name equals its own type's name, so
+    /// <c>Close(DoorState: DoorState)</c> compiles. That exemption is crossed
+    /// by <see cref="EntryParamTypeRelationCells"/>, which is the axis this
+    /// rule really keys on.
+    /// </para>
     /// </summary>
     public static TheoryData<string, string, string> CapturedTypeNameCells()
     {
@@ -731,6 +739,122 @@ public class CheckHostScopeTests
 
         Assert.Equal("rejected", outcome.Status);
         Assert.Equal(["TRULIC2104"], outcome.DiagnosticCodes);
+    }
+
+    /// <summary>
+    /// How an entry parameter's declared TYPE relates to the name it takes.
+    /// This is the axis TRULIC2104 keys on, because C#'s Color Color rule
+    /// makes the capture legal in exactly one of these.
+    /// </summary>
+    public static TheoryData<string, string, string> EntryParamTypeRelationCells()
+    {
+        var data = new TheoryData<string, string, string>();
+        // Color Color: the parameter's type IS the captured type, so
+        // `DoorState.Variants.Open` still resolves against the type.
+        data.Add("the captured type", "DoorState", "clean");
+        // An alias RESOLVES to it but emits as its own C# type, which has no
+        // `Variants` member.
+        data.Add("an alias of it", "Handle", "TRULIC2104");
+        data.Add("an unrelated type", "Integer", "TRULIC2104");
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(EntryParamTypeRelationCells))]
+    public void EntryParamNamingItsOwnType_IsLegalColorColor(
+        string relation, string paramType, string expected)
+    {
+        Assert.NotEmpty(relation);
+        var outcome = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", $$"""
+                module Test.ColorColor
+                union DoorState {
+                  Open
+                  Shut
+                }
+                type Handle: DoorState
+                shape Door {
+                  Status: DoorState
+
+                  transitions on Status {
+                    Close(DoorState: {{paramType}}) {
+                      Open => Shut
+                    }
+                  }
+                }
+                """)]);
+
+        if (expected == "clean")
+        {
+            Assert.True(outcome.Status == "clean", outcome.Render() + "\n" + outcome.Detail);
+            Assert.Empty(outcome.DiagnosticCodes);
+        }
+        else
+        {
+            Assert.Equal("rejected", outcome.Status);
+            Assert.Equal([expected], outcome.DiagnosticCodes);
+        }
+    }
+
+    /// <summary>
+    /// The Color Color exemption must not depend on the host kind, on whether
+    /// the entry carries a guard, or on which of the two spelled names is
+    /// taken. Every cell is legal C# and must reach a clean emit.
+    /// </summary>
+    public static TheoryData<string, string> ColorColorHostCells()
+    {
+        var data = new TheoryData<string, string>();
+        foreach (var host in new[] { "shape", "entity" })
+            foreach (var captured in new[] { "state union", "rejection channel" })
+                data.Add(host, captured);
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(ColorColorHostCells))]
+    public void EntryParamNamingItsOwnType_StaysCleanOnEveryHost(string host, string captured)
+    {
+        var idField = host == "entity" ? "\n                  Id: String" : "";
+        var idValue = host == "entity" ? "\n                    Id: \"d1\"" : "";
+        var (param, guard) = captured == "state union"
+            ? ("DoorState: DoorState", "check Limit >= 0 rejects Bad.Blocked")
+            : ("Bad: Bad", "check Limit >= 0 rejects Bad.Blocked");
+
+        var outcome = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", $$"""
+                module Test.ColorColorHost
+                union DoorState {
+                  Open
+                  Shut
+                }
+                error Bad {
+                  Blocked
+                }
+                {{host}} Door {{{idField}}
+                  Limit: Integer
+                  Status: DoorState
+
+                  example Opened {{{idValue}}
+                    Limit: 5
+                    Status: DoorState.Open
+                  }
+
+                  transitions on Status {
+                    verify "close" {
+                      Close(Door.Opened, {{(captured == "state union" ? "DoorState.Open" : "Bad.Blocked")}})
+                        is { Status: DoorState.Shut }
+                    }
+
+                    Close({{param}}) {
+                      Open => Shut
+                        {{guard}}
+                    }
+                  }
+                }
+                """)]);
+
+        Assert.True(outcome.Status == "clean", outcome.Render() + "\n" + outcome.Detail);
+        Assert.Empty(outcome.DiagnosticCodes);
     }
 
     [Fact]

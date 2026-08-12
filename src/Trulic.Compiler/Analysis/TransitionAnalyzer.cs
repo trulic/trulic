@@ -75,12 +75,14 @@ public static class TransitionAnalyzer
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
         ShapeDecl shape, SymbolTable symbols) =>
         CheckExhaustivenessCore(
-            "shape", shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, symbols);
+            "shape", shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, symbols,
+            shape.Location);
 
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
         EntityDecl entity, SymbolTable symbols) =>
         CheckExhaustivenessCore(
-            "entity", entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, symbols);
+            "entity", entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, symbols,
+            entity.Location);
 
     private static List<Diagnostic> CheckExhaustivenessCore(
         string declKind,
@@ -88,7 +90,8 @@ public static class TransitionAnalyzer
         IReadOnlyList<string> typeParams,
         IReadOnlyList<FieldDecl> fields,
         TransitionsBlock? transitions,
-        SymbolTable symbols)
+        SymbolTable symbols,
+        SourceLocation declLocation)
     {
         var diagnostics = new List<Diagnostic>();
 
@@ -185,7 +188,8 @@ public static class TransitionAnalyzer
         }
 
         diagnostics.AddRange(
-            CapturedEmittedTypeNames(declKind, declName, typeParams, fields, transitions));
+            CapturedEmittedTypeNames(
+                declKind, declName, typeParams, fields, transitions, declLocation));
 
         // Find the field the transitions block targets. #463: a missing field,
         // a non-union field, or a union reached only through an alias used to
@@ -383,13 +387,28 @@ public static class TransitionAnalyzer
 
     /// <summary>
     /// TRULIC2104: the two type names the emitted entry method spells in
-    /// MEMBER position, and the names in the method's own scope that would
-    /// capture them. Both are read exactly as <c>TransitionEmitter</c> derives
+    /// MEMBER position, and the names in the method's own scope that CAPTURE
+    /// them. Both names are read exactly as <c>TransitionEmitter</c> derives
     /// them, so the rule and the emitter cannot disagree about a spelling.
     /// <para>
-    /// The declaring type is deliberately absent. It is spelled only as a
-    /// type argument and a parameter type, where a same-named local does not
-    /// capture it.
+    /// A parameter whose declared type IS the name it takes is legal and must
+    /// stay legal: C# §12.8.7.1, the "Color Color" rule, keeps
+    /// <c>Name.StaticMember</c> resolving against the type. So the rule keys
+    /// on the parameter's declared TYPE, not on its name alone. An alias of
+    /// the captured type does not qualify — it emits as its own C# type,
+    /// which carries no <c>Variants</c> member.
+    /// </para>
+    /// <para>
+    /// A TYPE PARAMETER never qualifies: C# hides the type outright and offers
+    /// no such escape (CS0704). It is reported only for an entry whose method
+    /// spells it UNRENAMED — an entry that claims the name for a parameter
+    /// gets the <c>__</c> re-spelling, and the parameter arm reports that
+    /// entry instead.
+    /// </para>
+    /// <para>
+    /// The declaring type is absent by measurement, not by omission: it is
+    /// spelled only as a type argument and a parameter type, where a
+    /// same-named local does not capture it.
     /// </para>
     /// </summary>
     private static IEnumerable<Diagnostic> CapturedEmittedTypeNames(
@@ -397,40 +416,72 @@ public static class TransitionAnalyzer
         string declName,
         IReadOnlyList<string> typeParams,
         IReadOnlyList<FieldDecl> fields,
-        TransitionsBlock transitions)
+        TransitionsBlock transitions,
+        SourceLocation declLocation)
     {
         var stateUnion = fields
             .FirstOrDefault(f => f.Name == transitions.TargetField)?.Type.Name
             ?? transitions.TargetField;
-        var channel = TransitionRejections.BlockErrorType(transitions);
 
         var spelled = new Dictionary<string, string>(StringComparer.Ordinal)
         {
             [stateUnion] = "state union",
+            [TransitionRejections.BlockErrorType(transitions)] = "rejection channel",
         };
-        spelled[channel] = "rejection channel";
 
         foreach (var typeParam in typeParams)
-            if (spelled.TryGetValue(typeParam, out var roleForParam))
-                yield return Capture(
-                    $"Type parameter '{typeParam}' of {declKind} '{declName}'",
-                    typeParam, roleForParam, transitions.Location);
+        {
+            if (!spelled.TryGetValue(typeParam, out var roleForParam)) continue;
+            // Only an entry PARAMETER can claim a type parameter away from the
+            // emitter's `__` re-spelling: `self` and the capability references
+            // are lower-case initial, and a type parameter always lexes as an
+            // upper-case-initial TypeIdentifier.
+            var unrenamedSomewhere = transitions.Entries
+                .Any(e => !e.Params.Any(p => string.Equals(p.Name, typeParam, StringComparison.Ordinal)));
+            if (!unrenamedSomewhere) continue;
+            yield return new Diagnostic(
+                DiagnosticCodes.TransitionNameCapturesEmittedType,
+                $"Type parameter '{typeParam}' of {declKind} '{declName}' takes the name of the " +
+                $"block's {roleForParam} '{typeParam}'; the generated entry method reads members " +
+                $"off '{typeParam}', and a type parameter hides the type with no way to reach it — " +
+                $"rename the type parameter, after which every field declared '{typeParam}' resolves " +
+                "to the type instead",
+                DiagnosticSeverity.Error,
+                declLocation);
+        }
 
         foreach (var entry in transitions.Entries)
             foreach (var p in entry.Params)
-                if (spelled.TryGetValue(p.Name, out var role))
-                    yield return Capture(
-                        $"Parameter '{p.Name}' of transition '{declName}.{entry.Name}'",
-                        p.Name, role, p.Location);
-
-        static Diagnostic Capture(string subject, string name, string role, SourceLocation location) =>
-            new(DiagnosticCodes.TransitionNameCapturesEmittedType,
-                $"{subject} takes the name of the block's {role} '{name}'; the generated entry " +
-                $"method reads members off '{name}', so a same-named parameter hides the type " +
-                "and the generated code does not compile — rename it",
-                DiagnosticSeverity.Error,
-                location);
+            {
+                if (!spelled.TryGetValue(p.Name, out var role)) continue;
+                if (IsColorColor(p, typeParams)) continue;
+                yield return new Diagnostic(
+                    DiagnosticCodes.TransitionNameCapturesEmittedType,
+                    $"Parameter '{p.Name}' of transition '{declName}.{entry.Name}' takes the name of " +
+                    $"the block's {role} '{p.Name}' but is not declared with that type; the generated " +
+                    $"entry method reads members off '{p.Name}', so the parameter hides the type and " +
+                    $"the generated code does not compile — rename the parameter, or declare it " +
+                    $"'{p.Name}: {p.Name}'",
+                    DiagnosticSeverity.Error,
+                    p.Location);
+            }
     }
+
+    /// <summary>
+    /// Whether a parameter's declared type is the very type its name takes,
+    /// which is what C#'s Color Color rule needs. Decided on the SPELLING, and
+    /// deliberately without a symbol lookup: an unresolved name must not turn
+    /// into a positive claim, and the one kind whose emitted name differs from
+    /// its source name — a trait, emitted as <c>I&lt;Name&gt;</c> — can be
+    /// neither a state union nor a rejection channel, so it is already refused
+    /// by the rules that own those positions.
+    /// </summary>
+    private static bool IsColorColor(ParamDecl p, IReadOnlyList<string> typeParams) =>
+        string.Equals(p.Type.Name, p.Name, StringComparison.Ordinal)
+        && p.Type.TypeArgs.Count == 0
+        // The parameter's type is the declaring type's PARAMETER, not the
+        // captured type, and the emitter may re-spell it behind `__`.
+        && !typeParams.Contains(p.Name, StringComparer.Ordinal);
 
     // -----------------------------------------------------------------------
     // Projection when-handler exhaustiveness

@@ -57,6 +57,7 @@
 620-guarded-match-selective-alias
 620-selective-alias-hidden-base
 621-match-in-shape-check
+628-transition-name-captures-emitted-type
 636-hidden-alias-chain-head
 636-qualified-head-undefined
 637-option-subject-match

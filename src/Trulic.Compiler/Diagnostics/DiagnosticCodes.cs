@@ -1169,13 +1169,30 @@ public static class DiagnosticCodes
     /// silently pick the other meaning.
     /// </para>
     /// <para>
-    /// SCOPE: only these two names, because only they are spelled in member
-    /// position. The DECLARING type is spelled solely as a type argument and
-    /// a parameter type, where a same-named local does not capture it — the
+    /// A parameter DECLARED WITH the captured type is exempt. C# §12.8.7.1,
+    /// the "Color Color" rule, keeps <c>Name.StaticMember</c> resolving
+    /// against the type, so <c>Close(DoorState: DoorState)</c> compiles — the
+    /// rule reads the parameter's declared TYPE, not its name alone. An alias
+    /// of that type does not qualify: it emits as its own C# type, which
+    /// carries no member. A TYPE PARAMETER never qualifies, because C# hides
+    /// the type outright (CS0704).
+    /// </para>
+    /// <para>
+    /// SCOPE: the two names the EMITTER ITSELF injects. The declaring type is
+    /// excluded by measurement — it is spelled solely as a type argument and a
+    /// parameter type, where a same-named local does not capture it, which the
     /// <c>declaring type</c> control cell in
-    /// <c>CheckHostScopeTests.CapturedTypeNameCells</c> pins that. <c>self</c>
-    /// and the capability references are lower-case initial and cannot name a
+    /// <c>CheckHostScopeTests.CapturedTypeNameCells</c> pins. <c>self</c> and
+    /// the capability references are lower-case initial and cannot name a
     /// type. A match arm binder is renamed before it reaches this scope.
+    /// </para>
+    /// <para>
+    /// NOT COVERED: a type name the AUTHOR spells inside a guard or a
+    /// <c>with</c> value, which the emitter lowers verbatim into the same
+    /// scope — <c>Close(Tier: Integer) { … check Level == Tier.Gold … }</c>
+    /// still reaches CS1061. That gap is not transition-specific (the same
+    /// spelling breaks in a <c>pure</c> function body) and is tracked
+    /// separately.
     /// </para>
     /// </summary>
     public const string TransitionNameCapturesEmittedType = "TRULIC2104";

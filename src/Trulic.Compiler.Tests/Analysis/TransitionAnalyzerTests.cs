@@ -1492,6 +1492,120 @@ public class TransitionAnalyzerTests
     }
 
     [Fact]
+    public void EntryParamDeclaredWithItsOwnType_NoTRULIC2104()
+    {
+        // C# §12.8.7.1, the "Color Color" rule: a parameter may share its own
+        // type's name, and `Status.Variants.Confirmed` still resolves against
+        // the type. Measured Roslyn-clean, so the rule must stay quiet.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(Status: Status) {
+                  Confirmed => Paid
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+    }
+
+    [Fact]
+    public void EntryParamDeclaredWithAnAliasOfItsOwnType_ProducesTRULIC2104()
+    {
+        // An alias RESOLVES to the union but emits as its own C# type, which
+        // carries no `Variants` member — so Color Color does not apply and the
+        // capture is real.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status {
+              Confirmed
+              Paid
+            }
+            type Handle: Status
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(Status: Handle) {
+                  Confirmed => Paid
+                }
+              }
+            }
+            """);
+        var hit = Assert.Single(
+            TransitionAnalyzer.CheckExhaustiveness(shape, symbols),
+            d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+        Assert.Contains("not declared with that type", hit.Message, StringComparison.Ordinal);
+        Assert.Contains("'Status: Status'", hit.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TypeParamCapture_IsLocatedAtTheDeclaration()
+    {
+        // A type parameter has no location of its own, so the report points at
+        // the declaration header that carries it rather than at the block
+        // several lines below.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order<Status> {
+              Total: Decimal
+              Stage: Status
+              transitions on Stage {
+                Pay(n: Integer) {
+                  Confirmed => Paid
+                }
+              }
+            }
+            """);
+        var hit = Assert.Single(
+            TransitionAnalyzer.CheckExhaustiveness(shape, symbols),
+            d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+        Assert.Equal(shape.Location.Line, hit.Location.Line);
+        Assert.Contains("rename the type parameter", hit.Message, StringComparison.Ordinal);
+        Assert.Contains("resolves to the type instead", hit.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TypeParamAndEntryParamClaimingOneName_ReportsOnlyTheParameter()
+    {
+        // The emitter re-spells a type parameter an entry parameter claims, so
+        // that entry's method never spells the bare name. Only the parameter
+        // captures, and only the parameter is reported.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order<Status> {
+              Total: Decimal
+              Stage: Status
+              transitions on Stage {
+                Pay(Status: Integer) {
+                  Confirmed => Paid
+                }
+              }
+            }
+            """);
+        var hit = Assert.Single(
+            TransitionAnalyzer.CheckExhaustiveness(shape, symbols),
+            d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+        Assert.Contains("Parameter 'Status'", hit.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void EntryParamNamedLikeAnUnrelatedType_NoTRULIC2104()
     {
         // The silence half: a parameter naming a type the entry body never
