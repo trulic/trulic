@@ -1331,6 +1331,195 @@ public class TransitionAnalyzerTests
         Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonErrorTransitionRejectionType);
     }
 
+    // -----------------------------------------------------------------
+    // TRULIC2104 (#628 review): the entry method spells the state union
+    // and the rejection channel in MEMBER position, so a same-named
+    // parameter or type parameter captures them.
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void EntryParamNamedLikeTheStateUnion_ProducesTRULIC2104()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(Status: Integer) {
+                  Confirmed => Paid
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var hit = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Contains("Status", hit.Message, StringComparison.Ordinal);
+        Assert.Contains("state union", hit.Message, StringComparison.Ordinal);
+        Assert.Contains("Order.Pay", hit.Message, StringComparison.Ordinal);
+        // Located at the offending parameter, not at the block.
+        Assert.Equal(10, hit.Location.Line);
+    }
+
+    [Fact]
+    public void EntryParamNamedLikeTheRejectionChannel_ProducesTRULIC2104()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            error OrderError { BadPay }
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(OrderError: Integer) {
+                  Confirmed => Paid
+                    check OrderError >= 0 rejects OrderError.BadPay
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var hit = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+        Assert.Contains("rejection channel", hit.Message, StringComparison.Ordinal);
+        Assert.Contains("OrderError", hit.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TypeParamNamedLikeTheStateUnion_ProducesTRULIC2104()
+    {
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order<Status> {
+              Payload: Status
+              Total: Decimal
+              transitions on Total {
+                Pay(n: Integer) {
+                  Confirmed => Paid
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+
+        // The capture is against the STATE UNION, which is the target field's
+        // declared type name — here `Decimal`, so nothing is captured. The
+        // fixture below moves the block onto the shadowed name.
+        var (captured, capturedSymbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order<Status> {
+              Total: Decimal
+              Stage: Status
+              transitions on Stage {
+                Pay(n: Integer) {
+                  Confirmed => Paid
+                }
+              }
+            }
+            """);
+        var hit = Assert.Single(
+            TransitionAnalyzer.CheckExhaustiveness(captured, capturedSymbols),
+            d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+        Assert.Contains("Type parameter 'Status'", hit.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TypeParamNamedLikeTheFallbackChannel_ProducesTRULIC2104()
+    {
+        // A block that rejects nothing still emits `InvalidStateError.InvalidState`.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order<InvalidStateError> {
+              Payload: InvalidStateError
+              Status: Status
+              transitions on Status {
+                Pay(n: Integer) {
+                  Confirmed => Paid
+                }
+              }
+            }
+            """);
+        var hit = Assert.Single(
+            TransitionAnalyzer.CheckExhaustiveness(shape, symbols),
+            d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+        Assert.Contains("rejection channel", hit.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EntryParamNamedLikeTheDeclaringType_NoTRULIC2104()
+    {
+        // The boundary. The declaring type is spelled only as a type argument
+        // and a parameter type, where a same-named local does not capture it.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(Order: Integer) {
+                  Confirmed => Paid
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+    }
+
+    [Fact]
+    public void EntryParamNamedLikeAnUnrelatedType_NoTRULIC2104()
+    {
+        // The silence half: a parameter naming a type the entry body never
+        // spells stays legal.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Tier {
+              Gold
+              Basic
+            }
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(Tier: Integer) {
+                  Confirmed => Paid
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+    }
+
     [Fact]
     public void BlockErrorType_ModuleQualifiedReject_ResolvesUnionSimpleName()
     {

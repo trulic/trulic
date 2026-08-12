@@ -478,26 +478,79 @@ public class CheckHostScopeTests
     // ---- the OTHER type in the entry method's signature: the channel ------
 
     /// <summary>
-    /// The declaration kinds a rejection target resolves to, crossed with the
-    /// Roslyn break each one produced before TRULIC2103. Only <c>error</c>
-    /// reaches a clean emit, so <c>error</c> is the grid's clean default and
-    /// every other kind is one cell of the same decline.
-    /// <para>
-    /// The generic <c>union</c> cell is the one #628's review found: the
-    /// entry method's fourth type mention is the CHANNEL, not the declaring
-    /// type, and it was left bare exactly as the declaring type once was. It
-    /// breaks on the NON-generic host below, so no generic host is needed to
-    /// reach it.
-    /// </para>
+    /// One source spelling per declaration kind the SYMBOL TABLE can bind a
+    /// type name to, each declaring a member named <c>Other</c> where the kind
+    /// allows one. The axis itself is DERIVED from
+    /// <see cref="BoundTypeDeclarationKinds"/>; this map only says how to
+    /// write each kind, and <see cref="EveryBoundDeclarationKind_HasARejectionCell"/>
+    /// fails when a new kind arrives without one.
+    /// </summary>
+    private static readonly Dictionary<string, string> RejectionTargetSpellings = new(StringComparer.Ordinal)
+    {
+        ["ErrorDecl"] = "error Bad {\n  Nope(Detail: String)\n  Other\n}",
+        ["UnionDecl"] = "union Bad {\n  Nope(Detail: String)\n  Other\n}",
+        ["ShapeDecl"] = "shape Bad {\n  Other: String\n}",
+        ["EntityDecl"] = "entity Bad {\n  Id: String\n  Other: String\n}",
+        ["TraitDecl"] = "trait Bad {\n  Other: String\n}",
+        ["TypeAliasDecl"] = "type Bad: String",
+        ["TagDecl"] = "tag Bad",
+    };
+
+    /// <summary>
+    /// The <see cref="Trulic.Compiler.Ast.AstNode"/> kinds
+    /// <c>SymbolTable.Register</c> binds a TYPE name to, read out of its own
+    /// IL. Deriving the axis is the point: a new declaration kind joins the
+    /// grid by existing, not by being remembered here — which is how the
+    /// hand-listed version of this grid missed <c>trait</c>, <c>type</c> and
+    /// <c>tag</c>.
+    /// </summary>
+    private static List<string> BoundTypeDeclarationKinds()
+    {
+        var register = typeof(Trulic.Compiler.Analysis.SymbolTable)
+            .GetMethod("Register", [typeof(Trulic.Compiler.Ast.ModuleDecl)])!;
+        var registerType = typeof(Trulic.Compiler.Analysis.SymbolTable)
+            .GetMethod("RegisterType", System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)!;
+
+        // Only the kinds that reach RegisterType — FunctionDecl and
+        // ProjectionDecl are dispatched in the same switch but bind FUNCTION
+        // names, which a rejection target never resolves to.
+        Assert.Contains(IlProbe.Callees(register), c => c.Name == registerType.Name);
+        return IlProbe.DispatchedAstTypes(register)
+            .Select(t => t.Name)
+            .Where(n => !n.StartsWith("Function", StringComparison.Ordinal)
+                && !n.StartsWith("Projection", StringComparison.Ordinal))
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    [Fact]
+    public void EveryBoundDeclarationKind_HasARejectionCell()
+    {
+        // One side derived from the subject's IL, the other from the map the
+        // grid below reads. A new declaration kind fails here first.
+        var derived = BoundTypeDeclarationKinds();
+        // Guards the vacuous pass: two empty lists compare equal.
+        Assert.Contains("ErrorDecl", derived);
+        Assert.Equal(
+            derived,
+            RejectionTargetSpellings.Keys.OrderBy(n => n, StringComparer.Ordinal).ToList());
+    }
+
+    /// <summary>
+    /// Every declaration kind a rejection target can resolve to, crossed with
+    /// the outcome. Only <c>error</c> reaches a clean emit, so it is the
+    /// grid's clean default and every other kind is one cell of the same
+    /// decline. The generic <c>union</c> rides along as the shape #628's
+    /// review reported; it breaks on the NON-generic host below, so no generic
+    /// host is needed to reach it.
     /// </summary>
     public static TheoryData<string, string, string> RejectionChannelCells()
     {
         var data = new TheoryData<string, string, string>();
-        data.Add("error", "error Bad {\n  Nope(Detail: String)\n  Other\n}", "clean");
-        data.Add("union", "union Bad {\n  Nope(Detail: String)\n  Other\n}", "TRULIC2103");
-        data.Add("generic union", "union Bad<E> {\n  Nope(Detail: E)\n  Other\n}", "TRULIC2103");
-        data.Add("shape", "shape Bad {\n  Other: String\n}", "TRULIC2103");
-        data.Add("entity", "entity Bad {\n  Id: String\n  Other: String\n}", "TRULIC2103");
+        foreach (var (kind, declaration) in RejectionTargetSpellings)
+            data.Add(kind, declaration, kind == "ErrorDecl" ? "clean" : "TRULIC2103");
+        data.Add("UnionDecl (generic)", "union Bad<E> {\n  Nope(Detail: E)\n  Other\n}", "TRULIC2103");
         return data;
     }
 
@@ -547,6 +600,186 @@ public class CheckHostScopeTests
             Assert.Equal("rejected", outcome.Status);
             Assert.Equal([expected], outcome.DiagnosticCodes);
         }
+    }
+
+    // ---- the two TYPE names the entry method's body spells ----------------
+
+    /// <summary>
+    /// The entry method's body spells two ordinary C# type names: the state
+    /// union (<c>{Union}.Variants.{X}</c>) and the error channel
+    /// (<c>{Error}.{Variant}</c> and the <c>{Error}.InvalidState</c>
+    /// fallback). Either can be CAPTURED by a name in the method's scope,
+    /// which is the reverse of the collision <c>RenamedTypeParams</c> handles.
+    /// <para>
+    /// The claimant axis is what can put a name into that scope and is
+    /// upper-case initial, because a type name always is: an ENTRY PARAMETER
+    /// (a local, so the capture needs no generics at all) and a TYPE
+    /// PARAMETER of the declaring host. <c>self</c> and the capability
+    /// references are lower-case initial and cannot reach it. A match arm
+    /// binder is the third candidate and is carried as a control cell, since
+    /// it is measured NOT to capture.
+    /// </para>
+    /// <para>
+    /// Neither claimant can be moved. An entry parameter's name is the host
+    /// API and the guard bodies reference it by source spelling; a type
+    /// parameter that takes a type's name has already SHADOWED that type in
+    /// Trulic, so re-spelling it would silently choose the other meaning.
+    /// TRULIC2104 refuses instead.
+    /// </para>
+    /// </summary>
+    public static TheoryData<string, string, string> CapturedTypeNameCells()
+    {
+        var data = new TheoryData<string, string, string>();
+        // The two names the body spells. The block below declares no
+        // rejection, so its channel is the runtime fallback type — the name
+        // the emitted `{Error}.InvalidState` actually carries here.
+        foreach (var captured in new[] { "DoorState", "InvalidStateError" })
+        {
+            data.Add("entry parameter", captured, "TRULIC2104");
+            data.Add("type parameter", captured, "TRULIC2104");
+        }
+        // Controls: a name that captures neither, on each claimant.
+        data.Add("entry parameter", "Untaken", "clean");
+        data.Add("type parameter", "Untaken", "clean");
+        // The BOUNDARY control. The body also spells the DECLARING type, but
+        // only as a type argument and a parameter type, and a local does not
+        // capture a name there. This cell fails if the rule widens to it.
+        data.Add("entry parameter", "Door", "clean");
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(CapturedTypeNameCells))]
+    public void ANameTheEntryBodySpells_CannotBeClaimed(
+        string claimant, string claimed, string expected)
+    {
+        var typeParams = claimant == "type parameter" ? $"<{claimed}>" : "";
+        var payload = claimant == "type parameter" ? claimed : "Integer";
+        var param = claimant == "entry parameter" ? $"{claimed}: Integer" : "n: Integer";
+
+        var outcome = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", $$"""
+                module Test.CapturedTypeName
+                union DoorState {
+                  Open
+                  Shut
+                }
+                shape Door{{typeParams}} {
+                  Payload: {{payload}}
+                  Status: DoorState
+
+                  transitions on Status {
+                    Close({{param}}) {
+                      Open => Shut
+                    }
+                  }
+                }
+                """)]);
+
+        if (expected == "clean")
+        {
+            Assert.True(outcome.Status == "clean", outcome.Render() + "\n" + outcome.Detail);
+            Assert.Empty(outcome.DiagnosticCodes);
+        }
+        else
+        {
+            Assert.Equal("rejected", outcome.Status);
+            Assert.Equal([expected], outcome.DiagnosticCodes);
+        }
+    }
+
+    [Fact]
+    public void EntryParamNamedLikeTheDomainErrorChannel_IsRefused()
+    {
+        // The grid above reaches the channel through the runtime fallback,
+        // because a guard-bearing entry on a generic host cannot reach a
+        // clean emit while #700 stands. This cell carries the DOMAIN channel
+        // on a non-generic host, which is the shape review reported: the
+        // parameter shadows `OrderError`, so `OrderError.BadPay` and
+        // `OrderError.InvalidState` both resolve against `long` (CS1061).
+        var outcome = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", """
+                module Test.ParamShadowsDomainChannel
+                error OrderError {
+                  BadPay(Amount: Integer)
+                }
+                union Status {
+                  Confirmed
+                  Paid
+                }
+                shape Order {
+                  Total: Integer
+                  Status: Status
+
+                  example Draft {
+                    Total: 5
+                    Status: Status.Confirmed
+                  }
+
+                  transitions on Status {
+                    verify "pay" {
+                      Pay(Order.Draft, 5) is { Status: Status.Paid }
+                    }
+
+                    Pay(OrderError: Integer) {
+                      Confirmed => Paid
+                        check OrderError >= 0 rejects OrderError.BadPay(OrderError)
+                    }
+                  }
+                }
+                """)]);
+
+        Assert.Equal("rejected", outcome.Status);
+        Assert.Equal(["TRULIC2104"], outcome.DiagnosticCodes);
+    }
+
+    [Fact]
+    public void MatchBinderNamedLikeTheErrorChannel_StaysClean()
+    {
+        // The control for the third claimant. An arm binder is renamed before
+        // it reaches the emitted scope, so it never captures the channel. The
+        // cell exists so a change to that renaming shows up here rather than
+        // as a new capture.
+        var outcome = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", """
+                module Test.BinderNamedLikeChannel
+                error Bad {
+                  Blocked
+                }
+                union Tier {
+                  Gold(Points: Integer)
+                  Basic
+                }
+                union DoorState {
+                  Open
+                  Shut
+                }
+                shape Door {
+                  Level: Tier
+                  Status: DoorState
+
+                  example One {
+                    Level: Tier.Basic
+                    Status: DoorState.Open
+                  }
+
+                  transitions on Status {
+                    verify "close" {
+                      Close(Door.One) is { Status: DoorState.Shut }
+                    }
+
+                    Close() {
+                      Open => Shut
+                        check match Level {
+                          Gold(Bad) => Bad >= 0
+                          _ => true
+                        } rejects Bad.Blocked
+                    }
+                  }
+                }
+                """)]);
+
+        Assert.True(outcome.Status == "clean", outcome.Render() + "\n" + outcome.Detail);
     }
 
     [Fact]

@@ -1142,6 +1142,36 @@ public static class DiagnosticCodes
     /// </summary>
     public const string NonErrorTransitionRejectionType = "TRULIC2103";
 
+    /// <summary>
+    /// A transition entry PARAMETER, or a type parameter of the declaring
+    /// shape or entity, takes the name of the state union or of the block's
+    /// rejection channel. The emitted entry method spells both in MEMBER
+    /// position — <c>{Union}.Variants.{X}</c> for each arrow, and
+    /// <c>{Error}.{Variant}</c> plus the <c>{Error}.InvalidState</c> fallback
+    /// — so a same-named local or type parameter captures the name and the
+    /// member lookup lands on the wrong thing (CS1061, or CS0704 for a type
+    /// parameter).
+    /// <para>
+    /// The reverse of the collision the emitter RENAMES: there, a value name
+    /// claims a type parameter, and moving the type parameter behind
+    /// <c>__</c> is meaning-preserving. Here neither side can move. An entry
+    /// parameter's name is the emitted host API, and the guard bodies
+    /// reference it by source spelling; a type parameter that takes a type's
+    /// name has already SHADOWED that type in Trulic, so re-spelling it would
+    /// silently pick the other meaning.
+    /// </para>
+    /// <para>
+    /// SCOPE: only these two names, because only they are spelled in member
+    /// position. The DECLARING type is spelled solely as a type argument and
+    /// a parameter type, where a same-named local does not capture it — the
+    /// <c>declaring type</c> control cell in
+    /// <c>CheckHostScopeTests.CapturedTypeNameCells</c> pins that. <c>self</c>
+    /// and the capability references are lower-case initial and cannot name a
+    /// type. A match arm binder is renamed before it reaches this scope.
+    /// </para>
+    /// </summary>
+    public const string TransitionNameCapturesEmittedType = "TRULIC2104";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

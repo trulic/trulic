@@ -74,15 +74,18 @@ public static class TransitionAnalyzer
 
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
         ShapeDecl shape, SymbolTable symbols) =>
-        CheckExhaustivenessCore("shape", shape.Name, shape.Fields, shape.Transitions, symbols);
+        CheckExhaustivenessCore(
+            "shape", shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, symbols);
 
     public static IReadOnlyList<Diagnostic> CheckExhaustiveness(
         EntityDecl entity, SymbolTable symbols) =>
-        CheckExhaustivenessCore("entity", entity.Name, entity.Fields, entity.Transitions, symbols);
+        CheckExhaustivenessCore(
+            "entity", entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, symbols);
 
     private static List<Diagnostic> CheckExhaustivenessCore(
         string declKind,
         string declName,
+        IReadOnlyList<string> typeParams,
         IReadOnlyList<FieldDecl> fields,
         TransitionsBlock? transitions,
         SymbolTable symbols)
@@ -168,6 +171,9 @@ public static class TransitionAnalyzer
                     clash.Location));
             }
         }
+
+        diagnostics.AddRange(
+            CapturedEmittedTypeNames(declKind, declName, typeParams, fields, transitions));
 
         // Find the field the transitions block targets. #463: a missing field,
         // a non-union field, or a union reached only through an alias used to
@@ -361,6 +367,57 @@ public static class TransitionAnalyzer
             stepAtHome: name => step(name, null),
             stepInDeclaringModule: (name, scopeModule) => step(name, scopeModule),
             out _);
+    }
+
+    /// <summary>
+    /// TRULIC2104: the two type names the emitted entry method spells in
+    /// MEMBER position, and the names in the method's own scope that would
+    /// capture them. Both are read exactly as <c>TransitionEmitter</c> derives
+    /// them, so the rule and the emitter cannot disagree about a spelling.
+    /// <para>
+    /// The declaring type is deliberately absent. It is spelled only as a
+    /// type argument and a parameter type, where a same-named local does not
+    /// capture it.
+    /// </para>
+    /// </summary>
+    private static IEnumerable<Diagnostic> CapturedEmittedTypeNames(
+        string declKind,
+        string declName,
+        IReadOnlyList<string> typeParams,
+        IReadOnlyList<FieldDecl> fields,
+        TransitionsBlock transitions)
+    {
+        var stateUnion = fields
+            .FirstOrDefault(f => f.Name == transitions.TargetField)?.Type.Name
+            ?? transitions.TargetField;
+        var channel = TransitionRejections.BlockErrorType(transitions);
+
+        var spelled = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [stateUnion] = "state union",
+        };
+        spelled[channel] = "rejection channel";
+
+        foreach (var typeParam in typeParams)
+            if (spelled.TryGetValue(typeParam, out var roleForParam))
+                yield return Capture(
+                    $"Type parameter '{typeParam}' of {declKind} '{declName}'",
+                    typeParam, roleForParam, transitions.Location);
+
+        foreach (var entry in transitions.Entries)
+            foreach (var p in entry.Params)
+                if (spelled.TryGetValue(p.Name, out var role))
+                    yield return Capture(
+                        $"Parameter '{p.Name}' of transition '{declName}.{entry.Name}'",
+                        p.Name, role, p.Location);
+
+        static Diagnostic Capture(string subject, string name, string role, SourceLocation location) =>
+            new(DiagnosticCodes.TransitionNameCapturesEmittedType,
+                $"{subject} takes the name of the block's {role} '{name}'; the generated entry " +
+                $"method reads members off '{name}', so a same-named parameter hides the type " +
+                "and the generated code does not compile — rename it",
+                DiagnosticSeverity.Error,
+                location);
     }
 
     // -----------------------------------------------------------------------

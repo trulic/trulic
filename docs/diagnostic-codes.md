@@ -126,6 +126,7 @@
 | TRULIC2101 | LiteralPatternTypeMismatch |
 | TRULIC2102 | NonExhaustiveValueMatch |
 | TRULIC2103 | NonErrorTransitionRejectionType |
+| TRULIC2104 | TransitionNameCapturesEmittedType |
 
 ## 3xxx — Verification & contracts (obligations, proof, conjecture, extern purity)
 

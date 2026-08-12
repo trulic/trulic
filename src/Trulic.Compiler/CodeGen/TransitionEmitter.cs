@@ -89,9 +89,7 @@ public static class TransitionEmitter
     /// entry method spells the DECLARING TYPE in four positions: the return
     /// type, the <c>self</c> parameter, each <c>Result.Ok</c> and each
     /// <c>Result.Error</c>. It also spells the type parameters in its own
-    /// parameter list and in each entry parameter type. The error union is
-    /// none of these. It is the SECOND <c>Result</c> argument, and TRULIC2103
-    /// keeps it free of type parameters.
+    /// parameter list and in each entry parameter type.
     /// </para>
     /// <para>
     /// The two name spaces meet when ONE entry declares both.
@@ -99,6 +97,13 @@ public static class TransitionEmitter
     /// parameter that takes a type parameter's NAME with a second parameter
     /// that the same type parameter TYPES. The emitted type parameter must
     /// move, and that second parameter's type must move with it.
+    /// </para>
+    /// <para>
+    /// This map covers ONE direction: a value name claiming a type parameter.
+    /// The body also spells two type names in MEMBER position — the state
+    /// union and the error channel — which an entry parameter or a type
+    /// parameter can capture instead. Nothing here can fix that, because
+    /// neither claimant can be re-spelled; TRULIC2104 refuses it at analysis.
     /// </para>
     /// </summary>
     private static Dictionary<string, string> RenamedTypeParams(

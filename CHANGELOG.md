@@ -9,6 +9,35 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **BREAKING: a `transitions` block's rejection channel must be a declared
+  `error`, and neither of the two types its entry methods spell may be
+  shadowed** (#628 review). Two band-2 non-overridable errors, both replacing
+  a program that passed `compile check` and then emitted C# that does not
+  compile.
+  **TRULIC2103** refuses a rejection target that resolves to anything other
+  than an `error` declaration. An entry method returns
+  `Result<Self, E>` and falls back to `E.InvalidState`, and the compiler
+  injects that variant only into an `error` — so a `union`, `shape`,
+  `entity`, `trait`, `type` alias, or `tag` in that position produced CS0117,
+  and a GENERIC union additionally produced CS0305 because nothing supplies
+  its type arguments. An `error` cannot declare type parameters, so requiring
+  one closes both. An UNRESOLVED target is not reported: the symbol table is
+  not guaranteed to see every import, so a claim there could fire on legal
+  cross-module code.
+  **TRULIC2104** refuses a transition parameter, or a type parameter of the
+  declaring shape or entity, that takes the name of the block's state union
+  or of its rejection channel. The entry method reads members off both
+  (`{Union}.Variants.{X}`, `{Error}.{Variant}`, `{Error}.InvalidState`), so a
+  same-named local or type parameter captured the name and the lookup landed
+  on the wrong thing (CS1061, or CS0704 for a type parameter). Neither side
+  can be re-spelled: a parameter name is the emitted host API, and a type
+  parameter that takes a type's name has already shadowed that type in
+  Trulic. The DECLARING type is deliberately not covered — it is spelled only
+  in type-argument position, where a same-named local does not capture it.
+  Documented in `docs/language-reference.md` §3.6.1. No corpus module was
+  affected: every rejection target in the gated directories already resolves
+  to an `error`, and no module names a parameter after either type.
+
 - **BREAKING: projections get a declared error channel — `rejects` with
   short-circuit fold semantics** (#370). A projection is a total
   `(State, Event) -> State` fold by default, and a reject-capable operation
