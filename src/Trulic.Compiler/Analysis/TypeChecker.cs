@@ -928,27 +928,35 @@ public sealed partial class TypeChecker
     /// How to report the two channels when the callee's rejection cannot travel
     /// the caller's, or null when it can.
     /// <para>
-    /// A NAME IS NOT AN IDENTITY. Two modules may each declare <c>error E</c>,
-    /// and those are different types that cannot carry each other's values:
-    /// comparing the written names equates them, <c>compile check</c> accepts
-    /// the program, and no emit of it compiles — propagating gives one module's
-    /// error to the other's channel, and declining leaves a <c>Result</c> where
-    /// the value belongs. So each side's channel resolves in ITS OWN module's
-    /// domain index, and the comparison is by declaring module
-    /// (<see cref="VariantDomain.SameAs"/>), the identity the emitter adopted
-    /// for the same question one layer down (#634).
+    /// A NAME IS NOT AN IDENTITY. Two modules may each declare <c>error E</c>.
+    /// Those are different types, and neither can carry the other's values.
+    /// Comparing the written names equates them. <c>compile check</c> then
+    /// accepts a program no emit of which compiles: propagation gives one
+    /// module's error to the other's channel, and a decline leaves a
+    /// <c>Result</c> where the value belongs.
     /// </para>
     /// <para>
-    /// The callee's scope is the only one that can answer for the callee:
-    /// imports are not transitive, so a library rejecting with a type it
-    /// imported names something the caller never sees.
+    /// So each side's channel resolves in ITS OWN module's domain index. The
+    /// comparison is by declaring module (<see cref="VariantDomain.SameAs"/>).
+    /// That is the identity the emitter adopted for the same question one layer
+    /// down (#634).
     /// </para>
     /// <para>
-    /// A side that does not resolve to a domain — no module set, an alias chain,
-    /// a name nothing declares — falls back to the name answer, which EQUATES
-    /// and so declines the refusal. Declining is the conservative direction: a
-    /// refusal of a SHARED channel would reject programs that compile and run
-    /// today, while a missed refusal leaves the pre-existing hole.
+    /// The callee's scope is the only one that can answer for the callee.
+    /// Imports are not transitive. A library rejecting with a type it imported
+    /// names something the caller never sees.
+    /// </para>
+    /// <para>
+    /// A side that resolves to no domain falls back to the name answer, which
+    /// EQUATES and so declines the refusal. Declining is the conservative
+    /// direction. A refusal of a SHARED channel would reject a program that
+    /// compiles and runs today. A missed refusal only leaves the earlier hole.
+    /// </para>
+    /// <para>
+    /// Two cases reach that fallback: no module set, and a name the scope does
+    /// not declare. An ALIAS over an error does NOT — the clause must name an
+    /// error declaration, so an alias there is TRULIC2004 before this runs
+    /// (<c>RejectionChannelIdentityTests.AnAliasNamedChannel_IsRefused_BeforeAnyChannelComparison</c>).
     /// </para>
     /// </summary>
     private (string Caller, string Callee)? IncompatibleChannel(
