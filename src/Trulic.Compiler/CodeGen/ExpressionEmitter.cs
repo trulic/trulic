@@ -434,6 +434,7 @@ public static class ExpressionEmitter
         _variantFactories = null;
         _variantCalls = null;
         _ambiguousBareVariantNames = null;
+        _collidingDomainNames = null;
         _importedTypesByQualifier = null;
         _calleeCapabilities = null;
         _enclosingCapabilities = null;
@@ -658,7 +659,56 @@ public static class ExpressionEmitter
         var index = Analysis.VariantDomains.BuildIndex(scope);
         SetVariantFactories(BuildVariantFactories(index));
         _variantCalls = Analysis.VariantConstructionAnalyzer.BuildCallResolver(scope);
+        _collidingDomainNames = CollidingDomainNames(index);
         return index;
+    }
+
+    /// <summary>
+    /// Domain names that TWO different declarations answer to in this emit's
+    /// visible scope — two modules each declaring <c>error E</c> (#634 review
+    /// round 4).
+    /// <para>
+    /// Such a name is not an identity. The emitted C# spells an error type
+    /// unqualified, and every registry that answers "what does this callee
+    /// reject" is keyed by that spelling, so <c>Cx.Lib.E</c> and
+    /// <c>Cx.App.E</c> compare equal and the caller's
+    /// <c>Result.Error&lt;T, E&gt;</c> took the callee's value: CS1503 on a
+    /// program <c>compile check</c> accepts. Since the two are different C#
+    /// types, no propagation is correct — a caller cannot carry a foreign error
+    /// type — so the collision declines rather than choosing.
+    /// </para>
+    /// <para>
+    /// This is coarser than the question deserves. The precise one — WHICH
+    /// declaration this callee's <c>rejects</c> names — needs the callee's
+    /// declaring module, and the emitter is handed functions without their
+    /// owners. Name-keyed indexes answering a provenance question is the #691
+    /// family; declining on the collision is the conservative branch here,
+    /// because the propagation is what a decline costs and the program had
+    /// none before.
+    /// </para>
+    /// </summary>
+    [System.ThreadStatic]
+    private static HashSet<string>? _collidingDomainNames;
+
+    /// <summary>Names carried by two visible domains the variant owner does not
+    /// consider the SAME declared type. <c>VariantDomain.SameAs</c> is that
+    /// owner's answer, so identity is decided in one place.</summary>
+    private static HashSet<string> CollidingDomainNames(Analysis.VariantDomainIndex index)
+    {
+        var colliding = new HashSet<string>(StringComparer.Ordinal);
+        var domains = index.Domains;
+        for (var i = 0; i < domains.Count; i++)
+        {
+            for (var j = i + 1; j < domains.Count; j++)
+            {
+                if (!domains[i].SameAs(domains[j])
+                    && string.Equals(domains[i].Name, domains[j].Name, StringComparison.Ordinal))
+                {
+                    colliding.Add(domains[i].Name);
+                }
+            }
+        }
+        return colliding;
     }
 
     /// <summary>
@@ -1282,9 +1332,15 @@ public static class ExpressionEmitter
         AstNode target, string calleeName, IReadOnlyDictionary<string, string> rejectingFunctions)
     {
         if (target is QualifiedIdentifierExpr)
-            return _visibleRejects is not null && _visibleRejects.TryGetValue(calleeName, out var visible)
-                ? visible
-                : null;
+        {
+            if (_visibleRejects is null || !_visibleRejects.TryGetValue(calleeName, out var visible))
+                return null;
+            // The emitted name is not an identity when two visible declarations
+            // answer to it; see `_collidingDomainNames`.
+            return _collidingDomainNames is not null && _collidingDomainNames.Contains(visible)
+                ? null
+                : visible;
+        }
         return rejectingFunctions.TryGetValue(calleeName, out var projectWide) ? projectWide : null;
     }
 

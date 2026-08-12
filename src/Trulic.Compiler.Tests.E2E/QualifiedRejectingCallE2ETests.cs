@@ -499,19 +499,116 @@ public class QualifiedRejectingCallE2ETests
     }
 
     // -----------------------------------------------------------------
-    // Can a built-in type name HEAD a call target that denotes a function?
+    // Two modules, two `error E`, one propagation (#634 review round 4).
     //
-    // The propagation declines a call the emitter lowers as an intrinsic. That
-    // decline is only safe while `List.X` / `Bytes.X` cannot also name a real
-    // function — over-declining drops the propagation, which is #634 again. The
-    // constructor lookup is keyed by the whole two-segment target so a member
-    // outside the table stays an ordinary call; these cells pin the surrounding
-    // claim, which is the language's, not the emitter's.
+    // Both registries that answer "what does this callee reject" are keyed by
+    // the EMITTED type name, which carries no namespace. Two modules may each
+    // declare `error E`, and the caller's `Result.Error<T, E>` then took the
+    // CALLEE's error value — `Cx.Lib.E` handed into a `Cx.App.E` parameter.
     //
-    // Every route measured below either fails to PARSE, or is rewritten before
-    // emit so the propagation fires. Both halves can go red: the parser
-    // admitting one of these names, or the rewriter ceasing to qualify, fails
-    // this test and puts the guard's assumption back on the table.
+    // There is no correct emit for this program: the two error types are
+    // different C# types, so the callee's rejection cannot travel the caller's
+    // channel at all. The propagation must decline, which is what the program
+    // got before this branch. Pinned in both directions, so a Trulic-level
+    // refusal (the analyzer accepts it today) fails here and is re-classified
+    // rather than absorbed.
+    // -----------------------------------------------------------------
+
+    [Fact]
+    public void TwoModulesDeclaringTheSameErrorName_DoNotPropagateIntoEachOther()
+    {
+        var modules = new[] { """
+            module Cx.Lib
+
+            /// A failure.
+            error E {
+              Bad(Why: String)
+            }
+
+            /// Refuses negatives.
+            pure Risky(n: Integer): Integer
+              rejects E
+              verify "doubles a non-negative number" {
+                (2) == 4
+                (-1) rejects E.Bad
+              }
+            {
+              if (n < 0) {
+                reject E.Bad("negative");
+              }
+              return n * 2;
+            }
+            """, """
+            module Cx.App
+
+            import Cx.Lib { Risky }
+
+            /// A different failure that shares the name.
+            error E {
+              Bad(Why: String)
+            }
+
+            /// Adds one to a doubled number.
+            pure Bump(n: Integer): Integer
+              rejects E
+              verify "bumps a non-negative number" {
+                (2) == 5
+              }
+            {
+              let safe = Lib.Risky(n);
+              return safe + 1;
+            }
+            """ }.Select(TrulicParser.Parse).ToList();
+
+        var analysis = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(analysis.Count == 0,
+            "The premise is that `compile check` accepts this program; analysis reported:\n"
+            + string.Join(Environment.NewLine, analysis.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var emitted = CodeGenPipeline.EmitProject(modules, ["Lib.trulic", "App.trulic"], config: null).ToList();
+
+        var propagated = emitted
+            .Where(e => e.SourceText.Contains("__trulic_r", StringComparison.Ordinal))
+            .Select(e => e.HintName)
+            .ToList();
+        Assert.True(propagated.Count == 0,
+            "The rejection propagated between two DIFFERENT error types that share the emitted "
+            + $"name `E`; it appears in: {string.Join(", ", propagated)}");
+
+        var compilation = CSharpCompilation.Create(
+            "ForeignErrorType_" + Guid.NewGuid().ToString("N"),
+            emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
+            RoslynReferences.Shared,
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var roslyn = compilation.GetDiagnostics()
+            .Where(d => d.Severity == Microsoft.CodeAnalysis.DiagnosticSeverity.Error)
+            .Select(d => d.Id)
+            .OrderBy(code => code, StringComparer.Ordinal)
+            .ToList();
+
+        // CS0019 is the declined shape: `safe` stays a Result and meets `+ 1`.
+        // The program has no compiling form — a caller cannot carry a foreign
+        // error type — so this pins the decline, not an endorsement. If Trulic
+        // grows a diagnostic for it, the analysis premise above fails first.
+        Assert.Equal(["CS0019"], roslyn);
+    }
+
+    // -----------------------------------------------------------------
+    // A built-in type name in front of a call target.
+    //
+    // The propagation declines a call the emitter lowers as an intrinsic, and
+    // over-declining is the costly direction: it drops the propagation from a
+    // call that denotes a real rejecting function, which is #634 again. What
+    // makes that safe is the lookup, not the language — the intrinsic
+    // constructors are keyed by the whole two-segment target, so a member the
+    // lowering does not carry stays an ordinary call whatever heads it.
+    //
+    // The cells below are a sample of the surrounding terrain, not a proof
+    // about it: some spellings are refused by the parser, and the ones that are
+    // accepted arrive at emit already rewritten. Each can go red on its own
+    // terms — a name becoming legal, or the rewriter ceasing to qualify.
     // -----------------------------------------------------------------
 
     private const string RejectingCallee = """
@@ -537,41 +634,51 @@ public class QualifiedRejectingCallE2ETests
 
     public static IEnumerable<object[]> ReservedNamePositions() =>
     [
-        ["a module name", "module List\n", "expected a name to name the module"],
-        ["a module path segment", "module Hd.List\n", "expected a name after `.`"],
-        ["an import alias", "module Hd.A\n\nimport Hd.Lib as List\n", "expected a name after `as`"],
-        ["a shape name", "module Hd.A\n\nshape List {\n  N: Integer\n}\n", "expected a name after `shape`"],
-        ["a parameter name", $"module Hd.A\n\n{RejectingCallee}\n\npure F(List: Integer): Integer {{\n  return 1;\n}}\n",
-            "expected a parameter name"],
-        ["a let binding", $"module Hd.A\n\n{RejectingCallee}\n\npure F(n: Integer): Integer {{\n  let Bytes = n;\n  return Bytes;\n}}\n",
-            "expected an identifier after `let`"],
+        ["a module name", "module List\n"],
+        ["a module path segment", "module Hd.List\n"],
+        ["an import alias", "module Hd.A\n\nimport Hd.Lib as List\n"],
+        ["a shape name", "module Hd.A\n\nshape List {\n  N: Integer\n}\n"],
+        ["a parameter name", $"module Hd.A\n\n{RejectingCallee}\n\npure F(List: Integer): Integer {{\n  return 1;\n}}\n"],
+        ["a let binding", $"module Hd.A\n\n{RejectingCallee}\n\npure F(n: Integer): Integer {{\n  let Bytes = n;\n  return Bytes;\n}}\n"],
     ];
 
     /// <summary>
-    /// The name positions that would let a built-in type name reach emit as a
-    /// call-target head are refused by the PARSER, each with the message quoted
-    /// beside it — so the emitter never has to tell such a target apart from a
-    /// real intrinsic.
+    /// Six positions where the parser refuses a built-in type name, so no such
+    /// spelling reaches emit as a call-target head through them.
+    /// <para>
+    /// This SAMPLES; it does not cover. A built-in name is accepted in other
+    /// declaration positions — <c>Bytes</c> names a union, error, shape,
+    /// entity, alias, trait or function quite happily — so read no general
+    /// claim into a green run here. The guard does not rest on this: the
+    /// intrinsic lookup is keyed by the whole two-segment target, so a member
+    /// the lowering does not carry stays an ordinary call whatever heads it.
+    /// These cells only pin that the sampled positions keep refusing, since a
+    /// change there would put new spellings in front of the guard.
+    /// </para>
+    /// <para>
+    /// The refusal MESSAGE is deliberately not asserted. Rendered parser
+    /// messages are snapshot-locked under <c>MessageSnapshots/</c> and
+    /// <c>samples/bad/expected/</c> and are re-accepted with
+    /// <c>UPDATE_GOLDENS=1</c>; a second hand-written copy here would not be,
+    /// and a deliberate reword would fail this test with a message pointing at
+    /// unrelated code.
+    /// </para>
     /// </summary>
     [Theory]
     [MemberData(nameof(ReservedNamePositions))]
-    public void ABuiltInTypeName_IsRefusedIn(string position, string source, string expectedMessage)
+    public void ABuiltInTypeName_IsRefusedIn(string position, string source)
     {
         var thrown = Record.Exception(() => TrulicParser.Parse(source));
-        Assert.True(thrown is not null,
+        Assert.True(thrown is ParseException,
             $"A built-in type name was accepted as {position}. If the language now allows it, "
-            + "the intrinsic guard in ExpressionEmitter can meet such a head at emit and must be "
-            + "re-measured against #634.");
-        Assert.True(thrown!.Message.Contains(expectedMessage, StringComparison.Ordinal),
-            $"The refusal of a built-in type name as {position} changed message; "
-            + $"expected it to contain \"{expectedMessage}\", got: {thrown.Message}");
+            + "such a head can reach emit and the intrinsic guard in ExpressionEmitter must be "
+            + $"re-measured against #634. Got: {thrown?.GetType().Name ?? "no exception"}");
     }
 
     /// <summary>
-    /// The one position a built-in type name IS accepted in — an import alias
-    /// spelled <c>Bytes</c> — never reaches emit with that head: the rewriter
-    /// qualifies the call into the imported module's functions class first, so
-    /// the propagation fires and the program compiles. Executed, because
+    /// An import aliased to a built-in type name still propagates: the rewriter
+    /// qualifies the call into the imported module's functions class, so the
+    /// head the guard meets is that class, not <c>Bytes</c>. Executed, because
     /// compiling alone would not show which callee was read.
     /// </summary>
     [Theory]
