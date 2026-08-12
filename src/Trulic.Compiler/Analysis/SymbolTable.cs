@@ -171,12 +171,17 @@ public sealed class SymbolTable
     /// </summary>
     public void ImportFrom(SymbolTable sourceModule, ImportDecl import)
     {
-        var alias = import.Alias ?? import.ModulePath.Split('.').Last();
+        // Every spelling that names this import, from the one owner — an `as`
+        // alias ADDS a spelling rather than replacing the module path's last
+        // segment. Registering the alias alone left `Lib.Risky(n)` under
+        // `import Rq.Lib as Vendor` bound to nothing, so the call carried no
+        // rejection obligation and the emitted C# named nothing (#714 review).
+        var qualifiers = ImportBindings.QualifiersOf(import);
 
         if (import.TypeList.Count == 0)
         {
-            AddImportedTypes(alias, [], sourceModule, import.Location);
-            AddImportedFunctions(alias, [], sourceModule, import.Location);
+            AddImportedTypes(qualifiers, [], sourceModule, import.Location);
+            AddImportedFunctions(qualifiers, [], sourceModule, import.Location);
             return;
         }
 
@@ -203,14 +208,17 @@ public sealed class SymbolTable
         }
 
         if (typeNames.Count > 0)
-            AddImportedTypes(alias, typeNames, sourceModule, import.Location);
+            AddImportedTypes(qualifiers, typeNames, sourceModule, import.Location);
         if (funcNames.Count > 0)
-            AddImportedFunctions(alias, funcNames, sourceModule, import.Location);
+            AddImportedFunctions(qualifiers, funcNames, sourceModule, import.Location);
     }
 
-    /// <summary>Add types imported from another module's symbol table.</summary>
-    public void AddImportedTypes(string alias, IReadOnlyList<string> typeNames, SymbolTable sourceModule, SourceLocation? importLocation = null)
+    /// <summary>Add types imported from another module's symbol table, bound
+    /// bare and under each qualifier that names the import
+    /// (<see cref="ImportBindings.QualifiersOf"/>).</summary>
+    public void AddImportedTypes(IReadOnlyList<string> qualifiers, IReadOnlyList<string> typeNames, SymbolTable sourceModule, SourceLocation? importLocation = null)
     {
+        if (qualifiers is null) throw new ArgumentNullException(nameof(qualifiers));
         var location = importLocation ?? new SourceLocation(0, 0);
 
         // Empty type list means import all types declared by the source module itself
@@ -247,7 +255,8 @@ public sealed class SymbolTable
                 // fired there on an undetermined declaration (Copilot,
                 // round 17). The eight declared-type positions are parse errors,
                 // so this is the whole of it.
-                _contestedTypeNames.Add($"{alias}.{name}");
+                foreach (var qualifier in qualifiers)
+                    _contestedTypeNames.Add($"{qualifier}.{name}");
                 _diagnostics.Add(CollisionDiagnostic(
                     "type", name, existingType.ModuleName, sourceModule.ModuleName, location));
                 continue;
@@ -255,27 +264,34 @@ public sealed class SymbolTable
 
             _types[name] = resolved;
 
-            // Register alias-qualified name for disambiguation (e.g., Shared.Money)
-            var qualifiedName = $"{alias}.{name}";
-            if (_types.ContainsKey(qualifiedName))
+            // Every qualified spelling of the import (e.g. Shared.Money), so a
+            // written qualifier resolves whichever of the three the author used.
+            foreach (var qualifier in qualifiers)
             {
-                _contestedTypeNames.Add(qualifiedName);
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.DuplicateDeclaration,
-                    $"Imported type with qualified name '{qualifiedName}' conflicts with an existing declaration",
-                    DiagnosticSeverity.Error,
-                    location));
-            }
-            else
-            {
-                _types[qualifiedName] = resolved;
+                var qualifiedName = $"{qualifier}.{name}";
+                if (_types.ContainsKey(qualifiedName))
+                {
+                    _contestedTypeNames.Add(qualifiedName);
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.DuplicateDeclaration,
+                        $"Imported type with qualified name '{qualifiedName}' conflicts with an existing declaration",
+                        DiagnosticSeverity.Error,
+                        location));
+                }
+                else
+                {
+                    _types[qualifiedName] = resolved;
+                }
             }
         }
     }
 
-    /// <summary>Add functions imported from another module's symbol table.</summary>
-    public void AddImportedFunctions(string alias, IReadOnlyList<string> functionNames, SymbolTable sourceModule, SourceLocation? importLocation = null)
+    /// <summary>Add functions imported from another module's symbol table, bound
+    /// bare and under each qualifier that names the import
+    /// (<see cref="ImportBindings.QualifiersOf"/>).</summary>
+    public void AddImportedFunctions(IReadOnlyList<string> qualifiers, IReadOnlyList<string> functionNames, SymbolTable sourceModule, SourceLocation? importLocation = null)
     {
+        if (qualifiers is null) throw new ArgumentNullException(nameof(qualifiers));
         var location = importLocation ?? new SourceLocation(0, 0);
 
         // Empty function list means import all functions declared by the source module itself
@@ -303,11 +319,12 @@ public sealed class SymbolTable
             if (_functions.TryGetValue(name, out var existingFunc))
             {
                 _contestedFunctionNames.Add(name);
-                // A contested BARE name also makes the alias-qualified spelling
-                // undecidable: this import's `{alias}.{name}` is never
+                // A contested BARE name also makes every qualified spelling
+                // undecidable: this import's `{qualifier}.{name}` is never
                 // registered (the `continue` below), so the qualified form
                 // silently resolves to whichever module was imported first.
-                _contestedFunctionNames.Add($"{alias}.{name}");
+                foreach (var qualifier in qualifiers)
+                    _contestedFunctionNames.Add($"{qualifier}.{name}");
                 _diagnostics.Add(CollisionDiagnostic(
                     "function", name, existingFunc.ModuleName, sourceModule.ModuleName, location));
                 continue;
@@ -315,20 +332,23 @@ public sealed class SymbolTable
 
             _functions[name] = resolved;
 
-            // Register alias-qualified name for disambiguation (e.g., Shared.FormatDate)
-            var qualifiedName = $"{alias}.{name}";
-            if (_functions.ContainsKey(qualifiedName))
+            // Every qualified spelling of the import (e.g. Shared.FormatDate).
+            foreach (var qualifier in qualifiers)
             {
-                _contestedFunctionNames.Add(qualifiedName);
-                _diagnostics.Add(new Diagnostic(
-                    DiagnosticCodes.DuplicateDeclaration,
-                    $"Imported function with qualified name '{qualifiedName}' conflicts with an existing declaration",
-                    DiagnosticSeverity.Error,
-                    location));
-            }
-            else
-            {
-                _functions[qualifiedName] = resolved;
+                var qualifiedName = $"{qualifier}.{name}";
+                if (_functions.ContainsKey(qualifiedName))
+                {
+                    _contestedFunctionNames.Add(qualifiedName);
+                    _diagnostics.Add(new Diagnostic(
+                        DiagnosticCodes.DuplicateDeclaration,
+                        $"Imported function with qualified name '{qualifiedName}' conflicts with an existing declaration",
+                        DiagnosticSeverity.Error,
+                        location));
+                }
+                else
+                {
+                    _functions[qualifiedName] = resolved;
+                }
             }
         }
     }

@@ -119,35 +119,72 @@ public class QualifiedRejectingCallE2ETests
         _ => throw new ArgumentOutOfRangeException(nameof(host), host, "unknown host"),
     };
 
+    private const string CalleeModulePath = "Rq.Lib";
+
     /// <summary>
-    /// The call spellings, with the module layout each one needs. A same-module
-    /// callee has no qualified spelling to write — its qualifier appears only
-    /// after the lowering rewrites it — so that axis value carries the bare
-    /// call alone.
+    /// The QUALIFIERS that name one import, from the rule in
+    /// <c>docs/language-reference.md</c> §"Qualified names": the <c>as</c> alias
+    /// when one is written, the module path's last segment, and the full dotted
+    /// path. An alias ADDS a spelling. It does not replace the other two.
+    /// <para>
+    /// Derived from that rule rather than from a hand list of cells, so the
+    /// grid states the documented contract and the pipeline is measured against
+    /// it. Writing an alias used to switch the other two spellings off in both
+    /// the analyzer and the emitter (#714 review): `compile check` passed and
+    /// the emitted C# named a class that is not emitted anywhere.
+    /// </para>
     /// </summary>
-    private static readonly (string Axis, bool Imported, string Call)[] Spellings =
+    private static IEnumerable<string> Qualifiers(string modulePath, string? alias)
+    {
+        if (alias is not null)
+            yield return alias;
+        yield return modulePath.Split('.')[^1];
+        yield return modulePath;
+    }
+
+    /// <summary>The import forms, each with the alias it writes (null for
+    /// none).</summary>
+    private static readonly (string Axis, string? Alias)[] ImportForms =
     [
-        ("same-module-bare", false, "Risky"),
-        ("imported-bare", true, "Risky"),
-        ("imported-short-qualified", true, "Lib.Risky"),
-        ("imported-path-qualified", true, "Rq.Lib.Risky"),
+        ("plain-import", null),
+        ("aliased-import", "Vendor"),
     ];
 
     private static readonly string[] Hosts = ["function-body", "projection-handler"];
 
+    /// <summary>
+    /// The call spellings each layout admits. A same-module callee has no
+    /// qualified spelling to write — its qualifier appears only after the
+    /// lowering rewrites it — so that layout carries the bare call alone. An
+    /// imported callee carries the bare call plus every qualifier that names its
+    /// import, so a new import form crosses every host and both callee kinds
+    /// with no cell added by hand.
+    /// </summary>
+    private static IEnumerable<(string Layout, string Spelling, string Call)> Layouts()
+    {
+        yield return ("same-module", "bare", "Risky");
+        foreach (var (axis, alias) in ImportForms)
+        {
+            yield return (axis, "bare", "Risky");
+            foreach (var qualifier in Qualifiers(CalleeModulePath, alias))
+                yield return (axis, qualifier, $"{qualifier}.Risky");
+        }
+    }
+
     public static IEnumerable<object[]> Cells()
     {
         foreach (var rejects in new[] { true, false })
-            foreach (var (axis, _, _) in Spellings)
+            foreach (var (layout, spelling, _) in Layouts())
                 foreach (var host in Hosts)
-                    yield return [rejects ? "rejecting-callee" : "total-callee", axis, host];
+                    yield return
+                        [rejects ? "rejecting-callee" : "total-callee", layout, spelling, host];
     }
 
     private static (IReadOnlyList<ModuleDecl> Modules, IReadOnlyList<string> Paths) Program(
-        bool rejects, string spelling, string host)
+        bool rejects, string layout, string spelling, string host)
     {
-        var (_, imported, call) = Spellings.Single(s => s.Axis == spelling);
-        if (!imported)
+        var call = Layouts().Single(l => l.Layout == layout && l.Spelling == spelling).Call;
+        if (layout == "same-module")
         {
             var single = $"""
                 module Rq.App
@@ -161,8 +198,9 @@ public class QualifiedRejectingCallE2ETests
             return ([TrulicParser.Parse(single)], ["App.trulic"]);
         }
 
+        var alias = ImportForms.Single(f => f.Axis == layout).Alias;
         var lib = $"""
-            module Rq.Lib
+            module {CalleeModulePath}
 
             {ErrorDecl}
 
@@ -171,7 +209,7 @@ public class QualifiedRejectingCallE2ETests
         var app = $"""
             module Rq.App
 
-            import Rq.Lib
+            import {CalleeModulePath}{(alias is null ? "" : " as " + alias)}
 
             {Host(host, call)}
             """;
@@ -180,10 +218,11 @@ public class QualifiedRejectingCallE2ETests
 
     [Theory]
     [MemberData(nameof(Cells))]
-    public void EveryCallSpelling_EmitsCompilableCSharp(string callee, string spelling, string host)
+    public void EveryCallSpelling_EmitsCompilableCSharp(
+        string callee, string layout, string spelling, string host)
     {
-        var (modules, paths) = Program(callee == "rejecting-callee", spelling, host);
-        Compile(modules, paths, $"{callee}/{spelling}/{host}");
+        var (modules, paths) = Program(callee == "rejecting-callee", layout, spelling, host);
+        Compile(modules, paths, $"{callee}/{layout}/{spelling}/{host}");
     }
 
     // -----------------------------------------------------------------
@@ -502,26 +541,25 @@ public class QualifiedRejectingCallE2ETests
     // WHICH error declaration — the channel-identity grid.
     //
     // The emitted C# spells an error type unqualified, so the name alone is not
-    // an identity: two modules may each declare `error E`, and handing one's
-    // value into the other's channel is CS1503. What decides it is the
-    // DECLARING MODULE of the type each side names, resolved in that side's own
-    // scope.
+    // an identity. Two modules may each declare `error E`. Handing one's value
+    // into the other's channel is CS1503. What decides it is the DECLARING
+    // MODULE of the type each side names, resolved in that side's own scope.
     //
     // Both the ANALYSIS and the EMIT answer are cells here, and the two must
-    // agree: a foreign channel has no compiling form in either direction, so
+    // agree. A foreign channel has no compiling form in either direction. So
     // `compile check` refuses it (#714) and the emitter declines the
     // propagation. The grid used to assert a clean analysis as a PREMISE, which
-    // pinned the missing refusal; it now asserts the refusal itself.
+    // pinned the missing refusal. It now asserts the refusal itself.
     //
     // The two directions are one `import` line apart. A name-collision test
-    // cannot separate them: the first three cells all have two visible domains
-    // called `E` and all three must propagate.
+    // cannot separate them. The first three cells all have two visible domains
+    // called `E`, and all three must propagate.
     //
-    // The axis is the ROUTE each side takes to its declaration — declared here,
+    // The axis is the ROUTE each side takes to its declaration: declared here,
     // selectively imported, imported unfiltered, imported under an alias, or
-    // imported by a third module — crossed with the HOST (a function body, a
-    // projection handler), which is where the type checker asks the question
-    // twice.
+    // imported by a third module. It is crossed with the HOST — a function body
+    // or a projection handler — which is where the type checker asks the
+    // question twice.
     // -----------------------------------------------------------------
 
     /// <summary>The error neither the caller nor the callee declares: both
@@ -1326,7 +1364,7 @@ public class QualifiedRejectingCallE2ETests
     [Fact]
     public void TheImportQualifiedRejection_FlowsOutOfAFunctionBody()
     {
-        var (modules, paths) = Program(rejects: true, "imported-path-qualified", "function-body");
+        var (modules, paths) = Program(rejects: true, "plain-import", "Rq.Lib", "function-body");
         var assembly = Load(modules, paths, "rejection out of a function body");
 
         var bump = Function(assembly, "Rq.App", "AppFunctions", "Bump");
@@ -1342,7 +1380,7 @@ public class QualifiedRejectingCallE2ETests
     [Fact]
     public void TheImportQualifiedRejection_FlowsOutOfAProjectionHandler()
     {
-        var (modules, paths) = Program(rejects: true, "imported-path-qualified", "projection-handler");
+        var (modules, paths) = Program(rejects: true, "plain-import", "Rq.Lib", "projection-handler");
         var assembly = Load(modules, paths, "rejection out of a projection handler");
 
         var projection = Type(assembly, "Rq.App.CounterProjection");
@@ -1368,7 +1406,7 @@ public class QualifiedRejectingCallE2ETests
     [Fact]
     public void AQualifiedCallToATotalCallee_KeepsItsValueUnwrapped()
     {
-        var (modules, paths) = Program(rejects: false, "imported-path-qualified", "function-body");
+        var (modules, paths) = Program(rejects: false, "plain-import", "Rq.Lib", "function-body");
         var assembly = Load(modules, paths, "qualified call to a total callee");
 
         var bump = Function(assembly, "Rq.App", "AppFunctions", "Bump");

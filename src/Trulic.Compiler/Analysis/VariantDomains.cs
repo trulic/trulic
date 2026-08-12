@@ -103,29 +103,22 @@ internal sealed class VariantDomainIndex
 
 /// <summary>
 /// The module prefixes a qualified reference may carry inside one module, each
-/// mapped to the module it BINDS. Three families, and they do NOT all
-/// correspond to a <c>SymbolTable</c> spelling:
+/// mapped to the module it BINDS. Two families:
 /// <list type="bullet">
-///   <item>An import's ALIAS — <c>import.Alias</c>, or the last path segment
-///   when none is written, so the IMPLICIT alias a plain
-///   <c>import Probe.Lib</c> creates (<c>Lib</c>) is a spelling like any other.
-///   This is the one family <c>SymbolTable.ImportFrom</c> also binds; it
-///   computes the same <c>Alias ?? last segment</c> and registers
-///   <c>{alias}.{member}</c> as a qualified TYPE name.</item>
-///   <item>An import's full MODULE PATH (<c>Gamma.Other</c>). The symbol table
-///   does not bind this at all — <c>AddImportedTypes</c> registers under the
-///   alias only, so <c>ResolveType("Gamma.Other.Ev")</c> is null.</item>
+///   <item>Every spelling that names an IMPORT, from
+///   <see cref="QualifiersOf"/> — the <c>as</c> alias when one is written, the
+///   module path's last segment, and the full dotted path.
+///   <c>SymbolTable.ImportFrom</c> registers exactly this list, so the two
+///   cannot bind different sets.</item>
 ///   <item>The module's OWN name, for its own declarations. The symbol table
-///   has no counterpart either; <c>Register</c> binds bare names.</item>
+///   has no counterpart here; <c>Register</c> binds bare names.</item>
 /// </list>
-/// The last two are deliberately wider than the table, and the reason they are
-/// safe is that they are wider in SYNTAX only, never in VISIBILITY: a prefix
-/// here is a MODULE reference rather than a type spelling (the emitter has
-/// accepted a module path in that position since #624), and every family runs
-/// through the same member filter, so a name the import hides is bound by none
-/// of them. <c>ImportBindingsAgreementTests</c> pins each family against the
-/// table — agreement where it exists, and both asymmetries as decisions on the
-/// record.
+/// That one asymmetry is deliberate, and it is wider in SYNTAX only, never in
+/// VISIBILITY. A prefix here is a MODULE reference rather than a type spelling
+/// (the emitter has accepted a module path in that position since #624). Every
+/// family runs through the same member filter, so a name the import hides is
+/// bound by none of them. <c>ImportBindingsAgreementTests</c> pins each family
+/// against the table.
 /// <para>
 /// This exists because a prefix and the owner it qualifies must be resolved as
 /// a PAIR. Validating the prefix as a STRING and then resolving the owner name
@@ -154,6 +147,42 @@ internal sealed class ImportBindings
     private ImportBindings(Dictionary<(string Prefix, string Member), string> byQualifiedName)
     {
         _declaringModuleByQualifiedName = byQualifiedName;
+    }
+
+    /// <summary>
+    /// The QUALIFIERS one import binds, in the order
+    /// <c>docs/language-reference.md</c> §"Qualified names" lists them: the
+    /// <c>as</c> alias when one is written, the module path's last segment, and
+    /// the full dotted path. Distinct, because a single-segment path and an
+    /// absent alias both collapse two spellings onto one.
+    /// <para>
+    /// AN ALIAS ADDS A SPELLING. It does not replace the other two. Every
+    /// consumer that maps a written prefix to an import reads this one list, so
+    /// the analyzer and the emitter cannot bind different sets. They did: the
+    /// symbol table registered the alias alone, so <c>Lib.Risky(n)</c> under
+    /// <c>import Rq.Lib as Vendor</c> carried no rejection obligation and
+    /// `compile check` passed, while the emitter left the qualifier as written
+    /// and named a namespace member that is never emitted (#714 review).
+    /// </para>
+    /// </summary>
+    internal static IReadOnlyList<string> QualifiersOf(ImportDecl import)
+    {
+        if (import is null) throw new ArgumentNullException(nameof(import));
+
+        var qualifiers = new List<string>(3);
+        void Add(string? spelling)
+        {
+            if (!string.IsNullOrEmpty(spelling)
+                && !qualifiers.Contains(spelling!, StringComparer.Ordinal))
+            {
+                qualifiers.Add(spelling!);
+            }
+        }
+
+        Add(import.Alias);
+        Add(LastSegment(import.ModulePath));
+        Add(import.ModulePath);
+        return qualifiers;
     }
 
     internal static ImportBindings For(
@@ -192,13 +221,8 @@ internal sealed class ImportBindings
                 var nameFilter = import.TypeList.Count > 0
                     ? new HashSet<string>(import.TypeList, StringComparer.Ordinal)
                     : null;
-                BindMembers(import.ModulePath, imported, nameFilter);
-                // The alias SymbolTable.ImportFrom binds: the written one, or
-                // the module path's last segment when none is written.
-                var alias = string.IsNullOrEmpty(import.Alias)
-                    ? LastSegment(import.ModulePath)
-                    : import.Alias!;
-                BindMembers(alias, imported, nameFilter);
+                foreach (var qualifier in QualifiersOf(import))
+                    BindMembers(qualifier, imported, nameFilter);
             }
         }
 

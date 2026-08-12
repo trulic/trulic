@@ -430,8 +430,9 @@ public class UfcsRewriterTests
     /// </para>
     /// </summary>
     [Theory]
-    // The prefix binds the module that declares `Ev`: path, explicit alias, and
-    // the IMPLICIT alias a plain import creates all qualify.
+    // The prefix binds the module that declares `Ev`. All three spellings of the
+    // import qualify — the `as` alias, the module path's last segment, and the
+    // full path — whether or not an alias is written.
     [InlineData("import Alpha.Lib as L", "L.Ev.Started", "Ev.Variants.Started")]
     [InlineData("import Alpha.Lib", "Alpha.Lib.Ev.Started", "Ev.Variants.Started")]
     [InlineData("import Alpha.Lib", "Lib.Ev.Started", "Ev.Variants.Started")]
@@ -442,9 +443,12 @@ public class UfcsRewriterTests
     // Visible, but NOT the declaring module: the consuming module's own name
     // over a union it does not declare is a false claim, so it is left verbatim.
     [InlineData("import Alpha.Lib", "Beta.App.Ev.Started", "Beta.App.Ev.Started")]
-    // An explicit alias bound to a DIFFERENT module than the one declaring the
-    // union does not qualify either — the alias is spellable, the claim is not.
-    [InlineData("import Alpha.Lib as L", "Lib.Ev.Started", "Lib.Ev.Started")]
+    // An `as` alias ADDS a spelling; it does not replace the module path's last
+    // segment, which still names the same import (§"Qualified names"). Left
+    // verbatim, this pattern passed `compile check` and emitted C# that does
+    // not compile — CS9135, measured (#714 review).
+    [InlineData("import Alpha.Lib as L", "Lib.Ev.Started", "Ev.Variants.Started")]
+    [InlineData("import Alpha.Lib as L", "Alpha.Lib.Ev.Started", "Ev.Variants.Started")]
     public void VariantPattern_IsQualified_OnlyThroughAPrefixBindingTheOwner(
         string importLine, string pattern, string expected)
     {
