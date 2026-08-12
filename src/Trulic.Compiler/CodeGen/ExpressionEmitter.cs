@@ -434,12 +434,12 @@ public static class ExpressionEmitter
         _variantFactories = null;
         _variantCalls = null;
         _ambiguousBareVariantNames = null;
-        _collidingDomainNames = null;
         _importedTypesByQualifier = null;
         _calleeCapabilities = null;
         _enclosingCapabilities = null;
         _calleeParams = null;
         _visibleRejects = null;
+        _emittingDomains = null;
         _calleeParamsFromBuild = null;
         _aliasBases = null;
     }
@@ -520,29 +520,46 @@ public static class ExpressionEmitter
     private static IReadOnlyDictionary<string, IReadOnlyList<Ast.ParamDecl>>? _calleeParams;
 
     /// <summary>
+    /// An error channel: the type as EMITTED, and the module that declared it.
+    /// <para>
+    /// The emitted spelling is unqualified, so it is a name and not an identity
+    /// — two modules may each declare <c>error E</c>, and those are different
+    /// C# types that cannot carry each other's values. The declaring module is
+    /// what separates them (<c>VariantDomain.DeclaringModule</c>, the same
+    /// identity the variant owner uses).
+    /// </para>
+    /// </summary>
+    private readonly record struct ErrorChannel(string TypeName, string? DeclaringModule);
+
+    /// <summary>
     /// What each callable in <see cref="_calleeParams"/>' scope REJECTS with,
     /// keyed by the same name and won by the same first declaration — the
-    /// companion <see cref="BuildCalleeParams"/> builds beside it (#634 review).
-    /// A total callee has no entry.
+    /// companion <see cref="BuildCalleeParams(IEnumerable{ValueTuple{Ast.AstNode, Ast.ModuleDecl}}, Ast.ModuleDecl, IReadOnlyList{Ast.ModuleDecl}, IReadOnlyDictionary{string, Ast.ModuleDecl})"/>
+    /// builds beside it. A total callee has no entry.
     /// <para>
-    /// The rejection map the emitters thread through <see cref="EmitBlock"/> is
-    /// keyed by bare name across the whole PROJECT, so it answers for whichever
-    /// module declared that name first — including one the emitting module
-    /// never imports. Reading it for a call that resolves elsewhere is two
-    /// indexes built over different scopes disagreeing, and it wrapped a
-    /// TOTAL callee's value in the rejection dance (CS1061). A QUALIFIED
-    /// target is answered here instead, where "visible" means the one thing it
-    /// means for argument coercion and capability threading.
+    /// Each channel is resolved in the CALLEE'S OWN scope, which is the only
+    /// scope that can name it: imports are not transitive, so a library
+    /// rejecting with a type it imported names something the consumer never
+    /// sees. Resolving it in the caller's scope answers for whatever that scope
+    /// happens to call <c>E</c>, and handing one module's error into another's
+    /// channel is CS1503 on a program <c>compile check</c> accepts.
     /// </para>
     /// <para>
-    /// The bare spelling deliberately still reads the project-wide map (#704).
-    /// Moving it too would change what existing programs emit, which is a
-    /// semantics change on a shared registry rather than a fix to this emit
-    /// path.
+    /// The bare spelling reads the project-wide map instead (#704). Moving it
+    /// too would change what existing programs emit, which is a semantics
+    /// change on a shared registry rather than a fix to this emit path.
     /// </para>
     /// </summary>
     [System.ThreadStatic]
-    private static Dictionary<string, string>? _visibleRejects;
+    private static Dictionary<string, ErrorChannel>? _visibleRejects;
+
+    /// <summary>
+    /// The variant domains the EMITTING module can name, honouring selective
+    /// imports — the scope its own <c>rejects</c> clause resolves in, and the
+    /// caller's half of the channel comparison.
+    /// </summary>
+    [System.ThreadStatic]
+    private static Analysis.VariantDomainIndex? _emittingDomains;
 
     /// <summary>
     /// The parameter map <see cref="BuildCalleeParams"/> last produced, so
@@ -566,29 +583,100 @@ public static class ExpressionEmitter
             _visibleRejects = null;
     }
 
-    /// <summary>Builds the callee parameter registry from every function in
+    /// <summary>
+    /// Builds the callee parameter registry from every function in
     /// <paramref name="scope"/> (the module first, then its imports),
-    /// first-declaration-wins — and the rejects companion from the same
-    /// sequence in the same order, so the two can never describe different
-    /// scopes.</summary>
+    /// first-declaration-wins.
+    /// <para>
+    /// Without the declaring modules there is no rejects companion, so a
+    /// qualified target declines. A caller that has the owners should use the
+    /// overload that keeps them.
+    /// </para>
+    /// </summary>
     public static IReadOnlyDictionary<string, IReadOnlyList<Ast.ParamDecl>> BuildCalleeParams(
         IEnumerable<Ast.FunctionDecl> scope)
     {
         var map = new Dictionary<string, IReadOnlyList<Ast.ParamDecl>>(StringComparer.Ordinal);
-        var rejects = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var fn in scope)
         {
-            if (map.ContainsKey(fn.Name))
+            if (!map.ContainsKey(fn.Name))
+                map[fn.Name] = fn.Params;
+        }
+        _visibleRejects = null;
+        _emittingDomains = null;
+        _calleeParamsFromBuild = map;
+        return map;
+    }
+
+    /// <summary>
+    /// The same registry, plus the error channel each callable rejects with —
+    /// built from one walk of <paramref name="scope"/>, so the two can never
+    /// describe different scopes.
+    /// <para>
+    /// The owner rides along because a <c>rejects</c> clause resolves in the
+    /// module that WROTE it. Each callee's channel is therefore looked up in
+    /// its own module's domain index, and the emitting module's index answers
+    /// for the caller's; comparing the two declaring modules is what tells a
+    /// shared spelling from a shared type.
+    /// </para>
+    /// </summary>
+    public static IReadOnlyDictionary<string, IReadOnlyList<Ast.ParamDecl>> BuildCalleeParams(
+        IEnumerable<(Ast.AstNode Decl, Ast.ModuleDecl Owner)> scope,
+        Ast.ModuleDecl emittingModule,
+        IReadOnlyList<Ast.ModuleDecl>? allModules,
+        IReadOnlyDictionary<string, Ast.ModuleDecl>? moduleLookup)
+    {
+        var map = new Dictionary<string, IReadOnlyList<Ast.ParamDecl>>(StringComparer.Ordinal);
+        var rejects = new Dictionary<string, ErrorChannel>(StringComparer.Ordinal);
+        var domainsByModule = new Dictionary<string, Analysis.VariantDomainIndex>(StringComparer.Ordinal);
+
+        Analysis.VariantDomainIndex DomainsOf(Ast.ModuleDecl module)
+        {
+            if (!domainsByModule.TryGetValue(module.Name, out var index))
+            {
+                index = Analysis.VariantDomains.BuildIndex(module, allModules, moduleLookup);
+                domainsByModule[module.Name] = index;
+            }
+            return index;
+        }
+
+        foreach (var (decl, owner) in scope)
+        {
+            if (decl is not Ast.FunctionDecl fn || map.ContainsKey(fn.Name))
                 continue;
             map[fn.Name] = fn.Params;
             // The extern-aware reader, so a declared fault contract counts
             // exactly as the emitters count it.
             if (Analysis.ExternContracts.GetEffectiveRejects(fn) is { } declared)
-                rejects[fn.Name] = CommonEmitter.ResolveType(declared);
+            {
+                var typeName = CommonEmitter.ResolveType(declared);
+                rejects[fn.Name] = new ErrorChannel(
+                    typeName, ErrorDomainOf(DomainsOf(owner), typeName)?.DeclaringModule);
+            }
         }
+
         _visibleRejects = rejects;
+        _emittingDomains = DomainsOf(emittingModule);
         _calleeParamsFromBuild = map;
         return map;
+    }
+
+    /// <summary>
+    /// The ERROR domain <paramref name="typeName"/> names in
+    /// <paramref name="index"/>, preferring one over a same-named union: a union
+    /// is not an error channel, so it cannot be what a <c>rejects</c> clause
+    /// means. Falls back to the index's own first-wins lookup, which is the
+    /// right answer whenever only one domain carries the name.
+    /// </summary>
+    private static Analysis.VariantDomain? ErrorDomainOf(
+        Analysis.VariantDomainIndex index, string typeName)
+    {
+        foreach (var domain in index.Domains)
+        {
+            if (domain.IsError && string.Equals(domain.Name, typeName, StringComparison.Ordinal))
+                return domain;
+        }
+        return index.DomainOf(typeName);
     }
 
     /// <summary>
@@ -659,56 +747,7 @@ public static class ExpressionEmitter
         var index = Analysis.VariantDomains.BuildIndex(scope);
         SetVariantFactories(BuildVariantFactories(index));
         _variantCalls = Analysis.VariantConstructionAnalyzer.BuildCallResolver(scope);
-        _collidingDomainNames = CollidingDomainNames(index);
         return index;
-    }
-
-    /// <summary>
-    /// Domain names that TWO different declarations answer to in this emit's
-    /// visible scope — two modules each declaring <c>error E</c> (#634 review
-    /// round 4).
-    /// <para>
-    /// Such a name is not an identity. The emitted C# spells an error type
-    /// unqualified, and every registry that answers "what does this callee
-    /// reject" is keyed by that spelling, so <c>Cx.Lib.E</c> and
-    /// <c>Cx.App.E</c> compare equal and the caller's
-    /// <c>Result.Error&lt;T, E&gt;</c> took the callee's value: CS1503 on a
-    /// program <c>compile check</c> accepts. Since the two are different C#
-    /// types, no propagation is correct — a caller cannot carry a foreign error
-    /// type — so the collision declines rather than choosing.
-    /// </para>
-    /// <para>
-    /// This is coarser than the question deserves. The precise one — WHICH
-    /// declaration this callee's <c>rejects</c> names — needs the callee's
-    /// declaring module, and the emitter is handed functions without their
-    /// owners. Name-keyed indexes answering a provenance question is the #691
-    /// family; declining on the collision is the conservative branch here,
-    /// because the propagation is what a decline costs and the program had
-    /// none before.
-    /// </para>
-    /// </summary>
-    [System.ThreadStatic]
-    private static HashSet<string>? _collidingDomainNames;
-
-    /// <summary>Names carried by two visible domains the variant owner does not
-    /// consider the SAME declared type. <c>VariantDomain.SameAs</c> is that
-    /// owner's answer, so identity is decided in one place.</summary>
-    private static HashSet<string> CollidingDomainNames(Analysis.VariantDomainIndex index)
-    {
-        var colliding = new HashSet<string>(StringComparer.Ordinal);
-        var domains = index.Domains;
-        for (var i = 0; i < domains.Count; i++)
-        {
-            for (var j = i + 1; j < domains.Count; j++)
-            {
-                if (!domains[i].SameAs(domains[j])
-                    && string.Equals(domains[i].Name, domains[j].Name, StringComparison.Ordinal))
-                {
-                    colliding.Add(domains[i].Name);
-                }
-            }
-        }
-        return colliding;
     }
 
     /// <summary>
@@ -1313,77 +1352,88 @@ public static class ExpressionEmitter
         var calleeName = RejectingCalleeName(call);
         if (calleeName is null)
             return false;
-        return CalleeRejects(call.Target, calleeName, rejectingFunctions) == currentErrorType;
+        return CarriesTheCallersChannel(call.Target, calleeName, currentErrorType, rejectingFunctions);
     }
 
     /// <summary>
-    /// What the resolved callee rejects with, or <c>null</c> for a total one.
+    /// Whether the callee's rejection can travel the caller's channel — the same
+    /// declared error type, not merely the same emitted spelling.
     /// <para>
-    /// A QUALIFIED target is answered by <see cref="_visibleRejects"/> — the
-    /// scope that call actually resolves in. The project-wide map answers for
-    /// whichever module declared the name first, so an imported TOTAL callee
-    /// beside a same-named rejecting function in a module nobody imports came
-    /// back "rejects" and had its value wrapped (CS1061). A BARE target keeps
-    /// the project-wide map: narrowing it there would change what already-
-    /// shipping programs emit, which is not this emit path's call to make.
+    /// A QUALIFIED target is answered by <see cref="_visibleRejects"/>, where
+    /// each channel was resolved in its own callee's scope, against the emitting
+    /// module's index for the caller's. Two modules may each declare
+    /// <c>error E</c>: the spellings match and the types do not, and splicing
+    /// one into the other is CS1503. Equally, an unrelated import declaring the
+    /// name changes nothing — the two sides still resolve to one declaration, so
+    /// the propagation stands.
+    /// </para>
+    /// <para>
+    /// Either side unresolved is a decline. A module the emit was not given
+    /// cannot be identified, and a wrong propagation costs a compile error while
+    /// a missing one costs the wrapper this call did not have before.
+    /// </para>
+    /// <para>
+    /// A BARE target keeps the project-wide map (#704): narrowing it there would
+    /// change what already-shipping programs emit, which is not this emit path's
+    /// call to make.
     /// </para>
     /// </summary>
-    private static string? CalleeRejects(
-        AstNode target, string calleeName, IReadOnlyDictionary<string, string> rejectingFunctions)
+    private static bool CarriesTheCallersChannel(
+        AstNode target, string calleeName, string currentErrorType,
+        IReadOnlyDictionary<string, string> rejectingFunctions)
     {
-        if (target is QualifiedIdentifierExpr)
+        if (target is not QualifiedIdentifierExpr)
         {
-            if (_visibleRejects is null || !_visibleRejects.TryGetValue(calleeName, out var visible))
-                return null;
-            // The emitted name is not an identity when two visible declarations
-            // answer to it; see `_collidingDomainNames`.
-            return _collidingDomainNames is not null && _collidingDomainNames.Contains(visible)
-                ? null
-                : visible;
+            return rejectingFunctions.TryGetValue(calleeName, out var projectWide)
+                   && projectWide == currentErrorType;
         }
-        return rejectingFunctions.TryGetValue(calleeName, out var projectWide) ? projectWide : null;
+
+        if (_visibleRejects is null || !_visibleRejects.TryGetValue(calleeName, out var callee))
+            return false;
+        if (callee.TypeName != currentErrorType)
+            return false;
+
+        var callerOwner = _emittingDomains is null
+            ? null
+            : ErrorDomainOf(_emittingDomains, currentErrorType)?.DeclaringModule;
+        return callee.DeclaringModule is not null
+               && callerOwner is not null
+               && string.Equals(callee.DeclaringModule, callerOwner, StringComparison.Ordinal);
     }
 
     /// <summary>
     /// The function a call names, for the rejection-propagation lookup — or
     /// <c>null</c> when the call does not resolve to one (#634).
     /// <para>
-    /// A qualified target is not the exception here, it is the common case.
+    /// A qualified target is the common case, not the exception:
     /// <c>UfcsRewriter</c> qualifies every imported callee into its emitted
     /// functions class, and a same-module callee too when the host is not a
-    /// function body (a projection handler, a transition, a check). A gate on
-    /// the node kind therefore skipped the propagation for calls that only ever
-    /// reach emit qualified. Those spliced a <c>Result&lt;T,E&gt;</c> where the
-    /// unwrapped value belongs, which does not compile.
+    /// function body (a projection handler, a transition, a check).
     /// </para>
     /// <para>
-    /// The name alone never settles it, because the propagation map is keyed by
-    /// bare name across the whole PROJECT. Three other constructs wear the same
-    /// syntax, and each one a same-named rejecting function anywhere in the
-    /// project used to capture:
-    /// <list type="bullet">
-    ///   <item>an INTRINSIC — <c>Bytes.FromHex("00ff")</c> beside a rejecting
-    ///   <c>FromHex</c> emitted <c>.IsError</c> against a <c>byte[]</c>;</item>
-    ///   <item>a variant CONSTRUCTION — <c>Status.Ready(1)</c> parses exactly
-    ///   like a call;</item>
-    ///   <item>an alias CONSTRUCTOR — <c>Quantity(5)</c> over
-    ///   <c>type Quantity: Integer</c> emitted <c>.IsError</c> against the alias
-    ///   wrapper (CS1955).</item>
-    /// </list>
+    /// The name alone cannot settle it, because the propagation map is keyed by
+    /// bare name across the whole PROJECT and three other constructs wear call
+    /// syntax — an INTRINSIC (<c>Bytes.FromHex("00ff")</c>), a variant
+    /// CONSTRUCTION (<c>Status.Ready(1)</c>), an alias CONSTRUCTOR
+    /// (<c>Quantity(5)</c> over <c>type Quantity: Integer</c>). Each would be
+    /// claimed by a same-named rejecting function anywhere in the project, and
+    /// wrapping any of them emits <c>.IsError</c> against a value that has no
+    /// such member.
+    /// </para>
+    /// <para>
     /// So the name must resolve to a FUNCTION the emitting module can see:
     /// <see cref="IsIntrinsicallyLowered"/> and the variant owner rule the
-    /// construct out, and the callee registry — the module's own functions plus
+    /// constructs out, and the callee registry — the module's own functions plus
     /// its imports, the same registry <see cref="EmitCall"/> coerces arguments
-    /// through — must know the name. Every decline costs only the propagation
-    /// this call did not get before, which is the conservative branch.
+    /// through — must know the name. A decline costs only the propagation
+    /// wrapper, which is the conservative direction.
     /// </para>
     /// <para>
     /// One asymmetry, deliberate: with no callee registry set (an emitter test
     /// calling <see cref="EmitBlock"/> directly) a BARE name is still taken, and
-    /// a qualified one is not. A bare name in a rejecting body is the historical
-    /// case and has no other resolution available; a qualified name has nothing
-    /// to resolve it against, and guessing there is what this method exists to
-    /// stop.
+    /// a qualified one is not. A bare name in a rejecting body has no other
+    /// resolution available; a qualified name has nothing to resolve it
+    /// against, and guessing there is what this method exists to stop.
     /// </para>
     /// </summary>
     private static string? RejectingCalleeName(CallExpr call)
@@ -1580,16 +1630,15 @@ public static class ExpressionEmitter
     };
 
     /// <summary>How one compile-time constructor lowers: the argument count it
-    /// requires (<c>null</c> accepts any, keeping the pre-table behaviour of the
-    /// <c>Bytes</c> forms) and the emitted C# built from the already-emitted
-    /// arguments.</summary>
+    /// requires (<c>null</c> accepts any, which is what the <c>Bytes</c> forms
+    /// want) and the emitted C# built from the already-emitted arguments.</summary>
     private sealed record IntrinsicConstructor(int? Arity, Func<IReadOnlyList<string>, string> Lower);
 
     /// <summary>
     /// The compile-time constructors, keyed by the exact two-segment target that
     /// names each one — the ONE table both <see cref="EmitCall"/> and
     /// <see cref="IsIntrinsicallyLowered"/> read, so "is this call an intrinsic"
-    /// has a single answer (#634 review round 3).
+    /// has a single answer (#634).
     /// <para>
     /// Keyed by the whole pair, never by the head. A head test says
     /// <c>Bytes.Anything(…)</c> is an intrinsic on the strength of its first
@@ -1645,7 +1694,7 @@ public static class ExpressionEmitter
 
     /// <summary>
     /// Whether <see cref="EmitCall"/> lowers this call through an intrinsic rule
-    /// rather than as a call to a declared function (#634 review).
+    /// rather than as a call to a declared function (#634).
     /// <para>
     /// Both halves answer from what the lowering actually does, never from the
     /// shape of the name. A constructor is looked up by its whole two-segment

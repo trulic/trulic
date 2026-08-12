@@ -187,7 +187,7 @@ public class QualifiedRejectingCallE2ETests
     }
 
     // -----------------------------------------------------------------
-    // What the target DENOTES — the second grid (#634 review).
+    // What the target DENOTES — the second grid (#634).
     //
     // The propagation map is keyed by bare name across the whole project, so a
     // name test alone claims every construct that wears call syntax. This grid
@@ -407,7 +407,7 @@ public class QualifiedRejectingCallE2ETests
 
     // -----------------------------------------------------------------
     // The callee is a real function, and TOTAL, but its bare name is also a
-    // rejecting function's in a module this one never imports (#634 review).
+    // rejecting function's in a module this one never imports (#634).
     //
     // The rejection map the emitters thread in is keyed by bare name across the
     // PROJECT, so it answers for the foreign declaration. A qualified target now
@@ -499,86 +499,250 @@ public class QualifiedRejectingCallE2ETests
     }
 
     // -----------------------------------------------------------------
-    // Two modules, two `error E`, one propagation (#634 review round 4).
+    // WHICH error declaration — the channel-identity grid.
     //
-    // Both registries that answer "what does this callee reject" are keyed by
-    // the EMITTED type name, which carries no namespace. Two modules may each
-    // declare `error E`, and the caller's `Result.Error<T, E>` then took the
-    // CALLEE's error value — `Cx.Lib.E` handed into a `Cx.App.E` parameter.
+    // The emitted C# spells an error type unqualified, so the name alone is not
+    // an identity: two modules may each declare `error E`, and handing one's
+    // value into the other's channel is CS1503 on a program `compile check`
+    // accepts. What decides it is the DECLARING MODULE of the type each side
+    // names, resolved in that side's own scope.
     //
-    // There is no correct emit for this program: the two error types are
-    // different C# types, so the callee's rejection cannot travel the caller's
-    // channel at all. The propagation must decline, which is what the program
-    // got before this branch. Pinned in both directions, so a Trulic-level
-    // refusal (the analyzer accepts it today) fails here and is re-classified
-    // rather than absorbed.
+    // Both directions are cells here, and they are one `import` line apart.
+    // A name-collision test cannot separate them: the first three cells all
+    // have two visible domains called `E` and all three must propagate.
     // -----------------------------------------------------------------
 
-    [Fact]
-    public void TwoModulesDeclaringTheSameErrorName_DoNotPropagateIntoEachOther()
+    private const string NoiseSource = """
+        module Cx.Noise
+
+        /// An unrelated failure that happens to share the name.
+        error E {
+          Oops(Msg: String)
+        }
+
+        /// A shape the app actually uses.
+        shape Marker {
+          Tag: String
+        }
+        """;
+
+    /// <summary>The union-shaped noise module: a domain named <c>E</c> that
+    /// could never be an error channel at all.</summary>
+    private const string NoiseUnionSource = """
+        module Cx.Noise
+
+        /// An unrelated union that happens to share the name.
+        union E {
+          Oops
+        }
+
+        /// A shape the app actually uses.
+        shape Marker {
+          Tag: String
+        }
+        """;
+
+    /// <summary>The app owns its error, its rejecting function and the
+    /// projection that calls it: one channel throughout, whatever else is in
+    /// scope.</summary>
+    private static string LocalChannelApp(string importLine) => $$"""
+        module Cx.App
+        {{importLine}}
+        /// The app's own failure.
+        error E {
+          Bad(Why: String)
+        }
+
+        /// Events the ledger folds.
+        union Ev {
+          Tick(N: Integer)
+        }
+
+        /// Refuses negatives.
+        pure Risky(n: Integer): Integer
+          rejects E
+          verify "doubles a non-negative number" {
+            (2) == 4
+            (-1) rejects E.Bad
+          }
+        {
+          if (n < 0) {
+            reject E.Bad("negative");
+          }
+          return n * 2;
+        }
+
+        /// The folded total.
+        shape Ledger {
+          Total: Integer
+        }
+
+        projection Ledger handles Ev rejects E {
+          init {
+            Total: 0,
+          }
+
+          when Tick(evt) {
+            let d = Risky(evt.N);
+            return state with { Total: state.Total + d };
+          }
+
+          verify "adds a doubled tick" {
+            [
+              Ev.Tick { N: 2 },
+            ] is { Total: 4 }
+          }
+        }
+        """;
+
+    public sealed record ChannelCell(
+        string Id,
+        IReadOnlyList<string> Sources,
+        IReadOnlyList<string> Paths,
+        bool Propagates,
+        IReadOnlyList<string> Roslyn,
+        string Why);
+
+    private static IEnumerable<ChannelCell> ChannelCells()
     {
-        var modules = new[] { """
-            module Cx.Lib
+        yield return new ChannelCell("same-channel/no-other-module",
+            [LocalChannelApp("")], ["App.trulic"], true, [],
+            "one module, one E: the caller and the callee name the same declaration");
 
-            /// A failure.
-            error E {
-              Bad(Why: String)
-            }
+        yield return new ChannelCell("same-channel/an-import-declares-the-name",
+            [NoiseSource, LocalChannelApp("\nimport Cx.Noise { Marker }\n")],
+            ["Noise.trulic", "App.trulic"], true, [],
+            "the import selects Marker only, so Cx.Noise.E is not even nameable here — "
+            + "and the call is between two declarations that ARE the same either way");
 
-            /// Refuses negatives.
-            pure Risky(n: Integer): Integer
-              rejects E
-              verify "doubles a non-negative number" {
-                (2) == 4
-                (-1) rejects E.Bad
-              }
-            {
-              if (n < 0) {
-                reject E.Bad("negative");
-              }
-              return n * 2;
-            }
-            """, """
-            module Cx.App
+        yield return new ChannelCell("same-channel/an-import-declares-a-union-of-the-name",
+            [NoiseUnionSource, LocalChannelApp("\nimport Cx.Noise { Marker }\n")],
+            ["Noise.trulic", "App.trulic"], true, [],
+            "a union can never be an error channel, so its name cannot bear on this at all");
 
-            import Cx.Lib { Risky }
+        yield return new ChannelCell("foreign-channel/two-modules-declare-the-name",
+            ["""
+                module Cx.Lib
 
-            /// A different failure that shares the name.
-            error E {
-              Bad(Why: String)
-            }
+                /// A failure.
+                error E {
+                  Bad(Why: String)
+                }
 
-            /// Adds one to a doubled number.
-            pure Bump(n: Integer): Integer
-              rejects E
-              verify "bumps a non-negative number" {
-                (2) == 5
-              }
-            {
-              let safe = Lib.Risky(n);
-              return safe + 1;
-            }
-            """ }.Select(TrulicParser.Parse).ToList();
+                /// Refuses negatives.
+                pure Risky(n: Integer): Integer
+                  rejects E
+                  verify "doubles a non-negative number" {
+                    (2) == 4
+                    (-1) rejects E.Bad
+                  }
+                {
+                  if (n < 0) {
+                    reject E.Bad("negative");
+                  }
+                  return n * 2;
+                }
+                """, """
+                module Cx.App
+
+                import Cx.Lib { Risky }
+
+                /// A different failure that shares the name.
+                error E {
+                  Bad(Why: String)
+                }
+
+                /// Adds one to a doubled number.
+                pure Bump(n: Integer): Integer
+                  rejects E
+                  verify "bumps a non-negative number" {
+                    (2) == 5
+                  }
+                {
+                  let safe = Lib.Risky(n);
+                  return safe + 1;
+                }
+                """],
+            ["Lib.trulic", "App.trulic"], false, ["CS0019"],
+            "Cx.Lib.E cannot travel a Cx.App.E channel; no propagation is correct, so the "
+            + "declined shape (`safe` meets `+ 1` as a Result) is what the program keeps");
+
+        yield return new ChannelCell("foreign-channel/the-callee-imports-its-error",
+            ["""
+                module Cx.Mid
+
+                /// The error the library actually rejects with.
+                error E {
+                  Bad(Why: String)
+                }
+                """, """
+                module Cx.Lib
+
+                import Cx.Mid { E }
+
+                /// Refuses negatives.
+                pure Risky(n: Integer): Integer
+                  rejects E
+                  verify "doubles a non-negative number" {
+                    (2) == 4
+                    (-1) rejects E.Bad
+                  }
+                {
+                  if (n < 0) {
+                    reject E.Bad("negative");
+                  }
+                  return n * 2;
+                }
+                """, """
+                module Cx.App
+
+                import Cx.Lib { Risky }
+
+                /// The app's own failure, sharing the name with Cx.Mid.E.
+                error E {
+                  Bad(Why: String)
+                }
+
+                /// Adds one to a doubled number.
+                pure Bump(n: Integer): Integer
+                  rejects E
+                  verify "bumps a non-negative number" {
+                    (2) == 5
+                  }
+                {
+                  let safe = Lib.Risky(n);
+                  return safe + 1;
+                }
+                """],
+            ["Mid.trulic", "Lib.trulic", "App.trulic"], false, ["CS0019"],
+            "the callee's channel is Cx.Mid.E, which the caller's scope never sees — imports "
+            + "are not transitive, so only the CALLEE's scope can name what it rejects with");
+    }
+
+    public static IEnumerable<object[]> ChannelCellIds() =>
+        ChannelCells().Select(c => new object[] { c.Id });
+
+    [Theory]
+    [MemberData(nameof(ChannelCellIds))]
+    public void ThePropagationFollowsTheErrorDeclaration_NotItsName(string id)
+    {
+        var cell = ChannelCells().Single(c => c.Id == id);
+        var modules = cell.Sources.Select(TrulicParser.Parse).ToList();
 
         var analysis = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == Trulic.Compiler.Diagnostics.DiagnosticSeverity.Error)
             .ToList();
         Assert.True(analysis.Count == 0,
-            "The premise is that `compile check` accepts this program; analysis reported:\n"
+            $"{id}: the premise is that `compile check` accepts this program; analysis reported:\n"
             + string.Join(Environment.NewLine, analysis.Select(d => $"  {d.Code}: {d.Message}")));
 
-        var emitted = CodeGenPipeline.EmitProject(modules, ["Lib.trulic", "App.trulic"], config: null).ToList();
-
-        var propagated = emitted
-            .Where(e => e.SourceText.Contains("__trulic_r", StringComparison.Ordinal))
-            .Select(e => e.HintName)
-            .ToList();
-        Assert.True(propagated.Count == 0,
-            "The rejection propagated between two DIFFERENT error types that share the emitted "
-            + $"name `E`; it appears in: {string.Join(", ", propagated)}");
+        var emitted = CodeGenPipeline.EmitProject(modules, cell.Paths, config: null).ToList();
+        var propagated = emitted.Any(e => e.SourceText.Contains("__trulic_r", StringComparison.Ordinal));
+        Assert.True(propagated == cell.Propagates,
+            $"{id}: expected the propagation to {(cell.Propagates ? "fire" : "decline")} — {cell.Why}");
 
         var compilation = CSharpCompilation.Create(
-            "ForeignErrorType_" + Guid.NewGuid().ToString("N"),
+            "ErrorChannel_" + Guid.NewGuid().ToString("N"),
             emitted.Select(e => CSharpSyntaxTree.ParseText(e.SourceText, path: e.HintName)),
             RoslynReferences.Shared,
             new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
@@ -588,11 +752,40 @@ public class QualifiedRejectingCallE2ETests
             .OrderBy(code => code, StringComparer.Ordinal)
             .ToList();
 
-        // CS0019 is the declined shape: `safe` stays a Result and meets `+ 1`.
-        // The program has no compiling form — a caller cannot carry a foreign
-        // error type — so this pins the decline, not an endorsement. If Trulic
-        // grows a diagnostic for it, the analysis premise above fails first.
-        Assert.Equal(["CS0019"], roslyn);
+        // Both directions. A declining cell has no compiling form — a caller
+        // cannot carry a foreign error type — so its ids are pinned rather than
+        // endorsed; a Trulic-level refusal would trip the analysis premise above
+        // first, and this line second.
+        Assert.Equal(cell.Roslyn.OrderBy(code => code, StringComparer.Ordinal).ToList(), roslyn);
+    }
+
+    /// <summary>
+    /// The propagating half of the grid, executed: the fold must both carry a
+    /// rejection out and keep folding when there is none. Compiling only shows
+    /// the shape typechecks, not that the right channel was used.
+    /// </summary>
+    [Fact]
+    public void ALocalChannel_FoldsAndRejects_WithAnUnrelatedImportInScope()
+    {
+        var modules = new[] { NoiseSource, LocalChannelApp("\nimport Cx.Noise { Marker }\n") }
+            .Select(TrulicParser.Parse).ToList();
+        var assembly = Load(modules, ["Noise.trulic", "App.trulic"],
+            "a local error channel with an unrelated same-named import in scope");
+
+        var projection = Type(assembly, "Cx.App.LedgerProjection");
+        var apply = projection.GetMethod("Apply", BindingFlags.Public | BindingFlags.Static)!;
+        var initial = projection.GetProperty("Initial", BindingFlags.Public | BindingFlags.Static)!
+            .GetValue(null);
+        var tick = Type(assembly, "Cx.App.Ev")
+            .GetMethod("Tick", BindingFlags.Public | BindingFlags.Static)!;
+
+        var accepted = apply.Invoke(null, [initial, tick.Invoke(null, [3L])])!;
+        Assert.True((bool)Member(accepted, "IsOk"));
+        Assert.Equal(6L, Member(Member(accepted, "Value"), "Total"));
+
+        var rejected = apply.Invoke(null, [initial, tick.Invoke(null, [-1L])])!;
+        Assert.True((bool)Member(rejected, "IsError"));
+        Assert.Equal("negative", Member(Member(rejected, "Error"), "Why"));
     }
 
     // -----------------------------------------------------------------

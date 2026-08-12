@@ -65,13 +65,21 @@ public class CalleeRejectsRegistryTests : IDisposable
             new Dictionary<string, string>(StringComparer.Ordinal) { ["Risky"] = "E" });
     }
 
-    private static IEnumerable<FunctionDecl> VisibleFunctions() =>
-        Module.Declarations.OfType<FunctionDecl>();
+    /// <summary>The scope as the emitter hands it over: every visible
+    /// declaration WITH the module that declared it, because a callee's
+    /// `rejects` clause resolves in its own module's scope.</summary>
+    private static IReadOnlyDictionary<string, IReadOnlyList<ParamDecl>> BuildFromScope()
+    {
+        var module = Module;
+        return ExpressionEmitter.BuildCalleeParams(
+            module.Declarations.Select(decl => ((AstNode)decl, module)),
+            module, [module], null);
+    }
 
     [Fact]
     public void ABuiltParameterMap_CarriesTheRejectsCompanion_AndPropagates()
     {
-        ExpressionEmitter.SetCalleeParams(ExpressionEmitter.BuildCalleeParams(VisibleFunctions()));
+        ExpressionEmitter.SetCalleeParams(BuildFromScope());
 
         Assert.Contains(PropagationTemp, EmitCallerBody(), StringComparison.Ordinal);
     }
@@ -82,7 +90,7 @@ public class CalleeRejectsRegistryTests : IDisposable
         // Build first, so a companion EXISTS to go stale — without this the
         // decline would happen for the trivial reason that nothing was ever
         // built, and the test could not tell the pairing from its absence.
-        ExpressionEmitter.SetCalleeParams(ExpressionEmitter.BuildCalleeParams(VisibleFunctions()));
+        ExpressionEmitter.SetCalleeParams(BuildFromScope());
         Assert.Contains(PropagationTemp, EmitCallerBody(), StringComparison.Ordinal);
 
         var risky = Module.Declarations.OfType<FunctionDecl>().Single(f => f.Name == "Risky");
