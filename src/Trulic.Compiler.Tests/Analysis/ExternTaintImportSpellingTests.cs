@@ -93,4 +93,78 @@ public class ExternTaintImportSpellingTests
             + "import, so the taint gate must see the edge — a missing edge is a missed "
             + "TRULIC3013 and a docs flag that reads clean");
     }
+
+    private const string ExternAlpha = """
+        extern module Alpha.Lib
+
+        /// Hashes a value on the host.
+        extern Sha(text: String): String
+        """;
+
+    private const string PlainBeta = """
+        module Beta.Lib
+
+        /// Doubles a number.
+        pure Twice(n: Integer): Integer
+          verify "doubles" {
+            (2) == 4
+          }
+        {
+          return n * 2;
+        }
+        """;
+
+    /// <summary>
+    /// TWO imports answer to one prefix. Every import contributes its module
+    /// path's last segment, so <c>Alpha.Lib</c> and <c>Beta.Lib as W</c> both
+    /// answer to <c>Lib</c>, and the prefix alone cannot say which is meant.
+    /// The callee's SHORT NAME is what separates them, exactly as the symbol
+    /// table separates them when it registers <c>Lib.Sha</c>.
+    /// <para>
+    /// Keyed by prefix alone and taking the last writer, the second import
+    /// evicts the first and the edge disappears — a missed TRULIC3013 and a
+    /// false <c>reachesExtern</c>, and the answer moves with the ORDER the
+    /// imports are written. Both orders are cells here for that reason.
+    /// </para>
+    /// </summary>
+    [Theory]
+    [InlineData("extern-first", "import Alpha.Lib\nimport Beta.Lib as W")]
+    [InlineData("extern-second", "import Beta.Lib as W\nimport Alpha.Lib")]
+    public void ASharedPrefix_ResolvesByTheCalleesShortName(string order, string importLines)
+    {
+        var modules = new List<ModuleDecl>
+        {
+            TrulicParser.Parse(ExternAlpha),
+            TrulicParser.Parse(PlainBeta),
+            TrulicParser.Parse($$"""
+                module Sp.App
+
+                {{importLines}}
+
+                /// Reaches the extern through a prefix two imports claim.
+                pure Use(t: String): String
+                  rejects ExternFault
+                  verify "hashes" {
+                    ("a") == "a"
+                  }
+                {
+                  return Lib.Sha(t);
+                }
+                """),
+        };
+
+        var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToList();
+        Assert.True(errors.Count == 0,
+            $"{order}: expected a clean analysis, got:\n"
+            + string.Join("\n", errors.Select(d => $"  {d.Code}: {d.Message}")));
+
+        var taint = ExternTaintAnalyzer.Analyze(modules);
+
+        Assert.True(taint.ReachesExtern("Sp.App.Use"),
+            $"{order}: only Alpha.Lib declares `Sha`, so `Lib.Sha` names it whichever import "
+            + "is written first — a prefix-keyed map that takes the last writer loses the "
+            + "edge, and the taint gate stops firing");
+    }
 }

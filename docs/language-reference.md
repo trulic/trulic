@@ -152,8 +152,8 @@ An `as` alias does not remove the ambiguity. An alias **adds** a spelling; the
 module path's last segment and the full path keep naming the same import. So
 `import Finance.Common.Rates as R` still binds `Rates`, and a field named `Rates`
 still collides. Shadowing is judged on the head alone. So rename the field, or
-write a spelling whose head is not bound: the alias (`R.Bracket.Low`) and the
-full path (`Finance.Common.Rates.Bracket.Low`) both work.
+write a spelling whose head is not bound. The alias (`R.Bracket.Low`) works, and
+so does the full path (`Finance.Common.Rates.Bracket.Low`).
 
 ### Emit namespace
 

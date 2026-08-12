@@ -78,7 +78,7 @@ public sealed class CallGraph
 
     private readonly record struct ModuleImports(
         HashSet<string> Modules,
-        Dictionary<string, string> Aliases);
+        Dictionary<string, List<string>> Aliases);
 
     /// <summary>Whether the given FQN is an <c>extern</c> declaration node.</summary>
     public bool IsExtern(string fqn) => _externNodes.Contains(fqn);
@@ -94,7 +94,7 @@ public sealed class CallGraph
     {
         var imports = _importsByModule.TryGetValue(callerModule, out var mi)
             ? mi
-            : new ModuleImports(new HashSet<string>(StringComparer.Ordinal), new Dictionary<string, string>(StringComparer.Ordinal));
+            : new ModuleImports(new HashSet<string>(StringComparer.Ordinal), new Dictionary<string, List<string>>(StringComparer.Ordinal));
         var resolved = ResolveCallee(qualifier, shortName, callerModule, imports.Modules, imports.Aliases, _byShortName);
         return resolved is not null && Edges.ContainsKey(resolved) ? resolved : null;
     }
@@ -185,18 +185,23 @@ public sealed class CallGraph
                 module.Imports.Select(i => i.ModulePath),
                 StringComparer.Ordinal);
 
-            // Every spelling that names an import, from the one owner. This map
-            // must be OVER-approximate: the graph's consumers turn a missing
-            // edge into a missing refusal — TRULIC2038 for recursion, TRULIC3013
-            // for extern taint, and the `reachesExtern` flag the docs carry — so
-            // a spelling the graph cannot see is a gate that does not fire.
-            // Treating an `as` alias as REPLACING the last segment lost exactly
-            // that: `Lib.Sha(t)` under `import Sp.Lib as Vendor` reached an
-            // extern with no edge and no TRULIC3013.
-            var importAliases = new Dictionary<string, string>(StringComparer.Ordinal);
+            // Every spelling that names an import, from the one owner, mapped to
+            // EVERY import it can name — `Alpha.Lib` and `Beta.Lib as W` both
+            // answer to `Lib`, so one writer per key would answer for whichever
+            // import came last. `ExternTaintImportSpellingTests` covers both the
+            // spellings and the shared prefix.
+            var importAliases = new Dictionary<string, List<string>>(StringComparer.Ordinal);
             foreach (var imp in module.Imports)
                 foreach (var qualifier in ImportBindings.QualifiersOf(imp))
-                    importAliases[qualifier] = imp.ModulePath;
+                {
+                    if (!importAliases.TryGetValue(qualifier, out var claimed))
+                    {
+                        claimed = new List<string>(1);
+                        importAliases[qualifier] = claimed;
+                    }
+                    if (!claimed.Contains(imp.ModulePath, StringComparer.Ordinal))
+                        claimed.Add(imp.ModulePath);
+                }
             importsByModule[module.Name] = new ModuleImports(importedModules, importAliases);
 
             foreach (var func in module.Declarations.OfType<FunctionDecl>())
@@ -249,7 +254,7 @@ public sealed class CallGraph
         string callerQualified,
         string callerModule,
         HashSet<string> importedModules,
-        Dictionary<string, string> importAliases,
+        Dictionary<string, List<string>> importAliases,
         Dictionary<string, List<string>> byShortName,
         Dictionary<string, HashSet<string>> graph,
         Dictionary<string, HashSet<string>> bodyGraph)
@@ -321,7 +326,7 @@ public sealed class CallGraph
         string callerQualified,
         string callerModule,
         HashSet<string> importedModules,
-        Dictionary<string, string> importAliases,
+        Dictionary<string, List<string>> importAliases,
         Dictionary<string, List<string>> typeByShortName,
         Dictionary<string, HashSet<string>> graph)
     {
@@ -351,7 +356,7 @@ public sealed class CallGraph
         string typeName,
         string callerModule,
         HashSet<string> importedModules,
-        Dictionary<string, string> importAliases,
+        Dictionary<string, List<string>> importAliases,
         Dictionary<string, List<string>> typeByShortName)
     {
         if (!typeByShortName.TryGetValue(typeName, out var owners) || owners.Count == 0)
@@ -359,12 +364,22 @@ public sealed class CallGraph
 
         if (qualifier is not null)
         {
-            // Resolve the qualifier to a concrete module (alias → module, or a
-            // direct module path / the caller's own module), then require that
-            // module to actually declare the constrained type.
-            string? module = importAliases.TryGetValue(qualifier, out var aliased) ? aliased
-                : (importedModules.Contains(qualifier) || string.Equals(qualifier, callerModule, StringComparison.Ordinal)) ? qualifier
-                : null;
+            // Resolve the qualifier to a concrete module, then require that
+            // module to actually declare the constrained type. Where several
+            // imports claim the prefix, the declaring one is the answer — the
+            // same short-name separation the callee resolver makes.
+            if (importAliases.TryGetValue(qualifier, out var claimed))
+            {
+                foreach (var candidate in claimed)
+                    if (owners.Contains(candidate))
+                        return candidate;
+                return null;
+            }
+
+            var module = importedModules.Contains(qualifier)
+                || string.Equals(qualifier, callerModule, StringComparison.Ordinal)
+                    ? qualifier
+                    : null;
             return module is not null && owners.Contains(module) ? module : null;
         }
 
@@ -434,7 +449,7 @@ public sealed class CallGraph
         string callerQualified,
         string callerModule,
         HashSet<string> importedModules,
-        Dictionary<string, string> importAliases,
+        Dictionary<string, List<string>> importAliases,
         Dictionary<string, List<string>> byShortName,
         Dictionary<string, HashSet<string>> graph,
         Dictionary<string, HashSet<string>>? alsoInto)
@@ -461,14 +476,28 @@ public sealed class CallGraph
         string shortName,
         string callerModule,
         HashSet<string> importedModules,
-        Dictionary<string, string> importAliases,
+        Dictionary<string, List<string>> importAliases,
         Dictionary<string, List<string>> byShortName)
     {
         if (qualifier is not null)
         {
-            // Aliased import: qualifier is the alias, resolve to underlying module.
-            if (importAliases.TryGetValue(qualifier, out var aliased))
-                return aliased + "." + shortName;
+            // A prefix names one or more imports. Where several claim it, the
+            // callee's SHORT NAME separates them — the same thing that lets
+            // `SymbolTable.ImportFrom` register `Lib.Sha` for exactly one of
+            // them. Taking a writer without asking would answer for whichever
+            // import happened to be written last.
+            if (importAliases.TryGetValue(qualifier, out var claimed))
+            {
+                if (claimed.Count == 1)
+                    return claimed[0] + "." + shortName;
+                byShortName.TryGetValue(shortName, out var declaring);
+                foreach (var candidate in claimed)
+                    if (declaring is not null && declaring.Contains(candidate))
+                        return candidate + "." + shortName;
+                // None declares it: name the first claimant and let the caller's
+                // node lookup drop it, as an unresolvable qualifier always was.
+                return claimed[0] + "." + shortName;
+            }
 
             // Direct module path (e.g. `Test.B.F()`).
             if (importedModules.Contains(qualifier) || string.Equals(qualifier, callerModule, StringComparison.Ordinal))
