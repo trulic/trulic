@@ -31,7 +31,10 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// shape is also nested inside ITSELF. That crossing is what catches a
 /// non-nesting production: <c>with</c> and unary each read their operand one
 /// level TIGHTER than themselves, so the parentheses around a nested one are
-/// load-bearing.
+/// load-bearing. The positions themselves answer to the AST:
+/// <see cref="EveryShape_OffersAPositionForEachSlotThatHoldsAnExpression"/>
+/// reads each shape's edges off its node type, so a position the grid never had
+/// — the <c>with</c> base — fails the gate rather than staying absent.
 /// </para>
 /// <para>
 /// Each cell asserts two independent things. Neither restates the precedence
@@ -329,7 +332,7 @@ public class FormatterPrecedenceGridTests
     /// <summary>
     /// A shape the grammar reaches in some positions only. The reason is
     /// asserted in both directions by
-    /// <see cref="ConfinedShapes_ReachExactlyTheirNamedPositions"/>: the named
+    /// <see cref="EveryShape_ReachesEveryPosition_OrIsRecordedAsConfined"/>: the named
     /// positions must hold the shape, and every other position must refuse it.
     /// </summary>
     private static readonly ReadOnlyDictionary<string, (string Reason, string[] Positions)> ConfinedShapes =
@@ -392,7 +395,7 @@ public class FormatterPrecedenceGridTests
     /// shape fails here rather than staying uncrossed.
     /// </summary>
     [Fact]
-    public void ConfinedShapes_ReachExactlyTheirNamedPositions()
+    public void EveryShape_ReachesEveryPosition_OrIsRecordedAsConfined()
     {
         var positions = AllPositions();
 
@@ -413,11 +416,115 @@ public class FormatterPrecedenceGridTests
                 continue;
             }
 
-            Assert.Equal(
-                confined.Positions.OrderBy(n => n, StringComparer.Ordinal).ToArray(),
-                reached.OrderBy(n => n, StringComparer.Ordinal).ToArray());
+            var expected = confined.Positions.OrderBy(n => n, StringComparer.Ordinal).ToArray();
+            var actual = reached.OrderBy(n => n, StringComparer.Ordinal).ToArray();
+            Assert.True(expected.SequenceEqual(actual, StringComparer.Ordinal),
+                $"{shape} is recorded as confined because {confined.Reason}. It reaches "
+                + string.Join(", ", actual) + ", and the record says "
+                + string.Join(", ", expected) + ".");
         }
     }
+
+    /// <summary>
+    /// Slots of a named shape that no nested shape reaches, because the grammar
+    /// fixes what the slot holds. Each entry gives the reason, and
+    /// <see cref="EveryShape_OffersAPositionForEachSlotThatHoldsAnExpression"/>
+    /// asserts the reason is still true — a slot that starts accepting a shape
+    /// stops being an excuse.
+    /// </summary>
+    private static readonly ReadOnlyDictionary<string, string> SlotsTheGrammarFixes =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["TableExpr.InputVars"] = "a table's inputs are the names its rows bind, thus the parser "
+                + "reads identifiers there and nothing else",
+            ["RoundedDivisionExpr.Increment"] = "the parser reads a positive numeric literal after `by`, "
+                + "and rejects every other form at the token",
+        }.AsReadOnly();
+
+    /// <summary>
+    /// Each named shape must offer a position for each of its own slots. The
+    /// slots come from the AST type's edges, so a slot added later is uncovered
+    /// until the grid names it — the position list cannot silently lose one
+    /// either, which is how the <c>with</c> base stayed uncrossed.
+    /// </summary>
+    [Fact]
+    public void EveryShape_OffersAPositionForEachSlotThatHoldsAnExpression()
+    {
+        var instances = ShapeSpellings().Values.SelectMany(s => s.Instances).ToList();
+
+        foreach (var (shape, spelling) in ShapeSpellings())
+        {
+            var type = typeof(AstNode).Assembly.GetTypes()
+                .Single(t => !t.IsAbstract && typeof(AstNode).IsAssignableFrom(t)
+                             && string.Equals(t.Name, shape, StringComparison.Ordinal));
+
+            var reached = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var position in spelling.Positions)
+                foreach (var instance in instances)
+                    reached.UnionWith(SlotsReached(position.Template, instance, type));
+
+            foreach (var slot in AstNodeSlots(type))
+            {
+                var qualified = $"{shape}.{slot}";
+                if (SlotsTheGrammarFixes.TryGetValue(qualified, out var reason))
+                {
+                    Assert.False(reached.Contains(slot),
+                        $"{qualified} is excused because {reason}, and a cell now nests a shape there. "
+                        + "Remove the entry.");
+                    continue;
+                }
+
+                Assert.True(reached.Contains(slot),
+                    $"No position of {shape} nests a shape in {qualified}, so nothing the printer does "
+                    + "with that slot is crossed. Add the position, or excuse the slot in "
+                    + nameof(SlotsTheGrammarFixes) + " with the reason the grammar fixes what it holds.");
+            }
+        }
+    }
+
+    /// <summary>The slots of <paramref name="host"/> that a cell built from
+    /// <paramref name="template"/> puts <paramref name="instance"/> in.</summary>
+    private static IEnumerable<string> SlotsReached(string template, string instance, Type host)
+    {
+        var source = Express(template, instance);
+        if (source is null)
+            yield break;
+        var wanted = Dump(ReferenceTree(instance));
+        var cell = ParseOrNull(source);
+        if (cell is null)
+            yield break;
+
+        foreach (var node in FormatterCorpus.Walk(cell))
+        {
+            if (node.GetType() != host || string.Equals(Dump(node), wanted, StringComparison.Ordinal))
+                continue;
+            foreach (var slot in AstNodeSlots(host))
+            {
+                var value = host.GetProperty(slot)!.GetValue(node);
+                var subtrees = value is AstNode child ? [child]
+                    : value is System.Collections.IEnumerable items
+                        ? items.OfType<AstNode>().ToArray()
+                        : Array.Empty<AstNode>();
+                if (subtrees.SelectMany(FormatterCorpus.Walk)
+                    .Any(n => string.Equals(Dump(n), wanted, StringComparison.Ordinal)))
+                {
+                    yield return slot;
+                }
+            }
+        }
+    }
+
+    /// <summary>An AST type's edges: the properties that hold a node, or a
+    /// collection of them.</summary>
+    private static IEnumerable<string> AstNodeSlots(Type type) =>
+        type.GetProperties(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+            .Where(p => p.GetIndexParameters().Length == 0)
+            .Where(p => typeof(AstNode).IsAssignableFrom(p.PropertyType)
+                        || (p.PropertyType.IsGenericType
+                            && p.PropertyType.GetGenericArguments().Length == 1
+                            && typeof(AstNode).IsAssignableFrom(p.PropertyType.GetGenericArguments()[0])))
+            .Select(p => p.Name)
+            .OrderBy(name => name, StringComparer.Ordinal);
 
     /// <summary>
     /// A shape nested inside ITSELF. A production that reads its own operand at
@@ -501,7 +608,7 @@ public class FormatterPrecedenceGridTests
     /// parenthesized, so the parser drops the parentheses and the cell's tree is
     /// the nesting the position names. Where that text has no parse, the bare
     /// instance is offered instead, and a crossing neither spelling expresses is
-    /// a confined shape — <see cref="ConfinedShapes_ReachExactlyTheirNamedPositions"/>
+    /// a confined shape — <see cref="EveryShape_ReachesEveryPosition_OrIsRecordedAsConfined"/>
     /// asserts which.
     /// </summary>
     private static IEnumerable<(string Group, string Source)> Cells(IReadOnlyList<string> operators)
