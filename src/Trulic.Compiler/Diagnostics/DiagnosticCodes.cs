@@ -1113,6 +1113,35 @@ public static class DiagnosticCodes
     /// </summary>
     public const string NonExhaustiveValueMatch = "TRULIC2102";
 
+    /// <summary>
+    /// A transition rejects a type that RESOLVES to something other than a
+    /// declared <c>error</c> — a <c>union</c>, a <c>shape</c>, an
+    /// <c>entity</c>, or a refined alias. The block's helpers share one typed
+    /// channel <c>Result&lt;Self, U&gt;</c> (TRULIC2056) whose fallback is
+    /// <c>U.InvalidState</c>, and the compiler injects that variant only into
+    /// an <c>error</c> declaration, so every other kind emits C# that does not
+    /// compile (CS0117).
+    /// <para>
+    /// A GENERIC union is the same break twice over. Nothing supplies its type
+    /// arguments — a rejection target carries none
+    /// (<c>Bad&lt;Integer&gt;.Other</c> does not parse), a nullary variant has
+    /// no payload to infer them from, and the host declaration's own type
+    /// parameters do not bind the union's, so a NON-generic host breaks too.
+    /// The emitter could only spell the bare name and produce the CS0305 that
+    /// #628 fixed for the declaring type. An <c>error</c> cannot carry type
+    /// parameters (pinned by
+    /// <c>CheckHostScopeTests.OnlyShapesEntitiesAndUnions_CarryTypeParameters</c>),
+    /// so requiring one closes the generic case as well.
+    /// </para>
+    /// <para>
+    /// The sibling of <see cref="BuiltInTransitionRejectionType"/>, which keeps
+    /// the built-in types (<c>ExternFault</c>) it already names. An UNRESOLVED
+    /// target is not reported here: the symbol table is not guaranteed to see
+    /// every import, so a positive claim on it could fire on legal code.
+    /// </para>
+    /// </summary>
+    public const string NonErrorTransitionRejectionType = "TRULIC2103";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";

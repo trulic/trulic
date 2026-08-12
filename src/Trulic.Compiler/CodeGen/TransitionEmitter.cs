@@ -72,17 +72,28 @@ public static class TransitionEmitter
     /// refuses a local that shares a name with the method's own type
     /// parameter (CS0412). A claimed type parameter therefore moves behind
     /// the reserved <c>__</c> prefix, which the lexer refuses in a Trulic
-    /// identifier. The locals are <c>self</c>, the entry parameters and the
-    /// capability parameters. An arm binder cannot reach this set, because
+    /// identifier. An arm binder cannot reach this set, because
     /// <c>MatchBindingShadowRenamer</c> claims the declaring type's
     /// parameters for a transition entry.
     /// </para>
     /// <para>
+    /// Only an ENTRY PARAMETER can claim a name. The set below also holds
+    /// <c>self</c> and the capability references, but a type parameter lexes
+    /// as <c>TokenKind.TypeIdentifier</c> and starts with an upper-case
+    /// letter, while both of those are lower-case. Those two members are
+    /// unreachable, and are kept so the set stays the whole claim if a name
+    /// ever changes case.
+    /// </para>
+    /// <para>
     /// The map is the one source for every mention of a type parameter. The
-    /// mentions are the method's type parameter list, the self type in both
-    /// <c>Result</c> arguments and each entry parameter type.
-    /// <c>CheckHostScopeTests</c> crosses a claimed name with a parameter
-    /// that the same type parameter types.
+    /// entry method spells the DECLARING TYPE in four positions: the return
+    /// type, the <c>self</c> parameter, each <c>Result.Ok</c> and each
+    /// <c>Result.Error</c>. It also spells the type parameters in its own
+    /// parameter list and in each entry parameter type. The error union is
+    /// none of these. It is the SECOND <c>Result</c> argument, and TRULIC2103
+    /// keeps it free of type parameters. <c>CheckHostScopeTests</c> crosses a
+    /// claimed name with an entry parameter that the same type parameter
+    /// types.
     /// </para>
     /// </summary>
     private static Dictionary<string, string> RenamedTypeParams(

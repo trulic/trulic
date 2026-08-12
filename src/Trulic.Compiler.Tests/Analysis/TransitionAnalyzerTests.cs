@@ -1157,6 +1157,180 @@ public class TransitionAnalyzerTests
         Assert.Contains("ExternFault", hit.Message);
     }
 
+    // -----------------------------------------------------------------
+    // TRULIC2103 (#628 review): the rejection channel must be a declared
+    // `error`. The emitter writes `Result<Self, U>` and `U.InvalidState`,
+    // and only an `error` receives the injected fallback.
+    // -----------------------------------------------------------------
+
+    /// <summary>
+    /// What a rejection target can RESOLVE to, with the emitted break each
+    /// kind produced before this rule. Only <c>error</c> is a legal channel.
+    /// A generic <c>union</c> is the case #628's review found, and it breaks
+    /// on a NON-generic host, which is why the host is not an axis here.
+    /// </summary>
+    public static TheoryData<string, string> NonErrorRejectionTargets()
+    {
+        var data = new TheoryData<string, string>();
+        data.Add("union", "union Bad {\n  Nope(Detail: String)\n  Other\n}");
+        data.Add("generic union", "union Bad<E> {\n  Nope(Detail: E)\n  Other\n}");
+        data.Add("shape", "shape Bad {\n  Other: String\n}");
+        data.Add("entity", "entity Bad {\n  Id: String\n  Other: String\n}");
+        return data;
+    }
+
+    [Theory]
+    [MemberData(nameof(NonErrorRejectionTargets))]
+    public void TransitionRejectingANonErrorDeclaration_ProducesTRULIC2103(
+        string kind, string declaration)
+    {
+        Assert.NotEmpty(kind);
+        var (shape, symbols) = ParseShapeWithUnion($$"""
+            module Test.Trans
+            {{declaration}}
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                    check amount == Total rejects Bad.Other
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var hit = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonErrorTransitionRejectionType);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Contains("Bad", hit.Message, StringComparison.Ordinal);
+        Assert.Contains("Order", hit.Message, StringComparison.Ordinal);
+        Assert.True(hit.Location.Line > 0 && hit.Location.Column > 0);
+    }
+
+    [Fact]
+    public void TransitionRejectingAGenericUnion_OnAGenericHost_ProducesTRULIC2103()
+    {
+        // The host's own type parameters do not bind the union's, so a generic
+        // host does not close `Bad<E>` either. The rule reads the REJECTED
+        // declaration, never the host.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Bad<E> {
+              Nope(Detail: E)
+              Other
+            }
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order<T> {
+              Payload: T
+              Status: Status
+              transitions on Status {
+                Pay(amount: Integer) {
+                  Confirmed => Paid
+                    check amount >= 0 rejects Bad.Other
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        var hit = Assert.Single(diags, d => d.Code == DiagnosticCodes.NonErrorTransitionRejectionType);
+        Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
+        Assert.Contains("Bad", hit.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void TransitionRejectingADeclaredError_NoTRULIC2103()
+    {
+        // The silence half: the only legal channel must stay quiet.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            error OrderError { Bad }
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                    check amount == Total rejects OrderError.Bad
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonErrorTransitionRejectionType);
+    }
+
+    [Fact]
+    public void GenericUnionOutsideTheRejectionChannel_NoTRULIC2103()
+    {
+        // The second silence half: the module DECLARES a generic union and a
+        // field carries it, while the transition rejects an error. The rule
+        // must read the rejection channel, not the module.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Bad<E> {
+              Nope(Detail: E)
+              Other
+            }
+            error OrderError { Bad }
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Total: Decimal
+              Note: Bad<String>
+              Status: Status
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                    check amount == Total rejects OrderError.Bad
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonErrorTransitionRejectionType);
+    }
+
+    [Fact]
+    public void TransitionRejectingAnUnresolvedName_NoTRULIC2103()
+    {
+        // The decline: an unresolved target reports nothing here. The symbol
+        // table is not guaranteed to see every import, so a positive claim
+        // would fire on legal cross-module code. The emitted break for a name
+        // that truly does not exist is tracked separately.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order {
+              Total: Decimal
+              Status: Status
+              transitions on Status {
+                Pay(amount: Decimal) {
+                  Confirmed => Paid
+                    check amount == Total rejects Absent.Other
+                }
+              }
+            }
+            """);
+        var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
+        Assert.DoesNotContain(diags, d => d.Code == DiagnosticCodes.NonErrorTransitionRejectionType);
+    }
+
     [Fact]
     public void BlockErrorType_ModuleQualifiedReject_ResolvesUnionSimpleName()
     {
