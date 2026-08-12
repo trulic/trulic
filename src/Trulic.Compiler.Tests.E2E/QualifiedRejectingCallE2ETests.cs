@@ -512,6 +512,17 @@ public class QualifiedRejectingCallE2ETests
     // have two visible domains called `E` and all three must propagate.
     // -----------------------------------------------------------------
 
+    /// <summary>The error neither the caller nor the callee declares: both
+    /// import it, so the channel's owner is a module outside the call.</summary>
+    private const string SharedErrorSource = """
+        module Cx.Err
+
+        /// The failure both sides speak.
+        error E {
+          Bad(Why: String)
+        }
+        """;
+
     private const string NoiseSource = """
         module Cx.Noise
 
@@ -619,6 +630,109 @@ public class QualifiedRejectingCallE2ETests
             [NoiseUnionSource, LocalChannelApp("\nimport Cx.Noise { Marker }\n")],
             ["Noise.trulic", "App.trulic"], true, [],
             "a union can never be an error channel, so its name cannot bear on this at all");
+
+        // The channel neither side declares. Both name Cx.Err.E, so the
+        // declaring module is a THIRD one — the shape round 5's under-fire
+        // hypothesis lived in, and the one a caller-scope test cannot reach.
+        yield return new ChannelCell("same-channel/both-sides-import-a-third-modules-error",
+            [SharedErrorSource, """
+                module Cx.Lib
+
+                import Cx.Err { E }
+
+                /// Refuses negatives.
+                pure Risky(n: Integer): Integer
+                  rejects E
+                  verify "doubles a non-negative number" {
+                    (2) == 4
+                    (-1) rejects E.Bad
+                  }
+                {
+                  if (n < 0) {
+                    reject E.Bad("negative");
+                  }
+                  return n * 2;
+                }
+                """, """
+                module Cx.App
+
+                import Cx.Err { E }
+                import Cx.Lib { Risky }
+
+                /// Adds one to a doubled number.
+                pure Bump(n: Integer): Integer
+                  rejects E
+                  verify "bumps a non-negative number" {
+                    (2) == 5
+                  }
+                {
+                  let safe = Lib.Risky(n);
+                  return safe + 1;
+                }
+                """],
+            ["Err.trulic", "Lib.trulic", "App.trulic"], true, [],
+            "one declaration in a third module: neither side owns the channel, and both resolve "
+            + "to Cx.Err.E");
+
+        // The same shape one hop longer: the callee's own callee owns nothing
+        // either. A rule reading only the immediate callee's module would still
+        // pass the cell above and fail here.
+        yield return new ChannelCell("same-channel/a-three-module-chain-shares-one-error",
+            [SharedErrorSource, """
+                module Cx.Mid
+
+                import Cx.Err { E }
+
+                /// Refuses negatives.
+                pure Inner(n: Integer): Integer
+                  rejects E
+                  verify "doubles a non-negative number" {
+                    (2) == 4
+                    (-1) rejects E.Bad
+                  }
+                {
+                  if (n < 0) {
+                    reject E.Bad("negative");
+                  }
+                  return n * 2;
+                }
+                """, """
+                module Cx.Lib
+
+                import Cx.Err { E }
+                import Cx.Mid { Inner }
+
+                /// Doubles through the inner function.
+                pure Risky(n: Integer): Integer
+                  rejects E
+                  verify "doubles a non-negative number" {
+                    (2) == 4
+                    (-1) rejects E.Bad
+                  }
+                {
+                  let inner = Mid.Inner(n);
+                  return inner;
+                }
+                """, """
+                module Cx.App
+
+                import Cx.Err { E }
+                import Cx.Lib { Risky }
+
+                /// Adds one to a doubled number.
+                pure Bump(n: Integer): Integer
+                  rejects E
+                  verify "bumps a non-negative number" {
+                    (2) == 5
+                  }
+                {
+                  let safe = Lib.Risky(n);
+                  return safe + 1;
+                }
+                """],
+            ["Err.trulic", "Mid.trulic", "Lib.trulic", "App.trulic"], true, [],
+            "every hop resolves E in its own scope and reaches the same declaration, so the "
+            + "propagation composes along the chain");
 
         yield return new ChannelCell("foreign-channel/two-modules-declare-the-name",
             ["""

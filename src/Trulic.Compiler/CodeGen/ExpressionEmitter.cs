@@ -573,14 +573,23 @@ public static class ExpressionEmitter
 
     /// <summary>Sets (or clears) the callee parameter registry used to coerce
     /// call arguments to the callee's declared parameter types. A map this class
-    /// did not build carries no rejects companion, so a qualified target then
-    /// declines rather than answering from a scope nothing vouches for.</summary>
+    /// did not build carries no channel registries, so a qualified target then
+    /// declines rather than answering from a scope nothing vouches for.
+    /// <para>
+    /// BOTH halves of the channel comparison are dropped together. Leaving the
+    /// emitting module's index behind would make the class doc's claim — that
+    /// the registries can never describe different scopes — true only because
+    /// the reader happens to check the other half first.
+    /// </para>
+    /// </summary>
     public static void SetCalleeParams(
         IReadOnlyDictionary<string, IReadOnlyList<Ast.ParamDecl>>? calleeParams)
     {
         _calleeParams = calleeParams;
-        if (!ReferenceEquals(calleeParams, _calleeParamsFromBuild))
-            _visibleRejects = null;
+        if (ReferenceEquals(calleeParams, _calleeParamsFromBuild))
+            return;
+        _visibleRejects = null;
+        _emittingDomains = null;
     }
 
     /// <summary>
@@ -651,7 +660,7 @@ public static class ExpressionEmitter
             {
                 var typeName = CommonEmitter.ResolveType(declared);
                 rejects[fn.Name] = new ErrorChannel(
-                    typeName, ErrorDomainOf(DomainsOf(owner), typeName)?.DeclaringModule);
+                    typeName, DomainsOf(owner).DomainOf(typeName)?.DeclaringModule);
             }
         }
 
@@ -659,24 +668,6 @@ public static class ExpressionEmitter
         _emittingDomains = DomainsOf(emittingModule);
         _calleeParamsFromBuild = map;
         return map;
-    }
-
-    /// <summary>
-    /// The ERROR domain <paramref name="typeName"/> names in
-    /// <paramref name="index"/>, preferring one over a same-named union: a union
-    /// is not an error channel, so it cannot be what a <c>rejects</c> clause
-    /// means. Falls back to the index's own first-wins lookup, which is the
-    /// right answer whenever only one domain carries the name.
-    /// </summary>
-    private static Analysis.VariantDomain? ErrorDomainOf(
-        Analysis.VariantDomainIndex index, string typeName)
-    {
-        foreach (var domain in index.Domains)
-        {
-            if (domain.IsError && string.Equals(domain.Name, typeName, StringComparison.Ordinal))
-                return domain;
-        }
-        return index.DomainOf(typeName);
     }
 
     /// <summary>
@@ -1393,9 +1384,12 @@ public static class ExpressionEmitter
         if (callee.TypeName != currentErrorType)
             return false;
 
-        var callerOwner = _emittingDomains is null
-            ? null
-            : ErrorDomainOf(_emittingDomains, currentErrorType)?.DeclaringModule;
+        // The index's own first-wins lookup, which is the scope order the type
+        // checker resolves a `rejects` clause by. A second rule here — say,
+        // preferring an error domain over a same-named union — would answer
+        // differently from the analyzer on the programs it refuses, and match it
+        // on every program that compiles.
+        var callerOwner = _emittingDomains?.DomainOf(currentErrorType)?.DeclaringModule;
         return callee.DeclaringModule is not null
                && callerOwner is not null
                && string.Equals(callee.DeclaringModule, callerOwner, StringComparison.Ordinal);
