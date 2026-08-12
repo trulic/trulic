@@ -341,17 +341,56 @@ public class CheckHostScopeTests
             """);
     }
 
+    /// <summary>
+    /// How one entry's parameter list touches a type parameter of the
+    /// declaring type. A parameter NAMES it, so the emitted type parameter
+    /// must move; a parameter is TYPED by it, so the emitted parameter type
+    /// must follow the move; and both together, direct and nested inside
+    /// <c>List&lt;…&gt;</c>. The two name spaces meet only in the last two,
+    /// which is why they are crossed and not enumerated.
+    /// </summary>
+    public static TheoryData<string, string, string, string> EntryParamCells()
+    {
+        var data = new TheoryData<string, string, string, string>();
+        foreach (var (typeParams, param) in new[] { ("<T>", "T"), ("<K, V>", "K"), ("<K, V>", "V") })
+            foreach (var host in new[] { "shape", "entity" })
+                foreach (var touch in new[] { "named", "typed", "named+typed", "named+nested" })
+                    data.Add(typeParams, param, host, touch);
+        return data;
+    }
+
     [Theory]
-    [MemberData(nameof(GenericShapeCells))]
-    public void GenericEntityWithTransitions_EntryParamNamedLikeATypeParam_Compiles(
-        string typeParams, string binder)
+    [MemberData(nameof(EntryParamCells))]
+    public void GenericTransition_EntryParamTouchesATypeParam_Compiles(
+        string typeParams, string param, string host, string touch)
     {
         // The entry's own PARAMETERS are locals of the same generic method,
         // and the shadow renamer never renames them — it renames binders
-        // AGAINST them. So the entry method's type parameters must dodge the
-        // parameter names too, not only the binder names.
-        AssertClean($$"""
-            module Test.HostGenericEntityTransition
+        // AGAINST them. So the emitted type parameter moves off a claimed
+        // name, and every parameter TYPE that spells the same type parameter
+        // moves with it. A parameter type left on the source name names
+        // nothing (CS0246), which is what the `named+…` cells pin.
+        AssertClean(EntryParamSource(typeParams, param, host, touch));
+    }
+
+    private static string EntryParamSource(
+        string typeParams, string param, string host, string touch)
+    {
+        var guard = $"check {param} >= 0 rejects DoorError.Blocked";
+        var (declared, args, arrow) = touch switch
+        {
+            "named" => ($"{param}: Integer", "1", guard),
+            "typed" => ($"item: {param}", "2", "with { Payload: item }"),
+            "named+typed" => ($"{param}: Integer, item: {param}", "1, 2",
+                guard + "\n                    with { Payload: item }"),
+            _ => ($"{param}: Integer, bag: List<{param}>", "1, []",
+                guard + "\n                    with { Bag: bag }"),
+        };
+        var idField = host == "entity" ? "\n              Id: String" : "";
+        var idArg = host == "entity" ? "Id: \"c1\", " : "";
+
+        return $$"""
+            module Test.HostGenericTransitionParams
             union DoorState {
               Open
               Shut
@@ -359,57 +398,24 @@ public class CheckHostScopeTests
             error DoorError {
               Blocked
             }
-            entity Crate{{typeParams}} {
-              Id: String
-              Payload: {{FirstParam(typeParams)}}
+            {{host}} Door{{typeParams}} {{{idField}}
+              Payload: {{param}}
+              Bag: List<{{param}}>
               Status: DoorState
 
               transitions on Status {
                 verify "close" {
-                  Close(Crate { Id: "c1", Payload: 1, Status: DoorState.Open }, 1, "n")
+                  Close(Door { {{idArg}}Payload: 1, Bag: [], Status: DoorState.Open }, {{args}})
                     is { Status: DoorState.Shut }
                 }
 
-                Close({{binder}}: Integer, note: String) {
+                Close({{declared}}) {
                   Open => Shut
-                    check {{binder}} >= 0 rejects DoorError.Blocked
+                    {{arrow}}
                 }
               }
             }
-            """);
-    }
-
-    [Fact]
-    public void GenericShapeTransition_EntryParamTypedByATypeParam_Compiles()
-    {
-        // The other direction of the same name space: an entry parameter whose
-        // TYPE is the declaring type's parameter. The emitted method must
-        // declare that parameter under its source name for `T item` to
-        // resolve, which is why a collision is re-spelled one name at a time
-        // rather than every type parameter being mangled.
-        AssertClean("""
-            module Test.HostGenericTransitionParamType
-            union DoorState {
-              Open
-              Shut
-            }
-            shape Door<T> {
-              Payload: T
-              Status: DoorState
-
-              transitions on Status {
-                verify "close" {
-                  Close(Door { Payload: 1, Status: DoorState.Open }, 2)
-                    is { Status: DoorState.Shut }
-                }
-
-                Close(item: T) {
-                  Open => Shut
-                    with { Payload: item }
-                }
-              }
-            }
-            """);
+            """;
     }
 
     [Fact]
