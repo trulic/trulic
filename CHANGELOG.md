@@ -98,13 +98,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **`compile format` keeps the parentheses around a rounded division** (#440).
-  The formatter gave `a / b rounded HalfUp to 2` the precedence of `*` and `/`.
-  It therefore dropped the parentheses in `(a / b rounded HalfUp to 2) * 2`.
-  It wrote `a / b rounded HalfUp to 2 * 2`, which the parser rejects. The
-  formatter rewrote a legal file into an illegal one. `rounded` is a suffix one
-  level above `*` and `/`. The printer now keeps the parentheses in every
-  multiplicative and unary position. No corpus file was affected.
+- **`compile format` keeps every parenthesis the grammar needs** (#440). The
+  formatter rewrote legal files into illegal ones, or into different programs.
+  Five positions lost their parentheses:
+  - a rounded division in a multiplicative or unary position. The printer gave
+    `a / b rounded HalfUp to 2` the precedence of `*` and `/`. `rounded` is a
+    suffix one level above them.
+  - the base of a `with`. `ParseExpr` accepts one `with` suffix, so `with` does
+    not nest. `(box with { Width: 1 }) with { Height: 2 }` lost its parentheses,
+    and the text no longer parsed.
+  - the operand of a unary. The parser reads that operand with
+    `ParsePostfixExpr`, so unary does not nest either. `-(-a)` printed `--a`.
+  - the target of a call. The printer took no decision there at all, so
+    `(a + b)(1)` printed `a + b(1)`.
+  - the object of a member access over a type-name path. `ParseAtom` reads a
+    type name and every dotted segment after it as one qualified name.
+    `(S.X).A` printed `S.X.A`, which is a qualified name and a different Logic
+    Hash.
+
+  No corpus file was affected at any line width.
 
 - **Declared types propagate through calls, comparisons and `let` bindings, so
   a non-total `match` over one is diagnosed instead of throwing at run time**

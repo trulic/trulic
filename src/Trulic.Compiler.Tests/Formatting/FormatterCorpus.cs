@@ -63,8 +63,8 @@ internal static class FormatterCorpus
     /// <summary>
     /// One parsed node of each AST kind the corpus contains, keyed by the
     /// kind's type name. <see cref="FormatterNodeKindCoverageTests"/> gates that
-    /// this covers every concrete <see cref="AstNode"/> subtype, thus a caller
-    /// that needs a specimen of a kind can take it from here.
+    /// this covers every concrete <see cref="AstNode"/> subtype. A caller that
+    /// needs a specimen of a kind can thus take it from here.
     /// </summary>
     public static IReadOnlyDictionary<string, AstNode> NodesByKind()
     {
@@ -82,9 +82,9 @@ internal static class FormatterCorpus
     }
 
     /// <summary>
-    /// Every node of a tree, the root included. A reflective walk over the
-    /// AST-typed properties, so a node reachable only through a newly added edge
-    /// is seen without teaching the caller the edge.
+    /// Every node of a tree, the root included. This is a reflective walk over
+    /// the AST-typed properties. A node reachable only through a newly added
+    /// edge is thus seen, without teaching the caller the edge.
     /// </summary>
     public static IEnumerable<AstNode> Walk(AstNode root)
     {

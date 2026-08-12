@@ -17,13 +17,14 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// expression or statement kind fails this gate on the day it lands.
 /// </para>
 /// <para>
-/// Presence in the corpus means a PARSE of a fixture builds the node, thus the
-/// formatter is given one. That the builder walks it, and prints it correctly,
-/// is pinned by the per-rule goldens (<see cref="FormatterSnapshotTests"/>) and
-/// the round-trip (<see cref="FormatterCorpusRoundTripTests"/>).
+/// Presence in the corpus means a PARSE of a fixture builds the node. The
+/// formatter is thus given one. The per-rule goldens
+/// (<see cref="FormatterSnapshotTests"/>) and the round-trip
+/// (<see cref="FormatterCorpusRoundTripTests"/>) pin that the builder walks it,
+/// and prints it correctly.
 /// <see cref="NoCorpusOutput_FallsBackToTheUnsupportedNodeMarker"/> covers the
-/// last case. A kind in the corpus but missing from the builder's switch
-/// renders as a comment marker, which must never reach a formatted file.
+/// last case. A kind in the corpus, but missing from the builder's switch,
+/// renders as a comment marker. That marker must never reach a formatted file.
 /// </para>
 /// </summary>
 public class FormatterNodeKindCoverageTests
@@ -31,9 +32,9 @@ public class FormatterNodeKindCoverageTests
     /// <summary>
     /// AST node kinds no parse can produce, so no fixture can exercise them
     /// through <see cref="Formatter.Format(string, FormattingOptions?)"/>. Each
-    /// entry names the reason, and
+    /// entry names the reason.
     /// <see cref="Residual_NamesOnlyKindsTheParserStillCannotProduce"/> asserts
-    /// the reason is still true — an entry that starts being parseable stops
+    /// the reason is still true. An entry that starts being parseable stops
     /// being an excuse.
     /// </summary>
     private static readonly IReadOnlyDictionary<string, string> NotProducedByTheParser =
@@ -48,9 +49,9 @@ public class FormatterNodeKindCoverageTests
     {
         var covered = CorpusNodeKinds();
 
-        // Non-vacuity: the walk must actually see the corpus. If the fixture
-        // sweep or the reflective walk breaks, the covered set collapses and
-        // this fails loudly instead of passing every kind vacuously.
+        // Non-vacuity: the walk must actually see the corpus. A broken fixture
+        // sweep, or a broken reflective walk, collapses the covered set. This
+        // then fails loudly, rather than passing every kind vacuously.
         Assert.Contains("ModuleDecl", covered);
         Assert.Contains("MatchExpr", covered);
         Assert.Contains("TransitionArrow", covered);
@@ -87,9 +88,9 @@ public class FormatterNodeKindCoverageTests
     /// <summary>
     /// The builder answers an unknown node kind with a comment marker rather
     /// than source text (<c>/* unsupported expr: … */</c>). That is the right
-    /// shape for a fallback — it cannot be mistaken for a formatted construct —
-    /// but a marker in a formatted FILE is source the compiler will not read
-    /// back, so no corpus fixture may produce one at any layout.
+    /// shape for a fallback. Nobody can mistake it for a formatted construct.
+    /// But a marker in a formatted FILE is source the compiler will not read
+    /// back. No corpus fixture may thus produce one at any layout.
     /// </summary>
     [Fact]
     public void NoCorpusOutput_FallsBackToTheUnsupportedNodeMarker()
@@ -107,11 +108,12 @@ public class FormatterNodeKindCoverageTests
 
     // ---- The corpus side: node kinds the parser builds from the fixtures ----
 
-    // FormatterCorpus.NodesByKind walks every AST-typed property, so a node kind
-    // reachable only through a newly added edge is seen without teaching this
-    // test the edge. AstWalk.Children is deliberately not used: it enumerates
-    // the expression/statement interior a BINDER cares about, while the
-    // formatter prints declarations, trivia holders and specification blocks too.
+    // FormatterCorpus.NodesByKind walks every AST-typed property. A node kind
+    // reachable only through a newly added edge is thus seen, without teaching
+    // this test the edge. AstWalk.Children is deliberately not used. It
+    // enumerates the expression and statement interior a BINDER cares about.
+    // The formatter also prints declarations, trivia holders and specification
+    // blocks.
     private static HashSet<string> CorpusNodeKinds() =>
         FormatterCorpus.NodesByKind().Keys.ToHashSet(StringComparer.Ordinal);
 

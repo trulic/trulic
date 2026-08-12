@@ -30,7 +30,7 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// The POSITIONS come from the AST. Each shape's node type gives its edges. A
 /// slot that no cell nests a shape in fails the gate. The shape axis is wider
 /// than the precedence table on purpose. A site that reads something other than
-/// <c>Prec</c> is still a decision site, and the call target held no decision at
+/// <c>Prec</c> is still a decision site. The call target held no decision at
 /// all. No axis derived from <c>Prec</c> can ask for one.
 /// </para>
 /// <para>
@@ -534,10 +534,10 @@ public class FormatterPrecedenceGridTests
     }
 
     /// <summary>
-    /// Every shape must cross every position. That is the grid. Where the
-    /// grammar refuses a crossing, one of the two records must say so, and the
-    /// records are asserted in both directions. A crossing that starts working,
-    /// or stops working, thus fails here rather than leaving a hole.
+    /// Every shape must cross every position. That is the grid. One of the two
+    /// records must say why the grammar refuses a crossing. Both records are
+    /// asserted in both directions. A crossing that starts working, or stops
+    /// working, thus fails here rather than leaving a hole.
     /// </summary>
     [Fact]
     public void EveryShapeAndPosition_Cross_OrTheGrammarSaysWhyNot()
@@ -588,9 +588,9 @@ public class FormatterPrecedenceGridTests
     /// <summary>
     /// Each printed kind must offer a position for each of its own slots. The
     /// slots come from the AST type's edges. A slot added later is thus
-    /// uncovered until the grid names it, and the position list cannot silently
-    /// lose one either. The call target was missing from both the printer and
-    /// this grid.
+    /// uncovered until the grid names it. The position list cannot silently lose
+    /// one either. The call target was missing from both the printer and this
+    /// grid.
     /// </summary>
     [Fact]
     public void EveryShape_OffersAPositionForEachSlotThatHoldsAnExpression()
@@ -633,9 +633,9 @@ public class FormatterPrecedenceGridTests
         foreach (var shape in ExpressionKinds())
         {
             // A shape whose own positions the records already refuse cannot
-            // nest inside itself, and the records are asserted in both
-            // directions. A field assignment holds an expression, never another
-            // field assignment.
+            // nest inside itself. Both records are asserted in both directions.
+            // A field assignment holds an expression, never another field
+            // assignment.
             var own = ShapeSpellings()[shape].Positions;
             if (own.Count == 0 || own.All(p => !IsAllowed(shape, p.Name, out _)))
                 continue;
@@ -705,7 +705,7 @@ public class FormatterPrecedenceGridTests
     /// The cells. The operator pairs cross the operator axis with itself
     /// unparenthesized, which is the associativity half. Everything else crosses
     /// a nested expression with every position. The instance goes in the hole
-    /// parenthesized, so the parser drops the parentheses, and the cell's tree is
+    /// parenthesized. The parser drops those parentheses, so the cell's tree is
     /// the nesting the position names. Where that text has no parse, the bare
     /// instance is offered instead.
     /// </summary>
@@ -784,9 +784,9 @@ public class FormatterPrecedenceGridTests
     /// An instance's own tree, read out of the widest position the grammar has.
     /// A call argument reads a lambda, and everything else through
     /// <c>ParseExpr</c>. A <c>with</c> block entry reads a field assignment.
-    /// Parsing the instance on its own would not do: the grammar has no lambda
-    /// at the top level, and <c>ParseExpression</c> would answer with the
-    /// lambda's parameter name and no error.
+    /// Parsing the instance on its own would not do. The grammar has no lambda
+    /// at the top level. <c>ParseExpression</c> would answer with the lambda's
+    /// parameter name, and no error.
     /// </summary>
     private static AstNode? ReferenceTree(string instance) =>
         ReferenceCache.GetOrAdd(instance, text =>
@@ -796,8 +796,8 @@ public class FormatterPrecedenceGridTests
 
     /// <summary>
     /// A tree, without the layout flags a trailing comma sets. A <c>with</c>,
-    /// constructor or list block records whether the SOURCE ended in a comma,
-    /// and a block the printer breaks gains one. That moves no program. The
+    /// constructor or list block records whether the SOURCE ended in a comma. A
+    /// block the printer breaks gains one. That moves no program, so the
     /// re-parse comparison must not read it as a lost operand.
     /// </summary>
     private static string? Dump(AstNode? node) => node is null
@@ -824,9 +824,9 @@ public class FormatterPrecedenceGridTests
 
     /// <summary>
     /// Every nesting the cells realise: a host kind, the slot the nested node
-    /// sits under, and the nested kind. Both the slot-coverage gate and the
-    /// self-nesting gate read this one pass, so neither can claim a crossing the
-    /// cells do not make.
+    /// sits under, and the nested kind. The slot-coverage gate and the
+    /// self-nesting gate read this one pass. Neither can thus claim a crossing
+    /// the cells do not make.
     /// </summary>
     private static IReadOnlyList<(string Host, string Slot, string Nested)> Nestings() => NestingProbe.Value;
 

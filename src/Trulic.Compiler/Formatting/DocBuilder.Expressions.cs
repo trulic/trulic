@@ -210,8 +210,8 @@ internal sealed partial class DocBuilder
 
     /// <summary>
     /// A call argument list. The call grammar has no newline tolerance inside
-    /// the parentheses, so arguments always render inline — a long call simply
-    /// overflows the line width rather than producing unparseable output.
+    /// the parentheses. Arguments thus always render inline. A long call
+    /// overflows the line width, and does not produce unparseable output.
     /// </summary>
     private Doc ArgList(IReadOnlyList<AstNode> args)
     {
@@ -265,26 +265,26 @@ internal sealed partial class DocBuilder
     private const int LogicalOrLevel = 1;
 
     /// <summary>
-    /// The level of a postfix target: the target of a call, the object of a
-    /// member access, the collection of an index, and the operand of a UNARY.
-    /// The parser reads a unary operand with <c>ParsePostfixExpr</c>, not with
-    /// <c>ParseUnaryOrPostfix</c>. Unary therefore does not nest, and the
-    /// parentheses of <c>-(-a)</c> carry the program.
+    /// The level of a postfix target. Four positions hold one: a call target, a
+    /// member-access object, an index collection, and a UNARY operand. The
+    /// parser reads a unary operand with <c>ParsePostfixExpr</c>, not with
+    /// <c>ParseUnaryOrPostfix</c>. Unary thus does not nest. The parentheses of
+    /// <c>-(-a)</c> carry the program.
     /// </summary>
     private const int PostfixLevel = 100;
 
     /// <summary>
     /// A postfix target that needs parentheses. The grammar level answers most
-    /// of it. <see cref="IsBlockBodied"/> answers the rest, and the call target
-    /// is the one postfix position that does not ask.
+    /// of it. <see cref="IsBlockBodied"/> answers the rest. The call target is
+    /// the one postfix position that does not ask.
     /// </summary>
     private static bool NeedsParenthesesAsPostfixTarget(AstNode node) =>
         Prec(node) < PostfixLevel || IsBlockBodied(node);
 
     /// <summary>
     /// An atom whose body is a brace block: <c>if</c>, <c>match</c> and
-    /// <c>table</c>. The grammar reads one bare in every operand position, so
-    /// these parentheses are a LAYOUT rule, not a precedence one. They keep the
+    /// <c>table</c>. The grammar reads one bare in every operand position. These
+    /// parentheses are thus a LAYOUT rule, not a precedence one. They keep the
     /// operator visible next to the closing brace. The grid pins each position,
     /// the call target included, where the printer writes none.
     /// </summary>
@@ -295,9 +295,9 @@ internal sealed partial class DocBuilder
     /// name and every dotted segment after it as ONE qualified name. A member
     /// access over such a path thus has exactly one spelling: <c>(S.X).A</c>.
     /// Without the parentheses the text re-parses to a
-    /// <see cref="QualifiedIdentifierExpr"/>, which is a different node kind and
-    /// a different Logic Hash. The type-name token kinds mirror the parser's
-    /// <c>IsTypeNameStart</c>; the grid's atom axis crosses one spelling of each
+    /// <see cref="QualifiedIdentifierExpr"/>. That is a different node kind, and
+    /// a different Logic Hash. The token kinds below mirror the parser's
+    /// <c>IsTypeNameStart</c>. The grid's atom axis crosses one spelling of each
     /// token kind, so a kind added there fails the gate.
     /// </summary>
     private static bool AbsorbsAFollowingDot(AstNode node) => node switch
@@ -329,7 +329,7 @@ internal sealed partial class DocBuilder
         BinaryExpr b => OpPrec(b.Operator),
         UnaryExpr => 7,
         // `rounded` is a suffix the parser reads one level ABOVE `*` and `/`
-        // (ParseMulDivRounded), thus a rounded division is legal
+        // (ParseMulDivRounded). A rounded division is thus legal
         // unparenthesized exactly where an additive operand is.
         // FormatterPrecedenceGridTests
         //   .ParenthesisGrid_MatchesGolden_AndEveryCellReParsesToTheSameTree

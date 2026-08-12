@@ -39,8 +39,8 @@ beyond the one fragment named — treat it as unpinned.
 | Token stream | `Lexer` | Structural dump | `TokenStreamGoldenTests` (`Syntax/Snapshots/<fixture>.tokens`) |
 | AST (declarations + expressions) | `TrulicParser` | Structural dump | `AstDumpGoldenTests` (`Syntax/Snapshots/<fixture>.ast`) |
 | Formatter output | `DocBuilder` family | Golden snapshot + idempotence + AST preservation (the output re-parses to the same tree, under every indent style at a wide AND a narrow width) | `FormatterSnapshotTests`, `FormatterIdempotenceTests`, `FormatterCorpusRoundTripTests` |
-| The completeness of that corpus — every AST kind the formatter prints | `DocBuilder` family + the snapshot corpus | **Derived** convergence gate: every concrete `AstNode` subtype must be built by a corpus fixture, or carry a staleness-checked reason that no parse produces it; no fixture may print the unsupported-node marker at any layout | `FormatterNodeKindCoverageTests` |
-| Formatter parenthesis decisions (`DocBuilder.Prec` / `OpPrec`) | `DocBuilder.Expressions` | Golden snapshot (`Formatting/Goldens/precedence-grid.txt`) + per-cell re-parse to the same tree, over two **derived** axes: the binary operators the lexer and parser agree on, and every AST shape whose precedence level differs from an atom's, crossed with every position and with itself | `FormatterPrecedenceGridTests` |
+| The completeness of that corpus — every AST kind the formatter prints | `DocBuilder` family + the snapshot corpus | **Derived** convergence gate. Every concrete `AstNode` subtype must be built by a corpus fixture. A subtype no parse produces carries a staleness-checked reason. No fixture may print the unsupported-node marker at any layout | `FormatterNodeKindCoverageTests` |
+| Formatter parenthesis decisions (every site, not only `DocBuilder.Prec`) | `DocBuilder.Expressions` | Golden snapshot (`Formatting/Goldens/precedence-grid.txt`) + per-cell re-parse to the same tree. Three **derived** axes: the binary operators the lexer and parser agree on; every AST kind the expression printer has an arm for; one leaf spelling of each token kind, which carries the LEXEME. Each crosses every position, and each shape nests inside itself. The positions come from the AST edges of every printed kind | `FormatterPrecedenceGridTests` |
 | Rendered diagnostics | diagnostic renderer | Golden snapshot | `MessageSnapshotTests` (`MessageSnapshots/*.snap`), `samples/bad/expected/` |
 | Diagnostic-code registry | `DiagnosticCodes` | Golden snapshot + contract | `DiagnosticCodeContractTests`, `DiagnosticCodes.Snapshot.txt` |
 | TRX / JUnit export | `TrxExporter`, `JUnitExporter` | Semantic (full state → outcome mapping; counters ↔ per-test outcomes) | `ResultExportersTests` (`Trx_Summary_Counters_Match_Per_Test_Outcomes`) |
@@ -69,9 +69,15 @@ beyond the one fragment named — treat it as unpinned.
 
 ## Known gaps
 
-The formatter's corpus reaches every AST node kind, and
-`FormatterNodeKindCoverageTests` keeps it there. What a fixture does not reach
-is every OPTION of a kind: a modifier a declaration can carry, or a clause it
-can omit, is pinned only where a fixture spells it. The layout axis is partial
-in the same way — the round-trip crosses every indent style at a wide and a
-narrow width, so a break the printer takes at some third width is unpinned.
+The formatter's corpus reaches every AST node kind.
+`FormatterNodeKindCoverageTests` keeps it there. A fixture does not reach every
+OPTION of a kind. A modifier a declaration can carry, or a clause it can omit,
+is pinned only where a fixture spells it. The layout axis is partial in the same
+way. The round-trip crosses every indent style at a wide and a narrow width. A
+break the printer takes at some third width is unpinned.
+
+`compile format` is idempotent at one width, and not across widths. A `with`,
+constructor or list block that breaks gains a trailing comma. The parser reads
+that comma back as the author's explicit request to break. A file formatted at a
+narrow width thus keeps its broken blocks when it is formatted wide again. The
+program is the same, and the layout moves one way only.

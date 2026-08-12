@@ -39,8 +39,8 @@ public class FormatterTests
         var src = "module M\ntype Cafe\u0301: String\n";
         Assert.False(
             src.IsNormalized(NormalizationForm.FormC),
-            "The input identifier must stay decomposed. Write it with escapes: a literal accent lets "
-            + "a tool normalize this file, and the test then compares NFC to NFC and proves nothing.");
+            "The input identifier must stay decomposed. Write it with escapes. A literal accent lets "
+            + "a tool normalize this file. The test then compares NFC to NFC, and proves nothing.");
 
         var output = Fmt(src);
 
