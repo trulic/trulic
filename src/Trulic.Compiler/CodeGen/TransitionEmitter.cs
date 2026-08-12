@@ -15,16 +15,17 @@ public static class TransitionEmitter
     /// These are generated as static methods that take the shape and return a Result.
     /// </summary>
     public static string Emit(ShapeDecl shape, EmitContext? context = null) =>
-        EmitCore(shape.Name, shape.Fields, shape.Transitions, context);
+        EmitCore(shape.Name, shape.TypeParams, shape.Fields, shape.Transitions, context);
 
     /// <summary>
     /// Emits transition methods for an entity's transitions block.
     /// </summary>
     public static string Emit(EntityDecl entity, EmitContext? context = null) =>
-        EmitCore(entity.Name, entity.Fields, entity.Transitions, context);
+        EmitCore(entity.Name, entity.TypeParams, entity.Fields, entity.Transitions, context);
 
     private static string EmitCore(
         string declName,
+        IReadOnlyList<string> typeParams,
         IReadOnlyList<FieldDecl> fields,
         TransitionsBlock? transitions,
         EmitContext? context)
@@ -46,24 +47,110 @@ public static class TransitionEmitter
 
         foreach (var entry in trans.Entries)
         {
-            EmitTransitionMethod(sb, declName, statusField, statusFieldType, errorType, entry, trans.Capabilities, context);
+            // #628: the entry METHOD carries the declaring type's parameters.
+            // The `{Name}Transitions` class does not carry them. Each call
+            // site therefore infers them from `self`. Each call site stays a
+            // plain `{Name}Transitions.{Entry}(…)`. The verification manifest
+            // holds one of those call sites.
+            var renames = RenamedTypeParams(typeParams, entry, trans.Capabilities);
+            var typeParamList = TypeParameterList(typeParams, renames);
+            var selfType = declName + typeParamList;
+            EmitTransitionMethod(
+                sb, selfType, typeParamList, statusField, statusFieldType, errorType,
+                entry, trans.Capabilities, renames, context);
         }
 
         return sb.ToString();
     }
 
+    /// <summary>
+    /// The declaring type's parameters one entry method must re-spell, each
+    /// mapped to its emitted name. A parameter no local claims stays out of
+    /// the map, and keeps its source name.
+    /// <para>
+    /// An entry method is the one check host emitted as a GENERIC METHOD. C#
+    /// refuses a local that shares a name with the method's own type
+    /// parameter (CS0412). A claimed type parameter therefore moves behind
+    /// the reserved <c>__</c> prefix, which the lexer refuses in a Trulic
+    /// identifier. An arm binder cannot reach this set, because
+    /// <c>MatchBindingShadowRenamer</c> claims the declaring type's
+    /// parameters for a transition entry.
+    /// </para>
+    /// <para>
+    /// Only an ENTRY PARAMETER can claim a name. The set below also holds
+    /// <c>self</c> and the capability references, but a type parameter lexes
+    /// as <c>TokenKind.TypeIdentifier</c> and starts with an upper-case
+    /// letter, while both of those are lower-case. Those two members are
+    /// unreachable, and are kept so the set stays the whole claim if a name
+    /// ever changes case.
+    /// </para>
+    /// <para>
+    /// The map is the one source for every mention of a type parameter. The
+    /// entry method spells the DECLARING TYPE in four positions: the return
+    /// type, the <c>self</c> parameter, each <c>Result.Ok</c> and each
+    /// <c>Result.Error</c>. It also spells the type parameters in its own
+    /// parameter list and in each entry parameter type.
+    /// </para>
+    /// <para>
+    /// The two name spaces meet when ONE entry declares both.
+    /// <c>CheckHostScopeTests.EntryParamCells</c> therefore crosses a
+    /// parameter that takes a type parameter's NAME with a second parameter
+    /// that the same type parameter TYPES. The emitted type parameter must
+    /// move, and that second parameter's type must move with it.
+    /// </para>
+    /// <para>
+    /// This map covers ONE direction: a value name claiming a type parameter.
+    /// The body also spells two type names in MEMBER position — the state
+    /// union and the error channel — which an entry parameter or a type
+    /// parameter can capture instead. Nothing here can fix that, because
+    /// neither claimant can be re-spelled; TRULIC2104 refuses it at analysis.
+    /// </para>
+    /// </summary>
+    private static Dictionary<string, string> RenamedTypeParams(
+        IReadOnlyList<string> typeParams, TransitionEntry entry, IReadOnlyList<string> capabilities)
+    {
+        var renames = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (typeParams.Count == 0) return renames;
+
+        var locals = new HashSet<string>(StringComparer.Ordinal) { "self" };
+        foreach (var p in entry.Params) locals.Add(p.Name);
+        foreach (var cap in capabilities) locals.Add(CommonEmitter.CapabilityReference(cap));
+
+        foreach (var typeParam in typeParams)
+            if (locals.Contains(typeParam)) renames[typeParam] = "__" + typeParam;
+
+        return renames;
+    }
+
+    /// <summary>
+    /// The entry method's own type parameter list, at its declaration site.
+    /// The caller appends it to the declaring name to spell the constructed
+    /// self type.
+    /// </summary>
+    private static string TypeParameterList(
+        IReadOnlyList<string> typeParams, IReadOnlyDictionary<string, string> renames) =>
+        typeParams.Count == 0
+            ? ""
+            : $"<{string.Join(", ", typeParams.Select(p => Respell(renames, p) ?? p))}>";
+
+    private static string? Respell(IReadOnlyDictionary<string, string> renames, string name) =>
+        renames.TryGetValue(name, out var renamed) ? renamed : null;
+
     private static void EmitTransitionMethod(
         StringBuilder sb,
-        string shapeName,
+        string selfType,
+        string typeParamList,
         string statusField,
         string statusUnionType,
         string errorType,
         TransitionEntry entry,
         IReadOnlyList<string> capabilities,
+        IReadOnlyDictionary<string, string> renames,
         EmitContext? context)
     {
-        // Build parameters: first is the shape, then transition params, then capabilities
-        var parameters = new List<string> { $"{shapeName} self" };
+        // Build parameters: first is the shape (closed over the declaring
+        // type's parameters), then transition params, then capabilities
+        var parameters = new List<string> { $"{selfType} self" };
         foreach (var p in entry.Params)
         {
             // #417: governance tags on the parameter emit the same attribute(s)
@@ -76,14 +163,15 @@ public static class TransitionEmitter
             // parameter resolves to its emitted interface (`Billable` →
             // `IBillable`), exactly as FunctionEmitter does — a raw trait name
             // is not a real C# type and would not compile.
-            parameters.Add($"{tagAttrs}{CommonEmitter.ResolveType(p.Type, context)} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}");
+            var paramType = CommonEmitter.ResolveType(p.Type, context, n => Respell(renames, n));
+            parameters.Add($"{tagAttrs}{paramType} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}");
         }
         foreach (var cap in capabilities)
             parameters.Add(CommonEmitter.CapabilityParameter(cap));
 
         var paramStr = string.Join(", ", parameters);
 
-        sb.AppendLine($"    public static Result<{shapeName}, {errorType}> {entry.Name}({paramStr})");
+        sb.AppendLine($"    public static Result<{selfType}, {errorType}> {entry.Name}{typeParamList}({paramStr})");
         sb.AppendLine("    {");
         // ADR-0011: capabilities are required host-supplied parameters; the
         // `with` updates and guards reference them directly, no default injected.
@@ -132,19 +220,19 @@ public static class TransitionEmitter
                         if (check.Because is not null)
                             sb.AppendLine($"                // {check.Because}");
                         sb.AppendLine($"                !({condition})");
-                        sb.AppendLine($"                    ? Result.Error<{shapeName}, {errorType}>({rejection})");
+                        sb.AppendLine($"                    ? Result.Error<{selfType}, {errorType}>({rejection})");
                         sb.AppendLine("                    :");
                     }
-                    sb.AppendLine($"                Result.Ok<{shapeName}, {errorType}>(self with {{ {updatesStr} }}),");
+                    sb.AppendLine($"                Result.Ok<{selfType}, {errorType}>(self with {{ {updatesStr} }}),");
                 }
                 else
                 {
-                    sb.AppendLine($"            {CommonEmitter.VariantBackingType($"{statusUnionType}.{sourceVariant}")} => Result.Ok<{shapeName}, {errorType}>(self with {{ {updatesStr} }}),");
+                    sb.AppendLine($"            {CommonEmitter.VariantBackingType($"{statusUnionType}.{sourceVariant}")} => Result.Ok<{selfType}, {errorType}>(self with {{ {updatesStr} }}),");
                 }
             }
         }
 
-        sb.AppendLine($"            _ => Result.Error<{shapeName}, {errorType}>({errorType}.InvalidState),");
+        sb.AppendLine($"            _ => Result.Error<{selfType}, {errorType}>({errorType}.InvalidState),");
         sb.AppendLine("        };");
         sb.AppendLine("    }");
         sb.AppendLine();

@@ -99,7 +99,7 @@ internal static class MatchBindingShadowRenamer
             case ShapeDecl shape:
             {
                 var checks = RewriteChecks(shape.Checks, ShapeCheckBound(shape.Fields), new Counter());
-                var transitions = RewriteTransitions(shape.Transitions);
+                var transitions = RewriteTransitions(shape.Transitions, shape.TypeParams);
                 return checks == shape.Checks && transitions == shape.Transitions
                     ? shape
                     : shape with { Checks = checks, Transitions = transitions };
@@ -107,7 +107,7 @@ internal static class MatchBindingShadowRenamer
             case EntityDecl entity:
             {
                 var checks = RewriteChecks(entity.Checks, ShapeCheckBound(entity.Fields), new Counter());
-                var transitions = RewriteTransitions(entity.Transitions);
+                var transitions = RewriteTransitions(entity.Transitions, entity.TypeParams);
                 return checks == entity.Checks && transitions == entity.Transitions
                     ? entity
                     : entity with { Checks = checks, Transitions = transitions };
@@ -153,7 +153,14 @@ internal static class MatchBindingShadowRenamer
         }
     }
 
-    private static TransitionsBlock? RewriteTransitions(TransitionsBlock? transitions)
+    /// <param name="typeParams">
+    /// The declaring type's parameters. An entry on a generic host emits a
+    /// GENERIC METHOD carrying them (#628), and a local sharing a method's own
+    /// type parameter name is CS0412 — so they are claimed exactly like the
+    /// entry parameters are.
+    /// </param>
+    private static TransitionsBlock? RewriteTransitions(
+        TransitionsBlock? transitions, IReadOnlyList<string> typeParams)
     {
         if (transitions is null) return null;
         List<TransitionEntry>? entries = null;
@@ -163,6 +170,7 @@ internal static class MatchBindingShadowRenamer
             // Each entry emits one method: (self, entry params, capabilities).
             var bound = new HashSet<string>(System.StringComparer.Ordinal) { "self" };
             foreach (var p in entry.Params) bound.Add(p.Name);
+            foreach (var tp in typeParams) bound.Add(tp);
             AddCapabilityNames(bound, transitions.Capabilities);
             var counter = new Counter();
             List<TransitionArrow>? arrows = null;

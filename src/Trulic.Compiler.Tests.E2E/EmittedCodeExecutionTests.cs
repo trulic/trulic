@@ -711,6 +711,164 @@ public class EmittedCodeExecutionTests
     }
 
     /// <summary>
+    /// #628: a transition on a GENERIC host runs. The entry method is emitted
+    /// generic over the declaring type's parameters, so both the accepting and
+    /// the rejecting arm are exercised over a closed <c>Crate&lt;long,
+    /// string&gt;</c> — a signature that merely compiles could still route
+    /// every call to the fallback arm.
+    /// </summary>
+    [Fact]
+    public void TransitionOnAGenericHost_CompilesAndExecutes()
+    {
+        var assembly = LoadAssembly("""
+            module Test.GenTx
+
+            union DoorState {
+              Open
+              Shut
+            }
+
+            error DoorError {
+              Blocked
+            }
+
+            entity Crate<K, V> {
+              Id: String
+              Key: K
+              Val: V
+              Status: DoorState
+
+              transitions on Status {
+                verify "close" {
+                  Close(Crate { Id: "c1", Key: 7, Val: "v", Status: DoorState.Open }, 1)
+                    is { Status: DoorState.Shut }
+                }
+
+                Close(limit: Integer) {
+                  Open => Shut
+                    check limit >= 0 rejects DoorError.Blocked
+                }
+              }
+            }
+            """);
+
+        var crateType = assembly.GetType("Test.GenTx.Crate`2")!.MakeGenericType(typeof(long), typeof(string));
+        var stateType = assembly.GetType("Test.GenTx.DoorState")!;
+        object State(string name) =>
+            stateType.GetField(name, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+        var transitions = assembly.GetType("Test.GenTx.CrateTransitions");
+        Assert.NotNull(transitions);
+        var close = transitions!.GetMethod("Close", BindingFlags.Public | BindingFlags.Static);
+        Assert.NotNull(close);
+        // The entry is emitted as a generic METHOD, so the declaring type's
+        // parameters are bound per call and every existing `{Name}Transitions.
+        // {Entry}(…)` call site (the verification manifest's included) keeps
+        // inferring them.
+        Assert.Equal(2, close!.GetGenericArguments().Length);
+        var closed = close.MakeGenericMethod(typeof(long), typeof(string));
+
+        object Crate(string status) =>
+            Activator.CreateInstance(crateType, ["c1", 7L, "v", State(status)])!;
+
+        object Close(object crate, long limit) => closed.Invoke(null, [crate, limit])!;
+
+        static bool IsError(object result) =>
+            (bool)result.GetType().GetProperty("IsError")!.GetValue(result)!;
+        static object Payload(object result, string member) =>
+            result.GetType().GetProperty(member)!.GetValue(result)!;
+
+        var accepted = Close(Crate("Open"), 1);
+        Assert.False(IsError(accepted));
+        var next = Payload(accepted, "Value");
+        Assert.Equal(State("Shut"), next.GetType().GetProperty("Status")!.GetValue(next));
+        Assert.Equal(7L, next.GetType().GetProperty("Key")!.GetValue(next));
+
+        var rejected = Close(Crate("Open"), -1);
+        Assert.True(IsError(rejected));
+        Assert.Equal(
+            assembly.GetType("Test.GenTx.DoorError")!
+                .GetField("Blocked", BindingFlags.Public | BindingFlags.Static)!.GetValue(null),
+            Payload(rejected, "Error"));
+
+        // The state that has no arrow falls to the injected InvalidState.
+        var stuck = Close(Crate("Shut"), 1);
+        Assert.True(IsError(stuck));
+        Assert.Equal(
+            assembly.GetType("Test.GenTx.DoorError")!
+                .GetField("InvalidState", BindingFlags.Public | BindingFlags.Static)!.GetValue(null),
+            Payload(stuck, "Error"));
+    }
+
+    /// <summary>
+    /// #628: an entry parameter claims the name of a type parameter, and two
+    /// more parameters are typed by the declaring type's parameters. The
+    /// emitted method re-spells the claimed type parameter, and every
+    /// parameter type follows. Compilation alone cannot show that the rename
+    /// kept its POSITION, so both typed values are carried through and read
+    /// back off the result.
+    /// </summary>
+    [Fact]
+    public void TransitionEntryParamClaimingATypeParamName_CarriesTheTypedValues()
+    {
+        var assembly = LoadAssembly("""
+            module Test.GenTxClaim
+
+            union DoorState {
+              Open
+              Shut
+            }
+
+            error DoorError {
+              Blocked
+            }
+
+            entity Crate<K, V> {
+              Id: String
+              Key: K
+              Val: V
+              Status: DoorState
+
+              transitions on Status {
+                verify "close" {
+                  Close(Crate { Id: "c1", Key: 7, Val: "v", Status: DoorState.Open }, 1, 9, "w")
+                    is { Status: DoorState.Shut }
+                }
+
+                Close(K: Integer, key: K, val: V) {
+                  Open => Shut
+                    check K >= 0 rejects DoorError.Blocked
+                    with { Key: key, Val: val }
+                }
+              }
+            }
+            """);
+
+        var crateType = assembly.GetType("Test.GenTxClaim.Crate`2")!
+            .MakeGenericType(typeof(long), typeof(string));
+        var stateType = assembly.GetType("Test.GenTxClaim.DoorState")!;
+        object State(string name) =>
+            stateType.GetField(name, BindingFlags.Public | BindingFlags.Static)!.GetValue(null)!;
+
+        var close = assembly.GetType("Test.GenTxClaim.CrateTransitions")!
+            .GetMethod("Close", BindingFlags.Public | BindingFlags.Static)!;
+        Assert.Equal(2, close.GetGenericArguments().Length);
+        var closed = close.MakeGenericMethod(typeof(long), typeof(string));
+
+        var open = Activator.CreateInstance(crateType, ["c1", 7L, "v", State("Open")])!;
+        var accepted = closed.Invoke(null, [open, 1L, 9L, "w"])!;
+
+        Assert.False((bool)accepted.GetType().GetProperty("IsError")!.GetValue(accepted)!);
+        var next = accepted.GetType().GetProperty("Value")!.GetValue(accepted)!;
+        Assert.Equal(State("Shut"), next.GetType().GetProperty("Status")!.GetValue(next));
+        Assert.Equal(9L, next.GetType().GetProperty("Key")!.GetValue(next));
+        Assert.Equal("w", next.GetType().GetProperty("Val")!.GetValue(next));
+
+        var rejected = closed.Invoke(null, [open, -1L, 9L, "w"])!;
+        Assert.True((bool)rejected.GetType().GetProperty("IsError")!.GetValue(rejected)!);
+    }
+
+    /// <summary>
     /// Emits through <see cref="CodeGenPipeline.EmitProject"/> — the path
     /// production compiles, domain code AND verification manifests — so a
     /// manifest-only emission defect cannot pass by being invisible to a

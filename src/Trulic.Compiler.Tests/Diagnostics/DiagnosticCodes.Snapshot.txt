@@ -108,6 +108,8 @@ TRULIC2099	ForeignUnionVariantValue
 TRULIC2100	UnknownVariantPattern
 TRULIC2101	LiteralPatternTypeMismatch
 TRULIC2102	NonExhaustiveValueMatch
+TRULIC2103	NonErrorTransitionRejectionType
+TRULIC2104	TransitionNameCapturesEmittedType
 TRULIC3001	MissingHappyPathVerification
 TRULIC3002	MissingRejectionVerification
 TRULIC3003	DeadContractMember

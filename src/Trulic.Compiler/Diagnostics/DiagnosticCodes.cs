@@ -1113,6 +1113,99 @@ public static class DiagnosticCodes
     /// </summary>
     public const string NonExhaustiveValueMatch = "TRULIC2102";
 
+    /// <summary>
+    /// A transition rejects a type that RESOLVES to something other than a
+    /// declared <c>error</c> — a <c>union</c>, a <c>shape</c>, an
+    /// <c>entity</c>, or a refined alias. The block's helpers share one typed
+    /// channel <c>Result&lt;Self, U&gt;</c> (TRULIC2056) whose fallback is
+    /// <c>U.InvalidState</c>, and the compiler injects that variant only into
+    /// an <c>error</c> declaration, so every other kind emits C# that does not
+    /// compile (CS0117).
+    /// <para>
+    /// A GENERIC union is the same break twice over. Nothing supplies its type
+    /// arguments — a rejection target carries none
+    /// (<c>Bad&lt;Integer&gt;.Other</c> does not parse), a nullary variant has
+    /// no payload to infer them from, and the host declaration's own type
+    /// parameters do not bind the union's, so a NON-generic host breaks too.
+    /// The emitter could only spell the bare name and produce the CS0305 that
+    /// #628 fixed for the declaring type. An <c>error</c> cannot carry type
+    /// parameters (pinned by
+    /// <c>CheckHostScopeTests.OnlyShapesEntitiesAndUnions_CarryTypeParameters</c>),
+    /// so requiring one closes the generic case as well.
+    /// </para>
+    /// <para>
+    /// The sibling of <see cref="BuiltInTransitionRejectionType"/>, which keeps
+    /// the built-in types (<c>ExternFault</c>) it already names.
+    /// </para>
+    /// <para>
+    /// An UNRESOLVED target is not reported here. This code's message is a
+    /// claim about the target — that it resolves to something other than an
+    /// <c>error</c> — and only a positive resolution supports it. Measured: a
+    /// module analysed WITHOUT its imports, which the language server does
+    /// constantly, would draw this on a correctly declared <c>error</c> in the
+    /// module next door and tell the author to re-declare it. A target that
+    /// truly names nothing still emits broken C# and nothing reports it; that
+    /// gap wants an unresolved-reference diagnostic rather than this claim.
+    /// </para>
+    /// </summary>
+    public const string NonErrorTransitionRejectionType = "TRULIC2103";
+
+    /// <summary>
+    /// A transition entry PARAMETER, or a type parameter of the declaring
+    /// shape or entity, takes a name the emitted entry method reads members
+    /// off: the target field's declared type name, spelled
+    /// <c>{Union}.Variants.{X}</c> for each arrow, and the block's rejection
+    /// channel, spelled <c>{Error}.{Variant}</c> plus the
+    /// <c>{Error}.InvalidState</c> fallback. A same-named local or type
+    /// parameter captures it, and the member lookup lands on the wrong thing
+    /// (CS1061, or CS0704 for a type parameter).
+    /// <para>
+    /// The MESSAGE names where the block takes each name from, never what the
+    /// name is. The claimant may be shadowing it — a type parameter called
+    /// <c>Status</c> is exactly what <c>Stage: Status</c> resolves to — so
+    /// calling it "the state union" would assert something false about the
+    /// program being reported. For the same reason the remedy promises only
+    /// that a renamed type parameter stops capturing the name, not that a type
+    /// of that name exists to take its place.
+    /// </para>
+    /// <para>
+    /// The reverse of the collision the emitter RENAMES: there, a value name
+    /// claims a type parameter, and moving the type parameter behind
+    /// <c>__</c> is meaning-preserving. Here neither side can move. An entry
+    /// parameter's name is the emitted host API, and the guard bodies
+    /// reference it by source spelling; a type parameter that takes a type's
+    /// name has already SHADOWED that type in Trulic, so re-spelling it would
+    /// silently pick the other meaning.
+    /// </para>
+    /// <para>
+    /// A parameter DECLARED WITH the captured type is exempt. C# §12.8.7.1,
+    /// the "Color Color" rule, keeps <c>Name.StaticMember</c> resolving
+    /// against the type, so <c>Close(DoorState: DoorState)</c> compiles — the
+    /// rule reads the parameter's declared TYPE, not its name alone. An alias
+    /// of that type does not qualify: it emits as its own C# type, which
+    /// carries no member. A TYPE PARAMETER never qualifies, because C# hides
+    /// the type outright (CS0704).
+    /// </para>
+    /// <para>
+    /// SCOPE: the two names the EMITTER ITSELF injects. The declaring type is
+    /// excluded by measurement — it is spelled solely as a type argument and a
+    /// parameter type, where a same-named local does not capture it, which the
+    /// <c>declaring type</c> control cell in
+    /// <c>CheckHostScopeTests.CapturedTypeNameCells</c> pins. <c>self</c> and
+    /// the capability references are lower-case initial and cannot name a
+    /// type. A match arm binder is renamed before it reaches this scope.
+    /// </para>
+    /// <para>
+    /// NOT COVERED: a type name the AUTHOR spells inside a guard or a
+    /// <c>with</c> value, which the emitter lowers verbatim into the same
+    /// scope — <c>Close(Tier: Integer) { … check Level == Tier.Gold … }</c>
+    /// still reaches CS1061. That gap is not transition-specific (the same
+    /// spelling breaks in a <c>pure</c> function body) and is tracked
+    /// separately.
+    /// </para>
+    /// </summary>
+    public const string TransitionNameCapturesEmittedType = "TRULIC2104";
+
     // Config errors (TRULIC4xxx)
     public const string ConfigJsonParseError = "TRULIC4001";
     public const string ConfigUnknownField = "TRULIC4002";
