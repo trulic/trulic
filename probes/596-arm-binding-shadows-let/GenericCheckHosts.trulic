@@ -6,12 +6,13 @@ union Tier {
 }
 
 /// Review round 7 on PR #625, REFUTED claim: a check binder named after an
-/// enclosing TYPE PARAMETER was predicted to emit CS0412. It does not — every
-/// check host is a member of the generic TYPE (`Validate()`, `ParseAt(…)`)
-/// and declares no type parameters of its own, and C# only forbids a local
+/// enclosing TYPE PARAMETER was predicted to emit CS0412. It does not in these
+/// hosts — `Validate()` and `ParseAt(…)` are members of the generic TYPE and
+/// declare no type parameters of their own, and C# only forbids a local
 /// sharing a name with its own METHOD's type parameter. A local shadowing the
 /// enclosing type's parameter is legal, so this stays clean verbatim, with no
-/// rename.
+/// rename. A transition entry IS emitted as a generic method (#628), and there
+/// the binder is renamed; `CheckHostScopeTests` crosses that host.
 shape Card<T> {
   Item: T
   Level: Tier

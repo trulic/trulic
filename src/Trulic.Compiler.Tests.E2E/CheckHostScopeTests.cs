@@ -23,13 +23,14 @@ namespace Trulic.Compiler.Tests.E2E;
 ///   the coerced <c>value</c>, and one local per field name. A binder sharing
 ///   one of these is renamed by <c>MatchBindingShadowRenamer</c>.</item>
 ///   <item><b>Enclosing TYPE PARAMETERS</b> of a generic shape / entity
-///   (round 7). These require NO rename: every check host is a member of the
-///   generic TYPE (<c>Validate()</c>, <c>ParseAt(object?, string, bool,
-///   Func&lt;…&gt;)</c>) and declares no type parameters of its own, and C#
-///   only forbids a local sharing a name with its own METHOD's type parameter
-///   (CS0412) — a local shadowing the enclosing type's parameter is legal.
-///   The cells below pin that: if a future host ever emits a GENERIC METHOD,
-///   they go red rather than the defect reaching a reviewer.</item>
+///   (round 7). C# forbids a local sharing a name with its own METHOD's type
+///   parameter (CS0412), and permits one shadowing the enclosing TYPE's. Which
+///   rule applies is per host: <c>Validate()</c> and <c>ParseAt(object?,
+///   string, bool, Func&lt;…&gt;)</c> are members of the generic type and
+///   declare no type parameters, so a binder named <c>T</c> needs no rename
+///   there; a transition entry is emitted as a GENERIC METHOD carrying the
+///   declaring type's parameters (#628), so its own claimed names are subject
+///   to CS0412 instead. The cells below cross both.</item>
 /// </list>
 /// <para>
 /// Three review rounds each found one missed member of this cross-product
@@ -463,15 +464,18 @@ public class CheckHostScopeTests
     }
 
     [Fact]
-    public void GenericShapeWithTransitions_IsBaselinedOn628()
+    public void GenericDeclarationExample_IsBaselinedOn700()
     {
-        // BASELINED, both directions (#628): a `transitions` block on a
-        // GENERIC shape emits the bare type name in the transitions class
-        // (`Result<Door, DoorError>`), so it fails CS0305 before any binder
-        // question arises — it reproduces with an ordinary `check limit >= 0`
-        // and with a non-colliding payload binder alike. Kept as a cell, not
-        // deleted, so it flips visibly when #628 is fixed; the non-generic
-        // transition host above is green, pinning genericity as the cause.
+        // BASELINED, both directions (#700), and formerly #628's cell: the
+        // TRANSITION half is fixed — the entry method above now carries the
+        // declaring type's parameters — but this fixture cannot reach a clean
+        // emit yet. An `example` on a generic declaration emits its static
+        // field as the BARE type name (`public static readonly Door Opened`),
+        // which is the same CS0305 from a different emitter, and a
+        // guard-bearing transition needs a happy-path verify (TRULIC3001),
+        // whose only two spellings are an example or a constructor — the
+        // constructor half is the cell below. Kept as a cell, not deleted, so
+        // it flips visibly when #700 lands.
         var outcome = InvariantClassifier.ClassifySources(
             [("Cell.trulic", """
                 module Test.HostGenericTransition
@@ -494,6 +498,48 @@ public class CheckHostScopeTests
                   transitions on Status {
                     verify "close" {
                       Close(Door.Opened, 1) is { Status: DoorState.Shut }
+                    }
+
+                    Close(limit: Integer) {
+                      Open => Shut
+                        check limit >= 0 rejects DoorError.Blocked
+                    }
+                  }
+                }
+                """)]);
+
+        Assert.Equal("invariant-violation", outcome.Status);
+        Assert.Equal(["CS0305"], outcome.DiagnosticCodes);
+    }
+
+    [Fact]
+    public void GenericDeclarationConstructor_IsBaselinedOn700()
+    {
+        // BASELINED, both directions (#700): the second spelling of the same
+        // defect. A constructor expression over a generic declaration emits
+        // `new Door(…)` — the bare type name again — so the verify row the
+        // guard requires stays uncompilable even with no `example` in the
+        // module. The manifest is the only emitted surface that lowers a
+        // verify row, which is why the `AssertClean` cells above (CSharpEmitter
+        // only) are green on the very same source.
+        var outcome = InvariantClassifier.ClassifySources(
+            [("Cell.trulic", """
+                module Test.GenericTransitionCtor
+                union DoorState {
+                  Open
+                  Shut
+                }
+                error DoorError {
+                  Blocked
+                }
+                shape Door<T> {
+                  Payload: T
+                  Status: DoorState
+
+                  transitions on Status {
+                    verify "close" {
+                      Close(Door { Payload: 1, Status: DoorState.Open }, 1)
+                        is { Status: DoorState.Shut }
                     }
 
                     Close(limit: Integer) {
