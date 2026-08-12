@@ -149,7 +149,7 @@ A formal JSON schema in `docs/spec/` from day one (mirroring `doc-artifact.schem
 - **Parallelism model** — recommended approach is parallel execution with results stably sorted by source location (file, line, column) before rendering, for diagnostic stability. Decided in implementation.
 - **Debugger attach point** — `compile verify --debug` is the entry point when specified; specifics deferred until the runtime stabilizes.
 - **Conjecture sampling parameters** — seed is fixed per build, derived from `{logicHash, trulicVersion}` for reproducibility; default case count and distribution decided in implementation.
-- **SMT discharge timeout** — per-`proof` timeout exists; exceeding it produces `unverified`; default duration decided in implementation.
+- **SMT discharge bound** — a query that exceeds its bound produces `unverified`. Decided: the bound is Z3's `rlimit`, a count of solver work, not a wall-clock duration. Wall clock makes a verdict depend on how much CPU the machine gave the process, so the same program verified on an idle machine and failed on a loaded one (#649). `Trulic.Verification.Smt.SolverBounds` owns the value for every query in the discharge cluster.
 - **Source-mapping mechanism** — attributes on emitted members vs. sidecar mapping file. Decided in implementation.
 - **Whole-module VC claim catalog (#201)** — what claims the compiler synthesizes (rejection completeness, invariant preservation, forbidden-state unreachability per the issue's stated examples). Decided on #201 before implementation begins.
 

@@ -277,11 +277,7 @@ internal static class MatchExhaustivenessGenerator
             };
 
             using var solver = ctx.MkSolver();
-            using (var p = ctx.MkParams())
-            {
-                p.Add("timeout", 5000U);
-                solver.Parameters = p;
-            }
+            SolverBounds.Apply(ctx, solver);
             // #458(b) — a refined-alias subject only ranges over the values
             // its inherited `check` clauses admit. Assert them alongside the
             // negated coverage so an "uncovered input" the type excludes

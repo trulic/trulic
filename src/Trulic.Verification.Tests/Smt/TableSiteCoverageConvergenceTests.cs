@@ -5,6 +5,7 @@ using System.IO;
 using System.Linq;
 using System.Reflection;
 using System.Reflection.Emit;
+using Microsoft.Z3;
 using Trulic.Compiler.Ast;
 using Trulic.Compiler.Syntax;
 using Trulic.Verification.Smt;
@@ -115,7 +116,7 @@ public class TableSiteCoverageConvergenceTests
         // (:867/:288), so it does NOT make coverage trivially total. The gate's
         // ownership check must agree — otherwise a table that enumerated no
         // DecisionTableCoverage subject could be silently excused, defeating the
-        // sweep (Copilot :208).
+        // sweep.
         var module = TrulicParser.Parse(
             "module T\n\npure F(a: Integer, b: Integer): Integer {\n"
             + "  return table (a, b) {\n    (_) => 1\n  };\n}\n");
@@ -149,31 +150,125 @@ public class TableSiteCoverageConvergenceTests
         Assert.True(total >= 1, "The examples/ + stdlib/ corpus contains no `table` — gate 2 is vacuous.");
     }
 
-    // ---- Optimize timeout wiring (:574) --------------------------------------
+    // ---- Solver bound wiring -------------------------------------------------
 
     [Fact]
-    public void ColumnBoundedness_CapsItsOptimizeContext_WithTheSolverTimeout()
+    public void EverySolverTheDischargeClusterCreates_IsBounded()
     {
-        // The boundedness Optimize must honor the same wall-clock cap as the main
-        // solver (SolverTimeoutMs): it runs once per encoded column per gap, so an
-        // expensive (especially nonlinear) max/min would otherwise hang
-        // `compile verify` / the LSP. On timeout Z3 returns UNKNOWN, which
-        // ColumnBoundedness routes to Undecided ⇒ Unverified — an honest degrade,
-        // never Failed. Pin the wiring at the IL level so the cap can't be
-        // silently dropped: ColumnBoundedness must call a SetTimeout overload
-        // that takes a Z3 Optimize.
-        var method = typeof(DecisionTableGenerator).GetMethod(
-            "ColumnBoundedness", BindingFlags.NonPublic | BindingFlags.Static)
-            ?? throw new InvalidOperationException("ColumnBoundedness not found.");
+        // An unbounded query hangs `compile verify` / the LSP instead of degrading
+        // to the UNKNOWN every caller routes to Unverified.
+        //
+        // The axis is DERIVED twice over. WHAT creates a solver is read off the
+        // return type — every call whose result is a Z3 Solver or Optimize — not
+        // off a list of method names, so `MkSimpleSolver`, `Tactic.Solver` and
+        // `Solver.Translate` are covered without being predicted. WHICH solver is
+        // bounded is counted per creation, not per method, so a second solver
+        // beside a bounded one cannot ride on its neighbour's Apply.
+        var unbounded = ProductionMethods()
+            .Select(m => (Method: m, Tally: TallySolverSites(m)))
+            .Where(x => x.Tally.UnboundedSolvers > 0 || x.Tally.UnboundedOptimizes > 0)
+            .Select(x =>
+                $"{x.Method.DeclaringType?.Name}.{x.Method.Name} "
+                + $"(solvers {x.Tally.Solvers}/{x.Tally.BoundedSolvers}, "
+                + $"optimizes {x.Tally.Optimizes}/{x.Tally.BoundedOptimizes} bounded)")
+            .OrderBy(n => n, StringComparer.Ordinal)
+            .ToList();
 
-        var capsOptimize = CalledMethods(method).Any(m =>
-            m.Name == "SetTimeout"
-            && m.GetParameters().Any(p => p.ParameterType.Name == "Optimize"));
+        Assert.True(unbounded.Count == 0,
+            "Every Z3 Solver/Optimize a production method creates needs its own "
+            + "SolverBounds.Apply. Unbounded: " + string.Join("; ", unbounded));
+    }
 
-        Assert.True(capsOptimize,
-            "ColumnBoundedness must call SetTimeout(Context, Optimize) so the boundedness "
-            + "Optimize honors SolverTimeoutMs — a timed-out max/min degrades to Unverified, "
-            + "never a hang or a false bounded/open verdict.");
+    [Fact]
+    public void TheGateSeesEverySolverSite_SoItIsNotVacuous()
+    {
+        // Derived on one side only: this counts creation sites found in the IL,
+        // against the count the discharge cluster is known to have. A refactor
+        // that hides every site behind a helper would otherwise make the gate
+        // above pass by finding nothing to check. Both kinds are counted, so
+        // losing sight of the single Optimize cannot hide behind the solvers.
+        var tallies = ProductionMethods().Select(TallySolverSites).ToList();
+        var solvers = tallies.Sum(t => t.Solvers);
+        var optimizes = tallies.Sum(t => t.Optimizes);
+
+        Assert.True(solvers >= 7 && optimizes >= 1,
+            $"Expected at least 7 Solver and 1 Optimize creation sites in the "
+            + $"discharge cluster; found {solvers} and {optimizes}. If a site moved "
+            + "behind a helper, point this count at the helper rather than lowering it.");
+    }
+
+    [Fact]
+    public void TheSolverAxis_ReadsTheReturnType_NotAListOfNames()
+    {
+        // The gate above is only as wide as this predicate. Z3's own surface is
+        // the fixture: every method it exposes that hands back a Solver or an
+        // Optimize must count as a creation, which a name list cannot promise.
+        // `MkFixedpoint` is deliberately absent — a Fixedpoint is not a Solver
+        // and takes no SolverBounds.Apply overload.
+        var z3 = typeof(Microsoft.Z3.Context).Assembly;
+        var creators = z3.GetTypes()
+            .SelectMany(t => t.GetMembers(
+                BindingFlags.Public | BindingFlags.Static
+                | BindingFlags.Instance | BindingFlags.DeclaredOnly))
+            .OfType<MethodInfo>()
+            .Where(ReturnsASolverOrOptimize)
+            .Select(m => $"{m.DeclaringType?.Name}.{m.Name}")
+            .ToHashSet(StringComparer.Ordinal);
+
+        Assert.Contains("Context.MkSolver", creators);
+        Assert.Contains("Context.MkOptimize", creators);
+        Assert.Contains("Context.MkSimpleSolver", creators);
+        Assert.Contains("Tactic.get_Solver", creators);
+        Assert.Contains("Solver.Translate", creators);
+        Assert.DoesNotContain("Context.MkFixedpoint", creators);
+    }
+
+    // Every method of the production verification assembly, whatever its
+    // namespace. Scoping this to `Trulic.Verification.Smt` would make a solver
+    // created one namespace over invisible, and the boundary is not the one that
+    // matters: Microsoft.Z3 is referenced by this assembly alone, so the
+    // assembly IS the reachable surface.
+    private static IEnumerable<MethodInfo> ProductionMethods() =>
+        typeof(SolverBounds).Assembly.GetTypes()
+            .SelectMany(t => t.GetMethods(
+                BindingFlags.Public | BindingFlags.NonPublic
+                | BindingFlags.Static | BindingFlags.Instance | BindingFlags.DeclaredOnly));
+
+    private readonly record struct SolverTally(
+        int Solvers, int BoundedSolvers, int Optimizes, int BoundedOptimizes)
+    {
+        public int UnboundedSolvers => Solvers - BoundedSolvers;
+        public int UnboundedOptimizes => Optimizes - BoundedOptimizes;
+    }
+
+    // Creations and bounds, counted per call site and separated by kind, so an
+    // Apply over an Optimize cannot excuse an unbounded Solver.
+    private static SolverTally TallySolverSites(MethodInfo method)
+    {
+        int solvers = 0, boundedSolvers = 0, optimizes = 0, boundedOptimizes = 0;
+        foreach (var called in CalledMethods(method))
+        {
+            var bounds = BoundsAppliedTo(called);
+            if (bounds == typeof(Solver)) { boundedSolvers++; continue; }
+            if (bounds == typeof(Optimize)) { boundedOptimizes++; continue; }
+            if (called is not MethodInfo info) continue;
+            if (typeof(Solver).IsAssignableFrom(info.ReturnType)) solvers++;
+            else if (typeof(Optimize).IsAssignableFrom(info.ReturnType)) optimizes++;
+        }
+        return new SolverTally(solvers, boundedSolvers, optimizes, boundedOptimizes);
+    }
+
+    private static bool ReturnsASolverOrOptimize(MethodInfo method) =>
+        typeof(Solver).IsAssignableFrom(method.ReturnType)
+        || typeof(Optimize).IsAssignableFrom(method.ReturnType);
+
+    // The kind of bound a call applies, or null when it is not a bounding call.
+    private static Type? BoundsAppliedTo(MethodBase called)
+    {
+        if (called.Name != nameof(SolverBounds.Apply)
+            || called.DeclaringType != typeof(SolverBounds)) return null;
+        var parameters = called.GetParameters();
+        return parameters.Length >= 2 ? parameters[1].ParameterType : null;
     }
 
     // The methods a method calls, resolved from its IL call / callvirt operands.

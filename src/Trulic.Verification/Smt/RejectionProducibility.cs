@@ -40,8 +40,6 @@ internal static class RejectionProducibility
         Unknown,
     }
 
-    private const uint SolverTimeoutMs = 5000;
-
     internal static Verdict Check(
         ModuleDecl module,
         FunctionDecl fn,
@@ -223,15 +221,7 @@ internal static class RejectionProducibility
         BoolExpr goal, uint rlimit)
     {
         using var solver = ctx.MkSolver();
-        using (var p = ctx.MkParams())
-        {
-            // rlimit is a deterministic resource bound (used by tests to force
-            // UNKNOWN reproducibly); otherwise bound by wall-clock like the rest
-            // of the discharge cluster.
-            if (rlimit > 0) p.Add("rlimit", rlimit);
-            else p.Add("timeout", SolverTimeoutMs);
-            solver.Parameters = p;
-        }
+        SolverBounds.Apply(ctx, solver, rlimit);
         foreach (var a in assumptions) solver.Assert(a);
         foreach (var a in axioms) solver.Assert(a);
         solver.Assert(goal);

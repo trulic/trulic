@@ -66,8 +66,6 @@ namespace Trulic.Verification.Smt;
 /// </summary>
 internal static class DecisionTableGenerator
 {
-    private const uint SolverTimeoutMs = 5000;
-
     /// <summary>
     /// Enumerate the decision-table VC obligations for <paramref name="module"/>
     /// without invoking Z3 — one coverage subject per encodable-or-refusing
@@ -256,7 +254,7 @@ internal static class DecisionTableGenerator
             var coverage = enc.Coverage(table, columns);
 
             using var solver = ctx.MkSolver();
-            SetTimeout(ctx, solver);
+            SolverBounds.Apply(ctx, solver);
 
             // Collect the full asserted set once — the refined domain (inherited
             // alias checks) and the reachable path (enclosing if-branch / arm /
@@ -366,7 +364,9 @@ internal static class DecisionTableGenerator
         Context ctx, IReadOnlyList<BoolExpr> region, ArithExpr col, bool maximize)
     {
         using var opt = ctx.MkOptimize();
-        SetTimeout(ctx, opt);
+        // A bounded-out max/min returns UNKNOWN, which routes to Undecided ⇒
+        // Unverified / SolverIncomplete — an honest degrade, never a false verdict.
+        SolverBounds.Apply(ctx, opt);
         foreach (var c in region) opt.Assert(c);
         var handle = maximize ? opt.MkMaximize(col) : opt.MkMinimize(col);
         var status = opt.Check();
@@ -510,7 +510,7 @@ internal static class DecisionTableGenerator
             };
 
             using var solver = ctx.MkSolver();
-            SetTimeout(ctx, solver);
+            SolverBounds.Apply(ctx, solver);
             // A row shadowed only over values the refined type excludes is
             // genuinely dead; a row reachable only for in-domain values must
             // stay reachable — so reachability discharges over the refined
@@ -1400,25 +1400,6 @@ internal static class DecisionTableGenerator
     // ------------------------------------------------------------------
     // Result helpers
     // ------------------------------------------------------------------
-
-    private static void SetTimeout(Context ctx, Solver solver)
-    {
-        using var p = ctx.MkParams();
-        p.Add("timeout", SolverTimeoutMs);
-        solver.Parameters = p;
-    }
-
-    // The boundedness Optimize must honor the same wall-clock cap as the main
-    // solver: it runs once per encoded column per gap, and an expensive (esp.
-    // nonlinear) max/min query would otherwise hang `compile verify` / the LSP.
-    // On timeout Z3 returns UNKNOWN, which ColumnBoundedness routes to Undecided
-    // ⇒ Unverified / SolverIncomplete — an honest degrade, never a false verdict.
-    private static void SetTimeout(Context ctx, Optimize optimize)
-    {
-        using var p = ctx.MkParams();
-        p.Add("timeout", SolverTimeoutMs);
-        optimize.Parameters = p;
-    }
 
     private static VerificationResult Verified(ModuleVcSubject subject, ModuleVcClaim claim) =>
         new(
