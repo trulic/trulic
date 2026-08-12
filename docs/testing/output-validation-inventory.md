@@ -38,7 +38,9 @@ beyond the one fragment named — treat it as unpinned.
 | Mermaid diagrams | `MermaidEmitter` | Golden snapshot | `MermaidEmitterTests` |
 | Token stream | `Lexer` | Structural dump | `TokenStreamGoldenTests` (`Syntax/Snapshots/<fixture>.tokens`) |
 | AST (declarations + expressions) | `TrulicParser` | Structural dump | `AstDumpGoldenTests` (`Syntax/Snapshots/<fixture>.ast`) |
-| Formatter output | `DocBuilder` family | Golden snapshot + idempotence | `FormatterSnapshotTests`, `FormatterIdempotenceTests` |
+| Formatter output | `DocBuilder` family | Golden snapshot + idempotence + AST preservation (the output re-parses to the same tree, under every indent style at a wide AND a narrow width) | `FormatterSnapshotTests`, `FormatterIdempotenceTests`, `FormatterCorpusRoundTripTests` |
+| The completeness of that corpus — every AST kind the formatter prints | `DocBuilder` family + the snapshot corpus | **Derived** convergence gate: every concrete `AstNode` subtype must be built by a corpus fixture, or carry a staleness-checked reason that no parse produces it; no fixture may print the unsupported-node marker at any layout | `FormatterNodeKindCoverageTests` |
+| Formatter parenthesis decisions (`DocBuilder.Prec` / `OpPrec`) | `DocBuilder.Expressions` | Golden snapshot (`Formatting/Goldens/precedence-grid.txt`) + per-cell re-parse to the same tree, over two **derived** axes: the binary operators the lexer and parser agree on, and every AST shape whose precedence level differs from an atom's, crossed with every position and with itself | `FormatterPrecedenceGridTests` |
 | Rendered diagnostics | diagnostic renderer | Golden snapshot | `MessageSnapshotTests` (`MessageSnapshots/*.snap`), `samples/bad/expected/` |
 | Diagnostic-code registry | `DiagnosticCodes` | Golden snapshot + contract | `DiagnosticCodeContractTests`, `DiagnosticCodes.Snapshot.txt` |
 | TRX / JUnit export | `TrxExporter`, `JUnitExporter` | Semantic (full state → outcome mapping; counters ↔ per-test outcomes) | `ResultExportersTests` (`Trx_Summary_Counters_Match_Per_Test_Outcomes`) |
@@ -67,8 +69,9 @@ beyond the one fragment named — treat it as unpinned.
 
 ## Known gaps
 
-The formatter (`DocBuilder.Functions`, `DocBuilder.Declarations`) is pinned where
-it is exercised, but large parts are **uncovered** (mutation run #32: the
-`formatting` shard scored 46.88%, dominated by NoCoverage). That is a coverage
-gap, not an assertion gap, and is tracked separately — strengthening assertions
-does not help code that never runs.
+The formatter's corpus reaches every AST node kind, and
+`FormatterNodeKindCoverageTests` keeps it there. What a fixture does not reach
+is every OPTION of a kind: a modifier a declaration can carry, or a clause it
+can omit, is pinned only where a fixture spells it. The layout axis is partial
+in the same way — the round-trip crosses every indent style at a wide and a
+narrow width, so a break the printer takes at some third width is unpinned.
