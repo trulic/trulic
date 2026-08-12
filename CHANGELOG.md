@@ -100,10 +100,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **`compile format` keeps every parenthesis the grammar needs** (#440). The
   formatter rewrote legal files into illegal ones, or into different programs.
-  Five positions lost their parentheses:
-  - a rounded division in a multiplicative or unary position. The printer gave
-    `a / b rounded HalfUp to 2` the precedence of `*` and `/`. `rounded` is a
-    suffix one level above them.
+  Seven positions lost their parentheses:
+  - a rounded division as the left operand of `*` or `/`. The printer gave
+    `a / b rounded HalfUp to 2` the precedence of those two operators.
+    `rounded` is a suffix one level above them, so
+    `(a / b rounded HalfUp to 2) * 2` lost its parentheses and the parser
+    rejected the result.
   - the base of a `with`. `ParseExpr` accepts one `with` suffix, so `with` does
     not nest. `(box with { Width: 1 }) with { Height: 2 }` lost its parentheses,
     and the text no longer parsed.
