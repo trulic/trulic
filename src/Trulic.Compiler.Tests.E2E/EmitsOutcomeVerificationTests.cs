@@ -1,5 +1,4 @@
 using System.Reflection;
-using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Trulic.Compiler.Analysis;
@@ -44,7 +43,7 @@ public class EmitsOutcomeVerificationTests
         {
             var ctx = new RecordingRunContext();
             entry.Run(ctx);
-            if (ctx.Outcome != Outcome.Pass)
+            if (ctx.Outcome != VerifyOutcome.Pass)
                 failures.Add($"{entry.Name}: {ctx.Outcome} (actual={ctx.Actual}, expected={ctx.Expected}, message={ctx.Message})");
         }
 
@@ -57,7 +56,7 @@ public class EmitsOutcomeVerificationTests
         {
             var ctx = new RecordingRunContext();
             e.Run(ctx);
-            return ctx.Outcome == Outcome.Pass;
+            return ctx.Outcome == VerifyOutcome.Pass;
         }));
     }
 
@@ -91,7 +90,7 @@ public class EmitsOutcomeVerificationTests
         var ctx = new RecordingRunContext();
         entry.Run(ctx);
 
-        Assert.Equal(Outcome.Fail, ctx.Outcome);
+        Assert.Equal(VerifyOutcome.Fail, ctx.Outcome);
         // The actual emitted value and the expected asserted value are the two
         // numbers the user needs — not the field path.
         Assert.Equal("10", ctx.Actual);
@@ -132,50 +131,6 @@ public class EmitsOutcomeVerificationTests
                     .Where(d => d.Severity == DiagnosticSeverity.Error)
                     .Select(d => $"  {d.Location}: {d.GetMessage()}")));
 
-        var assembly = Assembly.Load(peStream.ToArray());
-
-        var manifestType = assembly.GetTypes()
-            .Single(t => t.Name == "__TrulicVerificationManifest");
-        var field = manifestType.GetField("VerifyEntries", BindingFlags.Public | BindingFlags.Static);
-        Assert.NotNull(field);
-        var entries = (IReadOnlyList<VerifyEntry>)field!.GetValue(null)!;
-        Assert.NotNull(entries);
-        return entries;
-    }
-
-    private enum Outcome { None, Pass, Fail, Unverified, Refused }
-
-    /// <summary>
-    /// Captures the single outcome each verify Run delegate reports. Verify
-    /// inputs are synthetic and deterministic, so the capability defaults are
-    /// fixed constants.
-    /// </summary>
-    private sealed class RecordingRunContext : IVerificationRunContext
-    {
-        public Outcome Outcome { get; private set; } = Outcome.None;
-        public string? Actual { get; private set; }
-        public string? Expected { get; private set; }
-        public string? Message { get; private set; }
-
-        public DateTimeOffset Now => DateTimeOffset.UnixEpoch;
-        public Guid CauseId => Guid.Empty;
-        public ulong Seed => 0;
-        public CancellationToken CancellationToken => default;
-        public bool CapturesBindings => false;
-
-        public void Pass() => Outcome = Outcome.Pass;
-
-        public void Fail(string actual, string expected, string? message = null)
-        {
-            Outcome = Outcome.Fail;
-            Actual = actual;
-            Expected = expected;
-            Message = message;
-        }
-
-        public void Unverified(string reason) { Outcome = Outcome.Unverified; Message = reason; }
-        public void Refused(string reason) { Outcome = Outcome.Refused; Message = reason; }
-        public void RecordBranch(int branchId, int outcomeId) { }
-        public void RecordBinding(int bindingId, string name, string renderedValue, bool pii) { }
+        return EmittedManifest.EntriesIn(Assembly.Load(peStream.ToArray()));
     }
 }

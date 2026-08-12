@@ -90,3 +90,4 @@
 680-pattern-head-not-the-subject
 680-payload-alias-out-of-scope
 688-total-member-pattern-over-scalar
+698-trait-argument-conformance
