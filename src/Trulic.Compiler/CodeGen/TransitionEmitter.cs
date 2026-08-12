@@ -47,48 +47,65 @@ public static class TransitionEmitter
 
         foreach (var entry in trans.Entries)
         {
-            // #628: a transitions block on a GENERIC host names its declaring
-            // type in the `self` parameter and in both `Result` type
-            // arguments, so each mention needs the declaring type's
-            // parameters. They are carried by the METHOD, not by the
-            // `{Name}Transitions` class, so every call site — the verification
-            // manifest's included — keeps inferring them from `self` and stays
-            // a plain `{Name}Transitions.{Entry}(…)`.
-            var typeArgs = TypeArgumentList(typeParams, entry, trans.Capabilities);
+            // #628: the entry METHOD carries the declaring type's parameters,
+            // not the `{Name}Transitions` class. Every call site — the
+            // verification manifest's included — therefore infers them from
+            // `self` and stays a plain `{Name}Transitions.{Entry}(…)`.
+            var renames = RenamedTypeParams(typeParams, entry, trans.Capabilities);
+            var typeArgs = TypeArgumentList(typeParams, renames);
             EmitTransitionMethod(
                 sb, declName + typeArgs, typeArgs, statusField, statusFieldType, errorType,
-                entry, trans.Capabilities, context);
+                entry, trans.Capabilities, renames, context);
         }
 
         return sb.ToString();
     }
 
     /// <summary>
-    /// The declaring type's parameters as one entry method declares them.
+    /// The declaring type's parameters one entry method must re-spell, each
+    /// mapped to its emitted name. A parameter no local claims stays out of
+    /// the map, and keeps its source name.
     /// <para>
-    /// A source name is kept, so an entry parameter typed by the declaring
-    /// type's parameter (<c>Close(item: T)</c>) still resolves. A name the
-    /// method also declares as a LOCAL is re-spelled behind the reserved
-    /// <c>__</c> prefix, which the lexer refuses in a Trulic identifier: an
-    /// entry method is the one check host emitted as a GENERIC METHOD, and a
-    /// local sharing the method's own type parameter name is CS0412. The
-    /// locals are <c>self</c>, the entry parameters and the capability
-    /// parameters; arm binders cannot reach this set because
-    /// <c>MatchBindingShadowRenamer</c> renames a binder that collides with
-    /// the declaring type's parameters.
+    /// An entry method is the one check host emitted as a GENERIC METHOD. C#
+    /// refuses a local that shares a name with the method's own type
+    /// parameter (CS0412). A claimed type parameter therefore moves behind
+    /// the reserved <c>__</c> prefix, which the lexer refuses in a Trulic
+    /// identifier. The locals are <c>self</c>, the entry parameters and the
+    /// capability parameters. An arm binder cannot reach this set, because
+    /// <c>MatchBindingShadowRenamer</c> claims the declaring type's
+    /// parameters for a transition entry.
+    /// </para>
+    /// <para>
+    /// The map is the one source for every mention of a type parameter. The
+    /// mentions are the type argument list, both <c>Result</c> arguments and
+    /// each entry parameter type. <c>CheckHostScopeTests</c> crosses a
+    /// claimed name with a parameter that the same type parameter types.
     /// </para>
     /// </summary>
-    private static string TypeArgumentList(
+    private static Dictionary<string, string> RenamedTypeParams(
         IReadOnlyList<string> typeParams, TransitionEntry entry, IReadOnlyList<string> capabilities)
     {
-        if (typeParams.Count == 0) return "";
+        var renames = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (typeParams.Count == 0) return renames;
 
         var locals = new HashSet<string>(StringComparer.Ordinal) { "self" };
         foreach (var p in entry.Params) locals.Add(p.Name);
         foreach (var cap in capabilities) locals.Add(CommonEmitter.CapabilityReference(cap));
 
-        return $"<{string.Join(", ", typeParams.Select(p => locals.Contains(p) ? "__" + p : p))}>";
+        foreach (var typeParam in typeParams)
+            if (locals.Contains(typeParam)) renames[typeParam] = "__" + typeParam;
+
+        return renames;
     }
+
+    private static string TypeArgumentList(
+        IReadOnlyList<string> typeParams, IReadOnlyDictionary<string, string> renames) =>
+        typeParams.Count == 0
+            ? ""
+            : $"<{string.Join(", ", typeParams.Select(p => Respell(renames, p) ?? p))}>";
+
+    private static string? Respell(IReadOnlyDictionary<string, string> renames, string name) =>
+        renames.TryGetValue(name, out var renamed) ? renamed : null;
 
     private static void EmitTransitionMethod(
         StringBuilder sb,
@@ -99,6 +116,7 @@ public static class TransitionEmitter
         string errorType,
         TransitionEntry entry,
         IReadOnlyList<string> capabilities,
+        IReadOnlyDictionary<string, string> renames,
         EmitContext? context)
     {
         // Build parameters: first is the shape (closed over the declaring
@@ -116,7 +134,8 @@ public static class TransitionEmitter
             // parameter resolves to its emitted interface (`Billable` →
             // `IBillable`), exactly as FunctionEmitter does — a raw trait name
             // is not a real C# type and would not compile.
-            parameters.Add($"{tagAttrs}{CommonEmitter.ResolveType(p.Type, context)} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}");
+            var paramType = CommonEmitter.ResolveType(p.Type, context, n => Respell(renames, n));
+            parameters.Add($"{tagAttrs}{paramType} {CommonEmitter.EscapeCSharpIdentifier(p.Name)}");
         }
         foreach (var cap in capabilities)
             parameters.Add(CommonEmitter.CapabilityParameter(cap));
