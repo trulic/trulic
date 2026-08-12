@@ -202,12 +202,23 @@ public class ExternTaintImportSpellingTests
         lists is not null
         && (lists.Length == 0 || lists.Any(l => l.Length == 0 || l == "Run"));
 
-    private static IEnumerable<string> LinesFor(Claimant c, string[]? lists) =>
-        lists is null
-            ? []
-            : lists.Length == 0
-                ? [$"import {c.Path}"]
-                : lists.Select(l => $"import {c.Path} {{ {l} }}");
+    /// <summary>The alias Beta's imports carry, when the cell aliases them. An
+    /// alias ADDS a spelling, so the shared last segment must keep claiming the
+    /// import either way — which is the property this axis pins.</summary>
+    private const string BetaAlias = "W";
+
+    private static IEnumerable<string> LinesFor(Claimant c, string[]? lists, bool aliased)
+    {
+        if (lists is null) yield break;
+        var head = $"import {c.Path}" + (aliased ? $" as {BetaAlias}" : "");
+        if (lists.Length == 0)
+        {
+            yield return head;
+            yield break;
+        }
+        foreach (var l in lists)
+            yield return $"{head} {{ {l} }}";
+    }
 
     private static IEnumerable<IReadOnlyList<T>> Permutations<T>(IReadOnlyList<T> items)
     {
@@ -225,30 +236,47 @@ public class ExternTaintImportSpellingTests
         foreach (var (alphaAxis, alphaLists) in Admissions(Alpha))
             foreach (var (betaAxis, betaLists) in Admissions(Beta))
                 foreach (var (decoAxis, decoLists) in Admissions(Deco))
-                {
-                    var lines = LinesFor(Alpha, alphaLists)
-                        .Concat(LinesFor(Beta, betaLists))
-                        .Concat(LinesFor(Deco, decoLists))
-                        .ToList();
-                    if (lines.Count == 0) continue;
-                    // Every ordering while that is small; the widest shapes take
-                    // the two that bracket them, since the defect this crosses
-                    // was always first-written-wins.
-                    var orders = lines.Count <= 3
-                        ? Permutations(lines).ToList()
-                        : [lines, lines.AsEnumerable().Reverse().ToList()];
-                    for (var i = 0; i < orders.Count; i++)
-                        yield return
-                            [alphaAxis, betaAxis, decoAxis, i, string.Join("\n", orders[i])];
-                }
+                    foreach (var betaAliased in new[] { false, true })
+                    {
+                        if (betaAliased && betaLists is null) continue;
+                        var lines = LinesFor(Alpha, alphaLists, aliased: false)
+                            .Concat(LinesFor(Beta, betaLists, betaAliased))
+                            .Concat(LinesFor(Deco, decoLists, aliased: false))
+                            .ToList();
+                        if (lines.Count == 0) continue;
+
+                        // The prefixes this program can write: the last segment
+                        // every import shares, plus Beta's alias when it has one.
+                        // The alias names ONE import, so it is the spelling that
+                        // separates claimants rather than pooling them.
+                        var spellings = betaAliased
+                            ? new[] { "Lib", BetaAlias }
+                            : ["Lib"];
+
+                        // Every ordering while that is small; the widest shapes
+                        // take the two that bracket them, since the defect this
+                        // crosses was always first-written-wins.
+                        var orders = lines.Count <= 3
+                            ? Permutations(lines).ToList()
+                            : [lines, lines.AsEnumerable().Reverse().ToList()];
+                        foreach (var spelling in spellings)
+                            for (var i = 0; i < orders.Count; i++)
+                                yield return
+                                [
+                                    alphaAxis, betaAxis, decoAxis, betaAliased, spelling, i,
+                                    string.Join("\n", orders[i]),
+                                ];
+                    }
     }
 
     [Theory]
     [MemberData(nameof(ClaimantCells))]
     public void AClaimantIsChosenByWhatItAdmitsAndDeclares(
-        string alphaAxis, string betaAxis, string decoAxis, int order, string imports)
+        string alphaAxis, string betaAxis, string decoAxis, bool betaAliased, string spelling,
+        int order, string imports)
     {
-        var cell = $"alpha-{alphaAxis}/beta-{betaAxis}/deco-{decoAxis}/order-{order}";
+        var cell = $"alpha-{alphaAxis}/beta-{betaAxis}/deco-{decoAxis}/"
+            + $"{(betaAliased ? "beta-aliased" : "no-alias")}/{spelling}/order-{order}";
 
         var modules = new List<ModuleDecl>
         {
@@ -267,29 +295,35 @@ public class ExternTaintImportSpellingTests
                     (2) == 2
                   }
                 {
-                  return Lib.Run(n);
+                  return {{spelling}}.Run(n);
                 }
                 """),
         };
 
         var alphaLists = Admissions(Alpha).Single(a => a.Axis == alphaAxis).Lists;
         var betaLists = Admissions(Beta).Single(a => a.Axis == betaAxis).Lists;
-        // A claimant can answer only when it both admits and declares the name.
-        var answerable = new List<Claimant>();
-        if (AdmitsRun(alphaLists)) answerable.Add(Alpha);
-        if (AdmitsRun(betaLists)) answerable.Add(Beta);
+        // Admission is what the BARE namespace sees, so two admitting imports
+        // collide whatever prefix the call is written with.
+        var admitting = new List<Claimant>();
+        if (AdmitsRun(alphaLists)) admitting.Add(Alpha);
+        if (AdmitsRun(betaLists)) admitting.Add(Beta);
 
         var errors = SemanticAnalyzer.Analyze(modules).Diagnostics
             .Where(d => d.Severity == DiagnosticSeverity.Error)
             .ToList();
 
-        if (answerable.Count >= 2)
+        if (admitting.Count >= 2)
         {
             Assert.True(errors.Count > 0,
-                $"{cell}: two imports admit `Run`, so the spelling is a duplicate and "
+                $"{cell}: two imports admit `Run`, so each visible name has two sources and "
                 + "analysis must refuse it");
             return;
         }
+
+        // Which of them the CALL names is the spelling's question: the shared
+        // last segment is claimed by every import, Beta's alias by Beta alone.
+        var sharedPrefix = spelling == "Lib";
+        var answerable = admitting.Where(m => sharedPrefix || m == Beta).ToList();
 
         var taint = ExternTaintAnalyzer.Analyze(modules);
         var reaches = taint.ReachesExtern("Sp.App.Use");

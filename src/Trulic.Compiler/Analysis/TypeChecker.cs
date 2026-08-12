@@ -930,9 +930,9 @@ public sealed partial class TypeChecker
     /// <para>
     /// A NAME IS NOT AN IDENTITY. Two modules may each declare <c>error E</c>.
     /// Those are different types, and neither can carry the other's values.
-    /// Comparing the written names equates them. <c>compile check</c> then
-    /// accepts a program no emit of which compiles: propagation gives one
-    /// module's error to the other's channel, and a decline leaves a
+    /// Comparing the written names equates them, so <c>compile check</c>
+    /// accepts a program no emit of which compiles. Propagation gives one
+    /// module's error to the other's channel. A decline leaves a
     /// <c>Result</c> where the value belongs.
     /// </para>
     /// <para>
@@ -954,7 +954,7 @@ public sealed partial class TypeChecker
     /// </para>
     /// <para>
     /// Two cases reach that fallback: no module set, and a name the scope does
-    /// not declare. An ALIAS over an error does NOT — the clause must name an
+    /// not declare. An ALIAS over an error does not. The clause must name an
     /// error declaration, so an alias there is TRULIC2004 before this runs
     /// (<c>RejectionChannelIdentityTests.AnAliasNamedChannel_IsRefused_BeforeAnyChannelComparison</c>).
     /// </para>

@@ -103,6 +103,12 @@ public sealed class CallGraph
         /// <c>SymbolTable.ImportFrom</c> arrives at by registering each import
         /// separately. Keeping only the first list dropped names the second one
         /// brought in.
+        /// <para>
+        /// No clean program reaches the unfiltered branch: pairing an unfiltered
+        /// import with a selective one re-binds a bare name the selective import
+        /// already bound, which is TRULIC2003. It stays because it takes the
+        /// over-approximate side and matches what <c>ImportFrom</c> would do.
+        /// </para>
         /// </summary>
         public Claimant Merge(ImportDecl import) =>
             import.TypeList.Count == 0
