@@ -1152,13 +1152,22 @@ public static class DiagnosticCodes
 
     /// <summary>
     /// A transition entry PARAMETER, or a type parameter of the declaring
-    /// shape or entity, takes the name of the state union or of the block's
-    /// rejection channel. The emitted entry method spells both in MEMBER
-    /// position — <c>{Union}.Variants.{X}</c> for each arrow, and
-    /// <c>{Error}.{Variant}</c> plus the <c>{Error}.InvalidState</c> fallback
-    /// — so a same-named local or type parameter captures the name and the
-    /// member lookup lands on the wrong thing (CS1061, or CS0704 for a type
-    /// parameter).
+    /// shape or entity, takes a name the emitted entry method reads members
+    /// off: the target field's declared type name, spelled
+    /// <c>{Union}.Variants.{X}</c> for each arrow, and the block's rejection
+    /// channel, spelled <c>{Error}.{Variant}</c> plus the
+    /// <c>{Error}.InvalidState</c> fallback. A same-named local or type
+    /// parameter captures it, and the member lookup lands on the wrong thing
+    /// (CS1061, or CS0704 for a type parameter).
+    /// <para>
+    /// The MESSAGE names where the block takes each name from, never what the
+    /// name is. The claimant may be shadowing it — a type parameter called
+    /// <c>Status</c> is exactly what <c>Stage: Status</c> resolves to — so
+    /// calling it "the state union" would assert something false about the
+    /// program being reported. For the same reason the remedy promises only
+    /// that a renamed type parameter stops capturing the name, not that a type
+    /// of that name exists to take its place.
+    /// </para>
     /// <para>
     /// The reverse of the collision the emitter RENAMES: there, a value name
     /// claims a type parameter, and moving the type parameter behind

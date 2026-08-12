@@ -423,15 +423,21 @@ public static class TransitionAnalyzer
             .FirstOrDefault(f => f.Name == transitions.TargetField)?.Type.Name
             ?? transitions.TargetField;
 
+        // Each name maps to WHERE the block takes it from, never to what it is.
+        // The claimant may be shadowing that name — a type parameter called
+        // `Status` IS what `Stage: Status` resolves to — so calling it "the
+        // state union" would assert something false about the very program
+        // being reported.
         var spelled = new Dictionary<string, string>(StringComparer.Ordinal)
         {
-            [stateUnion] = "state union",
-            [TransitionRejections.BlockErrorType(transitions)] = "rejection channel",
+            [stateUnion] = $"field '{transitions.TargetField}' is declared '{stateUnion}'",
         };
+        var channel = TransitionRejections.BlockErrorType(transitions);
+        spelled[channel] = $"the block returns rejections through '{channel}'";
 
         foreach (var typeParam in typeParams)
         {
-            if (!spelled.TryGetValue(typeParam, out var roleForParam)) continue;
+            if (!spelled.TryGetValue(typeParam, out var whereForParam)) continue;
             // Only an entry PARAMETER can claim a type parameter away from the
             // emitter's `__` re-spelling: `self` and the capability references
             // are lower-case initial, and a type parameter always lexes as an
@@ -441,11 +447,11 @@ public static class TransitionAnalyzer
             if (!unrenamedSomewhere) continue;
             yield return new Diagnostic(
                 DiagnosticCodes.TransitionNameCapturesEmittedType,
-                $"Type parameter '{typeParam}' of {declKind} '{declName}' takes the name of the " +
-                $"block's {roleForParam} '{typeParam}'; the generated entry method reads members " +
-                $"off '{typeParam}', and a type parameter hides the type with no way to reach it — " +
-                $"rename the type parameter, after which every field declared '{typeParam}' resolves " +
-                "to the type instead",
+                $"Type parameter '{typeParam}' of {declKind} '{declName}' has a name the generated " +
+                $"entry method reads members off ({whereForParam}); a type parameter hides that name " +
+                "and C# offers no way past it, so the generated code does not compile — rename the " +
+                $"type parameter, after which a field declared '{typeParam}' no longer refers to the " +
+                "parameter",
                 DiagnosticSeverity.Error,
                 declLocation);
         }
@@ -453,15 +459,21 @@ public static class TransitionAnalyzer
         foreach (var entry in transitions.Entries)
             foreach (var p in entry.Params)
             {
-                if (!spelled.TryGetValue(p.Name, out var role)) continue;
+                if (!spelled.TryGetValue(p.Name, out var where)) continue;
                 if (IsColorColor(p, typeParams)) continue;
+                // The Color Color escape is only an escape when the name is not
+                // also a type parameter. There it would re-report identically,
+                // and this code is not overridable, so offering it would leave
+                // the author no exit at all.
+                var orDeclare = typeParams.Contains(p.Name, StringComparer.Ordinal)
+                    ? ""
+                    : $", or declare it '{p.Name}: {p.Name}'";
                 yield return new Diagnostic(
                     DiagnosticCodes.TransitionNameCapturesEmittedType,
-                    $"Parameter '{p.Name}' of transition '{declName}.{entry.Name}' takes the name of " +
-                    $"the block's {role} '{p.Name}' but is not declared with that type; the generated " +
-                    $"entry method reads members off '{p.Name}', so the parameter hides the type and " +
-                    $"the generated code does not compile — rename the parameter, or declare it " +
-                    $"'{p.Name}: {p.Name}'",
+                    $"Parameter '{p.Name}' of transition '{declName}.{entry.Name}' has a name the " +
+                    $"generated entry method reads members off ({where}), and is not declared with " +
+                    "that type; the parameter hides the name, so the generated code does not " +
+                    $"compile — rename the parameter{orDeclare}",
                     DiagnosticSeverity.Error,
                     p.Location);
             }
@@ -469,12 +481,21 @@ public static class TransitionAnalyzer
 
     /// <summary>
     /// Whether a parameter's declared type is the very type its name takes,
-    /// which is what C#'s Color Color rule needs. Decided on the SPELLING, and
-    /// deliberately without a symbol lookup: an unresolved name must not turn
-    /// into a positive claim, and the one kind whose emitted name differs from
-    /// its source name — a trait, emitted as <c>I&lt;Name&gt;</c> — can be
-    /// neither a state union nor a rejection channel, so it is already refused
-    /// by the rules that own those positions.
+    /// which is what C#'s Color Color rule needs. Decided on the SPELLING, with
+    /// no symbol lookup, so an unresolved name never becomes a positive claim —
+    /// an imported channel spelled <c>Close(OrderError: OrderError)</c> stays
+    /// legal in a module analysed on its own.
+    /// <para>
+    /// The spelling is sound for every kind the ANALYZER can resolve, because
+    /// each of those emits under its source name. It is not sound for a trait,
+    /// which emits as <c>I&lt;Name&gt;</c>: the emitter decides trait-ness from
+    /// a compilation-wide name set rather than from this module's import
+    /// closure, so a trait of the same name in an unrelated module makes the
+    /// exemption emit a type nothing declares. That is a property of the
+    /// emitter's trait set, not of this rule — the identical failure reaches a
+    /// plain function parameter with no transition involved — so it is left to
+    /// the owner of that set rather than guarded here.
+    /// </para>
     /// </summary>
     private static bool IsColorColor(ParamDecl p, IReadOnlyList<string> typeParams) =>
         string.Equals(p.Type.Name, p.Name, StringComparison.Ordinal)

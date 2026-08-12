@@ -1360,7 +1360,7 @@ public class TransitionAnalyzerTests
         var hit = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
         Assert.Equal(DiagnosticSeverity.Error, hit.Severity);
         Assert.Contains("Status", hit.Message, StringComparison.Ordinal);
-        Assert.Contains("state union", hit.Message, StringComparison.Ordinal);
+        Assert.Contains("field 'Status' is declared 'Status'", hit.Message, StringComparison.Ordinal);
         Assert.Contains("Order.Pay", hit.Message, StringComparison.Ordinal);
         // Located at the offending parameter, not at the block.
         Assert.Equal(10, hit.Location.Line);
@@ -1389,8 +1389,7 @@ public class TransitionAnalyzerTests
             """);
         var diags = TransitionAnalyzer.CheckExhaustiveness(shape, symbols);
         var hit = Assert.Single(diags, d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
-        Assert.Contains("rejection channel", hit.Message, StringComparison.Ordinal);
-        Assert.Contains("OrderError", hit.Message, StringComparison.Ordinal);
+        Assert.Contains("returns rejections through 'OrderError'", hit.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1463,7 +1462,8 @@ public class TransitionAnalyzerTests
         var hit = Assert.Single(
             TransitionAnalyzer.CheckExhaustiveness(shape, symbols),
             d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
-        Assert.Contains("rejection channel", hit.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "returns rejections through 'InvalidStateError'", hit.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1544,7 +1544,70 @@ public class TransitionAnalyzerTests
             TransitionAnalyzer.CheckExhaustiveness(shape, symbols),
             d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
         Assert.Contains("not declared with that type", hit.Message, StringComparison.Ordinal);
+        // The Color Color escape is a real exit here, so it is offered.
         Assert.Contains("'Status: Status'", hit.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void EntryParamCapture_OffersNoRemedyThatRepeatsItself()
+    {
+        // When the name is ALSO a type parameter, `Status: Status` types the
+        // parameter with the parameter, which `IsColorColor` refuses — so the
+        // advice would return the same code with the same message. This code
+        // is not overridable, so the only honest remedy left is a rename.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order<Status> {
+              Total: Decimal
+              Stage: Status
+              transitions on Stage {
+                Pay(Status: Integer) {
+                  Confirmed => Paid
+                }
+              }
+            }
+            """);
+        var hit = Assert.Single(
+            TransitionAnalyzer.CheckExhaustiveness(shape, symbols),
+            d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+        Assert.Contains("rename the parameter", hit.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("declare it", hit.Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void CaptureMessages_NameWhereTheNameComesFrom_NotWhatItIs()
+    {
+        // The claimant may be SHADOWING the name it takes, so neither message
+        // may call it "the state union" — on this fixture `Status` is the type
+        // parameter, and `Stage: Status` resolves to it.
+        var (shape, symbols) = ParseShapeWithUnion("""
+            module Test.Trans
+            union Status {
+              Confirmed
+              Paid
+            }
+            shape Order<Status> {
+              Total: Decimal
+              Stage: Status
+              transitions on Stage {
+                Pay(n: Integer) {
+                  Confirmed => Paid
+                }
+              }
+            }
+            """);
+        var hit = Assert.Single(
+            TransitionAnalyzer.CheckExhaustiveness(shape, symbols),
+            d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
+        Assert.Contains("field 'Stage' is declared 'Status'", hit.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("state union", hit.Message, StringComparison.Ordinal);
+        // No promise about what the field resolves to after a rename.
+        Assert.DoesNotContain("resolves to the type", hit.Message, StringComparison.Ordinal);
+        Assert.Contains("no longer refers to the parameter", hit.Message, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -1574,7 +1637,8 @@ public class TransitionAnalyzerTests
             d => d.Code == DiagnosticCodes.TransitionNameCapturesEmittedType);
         Assert.Equal(shape.Location.Line, hit.Location.Line);
         Assert.Contains("rename the type parameter", hit.Message, StringComparison.Ordinal);
-        Assert.Contains("resolves to the type instead", hit.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "no longer refers to the parameter", hit.Message, StringComparison.Ordinal);
     }
 
     [Fact]
