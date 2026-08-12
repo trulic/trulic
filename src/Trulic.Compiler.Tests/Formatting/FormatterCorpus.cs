@@ -123,7 +123,9 @@ internal static class FormatterCorpus
         }
     }
 
-    private sealed class ReferenceComparer : IEqualityComparer<AstNode>
+    /// <summary>Reference identity, not record value equality. Two structurally
+    /// equal nodes are two nodes.</summary>
+    public sealed class ReferenceComparer : IEqualityComparer<AstNode>
     {
         public static readonly ReferenceComparer Instance = new();
         public bool Equals(AstNode? x, AstNode? y) => ReferenceEquals(x, y);

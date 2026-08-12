@@ -127,6 +127,21 @@ pure Payloads(color: Color): Integer
     };
 }
 
+pure BlockArm(color: Color, width: Integer): Integer
+{
+    return match color {
+        Red => {
+            let scaled = width * 2;
+            if (scaled > 10) {
+                return scaled;
+            } else {
+                return 0;
+            }
+        }
+        Blue(shade) => shade
+    };
+}
+
 union Signal {
     Started(At: Integer)
 }

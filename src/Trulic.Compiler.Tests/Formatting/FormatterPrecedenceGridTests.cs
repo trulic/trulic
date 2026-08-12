@@ -99,6 +99,9 @@ public class FormatterPrecedenceGridTests
     private static readonly Lazy<IReadOnlyList<string>> ExpressionKindProbe =
         new(() => ProbeExpressionKinds().AsReadOnly());
 
+    private static readonly Lazy<IReadOnlyList<string>> PrintedKindProbe =
+        new(() => ProbePrintedKinds().AsReadOnly());
+
     private static readonly Lazy<IReadOnlyList<string>> AtomProbe =
         new(() => ProbeAtomSpellings().AsReadOnly());
 
@@ -107,6 +110,8 @@ public class FormatterPrecedenceGridTests
     private static IReadOnlyList<string> BinaryOperators() => OperatorProbe.Value;
 
     private static IReadOnlyList<string> ExpressionKinds() => ExpressionKindProbe.Value;
+
+    private static IReadOnlyList<string> PrintedKinds() => PrintedKindProbe.Value;
 
     private static IReadOnlyList<string> AtomSpellings() => AtomProbe.Value;
 
@@ -255,6 +260,54 @@ public class FormatterPrecedenceGridTests
             if (!Formatter.FormatExpression(specimen).Contains(UnsupportedMarker, StringComparison.Ordinal))
                 printed.Add(kind);
         }
+        return printed.OrderBy(name => name, StringComparer.Ordinal).ToList();
+    }
+
+    /// <summary>
+    /// Every AST kind the formatter PRINTS, not only the kinds the expression
+    /// switch prints. <c>DocBuilder</c> has seven printers. <c>BuildBlock</c>,
+    /// <c>BuildStatement</c>, <c>BuildMatchArm</c>, <c>BuildTableRow</c>,
+    /// <c>BuildPattern</c> and <c>BuildIndexedFieldAssignment</c> render kinds
+    /// that never reach the expression switch. The marker probe reads those
+    /// kinds as UNPRINTED, and their slots then went undemanded.
+    /// <para>
+    /// The set closes over the corpus. Each printed kind's slots are read for
+    /// the CONCRETE types the corpus puts there, and those types join the set.
+    /// A slot the grammar fixes is not followed, so a type reference does not
+    /// pull the type system in.
+    /// </para>
+    /// </summary>
+    private static List<string> ProbePrintedKinds()
+    {
+        var specimens = FormatterCorpus.NodesByKind();
+        var printed = new HashSet<string>(ExpressionKinds(), StringComparer.Ordinal);
+
+        var occupants = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
+        foreach (var specimen in specimens.Values.SelectMany(FormatterCorpus.Walk))
+        {
+            var type = specimen.GetType();
+            foreach (var slot in AstNodeSlots(type))
+            {
+                if (SlotsTheGrammarFixes.ContainsKey($"{type.Name}.{slot}"))
+                    continue;
+                foreach (var child in SubtreesOf(specimen, type, slot))
+                {
+                    if (!occupants.TryGetValue(type.Name, out var found))
+                        occupants[type.Name] = found = new HashSet<string>(StringComparer.Ordinal);
+                    found.Add(child.GetType().Name);
+                }
+            }
+        }
+
+        var pending = new Queue<string>(printed);
+        while (pending.Count > 0)
+        {
+            if (!occupants.TryGetValue(pending.Dequeue(), out var children))
+                continue;
+            foreach (var child in children.Where(printed.Add))
+                pending.Enqueue(child);
+        }
+
         return printed.OrderBy(name => name, StringComparer.Ordinal).ToList();
     }
 
@@ -420,12 +473,31 @@ public class FormatterPrecedenceGridTests
                 ["match s { _ => 1 }"],
                 [
                     new Position("match subject", $"match {Hole} {{ _ => 1 }}"),
+                    new Position("match arm pattern", $"match s {{ {Hole} => 1 }}"),
+                    new Position("match arm guard", $"match s {{ _ when {Hole} => 1 }}"),
                     new Position("match arm body", $"match s {{ _ => {Hole} }}"),
+                    new Position("match arm return", $"match s {{ _ => {{ return {Hole}; }} }}"),
+                    new Position("match arm let", $"match s {{ _ => {{ let x = {Hole}; x; }} }}"),
+                    new Position("match arm emit", $"match s {{ _ => {{ emit {Hole}; }} }}"),
+                    new Position("match arm reject", $"match s {{ _ => {{ reject {Hole}; }} }}"),
+                    new Position("match arm if condition", $"match s {{ _ => {{ if ({Hole}) {{ 1; }} 2; }} }}"),
+                    new Position("match arm if then", $"match s {{ _ => {{ if (c) {{ {Hole}; }} 2; }} }}"),
+                    new Position("match arm if else",
+                        $"match s {{ _ => {{ if (c) {{ 1; }} else {{ {Hole}; }} 2; }} }}"),
+                    // BuildPattern prints a leading-operator pattern without its
+                    // synthetic `_`, and ParseComparisonPattern reads the operand
+                    // with ParsePrimaryAtom. That is a tighter production than
+                    // ParseExpr, and no slot names it: the operand is a
+                    // BinaryExpr.Right like any other.
+                    new Position("comparison pattern operand", $"match s {{ >= {Hole} => 1 }}"),
                 ]),
 
             [nameof(TableExpr)] = new(
                 ["table (p) { (_) => 1 }"],
-                [new Position("table row result", $"table (p) {{ (_) => {Hole} }}")]),
+                [
+                    new Position("table row pattern", $"table (p) {{ ({Hole}) => 1 }}"),
+                    new Position("table row result", $"table (p) {{ (_) => {Hole} }}"),
+                ]),
 
             [nameof(LambdaExpr)] = new(
                 ["x => x"],
@@ -488,6 +560,8 @@ public class FormatterPrecedenceGridTests
                 + "and rejects every other form at the token",
             ["ConstructExpr.Type"] = "a constructor names a TYPE, which the parser reads with "
                 + "ParseTypeRef; no expression production reads that slot",
+            ["LetStatement.TypeAnnotation"] = "a `let` annotation names a TYPE, which the parser reads "
+                + "with ParseTypeRef; no expression production reads that slot",
         }.AsReadOnly();
 
     private static List<Position> AllPositions() =>
@@ -596,26 +670,31 @@ public class FormatterPrecedenceGridTests
     public void EveryShape_OffersAPositionForEachSlotThatHoldsAnExpression()
     {
         var reached = Nestings().Select(n => $"{n.Host}.{n.Slot}").ToHashSet(StringComparer.Ordinal);
+        var uncrossed = new List<string>();
+        var stale = new List<string>();
 
-        foreach (var shape in ExpressionKinds())
+        foreach (var shape in PrintedKinds())
         {
             foreach (var slot in AstNodeSlots(AstTypeNamed(shape)))
             {
                 var qualified = $"{shape}.{slot}";
                 if (SlotsTheGrammarFixes.TryGetValue(qualified, out var reason))
                 {
-                    Assert.False(reached.Contains(qualified),
-                        $"{qualified} is excused because {reason}. A cell now nests a shape there. "
-                        + "Remove the entry.");
+                    if (reached.Contains(qualified))
+                        stale.Add($"{qualified} is excused because {reason}, and a cell now nests one there");
                     continue;
                 }
 
-                Assert.True(reached.Contains(qualified),
-                    $"No cell nests a shape in {qualified}, so nothing the printer does with that slot "
-                    + "is crossed. Add the position, or excuse the slot in "
-                    + nameof(SlotsTheGrammarFixes) + " with the reason the grammar fixes what it holds.");
+                if (!reached.Contains(qualified))
+                    uncrossed.Add(qualified);
             }
         }
+
+        Assert.True(stale.Count == 0, string.Join("\n", stale) + "\nRemove the entry.");
+        Assert.True(uncrossed.Count == 0,
+            "No cell nests a shape in " + string.Join(", ", uncrossed)
+            + ". Nothing the printer does with those slots is crossed. Add the position, or excuse the "
+            + "slot in " + nameof(SlotsTheGrammarFixes) + " with the reason the grammar fixes what it holds.");
     }
 
     /// <summary>
@@ -723,7 +802,7 @@ public class FormatterPrecedenceGridTests
             {
                 foreach (var instance in spelling.Instances)
                 {
-                    var source = Express(position.Template, instance);
+                    var source = Source(position.Template, instance);
                     if (source is not null)
                         yield return ($"{shape} in {position.Name}", source);
                 }
@@ -734,7 +813,7 @@ public class FormatterPrecedenceGridTests
         {
             foreach (var position in positions)
             {
-                var source = Express(position.Template, atom);
+                var source = Source(position.Template, atom);
                 if (source is not null)
                     yield return ($"atom `{atom}` in {position.Name}", source);
             }
@@ -745,7 +824,13 @@ public class FormatterPrecedenceGridTests
     // Cell construction
     // -------------------------------------------------------------------------
 
-    private static readonly ConcurrentDictionary<(string Template, string Instance), string?> ExpressCache = new();
+    /// <summary>A cell's source, and the COLUMN the instance starts at. The
+    /// column separates the node the hole placed from a node that happens to
+    /// look the same: a template's own <c>_</c> pattern dumps identically to an
+    /// <c>_</c> in the hole.</summary>
+    private sealed record Cell(string Source, int Column);
+
+    private static readonly ConcurrentDictionary<(string Template, string Instance), Cell?> ExpressCache = new();
     private static readonly ConcurrentDictionary<string, AstNode?> ReferenceCache = new(StringComparer.Ordinal);
 
     /// <summary>
@@ -755,30 +840,38 @@ public class FormatterPrecedenceGridTests
     /// below the root. That is a crossing the grammar cannot express, and a cell
     /// must not silently become an assertion about something else.
     /// </summary>
-    private static string? Express(string template, string instance) =>
+    private static Cell? Express(string template, string instance) =>
         ExpressCache.GetOrAdd((template, instance), key => BuildCell(key.Template, key.Instance));
 
-    private static string? BuildCell(string template, string instance)
+    private static string? Source(string template, string instance) => Express(template, instance)?.Source;
+
+    private static Cell? BuildCell(string template, string instance)
     {
         var wanted = Dump(ReferenceTree(instance));
         if (wanted is null)
             return null;
 
-        foreach (var filled in new[]
-                 {
-                     template.Replace(Hole, "(" + instance + ")", StringComparison.Ordinal),
-                     template.Replace(Hole, instance, StringComparison.Ordinal),
-                 })
+        var hole = template.IndexOf(Hole, StringComparison.Ordinal);
+        foreach (var (text, offset) in new[] { ("(" + instance + ")", 1), (instance, 0) })
         {
+            var filled = template.Replace(Hole, text, StringComparison.Ordinal);
+            var column = hole + offset + 1;
             var parsed = ParseOrNull(filled);
             if (parsed is null)
                 continue;
-            if (FormatterCorpus.Walk(parsed).Skip(1).Any(n => string.Equals(Dump(n), wanted, StringComparison.Ordinal)))
-                return filled;
+            if (PlacedNodes(parsed, column, wanted).Any())
+                return new Cell(filled, column);
         }
 
         return null;
     }
+
+    /// <summary>The nodes a cell's hole placed: the ones that start at the
+    /// hole's column AND dump as the instance's own tree.</summary>
+    private static IEnumerable<AstNode> PlacedNodes(AstNode cell, int column, string wanted) =>
+        FormatterCorpus.Walk(cell)
+            .Where(n => n.Location.Line == 1 && n.Location.Column == column)
+            .Where(n => string.Equals(Dump(n), wanted, StringComparison.Ordinal));
 
     /// <summary>
     /// An instance's own tree, read out of the widest position the grammar has.
@@ -845,27 +938,25 @@ public class FormatterPrecedenceGridTests
         {
             foreach (var instance in instances)
             {
-                var source = Express(position.Template, instance);
+                var cell = Express(position.Template, instance);
                 var reference = ReferenceTree(instance);
                 var wanted = Dump(reference);
-                if (source is null || wanted is null)
+                if (cell is null || wanted is null)
                     continue;
-                var cell = ParseOrNull(source);
-                if (cell is null)
+                var tree = ParseOrNull(cell.Source);
+                if (tree is null)
                     continue;
 
-                foreach (var host in FormatterCorpus.Walk(cell))
+                var placed = PlacedNodes(tree, cell.Column, wanted).ToHashSet(FormatterCorpus.ReferenceComparer.Instance);
+                foreach (var host in FormatterCorpus.Walk(tree))
                 {
-                    if (string.Equals(Dump(host), wanted, StringComparison.Ordinal))
+                    if (placed.Contains(host))
                         continue;
                     var type = host.GetType();
                     foreach (var slot in AstNodeSlots(type))
                     {
-                        if (SubtreesOf(host, type, slot).SelectMany(FormatterCorpus.Walk)
-                            .Any(n => string.Equals(Dump(n), wanted, StringComparison.Ordinal)))
-                        {
+                        if (SubtreesOf(host, type, slot).SelectMany(FormatterCorpus.Walk).Any(placed.Contains))
                             found.Add((type.Name, slot, reference!.GetType().Name));
-                        }
                     }
                 }
             }
@@ -884,6 +975,110 @@ public class FormatterPrecedenceGridTests
             System.Collections.IEnumerable items => items.OfType<AstNode>().ToArray(),
             _ => [],
         };
+
+    // -------------------------------------------------------------------------
+    // The printer axis
+    // -------------------------------------------------------------------------
+
+    /// <summary>
+    /// The position that reaches each of the formatter's printers, or the reason
+    /// no cell reaches it. A reason begins with <c>no cell:</c>; every other
+    /// value must name a position this grid has.
+    /// <see cref="EveryPrinter_IsNamedByAPositionOrAReason"/> holds this table to
+    /// the printer surface, so a new printer fails the gate on the day it lands.
+    /// <c>BuildPattern</c> had no position, and it was one of the two printers
+    /// that took no parenthesis decision.
+    /// <para>
+    /// The limit: this is printer-level, not branch-level. A printer with two
+    /// branches is named by one position, and the other branch can stay
+    /// uncrossed.
+    /// </para>
+    /// </summary>
+    private const string NoCell = "no cell: ";
+
+    private static readonly ReadOnlyDictionary<string, string> PositionForPrinter =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["BuildExpr"] = NoCell + "it is the entry point every cell renders through",
+            ["Expr"] = NoCell + "every position renders through it",
+            ["ParenIf"] = NoCell + "it writes the parentheses this whole grid measures",
+            ["BuildBinary"] = "left of +",
+            ["BuildRoundedDivision"] = "rounded dividend",
+            ["BuildList"] = "list element",
+            ["BuildMatch"] = "match subject",
+            ["BuildMatchArm"] = "match arm body",
+            ["BuildTable"] = "table row result",
+            ["BuildTableRow"] = "table row pattern",
+            ["BuildPattern"] = "comparison pattern operand",
+            ["BuildFieldAssignment"] = "field value",
+            ["BuildIndexedFieldAssignment"] = "indexed field value",
+            ["BuildBlock"] = "match arm return",
+            ["BuildStatement"] = "match arm return",
+            ["BuildIfStatement"] = NoCell + "an `if` STATEMENT needs a block body, and this grid's cells "
+                + "are expressions; the snapshot corpus covers it",
+            ["BuildDeclaration"] = NoCell + "it dispatches declarations, which no expression holds",
+            ["BuildTopLevelItem"] = NoCell + "it dispatches top-level items, which no expression holds",
+            ["BuildQuantified"] = NoCell + "a `proof` or `conjecture` block is a declaration member",
+            ["BuildInitBlock"] = NoCell + "an entity `init` block is a declaration member",
+            ["FieldRelative"] = NoCell + "a colon-bound comparison lives in a `verify` expectation, which "
+                + "no expression holds; Snapshots/precedence-parens/bound-field-chain covers it",
+        }.AsReadOnly();
+
+    /// <summary>
+    /// The formatter's printers: a <c>DocBuilder</c> method that answers with a
+    /// <see cref="Doc"/> and takes a node the formatter prints. A compiler-made
+    /// closure is not one.
+    /// </summary>
+    private static List<string> Printers()
+    {
+        var printed = PrintedKinds().ToHashSet(StringComparer.Ordinal);
+        return typeof(DocBuilder)
+            .GetMethods(BindingFlags.NonPublic | BindingFlags.Public
+                        | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly)
+            .Where(m => m.ReturnType == typeof(Doc))
+            .Where(m => !m.Name.Contains('<', StringComparison.Ordinal))
+            .Where(m => m.GetParameters().Any(param =>
+                param.ParameterType == typeof(AstNode)
+                || (typeof(AstNode).IsAssignableFrom(param.ParameterType)
+                    && printed.Contains(param.ParameterType.Name))))
+            .Select(m => m.Name)
+            .Distinct(StringComparer.Ordinal)
+            .OrderBy(name => name, StringComparer.Ordinal)
+            .ToList();
+    }
+
+    /// <summary>
+    /// Every printer must be reached by a cell, or say why no cell reaches it.
+    /// A printer no cell reaches takes its decisions unmeasured, which is how
+    /// <c>BuildPattern</c> and <c>FieldRelative</c> each printed an operand with
+    /// no parenthesis decision at all.
+    /// </summary>
+    [Fact]
+    public void EveryPrinter_IsNamedByAPositionOrAReason()
+    {
+        var printers = Printers();
+        Assert.NotEmpty(printers);
+
+        var unnamed = printers.Where(name => !PositionForPrinter.ContainsKey(name)).ToArray();
+        Assert.True(unnamed.Length == 0,
+            "The formatter prints through " + string.Join(", ", unnamed)
+            + ", and no position names it. A printer no cell reaches takes its decisions unmeasured. "
+            + "Name the position, or give the reason no cell can reach it.");
+
+        var stale = PositionForPrinter.Keys.Where(name => !printers.Contains(name, StringComparer.Ordinal))
+            .ToArray();
+        Assert.True(stale.Length == 0,
+            "The table names " + string.Join(", ", stale) + ", which is no longer a printer.");
+
+        var names = AllPositions().Select(p => p.Name).ToHashSet(StringComparer.Ordinal);
+        var missing = PositionForPrinter
+            .Where(entry => !entry.Value.StartsWith(NoCell, StringComparison.Ordinal)
+                            && !names.Contains(entry.Value))
+            .Select(entry => $"{entry.Key} -> {entry.Value}")
+            .ToArray();
+        Assert.True(missing.Length == 0,
+            "A printer names a position the grid does not have: " + string.Join(", ", missing));
+    }
 
     /// <summary>An AST type's edges: the properties that hold a node, or a
     /// collection of them.</summary>
