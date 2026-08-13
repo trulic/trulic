@@ -422,6 +422,82 @@ public class RejectsSpellingTests : IDisposable
         Assert.Equal(VerificationState.Failed, Row(run, "never produces").State);
     }
 
+    /// <summary>
+    /// Every spelling a <c>rejects</c> expectation can take, crossed with
+    /// whether it names its owner. The axis is the SPELLING, because that is
+    /// what four review rounds each got wrong one value at a time — a call that
+    /// is really a variant, a braced form with no fields, a name with no owner.
+    ///
+    /// <para>Clean is the default: a spelling that matches the produced
+    /// rejection verifies, and one that does not fails. A spelling that only
+    /// names the variant accepts any payload, so it has no failing half —
+    /// listed as such rather than dropped.</para>
+    /// </summary>
+    public static TheoryData<string, string, string, string?> Spellings() => new()
+    {
+        // key,                    the code rejects with,  the row writes,                differs (null = any-payload)
+        { "qualified-bare",         "E.Bad(\"negative\")", "E.Bad",                       null },
+        { "qualified-call-empty",   "E.Other",             "E.Other()",                   null },
+        { "qualified-braced-empty", "E.Other",             "E.Other { }",                 null },
+        { "qualified-positional",   "E.Bad(\"negative\")", "E.Bad(\"negative\")",          "E.Bad(\"WRONG\")" },
+        { "qualified-braced",       "E.Bad(\"negative\")", "E.Bad { Why: \"negative\" }",   "E.Bad { Why: \"WRONG\" }" },
+        { "bare",                   "E.Bad(\"negative\")", "Bad",                         null },
+        { "bare-call-empty",        "E.Other",             "Other()",                     null },
+        { "bare-braced-empty",      "E.Other",             "Other { }",                   null },
+        { "bare-positional",        "E.Bad(\"negative\")", "Bad(\"negative\")",            "Bad(\"WRONG\")" },
+        { "bare-braced",            "E.Bad(\"negative\")", "Bad { Why: \"negative\" }",     "Bad { Why: \"WRONG\" }" },
+    };
+
+    [Theory]
+    [MemberData(nameof(Spellings))]
+    public void EverySpelling_AssertsWhatItWrites(
+        string key, string produced, string matching, string? differing)
+    {
+        var differingRow = differing is null
+            ? ""
+            : $$"""
+                  verify "a rejection the code does not produce" {
+                    (-1) rejects {{differing}}
+                  }
+              """;
+
+        WriteSource($"{key}.trulic", $$"""
+            module Test.Spelling
+
+            error E {
+              Bad(Why: String)
+              Other
+            }
+
+            pure F(n: Integer): Integer
+              rejects E
+              check n >= 0 rejects {{produced}}
+              verify "the happy path" {
+                (5) == 5
+              }
+              verify "the rejection the code produces" {
+                (-1) rejects {{matching}}
+              }
+            {{differingRow}}
+            {
+              return n;
+            }
+            """);
+
+        var run = VerifyRunner.Run(_tempDir);
+
+        AssertAnalysisClean(run);
+        Assert.Equal(
+            VerificationState.Verified,
+            Row(run, "the rejection the code produces").State);
+        if (differing is not null)
+        {
+            Assert.Equal(
+                VerificationState.Failed,
+                Row(run, "does not produce").State);
+        }
+    }
+
     private static void AssertAnalysisClean(VerifyRun run)
     {
         var errors = run.Diagnostics

@@ -1037,18 +1037,8 @@ public static class ManifestEmitter
     }
 
     /// <summary>
-    /// Emits a <c>rejects</c> expectation. How much it asserts is decided by
-    /// what the row WRITES: a bare <c>E.Bad</c> names the variant and nothing
-    /// else, so it stays the any-payload assertion it reads as; supplying a
-    /// payload pins the produced value (#589).
-    ///
-    /// <para>A supplied payload compares as one WHOLE value. The emitted record
-    /// already knows how to compare itself by value — <see cref="CommonEmitter.EmitValueEquality"/>
-    /// routes every member through <c>TrulicEquality</c>, at any depth and
-    /// through any alias. So this site needs no field list, no alias terminal
-    /// and no declaring module, and it declines nothing: the four defects that
-    /// a field-wise comparison here kept producing were all answers to
-    /// questions it no longer asks.</para>
+    /// Emits a <c>rejects</c> expectation, from the single plan
+    /// <see cref="PlanRejects"/> decides.
     /// </summary>
     private static void EmitRejectsCheck(
         StringBuilder sb, string callExpr, AstNode rejectsValue, ModuleDecl module,
@@ -1061,74 +1051,200 @@ public static class ManifestEmitter
         sb.AppendLine("                        return;");
         sb.AppendLine("                    }");
 
-        if (PayloadBearing(rejectsValue))
+        var plan = PlanRejects(rejectsValue, visibleVariants);
+        switch (plan.Assertion)
         {
-            // A payload may call the declaring module's own functions
-            // (`rejects E.Bad(Bump(-2))`), which are emitted into a separate
-            // class and must be qualified to resolve in the manifest — the same
-            // rewrite the `is { }` path applies, with no subject to root against.
-            var qualified = RootSubjectMembers(rejectsValue, new PredicateRewrite(
-                new HashSet<string>(StringComparer.Ordinal),
-                SubjectVar: string.Empty,
-                new HashSet<string>(
-                    module.Declarations.OfType<FunctionDecl>().Select(f => f.Name),
-                    StringComparer.Ordinal),
-                EmittedTypeNames.FunctionsClass(module.Name)));
+            case RejectsAssertion.Value:
+                // A payload may call the declaring module's own functions
+                // (`rejects E.Bad(Bump(-2))`), which are emitted into a separate
+                // class and must be qualified to resolve in the manifest — the
+                // same rewrite the `is { }` path applies, with no subject to
+                // root against.
+                var qualified = RootSubjectMembers(plan.Value!, new PredicateRewrite(
+                    new HashSet<string>(StringComparer.Ordinal),
+                    SubjectVar: string.Empty,
+                    new HashSet<string>(
+                        module.Declarations.OfType<FunctionDecl>().Select(f => f.Name),
+                        StringComparer.Ordinal),
+                    EmittedTypeNames.FunctionsClass(module.Name)));
 
-            sb.AppendLine($"                    var __expectedError = {EmitValue(qualified)};");
-            sb.AppendLine("                    if (TrulicEquality.AreEqual(__result.Error, __expectedError))");
-            sb.AppendLine("                        ctx.Pass();");
-            sb.AppendLine("                    else");
-            sb.AppendLine("                        ctx.Fail("
-                + "TrulicRender.Describe(__result.Error) ?? \"<null>\", "
-                + "TrulicRender.Describe(__expectedError) ?? \"<null>\");");
-            return;
+                sb.AppendLine($"                    var __expectedError = {EmitValue(qualified)};");
+                sb.AppendLine("                    if (TrulicEquality.AreEqual(__result.Error, __expectedError))");
+                sb.AppendLine("                        ctx.Pass();");
+                sb.AppendLine("                    else");
+                sb.AppendLine("                        ctx.Fail("
+                    + "TrulicRender.Describe(__result.Error) ?? \"<null>\", "
+                    + "TrulicRender.Describe(__expectedError) ?? \"<null>\");");
+                return;
+
+            case RejectsAssertion.VariantOnly:
+                sb.AppendLine($"                    if (__result.Error is {plan.VariantType})");
+                sb.AppendLine("                        ctx.Pass();");
+                sb.AppendLine("                    else");
+                sb.AppendLine($"                        ctx.Fail(__result.Error?.GetType().Name ?? \"<null>\", \"{Escape(plan.VariantType!)}\");");
+                return;
+
+            default:
+                // The row names something this emitter cannot place — an
+                // ambiguous bare name, or a spelling it does not read. It USED
+                // to pass unconditionally, which is a positive claim about a
+                // rejection nobody checked: the #589 defect in another
+                // spelling. A row that decides nothing must say so.
+                sb.AppendLine("                    ctx.Refused("
+                    + "\"the rejects expectation names no variant this row can resolve; "
+                    + "qualify it as `Error.Variant`\");");
+                return;
         }
+    }
 
-        var variantTypeName = ExtractVariantTypeName(rejectsValue)
-            ?? ResolveBareVariantType(rejectsValue, visibleVariants);
-        if (variantTypeName is null)
-        {
-            // The row names a variant this emitter cannot place — an ambiguous
-            // bare name, or a spelling it does not read. It USED to pass
-            // unconditionally, which is a positive claim about a rejection
-            // nobody checked: the #589 defect in a different spelling. A row
-            // that decides nothing must say so rather than report Verified.
-            sb.AppendLine("                    ctx.Refused("
-                + "\"the rejects expectation names no variant this row can resolve; "
-                + "qualify it as `Error.Variant`\");");
-            return;
-        }
+    /// <summary>What a <c>rejects</c> row asserts.</summary>
+    private enum RejectsAssertion
+    {
+        /// <summary>Names a variant and supplies no payload: assert the
+        /// variant, accept any payload. The deliberate any-payload
+        /// spelling.</summary>
+        VariantOnly,
 
-        sb.AppendLine($"                    if (__result.Error is {variantTypeName})");
-        sb.AppendLine("                        ctx.Pass();");
-        sb.AppendLine("                    else");
-        sb.AppendLine($"                        ctx.Fail(__result.Error?.GetType().Name ?? \"<null>\", \"{Escape(variantTypeName)}\");");
+        /// <summary>Supplies a value: compare it whole.</summary>
+        Value,
+
+        /// <summary>Names something this emitter cannot place.</summary>
+        Unplaceable,
+    }
+
+    private readonly record struct RejectsPlan(
+        RejectsAssertion Assertion, string? VariantType, AstNode? Value);
+
+    /// <summary>Removes <paramref name="boundNames"/> from <paramref name="set"/>,
+    /// returning the original set (reference-equal) when nothing collides.</summary>
+    private static ISet<string> ShadowSet(ISet<string> set, ICollection<string> boundNames)
+    {
+        var shadowed = new HashSet<string>(
+            boundNames.Where(set.Contains), StringComparer.Ordinal);
+        if (shadowed.Count == 0)
+            return set;
+        return new HashSet<string>(set.Where(n => !shadowed.Contains(n)), StringComparer.Ordinal);
     }
 
     /// <summary>
-    /// Whether a <c>rejects</c> expectation supplies a payload to compare —
-    /// <c>E.Bad("why")</c> or <c>E.Bad { Why: "why" }</c>, but not a bare
-    /// <c>E.Bad</c>, whose variant-only assertion is deliberate.
-    /// <para>Any braced construct counts, including the zero-field
-    /// <c>E.Other { }</c>: that spelling names a specific variant, and it
-    /// previously reached the variant-name extractor's default and emitted an
-    /// unconditional pass — checking neither payload nor variant.</para>
+    /// Decides what a <c>rejects</c> row asserts, ONCE.
+    ///
+    /// <para>This replaces three classifiers that each read the expectation
+    /// independently — whether a payload is supplied, whether the variant can be
+    /// named, whether a bare name can be placed. Every spelling had to be taught
+    /// to all three, and four review rounds each taught one of them a spelling
+    /// the others did not know: a call that is really a variant, a braced form
+    /// with no fields, a name with no owner. The disagreements were the
+    /// symptom. Three answers to one question was the defect.</para>
+    ///
+    /// <para>The deciding question is not "is this a call" or "is this braced" —
+    /// those are spellings. It is <b>does this name a variant, and does it
+    /// supply a payload</b>. The spelling only says how to read those two facts,
+    /// so a new spelling is read in one place and cannot make two paths
+    /// disagree.</para>
     /// </summary>
-    private static bool PayloadBearing(AstNode rejectsValue) => rejectsValue switch
+    private static RejectsPlan PlanRejects(AstNode rejectsValue, VariantDomainIndex visibleVariants)
     {
-        // Any call supplies a VALUE. A zero-field variant is emitted as a static
-        // member rather than a factory method, so a zero-argument call is never a
-        // variant construction — it is a function producing a rejection, and
-        // `rejects MakeError()` asked for the value that call returns.
-        CallExpr => true,
-        // A braced form with no assignments supplies nothing to compare, and a
-        // zero-field variant emits as a static MEMBER rather than a factory
-        // method — constructing it emits C# that does not compile. It falls
-        // through to the variant type test, which is what that spelling asserts.
-        ConstructExpr construct => construct.Assignments.Count > 0,
-        _ => false,
-    };
+        // How the spelling carries the two facts. `Path` is the dotted name it
+        // writes, `Supplies` whether it hands over a payload.
+        var (path, supplies) = rejectsValue switch
+        {
+            CallExpr { Target: QualifiedIdentifierExpr q } call
+                => ((IReadOnlyList<string>?)q.Parts, call.Arguments.Count > 0),
+            CallExpr { Target: IdentifierExpr id } call
+                => ([id.Name], call.Arguments.Count > 0),
+            ConstructExpr construct
+                => (CommonEmitter.ResolveType(construct.Type).Split('.'),
+                    construct.Assignments.Count > 0),
+            QualifiedIdentifierExpr q => (q.Parts, false),
+            IdentifierExpr id => ([id.Name], false),
+            _ => (null, true),
+        };
+
+        // Not a name at all — an expression producing a rejection, such as
+        // `rejects MakeError()`. It supplies a value by construction.
+        if (path is null || path.Count == 0)
+            return new RejectsPlan(RejectsAssertion.Value, null, rejectsValue);
+
+        var stripped = path.Count >= 2
+            ? ExpressionEmitter.StripImportQualifier(path)
+            : path;
+
+        // A one-segment name has no owner written, so the owner comes from the
+        // VISIBLE scope. Two owners is a collision this emitter must not settle
+        // by guessing, and no owner means the name is not a variant here — a
+        // bare function call reaches this, and supplies a value.
+        var owner = stripped.Count >= 2
+            ? string.Join(".", stripped.Take(stripped.Count - 1))
+            : SoleVariantOwner(stripped[^1], visibleVariants);
+
+        if (owner is null)
+        {
+            // The name is not a variant in this scope. An invocation or a
+            // construction still PRODUCES a value — `rejects MakeError()` names
+            // a function — so it is compared as written. A bare name that names
+            // no variant is a spelling this emitter cannot place.
+            return rejectsValue is CallExpr or ConstructExpr
+                ? new RejectsPlan(RejectsAssertion.Value, null, rejectsValue)
+                : new RejectsPlan(RejectsAssertion.Unplaceable, null, null);
+        }
+
+        // From here the name IS a variant, so `supplies` means "hands over a
+        // payload" rather than "produces a value".
+        var variantName = stripped[^1];
+        if (!supplies)
+        {
+            // Names a variant, hands over nothing: the variant test. A
+            // zero-field variant emits as a static MEMBER, so this is also the
+            // only correct reading of `E.Other()` and `E.Other { }` — there is
+            // no factory method to call.
+            return new RejectsPlan(
+                RejectsAssertion.VariantOnly,
+                CommonEmitter.VariantBackingType($"{owner}.{variantName}"),
+                null);
+        }
+
+        // Supplies a payload. The value is emitted with the owner RESOLVED, so a
+        // bare `Bad("why")` lowers through the same factory as `E.Bad("why")`
+        // rather than naming a symbol the manifest does not have.
+        return new RejectsPlan(
+            RejectsAssertion.Value, null, WithOwner(rejectsValue, owner, variantName));
+    }
+
+    /// <summary>The single visible owner declaring <paramref name="variantName"/>,
+    /// or <c>null</c> when none does or more than one does. Asked of the owner
+    /// index (#613), never re-derived.</summary>
+    private static string? SoleVariantOwner(string variantName, VariantDomainIndex visibleVariants)
+    {
+        var owners = visibleVariants.Domains
+            .Where(domain => domain.Variant(variantName) is not null)
+            .Select(domain => domain.Name)
+            .Distinct(StringComparer.Ordinal)
+            .Take(2)
+            .ToList();
+        return owners.Count == 1 ? owners[0] : null;
+    }
+
+    /// <summary>Rewrites a payload-bearing expectation so its variant is named
+    /// with the owner the visible scope resolved. A spelling that already names
+    /// its owner is returned unchanged.</summary>
+    private static AstNode WithOwner(AstNode rejectsValue, string owner, string variantName) =>
+        rejectsValue switch
+        {
+            CallExpr { Target: IdentifierExpr id } call when id.Name == variantName =>
+                call with
+                {
+                    Target = new QualifiedIdentifierExpr(
+                        [.. owner.Split('.'), variantName], id.Location),
+                },
+            ConstructExpr construct when !construct.Type.Name.Contains('.') =>
+                construct with
+                {
+                    Type = new TypeRef(
+                        $"{owner}.{variantName}", construct.Type.TypeArgs, construct.Type.Location),
+                },
+            _ => rejectsValue,
+        };
 
     private static void EmitPatternCheck(
         StringBuilder sb, string callExpr, IReadOnlyList<VerifyPatternItem> items,
@@ -1471,52 +1587,6 @@ public static class ManifestEmitter
         return ctx with { SubjectFields = fields, LocalFunctions = functions };
     }
 
-    /// <summary>Removes <paramref name="boundNames"/> from <paramref name="set"/>,
-    /// returning the original set (reference-equal) when nothing collides.</summary>
-    private static ISet<string> ShadowSet(ISet<string> set, ICollection<string> boundNames)
-    {
-        var shadowed = new HashSet<string>(
-            boundNames.Where(set.Contains), StringComparer.Ordinal);
-        if (shadowed.Count == 0)
-            return set;
-        return new HashSet<string>(set.Where(n => !shadowed.Contains(n)), StringComparer.Ordinal);
-    }
-
-    private static string? ExtractVariantTypeName(AstNode node)
-    {
-        // OrderError.NotFound → OrderError.Variants.NotFound  (nested backing record, #402)
-        // A leading import qualifier is stripped first (#593) — it names a
-        // Trulic module, so `L.OrderError.NotFound` would otherwise emit an
-        // `is L.OrderError.Variants.NotFound` type test over a name that does
-        // not exist in C#.
-        switch (node)
-        {
-            case QualifiedIdentifierExpr qid when qid.Parts.Count >= 2:
-                return CommonEmitter.VariantBackingType(
-                    string.Join(".", ExpressionEmitter.StripImportQualifier(qid.Parts)));
-            case CallExpr { Target: QualifiedIdentifierExpr cqid } when cqid.Parts.Count >= 2:
-                return CommonEmitter.VariantBackingType(
-                    string.Join(".", ExpressionEmitter.StripImportQualifier(cqid.Parts)));
-            // The braced form names a variant too. Without this case it reached
-            // the default and the row asserted nothing at all — neither the
-            // payload nor the variant. The qualifier strip is the same one the
-            // emits path applies (#593): the leading segment names a Trulic
-            // module and has no C# counterpart.
-            // A braced form that NAMES its owner (`E.Other { }`) is placed the
-            // same way. One that does not (`Other { }`) has no owner to place,
-            // and decorating the bare name yields `Variants.Other`, which is not
-            // a type — so it declines here and `ResolveBareVariantType` supplies
-            // the owner from the visible scope.
-            case ConstructExpr construct
-                when CommonEmitter.ResolveType(construct.Type).IndexOf('.') >= 0:
-                return CommonEmitter.VariantBackingType(
-                    ExpressionEmitter.StripImportQualifier(
-                        CommonEmitter.ResolveType(construct.Type)));
-            default:
-                return null;
-        }
-    }
-
     /// <summary>
     /// Value emission for verify-block inputs and expectations. Delegates
     /// to <see cref="ExpressionEmitter.EmitCoerced"/> — the same code path
@@ -1726,42 +1796,6 @@ public static class ManifestEmitter
         var args = variant.Fields.Select(f =>
             byName.TryGetValue(f.Name, out var a) ? CoerceValue(a.Value, f.Type) : "default");
         return $"{typeName}({string.Join(", ", args)})";
-    }
-
-    /// <summary>
-    /// The backing type of a variant named WITHOUT its owner
-    /// (<c>rejects Bad</c>), or <c>null</c> when no single owner declares it.
-    /// <para>Analysis accepts the bare spelling and raises a rejection
-    /// obligation for it, so the emitter must place the same name or the row
-    /// silently checks nothing. The owner is asked, never re-derived (#613);
-    /// two owners declaring the name is a collision the emitter cannot settle,
-    /// and guessing one would bind the row to a variant the author did not
-    /// write — so it declines and the caller says so.</para>
-    /// </summary>
-    private static string? ResolveBareVariantType(
-        AstNode rejectsValue, VariantDomainIndex visibleVariants)
-    {
-        var name = rejectsValue switch
-        {
-            QualifiedIdentifierExpr { Parts.Count: 1 } qid => qid.Parts[0],
-            IdentifierExpr identifier => identifier.Name,
-            ConstructExpr construct
-                when construct.Type.Name.IndexOf('.') < 0
-                => construct.Type.Name,
-            _ => null,
-        };
-        if (name is null) return null;
-
-        var owners = visibleVariants.Domains
-            .Where(domain => domain.Variant(name) is not null)
-            .Select(domain => domain.Name)
-            .Distinct(StringComparer.Ordinal)
-            .Take(2)
-            .ToList();
-
-        return owners.Count == 1
-            ? CommonEmitter.VariantBackingType($"{owners[0]}.{name}")
-            : null;
     }
 
     private static UnionVariant? ResolveVariantAcrossModules(
