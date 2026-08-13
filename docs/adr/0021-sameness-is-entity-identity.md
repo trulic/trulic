@@ -54,8 +54,8 @@ To distinguish them, give the domain a field that says how.
 `DeclaredEqualityGateTests` asks the question of the emitted program. It runs
 `a == b` over two values of equal content, then asserts the answer is true. The
 type names come from reflecting `SymbolTable`'s own sets. `NotCompared` holds
-the fourteen it does not compare, each with a reason. The test reads that list
-in both directions. The gate compares every other name. It executes the
+the names it does not compare, each with a reason. The test reads that list in
+both directions. The gate compares every other name. It executes the
 comparison, so its answer moves when the emitter changes.
 
 The gate baselines one cell: two bare `Bytes` operands compare by reference

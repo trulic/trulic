@@ -74,17 +74,19 @@ modules, not over emitted text.
 
 ## Enforcement
 
-Trulic's `==` is declared equality for every type, and the language has no
-spelling for reference identity; sameness is modelled by `entity` identity. So
+Trulic's `==` is declared equality wherever a type declares one, and the
+language has no spelling for reference identity. `entity` identity models
+sameness (ADR-0021). So
 the grammar has nothing to forbid, and the risk this gate covers is that `==`
 silently DEGRADES.
 
-`DeclaredEqualityGateTests` asks the question of the emitted program: for every
-built-in type name — derived by reflecting `SymbolTable`'s own sets, so a
-built-in added later is covered by construction — two values of equal content
-must compare equal when the program runs. Clean is the default. `Bytes` is the
-single baselined cell, against #723, asserted in both directions so the entry
-fails and must be retired the day that lands.
+`DeclaredEqualityGateTests` asks the question of the emitted program. Two
+values of equal content must compare equal when it runs. The built-in names
+come from reflecting `SymbolTable`'s own sets, so a built-in added later is
+covered by construction. `NotCompared` holds the names the gate does not
+compare, each with a reason, and the test reads that list in both directions.
+Clean is the default. `Bytes` is the single baselined cell, against #723,
+asserted in both directions so the entry fails the day that lands.
 
 The gate executes the comparison in the emitted program, so its answer moves
 when the emitter changes. That is the property it needs: #723 is fixed in the
