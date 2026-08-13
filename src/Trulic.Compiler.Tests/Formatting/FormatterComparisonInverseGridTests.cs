@@ -81,17 +81,16 @@ public partial class FormatterComparisonInverseGridTests
         new(40, IndentStyle.Spaces2),
     ];
 
-    /// <summary>
-    /// A place a leading-operator comparison can be written. <c>Productions</c>
-    /// names the parser methods the template reaches;
-    /// <see cref="ThePositionAxis_NamesEveryProductionThatSynthesizesALeftOperand"/>
-    /// holds the whole table to the parser. <c>BoundPath</c> is the field a
-    /// colon-bound expectation factors out, and null at a pattern position.
-    /// </summary>
     /// <summary>One source shape of a position. <c>BoundPath</c> is the field
     /// the hole's expectation factors out, and null at a pattern position.</summary>
     private sealed record Variant(string Name, string Template, string? BoundPath);
 
+    /// <summary>
+    /// A place a leading-operator comparison can be written. <c>Productions</c>
+    /// names the parser methods the template reaches;
+    /// <see cref="ThePositionAxis_NamesEveryProductionThatSynthesizesALeftOperand"/>
+    /// holds the whole table to the parser.
+    /// </summary>
     private sealed record Position(string Name, IReadOnlyList<Variant> Variants, string[] Productions);
 
     private static readonly Position[] Positions =

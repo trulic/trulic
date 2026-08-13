@@ -728,7 +728,7 @@ public class FormatterPrecedenceGridTests
     }
 
     /// <summary>
-    /// The gate. Two properties over every cell, and no stored text.
+    /// The gate. Three properties over every cell, and no stored text.
     /// <list type="number">
     ///   <item>the render re-parses to the SAME TREE. A parenthesis the printer
     ///   DROPS and the grammar needs moves the tree.</item>
@@ -736,8 +736,10 @@ public class FormatterPrecedenceGridTests
     ///   required when removing it changes the tree or stops the parse. A
     ///   parenthesis the printer ADDS and does not need leaves the tree alone,
     ///   so the first property is blind to it.</item>
+    ///   <item>the render holds no two spaces in a row. Token spacing moves no
+    ///   tree and needs no parenthesis, so the other two are blind to it.</item>
     /// </list>
-    /// Together they bound the printer on both sides.
+    /// The first two bound the printer on both sides.
     /// </summary>
     [Fact]
     public void EveryCell_ReParsesToTheSameTree_AndKeepsOnlyTheParenthesesItNeeds()
