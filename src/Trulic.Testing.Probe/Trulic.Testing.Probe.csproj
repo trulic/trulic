@@ -1,5 +1,5 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- The no-solver probe of ADR-0020. It holds no source file and exactly one
+  <!-- The no-solver probe of ADR-0023. It holds no source file and exactly one
        reference: the packed Trulic.Testing. Its output directory is what an
        adopter pays for, so the gate reads that directory rather than the
        dependency graph — a transitive arrival lands on disk whether or not the

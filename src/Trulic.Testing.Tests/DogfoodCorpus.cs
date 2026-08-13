@@ -11,7 +11,7 @@ namespace Trulic.Testing.Tests;
 /// <summary>
 /// One verification row, in the vocabulary both surfaces share: the manifest's
 /// entry name, the four-state outcome, and the source position. These five
-/// fields are what the dogfood gate diffs (ADR-0022).
+/// fields are what the dogfood gate diffs (ADR-0025).
 /// </summary>
 public sealed record CorpusRow(string Name, string State, string SourceFile, int Line, int Column)
 {

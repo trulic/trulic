@@ -33,7 +33,7 @@ internal static class DomainAssemblyProbe
     /// of its own — the toolchain dogfoods Trulic. Reporting those rows would
     /// put the toolchain's policy in the adopter's test tree, and would also
     /// leave a project with no domain reference looking populated, which is the
-    /// silent-zero run ADR-0022 exists to prevent. The names are read from the
+    /// silent-zero run ADR-0025 exists to prevent. The names are read from the
     /// types, so a rename follows them.
     /// </summary>
     private static readonly string[] OwnAssemblies =

@@ -21,7 +21,7 @@ env:
   # Every project that ships a NuGet package. The pack step and the version
   # check read the same list, so a package can never be packed without being
   # checked. Trulic.Verification is deliberately absent: it carries the solver
-  # and sets IsPackable=false (ADR-0020).
+  # and sets IsPackable=false (ADR-0023).
   PACKAGES: >-
     Trulic.Cli
     Trulic.Runtime

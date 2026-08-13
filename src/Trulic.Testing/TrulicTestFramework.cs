@@ -16,7 +16,7 @@ namespace Trulic.Testing;
 
 /// <summary>
 /// The Microsoft.Testing.Platform test framework that reports Trulic
-/// <c>verify</c> rows (ADR-0022). Each row of the manifest in a referenced
+/// <c>verify</c> rows (ADR-0025). Each row of the manifest in a referenced
 /// domain assembly becomes one navigable test node.
 /// </summary>
 public sealed class TrulicTestFramework : ITestFramework, IDataProducer
@@ -57,7 +57,7 @@ public sealed class TrulicTestFramework : ITestFramework, IDataProducer
     /// <summary>
     /// Reads every manifest beside the test assembly. A session that finds
     /// nothing fails: a run with no rows in it must never be reported as a
-    /// passing run (ADR-0022).
+    /// passing run (ADR-0025).
     /// </summary>
     public Task<CreateTestSessionResult> CreateTestSessionAsync(CreateTestSessionContext context)
     {

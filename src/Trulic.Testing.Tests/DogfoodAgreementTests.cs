@@ -9,7 +9,7 @@ using Xunit;
 namespace Trulic.Testing.Tests;
 
 /// <summary>
-/// The dogfood gate of ADR-0022. It diffs, it does not smoke-test: the
+/// The dogfood gate of ADR-0025. It diffs, it does not smoke-test: the
 /// framework runs over a corpus and every row it reports is compared against
 /// <c>trulic compile verify</c> over the same corpus, on name, state, file,
 /// line and column.
@@ -108,7 +108,7 @@ public class DogfoodAgreementTests
     /// A <c>proof</c> or <c>conjecture</c> row exists on both sides and lands
     /// at the same place, and the two deliberately disagree on state: the CLI
     /// discharges the claim, the manifest cannot, so the framework skips it
-    /// (ADR-0021). The location is therefore all that is comparable, and the
+    /// (ADR-0024). The location is therefore all that is comparable, and the
     /// skip itself is asserted rather than assumed.
     /// </summary>
     [Fact]

@@ -84,7 +84,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - **`verify` rows appear in Test Explorer, `dotnet test`, and Rider** (#726,
-  ADR-0020, ADR-0021, ADR-0022). The new **`Trulic.Testing`** package is a
+  ADR-0023, ADR-0024, ADR-0025). The new **`Trulic.Testing`** package is a
   Microsoft.Testing.Platform test framework. Every `verify` row of a referenced
   domain assembly becomes one navigable test node, and the node carries the
   `.trulic` file, line and column as a first-class property. The adopter's
@@ -100,7 +100,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `trulic compile verify` over the same corpus, on name, state, file, line and
   column; a corpus with a false row must fail identically on both sides.
   **The `verify` execution core splits out of `Trulic.Verification`** into the
-  new **`Trulic.Verification.Execution`** package (ADR-0020).
+  new **`Trulic.Verification.Execution`** package (ADR-0023).
   `Trulic.Verification` carries `Microsoft.Z3` and `Microsoft.CodeAnalysis`, so
   every consumer paid for the solver: 111 MB of output, 68 MB of it native
   solver across three RIDs. The execution path calls no solver code.
@@ -115,7 +115,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   references only the packed `Trulic.Testing`. That gate fails if a
   `Microsoft.Z3`, `libz3` or `Microsoft.CodeAnalysis` file lands in the probe's
   output directory, or if the directory is larger than a stated size budget.
-  **The manifest lists the claims it cannot discharge** (ADR-0021). The
+  **The manifest lists the claims it cannot discharge** (ADR-0024). The
   generated manifest gains a `ClaimDescriptors` list. It holds one descriptor
   for each `proof` and `conjecture` block, with its name, position and kind.
   The manifest carries no delegate for them, because a claim needs the solver.

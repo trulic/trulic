@@ -19,7 +19,7 @@
   <ItemGroup>
     <!-- The repository's own corpus, compiled the adopter's way. The dogfood
          gate diffs this build's rows against `trulic compile verify` over the
-         same directory (ADR-0022). -->
+         same directory (ADR-0025). -->
     <AdditionalFiles Include="..\..\..\..\examples\*.trulic" />
   </ItemGroup>
 </Project>

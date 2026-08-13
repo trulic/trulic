@@ -47,7 +47,7 @@ Single-context: `CONTEXT.md` and `docs/adr/` at the repo root. See `docs/agents/
   - `Trulic.Compiler.Tests` — Fast unit tests (no file I/O)
   - `Trulic.Compiler.Tests.E2E` — Full pipeline tests on real .trulic files
   - `Trulic.Lsp.Tests` — LSP handler tests against an in-memory workspace
-  - `Trulic.Verification.Execution` — the solver-free `verify` execution core: ManifestLoader, VerificationExecutor, the four-state model, `VerificationPolicy.trulic` (ADR-0020). Carries no Z3 and no Roslyn; `VerificationExecutionOutputTests` holds that line
+  - `Trulic.Verification.Execution` — the solver-free `verify` execution core: ManifestLoader, VerificationExecutor, the four-state model, `VerificationPolicy.trulic` (ADR-0023). Carries no Z3 and no Roslyn; `VerificationExecutionOutputTests` holds that line
   - `Trulic.Verification` — proof execution on top of it: IncrementalDriver, ProofCache, SMT discharge, purity gate
   - `Trulic.Verification.Tests` — verification engine tests
   - `Trulic.Benchmarks` — BenchmarkDotNet with [MemoryDiagnoser]

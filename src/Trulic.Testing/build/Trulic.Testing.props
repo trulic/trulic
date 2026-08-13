@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <Project>
   <!-- A Microsoft.Testing.Platform test application is an executable, and the
-       platform registers exactly one test framework per application (ADR-0022).
+       platform registers exactly one test framework per application (ADR-0025).
        NuGet imports this file before the SDK defaults OutputType to Library, so
        a project that references this package becomes a test application, and a
        project that states its own OutputType still wins. -->

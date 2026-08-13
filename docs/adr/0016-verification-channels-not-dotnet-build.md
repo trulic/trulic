@@ -9,15 +9,15 @@ amended: 2026-08-13
 ADR-0002 deferred the question of an MSBuild verification target (#294). This
 ADR answers it.
 
-> **Amendment 2026-08-13 ([ADR-0022](0022-test-surface-on-microsoft-testing-platform.md)).**
+> **Amendment 2026-08-13 ([ADR-0025](0025-test-surface-on-microsoft-testing-platform.md)).**
 > A third surface now runs `verify` rows: a Microsoft.Testing.Platform test
 > framework that shows each row in Test Explorer, `dotnet test`, and Rider. It
 > adds nothing to `dotnet build`, so the decision below is unchanged. It also
-> carries no solver — [ADR-0020](0020-verification-execution-package-split.md)
+> carries no solver — [ADR-0023](0023-verification-execution-package-split.md)
 > splits the solver-free execution core out, so the third surface does not
 > relocate the cost this ADR refuses. The surface runs the `verify` tier only;
 > `trulic compile verify` stays the enforcement point, and
-> [ADR-0021](0021-manifest-lists-undischarged-claims.md) makes the proof and
+> [ADR-0024](0024-manifest-lists-undischarged-claims.md) makes the proof and
 > conjecture boundary visible in the tooling rather than only in prose.
 
 ## Decision

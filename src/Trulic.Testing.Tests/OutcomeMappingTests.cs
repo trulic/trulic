@@ -83,7 +83,7 @@ public class OutcomeMappingTests
         Assert.Equal(3, Count<PassedTestNodeStateProperty>(nodes));
         Assert.Equal(1, Count<FailedTestNodeStateProperty>(nodes));
         Assert.Equal(1, Count<ErrorTestNodeStateProperty>(nodes));
-        // One refused verify row plus the two undischarged claims (ADR-0021).
+        // One refused verify row plus the two undischarged claims (ADR-0024).
         Assert.Equal(3, Count<SkippedTestNodeStateProperty>(nodes));
         Assert.Equal(8, nodes.Count);
     }
@@ -115,7 +115,7 @@ public class OutcomeMappingTests
     /// The value-level trace only exists because the executor re-runs a failed
     /// entry with capture on. <c>RunSingle</c> skips that re-run, so a trace in
     /// the rendered failure is the evidence the framework goes through
-    /// <c>VerificationExecutor.Run</c> (#344, ADR-0022).
+    /// <c>VerificationExecutor.Run</c> (#344, ADR-0025).
     /// </summary>
     [Fact]
     public async Task A_Failed_Row_Carries_The_Value_Level_Trace()

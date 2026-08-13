@@ -13,7 +13,7 @@ namespace Trulic.Testing.Tests;
 /// <summary>
 /// A test node's identity is its history. The platform keeps a row's past runs
 /// under its <c>TestNodeUid</c>, so the Uid has to hold still across runs, across
-/// machines, and across every edit that does not rename the row (ADR-0022).
+/// machines, and across every edit that does not rename the row (ADR-0025).
 /// </summary>
 public class TestNodeIdentityTests
 {

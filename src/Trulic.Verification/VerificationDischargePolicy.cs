@@ -9,7 +9,7 @@ namespace Trulic.Verification;
 /// <see cref="Trulic.Compiler.Diagnostics.DiagnosticSeverity"/> a
 /// policy-selected diagnostic is reported at. The state and claim-kind
 /// vocabularies live in <see cref="VerificationStatePolicy"/>, which moved
-/// down to <c>Trulic.Verification.Execution</c> (ADR-0020).
+/// down to <c>Trulic.Verification.Execution</c> (ADR-0023).
 /// <para>
 /// These methods translate representations only; every decision lives in
 /// <c>VerificationPolicy.trulic</c>.

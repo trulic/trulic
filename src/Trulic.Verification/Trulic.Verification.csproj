@@ -3,7 +3,7 @@
     <RootNamespace>Trulic.Verification</RootNamespace>
     <!-- The solver tier does not ship: an adopter takes
          Trulic.Verification.Execution, and this assembly is toolchain-only
-         (ADR-0020). -->
+         (ADR-0023). -->
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
@@ -12,7 +12,7 @@
          the source generator (which bundles them when packaged) needs them. -->
     <ProjectReference Include="..\Trulic.Runtime\Trulic.Runtime.csproj" OutputItemType="Analyzer" />
     <ProjectReference Include="..\Trulic.Compiler\Trulic.Compiler.csproj" OutputItemType="Analyzer" />
-    <!-- The solver-free execution core (ADR-0020). Its types keep the
+    <!-- The solver-free execution core (ADR-0023). Its types keep the
          Trulic.Verification namespace, so this reference is invisible to
          every consumer. -->
     <ProjectReference Include="..\Trulic.Verification.Execution\Trulic.Verification.Execution.csproj" />

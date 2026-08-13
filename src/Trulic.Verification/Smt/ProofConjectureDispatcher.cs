@@ -175,7 +175,7 @@ public static class ProofConjectureDispatcher
                     cancellationToken.ThrowIfCancellationRequested();
                     // The descriptor the manifest emits for this claim must
                     // carry the same name, so both sides ask the one owner
-                    // (ADR-0021).
+                    // (ADR-0024).
                     var entryName = VerifyEntryNaming.ClaimEntryName(
                         RuntimeClaimKind.Proof, fn.Name, proof.Name);
                     var targetFunction = $"{module.Name}.{fn.Name}";

@@ -12,7 +12,7 @@ namespace Trulic.Verification;
 /// <c>VerifyEntries</c> field then holds a namesake
 /// <see cref="VerifyEntry"/> of another assembly identity, the cast fails,
 /// and the rows are invisible. Reporting the problem keeps a zero-row run
-/// from looking like a passing run (ADR-0022).
+/// from looking like a passing run (ADR-0025).
 /// </summary>
 /// <param name="ManifestType">Assembly-qualified name of the manifest type.</param>
 /// <param name="Message">Human-readable detail, naming both runtime identities.</param>
@@ -21,7 +21,7 @@ public sealed record ManifestLoadProblem(string ManifestType, string Message);
 /// <summary>
 /// Everything one assembly's manifest types yielded: the executable
 /// <c>verify</c> rows, the <c>proof</c> / <c>conjecture</c> descriptors that
-/// declare a tier the manifest cannot discharge (ADR-0021), and the
+/// declare a tier the manifest cannot discharge (ADR-0024), and the
 /// manifests discovery could not read.
 /// </summary>
 public sealed record ManifestDiscovery(
@@ -90,7 +90,7 @@ public static class ManifestLoader
                 continue;
             }
 
-            // ADR-0021's descriptors are newer than the manifest ABI, so an
+            // ADR-0024's descriptors are newer than the manifest ABI, so an
             // assembly an older generator built has no such field. Its verify
             // rows still count.
             var descriptorField = type.GetField(

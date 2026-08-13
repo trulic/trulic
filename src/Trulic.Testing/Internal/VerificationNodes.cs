@@ -21,7 +21,7 @@ internal static class VerificationNodes
     /// The stable identity of a row. <c>TargetFunction</c> is
     /// module-qualified, so it separates same-named rows of two modules. The
     /// Logic Hash is never folded in: it changes on every logic edit, which
-    /// would orphan the row's history (ADR-0022).
+    /// would orphan the row's history (ADR-0025).
     /// </summary>
     public static string Uid(string targetFunction, string name) =>
         string.IsNullOrEmpty(targetFunction) ? name : $"{targetFunction}:{name}";
@@ -91,7 +91,7 @@ internal static class VerificationNodes
     /// <summary>
     /// A <c>proof</c> or <c>conjecture</c> claim. The manifest carries no
     /// delegate for it, so the row is skipped and says which command does
-    /// discharge it (ADR-0021).
+    /// discharge it (ADR-0024).
     /// </summary>
     public static TestNode Undischarged(ClaimDescriptor descriptor, string baseDirectory)
     {
@@ -110,7 +110,7 @@ internal static class VerificationNodes
 
     /// <summary>
     /// A manifest discovery could not read. Reporting it keeps a row that went
-    /// missing visible instead of absent (ADR-0022).
+    /// missing visible instead of absent (ADR-0025).
     /// </summary>
     public static TestNode Problem(DiscoveryProblem problem)
     {
@@ -147,7 +147,7 @@ internal static class VerificationNodes
     /// <summary>
     /// Why a row is not verified, as text. A synthesized exception would carry
     /// a C# stack that points away from the <c>.trulic</c> file, so the detail
-    /// is rendered instead (ADR-0022). An <c>Unverified</c> row already holds a
+    /// is rendered instead (ADR-0025). An <c>Unverified</c> row already holds a
     /// real stack, and it is passed through as it stands.
     /// </summary>
     public static string Explain(

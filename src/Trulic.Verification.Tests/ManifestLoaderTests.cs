@@ -175,7 +175,7 @@ public class ManifestLoaderTests
     [Fact]
     public void Discover_Tolerates_A_Manifest_Without_ClaimDescriptors()
     {
-        // An assembly built by a generator older than ADR-0021 has no
+        // An assembly built by a generator older than ADR-0024 has no
         // ClaimDescriptors field; its verify rows must still arrive.
         var discovery = ManifestLoader.Discover(CompileFixture(ManifestFixture));
 

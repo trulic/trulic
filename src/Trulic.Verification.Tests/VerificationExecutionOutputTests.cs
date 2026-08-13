@@ -9,7 +9,7 @@ using Xunit;
 namespace Trulic.Verification.Tests;
 
 /// <summary>
-/// The property ADR-0020 exists for: <c>Trulic.Verification.Execution</c>
+/// The property ADR-0023 exists for: <c>Trulic.Verification.Execution</c>
 /// carries neither the SMT solver nor Roslyn. One <c>using</c>, or one
 /// <c>ProjectReference</c> that forgets <c>ReferenceOutputAssembly=false</c>,
 /// restores 68 MB of native solver for every adopter, and no review catches

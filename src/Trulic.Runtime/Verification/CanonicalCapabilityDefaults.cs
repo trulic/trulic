@@ -9,7 +9,7 @@ namespace Trulic.Runtime.Verification;
 /// conjecture sampler seeds from <see cref="Seed"/>. They live in
 /// <c>Trulic.Runtime</c> (netstandard2.0, Roslyn-free) so the single source of
 /// truth reaches the verification runtime without dragging the compiler
-/// (ADR-0020); <c>Trulic.Verification.CapabilityDefaults</c> forwards to them.
+/// (ADR-0023); <c>Trulic.Verification.CapabilityDefaults</c> forwards to them.
 /// <para>
 /// These are <b>verification</b> constants only. Codegen does not inject
 /// capability defaults into generated host code (ADR-0011), and the Logic Hash

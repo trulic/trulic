@@ -17,7 +17,7 @@ We chose Microsoft.Testing.Platform (MTP) instead.
 ## Decision
 
 `Trulic.Testing` is an MTP `ITestFramework`. It depends only on
-`Trulic.Verification.Execution` (ADR-0020).
+`Trulic.Verification.Execution` (ADR-0023).
 
 MTP wins on the two things that decide this feature:
 
@@ -105,4 +105,4 @@ Supporting decisions:
 - **Agreement is scoped to row outcomes.** `TRULIC3005` is an analyzer over a
   whole run, not a claim with a location, so it is not reproduced and not shown
   as a skipped row. The proof and conjecture boundary is shown, through the
-  descriptors of ADR-0021.
+  descriptors of ADR-0024.

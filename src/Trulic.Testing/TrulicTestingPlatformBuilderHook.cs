@@ -9,7 +9,7 @@ namespace Trulic.Testing;
 /// ships name this type in a <c>TestingPlatformBuilderHook</c> item, so the
 /// adopter's project holds a <c>PackageReference</c>, a
 /// <c>ProjectReference</c> to the domain project, and no source file
-/// (ADR-0022).
+/// (ADR-0025).
 /// </summary>
 public static class TrulicTestingPlatformBuilderHook
 {

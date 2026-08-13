@@ -9,7 +9,7 @@ using Xunit;
 namespace Trulic.Testing.Tests;
 
 /// <summary>
-/// The property ADR-0022 inherits from ADR-0020: <c>Trulic.Testing</c> depends
+/// The property ADR-0025 inherits from ADR-0023: <c>Trulic.Testing</c> depends
 /// on the execution core alone, so it carries neither the SMT solver nor
 /// Roslyn. One <c>using</c>, or one <c>ProjectReference</c> that forgets
 /// <c>ReferenceOutputAssembly=false</c>, puts 68 MB of native solver in every

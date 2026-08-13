@@ -158,12 +158,12 @@ jobs:
         run: dotnet test src/Trulic.Cli.Tests/Trulic.Cli.Tests.csproj --no-build -c Release
 
       - name: Testing framework Tests (dogfood gate)
-        # The Microsoft.Testing.Platform test framework (ADR-0022) and the
+        # The Microsoft.Testing.Platform test framework (ADR-0025) and the
         # dogfood gate inside it: the framework runs over `examples/` and over a
         # corpus holding one deliberately false row, and every row it reports is
         # diffed against `trulic compile verify` on name, state, file, line and
         # column. "Exits zero" is satisfied by the silent-zero discovery bug
-        # ADR-0022 is built to prevent, so this gate diffs instead.
+        # ADR-0025 is built to prevent, so this gate diffs instead.
         #
         # The suite shells out to `dotnet build` and `dotnet pack` for its
         # fixtures, and dotnet-coverage instruments the whole process tree, so
@@ -450,7 +450,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # The property ADR-0020 exists for, measured where an adopter pays for it.
+  # The property ADR-0023 exists for, measured where an adopter pays for it.
   # `src/Trulic.Testing.Probe` holds no source file and exactly one reference:
   # the packed Trulic.Testing, restored from a feed this job builds. Its output
   # directory is what an adopter deploys.
@@ -497,7 +497,7 @@ jobs:
       - name: No solver, no Roslyn, and a stated size budget
         env:
           # Measured 2,381,374 bytes (2.27 MiB) on 2026-08-13, at the commit
-          # that introduced this gate. ADR-0020 measured 111 MB for the same
+          # that introduced this gate. ADR-0023 measured 111 MB for the same
           # shape of project with the solver present, 68 MB of it native Z3
           # across three RIDs. The budget leaves ~3.5x headroom over the
           # measurement and still fails long before a solver could fit.

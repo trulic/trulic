@@ -15,7 +15,7 @@ namespace Trulic.Verification.Tests.Smt;
 /// <see cref="VerifyEntryNaming.ClaimEntryName"/>. The descriptor the manifest
 /// emits and the row the dispatcher reports must agree byte-for-byte, or a
 /// consumer can never reconcile the claim it listed as skipped with the
-/// outcome the verifier produced (ADR-0021).
+/// outcome the verifier produced (ADR-0024).
 /// <para>
 /// The convention is NOT <see cref="VerifyEntryNaming.Sanitize"/>: a claim
 /// label maps every non-alphanumeric character to <c>_</c>, while a verify row

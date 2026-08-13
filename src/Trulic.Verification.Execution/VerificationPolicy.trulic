@@ -118,7 +118,7 @@ pure JUnitOutcome(state: VerificationState): String
   };
 }
 
-/// Microsoft.Testing.Platform test node outcome (ADR-0022). Unverified maps
+/// Microsoft.Testing.Platform test node outcome (ADR-0025). Unverified maps
 /// to Error, not Failed. The difference from TrxOutcome is deliberate: an
 /// Unverified row is a defect or a timeout, not a broken assertion, and TRX
 /// collapses the two only because it has no better state. MTP has one, so

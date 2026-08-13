@@ -12,7 +12,7 @@ namespace Trulic.Testing.Tests;
 /// <summary>
 /// A <c>proof</c> or a <c>conjecture</c> needs the solver, which the manifest
 /// does not carry. The tier is shown as a stated refusal, never as an absence
-/// (ADR-0021).
+/// (ADR-0024).
 /// </summary>
 public class UndischargedClaimTests
 {

@@ -8,7 +8,7 @@ namespace Trulic.Verification;
 /// verification (per ADR-0002 "Capability defaults — centralized").
 /// The canonical values live in <c>Trulic.Runtime</c>, which is
 /// Roslyn-free, so a consumer of the values does not pay for the compiler
-/// (ADR-0020); this type forwards to them so the runtime-facing API is
+/// (ADR-0023); this type forwards to them so the runtime-facing API is
 /// unchanged.
 /// </summary>
 public static class CapabilityDefaults

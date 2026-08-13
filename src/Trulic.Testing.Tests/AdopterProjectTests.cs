@@ -6,7 +6,7 @@ using Xunit;
 namespace Trulic.Testing.Tests;
 
 /// <summary>
-/// ADR-0022 promises the adopter writes no code: a project with one reference
+/// ADR-0025 promises the adopter writes no code: a project with one reference
 /// to this package and one to the domain project becomes a test application.
 /// That promise lives in MSBuild, where nothing else in this suite can see it,
 /// so the fixture under <c>Adopter/</c> is built and run the way an adopter
@@ -81,7 +81,7 @@ public class AdopterProjectTests : IClassFixture<AdopterProjectTests.Fixture>
     /// <summary>
     /// The safety property at process level. An application whose domain
     /// assembly is gone must not exit clean, because a clean exit with no rows
-    /// is what a passing run looks like from CI (ADR-0022).
+    /// is what a passing run looks like from CI (ADR-0025).
     /// </summary>
     [Fact]
     public void The_Application_Fails_When_The_Domain_Assembly_Is_Gone()

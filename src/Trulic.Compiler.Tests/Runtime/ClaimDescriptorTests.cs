@@ -5,7 +5,7 @@ namespace Trulic.Compiler.Tests.Runtime;
 
 /// <summary>
 /// Pins the shape and the value semantics of <see cref="ClaimDescriptor"/>,
-/// the manifest row for an undischarged claim (ADR-0021). The component axis
+/// the manifest row for an undischarged claim (ADR-0024). The component axis
 /// is read from the record itself, so an eighth component fails this class
 /// until it is crossed.
 /// </summary>

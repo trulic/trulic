@@ -18,7 +18,7 @@ The compiler lives in `src/` with these projects:
 | `Trulic.SourceGenerator` | netstandard2.0 | `IIncrementalGenerator` wrapper — the primary integration point |
 | `Trulic.Cli` | net10.0 | Spectre.Console CLI (`compile verify/check/emit/docs/format/fix/proof`, `init`, `lsp`) |
 | `Trulic.Lsp` | net10.0 | Language server (definition, hover, completion, document symbols, diagnostics) |
-| `Trulic.Verification.Execution` | net10.0 | Solver-free `verify` execution core: ManifestLoader, VerificationExecutor, the four-state model (ADR-0020) |
+| `Trulic.Verification.Execution` | net10.0 | Solver-free `verify` execution core: ManifestLoader, VerificationExecutor, the four-state model (ADR-0023) |
 | `Trulic.Verification` | net10.0 | proof execution on top of it: IncrementalDriver, ProofCache, SMT discharge, purity gate |
 | `Trulic.Compiler.Tests` | net10.0 | Fast unit tests (no file I/O) |
 | `Trulic.Compiler.Tests.E2E` | net10.0 | Full pipeline tests on real `.trulic` files |

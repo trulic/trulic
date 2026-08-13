@@ -215,7 +215,7 @@ public static class ManifestEmitter
         var projectionsWithVerify = module.Declarations.OfType<ProjectionDecl>()
             .Where(p => p.VerifyBlocks.Count > 0).ToList();
 
-        // ADR-0021: the claims the manifest DESCRIBES but cannot run. They gate
+        // ADR-0024: the claims the manifest DESCRIBES but cannot run. They gate
         // emission alongside the verify rows — a module whose only obligations
         // are proofs emitted no manifest at all before this, so a consumer
         // reading the manifest saw an assembly with no verification surface
@@ -275,7 +275,7 @@ public static class ManifestEmitter
         sb.AppendLine("    };");
 
         // The second public static field of the versioned manifest ABI
-        // (ADR-0021). Additive: `VerifyEntries` above keeps its exact shape and
+        // (ADR-0024). Additive: `VerifyEntries` above keeps its exact shape and
         // name, so a consumer built against the old manifest — ManifestLoader
         // reads `VerifyEntries` by name and knows nothing of this field — still
         // yields its verify rows unchanged.
@@ -518,7 +518,7 @@ public static class ManifestEmitter
     /// One descriptor row. It carries no <c>Run</c> delegate — that absence is
     /// the point: the descriptor states a claim the manifest cannot discharge,
     /// which a consumer reports as an explicit skipped row naming
-    /// <c>trulic compile verify</c> (ADR-0021).
+    /// <c>trulic compile verify</c> (ADR-0024).
     /// </summary>
     private static void EmitClaimDescriptor(
         StringBuilder sb,

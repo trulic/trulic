@@ -9,7 +9,7 @@ using Xunit;
 namespace Trulic.Testing.Tests;
 
 /// <summary>
-/// The property ADR-0022 calls the reason discovery must fail loudly. A domain
+/// The property ADR-0025 calls the reason discovery must fail loudly. A domain
 /// assembly bound to a different <c>Trulic.Runtime</c>, a missing project
 /// reference, or a renamed output directory each leave the framework with no
 /// rows. Reporting zero rows and exiting clean would then read as a passing

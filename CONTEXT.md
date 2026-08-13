@@ -197,7 +197,7 @@ The in-process executor that runs every verification kind (`verify`, `proof`, `c
 _Avoid_: verification runner, test runner, spec runner.
 
 **Verification surface**:
-A place a verification result reaches a person. There are three: the LSP at edit time, `compile verify` at gate time, and the test surface (Test Explorer, `dotnet test`, Rider) at development time. Only `compile verify` runs every tier, so only it enforces. The test surface runs the `verify` tier and states the boundary rather than hiding it — a `proof` or `conjecture` claim appears there as an explicit skipped row. `dotnet build` is deliberately not a surface. See [ADR-0016](docs/adr/0016-verification-channels-not-dotnet-build.md) and [ADR-0022](docs/adr/0022-test-surface-on-microsoft-testing-platform.md).
+A place a verification result reaches a person. There are three: the LSP at edit time, `compile verify` at gate time, and the test surface (Test Explorer, `dotnet test`, Rider) at development time. Only `compile verify` runs every tier, so only it enforces. The test surface runs the `verify` tier and states the boundary rather than hiding it — a `proof` or `conjecture` claim appears there as an explicit skipped row. `dotnet build` is deliberately not a surface. See [ADR-0016](docs/adr/0016-verification-channels-not-dotnet-build.md) and [ADR-0025](docs/adr/0025-test-surface-on-microsoft-testing-platform.md).
 _Avoid_: channel (ADR-0016's original word — it counted two, and there are three), integration, reporter.
 
 **`compile verify`**:

@@ -23,7 +23,7 @@ namespace Trulic.Testing.Tests.Fixtures.Foreign
     /// A manifest discovery cannot read: <c>VerifyEntries</c> does not hold
     /// <c>Trulic.Runtime</c>'s <see cref="VerifyEntry"/>. That is what a domain
     /// assembly bound to a different <c>Trulic.Runtime</c> looks like from
-    /// here, and its rows would otherwise be invisible (ADR-0022).
+    /// here, and its rows would otherwise be invisible (ADR-0025).
     /// </summary>
     internal static class __TrulicVerificationManifest
     {

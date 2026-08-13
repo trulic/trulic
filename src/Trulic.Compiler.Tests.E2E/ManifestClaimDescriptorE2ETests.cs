@@ -12,7 +12,7 @@ using Trulic.Verification;
 namespace Trulic.Compiler.Tests.E2E;
 
 /// <summary>
-/// Round-trip for ADR-0021: the manifest's <c>ClaimDescriptors</c> field must
+/// Round-trip for ADR-0024: the manifest's <c>ClaimDescriptors</c> field must
 /// not merely be emitted as text — it must compile, load, and hand a consumer
 /// real <see cref="ClaimDescriptor"/> records. The unit-level pins in
 /// <c>ManifestClaimDescriptorTests</c> compare emitted source; this compares
@@ -74,7 +74,7 @@ public class ManifestClaimDescriptorE2ETests
     }
 
     /// <summary>
-    /// The additive-ABI guarantee (ADR-0021, P3). <see cref="ManifestLoader"/>
+    /// The additive-ABI guarantee (ADR-0024, P3). <see cref="ManifestLoader"/>
     /// is written against the old manifest shape — it reads
     /// <c>VerifyEntries</c> by name and knows nothing about descriptors — and
     /// must keep discovering exactly the same rows from a manifest that now
@@ -109,7 +109,7 @@ public class ManifestClaimDescriptorE2ETests
     /// <summary>
     /// A module whose only obligations are claims emits a manifest whose
     /// <c>VerifyEntries</c> is empty and whose descriptors are not — the shape
-    /// that must compile and load, since before ADR-0021 no manifest was
+    /// that must compile and load, since before ADR-0024 no manifest was
     /// emitted for such a module at all.
     /// <para>
     /// A claim-only function trips TRULIC3001 (missing happy-path

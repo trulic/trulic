@@ -6,7 +6,7 @@ namespace Trulic.Compiler.Tests.CodeGen;
 
 /// <summary>
 /// Pins the <c>ClaimDescriptors</c> field the manifest emits beside
-/// <c>VerifyEntries</c> (ADR-0021). A consumer that reads the manifest alone
+/// <c>VerifyEntries</c> (ADR-0024). A consumer that reads the manifest alone
 /// can discharge the <c>verify</c> tier and nothing else; without a descriptor
 /// per <c>proof</c> / <c>conjecture</c> claim it reports a green result that
 /// silently omits a whole verification tier.
@@ -369,7 +369,7 @@ public class ManifestClaimDescriptorTests
     /// Whole-module verification conditions (check satisfiability, rejection
     /// completeness, match exhaustiveness, invariant preservation, decision
     /// tables) are synthesised at discharge time and carry no source span, so
-    /// they are not descriptors (ADR-0021). This fixture is dense in exactly
+    /// they are not descriptors (ADR-0024). This fixture is dense in exactly
     /// the constructs that generate them and declares no claim block; the
     /// descriptor list must stay empty while the manifest is still emitted.
     /// </summary>
@@ -431,7 +431,7 @@ public class ManifestClaimDescriptorTests
     // -----------------------------------------------------------------------
 
     /// <summary>
-    /// The module ADR-0021 exists for. A module whose only obligations are
+    /// The module ADR-0024 exists for. A module whose only obligations are
     /// <c>proof</c> / <c>conjecture</c> claims emitted no manifest at all
     /// before this change, so a consumer reading the manifest saw nothing —
     /// the exact silent-omission the descriptors are meant to prevent, at its

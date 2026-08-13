@@ -13,7 +13,7 @@ namespace Trulic.Verification;
 /// <para>
 /// The vocabularies that name a Roslyn or Z3 type live in
 /// <c>VerificationDischargePolicy</c>, which stays in
-/// <c>Trulic.Verification</c> (ADR-0020).
+/// <c>Trulic.Verification</c> (ADR-0023).
 /// </para>
 /// </summary>
 public static class VerificationStatePolicy
@@ -40,7 +40,7 @@ public static class VerificationStatePolicy
     /// The manifest's claim kind as the policy module names it. The manifest
     /// lands in the adopter's assembly, which references only
     /// <c>Trulic.Runtime</c>, so the ABI declares its own enum and this
-    /// bridge translates it (ADR-0021).
+    /// bridge translates it (ADR-0024).
     /// </summary>
     public static VerificationPolicy.ClaimKind ToPolicy(this RuntimeClaimKind kind) => kind switch
     {

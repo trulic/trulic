@@ -9,7 +9,7 @@ namespace Trulic.Runtime.Verification;
 /// A descriptor carries no <c>Run</c> delegate, because the manifest alone
 /// cannot discharge the claim. A consumer reports each descriptor as an
 /// explicit skipped row naming <c>trulic compile verify</c>, so a whole
-/// verification tier is a stated refusal and never an absence (ADR-0021).
+/// verification tier is a stated refusal and never an absence (ADR-0024).
 /// </para>
 /// <para>
 /// Living in <c>Trulic.Runtime</c> (netstandard2.0) so the emitted manifest in
