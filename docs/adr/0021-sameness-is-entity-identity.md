@@ -7,11 +7,9 @@ date: 2026-08-13
 
 A specification says when two things are the same thing. Trulic answers with
 `entity` identity. An entity's identity fields name what makes two values the
-same value. `==` therefore means DECLARED equality, and means it at every
-depth. §3.7.5 defines each: identity for entities, structural for shapes,
-ordinal for `String`, content-based for `Bytes`. `Decimal` compares by value,
-and an alias by its underlying value. A trait declares none, so it is not a
-comparable operand.
+same value. `==` applies DECLARED equality, and applies it at every depth.
+§3.7.5 defines what each type declares. It also names the positions this does
+not reach: a trait-typed operand, and two bare `Bytes` operands (#723).
 
 ## Decision
 
@@ -40,15 +38,15 @@ To distinguish them, give the domain a field that says how.
 
 ## Consequences
 
-- **An emitted composite carries the rule.** A Trulic type may lower to a host
-  reference type. Its emitted record then carries value equality, so the
-  composite compares by content. ADR-0020 applies this to `Bytes`, whose host
-  type is `byte[]`. Two bare `Bytes` operands reach no emitted record, and still
-  compare by reference (#723).
+- **An emitted record carries the rule.** A Trulic type may lower to a host
+  reference type. Its emitted record applies declared equality to the fields
+  its own equality selects. An entity selects its identity fields. ADR-0020
+  applies this to `Bytes`, whose host type is `byte[]`. Two bare `Bytes`
+  operands reach no emitted record, and still compare by reference (#723).
 - **Physical instance is a host concern.** A host may key a cache or a registry
   by object identity. It does that in host code, at the boundary. The
   specification makes no such claim.
-- **Identity is declared, not inherited.** A shape carrying an entity field
+- **The declaration decides identity.** A shape carrying an entity field
   compares that field by the entity's identity. So `==` on the outer value
   answers the domain's question.
 

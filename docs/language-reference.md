@@ -1244,8 +1244,8 @@ Convention matching is **case-sensitive and exact**: only `Id` and `{EntityName}
 
 ### 3.7.5 Equality Under Composition
 
-A comparable type has a **declared equality**: structural for shapes, identity
-for entities, value-based for `Decimal` (§3.1.3), ordinal for `String`
+Most types have a **declared equality**. It is structural for shapes, identity
+for entities, value-based for `Decimal` (§3.1.3). It is ordinal for `String`
 (§3.1.2), content-based for `Bytes`, underlying-value for constrained aliases.
 A trait declares none, and a trait-typed operand does not compile (TRULIC2079,
 below).
