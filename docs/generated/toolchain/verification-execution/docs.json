@@ -318,7 +318,7 @@
         },
         {
           "name": "TestNodeOutcome",
-          "docs": "Microsoft.Testing.Platform test node outcome (ADR-0022). Unverified maps\nto Error, not Failed. The difference from TrxOutcome is deliberate: an\nUnverified row is a defect or a timeout, not a broken assertion, and TRX\ncollapses the two only because it has no better state. MTP has one, so\nthe platform shows the distinction the four-state model already makes.\nError still fails the run.",
+          "docs": "Microsoft.Testing.Platform test node outcome (ADR-0025). Unverified maps\nto Error, not Failed. The difference from TrxOutcome is deliberate: an\nUnverified row is a defect or a timeout, not a broken assertion, and TRX\ncollapses the two only because it has no better state. MTP has one, so\nthe platform shows the distinction the four-state model already makes.\nError still fails the run.",
           "kind": "pure",
           "returns": "String",
           "params": [
