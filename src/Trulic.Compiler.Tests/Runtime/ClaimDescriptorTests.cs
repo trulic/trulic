@@ -40,7 +40,7 @@ public class ClaimDescriptorTests
     }
 
     [Fact]
-    public void SevenComponents_NamedByAdr0021() =>
+    public void SevenComponents_NamedByAdr0024() =>
         Assert.Equal(
             new[] { "Block", "Column", "Kind", "Line", "Name", "SourceFile", "TargetFunction" },
             ComponentNames());
