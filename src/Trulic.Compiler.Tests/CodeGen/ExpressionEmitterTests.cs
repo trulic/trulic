@@ -272,8 +272,12 @@ public class ExpressionEmitterTests
     }
 
     [Fact]
-    public void BinaryExpressionEquals_EmitsDoubleEquals()
+    public void BinaryEquality_RoutesThroughTheRuntimeHelper()
     {
+        // `==` never reaches C#'s operator. That operator is reference identity
+        // for `byte[]` (#723). It does not exist at all for an unconstrained
+        // type parameter (#738). The emitter has no type context to tell the
+        // two apart, and the helper needs none.
         var source = """
             module Test.Expr
             pure Fn(a: Integer, b: Integer): Boolean
@@ -284,7 +288,27 @@ public class ExpressionEmitterTests
         var module = TrulicParser.Parse(source);
         var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
 
-        Assert.Contains("(a == b)", code);
+        Assert.Contains("(global::Trulic.Runtime.TrulicEquality.AreEqual(a, b))", code);
+        Assert.DoesNotContain("(a == b)", code);
+    }
+
+    [Fact]
+    public void BinaryInequality_NegatesTheSameHelper()
+    {
+        // `!=` must not fall back to the host operator either. Both halves of
+        // one comparison answer by the same rule.
+        var source = """
+            module Test.Expr
+            pure Fn(a: Integer, b: Integer): Boolean
+            {
+              return a != b;
+            }
+            """;
+        var module = TrulicParser.Parse(source);
+        var code = string.Join("\n", CSharpEmitter.Emit(module).Select(o => o.SourceText));
+
+        Assert.Contains("(!global::Trulic.Runtime.TrulicEquality.AreEqual(a, b))", code);
+        Assert.DoesNotContain("(a != b)", code);
     }
 
     [Fact]

@@ -65,7 +65,9 @@ public class GenericCheckVisibilityAnalyzerTests
     [Fact]
     public void Equality_OnTypeParameterValue_IsAllowed()
     {
-        // == / != are parametric — every type has structural equality.
+        // The analyzer permits == / != on a bare T. This pins analysis only.
+        // EqualityOnABareTypeParameter_Compiles pins that the emitted program
+        // builds, which needs the runtime helper rather than C#'s == (#738).
         var diagnostics = Analyze("""
             module Test.Eq
 

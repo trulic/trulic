@@ -2097,4 +2097,32 @@ public class CodeGenCompilationTests
             }
             """);
     }
+
+    [Fact]
+    public void EqualityOnABareTypeParameter_Compiles()
+    {
+        // #738: §3.9.1 permits `==` / `!=` on a bare `T`, and
+        // `GenericCheckVisibilityAnalyzer` accepts it. C# supports `==` on a
+        // type parameter only under a reference-type constraint. Trulic has no
+        // constraint system, so the emitted `(First == Second)` failed with
+        // CS0019. It failed at the validation method and the boundary parser,
+        // and no analyzer-only test can see either.
+        AssertEmittedCodeCompiles("""
+            module Test.GenericEq
+
+            error E { NotEqual }
+
+            shape Pair<T> {
+              First: T
+              Second: T
+              check First == Second rejects E.NotEqual
+            }
+
+            shape Distinct<T> {
+              Left: T
+              Right: T
+              check Left != Right rejects E.NotEqual
+            }
+            """);
+    }
 }
