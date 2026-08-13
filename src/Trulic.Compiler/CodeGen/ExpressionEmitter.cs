@@ -1121,6 +1121,13 @@ public static class ExpressionEmitter
         // dispatches (and a constrained string alias resolves via its implicit
         // conversion to string).
         MemberAccessExpr { MemberName: "length" } ma => $"TrulicString.Length({Emit(ma.Object)})",
+        // `.text` is the EXPLICIT invariant rendering (#724) — the replacement
+        // for the implicit `ToString()` that `String + T` used to emit. Like
+        // `.length` it is a compiler-known projection, not a host member: a
+        // passthrough would emit `x.text` and reach CS1061, and on a mapped host
+        // type it would be untyped passthrough (#739). One runtime owner, so a
+        // value reads the same in a domain string and in a diagnostic.
+        MemberAccessExpr { MemberName: "text" } tx => $"TrulicText.Of({Emit(tx.Object)})",
         MemberAccessExpr ma => $"{Emit(ma.Object)}.{ma.MemberName}",
         IndexExpr idx => $"{Emit(idx.Collection)}[{Emit(idx.Index)}]",
         WithExpr with => EmitWith(with),
@@ -1547,6 +1554,14 @@ public static class ExpressionEmitter
             var receiver = string.Join(".", parts.Skip(1).Take(parts.Count - 2).Prepend(head));
             return $"TrulicString.Length({receiver})";
         }
+        // Same shape for `.text`: a trailing intrinsic segment on a qualified
+        // name (`Items.text` in a shape check, where `Items` parses as the head)
+        // must lower through the intrinsic, never as verbatim `.text`.
+        if (parts.Count >= 2 && parts[parts.Count - 1] == "text")
+        {
+            var receiver = string.Join(".", parts.Skip(1).Take(parts.Count - 2).Prepend(head));
+            return $"TrulicText.Of({receiver})";
+        }
         return string.Join(".", parts.Skip(1).Prepend(head));
     }
 
@@ -1706,7 +1721,7 @@ public static class ExpressionEmitter
             .Concat(ScalarLinqMap.Keys)
             .Concat(OptionWrappedMethods)
             .Select(name => name.TrimStart('.'))
-            .Concat(["split", "length"]),
+            .Concat(["split", "length", "text"]),
         StringComparer.Ordinal);
 
     /// <summary>
@@ -1753,8 +1768,9 @@ public static class ExpressionEmitter
         // the target already lowered to `TrulicString.Length(x)`, so appending
         // an argument list would double-invoke it.
         if (call.Arguments.Count == 0
-            && (call.Target is MemberAccessExpr { MemberName: "length" }
-                || call.Target is QualifiedIdentifierExpr { Parts: { Count: >= 2 } qp } && qp[qp.Count - 1] == "length"))
+            && (call.Target is MemberAccessExpr { MemberName: "length" or "text" }
+                || call.Target is QualifiedIdentifierExpr { Parts: { Count: >= 2 } qp }
+                   && qp[qp.Count - 1] is "length" or "text"))
         {
             return Emit(call.Target);
         }

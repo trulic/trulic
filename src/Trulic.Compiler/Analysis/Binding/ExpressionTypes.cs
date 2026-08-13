@@ -56,6 +56,14 @@ internal static class ExpressionTypes
         {
             case IdentifierExpr id:
                 return scope.TryGetValue(id.Name, out var t) ? t : null;
+            // The `.text` intrinsic yields String for EVERY receiver, so it is
+            // typed before the member index is consulted — the index answers for
+            // declared fields, and `.text` is not one. Typing it is what lets an
+            // explicit rendering compose with concatenation: `s.Label + s.At.text`
+            // must read as String + String, which is the whole point of the
+            // replacement TRULIC2106 points at.
+            case MemberAccessExpr { MemberName: "text" }:
+                return Synthesised("String", analysis);
             case MemberAccessExpr m:
             {
                 var objType = ResolveDeclaredType(m.Object, scope, analysis);
@@ -73,6 +81,8 @@ internal static class ExpressionTypes
                 // binder notes) inherits that gap here: a dropped binder named
                 // like a union reads as "not a value" and resolves as the
                 // union. Callers owning such scopes must decline upstream.
+                if (q.Parts[q.Parts.Count - 1] == "text")
+                    return Synthesised("String", analysis);
                 if (!scope.TryGetValue(q.Parts[0], out var cur))
                     return VariantValueUnion(q.Parts, analysis);
                 for (var i = 1; i < q.Parts.Count; i++)

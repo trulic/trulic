@@ -799,6 +799,35 @@ though their text is the same in every culture: `"True"` and `"System.Byte[]"`
 are no more chosen than `"01.01.2026"`. State the format where the text is
 built — that belongs at the host boundary, with presentation, not in the domain.
 
+**Rendering a value is explicit: `.text`.** Because `+` refuses to render, the
+language supplies the rendering the domain asks for by name. `value.text` is a
+built-in projection to `String`, available on every value with no import —
+beside `.length`, and for the same reason: it is a projection of a built-in, not
+a library function. It is also the migration path out of `TRULIC2106`, and a
+non-overridable refusal must not send an author looking for an import.
+
+```trulic ignore
+return s.Label + " @ " + s.At.text
+```
+
+`.text` is a function of the **value alone** — no ambient culture, no ambient
+time zone — and for every type with a Trulic literal spelling it produces that
+spelling, so the text parses back to the same value through the boundary parser:
+
+| Type | `.text` |
+| :--- | :--- |
+| `DateTime` | `2026-01-01T00:00:00.0000000+00:00` (ISO 8601, offset zero) |
+| `Date` / `Time` | `2026-01-01` / `09:30:00` |
+| `Boolean` | `true` / `false` — Trulic's spelling, not the host's `True` |
+| `Integer` / `Decimal` | `-1234567` / `-1234.5` |
+| `Uuid` | canonical RFC 4122 |
+| `Bytes` | lowercase hex |
+| `String` | the value itself |
+
+That round trip is what makes each format a decision rather than a preference:
+`.text` emits the same spellings §3.1 accepts, so a value can leave the domain
+as text and come back without a format being agreed anywhere else.
+
 **`contains` and `split`.** `s.contains(t)` is an ordinal substring test; every
 string contains the empty string. `s.split(sep)` splits on the ordinal
 separator and neither trims nor collapses: adjacent separators produce empty

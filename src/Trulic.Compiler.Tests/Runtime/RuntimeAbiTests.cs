@@ -336,4 +336,32 @@ public class RuntimeAbiTests
         Assert.Equal("", TrulicRender.Describe(Array.Empty<byte>()));
         Assert.Null(TrulicRender.Describe(null));
     }
+
+    /// <summary>
+    /// <c>.text</c> lowers to <c>TrulicText.Of</c> in host code, so its return
+    /// contract is ABI: it yields a <c>String</c> for every input and never
+    /// null, because Trulic's <c>String</c> cannot be null (§3.1). A signature
+    /// baseline cannot see that; a host concatenating the result would meet a
+    /// null reference instead of a diagnostic.
+    /// </summary>
+    [Fact]
+    public void TrulicText_NeverReturnsNull()
+    {
+        Assert.Equal("", TrulicText.Of(null));
+        Assert.NotNull(TrulicText.Of(Array.Empty<byte>()));
+        Assert.NotNull(TrulicText.Of(0L));
+    }
+
+    /// <summary>
+    /// The boolean spelling is a language decision, not a host default:
+    /// Trulic's literals are lowercase (§3.1.1), so <c>.text</c> renders the
+    /// spelling that reads back as the literal denoting the value. C#'s
+    /// <c>ToString</c> gives <c>True</c>, which would not.
+    /// </summary>
+    [Fact]
+    public void TrulicText_RendersBooleansInTrulicSpelling()
+    {
+        Assert.Equal("true", TrulicText.Of(true));
+        Assert.Equal("false", TrulicText.Of(false));
+    }
 }

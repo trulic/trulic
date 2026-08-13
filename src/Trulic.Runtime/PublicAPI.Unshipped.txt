@@ -158,3 +158,5 @@ Trulic.Runtime.Verification.ClaimDescriptor.SourceFile.get -> string!
 Trulic.Runtime.Verification.ClaimDescriptor.SourceFile.init -> void
 Trulic.Runtime.Verification.ClaimDescriptor.TargetFunction.get -> string!
 Trulic.Runtime.Verification.ClaimDescriptor.TargetFunction.init -> void
+Trulic.Runtime.TrulicText
+static Trulic.Runtime.TrulicText.Of(object? value) -> string!

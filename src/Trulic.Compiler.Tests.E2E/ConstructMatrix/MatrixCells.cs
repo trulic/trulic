@@ -128,6 +128,12 @@ internal static class MatrixCells
             ("culture-insensitive", "At: Boolean", "s.At", false),
             ("string-field", "At: String", "s.At", true),
             ("string-literal", "At: String", "\"!\"", true),
+            // The EXPLICIT replacement, crossed on the same axis as the
+            // refusals: a rule that stopped firing once `.text` existed would
+            // be the worse outcome, so both live in one family.
+            ("text-of-instant", "At: DateTime", "s.At.text", true),
+            ("text-of-decimal", "At: Decimal", "s.At.text", true),
+            ("text-of-boolean", "At: Boolean", "s.At.text", true),
         })
         {
             yield return new MatrixCell($"implicit-rendering/{axis}/function-body", $$"""

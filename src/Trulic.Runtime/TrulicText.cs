@@ -1,0 +1,88 @@
+using System;
+using System.Globalization;
+
+namespace Trulic.Runtime;
+
+/// <summary>
+/// The value → text projection behind Trulic's <c>.text</c> intrinsic: the one
+/// EXPLICIT, machine-independent rendering a domain may ask for.
+///
+/// <para>Implicit rendering is refused (<c>TRULIC2106</c>) because
+/// <c>"x" + value</c> called the host's <c>ToString()</c> under the ambient
+/// culture, so one value produced different text on different machines — seven
+/// renderings of one instant across seven cultures, in three calendars. This is
+/// the replacement, and it is the reason the refusal removes an unsound path
+/// rather than a capability.</para>
+///
+/// <para><b>The property.</b> Every rendering here is a function of the VALUE
+/// alone: no ambient culture, no ambient time zone. For every type that has a
+/// Trulic literal spelling, the text IS that spelling, so it parses back to the
+/// same value through the generated boundary parser. That round trip is what
+/// makes the choice of format a decision rather than a preference — it ties
+/// <c>.text</c> to the same accepted-format table the boundary and the literal
+/// rule already share.</para>
+///
+/// <para>Rendering routes through <see cref="InvariantFormat"/>, the runtime's
+/// single owner of invariant formatting — the same one a failing verify row
+/// renders through, so a value reads identically in a domain string and in a
+/// diagnostic. What this adds is the explicit FORMAT per type, because
+/// "invariant" alone still leaves <c>DateTimeOffset</c> on a general pattern
+/// that is neither ISO 8601 nor round-trippable.</para>
+/// </summary>
+public static class TrulicText
+{
+    /// <summary>
+    /// <paramref name="value"/> as its canonical Trulic text.
+    /// </summary>
+    public static string Of(object? value) => value switch
+    {
+        null => string.Empty,
+
+        // Trulic spells the boolean literals lowercase (§3.1.1); C#'s
+        // `ToString` gives "True". `.text` uses the language's spelling, so the
+        // result reads back as the literal that denotes it.
+        bool b => b ? "true" : "false",
+
+        // ISO 8601 round-trip at the offset the value carries — which every
+        // generated ingress has already normalized to zero. "o" is in the
+        // boundary's accepted zoned set (`yyyy-MM-dd'T'HH:mm:ss.FFFFFFFzzz`),
+        // so the text parses back to the same instant. The general invariant
+        // pattern would not: it is neither ISO 8601 nor accepted.
+        DateTimeOffset instant => instant.ToString("o", CultureInfo.InvariantCulture),
+
+        // A string is already text. Returned unchanged rather than quoted:
+        // `.text` yields the VALUE's text, not its source spelling.
+        string s => s,
+
+        _ => InvariantFormat.FormatValue(value, FormatFor(value), CultureInfo.InvariantCulture),
+    };
+
+    /// <summary>
+    /// The explicit format a type renders under, or <see langword="null"/> to
+    /// take <see cref="InvariantFormat"/>'s default. A type reaches the default
+    /// only when its invariant general form is already its canonical text —
+    /// the integers and <see cref="decimal"/> — or when
+    /// <see cref="InvariantFormat"/> owns the rendering outright, as it does for
+    /// <c>Bytes</c> (hex) and for a generated record, whose members each route
+    /// back through this same renderer.
+    /// <para>
+    /// <c>Date</c> and <c>Time</c> are matched by type NAME, not by a type
+    /// pattern: this assembly targets netstandard2.0, where
+    /// <c>System.DateOnly</c> and <c>System.TimeOnly</c> do not exist, so it
+    /// cannot name them. Their invariant DEFAULT would be a slash-separated
+    /// short date, which is neither the spelling Trulic writes nor what the
+    /// boundary's <c>Date</c> row reads back most predictably.
+    /// </para>
+    /// </summary>
+    private static string? FormatFor(object value) => value switch
+    {
+        DateTime => "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF",
+        Guid => "d",
+        _ => value.GetType().FullName switch
+        {
+            "System.DateOnly" => "yyyy-MM-dd",
+            "System.TimeOnly" => "HH:mm:ss.FFFFFFF",
+            _ => null,
+        },
+    };
+}

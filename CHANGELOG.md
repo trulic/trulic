@@ -52,6 +52,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to `2026-06-11+02:00` — a text with no time of day names a day rather than a
   moment. Both directions are pinned, including that supplying the zone to any
   `MissingTimeZone` text is accepted.
+  The refusal has an explicit replacement: **`value.text`**, a new built-in
+  projection to `String`, available on every value with no import — beside
+  `.length`, and for the same reason. It renders from the value alone, with no
+  ambient culture and no ambient time zone, and for every type with a Trulic
+  literal spelling it produces that spelling, so `.text` output parses back to
+  the same value through the boundary parser. An instant renders ISO 8601 at
+  offset zero; a `Boolean` renders `true`/`false`, Trulic's spelling rather than
+  the host's `True`. **This adds to the Runtime ABI**: `Trulic.Runtime.TrulicText`
+  is a new public type, because the projection is emitted into host code and
+  must be callable there.
   Both refusals are soundness floors: no `trulic.json` key lowers either,
   because a severity knob would change the instant a verified rule computes.
   `docs/parse-codes.md` and `ParserEmitter.StandardCodes` were kept in step by

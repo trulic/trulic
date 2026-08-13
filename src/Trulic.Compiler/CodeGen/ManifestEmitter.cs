@@ -1556,6 +1556,9 @@ public static class ManifestEmitter
     /// through <c>TrulicString.Length</c> (#375) — code points for a string
     /// field, element count for a list — matching how
     /// <see cref="ExpressionEmitter"/> lowers <c>.length</c> everywhere else.
+    /// A trailing <c>text</c> segment is the same shape for the explicit
+    /// invariant rendering (#724), so an <c>is { … }</c> expectation over one
+    /// reads the value the domain would build.
     /// </summary>
     private static string AccessPath(string receiver, IReadOnlyList<string> path)
     {
@@ -1563,6 +1566,11 @@ public static class ManifestEmitter
         {
             var inner = string.Join(".", path.Take(path.Count - 1).Prepend(receiver));
             return $"TrulicString.Length({inner})";
+        }
+        if (path.Count > 0 && path[^1] == "text")
+        {
+            var inner = string.Join(".", path.Take(path.Count - 1).Prepend(receiver));
+            return $"TrulicText.Of({inner})";
         }
         return string.Join(".", path.Prepend(receiver));
     }
