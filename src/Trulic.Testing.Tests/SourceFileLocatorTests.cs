@@ -1,0 +1,98 @@
+using System;
+using System.IO;
+using Trulic.Testing.Internal;
+using Xunit;
+
+namespace Trulic.Testing.Tests;
+
+/// <summary>
+/// <c>SourceFileLocator.Resolve</c> runs for every row, from
+/// <c>VerificationNodes.Locate</c>, and its input is arbitrary text out of
+/// another machine's manifest. An exception there takes discovery down for the
+/// whole session, so the method must be total: it either finds a path that
+/// exists, or hands back what the manifest recorded.
+/// <para>
+/// The hostile inputs below are the ones .NET Framework rejected outright.
+/// On net10.0 <c>File.Exists</c>, <c>Path.IsPathRooted</c> and
+/// <c>Path.Combine</c> all tolerate them — the invalid-character validation
+/// left those three in .NET Core 2.1. <c>Path.GetFullPath</c> is the one that
+/// still throws, on an embedded NUL, and <c>Resolve</c> does not call it.
+/// These tests re-take that measurement, so a framework that changes its mind
+/// fails here instead of in an adopter's session.
+/// </para>
+/// </summary>
+public class SourceFileLocatorTests
+{
+    /// <summary>
+    /// Recorded directory prefixes that no longer resolve on this machine, each
+    /// carrying characters the old validation refused.
+    /// <para>
+    /// A RELATIVE prefix is the one that reaches <c>Path.Combine</c>: a rooted
+    /// candidate is skipped before the probe, so a rooted NUL never exercises
+    /// it. Both forms are here for that reason.
+    /// </para>
+    /// </summary>
+    public static TheoryData<string> HostileDirectories => new()
+    {
+        "C:\\build<>\"|?*\\",
+        "\\\\server\\share<>|\\",
+        "build<>\"|?*/",
+        "/build\0dir/",
+        "build\0dir/",
+        "a:b:c/",
+        "build\u0001\u001f/",
+    };
+
+    /// <summary>
+    /// The hostile characters sit in the directory the recorded path names,
+    /// which no longer exists. The file name is clean and does exist beside the
+    /// assembly, so a total <c>Resolve</c> still finds it — this is the
+    /// assertion that would fail if a hostile character stopped the probe
+    /// early, and it keeps the pins below from passing on a method that only
+    /// ever returned its argument.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(HostileDirectories))]
+    public void A_Row_Recorded_Under_A_Hostile_Directory_Resolves_By_File_Name(string directory)
+    {
+        var fileName = "Located-" + Guid.NewGuid().ToString("N") + ".trulic";
+        var beside = Path.Combine(AppContext.BaseDirectory, fileName);
+        File.WriteAllText(beside, "module Located\n");
+        try
+        {
+            var resolved = SourceFileLocator.Resolve(
+                directory + fileName, AppContext.BaseDirectory);
+
+            Assert.Equal(beside, resolved);
+        }
+        finally
+        {
+            File.Delete(beside);
+        }
+    }
+
+    /// <summary>
+    /// Nothing on this machine matches, so the recorded path comes back as it
+    /// stands. A probed path that does not exist would be an invention.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(HostileDirectories))]
+    public void A_Hostile_Path_That_Resolves_Nowhere_Comes_Back_Unchanged(string directory)
+    {
+        var recorded = directory + "Missing-" + Guid.NewGuid().ToString("N") + ".trulic";
+
+        Assert.Equal(recorded, SourceFileLocator.Resolve(recorded, AppContext.BaseDirectory));
+    }
+
+    /// <summary>
+    /// The empty base directory is the case with no probe to make at all.
+    /// </summary>
+    [Theory]
+    [MemberData(nameof(HostileDirectories))]
+    public void A_Hostile_Path_With_No_Base_Directory_Comes_Back_Unchanged(string directory)
+    {
+        var recorded = directory + "Missing.trulic";
+
+        Assert.Equal(recorded, SourceFileLocator.Resolve(recorded, string.Empty));
+    }
+}

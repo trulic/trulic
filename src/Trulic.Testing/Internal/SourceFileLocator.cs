@@ -38,6 +38,17 @@ internal static class SourceFileLocator
         return sourceFile;
     }
 
+    /// <summary>
+    /// The guard is unreachable on net10.0: <c>File.Exists</c> answers false
+    /// for a path this platform cannot express and catches the argument
+    /// exception itself, and neither <c>Path.IsPathRooted</c> nor
+    /// <c>Path.Combine</c> has validated characters since .NET Core 2.1. It
+    /// stays because the recorded path is arbitrary text from another build
+    /// machine, and because one throw here ends discovery for the whole
+    /// session. <c>SourceFileLocatorTests</c> re-takes that measurement, and
+    /// pins the one call this method must not make: <c>Path.GetFullPath</c>
+    /// still throws on an embedded NUL.
+    /// </summary>
     private static bool Exists(string path)
     {
         try
@@ -46,7 +57,6 @@ internal static class SourceFileLocator
         }
         catch (ArgumentException)
         {
-            // A recorded path with characters this platform rejects.
             return false;
         }
     }
