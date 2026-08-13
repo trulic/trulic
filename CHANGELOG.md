@@ -136,6 +136,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- **The parenthesis grid states its properties instead of storing 11,177 lines
+  of golden.** The golden pinned every character of 2,585 cells, and a failure
+  printed near 400 KB with no usable diff. A diff nobody reads gets
+  regenerated, not reviewed. Three derived properties replace it, and each one
+  answers a question the others cannot. The render re-parses to the same tree,
+  so a needed parenthesis cannot be DROPPED. Every parenthesis pair the render
+  holds is REQUIRED, tested by removing it and re-parsing — the only side that
+  sees a parenthesis the printer ADDS, because that one leaves the tree alone.
+  The render writes no two spaces in a row, which is the token spacing a tree
+  comparison cannot see. Every mutation the golden killed still dies, and the
+  counts are in the pull request. The property found what the golden hid: the
+  printer writes 92 parenthesis pairs the grammar does not need. Removing one
+  changes what a user sees, so `FormatterPrecedenceGridTests` counts them and a
+  93rd fails the gate.
+
 - **`compile format` keeps every term of a colon-bound expectation, and keeps
   a nested one nested.** The formatter deleted a term:
   `Total: > 30.00 && x + y` printed `Total: > 30.00 && + y`. Two parser

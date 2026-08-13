@@ -39,22 +39,22 @@ namespace Trulic.Compiler.Tests.Formatting;
 /// such as unary and <c>with</c>.
 /// </para>
 /// <para>
-/// Each cell asserts two independent things. Neither restates the precedence
-/// table:
+/// Each cell asserts three independent properties. None restates the precedence
+/// table, and none stores text:
 /// <list type="number">
-///   <item>a committed golden pins the rendered text, for every cell at once
-///   (regenerate with <c>UPDATE_GOLDENS=1</c> and read the diff);</item>
-///   <item>the rendered text re-parses to the SAME TREE as its source. A golden
-///   cannot make this assertion, because a person can regenerate a golden.
-///   <c>a * (1 - b)</c> and <c>a * 1 - b</c> stay different programs.</item>
+///   <item>the render re-parses to the SAME TREE as its source, so a needed
+///   parenthesis cannot be DROPPED. <c>a * (1 - b)</c> and <c>a * 1 - b</c>
+///   stay different programs.</item>
+///   <item>every parenthesis pair the render holds is REQUIRED: removing it
+///   changes the tree or stops the parse. The first property is blind to a
+///   parenthesis the printer ADDS and does not need.</item>
+///   <item>the render writes no two spaces in a row, which is the token
+///   spacing a tree comparison cannot see.</item>
 /// </list>
 /// </para>
 /// </summary>
 public class FormatterPrecedenceGridTests
 {
-    private static string GoldenPath => Path.Combine(
-        GoldenFile.RepoRoot(), "src", "Trulic.Compiler.Tests", "Formatting", "Goldens", "precedence-grid.txt");
-
     /// <summary>The text the expression printer answers an unknown node with.</summary>
     private const string UnsupportedMarker = "/* unsupported expr:";
 
@@ -192,8 +192,7 @@ public class FormatterPrecedenceGridTests
     /// <summary>
     /// The probe must find the operators, or the grid below is an empty
     /// tautology. Pinning the exact set also makes an operator's ARRIVAL
-    /// visible. A new one fails here, and the failure says to regenerate the
-    /// grid golden.
+    /// visible. A new one fails here.
     /// </summary>
     [Fact]
     public void TheProbe_FindsExactlyTheLanguagesBinaryOperators()
@@ -230,8 +229,8 @@ public class FormatterPrecedenceGridTests
 
     /// <summary>
     /// The leaf spellings, pinned exactly. A token kind that starts parsing as a
-    /// leaf fails here, and the failure says to regenerate the golden. Without
-    /// this the atom axis could silently shrink to nothing.
+    /// leaf fails here. Without this the atom axis could silently shrink to
+    /// nothing.
     /// </summary>
     [Fact]
     public void TheProbe_FindsExactlyTheseLeafSpellings()
@@ -578,7 +577,7 @@ public class FormatterPrecedenceGridTests
         Assert.True(unspelled.Length == 0,
             "The expression printer prints " + string.Join(", ", unspelled)
             + ", and the grid has no spelling for it. No cell ever nests one. Add an instance, and the "
-            + "position for each slot the kind holds an expression in. Then regenerate the golden.");
+            + "position for each slot the kind holds an expression in.");
 
         var stale = spelled.Keys.Where(s => !ExpressionKinds().Contains(s)).ToArray();
         Assert.True(stale.Length == 0,
@@ -728,24 +727,33 @@ public class FormatterPrecedenceGridTests
         }
     }
 
+    /// <summary>
+    /// The gate. Two properties over every cell, and no stored text.
+    /// <list type="number">
+    ///   <item>the render re-parses to the SAME TREE. A parenthesis the printer
+    ///   DROPS and the grammar needs moves the tree.</item>
+    ///   <item>every parenthesis pair the render holds is REQUIRED. A pair is
+    ///   required when removing it changes the tree or stops the parse. A
+    ///   parenthesis the printer ADDS and does not need leaves the tree alone,
+    ///   so the first property is blind to it.</item>
+    /// </list>
+    /// Together they bound the printer on both sides.
+    /// </summary>
     [Fact]
-    public void ParenthesisGrid_MatchesGolden_AndEveryCellReParsesToTheSameTree()
+    public void EveryCell_ReParsesToTheSameTree_AndKeepsOnlyTheParenthesesItNeeds()
     {
         Assert.NotEmpty(BinaryOperators());
         Assert.NotEmpty(ExpressionKinds());
         Assert.NotEmpty(AtomSpellings());
 
-        var sb = new StringBuilder();
-        var currentGroup = string.Empty;
         var rewritten = new List<string>();
+        var removable = new List<string>();
+        var spaced = new List<string>();
+        var cells = 0;
+
         foreach (var (group, source) in Cells())
         {
-            if (!string.Equals(group, currentGroup, StringComparison.Ordinal))
-            {
-                sb.Append(sb.Length == 0 ? "# " : "\n# ").Append(group).Append('\n');
-                currentGroup = group;
-            }
-
+            cells++;
             var parsed = TrulicParser.ParseExpression(source);
 
             // A cell whose text the expression grammar stops reading early
@@ -757,27 +765,113 @@ public class FormatterPrecedenceGridTests
                 + "did not read the whole template, so the cell would assert nothing.");
 
             var rendered = Formatter.FormatExpression(parsed);
-            sb.Append(source).Append('\n');
-            foreach (var line in rendered.Split('\n'))
-                sb.Append("  => ").Append(line).Append('\n');
 
-            // The semantic half: the printer may drop a redundant parenthesis,
-            // never a load-bearing one. Every cell is measured before the
-            // failure reports. One run thus names every position that lost a
+            // The printer may drop a redundant parenthesis, never a
+            // load-bearing one. Every cell is measured before the failure
+            // reports. One run thus names every position that lost a
             // parenthesis, not only the first.
             var reparsed = ParseOrNull(rendered);
             if (reparsed is null)
+            {
                 rewritten.Add($"{group}: `{source}` prints text no parse reads back — `{rendered}`");
-            else if (!string.Equals(Dump(parsed), Dump(reparsed), StringComparison.Ordinal))
+                continue;
+            }
+
+            var tree = Dump(parsed);
+            if (!string.Equals(tree, Dump(reparsed), StringComparison.Ordinal))
+            {
                 rewritten.Add($"{group}: `{source}` prints a DIFFERENT program — `{rendered}`");
+                continue;
+            }
+
+            if (DoubleSpace(rendered))
+                spaced.Add($"{group}: `{source}` prints `{rendered}`");
+
+            foreach (var pair in ParenthesisPairs(rendered))
+            {
+                var without = rendered.Remove(pair.Close, 1).Remove(pair.Open, 1);
+                if (ParseOrNull(without) is { } same
+                    && string.Equals(tree, Dump(same), StringComparison.Ordinal))
+                {
+                    removable.Add($"{group}: `{source}` prints `{rendered}`, and `{without}` is the "
+                        + "same program");
+                }
+            }
         }
 
         Assert.True(rewritten.Count == 0,
-            "The printer dropped a load-bearing parenthesis in " + rewritten.Count + " cell(s):\n"
-            + string.Join("\n", rewritten));
+            "The printer dropped a load-bearing parenthesis in " + rewritten.Count + " of " + cells
+            + " cell(s):\n" + string.Join("\n", rewritten));
 
-        GoldenFile.AssertMatches(GoldenPath, sb.ToString(),
-            "Formatter parenthesis grid drift: a precedence or parenthesis decision changed.");
+        Assert.True(spaced.Count == 0,
+            "The printer writes two spaces in a row in " + spaced.Count + " of " + cells
+            + " cell(s):\n" + string.Join("\n", spaced));
+
+        // The exempt set is DERIVED from the cells, and only its size is
+        // pinned. A 93rd removable pair fails here. So does a change that
+        // removes some of these, which is a user-visible change of the
+        // formatter's output and a decision this gate does not take.
+        Assert.True(removable.Count == KnownRedundantParentheses,
+            "The printer writes " + removable.Count + " redundant parenthesis pair(s), and "
+            + KnownRedundantParentheses + " are known:\n" + string.Join("\n", removable));
+    }
+
+    /// <summary>
+    /// The parenthesis pairs the printer writes today that the grammar does not
+    /// need. Removing one is a change of what users see, so this gate counts
+    /// them and does not fix them.
+    /// </summary>
+    private const int KnownRedundantParentheses = 92;
+
+    /// <summary>
+    /// Whether <paramref name="text"/> holds two spaces in a row where one
+    /// token meets the next. A tree comparison cannot see token spacing, and
+    /// nothing else in this grid can. Leading indentation is not one run of
+    /// this kind, and a string literal keeps its own spaces.
+    /// </summary>
+    private static bool DoubleSpace(string text)
+    {
+        foreach (var line in text.Split('\n'))
+        {
+            var body = line.TrimStart();
+            var inString = false;
+            for (var i = 0; i < body.Length; i++)
+            {
+                if (inString)
+                {
+                    if (body[i] == '\\') i++;
+                    else if (body[i] == '"') inString = false;
+                    continue;
+                }
+                if (body[i] == '"') inString = true;
+                else if (body[i] == ' ' && i + 1 < body.Length && body[i + 1] == ' ') return true;
+            }
+        }
+        return false;
+    }
+
+    /// <summary>Every parenthesis pair in <paramref name="text"/>, innermost
+    /// first. A string literal holds no delimiter.</summary>
+    private static List<(int Open, int Close)> ParenthesisPairs(string text)
+    {
+        var pairs = new List<(int, int)>();
+        var open = new Stack<int>();
+        var inString = false;
+
+        for (var i = 0; i < text.Length; i++)
+        {
+            var ch = text[i];
+            if (inString)
+            {
+                if (ch == '\\') i++;
+                else if (ch == '"') inString = false;
+                continue;
+            }
+            if (ch == '"') inString = true;
+            else if (ch == '(') open.Push(i);
+            else if (ch == ')' && open.Count > 0) pairs.Add((open.Pop(), i));
+        }
+        return pairs;
     }
 
     /// <summary>
